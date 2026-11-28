@@ -42,7 +42,14 @@ PROVIDER_SECRETS = (
 )
 # The harnesses of ADR 0022 that no Stage runs yet.
 UNWIRED = ("codex", "gemini", "opencode", "cursor", "custom:my-harness")
-EFFORT_FLAG = "${{ inputs.effort != '' && format('--effort {0}', inputs.effort) || '' }}"
+# The variable token of each workflow's Stage, as in AGENT_KIT_<STAGE>_EFFORT.
+STAGE_TOKENS = {
+    "agent-plan-reusable.yml": "PLAN",
+    "agent-implement-reusable.yml": "IMPLEMENT",
+    "agent-review-reusable.yml": "REVIEW",
+    "agent-review-response-reusable.yml": "REVIEW_RESPONSE",
+    "security-audit-reusable.yml": "SECURITY_AUDIT",
+}
 
 
 def workflow(name: str) -> dict:
@@ -91,6 +98,10 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
             "HARNESS": "${{ inputs.harness }}",
             "MODEL": "${{ inputs.model }}",
             "EFFORT": "${{ inputs.effort }}",
+            # Whether it is the inherited AGENT_KIT_EFFORT (ADR 0027).
+            "EFFORT_INHERITED": (
+                f"${{{{ vars.AGENT_KIT_{STAGE_TOKENS[name]}_EFFORT == '' && inputs.effort == vars.AGENT_KIT_EFFORT }}}}"
+            ),
             # Whether each secret was passed, never its value.
             "HAS_OAUTH_TOKEN": "${{ secrets.claude_code_oauth_token != '' }}",
             "HAS_API_KEY": "${{ secrets.anthropic_api_key != '' }}",
@@ -104,6 +115,7 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
         if first_job != agent_job:
             assert first_job in str(jobs[agent_job].get("needs", "")), name
             assert jobs[first_job]["outputs"]["model"] == "${{ steps.settings.outputs.model }}", name
+            assert jobs[first_job]["outputs"]["effort"] == "${{ steps.settings.outputs.effort }}", name
 
 
 def resolved_model(name: str) -> str:
@@ -113,12 +125,19 @@ def resolved_model(name: str) -> str:
     return f"${{{{ needs.{first_job}.outputs.model }}}}"
 
 
+def effort_flag(name: str) -> str:
+    """The agent step's --effort line: the checked effort, only when there is one."""
+    first_job, agent_job = REUSABLE[name]
+    source = "steps.settings.outputs.effort" if first_job == agent_job else f"needs.{first_job}.outputs.effort"
+    return f"${{{{ {source} != '' && format('--effort {{0}}', {source}) || '' }}}}"
+
+
 def test_agent_gets_the_resolved_model_and_effort_only_when_set() -> None:
     for name, (_, agent_job) in REUSABLE.items():
         args = agent_step(workflow(name)["jobs"][agent_job])["with"]["claude_args"].splitlines()
         assert f"--model {resolved_model(name)}" in args, name
-        assert EFFORT_FLAG in args, name
-        assert sum("inputs.effort" in a for a in args) == 1, name
+        assert effort_flag(name) in args, name
+        assert sum("effort" in a for a in args) == 1, name
 
 
 def test_agent_step_takes_either_claude_code_credential() -> None:
@@ -182,11 +201,15 @@ def run_check(
             "HARNESS": harness,
             "MODEL": model,
             "EFFORT": effort,
+            # The Stage's own effort; harness-support-workflow-contract covers an inherited one.
+            "EFFORT_INHERITED": "false",
             # As GitHub renders `secrets.x != ''`.
             "HAS_OAUTH_TOKEN": str(oauth).lower(),
             "HAS_API_KEY": str(api_key).lower(),
             "IS_FORK": str(fork).lower(),
             "GITHUB_OUTPUT": output.as_posix(),
+            # The check step writes the Stage's Support Level to the run summary.
+            "GITHUB_STEP_SUMMARY": (Path(tmp) / "github_step_summary").as_posix(),
         }
         result = run_bash(check_step(name)["run"], env=env, capture_output=True, text=True, check=False)
         return result, output.read_text(encoding="utf-8")
@@ -198,14 +221,14 @@ def test_check_accepts_plain_values() -> None:
             for effort in ("", "low", "medium", "high", "xhigh", "max"):
                 r, output = run_check(name, model, effort)
                 assert r.returncode == 0, (name, model, effort, r.stdout, r.stderr)
-                assert output == f"model={model}\n", (name, output)
+                assert output == f"model={model}\neffort={effort}\n", (name, output)
 
 
 def test_check_fills_an_empty_model_with_the_harness_default() -> None:
     for name in REUSABLE:
         r, output = run_check(name, model="")
         assert r.returncode == 0, (name, r.stdout, r.stderr)
-        assert output == f"model={DEFAULT_MODEL}\n", (name, output)
+        assert output == f"model={DEFAULT_MODEL}\neffort=\n", (name, output)
 
 
 def test_check_reads_an_empty_harness_as_claude_code() -> None:
