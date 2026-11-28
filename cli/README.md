@@ -8,10 +8,11 @@ npx @mnaimfaizy/agent-kit doctor                    # local run with your own gh
 npx @mnaimfaizy/agent-kit doctor --ci               # Kit-owned paths, pins and the Scan recipe only
 npx @mnaimfaizy/agent-kit doctor --strict           # warnings fail too
 npx @mnaimfaizy/agent-kit upgrade --tag <new-tag>   # move to another tag (asks first)
-npx @mnaimfaizy/agent-kit deep-scan                 # Deep scan: recipe, pre-flight, runtime, sandbox, agent
-npx @mnaimfaizy/agent-kit deep-scan --verify findings.md --ref fix/x  # Verification run: does the fix hold?
+npx @mnaimfaizy/agent-kit deep-scan --proving-run   # Deep scan: recipe, pre-flight, runtime, sandbox, agent
+npx @mnaimfaizy/agent-kit deep-scan --proving-run --verify findings.md --ref fix/x  # Verification run: does the fix hold?
 ```
 
+- `--proving-run` is needed while Claude Code is below the `tried` [Support Level](../docs/harnesses.md#proving-runs) for the Deep scan, where it starts.
 - The package holds only code. Kit files are read from the git tag your `uses:` pins name, never bundled.
 - `doctor` checks, from your Callers, every secret and repository variable they read (each flow's Kill switch, such as `AGENT_KIT_REVIEW_RESPONSE_ENABLED`, is required; a Stage switch such as `AGENT_KIT_PLAN_ENABLED` is optional), warns about a variable the kit renamed ([ADR 0009](../docs/adr/0009-stage-settings-resolve-in-the-caller.md), [ADR 0022](../docs/adr/0022-stage-settings-are-named-for-the-kit-not-the-harness.md)) that is still set under its old name, naming the new one, warns when a job has no `claude-code` credential set and fails when a Deep scan job has both, every Trigger label they use (such as `agent:address-review`), the Claude GitHub App, and the rulesets. With a Review response Caller, it reports `AGENT_KIT_REVIEW_RESPONSE_MODE`: unset or `manual` passes as manual, any other value but `auto` warns, and `auto` fails unless the review Caller passes `response_mode` and a `response_workflow` naming a Review response Caller that passes `response_mode` and has a `workflow_dispatch` trigger with a `pr_number` input.
 - `doctor` is read-only. It runs git in your checkout without hooks or configured filter commands, never changes files or GitHub settings, and for anything to fix prints a POSIX-shell `gh` command for you to run.

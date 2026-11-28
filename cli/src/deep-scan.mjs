@@ -229,11 +229,12 @@ export async function runDeepScan({
 
   // The Support Level (ADR 0028), before anything is read or run.
   const support = deepScanSupport({ provingRun });
-  if ("refused" in support) return refuse([support.refused], PROVING_DOCS_URL);
+  // A refused run is named too, in the log and the run summary.
   out(support.line);
-  if (support.warning !== undefined) err(`Warning: ${support.warning}`);
   const unwritten = writeRunSummary(env, support.summary);
   if (unwritten !== null) err(`Could not write the run summary: ${unwritten}`);
+  if (support.refused !== undefined) return refuse([support.refused], PROVING_DOCS_URL);
+  if (support.warning !== undefined) err(`Warning: ${support.warning}`);
 
   // The finding file, read and checked on the host before anything runs.
   let given = null;

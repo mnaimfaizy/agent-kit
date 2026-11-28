@@ -190,7 +190,7 @@ Every refusal names the accepted runtimes and the CI path, and exits 1. There is
 
 **Pre-flight refusals.** Before it touches any runtime, `deep-scan` also refuses, with exit 1:
 
-- **A GitHub token in its environment.** `GH_TOKEN` or `GITHUB_TOKEN` (in any letter case) set to a value must never reach the sandbox. Unset them for the run, for example `env -u GH_TOKEN -u GITHUB_TOKEN npx @mnaimfaizy/agent-kit deep-scan`. The refusal names the variables, never their values.
+- **A GitHub token in its environment.** `GH_TOKEN` or `GITHUB_TOKEN` (in any letter case) set to a value must never reach the sandbox. Unset them for the run, for example `env -u GH_TOKEN -u GITHUB_TOKEN npx @mnaimfaizy/agent-kit deep-scan --proving-run`. The refusal names the variables, never their values.
 - **A `.env` that would be forwarded wholesale.** The sandbox gets a copy of the default branch's whole tree, so a committed `.env` or `.env.<name>` (such as `.env.local` or `config/.env.production`) would go in whole. The refusal lists them, never their contents. Templates (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`, `.env.default`, `.env.defaults`) are fine, and a `.env` that is only in your working tree is never copied in.
 
 **A musl image.** The first build step on the recipe's image (named or built from its `dockerfile`) checks its C library, and a musl image, such as Alpine, is refused, exit 1, before any sandbox starts: Claude Code runs only on glibc Linux. Name a glibc image, or none.
@@ -261,7 +261,7 @@ Where the key comes from:
 With 1Password you can also keep the key out of your shell entirely with `op run`, which resolves an `op://` reference held in `ANTHROPIC_API_KEY` for one command:
 
 ```sh
-ANTHROPIC_API_KEY=op://Private/Anthropic-deep-scan/credential op run -- npx @mnaimfaizy/agent-kit deep-scan
+ANTHROPIC_API_KEY=op://Private/Anthropic-deep-scan/credential op run -- npx @mnaimfaizy/agent-kit deep-scan --proving-run
 ```
 
 `deep-scan` refuses, before any runtime starts, when the variable is unset or empty, when it still holds an `op://` reference (you ran without `op run`), when the key holds whitespace or a control character, or when `op read` fails (with `op`'s own message).
@@ -282,7 +282,7 @@ How it runs, and what changes from the API-key path:
 - **The token comes from the same places as the key.** By default `deep-scan` reads `CLAUDE_CODE_OAUTH_TOKEN`; `--credential-from env:<NAME>` and `--credential-from op://<vault>/<item>/<field>` work as for a key, and `op run` keeps it out of your shell. Make it with `claude setup-token`, store it in 1Password without pasting it into a terminal, and run, for example:
 
   ```sh
-  CLAUDE_CODE_OAUTH_TOKEN=op://Private/Claude-deep-scan/credential op run -- npx @mnaimfaizy/agent-kit deep-scan --credential subscription
+  CLAUDE_CODE_OAUTH_TOKEN=op://Private/Claude-deep-scan/credential op run -- npx @mnaimfaizy/agent-kit deep-scan --proving-run --credential subscription
   ```
 
 - **It is refused unless it is a subscription token.** With `--credential subscription`, a value that does not start with `sk-ant-oat` (an API key, say) is refused before any runtime starts, without printing it, as is no token at all.

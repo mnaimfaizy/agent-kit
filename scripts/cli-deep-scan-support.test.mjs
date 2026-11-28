@@ -53,16 +53,24 @@ describe("a Deep scan and its pair's Support Level", () => {
     },
   );
 
-  it("is refused in GitHub Actions too, and writes no run summary", below, async () => {
-    const summary = join(tmp, `summary-${nextId()}`);
-    const res = await run(recipeRepo(VALID), [], {
-      provingRun: false,
-      env: inCI({ GITHUB_STEP_SUMMARY: summary }),
-    });
-    assert.equal(res.code, 1, res.text);
-    assert.match(res.err, REFUSED);
-    assert.throws(() => readFileSync(summary), /ENOENT/);
-  });
+  it(
+    "is refused in GitHub Actions too, naming the run in the log and the run summary",
+    below,
+    async () => {
+      const summary = join(tmp, `summary-${nextId()}`);
+      const res = await run(recipeRepo(VALID), [], {
+        provingRun: false,
+        env: inCI({ GITHUB_STEP_SUMMARY: summary }),
+      });
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.err, REFUSED);
+      assert.match(res.out, /^Harness: claude-code; Support Level: documented; Proving run: no$/m);
+      assert.equal(
+        readFileSync(summary, "utf8"),
+        "Harness: `claude-code` · Support Level: `documented` · Proving run: no\n",
+      );
+    },
+  );
 
   it("refuses a Verification run as well", below, async () => {
     const res = await run(verifyRepo(), verifyArgs(), { host: verifyHost(), provingRun: false });

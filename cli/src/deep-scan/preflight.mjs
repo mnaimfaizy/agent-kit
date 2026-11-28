@@ -35,20 +35,23 @@ export function refuseMusl(r, { image, dockerfile }) {
 
 /**
  * Whether a Deep scan may run on `harness` at the Support Level
- * `cli/harnesses.json` holds for the pair: the refusal, or what the run says
- * about it (the line it prints, the line of the GitHub Actions run summary,
- * and the warning at `documented`). All of it comes from that file and the
- * flag, nothing from the scan, so a public log may hold it.
+ * `cli/harnesses.json` holds for the pair, and what the run says about it:
+ * the line it prints and the line of the GitHub Actions run summary, for a
+ * refused run too, then the refusal, or the warning at `documented`. All of
+ * it comes from that file and the flag, nothing from the scan, so a public
+ * log may hold it.
  * @param {{ harness?: string, provingRun?: boolean }} run
- * @returns {{ refused: string } | { line: string, summary: string, warning?: string }}
+ * @returns {{ line: string, summary: string, refused?: string, warning?: string }}
  */
 export function deepScanSupport({ harness = "claude-code", provingRun = false }) {
   const facts = readHarnesses().harnesses[harness];
   const found = supportFor(facts, { stage: "deep-scan", provingRun });
-  if (found.refused !== undefined) return { refused: found.refused };
+  const level = facts.supportLevels["deep-scan"]?.level ?? "none";
+  const proving = provingRun ? "yes" : "no";
   return {
-    line: `Harness: ${harness}; ${found.summary}`,
-    summary: `Harness: \`${harness}\` · Support Level: \`${found.level}\` · Proving run: ${provingRun ? "yes" : "no"}`,
+    line: `Harness: ${harness}; Support Level: ${level}; Proving run: ${proving}`,
+    summary: `Harness: \`${harness}\` · Support Level: \`${level}\` · Proving run: ${proving}`,
+    ...(found.refused !== undefined ? { refused: found.refused } : {}),
     ...(found.warning !== undefined ? { warning: found.warning } : {}),
   };
 }
