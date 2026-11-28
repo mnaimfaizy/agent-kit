@@ -46,7 +46,8 @@ from verify_release_snapshot import (  # noqa: E402 - needs the sys.path entry a
 
 REMOTE = "origin"
 NOREPLY_SUFFIX = "@users.noreply.github.com"
-# The `main branch` ruleset requires these checks (CONTRIBUTING.md, Branch protection).
+# CI's checks, which the `main branch` ruleset requires (CONTRIBUTING.md, Branch protection). The
+# ruleset's `Harness live` is not one: it reports on pull requests, never on a push to main.
 REQUIRED_CHECKS = ("Tests", "Lint and format", "Internal links")
 PUBLISH_WORKFLOW = "publish-cli.yml"
 # The weekly live suite puts this label on its issue when a Guard probe failed (ADR 0031,

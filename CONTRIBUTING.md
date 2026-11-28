@@ -33,7 +33,7 @@ Everything CI runs, locally:
 
 The full suites are slow locally, much slower on Windows than on CI's Linux, because many tests start real `git` processes. While you work, run only the suites your change touches, and leave the full run to CI: `node --test scripts/cli-deep-scan-*.test.mjs`, `node --test --test-name-pattern='<test name>' <file>`, `uv run pytest scripts/<area>-contract.test.py -k <name>`. `node --test` runs files in parallel but the tests within one file one after another, so split a suite that grows into one long file (as the `cli-deep-scan-*` suites share `cli-deep-scan-fixtures.mjs`).
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on every PR and push to `main`: **Tests**, **Lint and format**, **Internal links**. External links are checked weekly by [links.yml](.github/workflows/links.yml), which opens a tracking issue on failure.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on every PR and push to `main`: **Tests**, **Lint and format**, **Internal links**. External links are checked weekly by [links.yml](.github/workflows/links.yml), which opens a tracking issue on failure. The live tier of the Harness adapter tests, [harness-live.yml](.github/workflows/harness-live.yml), reports a **Harness live** check on every PR: it runs each pinned harness against the kit's stub model under gVisor when a change touches the CLI's source, the Harness images or the live tier itself, and also runs weekly on `main`, where a failure opens an issue ([A failed Guard probe](docs/cutting-releases.md#a-failed-guard-probe)).
 
 ## Repository layout
 
@@ -45,6 +45,9 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on eve
 | `.github/workflows/publish-cli.yml`          | Creates the GitHub Release and publishes `cli/` to npm on each Release tag.                                                                             |
 | `.github/workflows/harness-images*.yml`      | Build and push the Harness images on a pin change, and open the monthly refresh pull request.                                                           |
 | `docker/harness-images/`                     | The Harness images' Dockerfiles, and the script both workflows run.                                                                                     |
+| `.github/workflows/harness-live.yml`         | Prove each pinned harness against the stub model in the real sandbox, and report a failed weekly run.                                                   |
+| `.github/harness-live/`                      | The scripts that workflow runs: which changes need the suite, and the weekly failure's issue.                                                           |
+| `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them.                                                                      |
 | `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy.                                                                                                                           |
 | `.github/CODEOWNERS`                         | Review owners for kit-critical paths.                                                                                                                   |
 | `.claude/skills/`                            | Portable skills Consumers copy; a skill may carry its own `*.test.mjs` suites, which CI runs.                                                           |
@@ -194,7 +197,7 @@ The list is generated from `PROTECTED_FILES`, `PROTECTED_DIRS_ANY_DEPTH`, `PROTE
 
 Two rulesets keep the implementer's Claude GitHub App token, which code run through `extra_allowed_tools` can use, away from `main` and the release tags. Only the Admin role bypasses them, so `cut-release.sh` still tags. Run once; needs admin.
 
-The `main branch` ruleset (id `23917207`) blocks deletion and force pushes, and requires a pull request and green CI (`Tests`, `Lint and format`, `Internal links`, each pinned to GitHub Actions so another app cannot report a check under the same name). Its `update` rule lets only the Admin bypass change `main`, so the App cannot merge its own pull request. The maintainer merges every pull request, Dependabot's included, with the bypass, and waits for CI first: the bypass skips the required checks too. Approvals stay at zero: while `@mnaimfaizy` is the sole owner in [.github/CODEOWNERS](.github/CODEOWNERS), a required review would block the maintainer's own PRs, since GitHub never counts a PR author as a reviewer.
+The `main branch` ruleset (id `23917207`) blocks deletion and force pushes, and requires a pull request and green CI (`Tests`, `Lint and format`, `Internal links`, `Harness live`, each pinned to GitHub Actions so another app cannot report a check under the same name). Its `update` rule lets only the Admin bypass change `main`, so the App cannot merge its own pull request. The maintainer merges every pull request, Dependabot's included, with the bypass, and waits for CI first: the bypass skips the required checks too. Approvals stay at zero: while `@mnaimfaizy` is the sole owner in [.github/CODEOWNERS](.github/CODEOWNERS), a required review would block the maintainer's own PRs, since GitHub never counts a PR author as a reviewer.
 
 ```bash
 gh api -X PUT repos/mnaimfaizy/agent-kit/rulesets/23917207 --input - <<'EOF'
@@ -204,7 +207,7 @@ gh api -X PUT repos/mnaimfaizy/agent-kit/rulesets/23917207 --input - <<'EOF'
   {"type":"update","parameters":{"update_allows_fetch_and_merge":false}},
   {"type":"pull_request","parameters":{"required_approving_review_count":0,"dismiss_stale_reviews_on_push":false,"require_code_owner_review":false,"require_last_push_approval":false,"required_review_thread_resolution":false}},
   {"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":true,"do_not_enforce_on_create":false,
-   "required_status_checks":[{"context":"Tests","integration_id":15368},{"context":"Lint and format","integration_id":15368},{"context":"Internal links","integration_id":15368}]}}],
+   "required_status_checks":[{"context":"Tests","integration_id":15368},{"context":"Lint and format","integration_id":15368},{"context":"Internal links","integration_id":15368},{"context":"Harness live","integration_id":15368}]}}],
  "bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]}
 EOF
 ```

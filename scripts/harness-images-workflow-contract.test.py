@@ -114,6 +114,8 @@ def test_the_refresh_rebuilds_every_image_then_opens_a_pull_request():
         # A pull request opened with the job token starts no workflow.
         'gh workflow run ci.yml --ref "$branch"',
         'gh workflow run harness-images.yml --ref "$branch"',
+        # The new images are proven live before the merge (ADR 0031).
+        'gh workflow run harness-live.yml --ref "$branch"',
     ]
     at = [run.index(step) for step in order]
     assert at == sorted(at), run
