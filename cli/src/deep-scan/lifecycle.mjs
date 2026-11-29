@@ -1,21 +1,22 @@
 // The Deep scan sandbox lifecycle (#369), from image to teardown, on the
 // runtime `selectRuntime` chose. In order: prepare the image (the Harness
-// image, or the recipe's with the harness copied from it, ADR 0029: a pinned
-// Claude Code, its auto-updater off); start the sandbox with no mount; copy
+// image, or the recipe's with the harness copied from it, ADR 0029: the pinned
+// harness, its updater off); start the sandbox with no mount; copy
 // in an export of the trusted ref (never the working tree) and the grounding
 // files, and nothing else; run the setup phase (`setup`, `start`, `ready`,
 // `seed`) with no agent and no model credential, its egress limited to the
 // recipe's `registries`; cut the network and check from the host that it is
 // cut; open the model route (the key-injecting model proxy on the host, the
 // scan's only way out) and check from the host that nothing else is open;
-// hand the agent its brief and run the real Claude Code (#370); copy out the
+// hand the agent its brief and run the real harness (#370); copy out the
 // one report file; and destroy the sandbox on every exit path, an interrupt
 // included. The real model credential reaches only the model proxy, in this
 // process: the sandbox gets a placeholder.
 //
 // Every run is bounded from out here (#371): the setup wall clock runs from
 // the image step until the agent step starts, the scan wall clock over the
-// agent step, Claude Code runs with the launcher's `--max-turns`, and the
+// agent step, the harness takes the launcher's `--max-turns` where it has a
+// turn limit, and the
 // model proxy refuses requests past the token cap. A limit that fires stops
 // the running step through the same seam an interrupt does, then the report
 // it left is copied out with the launcher's `Stopped:` line, and the sandbox

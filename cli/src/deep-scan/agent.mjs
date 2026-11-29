@@ -396,9 +396,11 @@ export function agentScript({ report, workspace, kitDir = KIT_DIR, plan, ...requ
     ...(launch.removeCheckoutConfig
       ? [`rm -rf -- ${checkoutConfig.map((path) => shQuote(`./${path}`)).join(" ")}`]
       : []),
-    ...[...new Set(launch.files.map((f) => folderOf(f.path)))].map(
-      (folder) => `rm -rf -- ${shQuote(folder)} && mkdir -p ${shQuote(folder)}`,
-    ),
+    // Each on a line of its own, so a failure of either ends the script.
+    ...[...new Set(launch.files.map((f) => folderOf(f.path)))].flatMap((folder) => [
+      `rm -rf -- ${shQuote(folder)}`,
+      `mkdir -p ${shQuote(folder)}`,
+    ]),
     ...launch.files.map(({ path, text }) => `printf '%s' ${shQuote(text)} > ${shQuote(path)}`),
     `rm -f ${logs}/agent.status`,
     `{ ${launch.argv.map(shQuote).join(" ")}${stdin} 2>&1 > ${shQuote(transcript.path)} || echo "$?" > ${logs}/agent.status; } | tee ${logs}/agent.err >&2`,

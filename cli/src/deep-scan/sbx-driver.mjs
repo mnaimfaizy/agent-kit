@@ -14,7 +14,7 @@
 //   starts, and a plain image has no /home/agent, so `-t <plain image>` never
 //   starts (#375's diagnosis, run evidence d375-sbx-diag.txt). The human chose
 //   (#375, option 1): Docker on the host pulls the recipe's image and layers
-//   on it the Docker driver's pinned Claude Code (copied from the Harness
+//   on it the Docker driver's pinned harness (copied from the Harness
 //   image, ADR 0029; a recipe with no image gets the Harness image itself as
 //   the base) and what Docker's docs require of a template image (TEMPLATE_LAYER: a non-root `agent`, uid
 //   1000, home /home/agent, as its USER; curl, git, CA certificates and

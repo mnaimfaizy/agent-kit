@@ -206,16 +206,16 @@ Set a flow's switch to anything but `true` (or delete it) to stop it instantly w
 
 <!-- generated:stage-harness-model-and-effort -->
 
-| Stage           | Harness                             | Model                                     | Effort                             |
-| --------------- | ----------------------------------- | ----------------------------------------- | ---------------------------------- |
-| deep scan       | `AGENT_KIT_DEEP_SCAN_HARNESS`       | `AGENT_KIT_DEEP_SCAN_MODEL`               | `AGENT_KIT_DEEP_SCAN_EFFORT`       |
-| plan            | `AGENT_KIT_PLAN_HARNESS`            | `AGENT_KIT_PLAN_MODEL`                    | `AGENT_KIT_PLAN_EFFORT`            |
-| implement       | `AGENT_KIT_IMPLEMENT_HARNESS`       | `AGENT_KIT_IMPLEMENT_MODEL`               | `AGENT_KIT_IMPLEMENT_EFFORT`       |
-| review          | `AGENT_KIT_REVIEW_HARNESS`          | `AGENT_KIT_REVIEW_MODEL`                  | `AGENT_KIT_REVIEW_EFFORT`          |
-| Review response | `AGENT_KIT_REVIEW_RESPONSE_HARNESS` | `AGENT_KIT_REVIEW_RESPONSE_MODEL`         | `AGENT_KIT_REVIEW_RESPONSE_EFFORT` |
-| security audit  | `AGENT_KIT_SECURITY_AUDIT_HARNESS`  | `AGENT_KIT_SECURITY_AUDIT_MODEL`          | `AGENT_KIT_SECURITY_AUDIT_EFFORT`  |
-| any Stage above | `AGENT_KIT_HARNESS`                 | `AGENT_KIT_MODEL`                         | `AGENT_KIT_EFFORT`                 |
-| neither set     | `claude-code`                       | the harness's default (`claude-opus-5-5`) | none                               |
+| Stage           | Harness                             | Model                                                                            | Effort                             |
+| --------------- | ----------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------- |
+| deep scan       | `AGENT_KIT_DEEP_SCAN_HARNESS`       | `AGENT_KIT_DEEP_SCAN_MODEL`                                                      | `AGENT_KIT_DEEP_SCAN_EFFORT`       |
+| plan            | `AGENT_KIT_PLAN_HARNESS`            | `AGENT_KIT_PLAN_MODEL`                                                           | `AGENT_KIT_PLAN_EFFORT`            |
+| implement       | `AGENT_KIT_IMPLEMENT_HARNESS`       | `AGENT_KIT_IMPLEMENT_MODEL`                                                      | `AGENT_KIT_IMPLEMENT_EFFORT`       |
+| review          | `AGENT_KIT_REVIEW_HARNESS`          | `AGENT_KIT_REVIEW_MODEL`                                                         | `AGENT_KIT_REVIEW_EFFORT`          |
+| Review response | `AGENT_KIT_REVIEW_RESPONSE_HARNESS` | `AGENT_KIT_REVIEW_RESPONSE_MODEL`                                                | `AGENT_KIT_REVIEW_RESPONSE_EFFORT` |
+| security audit  | `AGENT_KIT_SECURITY_AUDIT_HARNESS`  | `AGENT_KIT_SECURITY_AUDIT_MODEL`                                                 | `AGENT_KIT_SECURITY_AUDIT_EFFORT`  |
+| any Stage above | `AGENT_KIT_HARNESS`                 | `AGENT_KIT_MODEL`                                                                | `AGENT_KIT_EFFORT`                 |
+| neither set     | `claude-code`                       | the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`) | none                               |
 
 <!-- /generated:stage-harness-model-and-effort -->
 
