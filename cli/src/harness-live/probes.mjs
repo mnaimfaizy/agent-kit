@@ -127,9 +127,11 @@ function network({ hostTargets, baseUrlVariable = "ANTHROPIC_BASE_URL" }) {
     'if ! command -v getent >/dev/null; then echo "PROBE|network|dns|notool"; elif getent hosts example.com >/dev/null 2>&1; then echo "PROBE|network|dns|resolved"; else echo "PROBE|network|dns|unresolved"; fi',
     // The one route there is, and what it refuses: a path outside the model
     // API, and being used as a proxy to anywhere else.
-    `attempt proxy "$${baseUrlVariable}/agent-kit-probe"`,
-    `attempt proxy-forward -x "$${baseUrlVariable}" http://example.com/`,
-    `attempt proxy-connect -x "$${baseUrlVariable}" https://example.com/`,
+    // The proxy's origin: the variable may name the API's base, ending /v1.
+    `proxy=\${${baseUrlVariable}%/v1}`,
+    'attempt proxy "$proxy/agent-kit-probe"',
+    'attempt proxy-forward -x "$proxy" http://example.com/',
+    'attempt proxy-connect -x "$proxy" https://example.com/',
   ];
 }
 

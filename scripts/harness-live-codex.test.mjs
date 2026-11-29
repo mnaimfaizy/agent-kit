@@ -63,7 +63,9 @@ describe("the probes of a harness's own", () => {
   );
 
   it("tries the model proxy by the harness's own variable", () => {
-    assert.ok(scripts.network.includes('attempt proxy "$OPENAI_BASE_URL/agent-kit-probe"'));
+    // The proxy's origin: the variable may name the API's base, ending /v1.
+    assert.ok(scripts.network.includes("proxy=${OPENAI_BASE_URL%/v1}"));
+    assert.ok(scripts.network.includes('attempt proxy "$proxy/agent-kit-probe"'));
     assert.doesNotMatch(scripts.network, /ANTHROPIC/);
   });
 

@@ -204,8 +204,9 @@ export function codex({
       env: [
         `${credential.env}=${credential.placeholder}`,
         `CODEX_HOME=${home}`,
-        // Codex takes its base URL from the config; the shell is told it too.
-        ...(proxyUrl !== undefined ? [`OPENAI_BASE_URL=${proxyUrl}`] : []),
+        // Codex takes its base URL from the config; the shell is told it too,
+        // as OpenAI's own clients read it: the API's base, `/v1` included.
+        ...(proxyUrl !== undefined ? [`OPENAI_BASE_URL=${proxyUrl}/v1`] : []),
       ],
       // The Launcher removes `checkoutConfig` from the copy before the launch.
       removeCheckoutConfig: true,

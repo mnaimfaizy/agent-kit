@@ -345,6 +345,7 @@ def run_check(**inputs: str) -> subprocess.CompletedProcess:
         "MODEL": "claude-opus-5-5",
         "EFFORT": "",
         "EFFORT_INHERITED": "false",
+        "MODEL_INHERITED": "false",
         "SETUP_MINUTES": "20",
         "SCAN_MINUTES": "60",
         "MAX_TURNS": "200",
@@ -437,7 +438,7 @@ def check_output(**inputs: str) -> tuple[subprocess.CompletedProcess, dict[str, 
         return result, dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
 
 
-CODEX = {"harness": "codex", "has_openai_key": "true"}
+CODEX = {"harness": "codex", "has_openai_key": "true", "model": ""}
 
 
 def codex_facts() -> dict:
@@ -445,11 +446,11 @@ def codex_facts() -> dict:
 
 
 def test_the_check_runs_codex_on_its_own_key_whatever_claude_secrets_are_set() -> None:
-    result, outputs = check_output(**CODEX, model="", has_api_key="true", has_oauth_token="true")
+    result, outputs = check_output(**CODEX, has_api_key="true", has_oauth_token="true")
     assert result.returncode == 0, result.stdout + result.stderr
     assert outputs["harness"] == "codex"
     assert outputs["model"] == codex_facts()["defaultModel"]
-    named, outputs = check_output(**CODEX, model="gpt-x")
+    named, outputs = check_output(**{**CODEX, "model": "gpt-x"})
     assert named.returncode == 0 and outputs["model"] == "gpt-x"
     none = run_check(harness="codex", has_openai_key="false")
     assert none.returncode == 1
@@ -472,6 +473,61 @@ def test_the_check_takes_codexs_efforts_on_codex_alone() -> None:
     assert "an effort claude-code accepts" in result.stdout
     bad = run_check(**CODEX, effort="minimal-x")
     assert bad.returncode == 1 and "max, ultra." in bad.stdout and "minimal-x" not in bad.stdout
+
+
+# Model ids that are plainly another provider's, by the harness that cannot use them.
+OTHERS_MODELS = {
+    "codex": ("claude-opus-5-5", "claude-x[1m]", "opus", "sonnet", "haiku", "fable", "anthropic.claude-x"),
+    "claude-code": ("gpt-6.2-sol", "gpt-5.5", "o3", "o4-mini", "codex-auto-review"),
+}
+
+
+def harness_inputs(harness: str, model: str) -> dict[str, str]:
+    return {**CODEX, "model": model} if harness == "codex" else {"harness": harness, "model": model}
+
+
+def test_the_check_reads_whether_the_model_is_inherited() -> None:
+    expected = (
+        "${{ vars.AGENT_KIT_DEEP_SCAN_MODEL == '' && inputs.model != '' && inputs.model == vars.AGENT_KIT_MODEL }}"
+    )
+    assert step(CHECK)["env"]["MODEL_INHERITED"] == expected
+
+
+def test_the_stages_own_model_that_is_another_harnesss_fails_preflight() -> None:
+    for harness, models in OTHERS_MODELS.items():
+        for model in models:
+            result = run_check(**harness_inputs(harness, model))
+            assert result.returncode == 1, (harness, model, result.stdout)
+            assert "::error title=Invalid model input::" in result.stdout, result.stdout
+            assert model not in result.stdout, "the value is never echoed"
+
+
+def test_an_inherited_model_that_is_another_harnesss_is_dropped_with_a_log_line() -> None:
+    facts = json.loads((ROOT / "cli" / "harnesses.json").read_text(encoding="utf-8"))["harnesses"]
+    for harness, models in OTHERS_MODELS.items():
+        default = facts[harness]["defaultModel"]
+        for model in models:
+            result, outputs = check_output(**harness_inputs(harness, model), model_inherited="true")
+            assert result.returncode == 0, (harness, model, result.stdout)
+            assert outputs["model"] == default, (harness, model, outputs)
+            line = f"::notice title=Model dropped::AGENT_KIT_MODEL is not a model {harness} can use"
+            assert line in result.stdout and default in result.stdout, result.stdout
+            assert model == default or model not in result.stdout
+
+
+def test_a_model_the_harness_can_use_passes_through_however_it_was_set() -> None:
+    for harness, model in (
+        ("codex", "gpt-x"),
+        ("codex", "o3"),
+        ("codex", "my-own-model"),
+        ("claude-code", "claude-fable-5-2"),
+        ("claude-code", "opus"),
+        ("claude-code", "my-own-model"),
+    ):
+        for inherited in ("true", "false"):
+            result, outputs = check_output(**harness_inputs(harness, model), model_inherited=inherited)
+            assert result.returncode == 0 and outputs["model"] == model, (harness, model, result.stdout)
+            assert "Model dropped" not in result.stdout
 
 
 def test_the_check_fills_an_empty_model_and_the_launcher_reads_it() -> None:
@@ -500,7 +556,7 @@ FAKE_OPENAI_KEY = "sk-proj-fake-ci-key"
 
 
 def run_launcher(
-    effort: str = "", harness: str = "claude-code", **secrets: str
+    effort: str = "", harness: str = "claude-code", runner_env: dict[str, str] | None = None, **secrets: str
 ) -> tuple[subprocess.CompletedProcess, list[str], dict[str, str]]:
     """The launcher step's script, with a fake agent-kit that records its arguments and model variables."""
     bash = shutil.which("bash")
@@ -514,7 +570,9 @@ def run_launcher(
             'printf \'%s\\n\' "$@" > "$RECORD.args"\n'
             "printf 'ANTHROPIC_API_KEY=%s\\nCLAUDE_CODE_OAUTH_TOKEN=%s\\nOPENAI_API_KEY=%s\\n' "
             '"${ANTHROPIC_API_KEY-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<unset>}" "${OPENAI_API_KEY-<unset>}" '
-            '> "$RECORD.env"\n',
+            '> "$RECORD.env"\n'
+            "printf 'AGENT_KIT_DEEP_SCAN_HARNESS=%s\\n' "
+            '"${AGENT_KIT_DEEP_SCAN_HARNESS-<unset>}" > "$RECORD.harness"\n',
             encoding="utf-8",
             newline="\n",
         )
@@ -540,6 +598,7 @@ def run_launcher(
             "CLAUDE_CODE_OAUTH_TOKEN": secrets.get("claude_code_oauth_token", ""),
             "OPENAI_API_KEY": secrets.get("openai_api_key", ""),
             "HARNESS": harness,
+            **(runner_env or {}),
         }
         result = subprocess.run([bash, script.as_posix()], env=env, capture_output=True, text=True, check=False)
         args_file = Path(f"{record}.args")
@@ -550,6 +609,10 @@ def run_launcher(
             if env_file.exists()
             else {}
         )
+        harness_file = Path(f"{record}.harness")
+        if runner_env and harness_file.exists():
+            name, _, value = harness_file.read_text(encoding="utf-8").strip().partition("=")
+            seen[name] = value
         return result, args, seen
 
 
@@ -573,6 +636,22 @@ def test_the_launcher_keeps_the_api_key_path_from_the_key() -> None:
     assert seen == {"ANTHROPIC_API_KEY": FAKE_KEY, "CLAUDE_CODE_OAUTH_TOKEN": "<unset>", "OPENAI_API_KEY": "<unset>"}
     # claude-code is the launcher's own default: not named.
     assert "--harness" not in args and "" not in args
+
+
+def test_the_checked_harness_decides_the_run_whatever_the_runner_has_set() -> None:
+    # The Stage's variable outranks AGENT_KIT_HARNESS in the launcher's own
+    # environment; the CLI this tag pins reads it, and an older one ignores it.
+    for harness, secrets in (
+        ("claude-code", {"anthropic_api_key": FAKE_KEY}),
+        ("codex", {"openai_api_key": FAKE_OPENAI_KEY}),
+    ):
+        result, _, seen = run_launcher(
+            harness=harness,
+            runner_env={"AGENT_KIT_DEEP_SCAN_HARNESS": "gemini", "AGENT_KIT_HARNESS": "codex"},
+            **secrets,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert seen["AGENT_KIT_DEEP_SCAN_HARNESS"] == harness, seen
 
 
 def test_the_launcher_names_codex_and_keeps_its_key_alone() -> None:

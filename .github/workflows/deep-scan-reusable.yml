@@ -40,7 +40,7 @@ on:
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the scan starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`)."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the scan starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`). Another provider's model (a Claude one on `codex`, a GPT one on `claude-code`) fails the run before the scan starts, unless it is inherited from `AGENT_KIT_MODEL` (the Stage's own variable unset): that one is dropped for the harness's default, with a log line."
         required: false
         type: string
         default: ""
@@ -137,6 +137,8 @@ jobs:
           # Whether it is AGENT_KIT_EFFORT, with no effort of the Stage's own:
           # the Caller resolves both into the one input.
           EFFORT_INHERITED: ${{ vars.AGENT_KIT_DEEP_SCAN_EFFORT == '' && inputs.effort == vars.AGENT_KIT_EFFORT }}
+          # Whether it is AGENT_KIT_MODEL, with no model of the Stage's own.
+          MODEL_INHERITED: ${{ vars.AGENT_KIT_DEEP_SCAN_MODEL == '' && inputs.model != '' && inputs.model == vars.AGENT_KIT_MODEL }}
           SETUP_MINUTES: ${{ inputs.setup_minutes }}
           SCAN_MINUTES: ${{ inputs.scan_minutes }}
           MAX_TURNS: ${{ inputs.max_turns }}
@@ -192,6 +194,21 @@ jobs:
             echo "::error title=Invalid model input::The model input is not a plain model id (letters, digits and . _ : @ / [ ] -)."
             exit 1
           fi
+          # A model that is plainly another provider's, which this harness's
+          # model API would only refuse once the sandbox is built. As with the
+          # effort: an inherited one is dropped, the Stage's own fails. Any
+          # other id passes through: the kit keeps no table of models.
+          case "$harness:$model" in
+            codex:claude* | codex:anthropic.* | codex:opus* | codex:sonnet* | codex:haiku* | codex:fable* | claude-code:gpt-* | claude-code:o[0-9]* | claude-code:codex-*)
+              if [ "${MODEL_INHERITED:-}" != true ]; then
+                echo "::error title=Invalid model input::The model input names another provider's model, which the $harness harness cannot use."
+                exit 1
+              fi
+              model=claude-opus-5-5
+              if [ "$harness" = codex ]; then model=gpt-6.2-sol; fi
+              echo "::notice title=Model dropped::AGENT_KIT_MODEL is not a model $harness can use, so this Stage runs on its default, $model."
+              ;;
+          esac
           # The efforts cli/harnesses.json names for the harness (ADR 0027):
           # codex takes ultra beside the rest. An inherited global that is none
           # of them is dropped, not refused.
@@ -437,7 +454,10 @@ jobs:
           (umask 077 && mkdir -p "$(dirname "$REPORT")")
           # Exactly one model credential, as the first step checked; every
           # other variable is unset, so deep-scan sees only the one it reads.
-          # claude-code is the launcher's default, so only codex is named.
+          # The checked harness decides the run, whatever the runner's own
+          # environment holds. claude-code is not named by --harness: it is the
+          # launcher's default, and the CLI pinned below may predate the flag.
+          export AGENT_KIT_DEEP_SCAN_HARNESS="$HARNESS"
           harness=()
           if [ "$HARNESS" = codex ]; then
             if [ -z "${OPENAI_API_KEY:-}" ]; then

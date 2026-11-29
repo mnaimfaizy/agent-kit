@@ -116,7 +116,7 @@ describe("the Codex CLI launch plan", () => {
     assert.deepEqual(plan.launch.env, [
       "OPENAI_API_KEY=sk-agent-kit-deep-scan-placeholder",
       "CODEX_HOME=/agent-kit/codex",
-      "OPENAI_BASE_URL=http://10.0.0.1:5",
+      "OPENAI_BASE_URL=http://10.0.0.1:5/v1",
     ]);
   });
 
