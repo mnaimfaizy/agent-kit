@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [1.0.0-beta.14] - 2026-11-29
+
 ### Changed
 
 - **Stage settings are named for the kit, not the harness.** Every repository variable you set regardless of harness moves from `CLAUDE_` to `AGENT_KIT_`: each Stage's model, effort and Kill switch (the Deep scan included), the flow switches, `AGENT_KIT_MODEL`, `AGENT_KIT_EFFORT` and `AGENT_KIT_REVIEW_RESPONSE_MODE`. It is a clean cut with no fallback ([ADR 0022](docs/adr/0022-stage-settings-are-named-for-the-kit-not-the-harness.md)). `CLAUDE_CODE_VERSION` and the `CLAUDE_CODE_*` environment keep their names. The reusable workflows' inputs keep their names and types, so a Caller you have not replaced keeps working on the old variables ([#457](https://github.com/mnaimfaizy/agent-kit/issues/457), part of [#454](https://github.com/mnaimfaizy/agent-kit/issues/454)). **Consumer action:** when you copy the new example Callers, set each `AGENT_KIT_` variable to the old one's value and delete the old one; **the Agent flow stays off until `AGENT_KIT_AGENT_FLOW_ENABLED` is `true`**, and the other flows stay off until their new switch is set. `agent-kit doctor` names every old variable still set.
