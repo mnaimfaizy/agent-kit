@@ -1,6 +1,7 @@
 // `agent-kit deep-scan`: the host-side launcher for a Deep scan (ADR 0019).
 // Its harness is `--harness`'s, else the Stage setting's
-// (harness/resolve.mjs): Claude Code, Codex CLI or Gemini CLI, each by its adapter.
+// (harness/resolve.mjs): Claude Code, Codex CLI,
+// Gemini CLI or Antigravity CLI, each by its adapter.
 // It first refuses a harness whose Support Level for the Deep scan is below
 // `tried`, unless the run is a Proving run (`--proving-run`, ADR 0028).
 // Its first stage finds the Consumer's Scan recipe at the trusted ref (the

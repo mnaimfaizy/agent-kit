@@ -44,4 +44,13 @@ export const HARNESS_TEXT = Object.freeze({
     keyRefused: "Check that the key is current and its Google Cloud project is active",
     refusedAs: "401, 403 or, for a key it does not know, 400",
   }),
+  antigravity: Object.freeze({
+    webOff: "Antigravity CLI's web search tool is off",
+    agentStep: () =>
+      "a placeholder key, an agent with local tools alone, the checkout's Antigravity config removed",
+    turnLimit: false,
+    needsKey: "deep-scan on Antigravity CLI needs a Gemini API key",
+    keyRefused: "Check that the key is current and its Google Cloud project is active",
+    refusedAs: "401, 403 or, for a key it does not know, 400",
+  }),
 });
