@@ -41,6 +41,8 @@ const OLD_NAMES = "v1.0.0-alpha.22";
 const HARNESSES = "v1.0.0-alpha.23";
 // Its cli/harnesses.json would put a second line into the printed steps.
 const BAD_HARNESSES = "v1.0.0-alpha.24";
+// Its cli/harnesses.json holds Claude Code at tried on the static security audit.
+const TRIED_CLAUDE = "v1.0.0-alpha.25";
 const GIT_ID = [
   "-c",
   "user.name=t",
@@ -190,6 +192,12 @@ before(() => {
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "bad harnesses.json");
   git(kit, "tag", "-a", BAD_HARNESSES, "-m", BAD_HARNESSES);
+  const tried = structuredClone(HARNESS_FACTS);
+  tried.harnesses["claude-code"].supportLevels["security-audit"].level = "tried";
+  writeTree(kit, { "cli/harnesses.json": JSON.stringify(tried) });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "claude-code tried");
+  git(kit, "tag", "-a", TRIED_CLAUDE, "-m", TRIED_CLAUDE);
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -848,6 +856,16 @@ describe("init: the harness", () => {
     ]);
     has(res.text, "OPENAI_API_KEY: Create an OpenAI API key.");
     has(res.text, `or set ANTHROPIC_API_KEY instead: ${CLAUDE[1].whereToGet}`);
+  });
+
+  it("takes the pin's reason from the tag's cells: a Claude Code at tried is not doubted", async () => {
+    const args = ALL.map((a) => (a === HARNESSES ? TRIED_CLAUDE : a));
+    const res = await withHarness("codex", args);
+    assert.equal(res.code, 0, res.text);
+    assert.match(
+      res.text,
+      /^ {2}static security audit stays on Claude Code: Codex CLI is at Support Level documented on it, and a security Stage needs tried\.\n {2}\$ gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS/m,
+    );
   });
 
   it("pins every Stage with no Support Level", async () => {
