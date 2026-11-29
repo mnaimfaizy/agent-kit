@@ -30,7 +30,8 @@ const MAX_ECHO = 4000;
  * @typedef {{
  *   tools: (request: any) => unknown,
  *   shellInput: (tool: any, command: string, timeoutMs: number) => object,
- *   toolResults: (request: any) => Array<{ id: string, text: string, isError: boolean }>,
+ *   toolResults: (request: any) =>
+ *     Array<{ id: string, text: string, isError: boolean, pending?: boolean }>,
  *   answer: (opts: { path: string, request: any, id: string, turn: () => Turn }) =>
  *     { type: string, body: string } | null,
  * }} StubDialect
@@ -94,15 +95,22 @@ export async function startStubModel({
   /** The next turn: the command after the last one the conversation has a result for. */
   function turnFor(request) {
     let next = 0;
+    let running = false;
     for (const result of dialect.toolResults(request)) {
       const index = indexOf(result.id);
       if (!Number.isInteger(index) || index < 0 || index >= script.length) continue;
+      // A command the harness still runs: its result comes in a later request.
+      if (result.pending) {
+        running = true;
+        continue;
+      }
       results.set(index, { index, text: result.text, isError: result.isError });
       next = Math.max(next, index + 1);
     }
     const tool = pickShellTool(dialect.tools(request), shellTool);
     // A request with no shell tool (a harness's own side calls) runs nothing.
     if (!tool) return { text: "stub model: no shell tool was declared." };
+    if (running) return { text: "stub model: waiting for the command to finish." };
     if (next < script.length) {
       called = tool.name;
       return {
