@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { codex } from "../cli/src/harness/codex.mjs";
+import { gemini } from "../cli/src/harness/gemini.mjs";
 import {
   VALID,
   tmp,
@@ -107,7 +108,7 @@ describe("which harness a Deep scan runs on", () => {
   for (const [what, value, line] of [
     ["an unknown harness", "codx", /names no known harness/],
     ["Cursor CLI, which the proxy cannot front", "cursor", /model proxy cannot front/],
-    ["a harness with no adapter yet", "gemini", /no adapter in this version/],
+    ["a harness with no adapter yet", "opencode", /no adapter in this version/],
   ]) {
     it(`refuses ${what}, set in a variable, before anything runs`, async () => {
       const res = await run(recipeRepo(VALID), [], {
@@ -241,5 +242,81 @@ describe("a Deep scan on Codex CLI", () => {
   it("holds no file of the scan outside the report", async () => {
     const res = await scan();
     assert.ok(existsSync(join(res.reportDir, "report.md")), res.text);
+  });
+});
+
+const GEMINI_KEY = "AIza-fake-gemini-key-for-tests-only-0123456789";
+const geminiEnv = (extra = {}) => ({ PATH: "/usr/bin", GEMINI_API_KEY: GEMINI_KEY, ...extra });
+/** A run on Gemini CLI, a Proving run unless a test says otherwise. */
+const geminiScan = (args = [], opts = {}) =>
+  run(recipeRepo(VALID), ["--harness", "gemini", ...args], { env: geminiEnv(), ...opts });
+
+describe("a Deep scan on Gemini CLI", () => {
+  it("runs the pinned Gemini image, with a placeholder key in the sandbox", async () => {
+    const res = await run(recipeRepo(recipe({ drop: ["image"] })), ["--harness", "gemini"], {
+      env: geminiEnv(),
+    });
+    assert.equal(res.code, 0, res.text);
+    const calls = lifecycle(res);
+    assert.ok(
+      calls.some((a) => a[0] === "pull" && a[1] === gemini().installLayer.image),
+      "pulled by digest",
+    );
+    assert.match(res.out, /^Model credential: an API key from GEMINI_API_KEY;/m);
+    assert.match(
+      res.out,
+      /^Agent step: Gemini CLI 0\.71\.1 \(a placeholder key, web tools off, the checkout's Gemini config removed, at most 200 turns; requested model: Gemini CLI's default, effort: Gemini CLI's default\), handed /m,
+    );
+    const step = calls.find(isAgentStep);
+    const script = step.at(-1);
+    assert.match(script, /^rm -rf -- \.\/\.gemini \.\/\.agents\/skills \.\/\.env$/m);
+    assert.match(script, /gemini --approval-mode yolo /);
+    assert.match(script, /"maxSessionTurns": 200/);
+    const held = step.find((a) => a.startsWith("GEMINI_API_KEY="));
+    assert.match(held, /^GEMINI_API_KEY=agent-kit-deep-scan-placeholder-[0-9a-f]{48}$/);
+    assert.doesNotMatch(JSON.stringify([res.shims, res.envs]) + res.text, new RegExp(GEMINI_KEY));
+  });
+
+  it("tells the agent what was removed, and that the web tools are off", async () => {
+    const res = await geminiScan();
+    assert.equal(res.code, 0, res.text);
+    const brief = briefOf(res);
+    assert.match(brief, /Gemini CLI's web search and web fetch tools are off\./);
+    assert.match(brief, /removed from `\/workspace`.*`\.gemini`, `\.agents\/skills`, `\.env`/);
+    assert.doesNotMatch(brief, /WebFetch/);
+  });
+
+  it("takes a Gemini API key alone", async () => {
+    const subscription = await geminiScan(["--credential", "subscription"]);
+    assert.equal(subscription.code, 2, subscription.text);
+    assert.match(subscription.err, /--credential subscription is not one Gemini CLI takes/);
+    const none = await geminiScan([], { env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY } });
+    assert.equal(none.code, 1, none.text);
+    assert.match(none.err, /GEMINI_API_KEY is not set\..*needs a Gemini API key/);
+    const anthropic = await geminiScan([], { env: geminiEnv({ GEMINI_API_KEY: REAL_KEY }) });
+    assert.equal(anthropic.code, 1, anthropic.text);
+    assert.match(anthropic.err, /GEMINI_API_KEY holds an Anthropic credential/);
+  });
+
+  it("says Gemini CLI has no effort setting", async () => {
+    const res = await geminiScan(["--effort", "high"]);
+    assert.equal(res.code, 2, res.text);
+    assert.match(res.err, /^Gemini CLI has no effort setting: leave --effort out\.$/m);
+    assert.doesNotMatch(res.err, /undefined/);
+  });
+
+  it("refuses a Google API key committed in the Scan recipe", async () => {
+    // Put together here, so no file holds a key's shape.
+    const token = ["AI", "za", "x".repeat(35)].join("");
+    const res = await run(
+      recipeRepo(
+        recipe({ drop: ["fixtures"], add: `fixtures:\n  - user: bot\n    token: ${token}` }),
+      ),
+      ["--harness", "gemini"],
+      { env: geminiEnv() },
+    );
+    assert.equal(res.code, 1, res.text);
+    assert.match(res.text, /a Google API key/);
+    assert.ok(!res.text.includes(token), "the value is not repeated");
   });
 });

@@ -34,4 +34,11 @@ export const HARNESS_TEXT = Object.freeze({
     needsKey: "deep-scan on Codex CLI needs an OpenAI API key",
     keyRefused: "Check that the key is current and its OpenAI project is active",
   }),
+  gemini: Object.freeze({
+    webOff: "Gemini CLI's web search and web fetch tools are off",
+    agentStep: () => "a placeholder key, web tools off, the checkout's Gemini config removed",
+    turnLimit: true,
+    needsKey: "deep-scan on Gemini CLI needs a Gemini API key",
+    keyRefused: "Check that the key is current and its Google Cloud project is active",
+  }),
 });

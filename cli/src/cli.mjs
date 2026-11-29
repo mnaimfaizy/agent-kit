@@ -71,7 +71,7 @@ Options for init (each one is asked for when missing, on a terminal):
                           Kit-owned paths (use upgrade to change tags).
 
 Options for deep-scan:
-  --harness <name>        The harness that scans: claude-code or codex
+  --harness <name>        The harness that scans: claude-code, codex or gemini
                           (default: AGENT_KIT_DEEP_SCAN_HARNESS, then
                           AGENT_KIT_HARNESS, then claude-code). The run
                           names it and its Support Level.
@@ -81,7 +81,8 @@ Options for deep-scan:
                           (default: origin's HEAD, else main).
   --credential <kind>     The model credential's kind: api-key (default),
                           the harness's own (Anthropic's for Claude Code,
-                          OpenAI's for Codex CLI), or, on Claude Code alone,
+                          OpenAI's for Codex CLI, Gemini's for Gemini CLI),
+                          or, on Claude Code alone,
                           subscription, a Claude subscription token from
                           claude setup-token, an opt-in at your own risk: it relies on
                           undocumented Claude Code behaviour, has no
@@ -90,16 +91,17 @@ Options for deep-scan:
   --credential-from <s>   Where the credential is read from: env:<NAME>
                           (default env:ANTHROPIC_API_KEY, or
                           env:CLAUDE_CODE_OAUTH_TOKEN with --credential
-                          subscription, or env:OPENAI_API_KEY on Codex
-                          CLI; op run can fill any) or an
+                          subscription, env:OPENAI_API_KEY on Codex CLI,
+                          or env:GEMINI_API_KEY on Gemini CLI; op run can
+                          fill any) or an
                           op:// reference, read with op read. Never the
                           credential itself. It stays outside the
                           sandbox, in the model proxy.
   --setup-minutes <n>     The setup wall clock: image to agent step
                           (default 20).
   --scan-minutes <n>      The scan wall clock: the agent step (default 60).
-  --max-turns <n>         Claude Code's turn limit (default 200). Codex
-                          CLI has none, and ignores it.
+  --max-turns <n>         Claude Code's or Gemini CLI's turn limit (default
+                          200). Codex CLI has none, and ignores it.
   --max-tokens <n>        The model proxy's token cap for the run, counting
                           input, output and cache tokens (default 5000000).
                           A limit that fires stops the run, copies out its
@@ -109,7 +111,8 @@ Options for deep-scan:
                           (default: the harness's).
   --effort <level>        The effort level the harness runs at: low,
                           medium, high, xhigh or max, and ultra on Codex
-                          CLI (default: the harness's). The Agent step line
+                          CLI; Gemini CLI has no effort setting
+                          (default: the harness's). The Agent step line
                           names the model
                           and effort asked for, and the Model proxy line
                           the model the API answered with.
