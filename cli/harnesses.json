@@ -20,27 +20,33 @@
       "supportLevels": {
         "deep-scan": {
           "level": "tried",
-          "run": "https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732"
+          "run": "https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732",
+          "wired": true
         },
         "security-audit": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": true
         },
         "review": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": true
         },
         "plan": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": true
         },
         "implement": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": true
         },
         "review-response": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": true
         }
       }
     },
@@ -58,27 +64,33 @@
       "supportLevels": {
         "deep-scan": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": true
         },
         "security-audit": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": false
         },
         "review": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": false
         },
         "plan": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": false
         },
         "implement": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": false
         },
         "review-response": {
           "level": "documented",
-          "run": null
+          "run": null,
+          "wired": false
         }
       }
     }

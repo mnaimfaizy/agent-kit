@@ -362,16 +362,24 @@ function tagHarnesses(snap) {
 const unreadableHarnesses = (snap) =>
   new Refusal(`${HARNESS_FILE} at ${snap.tag} is not a harness list this CLI can read.`);
 
-/** Why `stage` cannot run on `harness` at its Support Level, or null if it can. */
-function cannotRun(harness, stage, tag) {
-  const level = harness.supportLevels[stage]?.level;
+/**
+ * Why `stage` cannot run on `harness` at `tag`, as sentences, or null if it
+ * can. `fallback` is the default harness, which the Stage would stay on.
+ */
+function cannotRun(harness, fallback, stage, tag) {
+  const { level, wired } = harness.supportLevels[stage] ?? {};
+  const name = harness.displayName;
   if (!LEVELS.includes(level)) {
-    return `${harness.displayName} has no Support Level for it at ${tag}, so it cannot run there`;
+    return `${name} has no Support Level for it at ${tag}, so it cannot run there.`;
   }
-  if (level === "documented" && SECURITY_STAGES.has(stage)) {
-    return `${harness.displayName} is at Support Level documented on it, and a security Stage needs tried`;
-  }
-  return null;
+  // A tag whose file does not say is judged by the Support Level alone.
+  if (wired !== undefined && wired !== true) return `${tag} does not run it on ${name} yet.`;
+  if (level !== "documented" || !SECURITY_STAGES.has(stage)) return null;
+  const why = `${name} is at Support Level documented on it, and a security Stage needs tried.`;
+  // The default harness may sit below the same bar; do not imply it meets it.
+  return fallback.supportLevels[stage]?.level === "documented"
+    ? `${why} ${fallback.displayName} is documented on it too, and runs it as the default harness.`
+    : why;
 }
 
 /**
@@ -401,14 +409,11 @@ function planHarness(snap, { harness: chosen = DEFAULT_HARNESS, flows }) {
     chosen === DEFAULT_HARNESS
       ? []
       : stages.flatMap((stage) => {
-          const why = cannotRun(harnesses[chosen], stage, snap.tag);
+          const why = cannotRun(harnesses[chosen], fallback, stage, snap.tag);
           if (!why) return [];
-          let reason = `${STAGE_NAMES[stage]} stays on ${fallback.displayName}: ${why}.`;
-          // The default harness may sit below the same bar; do not imply it meets it.
-          if (SECURITY_STAGES.has(stage) && fallback.supportLevels[stage]?.level === "documented") {
-            reason += ` ${fallback.displayName} is documented on it too, and runs it as the default harness.`;
-          }
-          return [{ stage, reason }];
+          return [
+            { stage, reason: `${STAGE_NAMES[stage]} stays on ${fallback.displayName}: ${why}` },
+          ];
         });
   const used = [
     ...(pins.length < stages.length ? [chosen] : []),

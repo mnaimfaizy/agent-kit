@@ -43,6 +43,9 @@ const HARNESSES = "v1.0.0-alpha.23";
 const BAD_HARNESSES = "v1.0.0-alpha.24";
 // Its cli/harnesses.json holds Claude Code at tried on the static security audit.
 const TRIED_CLAUDE = "v1.0.0-alpha.25";
+// This repository's own cli/harnesses.json, then one that runs Codex on plan alone.
+const SHIPPED = "v1.0.0-alpha.26";
+const CODEX_PLAN = "v1.0.0-alpha.27";
 const GIT_ID = [
   "-c",
   "user.name=t",
@@ -198,6 +201,17 @@ before(() => {
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "claude-code tried");
   git(kit, "tag", "-a", TRIED_CLAUDE, "-m", TRIED_CLAUDE);
+  const shipped = readRepo("cli/harnesses.json");
+  writeTree(kit, { "cli/harnesses.json": shipped });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "shipped harnesses.json");
+  git(kit, "tag", "-a", SHIPPED, "-m", SHIPPED);
+  const onPlan = JSON.parse(shipped);
+  onPlan.harnesses.codex.supportLevels.plan.wired = true;
+  writeTree(kit, { "cli/harnesses.json": JSON.stringify(onPlan) });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "codex on plan");
+  git(kit, "tag", "-a", CODEX_PLAN, "-m", CODEX_PLAN);
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -866,6 +880,36 @@ describe("init: the harness", () => {
       res.text,
       /^ {2}static security audit stays on Claude Code: Codex CLI is at Support Level documented on it, and a security Stage needs tried\.\n {2}\$ gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS/m,
     );
+  });
+
+  it("pins every Stage the tag's kit does not run on the harness, from the kit's own file", async () => {
+    const args = ALL.map((a) => (a === HARNESSES ? SHIPPED : a));
+    const res = await withHarness("codex", args);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
+      "gh variable set AGENT_KIT_HARNESS --body codex",
+      ...["PLAN", "IMPLEMENT", "REVIEW", "SECURITY_AUDIT", "REVIEW_RESPONSE"].map(
+        (stage) => `gh variable set AGENT_KIT_${stage}_HARNESS --body claude-code`,
+      ),
+    ]);
+    has(res.text, `  plan stays on Claude Code: ${SHIPPED} does not run it on Codex CLI yet.\n`);
+    // No chosen Stage runs on Codex, so only Claude Code's secret is asked for.
+    assert.deepEqual(matching(res.text, SECRETS), [
+      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+      "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+    ]);
+  });
+
+  it("leaves a Stage the tag's kit runs on the harness, and asks for its secret", async () => {
+    const args = ALL.map((a) => (a === HARNESSES ? CODEX_PLAN : a));
+    const res = await withHarness("codex", args);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, /AGENT_KIT_PLAN_HARNESS/), []);
+    assert.equal(matching(res.text, HARNESS_COMMANDS).length, 5);
+    assert.deepEqual(matching(res.text, SECRETS).slice(0, 2), [
+      "gh secret set OPENAI_API_KEY",
+      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+    ]);
   });
 
   it("pins every Stage with no Support Level", async () => {

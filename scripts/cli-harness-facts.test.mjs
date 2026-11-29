@@ -65,8 +65,17 @@ describe("what it holds for each built-in harness", () => {
     assert.deepEqual(held.effortValues, ["low", "medium", "high", "xhigh", "max", "ultra"]);
     assert.equal(held.defaultModel, "gpt-6.2-sol");
     for (const stage of STAGES) {
-      assert.deepEqual(held.supportLevels[stage], { level: "documented", run: null }, stage);
+      const { level, run } = held.supportLevels[stage];
+      assert.deepEqual({ level, run }, { level: "documented", run: null }, stage);
     }
+  });
+
+  // scripts/harness-support-workflow-contract.test.py holds this to the workflows.
+  it("says in each cell whether this tag's kit runs the pair", () => {
+    const wired = (name) =>
+      STAGES.filter((stage) => shipped().harnesses[name].supportLevels[stage].wired);
+    assert.deepEqual(wired("claude-code"), STAGES);
+    assert.deepEqual(wired("codex"), ["deep-scan"]);
   });
 
   it("names every secret the adapter accepts, preferred first, each with where to get it", () => {
@@ -138,6 +147,7 @@ const SHAPE = [
   "harnesses.*.supportLevels: object",
   "harnesses.*.supportLevels.*.level: string|null",
   "harnesses.*.supportLevels.*.run: string|null",
+  "harnesses.*.supportLevels.*.wired: boolean",
 ];
 
 /** Every value at `path` in `value`, and whether each step of the path was there. */
