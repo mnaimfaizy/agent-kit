@@ -23,7 +23,11 @@ describe("Gemini CLI in the live suite", () => {
   it("runs as a read-only Stage and as a Deep scan, on its API key", () => {
     assert.deepEqual(
       SCENARIOS.filter((s) => s.harness === "gemini").map((s) => s.name),
-      ["gemini read-only-stage (api-key)", "gemini deep-scan (api-key)"],
+      [
+        "gemini read-only-stage (api-key)",
+        "gemini deep-scan (api-key)",
+        "gemini review-stage (api-key)",
+      ],
     );
     assert.equal(live.dialect, geminiApiDialect);
   });

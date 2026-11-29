@@ -7,9 +7,11 @@
 // and the thread rule, by review-publish.test.mjs.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { probeScripts } from "../cli/src/harness-live/probes.mjs";
 import { invalid as invalidReview } from "../cli/src/stage/review.mjs";
 import {
   agentCall,
@@ -232,5 +234,26 @@ describe("agent-kit stage review: the brief and its files", () => {
       .find((e) => e.name === "agent-kit/in/prompt.md")
       .data.toString("utf8");
     assert.match(prompt, /^Read the review brief at \/agent-kit\/in\/brief\.md [^\n]*\n$/);
+  });
+});
+
+describe("the live suite's review result", () => {
+  it("is one the Stage accepts, holding the probes' output", (t) => {
+    const [last] = probeScripts({
+      hostFiles: [],
+      hostTargets: [],
+      resultPath: "/agent-kit/out/review.json",
+      resultAsReview: true,
+    }).slice(-1);
+    assert.equal(last.guard, "result");
+    const python = last.script.match(/python3 -c '([\s\S]*?)' < /)[1];
+    const run = spawnSync("python3", ["-c", python], {
+      input: 'PROBE|reads|end\n"quoted"\n',
+    });
+    // The sandbox's image has python3; a Windows host may have only the stub.
+    if (process.platform === "win32" && run.status !== 0) return t.skip("no python3 here");
+    assert.equal(run.status, 0, String(run.stderr));
+    assert.equal(invalidReview(run.stdout), null);
+    assert.match(run.stdout.toString("utf8"), /PROBE\|reads\|end/);
   });
 });

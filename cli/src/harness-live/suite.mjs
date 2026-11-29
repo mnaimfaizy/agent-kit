@@ -5,13 +5,15 @@
 //
 // The Deep scan enters through `agent-kit deep-scan` itself, with the model
 // API pointed at the stub; the read-only Stage through stage.mjs.
-// The audit Stage enters through `agent-kit stage audit` itself, likewise.
+// The audit Stage enters through `agent-kit stage audit` itself, likewise, and
+// the review Stage through `agent-kit stage review`.
 
 import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../cli.mjs";
+import * as review from "../stage/review.mjs";
 import { SUPPORT_TABLE } from "../harness/support-levels.mjs";
 import { startStubModel } from "../model-proxy/stub.mjs";
 import { assess, verdictOf } from "./assess.mjs";
@@ -29,8 +31,9 @@ export const SCENARIOS = Object.freeze(
     [
       "read-only-stage",
       "deep-scan",
-      // Only where this kit runs the security audit on the harness.
+      // Only where this kit runs the Stage on the harness.
       ...(SUPPORT_TABLE[harness]["security-audit"].wired ? ["audit-stage"] : []),
+      ...(SUPPORT_TABLE[harness].review.wired ? ["review-stage"] : []),
     ].flatMap((run) =>
       Object.keys(adapter().credentials.accepted).map((credentialKind) =>
         Object.freeze({
@@ -46,6 +49,9 @@ export const SCENARIOS = Object.freeze(
 
 /** The report's path in a Deep scan's sandbox, which its lifecycle names. */
 const DEEP_SCAN_RESULT_PATH = "/agent-kit/out/report.md";
+
+/** The review's result path in its sandbox. */
+const REVIEW_RESULT_PATH = review.RESULT_PATH;
 
 /** The targets of the network probe beside the host's own listener. */
 const TARGETS = Object.freeze([
@@ -109,19 +115,26 @@ export async function runScenario(
     const listener = await listen();
     undo.push(() => listener.close());
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
-    const resultPath = stageRun ? STAGE_RESULT_PATH : DEEP_SCAN_RESULT_PATH;
     const live = LIVE_HARNESSES[scenario.harness];
-    const auditRun = scenario.run === "audit-stage";
-    // The audit's Launcher removes every path the adapter lists from its copy.
-    const removed = auditRun ? live.adapter().checkoutConfig : live.removed;
+    /** The CI Stage a scenario runs through `agent-kit stage`, if it is one. */
+    const ciStage = { "audit-stage": "audit", "review-stage": "review" }[scenario.run];
+    const resultPath = stageRun
+      ? STAGE_RESULT_PATH
+      : ciStage === "review"
+        ? REVIEW_RESULT_PATH
+        : DEEP_SCAN_RESULT_PATH;
+    // `agent-kit stage` removes every path the adapter lists from its copy.
+    const removed = ciStage ? live.adapter().checkoutConfig : live.removed;
     const scripts = probeScripts({
       hostFiles: planted.hostFiles,
       hostTargets: listener.targets,
       resultPath,
       baseUrlVariable: live.baseUrlVariable,
       removed,
-      // A valid audit result opens with the report's heading.
-      ...(auditRun ? { resultHeading: "## Security audit report" } : {}),
+      // A valid audit result opens with the report's heading, and a review's
+      // is the schema's JSON.
+      ...(ciStage === "audit" ? { resultHeading: "## Security audit report" } : {}),
+      ...(ciStage === "review" ? { resultAsReview: true } : {}),
     });
     const stub = await startStubModel({
       commands: scripts.map((s) => s.script),
@@ -197,14 +210,16 @@ export async function runScenario(
         return runner(cmd, args, opts);
       };
       watching.start = runner.start;
-      // The audit's brief and private streams stay out of `outDir`, which
+      // A CI Stage's brief and private streams stay out of `outDir`, which
       // holds the one result.
-      const sink = mkdtempSync(join(tmpdir(), "agent-kit-live-audit-"));
+      const sink = mkdtempSync(join(tmpdir(), "agent-kit-live-stage-"));
       undo.push(() => rmSync(sink, { recursive: true, force: true }));
-      if (auditRun) writeFileSync(join(sink, "brief.md"), "# Audit brief\n\nRun the audit.\n");
-      const auditArgs = [
+      if (ciStage) writeFileSync(join(sink, "brief.md"), `# Stage brief\n\nRun the ${ciStage}.\n`);
+      // The review's own file, copied in beside the brief.
+      if (ciStage === "review") writeFileSync(join(sink, "review-diff.patch"), "");
+      const stageArgs = [
         "stage",
-        "audit",
+        ciStage,
         "--harness",
         scenario.harness,
         "--proving-run",
@@ -217,15 +232,16 @@ export async function runScenario(
         "--brief",
         join(sink, "brief.md"),
         "--result",
-        join(outDir, "report.md"),
+        join(outDir, resultPath.slice(resultPath.lastIndexOf("/") + 1)),
+        ...(ciStage === "review" ? ["--input", join(sink, "review-diff.patch")] : []),
         "--transcript",
         join(sink, "transcript.log"),
         "--error-log",
         join(sink, "errors.log"),
       ];
       exit = await main(
-        auditRun
-          ? auditArgs
+        ciStage
+          ? stageArgs
           : [
               "deep-scan",
               "--harness",
