@@ -94,7 +94,7 @@ on:
         type: string
         default: ""
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. Only `claude-code` runs this Stage so far; any other value fails the run before the agent starts."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. Only `claude-code` runs this Stage so far; any other value fails the run before the agent starts."
         required: false
         type: string
         default: "claude-code"
@@ -185,11 +185,11 @@ jobs:
           harness="${HARNESS:-claude-code}"
           wired=claude-code
           unknown() {
-            echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, opencode, cursor, custom:<name>."
+            echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, antigravity, opencode, cursor, custom:<name>."
             exit 1
           }
           case "$harness" in
-            claude-code | codex | gemini | opencode | cursor) ;;
+            claude-code | codex | gemini | antigravity | opencode | cursor) ;;
             custom:*)
               [[ "$harness" =~ ^custom:[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || unknown
               ;;

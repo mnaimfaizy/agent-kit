@@ -41,7 +41,7 @@ PROVIDER_SECRETS = (
     "cursor_api_key",
 )
 # The harnesses of ADR 0022 that no Stage runs yet.
-UNWIRED = ("codex", "gemini", "opencode", "cursor", "custom:my-harness")
+UNWIRED = ("codex", "gemini", "antigravity", "opencode", "cursor", "custom:my-harness")
 # The variable token of each workflow's Stage, as in AGENT_KIT_<STAGE>_EFFORT.
 STAGE_TOKENS = {
     "agent-plan-reusable.yml": "PLAN",
@@ -253,7 +253,7 @@ def test_check_refuses_an_unknown_harness_and_lists_the_accepted_names() -> None
             r, output = run_check(name, harness=harness)
             assert r.returncode == 1, (name, harness)
             assert "::error title=Unknown harness::" in r.stdout, (name, harness, r.stdout)
-            assert "claude-code, codex, gemini, opencode, cursor, custom:<name>" in r.stdout, r.stdout
+            assert "claude-code, codex, gemini, antigravity, opencode, cursor, custom:<name>" in r.stdout, r.stdout
             # The value is never echoed into the log.
             assert "foo" not in r.stdout and "../x" not in r.stdout
             assert output == ""

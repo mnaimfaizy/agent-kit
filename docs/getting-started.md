@@ -204,7 +204,7 @@ gh variable set AGENT_KIT_IMPLEMENT_ENABLED --body false
 
 Set a flow's switch to anything but `true` (or delete it) to stop it instantly without a commit.
 
-**Harness, model and effort (optional).** Each Stage reads its own variable first, then the shared one, then the default in the last row. The harness is `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>` (`antigravity` only on the Deep scan so far: the other workflows do not accept the name yet); the Deep scan runs on `claude-code`, `codex`, `gemini` or `antigravity`, every other Stage on `claude-code` only so far, and any other value fails the run before the agent starts, naming why. A model left empty is filled in by the reusable workflow with the harness's default. With no effort set, `--effort` is left off and the model's own default applies. Change any of them at any time, with no commit needed:
+**Harness, model and effort (optional).** Each Stage reads its own variable first, then the shared one, then the default in the last row. The harness is `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`; the Deep scan runs on `claude-code`, `codex`, `gemini` or `antigravity`, every other Stage on `claude-code` only so far, and any other value fails the run before the agent starts, naming why. A model left empty is filled in by the reusable workflow with the harness's default. With no effort set, `--effort` is left off and the model's own default applies. Change any of them at any time, with no commit needed:
 
 <!-- generated:stage-harness-model-and-effort -->
 
