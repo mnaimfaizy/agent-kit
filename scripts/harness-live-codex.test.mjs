@@ -22,7 +22,11 @@ describe("the harnesses the live suite proves", () => {
     assert.deepEqual(Object.keys(LIVE_HARNESSES), Object.keys(ADAPTERS));
     assert.deepEqual(
       SCENARIOS.filter((s) => s.harness === "codex").map((s) => s.name),
-      ["codex read-only-stage (api-key)", "codex deep-scan (api-key)"],
+      [
+        "codex read-only-stage (api-key)",
+        "codex deep-scan (api-key)",
+        "codex audit-stage (api-key)",
+      ],
     );
   });
 
