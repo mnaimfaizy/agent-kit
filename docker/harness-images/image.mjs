@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { claudeCode } from "../../cli/src/harness/claude-code.mjs";
 import { codex } from "../../cli/src/harness/codex.mjs";
 import { gemini } from "../../cli/src/harness/gemini.mjs";
+import { opencode } from "../../cli/src/harness/opencode.mjs";
 
 /** Each Harness image: its adapter, the adapter's source and the Dockerfile. */
 export const HARNESSES = Object.freeze({
@@ -42,6 +43,11 @@ export const HARNESSES = Object.freeze({
     adapter: gemini,
     source: "cli/src/harness/gemini.mjs",
     dockerfile: "docker/harness-images/gemini.Dockerfile",
+  },
+  opencode: {
+    adapter: opencode,
+    source: "cli/src/harness/opencode.mjs",
+    dockerfile: "docker/harness-images/opencode.Dockerfile",
   },
 });
 
