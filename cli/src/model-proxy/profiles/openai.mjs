@@ -1,0 +1,208 @@
+// The `openai` provider profile (ADR 0023): everything the model proxy's core
+// (../core.mjs) knows about the OpenAI API. The real key goes in as the bearer
+// value of `Authorization`, and only the request headers Codex CLI sends pass
+// on: an organization or project header from the sandbox would pick what the
+// real key bills to.
+//
+// What it lets through is only what the sandboxed Codex CLI needs:
+// - only `POST /v1/responses`, with no query string;
+// - only a body with nothing that makes the API act outside the sandbox: every
+//   declared tool a client tool (a function, a custom tool, a namespace of
+//   those, or a tool search the client runs), wherever it is declared; no
+//   content that names a file or URL for the API to fetch; no item that
+//   refers to, or replays, something the API holds or ran; and nothing that
+//   has the API keep the request or answer it later.
+
+/** The model API every forwarded request goes to. */
+export const MODEL_API = "https://api.openai.com";
+
+/** The Responses API's own path, which alone spends tokens, and alone is forwarded. */
+export const RESPONSES_PATH = "/v1/responses";
+
+const ROUTES = Object.freeze([
+  Object.freeze({ method: "POST", path: RESPONSES_PATH, spends: true }),
+]);
+
+/** The largest request body the proxy reads, judges and forwards. */
+export const MAX_REQUEST = 32 * 1024 * 1024;
+
+/**
+ * The longest line of a stream the meter reads. A stream's closing event holds
+ * the whole answer beside its usage, so a line far over the core's default is
+ * ordinary, and one left unread would leave its tokens uncounted.
+ */
+const MAX_STREAM_LINE = 32 * 1024 * 1024;
+
+/** As the `anthropic` profile: fewer bytes per token than ordinary text takes. */
+const BYTES_PER_TOKEN = 2;
+
+/**
+ * The output tokens held against the cap for a request that declares no limit,
+ * as Codex CLI's requests declare none, until the answer says what it used.
+ */
+const UNDECLARED_OUTPUT = 32_000;
+
+/** How deep the body's input is walked; deeper is refused. */
+const MAX_DEPTH = 64;
+
+/** The request headers passed on, by name, beside those that start with one of the prefixes. */
+const FORWARDED_HEADERS = Object.freeze([
+  "accept",
+  "content-type",
+  "openai-beta",
+  "originator",
+  "session-id",
+  "thread-id",
+  "user-agent",
+  "x-client-request-id",
+]);
+const FORWARDED_PREFIXES = Object.freeze(["x-codex-", "x-openai-internal-codex-", "x-openai-subagent"]);
+
+/** The error type for each of the proxy's own refusals. */
+const ERROR_TYPES = Object.freeze({
+  unauthenticated: "authentication_error",
+  cap_reached: "permission_error",
+  invalid_request: "invalid_request_error",
+  too_large: "invalid_request_error",
+  busy: "rate_limit_error",
+});
+
+/** Body fields that point the API at something it holds, whatever their value. */
+const STORED = Object.freeze(["conversation", "previous_response_id", "prompt"]);
+
+/** Input items that name something the API holds, or a call the API itself ran. */
+const SERVER_ITEM =
+  /^(item_reference|web_search_call|image_generation_call|file_search_call|code_interpreter_call|computer_call(_output)?|mcp_[a-z_]+)$/;
+
+/** Fields that name content for the API to fetch: any value but `data:` is a fetch. */
+const FETCHED_URL = Object.freeze(["image_url", "audio_url", "file_url"]);
+
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Why a list of declared tools is refused, or null: each must be one the
+ * client runs.
+ * @param {unknown} tools @param {number} depth @returns {string | null}
+ */
+function toolsRefusal(tools, depth) {
+  if (!Array.isArray(tools)) return "tools that are not a list";
+  if (depth > MAX_DEPTH) return "content nested too deeply";
+  for (const tool of tools) {
+    if (!isObject(tool)) return "a tool that is not an object";
+    if (tool.type === "function" || tool.type === "custom") continue;
+    if (tool.type === "tool_search" && tool.execution === "client") continue;
+    if (tool.type !== "namespace") return "a server-side tool";
+    const why = toolsRefusal(tool.tools, depth + 1);
+    if (why) return why;
+  }
+  return null;
+}
+
+/** @param {unknown} value @param {number} depth @returns {string | null} */
+function contentRefusal(value, depth) {
+  if (value === null || typeof value !== "object") return null;
+  if (depth > MAX_DEPTH) return "content nested too deeply";
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const why = contentRefusal(item, depth + 1);
+      if (why) return why;
+    }
+    return null;
+  }
+  if (typeof value.type === "string" && SERVER_ITEM.test(value.type)) {
+    return "an item the model API holds or ran";
+  }
+  if (value.file_id !== undefined && value.file_id !== null) return "a file reference";
+  for (const key of FETCHED_URL) {
+    const url = value[key];
+    if (url === undefined || url === null) continue;
+    if (typeof url !== "string" || !url.startsWith("data:")) return "a URL to fetch";
+  }
+  for (const [key, child] of Object.entries(value)) {
+    // A declaration of tools is judged as one: a tool's schema may well name a
+    // property `file_id`.
+    const why =
+      key === "tools" ? toolsRefusal(child, depth + 1) : contentRefusal(child, depth + 1);
+    if (why) return why;
+  }
+  return null;
+}
+
+/**
+ * Why a Responses API request body, a JSON object, is refused, or null.
+ * @param {Record<string, unknown>} body
+ * @returns {string | null}  a short, fixed reason, never the sandbox's text
+ */
+export function requestRefusal(body) {
+  for (const key of STORED) {
+    if (Object.hasOwn(body, key)) return `a request with ${key}`;
+  }
+  for (const key of ["background", "store"]) {
+    if (body[key] !== undefined && body[key] !== false) return `a request with ${key}`;
+  }
+  if (Object.hasOwn(body, "tools")) {
+    const why = toolsRefusal(body.tools, 0);
+    if (why) return why;
+  }
+  // An object here would name one tool, a server-side one among them.
+  if (body.tool_choice !== undefined && typeof body.tool_choice !== "string") {
+    return "a tool choice that names a tool";
+  }
+  return contentRefusal(body.input, 0);
+}
+
+/**
+ * The `usage` of one answer, each token counted once: its input and its output
+ * tokens, from a JSON body or from a stream's closing event. The cached and
+ * the reasoning tokens are parts of those two, and so is the total. A figure
+ * repeated counts its highest value once.
+ * @returns {(answer: any) => number}  the tokens the body or event newly reports
+ */
+function usageReducer() {
+  const seen = { input_tokens: 0, output_tokens: 0 };
+  return (answer) => {
+    const usage = answer?.usage ?? answer?.response?.usage;
+    if (!usage || typeof usage !== "object") return 0;
+    let added = 0;
+    for (const key of Object.keys(seen)) {
+      const n = usage[key];
+      if (typeof n === "number" && Number.isFinite(n) && n > seen[key]) {
+        added += n - seen[key];
+        seen[key] = n;
+      }
+    }
+    return added;
+  };
+}
+
+/** @type {Readonly<import("../core.mjs").ProviderProfile>} */
+export const openai = Object.freeze({
+  upstream: MODEL_API,
+  credentialKinds: Object.freeze({
+    "api-key": (credential) => ["authorization", `Bearer ${credential}`],
+  }),
+  // The sandbox carries its caller key as a bearer value, which the core reads.
+  keyHeaders: Object.freeze([]),
+  forwardsHeader: (header) =>
+    FORWARDED_HEADERS.includes(header) ||
+    FORWARDED_PREFIXES.some((prefix) => header.startsWith(prefix)),
+  inScope: (path, decoded) => path === decoded && decoded.startsWith("/v1/"),
+  routes: ROUTES,
+  refusesQuery: true,
+  refusals: Object.freeze({
+    scope: "only the model API's /v1/ paths",
+    route: "only POST to the Responses API, with no query string",
+  }),
+  maxRequestBytes: MAX_REQUEST,
+  maxStreamLine: MAX_STREAM_LINE,
+  requestRefusal,
+  inputEstimate: (body) => Math.ceil(body.length / BYTES_PER_TOKEN),
+  declaredLimit: (body) => body.max_output_tokens ?? UNDECLARED_OUTPUT,
+  errorBody: (kind, message) => ({
+    error: { message, type: ERROR_TYPES[kind], code: kind },
+  }),
+  streamHint: /"(usage|model)"/,
+  // A JSON body names its model, and so does each of a stream's `response` events.
+  answeringModel: (answer) => answer?.model ?? answer?.response?.model,
+  usageReducer,
+});

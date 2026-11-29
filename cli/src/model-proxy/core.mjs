@@ -33,7 +33,10 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 /** How many requests may be in flight to the model API at once. */
 export const MAX_IN_FLIGHT = 4;
 
-/** How much of an answer the meter reads: a line of a stream, or a whole JSON body. */
+/**
+ * How much of an answer the meter reads: a line of a stream (unless the profile
+ * names a longer one), or a whole JSON body.
+ */
 const MAX_LINE = 1024 * 1024;
 const MAX_BODY = 16 * 1024 * 1024;
 
@@ -85,6 +88,10 @@ const DROPPED = [
  * @property {{ scope: string, route: string }} refusals  what a caller refused by
  *   `inScope` or by `routes` is told
  * @property {number} maxRequestBytes  the largest request body read, judged and forwarded
+ * @property {boolean} [refusesQuery]  whether a path with a query string is refused;
+ *   else the query is forwarded as sent
+ * @property {number} [maxStreamLine]  the longest line of a stream the meter reads,
+ *   where the API's events can pass the core's default of 1 MiB
  * @property {(body: object) => string | null} requestRefusal  why the parsed body, a JSON
  *   object, is refused, as a short fixed reason, or null
  * @property {(body: Buffer) => number} inputEstimate  the input tokens a request may spend
@@ -217,8 +224,9 @@ export async function startProxy(
       answerText(res, 403, profile.refusals.scope);
       return;
     }
+    const query = profile.refusesQuery === true && raw.includes("?");
     const route = profile.routes.find((r) => r.method === req.method && r.path === decoded);
-    if (!route) {
+    if (!route || query) {
       refuse(`${req.method} ${path}`);
       answerText(res, 403, profile.refusals.route);
       return;
@@ -537,7 +545,7 @@ function meter(r, profile, add, named) {
     pending += text;
     const lines = pending.split(/\r?\n/);
     pending = lines.pop() ?? "";
-    if (pending.length > MAX_LINE) pending = "";
+    if (pending.length > (profile.maxStreamLine ?? MAX_LINE)) pending = "";
     for (const line of lines) {
       if (line.startsWith("data:") && profile.streamHint.test(line)) parse(line.slice(5).trim());
     }
