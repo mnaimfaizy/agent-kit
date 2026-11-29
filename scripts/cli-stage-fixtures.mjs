@@ -23,8 +23,8 @@ import {
 } from "./cli-deep-scan-fixtures.mjs";
 import { tarOf } from "../cli/src/deep-scan/tar.mjs";
 
-export const OPENAI_KEY = "sk-proj-fake-openai-key-for-tests-only-0123456789";
-export const OAUTH_TOKEN = "sk-ant-oat01-fake-subscription-token-for-tests-only";
+export const OPENAI_KEY = "sk-proj-TEST-not-a-key-000000000000";
+export const OAUTH_TOKEN = "sk-ant-oat01-TEST-not-a-token-000000";
 
 /** An audit report the Stage accepts, as report-format.md lays one out. */
 export const AUDIT_REPORT = [
