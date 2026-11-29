@@ -131,7 +131,6 @@ describe("the openai profile's header allowlist", () => {
     "x-client-request-id": "r",
     "x-codex-turn-metadata": "{}",
     "x-openai-internal-codex-responses-lite": "true",
-    "openai-beta": "responses=v1",
   };
 
   it("passes the headers Codex sends and no other, the account's among those dropped", () =>
@@ -140,6 +139,7 @@ describe("the openai profile's header allowlist", () => {
         ...SENT,
         "openai-organization": "org-other",
         "openai-project": "proj-other",
+        "openai-beta": "something=v1",
         "x-api-key": "k",
         "x-unknown": "u",
         cookie: "c=1",
@@ -150,6 +150,7 @@ describe("the openai profile's header allowlist", () => {
       for (const header of [
         "openai-organization",
         "openai-project",
+        "openai-beta",
         "x-api-key",
         "x-unknown",
         "cookie",
@@ -199,11 +200,13 @@ describe("the openai profile's body filter lets only client tools through", () =
         },
         { tool_choice: "auto" },
         { input: "a plain string" },
+        { service_tier: "default", instructions: "be brief" },
+        { input: [{ role: "user", content: "no type" }] },
       ]) {
         const res = await send({ request: { ...TURN, ...extra } });
         assert.equal(res.status, 200, JSON.stringify(extra));
       }
-      assert.equal(seen.length, 6);
+      assert.equal(seen.length, 8);
     }));
 
   it("refuses each way to make the API act or fetch, as an API error", () =>
@@ -244,6 +247,17 @@ describe("the openai profile's body filter lets only client tools through", () =
         { prompt: { id: "pmpt_1" } },
         { background: true },
         { store: true },
+        { store: undefined },
+        { store: null },
+        { prompt_cache_retention: "24h" },
+        { metadata: {} },
+        { service_tier: "priority" },
+        { instructions: [{ type: "input_text", text: "t" }] },
+        { input: [{ id: "msg_1" }] },
+        { input: [{ type: "shell_call", environment: { type: "container_reference" } }] },
+        { input: [{ type: "tool_search_call", execution: "server" }] },
+        { input: ["text"] },
+        { input: {} },
       ]) {
         const res = await send({ request: { ...TURN, ...extra } });
         assert.equal(res.status, 400, JSON.stringify(extra));
@@ -260,6 +274,36 @@ describe("the openai profile's body filter lets only client tools through", () =
       for (let i = 0; i < 80; i += 1) content = [content];
       assert.equal((await send({ request: { ...TURN, input: content } })).status, 400);
     }));
+});
+
+describe("the openai profile sends on the body it judged", () => {
+  it("writes it out again, so a key given twice reaches the API once", async () => {
+    const bodies = [];
+    const api = createServer((req, res) => {
+      const chunks = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        bodies.push(Buffer.concat(chunks).toString("utf8"));
+        res.writeHead(200, { "content-type": JSON_TYPE }).end("{}");
+      });
+    });
+    await new Promise((r) => api.listen(0, "127.0.0.1", r));
+    const proxy = await startProxy(openai, {
+      credential: REAL,
+      kind: "api-key",
+      bind: "127.0.0.1",
+      upstream: `http://127.0.0.1:${api.address().port}`,
+    });
+    try {
+      const sent = '{"model":"m","store":true,"store":false}';
+      const res = await post(proxy.port, "/v1/responses", sent, { "content-type": JSON_TYPE });
+      assert.equal(res.status, 200);
+      assert.deepEqual(bodies, ['{"model":"m","store":false}']);
+    } finally {
+      await proxy.close();
+      await new Promise((r) => api.close(r));
+    }
+  });
 });
 
 describe("the openai profile's usage reducer counts each token once", () => {

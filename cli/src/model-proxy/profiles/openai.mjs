@@ -6,12 +6,13 @@
 //
 // What it lets through is only what the sandboxed Codex CLI needs:
 // - only `POST /v1/responses`, with no query string;
-// - only a body with nothing that makes the API act outside the sandbox: every
-//   declared tool a client tool (a function, a custom tool, a namespace of
-//   those, or a tool search the client runs), wherever it is declared; no
-//   content that names a file or URL for the API to fetch; no item that
-//   refers to, or replays, something the API holds or ran; and nothing that
-//   has the API keep the request or answer it later.
+// - only a body with nothing that makes the API act outside the sandbox: only
+//   the fields Codex CLI sends; `store` set to false, since the API keeps a
+//   request that says nothing; no premium service tier; every declared tool a
+//   client tool (a function, a custom tool, a namespace of those, or a tool
+//   search the client runs), wherever it is declared; only the input items
+//   Codex CLI sends, none naming something the API holds or ran; and no
+//   content that names a file or URL for the API to fetch.
 
 /** The model API every forwarded request goes to. */
 export const MODEL_API = "https://api.openai.com";
@@ -49,7 +50,6 @@ const MAX_DEPTH = 64;
 const FORWARDED_HEADERS = Object.freeze([
   "accept",
   "content-type",
-  "openai-beta",
   "originator",
   "session-id",
   "thread-id",
@@ -71,12 +71,54 @@ const ERROR_TYPES = Object.freeze({
   busy: "rate_limit_error",
 });
 
-/** Body fields that point the API at something it holds, whatever their value. */
-const STORED = Object.freeze(["conversation", "previous_response_id", "prompt"]);
+/**
+ * The body fields passed on: those Codex CLI sends. Any other is refused, so a
+ * field that names something the API holds (`prompt`, `conversation`,
+ * `previous_response_id`), or one the API adds later, never passes unjudged.
+ */
+export const BODY_FIELDS = Object.freeze([
+  "client_metadata",
+  "include",
+  "input",
+  "instructions",
+  "max_output_tokens",
+  "model",
+  "parallel_tool_calls",
+  "prompt_cache_key",
+  "reasoning",
+  "service_tier",
+  "store",
+  "stream",
+  "stream_options",
+  "text",
+  "tool_choice",
+  "tools",
+]);
 
-/** Input items that name something the API holds, or a call the API itself ran. */
-const SERVER_ITEM =
-  /^(item_reference|web_search_call|image_generation_call|file_search_call|code_interpreter_call|computer_call(_output)?|mcp_[a-z_]+)$/;
+/** The service tiers that bill a token at its ordinary price. */
+const SERVICE_TIERS = Object.freeze(["auto", "default"]);
+
+/**
+ * The input items passed on: those Codex CLI sends, each its own or a call a
+ * client ran. An item with no `type` is passed only as a message.
+ */
+export const INPUT_ITEMS = Object.freeze([
+  "additional_tools",
+  "agent_message",
+  "compaction",
+  "compaction_trigger",
+  "configuration_update",
+  "context_compaction",
+  "custom_tool_call",
+  "custom_tool_call_output",
+  "function_call",
+  "function_call_output",
+  "local_shell_call",
+  "message",
+  "reasoning",
+  "tool_search_call",
+  "tool_search_output",
+]);
 
 /** Fields that name content for the API to fetch: any value but `data:` is a fetch. */
 const FETCHED_URL = Object.freeze(["image_url", "audio_url", "file_url"]);
@@ -113,9 +155,6 @@ function contentRefusal(value, depth) {
     }
     return null;
   }
-  if (typeof value.type === "string" && SERVER_ITEM.test(value.type)) {
-    return "an item the model API holds or ran";
-  }
   if (value.file_id !== undefined && value.file_id !== null) return "a file reference";
   for (const key of FETCHED_URL) {
     const url = value[key];
@@ -132,16 +171,43 @@ function contentRefusal(value, depth) {
 }
 
 /**
+ * Why the body's input is refused, or null: a string, or a list of the items
+ * passed on, with nothing in them to fetch.
+ * @param {unknown} input @returns {string | null}
+ */
+function inputRefusal(input) {
+  if (input === undefined || typeof input === "string") return null;
+  if (!Array.isArray(input)) return "an input that is neither text nor a list";
+  for (const item of input) {
+    if (!isObject(item)) return "an input item that is not an object";
+    const message = item.type === undefined && "role" in item && "content" in item;
+    if (!message && !INPUT_ITEMS.includes(item.type)) {
+      return "an input item the sandbox does not send";
+    }
+    if (item.type?.startsWith("tool_search_") && (item.execution ?? "client") !== "client") {
+      return "a tool search the model API runs";
+    }
+  }
+  return contentRefusal(input, 0);
+}
+
+/**
  * Why a Responses API request body, a JSON object, is refused, or null.
  * @param {Record<string, unknown>} body
  * @returns {string | null}  a short, fixed reason, never the sandbox's text
  */
 export function requestRefusal(body) {
-  for (const key of STORED) {
-    if (Object.hasOwn(body, key)) return `a request with ${key}`;
+  if (!Object.keys(body).every((key) => BODY_FIELDS.includes(key))) {
+    return "a request field the sandbox does not send";
   }
-  for (const key of ["background", "store"]) {
-    if (body[key] !== undefined && body[key] !== false) return `a request with ${key}`;
+  if (body.store !== false) return "a request the model API would keep (store is not false)";
+  const tier = body.service_tier;
+  if (tier !== undefined && tier !== null && !SERVICE_TIERS.includes(tier)) {
+    return "a premium service tier";
+  }
+  const instructions = body.instructions;
+  if (instructions !== undefined && instructions !== null && typeof instructions !== "string") {
+    return "instructions that are not text";
   }
   if (Object.hasOwn(body, "tools")) {
     const why = toolsRefusal(body.tools, 0);
@@ -151,7 +217,7 @@ export function requestRefusal(body) {
   if (body.tool_choice !== undefined && typeof body.tool_choice !== "string") {
     return "a tool choice that names a tool";
   }
-  return contentRefusal(body.input, 0);
+  return inputRefusal(body.input);
 }
 
 /**
@@ -192,6 +258,7 @@ export const openai = Object.freeze({
   inScope: (path, decoded) => path === decoded && decoded.startsWith("/v1/"),
   routes: ROUTES,
   refusesQuery: true,
+  reserialises: true,
   refusals: Object.freeze({
     scope: "only the model API's /v1/ paths",
     route: "only POST to the Responses API, with no query string",
