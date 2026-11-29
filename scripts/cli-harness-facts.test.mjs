@@ -52,7 +52,12 @@ describe("cli/harnesses.json equals what the adapters say", () => {
 
 describe("what it holds for each built-in harness", () => {
   it("lists a harness for each adapter the kit has", () => {
-    assert.deepEqual(Object.keys(shipped().harnesses), ["claude-code", "codex", "gemini"]);
+    assert.deepEqual(Object.keys(shipped().harnesses), [
+      "claude-code",
+      "codex",
+      "gemini",
+      "antigravity",
+    ]);
   });
 
   it("holds Codex CLI's secret, efforts and default model, every pair at documented", () => {
