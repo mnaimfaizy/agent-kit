@@ -112,6 +112,10 @@ const DROPPED = [
  *   why the parsed body, a JSON object, is refused, as a short fixed reason, or null.
  *   `on` is the decoded path and the route it matched, for an API whose path says
  *   what the body is judged for (a model, a method); `rewrite` is given the same
+ * @property {(status: number, answer: any) => boolean} [refusesCredential]  for an
+ *   API that answers a credential it does not accept with something besides 401
+ *   or 403: whether this answer, its status and its body or one of a stream's
+ *   events, says that
  * @property {(body: Buffer) => number} inputEstimate  the input tokens a request may spend
  * @property {(body: any) => unknown} declaredLimit  the output tokens a request declares
  * @property {(kind: "unauthenticated" | "cap_reached" | "invalid_request" | "too_large" | "busy", message: string) => object} errorBody
@@ -147,7 +151,8 @@ const DROPPED = [
  *   `models` is each distinct model id the answers named, in the order first
  *   seen, at most MAX_KEPT of them, and only plain ids of MAX_ENTRY or fewer.
  *   `credentialRefused` is true when at least one request was forwarded and
- *   the model API answered every one with 401 or 403: it refused the
+ *   the model API answered every one with 401 or 403, or with what the
+ *   profile reads as the same: it refused the
  *   credential (a request that got no answer, or still waits for one, is not
  *   a refusal). The proxy's own refusals (a path, a host, the cap) are not
  *   answers of the model API, so they never count.
@@ -211,6 +216,8 @@ export async function startProxy(
     else moreModels = true;
   };
   let pastCap = 0;
+  /** Answers the profile read as a refused credential, by neither 401 nor 403. */
+  let refusedByAnswer = 0;
   let inFlight = 0;
   let reserved = 0;
   let heldBack = 0;
@@ -374,6 +381,12 @@ export async function startProxy(
           const status = r.statusCode ?? 502;
           succeeded = status >= 200 && status < 300;
           count(String(r.statusCode ?? "error"));
+          let judged = succeeded || status === 401 || status === 403;
+          const judge = (answer) => {
+            if (judged || !profile.refusesCredential?.(status, answer)) return;
+            judged = true;
+            refusedByAnswer += 1;
+          };
           // The reservation holds until the answer has been read whole, and
           // so counted, even if the sandbox stops listening first.
           meter(
@@ -384,6 +397,7 @@ export async function startProxy(
               tokens += n;
             },
             answeredBy,
+            judge,
             settle,
           );
           // Read on to the end when the caller's side closes: what a pipe to a
@@ -446,12 +460,12 @@ export async function startProxy(
     refused,
     tokens: () => tokens,
     models: () => [...models],
-    // Every forwarded request answered, and each answer a 401 or 403.
+    // Every forwarded request answered, and each answer a refusal of the credential.
     credentialRefused: () =>
       forwarded > 0 &&
       [...statuses].reduce(
         (sum, [status, n]) => (status === "401" || status === "403" ? sum + n : sum),
-        0,
+        refusedByAnswer,
       ) === forwarded,
     summary() {
       const byStatus = [...statuses].map(([s, n]) => `${s} x${n}`).join(", ");
@@ -566,16 +580,18 @@ function callerHolds(headers, keyHeaders, key) {
  * @param {ProviderProfile} profile
  * @param {(n: number) => void} add  called with each newly counted amount
  * @param {(model: unknown) => void} named  called with each model an answer names
+ * @param {(answer: unknown) => void} judge  called with each answer read
  * @param {() => void} done  called once, when the answer has ended and all it
  *   reports has been counted, or it can be read no further
  */
-function meter(r, profile, add, named, done) {
+function meter(r, profile, add, named, judge, done) {
   // An answer cut short never ends: only its close says it is over.
   r.on("close", () => {
     if (!r.complete) done();
   });
   const reduce = profile.usageReducer();
   const take = (answer) => {
+    judge(answer);
     const model = profile.answeringModel(answer);
     if (model !== undefined) named(model);
     const n = reduce(answer);

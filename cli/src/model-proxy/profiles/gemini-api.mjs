@@ -262,6 +262,22 @@ function usageReducer() {
   };
 }
 
+/**
+ * Whether an answer says the API does not accept the key, beside a 401 or 403:
+ * a mistyped or expired one is answered `400`, its reason `API_KEY_INVALID`.
+ * @param {number} status @param {any} answer  one error, or a list of them
+ */
+function refusesCredential(status, answer) {
+  if (status !== 400) return false;
+  return [answer]
+    .flat()
+    .some(
+      (one) =>
+        Array.isArray(one?.error?.details) &&
+        one.error.details.some((detail) => detail?.reason === "API_KEY_INVALID"),
+    );
+}
+
 /** @type {Readonly<import("../core.mjs").ProviderProfile>} */
 export const geminiApi = Object.freeze({
   upstream: MODEL_API,
@@ -281,6 +297,7 @@ export const geminiApi = Object.freeze({
   maxRequestBytes: MAX_REQUEST,
   maxStreamLine: MAX_STREAM_LINE,
   requestRefusal,
+  refusesCredential,
   inputEstimate: (body) => Math.ceil(body.length / BYTES_PER_TOKEN),
   declaredLimit: (body) => body.generationConfig?.maxOutputTokens,
   errorBody: (kind, message) => {

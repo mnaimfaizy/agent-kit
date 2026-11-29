@@ -474,3 +474,43 @@ describe("the gemini-api profile's usage", () => {
       assert.ok(proxy.tokens() < 2 * OUTPUT_CEILING, "a token count spends nothing");
     }));
 });
+
+describe("the gemini-api profile and a key the API does not know", () => {
+  /** The Gemini API's answer to a mistyped or expired key: a 400 that names the reason. */
+  const error = (reason) => ({
+    error: {
+      code: 400,
+      message: "x",
+      status: "INVALID_ARGUMENT",
+      details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason }],
+    },
+  });
+  const refusedAfter = async (opts, requests = [{}]) => {
+    let refused;
+    await withProxy(opts, async ({ send, proxy }) => {
+      for (const request of requests) await (await send(request)).text();
+      refused = proxy.credentialRefused();
+    });
+    return refused;
+  };
+
+  it("says the credential was refused when every answer is that 400", async () => {
+    const text = JSON.stringify(error("API_KEY_INVALID"));
+    assert.equal(await refusedAfter({ status: 400, text }, [{}, { path: WHOLE }]), true);
+    assert.equal(await refusedAfter({ status: 400, text: `[${text}]` }), true, "as a list");
+  });
+
+  it("says so for 401 and 403 too, and for no other answer", async () => {
+    for (const status of [401, 403]) assert.equal(await refusedAfter({ status }), true);
+    for (const [status, body] of [
+      [400, error("FIELD_INVALID")],
+      [400, { error: { code: 400, status: "INVALID_ARGUMENT" } }],
+      [400, {}],
+      [429, error("API_KEY_INVALID")],
+      [200, error("API_KEY_INVALID")],
+    ]) {
+      const text = JSON.stringify(body);
+      assert.equal(await refusedAfter({ status, text }), false, `${status} ${text}`);
+    }
+  });
+});
