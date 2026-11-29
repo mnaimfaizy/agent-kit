@@ -520,6 +520,18 @@ describe("stage-support", () => {
     assert.match(about(r, "audit"), /documented.*refused once the audit moves to the Launcher/);
   });
 
+  // Codex runs the audit on the Launcher, though the workflow keeps the action
+  // step for Claude Code, so a Codex run below tried is refused today.
+  it("fails a Codex security audit below tried on this tag's workflow", () => {
+    const r = support({
+      ...audit,
+      variables: { AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex" },
+      openTag: shippedFacts,
+    });
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(about(r, "audit"), /below tried/);
+  });
+
   it("fails a security audit below tried once the tag's workflow has moved", () => {
     const path = ".github/workflows/security-audit-reusable.yml";
     const moved = readRepo(path)

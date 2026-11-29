@@ -313,6 +313,7 @@ function gitConfig(ctx) {
 const PUBLISH = ".github/security-audit/publish-draft-advisory.sh";
 const COMMENT = ".github/security-audit/comment-pr-counts.sh";
 const NOTIFY = ".github/security-audit/notify-email.sh";
+const STATUS = ".github/security-audit/status-comment.sh";
 const FAKE_REPOSITORY = "fixture-owner/fixture-repo";
 // The finding text: it must reach the private draft and never the public log.
 const MARKER = "FIXTURE-FINDING-BODY-never-in-the-public-log";
@@ -526,6 +527,87 @@ function prComment(ctx) {
     const r = run(bash(), [repoPath(COMMENT), ...c.args], { cwd: d.dir, env: d.env(c.env) });
     const calls = records(d.log);
     return verdict(c.name, c.expect({ r, calls }), `exit ${r.status}, ${calls.length} gh call(s)`);
+  });
+}
+
+function statusComment(ctx) {
+  const given = {
+    GH_TOKEN: FAKE_TOKEN,
+    PR: "7",
+    HARNESS: "codex",
+    RUN_URL: `https://github.com/${FAKE_REPOSITORY}/actions/runs/1`,
+  };
+  const body = (calls) => calls[0]?.argv.find((a) => a.startsWith("body=")) ?? "";
+  const nothing = ({ calls }) => [[calls.length === 0, "no gh call"]];
+  const cases = [
+    {
+      name: "a start posts one comment naming the harness and the run",
+      args: ["start"],
+      expect: ({ r, calls, output }) => [
+        [r.status === 0, "exit 0"],
+        [calls.length === 1, "one gh call"],
+        [
+          calls[0]?.argv.includes(`repos/${FAKE_REPOSITORY}/issues/7/comments`),
+          "the PR's comments",
+        ],
+        [
+          body(calls).includes("harness `codex`") && body(calls).includes(given.RUN_URL),
+          "the harness and the run link",
+        ],
+        [output === "comment_id=1\n", "the comment's id in the step output"],
+        [calls[0]?.tokenVariables.includes("GH_TOKEN"), "a token set for gh"],
+      ],
+    },
+    {
+      name: "a finish edits that comment, with no text from the run",
+      args: ["finish", "1"],
+      env: { PUBLISHED: "success", COUNT: MARKER, STAGE_CODE: "0" },
+      expect: ({ r, calls }) => [
+        [r.status === 0, "exit 0"],
+        [calls.length === 1, "one gh call"],
+        [calls[0]?.argv.includes("PATCH"), "an edit"],
+        [body(calls).includes("Status: completed."), "a kit-written outcome"],
+        [!body(calls).includes(MARKER), "a count that is no number left out"],
+      ],
+    },
+    {
+      name: "a pull request number that is not one posts nothing",
+      args: ["start"],
+      env: { PR: "7; echo injected" },
+      expect: (o) => [[o.r.status === 0, "exit 0"], ...nothing(o)],
+    },
+    {
+      name: "a harness the kit does not name posts nothing",
+      args: ["start"],
+      env: { HARNESS: "codex`) injected" },
+      expect: (o) => [[o.r.status !== 0, "a non-zero exit"], ...nothing(o)],
+    },
+    {
+      name: "a comment id that is not a number edits nothing",
+      args: ["finish", "1/../../2"],
+      expect: (o) => [[o.r.status !== 0, "a non-zero exit"], ...nothing(o)],
+    },
+    {
+      name: "a comment gh cannot post never fails the audit",
+      args: ["start"],
+      env: { DEEP_SCAN_GH_FAIL: "1" },
+      expect: ({ r, output }) => [
+        [r.status === 0, "exit 0"],
+        [output === "", "no comment id"],
+      ],
+    },
+  ];
+  return cases.map((c) => {
+    const d = deliveryCase(ctx, c.name);
+    const env = d.env({ ...given, ...c.env });
+    const r = run(bash(), [repoPath(STATUS), ...c.args], { cwd: d.dir, env });
+    const calls = records(d.log);
+    const output = existsSync(env.GITHUB_OUTPUT) ? readFileSync(env.GITHUB_OUTPUT, "utf8") : "";
+    return verdict(
+      c.name,
+      c.expect({ r, calls, output }),
+      `exit ${r.status}, ${calls.length} gh call(s)`,
+    );
   });
 }
 
@@ -864,6 +946,7 @@ const FIXTURES = {
   "git-config": { drives: GIT_CONFIG_CHECK, run: gitConfig },
   "publish-advisory": { drives: PUBLISH, run: publishAdvisory },
   "pr-comment": { drives: COMMENT, run: prComment },
+  "status-comment": { drives: STATUS, run: statusComment },
   "notify-email": { drives: NOTIFY, run: notifyEmail },
   "cli-init": { drives: `${CLI} init`, run: cliInit },
   "cli-upgrade": { drives: `${CLI} upgrade`, run: cliUpgrade },

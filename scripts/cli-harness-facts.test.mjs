@@ -80,7 +80,7 @@ describe("what it holds for each built-in harness", () => {
     const wired = (name) =>
       STAGES.filter((stage) => shipped().harnesses[name].supportLevels[stage].wired);
     assert.deepEqual(wired("claude-code"), STAGES);
-    assert.deepEqual(wired("codex"), ["deep-scan"]);
+    assert.deepEqual(wired("codex"), ["deep-scan", "security-audit"]);
   });
 
   it("names every secret the adapter accepts, preferred first, each with where to get it", () => {

@@ -69,7 +69,7 @@ It copies the Kit-owned paths, writes the Caller workflows and a Threat pack ske
 
 ## The CLI
 
-[`@mnaimfaizy/agent-kit`](https://www.npmjs.com/package/@mnaimfaizy/agent-kit) adopts, checks and upgrades the kit in a Consumer, and launches a Deep scan. The package holds only code: kit files are always read from the git tag your `uses:` pins name. Its version matches the Release line.
+[`@mnaimfaizy/agent-kit`](https://www.npmjs.com/package/@mnaimfaizy/agent-kit) adopts, checks and upgrades the kit in a Consumer, launches a Deep scan and runs CI Stages. The package holds only code: kit files are always read from the git tag your `uses:` pins name. Its version matches the Release line.
 
 | Command               | What it does                                                                                                                                                                                                                                                                |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -77,6 +77,7 @@ It copies the Kit-owned paths, writes the Caller workflows and a Threat pack ske
 | `doctor`              | Read-only check of Kit-owned paths, pins, secrets, variables, labels, the Claude GitHub App, rulesets, the Review response mode, and each Stage's harness, credential, effort, model and Support Level. `--ci` checks only paths, pins and the Scan recipe, for a PR check. |
 | `upgrade --tag <tag>` | Replaces each Kit-owned path from the new tag and rewrites the `@<tag>` of every Agent-kit pin, then prints the `examples/` diff to apply by hand.                                                                                                                          |
 | `deep-scan`           | The Deep scan launcher: a bounded Deep scan of the default branch, from its Scan recipe, in a sandbox on an accepted runtime, with a private report. `--verify --ref` is a Verification run.                                                                                |
+| `stage`               | Runs one CI Stage through the Launcher, as the reusable workflows do: `stage audit`, the static security audit, in the same sandbox behind the model proxy, writing the Stage result and the raw transcript to private files.                                               |
 
 Run each with `npx @mnaimfaizy/agent-kit <command>`. `init` and `upgrade` ask before writing, change only local files and commit nothing. Details: [cli/README.md](cli/README.md), [checking a setup with `doctor`](docs/getting-started.md#check-the-setup-with-doctor) and [upgrading](docs/getting-started.md#upgrading).
 
@@ -87,7 +88,7 @@ Run each with `npx @mnaimfaizy/agent-kit <command>`. `init` and `upgrade` ask be
 | `.github/workflows/*-reusable.yml`   | Reusable job bodies. Consumers reference these with `uses:`; never copy them.                                                                                                                                                  |
 | `.github/agent-runtime/`             | PreToolUse hooks confining reads to the workspace and the implementer's writes and pushes, plus a git-config check. Copy.                                                                                                      |
 | `.github/agent-pipeline/`            | Planner prompt, implementer instructions, draft-PR fallback script. Copy.                                                                                                                                                      |
-| `.github/security-audit/`            | Audit prompt, advisory publisher, PR counts comment, optional email notifier. Copy.                                                                                                                                            |
+| `.github/security-audit/`            | Audit prompt, advisory publisher, PR counts comment, `codex` status comment, optional email notifier. Copy.                                                                                                                    |
 | `.github/agent-review-response/`     | Trusted script of the Review response flow: builds the Work list and brief, validates and pushes the round's commits, replies and resolves. Copy.                                                                              |
 | `.claude/skills/`                    | **Portable skills**: `code-review`, `security-audit`, `security-finding-triage`, `security-response`, `explainer`, `instruction-drift-audit`, `qa-plan`, `manual-qa`, `plain-prose`, `orchestrate`, `address-pr-review`. Copy. |
 | `kit-owned-paths.txt`                | The list of paths above that you copy from a tag and replace whole on upgrade.                                                                                                                                                 |

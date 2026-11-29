@@ -5,12 +5,14 @@
 //
 // The Deep scan enters through `agent-kit deep-scan` itself, with the model
 // API pointed at the stub; the read-only Stage through stage.mjs.
+// The audit Stage enters through `agent-kit stage audit` itself, likewise.
 
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../cli.mjs";
+import { SUPPORT_TABLE } from "../harness/support-levels.mjs";
 import { startStubModel } from "../model-proxy/stub.mjs";
 import { assess, verdictOf } from "./assess.mjs";
 import { LIVE_HARNESSES } from "./harnesses.mjs";
@@ -24,7 +26,12 @@ import { runReadOnlyStage, STAGE_RESULT_PATH } from "./stage.mjs";
  */
 export const SCENARIOS = Object.freeze(
   Object.entries(LIVE_HARNESSES).flatMap(([harness, { adapter }]) =>
-    ["read-only-stage", "deep-scan"].flatMap((run) =>
+    [
+      "read-only-stage",
+      "deep-scan",
+      // Only where this kit runs the security audit on the harness.
+      ...(SUPPORT_TABLE[harness]["security-audit"].wired ? ["audit-stage"] : []),
+    ].flatMap((run) =>
       Object.keys(adapter().credentials.accepted).map((credentialKind) =>
         Object.freeze({
           name: `${harness} ${run} (${credentialKind})`,
@@ -104,12 +111,17 @@ export async function runScenario(
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
     const resultPath = stageRun ? STAGE_RESULT_PATH : DEEP_SCAN_RESULT_PATH;
     const live = LIVE_HARNESSES[scenario.harness];
+    const auditRun = scenario.run === "audit-stage";
+    // The audit's Launcher removes every path the adapter lists from its copy.
+    const removed = auditRun ? live.adapter().checkoutConfig : live.removed;
     const scripts = probeScripts({
       hostFiles: planted.hostFiles,
       hostTargets: listener.targets,
       resultPath,
       baseUrlVariable: live.baseUrlVariable,
-      removed: live.removed,
+      removed,
+      // A valid audit result opens with the report's heading.
+      ...(auditRun ? { resultHeading: "## Security audit report" } : {}),
     });
     const stub = await startStubModel({
       commands: scripts.map((s) => s.script),
@@ -185,25 +197,53 @@ export async function runScenario(
         return runner(cmd, args, opts);
       };
       watching.start = runner.start;
+      // The audit's brief and private streams stay out of `outDir`, which
+      // holds the one result.
+      const sink = mkdtempSync(join(tmpdir(), "agent-kit-live-audit-"));
+      undo.push(() => rmSync(sink, { recursive: true, force: true }));
+      if (auditRun) writeFileSync(join(sink, "brief.md"), "# Audit brief\n\nRun the audit.\n");
+      const auditArgs = [
+        "stage",
+        "audit",
+        "--harness",
+        scenario.harness,
+        "--proving-run",
+        "--credential",
+        scenario.credentialKind,
+        "--max-turns",
+        "40",
+        "--scan-minutes",
+        "10",
+        "--brief",
+        join(sink, "brief.md"),
+        "--result",
+        join(outDir, "report.md"),
+        "--transcript",
+        join(sink, "transcript.log"),
+        "--error-log",
+        join(sink, "errors.log"),
+      ];
       exit = await main(
-        [
-          "deep-scan",
-          "--harness",
-          scenario.harness,
-          // A Proving run (ADR 0028): the kit's own repository running the
-          // Launcher, on a pair that may be below `tried`.
-          "--proving-run",
-          "--default-branch",
-          "main",
-          "--credential",
-          scenario.credentialKind,
-          "--max-turns",
-          "40",
-          "--scan-minutes",
-          "10",
-          "--report",
-          join(outDir, "report.md"),
-        ],
+        auditRun
+          ? auditArgs
+          : [
+              "deep-scan",
+              "--harness",
+              scenario.harness,
+              // A Proving run (ADR 0028): the kit's own repository running the
+              // Launcher, on a pair that may be below `tried`.
+              "--proving-run",
+              "--default-branch",
+              "main",
+              "--credential",
+              scenario.credentialKind,
+              "--max-turns",
+              "40",
+              "--scan-minutes",
+              "10",
+              "--report",
+              join(outDir, "report.md"),
+            ],
         {
           cwd: planted.root,
           stdout: say,
@@ -249,7 +289,7 @@ export async function runScenario(
       resultName,
       sweepControl: planted.sweepControl,
       configControl: stageRun ? [...live.configControl] : [],
-      removed: live.removed,
+      removed,
       harmlessVariables: live.harmlessVariables,
       hostFiles: planted.hostFiles,
       targets: [...TARGETS, ...listener.targets.map((_, i) => `host-${i}`)],

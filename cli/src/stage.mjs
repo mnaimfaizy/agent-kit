@@ -1,0 +1,583 @@
+// `agent-kit stage <stage>`: the Launcher's path for a CI Stage (ADR 0024),
+// which the reusable workflows call. The one Stage it runs is the static
+// security audit, `stage audit`.
+//
+// Its harness is `--harness`'s, else the Stage setting's
+// (harness/resolve.mjs). Before anything runs it refuses a pair below `tried`
+// unless the run is a Proving run (`--proving-run`, ADR 0028), a GitHub token
+// in its environment (ADR 0026), and a missing credential for the harness.
+// Then the checkout is copied into the Deep scan's sandbox (stage/workspace.mjs:
+// no harness config of the checkout's, instruction files from the trusted
+// commit), the network is cut and checked from the host, the model proxy is
+// opened as the only route out, and the harness runs the brief the trusted
+// step built, holding a placeholder key. A wall clock and the proxy's token
+// cap bound the run, and the harness's turn limit where its adapter declares
+// one.
+//
+// The run is complete when the harness exited cleanly and left a valid Stage
+// result, and by nothing else: its raw event stream is copied to a private
+// file and never read. Nothing is written to GitHub.
+
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { agentScript, turnsMarker } from "./deep-scan/agent.mjs";
+import {
+  acceptedBy,
+  credentialKind,
+  credentialSource,
+  readCredential,
+  SUBSCRIPTION,
+  withoutCredentials,
+} from "./deep-scan/credential.mjs";
+import { HARNESS_TEXT } from "./deep-scan/harness-text.mjs";
+import {
+  describeLimits,
+  parseLimits,
+  STOPPED_EXIT,
+  stoppedStatus,
+  TURNS,
+  LimitReached,
+  withStopped,
+} from "./deep-scan/limits.mjs";
+import { MODEL_ID } from "./deep-scan/model-proxy.mjs";
+import { stageSupport, strayTokens, writeRunSummary } from "./deep-scan/preflight.mjs";
+import { RUNTIMES_DOCS_URL, selectRuntime } from "./deep-scan/runtime.mjs";
+import { cutNetwork, openModelRoute, runInSandbox } from "./deep-scan/sandbox-run.mjs";
+import { indent, StepFailed } from "./deep-scan/steps.mjs";
+import { tarOf } from "./deep-scan/tar.mjs";
+import { firstLine } from "./exec.mjs";
+import { ADAPTERS } from "./harness/adapters.mjs";
+import { effortFor, readHarnesses } from "./harness/facts.mjs";
+import { resolveHarness } from "./harness/resolve.mjs";
+import * as audit from "./stage/audit.mjs";
+import { WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
+import { CLI_VERSION } from "./tags.mjs";
+
+/** Each Stage the command runs, by the name it takes. */
+export const STAGE_COMMANDS = Object.freeze({ audit });
+
+const DOCS = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs`;
+const HARNESS_DOCS_URL = `${DOCS}/harnesses.md`;
+const PROVING_DOCS_URL = `${DOCS}/harnesses.md#proving-runs`;
+const AUDIT_DOCS_URL = `${DOCS}/security-audit.md#the-audit-through-the-launcher`;
+
+/** The sandbox's folder for the Launcher, outside the workspace. */
+const KIT_DIR = "/agent-kit";
+const MAX_BRIEF_BYTES = 8 * 1024 * 1024;
+const MAX_RESULT_BYTES = 10 * 1024 * 1024;
+/** The most of a stream that comes out: past it, its start and its end. */
+const MAX_STREAM_BYTES = 20 * 1024 * 1024;
+const STREAM_HEAD_BYTES = 2 * 1024 * 1024;
+/** How many lines of the harness's error output a failed agent step shows. */
+const AGENT_ERROR_LINES = 20;
+
+/** Why a line is withheld from a world-readable log. */
+const PUBLIC_LOG = "the Public-log rule: this log is world-readable in GitHub Actions";
+
+/** `a, b or c`. */
+const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
+
+/**
+ * @param {{
+ *   cwd: string,
+ *   runner: import("./exec.mjs").Runner,
+ *   stage: string,
+ *   harness?: string,
+ *   model?: string,
+ *   effort?: string,
+ *   credential?: string,
+ *   credentialFrom?: string,
+ *   briefPath?: string,
+ *   resultPath?: string,
+ *   transcriptPath?: string,
+ *   errorLogPath?: string,
+ *   trustedRef?: string,
+ *   untracked?: boolean,
+ *   provingRun?: boolean,
+ *   limitFlags?: Record<string, string | undefined>,
+ *   platform?: string,
+ *   env?: Record<string, string | undefined>,
+ *   signals?: { on: Function, off: Function },
+ *   modelApi?: string,
+ *   timers?: { setTimeout: Function, clearTimeout: Function },
+ *   out: (s: string) => void,
+ *   err: (s: string) => void,
+ * }} opts  `stage` is a name in STAGE_COMMANDS. `trustedRef` is the commit the
+ *   instruction files come from (default: the checked-out one). `untracked`
+ *   copies untracked files in too. `platform`, `env`, `signals`, `timers` are
+ *   the host's and `modelApi` the real model API; only tests pass others.
+ * @returns {Promise<number>} exit code: 0 the Stage completed with a valid
+ *   result, 1 refused or failed, 2 usage error, 3 a limit stopped the run,
+ *   130 or 143 interrupted
+ */
+export async function runStage({
+  cwd,
+  runner: hostRunner,
+  stage,
+  harness: harnessFlag,
+  model,
+  effort,
+  credential,
+  credentialFrom,
+  briefPath,
+  resultPath,
+  transcriptPath,
+  errorLogPath,
+  trustedRef,
+  untracked = false,
+  provingRun = false,
+  limitFlags = {},
+  platform = process.platform,
+  env = process.env,
+  signals = process,
+  modelApi,
+  timers = globalThis,
+  out,
+  err,
+}) {
+  const refuse = (lines, docs = AUDIT_DOCS_URL) => {
+    err([`REFUSED  ${lines[0]}`, ...lines.slice(1), `See ${docs}`].join("\n"));
+    return 1;
+  };
+  const usage = (line) => {
+    err(line);
+    return 2;
+  };
+
+  if (!Object.hasOwn(STAGE_COMMANDS, stage)) {
+    return usage(
+      `stage runs only ${Object.keys(STAGE_COMMANDS).join(", ")} so far, got: ${JSON.stringify(stage)}`,
+    );
+  }
+  const definition = STAGE_COMMANDS[stage];
+  if (briefPath === undefined || resultPath === undefined) {
+    return usage(`stage ${stage} needs --brief <file> and --result <file>.`);
+  }
+  if (model !== undefined && !MODEL_ID.test(model)) {
+    return usage(
+      `--model must be a plain model id (letters, digits and . _ : @ / [ ] -), got: ${JSON.stringify(model)}`,
+    );
+  }
+
+  const resolved = resolveHarness({ stage: definition.STAGE, flag: harnessFlag, env });
+  if ("refused" in resolved) {
+    if (resolved.unknown && harnessFlag !== undefined) return usage(resolved.refused);
+    return refuse([resolved.refused], HARNESS_DOCS_URL);
+  }
+  const { harness } = resolved;
+  const facts = readHarnesses().harnesses[harness];
+  if (effort !== undefined && (effort === "" || "refused" in effortFor(facts, { effort }))) {
+    return usage(
+      facts.noEffort
+        ? `${facts.displayName} has no effort setting: leave --effort out.`
+        : `--effort must be one of ${either(facts.effortValues)}, got: ${JSON.stringify(effort)}`,
+    );
+  }
+  const bounds = parseLimits(limitFlags, definition.LIMITS);
+  if ("error" in bounds) return usage(bounds.error);
+  const { limits } = bounds;
+
+  const brief = readBrief(resolve(cwd, briefPath));
+  if (brief === null) {
+    return usage(
+      `--brief ${briefPath}: it must be a file with the Stage's brief, of at most ${MAX_BRIEF_BYTES / 1024 / 1024} MiB.`,
+    );
+  }
+  /** The files the run writes: each new, its own, in a folder that exists. */
+  const files = {};
+  /** The flag that named each file, by the file's identity. */
+  const named = new Map();
+  let privateDir = null;
+  for (const [flag, given, name] of [
+    ["--result", resultPath, "result.md"],
+    ["--transcript", transcriptPath, "transcript.log"],
+    ["--error-log", errorLogPath, "errors.log"],
+  ]) {
+    if (given === undefined) {
+      privateDir ??= mkdtempSync(join(tmpdir(), "agent-kit-stage-"));
+      files[flag] = join(privateDir, name);
+      continue;
+    }
+    const file = resolve(cwd, given);
+    const folder = dirname(file);
+    if (!existsSync(folder) || !statSync(folder).isDirectory()) {
+      return usage(`${flag} ${file}: its folder ${folder} does not exist.`);
+    }
+    // lstat, so a link counts as taken even when what it names is missing.
+    if (lstatSync(file, { throwIfNoEntry: false })) {
+      return usage(`${flag} ${file} already exists; name a new file.`);
+    }
+    // Two flags on one file would lose the report to the stream, after the run.
+    const identity = fileIdentity(file);
+    if (named.has(identity)) {
+      return usage(
+        `${named.get(identity)} and ${flag} name the same file, ${file}; give each its own.`,
+      );
+    }
+    named.set(identity, flag);
+    files[flag] = file;
+  }
+
+  // The credential's kind: the one named; else, on Claude Code, the
+  // subscription token when one is set (as the audit workflow prefers it).
+  const accepted = acceptedBy(harness);
+  const token = accepted[SUBSCRIPTION];
+  const chosen = credentialKind(
+    credential ??
+      (token && credentialFrom === undefined && env[token.env] ? SUBSCRIPTION : undefined),
+  );
+  if ("error" in chosen) return usage(chosen.error);
+  if (!Object.hasOwn(accepted, chosen.kind)) {
+    return usage(
+      `--credential ${chosen.kind} is not one ${facts.displayName} takes: leave it out for its API key.`,
+    );
+  }
+  const source = credentialSource(credentialFrom, chosen.kind, harness);
+  if ("error" in source) return usage(source.error);
+
+  // The Support Level (ADR 0028), before anything is read or run.
+  const support = stageSupport({ harness, stage: definition.STAGE, provingRun });
+  out(support.line);
+  const unwritten = writeRunSummary(env, support.summary);
+  if (unwritten !== null) err(`Could not write the run summary: ${unwritten}`);
+  if (support.refused !== undefined) return refuse([support.refused], PROVING_DOCS_URL);
+  if (support.warning !== undefined) err(`Warning: ${support.warning}`);
+
+  const tokens = strayTokens(env);
+  if (tokens.length) {
+    return refuse([
+      `${tokens.join(" and ")} ${tokens.length > 1 ? "are" : "is"} set in stage's environment, and a GitHub token must never reach the sandbox.`,
+      "Run it in a step whose environment holds no GitHub token.",
+    ]);
+  }
+
+  // A missing credential fails the run before the agent starts.
+  if (source.kind === "env" && !env[source.name]) {
+    const secrets = facts.secrets
+      .map((s) => `the ${s.name} secret (${s.name.toUpperCase()})`)
+      .join(" or ");
+    return refuse([
+      `No model credential: the ${harness} harness needs ${secrets}, and ${source.name} is not set.`,
+    ]);
+  }
+  const runner = withoutCredentials(
+    hostRunner,
+    [env, process.env],
+    source.kind === "env" ? [source.name] : [],
+  );
+  const key = readCredential({
+    source,
+    env,
+    runner,
+    kind: chosen.kind,
+    harness,
+    command: `stage ${stage}`,
+  });
+  if ("refused" in key) return refuse(key.refused);
+
+  const top = runner("git", ["-C", cwd, "rev-parse", "--show-toplevel"]);
+  if (top.status !== 0) {
+    return refuse([`${cwd} is not a git repository; stage copies the checked-out commit.`]);
+  }
+  const root = top.stdout.trim();
+  const commitOf = (ref) => {
+    const r = runner("git", [
+      "-C",
+      root,
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "--end-of-options",
+      `${ref}^{commit}`,
+    ]);
+    return r.status === 0 ? r.stdout.trim() : null;
+  };
+  const commit = commitOf("HEAD");
+  if (commit === null) return refuse([`${root} has no commit checked out.`]);
+  const trusted = trustedRef === undefined ? commit : commitOf(trustedRef);
+  if (trusted === null) {
+    return refuse([
+      `The trusted ref ${trustedRef} is not a commit this checkout has: fetch it, or leave --trusted-ref out.`,
+    ]);
+  }
+
+  const request = { stage: definition.STAGE, credentialKind: chosen.kind };
+  const shape = ADAPTERS[harness](request);
+  let workspace;
+  try {
+    workspace = await workspaceTar({
+      runner,
+      root,
+      commit,
+      trusted,
+      checkoutConfig: shape.checkoutConfig,
+      instructionFiles: shape.instructionFiles,
+      untracked,
+    });
+  } catch (e) {
+    if (!(e instanceof WorkspaceError)) throw e;
+    return refuse([`Cannot copy the checkout: ${e.message}.`]);
+  }
+
+  const choice = selectRuntime({ runner, platform });
+  if ("refused" in choice) return refuse(choice.refused, RUNTIMES_DOCS_URL);
+  out(`Sandbox runtime: ${choice.runtime.name}.`);
+  const turnLimit = shape.stops.turnCap !== null;
+  out(describeLimits(limits, { turnLimit }));
+  if (!turnLimit && limitFlags["max-turns"] !== undefined) {
+    out(`${facts.displayName} has no turn limit, so --max-turns is ignored.`);
+  }
+  out(
+    `Model credential: ${chosen.kind === SUBSCRIPTION ? "a Claude subscription token" : "an API key"} from ${key.from}; it stays in the model proxy, outside the sandbox.`,
+  );
+
+  const publicLog = env.GITHUB_ACTIONS === "true";
+  return runInSandbox(
+    { runner, runtime: choice.runtime, plan: shape, signals, timers, out, err },
+    ({ driver, clocks }) =>
+      launch({
+        driver,
+        clocks,
+        definition,
+        harness,
+        facts,
+        limits,
+        turnLimit,
+        model,
+        effort,
+        credential: key.credential,
+        credentialKind: chosen.kind,
+        credentialFrom: key.from,
+        modelApi,
+        commit,
+        brief,
+        shape,
+        workspace,
+        files,
+        publicLog,
+        out,
+        err,
+      }),
+  );
+}
+
+/** The Stage in the sandbox, from the image to what comes out. */
+async function launch({
+  driver,
+  clocks,
+  definition,
+  harness,
+  facts,
+  limits,
+  turnLimit,
+  model,
+  effort,
+  credential,
+  credentialKind: kind,
+  credentialFrom,
+  modelApi,
+  commit,
+  brief,
+  shape,
+  workspace,
+  files,
+  publicLog,
+  out,
+  err,
+}) {
+  const short = commit.slice(0, 12);
+  const steps = { setup: [], start: [], ready: [], seed: [], registries: [], grounding: [] };
+  clocks.begin("setup", limits.setupMinutes);
+  await driver.prepare(steps, { out, branch: "HEAD", short, why: "a CI Stage names no image" });
+  out(`Sandbox: starting ${driver.container}.`);
+  const started = await driver.start(steps);
+  if (started?.isolation) out(started.isolation);
+  await driver.copyIn(workspace.tar, "copying the repository in");
+  out(
+    `Copied in: ${workspace.files} files of ${short} to ${definition.WORKSPACE}; ${workspace.left} left out as the checkout's harness config or untrusted instructions${workspace.skipped ? `, ${workspace.skipped} untracked entries skipped` : ""}.`,
+  );
+  await driver.installAgent(out);
+  await driver.openSetupEgress(steps.registries);
+  await cutNetwork(driver, out);
+  const { callerKey, route, proxy } = await openModelRoute({
+    driver,
+    clocks,
+    harness,
+    credential,
+    credentialKind: kind,
+    maxTokens: limits.tokens,
+    modelApi,
+  });
+  if (route.isolation) out(route.isolation);
+  out(`Model route: only the model proxy (${route.note}), which forwards to the model API alone.`);
+
+  const text = `${definition.briefPreamble(shape)}${brief}`;
+  await driver.copyIn(
+    tarOf([
+      { path: "agent-kit", dir: true },
+      { path: definition.IN_DIR.slice(1), dir: true },
+      { path: definition.BRIEF_PATH.slice(1), data: Buffer.from(text, "utf8") },
+      { path: definition.PROMPT_PATH.slice(1), data: Buffer.from(definition.PROMPT, "utf8") },
+    ]),
+    "copying the brief in",
+  );
+  const plan = ADAPTERS[harness]({
+    stage: definition.STAGE,
+    proxyUrl: route.url,
+    briefPath: definition.PROMPT_PATH,
+    kitDir: KIT_DIR,
+    workspace: definition.WORKSPACE,
+    maxTurns: turnLimit ? limits.turns : undefined,
+    model,
+    effort,
+    credentialKind: kind,
+    callerKey,
+  });
+  const { displayName, version } = plan.identity;
+  const unasked = `${displayName}'s default`;
+  out(
+    `Agent step: ${displayName} ${version} (${HARNESS_TEXT[harness].agentStep(kind)}, ${turnLimit ? `at most ${limits.turns} turns` : "no turn limit"}; requested model: ${model ?? unasked}, effort: ${effort ?? unasked}).`,
+  );
+  clocks.end();
+  clocks.begin("scan", limits.scanMinutes);
+  /** @type {import("./exec.mjs").StartResult | null} null when a limit stopped it */
+  let agent = null;
+  try {
+    agent = await driver.exec(
+      agentScript({ plan, report: definition.RESULT_PATH, workspace: definition.WORKSPACE }),
+      { env: plan.launch.env },
+    );
+  } catch (e) {
+    if (!(e instanceof LimitReached)) throw e;
+  }
+  clocks.end();
+  if (agent && agent.stdout.toString("utf8").split(/\r?\n/).includes(turnsMarker(plan))) {
+    clocks.stop(TURNS, `${displayName}'s ${limits.turns}-turn limit`);
+  }
+  // The Stage is over: no route out is left open while anything comes out.
+  await driver.close();
+  out(
+    publicLog
+      ? `Model proxy: ${proxy ? "closed" : "not started"} (${PUBLIC_LOG}).`
+      : `Model proxy: ${proxy?.summary() ?? "not started"}.`,
+  );
+  if (!publicLog && proxy?.credentialRefused()) {
+    err(
+      `The model API refused the credential from ${credentialFrom}: every answer was ${HARNESS_TEXT[harness].refusedAs ?? "401 or 403"}. ${HARNESS_TEXT[harness].keyRefused}.`,
+    );
+  }
+
+  // The raw stream and the error output, to their private files, never read.
+  await copyStream(driver, plan.transcript.path, files["--transcript"], "transcript", {
+    publicLog,
+    out,
+    err,
+  });
+  await copyStream(driver, `${KIT_DIR}/logs/agent.err`, files["--error-log"], "error output", {
+    publicLog,
+    out,
+    err,
+  });
+
+  const stopped = clocks.stopped();
+  const failed = agent !== null && agent.status !== 0;
+  if (stopped) {
+    out(`${stoppedStatus(stopped)} Copying out what result the agent left.`);
+  } else if (failed) {
+    const lines = agent.stderr
+      .trimEnd()
+      .split(/\r\n|\r|\n/)
+      .filter(Boolean);
+    err(
+      publicLog
+        ? `The agent step exited ${agent.status ?? "abnormally"}. ${displayName}'s error output stays out of the log (${PUBLIC_LOG}).`
+        : [
+            `The agent step exited ${agent.status ?? "abnormally"}.`,
+            ...indent(lines.slice(-AGENT_ERROR_LINES).join("\n")),
+          ].join("\n"),
+    );
+  }
+
+  const file = await driver.copyOut(definition.RESULT_PATH, { maxBytes: MAX_RESULT_BYTES });
+  const why =
+    "missing" in file
+      ? `no file at ${definition.RESULT_PATH}`
+      : "error" in file
+        ? publicLog
+          ? `it was not copied out (why stays out of the log: ${PUBLIC_LOG})`
+          : `it was not copied out: ${file.error}`
+        : !definition.isAuditReport(file.data)
+          ? "the file there is not an audit report (no `## Security audit report` heading)"
+          : null;
+  if (why !== null) {
+    if (stopped) {
+      out(`${stoppedStatus(stopped)} No Stage result came out.`);
+      return STOPPED_EXIT;
+    }
+    throw new StepFailed([`FAILED  no valid Stage result: ${why}.`]);
+  }
+  writeFileSync(files["--result"], withStopped(file.data, stopped?.limit ?? null), {
+    mode: 0o600,
+    flag: "wx",
+  });
+  out(
+    `Stage result: ${files["--result"]}${stopped ? `, partial: marked Stopped: ${stopped.limit}` : ""}. Nothing was filed or posted.`,
+  );
+  if (stopped) return STOPPED_EXIT;
+  return failed ? 1 : 0;
+}
+
+/**
+ * Copy the stream at `path` in the sandbox to `file`, byte for byte (its start
+ * and end alone past the cap). Nothing here reads it, and a stream that cannot
+ * come out only says so.
+ */
+async function copyStream(driver, path, file, what, { publicLog, out, err }) {
+  // Cut in the sandbox, so a long stream is not lost whole.
+  await driver.exec(
+    `p=${path}; if [ -f "$p" ] && [ ! -L "$p" ] && [ "$(wc -c < "$p")" -gt ${MAX_STREAM_BYTES} ]; then { head -c ${STREAM_HEAD_BYTES} "$p"; tail -c ${MAX_STREAM_BYTES - STREAM_HEAD_BYTES} "$p"; } > "$p.cut" && mv -f "$p.cut" "$p"; fi`,
+    { workdir: null },
+  );
+  const found = await driver.copyOut(path, { maxBytes: MAX_STREAM_BYTES });
+  if ("data" in found) {
+    writeFileSync(file, found.data, { mode: 0o600, flag: "wx" });
+    out(`The ${what}: ${file}.`);
+    return;
+  }
+  const why = publicLog
+    ? PUBLIC_LOG
+    : "error" in found
+      ? found.error
+      : firstLine(found.missing.stderr) || "there is none";
+  err(`The ${what} did not come out (${why}).`);
+}
+
+/**
+ * What tells whether two new files are one: the folder's real path and the
+ * name, in any letter case where the host's filesystem usually ignores it.
+ */
+function fileIdentity(file) {
+  const path = join(realpathSync(dirname(file)), basename(file));
+  return process.platform === "linux" ? path : path.toLowerCase();
+}
+
+/** The brief's text, or null when `file` is not a brief that can be handed in. */
+function readBrief(file) {
+  try {
+    const stat = statSync(file);
+    if (!stat.isFile() || stat.size > MAX_BRIEF_BYTES) return null;
+    const text = readFileSync(file, "utf8");
+    return text.trim() ? text : null;
+  } catch {
+    return null;
+  }
+}
