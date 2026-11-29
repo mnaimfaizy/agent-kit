@@ -100,13 +100,13 @@ export function dockerDriver({ runtime, id, call, plan }) {
   return {
     container: name,
 
-    async prepare(steps, { archive, out, branch, short }) {
+    async prepare(steps, { archive, out, branch, short, why = "the recipe names no image" }) {
       const harness = pinnedHarnessImage(plan.installLayer);
       // No image of the recipe's: the sandbox runs the Harness image, which
       // is not this run's to remove.
       if (steps.dockerfile === undefined && steps.image === undefined) {
         out(
-          `Image: pulling the Harness image ${harness}, which holds the pinned ${displayName}; the recipe names no image.`,
+          `Image: pulling the Harness image ${harness}, which holds the pinned ${displayName}; ${why}.`,
         );
         must(await docker(["pull", harness]), `pulling the Harness image ${harness}`, {
           showOutput: true,

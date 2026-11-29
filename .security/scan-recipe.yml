@@ -34,6 +34,8 @@ entry_points:
     note: Files the report as a draft advisory through gh; run only with the recording gh shim on PATH. Fixture publish-advisory.
   - command: bash .github/security-audit/comment-pr-counts.sh
     note: Posts the counts-only PR comment through gh; run only with the recording gh shim on PATH. Fixture pr-comment.
+  - command: bash .github/security-audit/status-comment.sh
+    note: Posts and edits the audit's status comment through gh; run only with the recording gh shim on PATH. Fixture status-comment.
   - command: bash .github/security-audit/notify-email.sh
     note: Mails the notice over SMTP from python3; point it only at the recording mail shim on 127.0.0.1. Fixture notify-email.
   - command: node cli/bin/agent-kit.mjs
@@ -62,6 +64,9 @@ fixtures:
     shim: security/deep-scan/shims/gh
   - fixture: pr-comment
     drives: .github/security-audit/comment-pr-counts.sh
+    shim: security/deep-scan/shims/gh
+  - fixture: status-comment
+    drives: .github/security-audit/status-comment.sh
     shim: security/deep-scan/shims/gh
   - fixture: notify-email
     drives: .github/security-audit/notify-email.sh

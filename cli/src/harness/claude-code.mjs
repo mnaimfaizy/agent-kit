@@ -220,7 +220,14 @@ export function claudeCode({
     // itself. Declared for the Launcher; the Deep scan keeps the config from
     // loading by the flags above, and removes nothing from the copy.
     checkoutConfig: [".claude/settings.json", ".claude/settings.local.json", ".mcp.json"],
-    instructionFiles: ["CLAUDE.md", "CLAUDE.local.md"],
+    instructionFiles: [
+      "CLAUDE.md",
+      "CLAUDE.local.md",
+      ".claude/rules",
+      ".claude/skills",
+      ".claude/agents",
+      ".claude/commands",
+    ],
     // Print mode says "Error: Reached max turns" on its error output.
     stops: { turnCap: { stderrPattern: "^Error: Reached max turns" } },
     // Where the Launcher keeps Claude Code's own output.

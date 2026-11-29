@@ -278,6 +278,16 @@ describe("the provider the Stage's model names", () => {
   });
 });
 
+describe("a Stage other than the Deep scan", () => {
+  for (const stage of ["security-audit", "review", "implement"]) {
+    it(`refuses opencode on ${stage}, which this version does not run it on`, () => {
+      const { refused, unknown } = resolveHarness({ stage, flag: "opencode" });
+      assert.equal(unknown, undefined);
+      assert.match(refused, /^--harness names opencode, which this version runs on the Deep scan/);
+    });
+  }
+});
+
 describe("opencode 1.x", () => {
   for (const name of ["opencode-ai", "opencode-ai@1.19.6", "opencode@1", "opencode-v1"]) {
     it(`is refused when named ${name}, with a pointer to the Custom harness docs`, () => {

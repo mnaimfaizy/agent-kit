@@ -180,7 +180,7 @@ export function sbxDriver({ id, call, plan }) {
   return {
     container: name,
 
-    async prepare(steps, { out }) {
+    async prepare(steps, { out, why = "the recipe names no image" }) {
       const harness = pinnedHarnessImage(plan.installLayer);
       if (steps.dockerfile !== undefined) {
         throw new StepFailed([
@@ -196,7 +196,7 @@ export function sbxDriver({ id, call, plan }) {
       out(
         own
           ? `Image: layering the pinned ${displayName} on ${base} with Docker on this machine, auto-updater off, as the sandbox's template; ${displayName} comes from the Harness image ${harness}.`
-          : `Image: the Harness image ${harness}, which holds the pinned ${displayName}, as the sandbox's template, built with Docker on this machine; the recipe names no image.`,
+          : `Image: the Harness image ${harness}, which holds the pinned ${displayName}, as the sandbox's template, built with Docker on this machine; ${why}.`,
       );
       const note = own ? imageDigestNote(base) : null;
       if (note) out(note);

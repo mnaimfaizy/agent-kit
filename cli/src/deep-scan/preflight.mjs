@@ -44,9 +44,18 @@ export function refuseMusl(r, { image, dockerfile }) {
  * @returns {{ line: string, summary: string, refused?: string, warning?: string }}
  */
 export function deepScanSupport({ harness = "claude-code", provingRun = false }) {
+  return stageSupport({ harness, stage: "deep-scan", provingRun });
+}
+
+/**
+ * The same for any Stage the Launcher runs (`security-audit`, `deep-scan`).
+ * @param {{ harness: string, stage: string, provingRun?: boolean }} run
+ * @returns {{ line: string, summary: string, refused?: string, warning?: string }}
+ */
+export function stageSupport({ harness, stage, provingRun = false }) {
   const facts = readHarnesses().harnesses[harness];
-  const found = supportFor(facts, { stage: "deep-scan", provingRun });
-  const level = facts.supportLevels["deep-scan"]?.level ?? "none";
+  const found = supportFor(facts, { stage, provingRun });
+  const level = facts.supportLevels[stage]?.level ?? "none";
   const proving = provingRun ? "yes" : "no";
   return {
     line: `Harness: ${harness}; Support Level: ${level}; Proving run: ${proving}`,

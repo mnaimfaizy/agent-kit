@@ -4,6 +4,12 @@ name: Dogfood security audit
 # (local ref), so every change to the audit is exercised before it is tagged.
 # Off until the repository variable AGENT_KIT_SECURITY_AUDIT_ENABLED is "true" and
 # the secrets below exist. Setup: CONTRIBUTING.md → "Dogfood flows".
+#
+# In this repository the reusable workflow runs both harnesses through the
+# Launcher (agent-kit stage audit) as Proving runs, with the CLI from the
+# trusted commit. Claude Code is the default; set the repository variable
+# AGENT_KIT_SECURITY_AUDIT_HARNESS to codex for a Codex run, which needs the
+# OPENAI_API_KEY secret and no Claude model in AGENT_KIT_SECURITY_AUDIT_MODEL.
 
 on:
   schedule:
