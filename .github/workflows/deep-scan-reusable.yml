@@ -228,9 +228,11 @@ jobs:
             echo "::error title=Limits past the job timeout::setup_minutes + scan_minutes must be at most ${MAX_PHASE_MINUTES}, so the job's timeout-minutes (180) stays above the phase limits."
             exit 1
           fi
-          echo "harness=$harness" >> "$GITHUB_OUTPUT"
-          echo "model=$model" >> "$GITHUB_OUTPUT"
-          echo "effort=$effort" >> "$GITHUB_OUTPUT"
+          {
+            echo "harness=$harness"
+            echo "model=$model"
+            echo "effort=$effort"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Gate
         id: gate
