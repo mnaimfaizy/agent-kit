@@ -203,6 +203,9 @@ export async function runScenario(
       exit = await main(
         [
           "deep-scan",
+          // A Proving run (ADR 0028): the kit's own repository running the
+          // Launcher, on a pair that may be below `tried`.
+          "--proving-run",
           "--default-branch",
           "main",
           "--credential",
