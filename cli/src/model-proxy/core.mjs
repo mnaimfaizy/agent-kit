@@ -24,6 +24,10 @@
 // - only a JSON object the profile's filter passes, within its size bound;
 // - at most MAX_IN_FLIGHT requests at once, each holding a reservation of
 //   the tokens it may spend, so the cap holds against requests sent together.
+//
+// Every answer is read to its end whether or not its caller still listens, so
+// what it reports is counted; a spending request whose successful answer ends
+// reporting no usage counts its reservation instead.
 
 import { timingSafeEqual } from "node:crypto";
 import { createServer, request as httpRequest } from "node:http";
@@ -118,7 +122,8 @@ const DROPPED = [
  * back (429, retry after a second) while MAX_IN_FLIGHT are in flight, or
  * while the counted tokens and the reservations of those in flight reach the
  * cap, so requests sent together cannot all pass the check before any answer
- * is counted.
+ * is counted. An answer its caller abandons is read on and counted all the
+ * same; closing the proxy stops reading it.
  * @param {ProviderProfile} profile
  * @param {{ credential: string, kind: string, bind: string, upstream?: string, maxTokens?: number, onCap?: () => void, callerKey?: string, name?: string }} opts
  *   `kind` is one of the profile's credential kinds. `upstream` is the model
@@ -198,6 +203,8 @@ export async function startProxy(
   let reserved = 0;
   let heldBack = 0;
   const sockets = new Set();
+  /** Each request still upstream: how to stop it, counting what it holds. */
+  const unsettled = new Set();
   const count = (key) => statuses.set(key, (statuses.get(key) ?? 0) + 1);
   const answerText = (res, status, message) => res.writeHead(status).end(`${name}: ${message}\n`);
   const answerError = (res, status, errorKind, message, headers = {}) =>
@@ -318,11 +325,20 @@ export async function startProxy(
       inFlight += 1;
       reserved += reservation;
       let settled = false;
+      /** The tokens the answer has reported, and whether it is a successful one. */
+      let used = 0;
+      let succeeded = false;
+      let answered = false;
+      let stop = () => {};
       const settle = () => {
         if (settled) return;
         settled = true;
+        unsettled.delete(stop);
         inFlight -= 1;
         reserved -= reservation;
+        // A successful answer that reported nothing may have spent anything up
+        // to what was held for it.
+        if (succeeded && used === 0) tokens += reservation;
       };
       const headers = requestHeaders(req.headers);
       headers[auth[0]] = auth[1];
@@ -340,23 +356,49 @@ export async function startProxy(
           headers,
         },
         (r) => {
+          answered = true;
+          const status = r.statusCode ?? 502;
+          succeeded = status >= 200 && status < 300;
           count(String(r.statusCode ?? "error"));
           // The reservation holds until the answer has been read whole, and
           // so counted, even if the sandbox stops listening first.
-          r.on("close", settle);
-          res.writeHead(r.statusCode ?? 502, passed(r.headers));
           meter(
             r,
             profile,
             (n) => {
+              used += n;
               tokens += n;
             },
             answeredBy,
+            settle,
           );
+          // Read on to the end when the caller's side closes: what a pipe to a
+          // closed response leaves unread would go uncounted.
+          const drain = () => {
+            r.unpipe(res);
+            r.resume();
+          };
+          if (res.destroyed) {
+            drain();
+            return;
+          }
+          res.on("close", drain);
+          res.writeHead(status, passed(r.headers));
           r.pipe(res);
         },
       );
+      stop = () => {
+        upstreamReq.destroy();
+        settle();
+      };
+      unsettled.add(stop);
       upstreamReq.on("error", () => {
+        // Once answered, the meter settles it, when the answer has ended; a
+        // request the proxy's close stopped is settled already.
+        if (answered || settled) {
+          res.destroy();
+          return;
+        }
         settle();
         count("error");
         if (!res.headersSent) {
@@ -425,6 +467,7 @@ export async function startProxy(
     },
     close: () =>
       new Promise((resolve) => {
+        for (const stop of [...unsettled]) stop();
         for (const s of sockets) s.destroy();
         server.close(() => resolve(undefined));
       }),
@@ -497,8 +540,14 @@ function callerHolds(headers, keyHeaders, key) {
  * @param {ProviderProfile} profile
  * @param {(n: number) => void} add  called with each newly counted amount
  * @param {(model: unknown) => void} named  called with each model an answer names
+ * @param {() => void} done  called once, when the answer has ended and all it
+ *   reports has been counted, or it can be read no further
  */
-function meter(r, profile, add, named) {
+function meter(r, profile, add, named, done) {
+  // An answer cut short never ends: only its close says it is over.
+  r.on("close", () => {
+    if (!r.complete) done();
+  });
   const reduce = profile.usageReducer();
   const take = (answer) => {
     const model = profile.answeringModel(answer);
@@ -527,9 +576,14 @@ function meter(r, profile, add, named) {
   let body = r;
   if (encoding !== "identity" && encoding !== "") {
     const make = decoders[encoding];
-    if (!make) return;
+    if (!make) {
+      // An encoding it cannot read: nothing to count.
+      r.on("end", done);
+      r.resume();
+      return;
+    }
     const decoder = make();
-    decoder.on("error", () => {});
+    decoder.on("error", done);
     r.on("data", (chunk) => decoder.write(chunk));
     r.on("end", () => decoder.end());
     body = decoder;
@@ -556,5 +610,6 @@ function meter(r, profile, add, named) {
   body.on("end", () => {
     if (!stream && !overflow) parse(pending);
     else if (stream && pending.startsWith("data:")) parse(pending.slice(5).trim());
+    done();
   });
 }
