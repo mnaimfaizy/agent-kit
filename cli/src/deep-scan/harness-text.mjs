@@ -9,11 +9,13 @@
  *   turnLimit: boolean,
  *   needsKey: string,
  *   keyRefused: string,
+ *   refusedAs?: string,
  * }} HarnessText  `webOff` says that what of the harness's own reaches the web
  *   is off. `agentStep` is what the agent step's line says the harness runs
  *   with. `turnLimit` is whether it takes a turn limit. `needsKey` is what a
  *   run with no API key is told it needs, and `keyRefused` what to check when
- *   the model API refuses the key.
+ *   the model API refuses the key. `refusedAs` names the statuses its API
+ *   refuses one with, where they are not 401 and 403.
  */
 
 /** @type {Readonly<Record<string, Readonly<HarnessText>>>} */
@@ -40,5 +42,6 @@ export const HARNESS_TEXT = Object.freeze({
     turnLimit: true,
     needsKey: "deep-scan on Gemini CLI needs a Gemini API key",
     keyRefused: "Check that the key is current and its Google Cloud project is active",
+    refusedAs: "401, 403 or, for a key it does not know, 400",
   }),
 });

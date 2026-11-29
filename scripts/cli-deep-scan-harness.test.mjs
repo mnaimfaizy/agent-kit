@@ -24,6 +24,7 @@ import {
   isAgentStep,
   isCopyIn,
   briefOf,
+  fakeTimers,
 } from "./cli-deep-scan-fixtures.mjs";
 
 const OPENAI_KEY = "sk-proj-fake-openai-key-for-tests-only-0123456789";
@@ -303,6 +304,51 @@ describe("a Deep scan on Gemini CLI", () => {
     assert.equal(res.code, 2, res.text);
     assert.match(res.err, /^Gemini CLI has no effort setting: leave --effort out\.$/m);
     assert.doesNotMatch(res.err, /undefined/);
+  });
+
+  it("says the Gemini API refused a key it answers with 400 API_KEY_INVALID", async () => {
+    const details = [{ reason: "API_KEY_INVALID" }];
+    const api = createServer((req, res) => {
+      req.resume();
+      req.on("end", () =>
+        res
+          .writeHead(400, { "content-type": "application/json" })
+          .end(JSON.stringify({ error: { code: 400, status: "INVALID_ARGUMENT", details } })),
+      );
+    });
+    await new Promise((r) => api.listen(0, "127.0.0.1", r));
+    const timers = fakeTimers();
+    // The agent step hangs while its one model call is made here, as the
+    // sandboxed CLI would make it, and then the scan's wall clock ends it.
+    const call = async (args) => {
+      const held = (name) => args.find((a) => a.startsWith(`${name}=`)).slice(name.length + 1);
+      const base = new URL(held("GOOGLE_GEMINI_BASE_URL"));
+      base.hostname = "127.0.0.1";
+      const answer = await fetch(`${base.origin}/v1beta/models/gemini-x:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": held("GEMINI_API_KEY"), "content-type": "application/json" },
+        body: '{"contents":[]}',
+      });
+      await answer.arrayBuffer();
+      timers.fire(60 * 60_000);
+    };
+    try {
+      const res = await geminiScan([], {
+        host: gvisorWith({ "~set -eu": { hang: true } }),
+        modelApi: `http://127.0.0.1:${api.address().port}`,
+        timers,
+        onSpawn: (cmd, args) => {
+          if (cmd === "docker" && isAgentStep(args)) setImmediate(() => call(args));
+        },
+      });
+      assert.match(
+        res.err,
+        /^The model API refused the credential: every answer was 401, 403 or, for a key it does not know, 400, so the API key from GEMINI_API_KEY was not accepted \(its value is not shown\)\. Check that the key is current/m,
+        res.text,
+      );
+    } finally {
+      await new Promise((r) => api.close(r));
+    }
   });
 
   it("refuses a Google API key committed in the Scan recipe", async () => {
