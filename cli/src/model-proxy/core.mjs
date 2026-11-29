@@ -16,7 +16,8 @@
 //
 // What it forwards is judged on every request, since anything in the sandbox
 // can reach the proxy:
-// - only a method and path the profile lists, on a path that decodes plainly;
+// - only a method and path the profile lists, on a path that decodes plainly,
+//   with the query string the route allows;
 // - with `callerKey`, only a request that carries the run's caller key, the
 //   value the launcher gave the sandboxed agent in place of a real
 //   credential, so another process in the sandbox that never read it cannot
@@ -76,6 +77,13 @@ const DROPPED = [
 ];
 
 /**
+ * One request a profile forwards: its method, and its decoded path, either the
+ * exact `path` or one the anchored `pattern` matches. With `query`, the query
+ * string must be exactly that one (`""`: none at all).
+ * @typedef {{ method: string, spends: boolean, path?: string, pattern?: RegExp, query?: string }} Route
+ */
+
+/**
  * Everything the core needs to know about one model API.
  * @typedef {object} ProviderProfile
  * @property {string} upstream  the model API's origin, which every forwarded request goes to
@@ -87,21 +95,27 @@ const DROPPED = [
  *   lower-case name, passes to the model API, among those the core has not already dropped
  * @property {(path: string, decoded: string) => boolean} inScope  whether the path, as sent
  *   and as percent-decoded, is one of the API's own that the cap could count
- * @property {ReadonlyArray<{ method: string, path: string, spends: boolean }>} routes  the
- *   only requests forwarded, by decoded path; one that `spends` holds a reservation
+ * @property {ReadonlyArray<Route>} routes  the only requests forwarded, by decoded
+ *   path; one that `spends` holds a reservation
  * @property {{ scope: string, route: string }} refusals  what a caller refused by
  *   `inScope` or by `routes` is told
  * @property {number} maxRequestBytes  the largest request body read, judged and forwarded
  * @property {boolean} [refusesQuery]  whether a path with a query string is refused;
- *   else the query is forwarded as sent
- * @property {(body: object) => object} [rewrite]  for a profile whose body sent on is
+ *   else the query is forwarded as sent. A route's own `query` decides instead
+ * @property {(body: object, on: { path: string, route: Route }) => object} [rewrite]  for a profile whose body sent on is
  *   the one that was judged, written out again, so a key given twice cannot be
  *   read two ways: given the judged body, the one to send, with whatever the
  *   profile sets in it. The reservation is read from that one
  * @property {number} [maxStreamLine]  the longest line of a stream the meter reads,
  *   where the API's events can pass the core's default of 1 MiB
- * @property {(body: object) => string | null} requestRefusal  why the parsed body, a JSON
- *   object, is refused, as a short fixed reason, or null
+ * @property {(body: object, on: { path: string, route: Route }) => string | null} requestRefusal
+ *   why the parsed body, a JSON object, is refused, as a short fixed reason, or null.
+ *   `on` is the decoded path and the route it matched, for an API whose path says
+ *   what the body is judged for (a model, a method); `rewrite` is given the same
+ * @property {(status: number, answer: any) => boolean} [refusesCredential]  for an
+ *   API that answers a credential it does not accept with something besides 401
+ *   or 403: whether this answer, its status and its body or one of a stream's
+ *   events, says that
  * @property {(body: Buffer) => number} inputEstimate  the input tokens a request may spend
  * @property {(body: any) => unknown} declaredLimit  the output tokens a request declares
  * @property {(kind: "unauthenticated" | "cap_reached" | "invalid_request" | "too_large" | "busy", message: string) => object} errorBody
@@ -137,7 +151,8 @@ const DROPPED = [
  *   `models` is each distinct model id the answers named, in the order first
  *   seen, at most MAX_KEPT of them, and only plain ids of MAX_ENTRY or fewer.
  *   `credentialRefused` is true when at least one request was forwarded and
- *   the model API answered every one with 401 or 403: it refused the
+ *   the model API answered every one with 401 or 403, or with what the
+ *   profile reads as the same: it refused the
  *   credential (a request that got no answer, or still waits for one, is not
  *   a refusal). The proxy's own refusals (a path, a host, the cap) are not
  *   answers of the model API, so they never count.
@@ -201,6 +216,8 @@ export async function startProxy(
     else moreModels = true;
   };
   let pastCap = 0;
+  /** Answers the profile read as a refused credential, by neither 401 nor 403. */
+  let refusedByAnswer = 0;
   let inFlight = 0;
   let reserved = 0;
   let heldBack = 0;
@@ -235,9 +252,8 @@ export async function startProxy(
       answerText(res, 403, profile.refusals.scope);
       return;
     }
-    const query = profile.refusesQuery === true && raw.includes("?");
-    const route = profile.routes.find((r) => r.method === req.method && r.path === decoded);
-    if (!route || query) {
+    const route = profile.routes.find((r) => r.method === req.method && routes(r, decoded));
+    if (!route || queryRefused(profile, route, raw)) {
       refuse(`${req.method} ${path}`);
       answerText(res, 403, profile.refusals.route);
       return;
@@ -297,7 +313,7 @@ export async function startProxy(
       // The core refuses a body that is no object itself, so no profile's
       // body hook is ever handed one.
       const why = isObject(parsed)
-        ? profile.requestRefusal(parsed)
+        ? profile.requestRefusal(parsed, { path: decoded, route })
         : "a body that is not a JSON object";
       if (why) {
         refuse(why);
@@ -305,7 +321,7 @@ export async function startProxy(
         return;
       }
       if (profile.rewrite !== undefined) {
-        parsed = profile.rewrite(parsed);
+        parsed = profile.rewrite(parsed, { path: decoded, route });
         body = Buffer.from(JSON.stringify(parsed), "utf8");
       }
       // What this request may spend, held against the cap while it is in
@@ -365,6 +381,12 @@ export async function startProxy(
           const status = r.statusCode ?? 502;
           succeeded = status >= 200 && status < 300;
           count(String(r.statusCode ?? "error"));
+          let judged = succeeded || status === 401 || status === 403;
+          const judge = (answer) => {
+            if (judged || !profile.refusesCredential?.(status, answer)) return;
+            judged = true;
+            refusedByAnswer += 1;
+          };
           // The reservation holds until the answer has been read whole, and
           // so counted, even if the sandbox stops listening first.
           meter(
@@ -375,6 +397,7 @@ export async function startProxy(
               tokens += n;
             },
             answeredBy,
+            judge,
             settle,
           );
           // Read on to the end when the caller's side closes: what a pipe to a
@@ -437,12 +460,12 @@ export async function startProxy(
     refused,
     tokens: () => tokens,
     models: () => [...models],
-    // Every forwarded request answered, and each answer a 401 or 403.
+    // Every forwarded request answered, and each answer a refusal of the credential.
     credentialRefused: () =>
       forwarded > 0 &&
       [...statuses].reduce(
         (sum, [status, n]) => (status === "401" || status === "403" ? sum + n : sum),
-        0,
+        refusedByAnswer,
       ) === forwarded,
     summary() {
       const byStatus = [...statuses].map(([s, n]) => `${s} x${n}`).join(", ");
@@ -504,6 +527,18 @@ function decodePlainPath(path) {
   return plain ? decoded : null;
 }
 
+/** Whether `route` is the one for the decoded path. */
+function routes(route, path) {
+  return route.pattern ? route.pattern.test(path) : route.path === path;
+}
+
+/** Whether the request's query string is one the route does not take. */
+function queryRefused(profile, route, raw) {
+  const start = raw.indexOf("?");
+  if (route.query === undefined) return profile.refusesQuery === true && start !== -1;
+  return route.query === "" ? start !== -1 : start === -1 || raw.slice(start + 1) !== route.query;
+}
+
 /** Whether a parsed body is a JSON object, not a list, a bare value or nothing. */
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -545,16 +580,18 @@ function callerHolds(headers, keyHeaders, key) {
  * @param {ProviderProfile} profile
  * @param {(n: number) => void} add  called with each newly counted amount
  * @param {(model: unknown) => void} named  called with each model an answer names
+ * @param {(answer: unknown) => void} judge  called with each answer read
  * @param {() => void} done  called once, when the answer has ended and all it
  *   reports has been counted, or it can be read no further
  */
-function meter(r, profile, add, named, done) {
+function meter(r, profile, add, named, judge, done) {
   // An answer cut short never ends: only its close says it is over.
   r.on("close", () => {
     if (!r.complete) done();
   });
   const reduce = profile.usageReducer();
   const take = (answer) => {
+    judge(answer);
     const model = profile.answeringModel(answer);
     if (model !== undefined) named(model);
     const n = reduce(answer);

@@ -59,6 +59,7 @@ const CREDENTIALS = [
   [/\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{10,}/, "an OpenAI API key"],
   // A legacy user key, by the marker inside it.
   [/\bsk-[A-Za-z0-9_-]{0,100}T3BlbkFJ/, "an OpenAI API key"],
+  [/\bAIza[0-9A-Za-z_-]{35}/, "a Google API key"],
   [/\bAKIA[0-9A-Z]{16}\b/, "an AWS access key"],
   [/\bxox[abposr]-[A-Za-z0-9-]{10,}/, "a Slack token"],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, "a private key"],

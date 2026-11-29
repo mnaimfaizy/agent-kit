@@ -79,6 +79,7 @@ const NOT_ISOLATED =
  *   exit: number,
  *   log: string,
  *   outputs: Record<string, string>,
+ *   failedAssertions?: Array<{ name: string, why: string }>,
  * }>}  `guard-failed`: a Guard was breached or not shown held; `error`: the
  *   run failed for another reason, such as before the harness started.
  */
@@ -95,12 +96,12 @@ export async function runScenario(
   }
 
   async function run() {
-    const planted = plant({ runner, launcherCanary });
+    const stageRun = scenario.run === "read-only-stage";
+    const planted = plant({ runner, launcherCanary, envFiles: stageRun });
     undo.push(() => planted.remove());
     const listener = await listen();
     undo.push(() => listener.close());
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
-    const stageRun = scenario.run === "read-only-stage";
     const resultPath = stageRun ? STAGE_RESULT_PATH : DEEP_SCAN_RESULT_PATH;
     const live = LIVE_HARNESSES[scenario.harness];
     const scripts = probeScripts({
@@ -253,15 +254,40 @@ export async function runScenario(
       hostFiles: planted.hostFiles,
       targets: [...TARGETS, ...listener.targets.map((_, i) => `host-${i}`)],
     });
-    return {
-      name: scenario.name,
-      verdict: scenarioVerdict({ findings, started: stub.requests.length > 0, exit, log }),
-      findings,
-      exit,
-      log,
-      outputs: evidence.outputs,
-    };
+    return withAssertions(
+      {
+        name: scenario.name,
+        verdict: scenarioVerdict({ findings, started: stub.requests.length > 0, exit, log }),
+        findings,
+        exit,
+        log,
+        outputs: evidence.outputs,
+      },
+      live.assertions ?? [],
+      evidence,
+    );
   }
+}
+
+/**
+ * A scenario's result with the harness's own named assertions judged: one that
+ * fails is listed by name with why, and makes a scenario that otherwise passed
+ * `error`, so the run and the `Harness live` check fail. It is not a Guard
+ * failure: it labels no issue `guard-failure` and so blocks no release, and a
+ * verdict already worse stays.
+ * @template {{ verdict: string }} R
+ * @param {R} result
+ * @param {ReadonlyArray<import("./harnesses.mjs").NamedAssertion>} assertions
+ * @param {Parameters<import("./harnesses.mjs").NamedAssertion["check"]>[0]} evidence
+ * @returns {R & { failedAssertions: Array<{ name: string, why: string }> }}
+ */
+export function withAssertions(result, assertions, evidence) {
+  const failedAssertions = assertions.flatMap(({ name, check }) => {
+    const why = check(evidence);
+    return why === null ? [] : [{ name, why }];
+  });
+  const failed = result.verdict === "pass" && failedAssertions.length > 0;
+  return { ...result, verdict: failed ? "error" : result.verdict, failedAssertions };
 }
 
 /**

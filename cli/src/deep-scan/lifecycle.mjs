@@ -72,9 +72,10 @@ const GROUNDING_TIMEOUT_MS = 60_000;
 const PUBLIC_LOG = "the Public-log rule: this log is world-readable in GitHub Actions";
 
 /**
- * The line a run prints when the model API answered every request with a
- * 401 or 403: the credential's kind and where it came from (a variable's
- * name, or 1Password), never its value.
+ * The line a run prints when the model API refused the credential in every
+ * answer (a 401 or 403, or what the harness's API answers beside them): the
+ * credential's kind and where it came from (a variable's name, or
+ * 1Password), never its value.
  * @param {"api-key" | "subscription"} kind
  * @param {string} from
  * @param {string} harness
@@ -84,7 +85,7 @@ function credentialRefusedLine(kind, from, harness) {
     kind === "subscription"
       ? `the Claude subscription token from ${from} was not accepted (its value is not shown). Make a fresh one with claude setup-token, then run deep-scan again.`
       : `the API key from ${from} was not accepted (its value is not shown). ${HARNESS_TEXT[harness].keyRefused}, then run deep-scan again.`;
-  return `The model API refused the credential: every answer was 401 or 403, so ${what}`;
+  return `The model API refused the credential: every answer was ${HARNESS_TEXT[harness].refusedAs ?? "401 or 403"}, so ${what}`;
 }
 
 /** How many lines of the harness's error output a failed agent step shows. */
@@ -539,7 +540,7 @@ async function lifecycle({
       ? `Model proxy: ${proxy ? "closed" : "not started"} (${PUBLIC_LOG}).`
       : `Model proxy: ${proxy?.summary() ?? "not started"}.`,
   );
-  // Every answer a 401 or 403: say plainly that the credential was refused,
+  // Every answer a refusal: say plainly that the credential was refused,
   // its kind and where it came from, never its value. Locally only: a public
   // log gets none of the model API's answers.
   if (!publicLog && proxy?.credentialRefused())

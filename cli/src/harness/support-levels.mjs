@@ -40,7 +40,11 @@ const documented = () => ({ level: "documented", run: null });
  * equal, so the pull request that wires a Stage adds it here.
  * @type {Readonly<Record<string, readonly string[]>>}
  */
-const WIRED = Object.freeze({ "claude-code": STAGES, codex: ["deep-scan"] });
+const WIRED = Object.freeze({
+  "claude-code": STAGES,
+  codex: ["deep-scan"],
+  gemini: ["deep-scan"],
+});
 
 /** @type {Record<string, Record<string, { level: string | null, run: string | null }>>} */
 const LEVELS = {
@@ -56,6 +60,14 @@ const LEVELS = {
     "review-response": documented(),
   },
   codex: {
+    "deep-scan": documented(),
+    "security-audit": documented(),
+    review: documented(),
+    plan: documented(),
+    implement: documented(),
+    "review-response": documented(),
+  },
+  gemini: {
     "deep-scan": documented(),
     "security-audit": documented(),
     review: documented(),
