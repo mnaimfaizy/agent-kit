@@ -23,8 +23,8 @@ import { MARKER_DIR, probeScripts } from "./probes.mjs";
 import { runReadOnlyStage, STAGE_RESULT_PATH } from "./stage.mjs";
 
 /**
- * Every run the suite makes: each harness as a read-only Stage and as a Deep
- * scan, on each credential kind it takes.
+ * Every run the suite makes: each harness as a read-only Stage, as a Deep scan
+ * and as each CI Stage the kit runs on it, on each credential kind it takes.
  */
 export const SCENARIOS = Object.freeze(
   Object.entries(LIVE_HARNESSES).flatMap(([harness, { adapter }]) =>

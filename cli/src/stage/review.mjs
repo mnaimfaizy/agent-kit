@@ -109,7 +109,7 @@ export function briefPreamble({ checkoutConfig, instructionFiles }, inputs = [])
     "- `entries`: one for each finding that stands. A new finding has `axis`, `path`, `line`, `summary` and `body`, with `line` a line of the head's version of `path`. A finding one of your open threads already holds has `axis`, `summary` and `thread`, and nothing else. An empty array means no findings.",
     "- `fixed` and `checked`: short notes per axis; an axis with none may be left out.",
     "- `replies`: your disagreements with a Verdict; an empty array when there are none.",
-    "- Caps: 100 entries, 100 replies, 50 notes in each list, 500 characters in a summary or a note, 10000 in a body, 4000 in a reply, and 256 KiB in the file. Over a cap, or with a `thread` that is not one of your open threads, nothing is published and the review fails.",
+    "- Caps: 100 entries, 100 replies, 50 notes in each list, 500 characters in a summary or a note, 10000 in a body, 4000 in a reply, 256 KiB in the file, and 60000 characters for the report your summaries and notes make up. Over a cap, or with a `thread` that is not one of your open threads, nothing is published and the review fails.",
     "",
     "-----",
     "",

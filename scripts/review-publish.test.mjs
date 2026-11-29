@@ -138,12 +138,22 @@ child.execFileSync = (command, args, options = {}) => {
         user: { login: "github-actions[bot]" } }))
       .reverse();
     writeFileSync(dir + "/state.json", JSON.stringify(s));
+    s.reviews = [{ id: 555, body: input.body, user: { login: "github-actions[bot]" } }];
+    writeFileSync(dir + "/state.json", JSON.stringify(s));
     return JSON.stringify({ id: 555 });
+  }
+  if (method === "GET" && path.endsWith("/pulls/7/reviews")) {
+    return JSON.stringify([s.reviews ?? []]);
+  }
+  if (method === "GET" && path.endsWith("/issues/7/comments")) {
+    return JSON.stringify([s.reports ?? []]);
   }
   if (method === "GET" && path.endsWith("/pulls/7/comments")) {
     return JSON.stringify([[{ id: 1, pull_request_review_id: 1, path: "x", body: "old" }], s.comments ?? []]);
   }
   if (method === "POST" && path.endsWith("/issues/7/comments")) {
+    s.reports = [{ body: input.body, user: { login: "github-actions[bot]" } }];
+    writeFileSync(dir + "/state.json", JSON.stringify(s));
     return args.includes("--jq") ? "777\\n" : JSON.stringify({ id: 777 });
   }
   return "{}";
@@ -153,9 +163,12 @@ syncBuiltinESMExports();
 );
 
 /** Run the script's command with the faked API. */
-function run(args, { threads = THREADS, fail, env = {} } = {}) {
-  const dir = mkdtempSync(join(tmp, "run-"));
-  writeFileSync(join(dir, "state.json"), JSON.stringify({ threads, fail }));
+function run(args, { threads = THREADS, fail, env = {}, again } = {}) {
+  // `again` runs on the GitHub an earlier run left behind, nothing failing.
+  const dir = again?.dir ?? mkdtempSync(join(tmp, "run-"));
+  const left = again ? JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) : { threads };
+  rmSync(join(dir, "calls.jsonl"), { force: true });
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ ...left, fail }));
   const output = join(dir, "github_output");
   writeFileSync(output, "");
   const r = spawnSync(
@@ -385,6 +398,34 @@ describe("publish: the Review report", () => {
     assert.equal(report(res), undefined);
   });
 
+  it("posts no thread twice when the job is run again after the report failed", () => {
+    const first = publish(result, { fail: "/issues/7/comments" });
+    assert.equal(first.code, 1, first.text);
+    const second = publish(result, { again: first });
+    assert.equal(second.code, 0, second.text);
+    assert.equal(review(second), undefined);
+    assert.match(report(second), /- \[src\/app\.js:2\]\(/);
+    const third = publish(result, { again: second });
+    assert.equal(third.code, 0, third.text);
+    assert.equal(review(third), undefined);
+    assert.equal(report(third), undefined);
+  });
+
+  it("keeps a path with a line break on its entry's line", () => {
+    const diff = [
+      'diff --git "a/x\\n## Spec" "b/x\\n## Spec"',
+      "--- /dev/null",
+      '+++ "b/x\\n## Spec"',
+      "@@ -0,0 +1 @@",
+      "+y",
+      "",
+    ].join("\n");
+    const res = publish({ ...empty, entries: [finding("other", 3)] }, { diff });
+    assert.equal(res.code, 0, res.text);
+    assert.equal(report(res).match(/^## Spec$/gm).length, 1);
+    assert.match(report(res), /^- \[x ## Spec:1\]\(/m);
+  });
+
   it("refuses a reply on a thread with no Verdict, with a warning", () => {
     const res = publish(
       { ...empty, replies: [{ thread: threadUrl(11), reply: "why" }] },
@@ -502,7 +543,7 @@ describe("status: the one kit-written comment of a run", () => {
 
   for (const [published, code, outcome] of [
     ["success", "0", /completed\. See the Review report/],
-    ["failure", "0", /failed: the review could not be published/],
+    ["failure", "0", /failed while publishing the review; part of it may be posted/],
     ["", "3", /stopped at a limit .* nothing was published/],
     ["", "1", /failed: nothing was published/],
     ["", "", /failed: nothing was published/],

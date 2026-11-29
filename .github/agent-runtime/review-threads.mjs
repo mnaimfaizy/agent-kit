@@ -40,6 +40,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -555,15 +556,18 @@ function commentBody(entry, anchor) {
 
 /** A report entry's link text, its brackets escaped. */
 const linkText = (path, line) =>
-  neutralised(`${path}${line ? `:${line}` : ""}`).replace(/[\\[\]<]/g, "\\$&");
+  neutralised(`${path}${line ? `:${line}` : ""}`)
+    .replace(/[\0-\x1f\x7f]+/g, " ")
+    .replace(/[\\[\]<]/g, "\\$&");
 
 /**
  * The Review report, from the entries as their threads stand: `{ axis, path,
  * line, url, summary }`, with the result's notes. The kit writes every line
  * around the agent's summaries and notes.
  */
-export function renderReport({ entries, fixed, checked, harness, runUrl }) {
-  const out = [`**Agent-kit review report** · harness \`${harness}\` · [run](${runUrl})`];
+export function renderReport({ entries, fixed, checked, harness, runUrl, marker }) {
+  const run = marker ?? `[run](${runUrl})`;
+  const out = [`**Agent-kit review report** · harness \`${harness}\` · ${run}`];
   const counts = [];
   for (const axis of AXES) {
     const key = axis.toLowerCase();
@@ -640,7 +644,12 @@ function publish(args) {
   const head = option(args, "head");
   if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("--head must be a commit sha");
   const run = runOf(args);
-  const result = parseResult(readFileSync(option(args, "result")));
+  const data = readFileSync(option(args, "result"));
+  const result = parseResult(data);
+  // Names this result of this run in what is posted, so the job run again on
+  // the same result finds what it already wrote.
+  const digest = createHash("sha256").update(data).digest("hex").slice(0, 12);
+  const marker = `[run](${run.runUrl}) · result \`${digest}\``;
   const listed = JSON.parse(readFileSync(option(args, "listed"), "utf8"));
   const diff = readFileSync(option(args, "diff"), "utf8");
   const threads = reviewerThreads(fetchThreads(pr));
@@ -653,6 +662,7 @@ function publish(args) {
   const reportWith = (urlOf) =>
     renderReport({
       ...run,
+      marker,
       fixed,
       checked,
       entries: plan.entries.map((e) => ({ ...e, url: e.url ?? urlOf(e.comment) })),
@@ -661,10 +671,15 @@ function publish(args) {
     throw new Unpublishable(`the Review report would be over the cap of ${CAPS.report} characters`);
   }
 
-  const posted = plan.comments.length ? postReview(pr, head, plan.comments) : new Map();
-  post(`repos/${slug}/issues/${pr}/comments`, {
-    body: reportWith((comment) => posted.get(comment)),
-  });
+  const posted = plan.comments.length ? postReview(pr, head, marker, plan.comments) : new Map();
+  const written = (c) => c.user?.login === REVIEWER_REST_LOGIN && c.body?.includes(marker);
+  if (fetchList(`repos/${slug}/issues/${pr}/comments`).some(written)) {
+    console.log("The Review report of this result is already posted.");
+  } else {
+    post(`repos/${slug}/issues/${pr}/comments`, {
+      body: reportWith((comment) => posted.get(comment)),
+    });
+  }
   console.log(
     `Review published: ${plan.comments.length} new thread(s), ${plan.entries.length} report entries.`,
   );
@@ -672,18 +687,23 @@ function publish(args) {
 }
 
 /**
- * Post `comments` as one pull request review on `head`, and read the threads'
- * urls back.
+ * Post `comments` as one pull request review on `head`, unless the reviewer's
+ * review naming `marker` is already there, and read the threads' urls back.
  * @returns {Map<object, string>} each comment's url
  */
-function postReview(pr, head, comments) {
+function postReview(pr, head, marker, comments) {
   const { slug } = repository();
-  const review = post(`repos/${slug}/pulls/${pr}/reviews`, {
-    commit_id: head,
-    event: "COMMENT",
-    body: `Agent-kit review: ${comments.length} new finding(s), one thread each. The Review report indexes them.`,
-    comments,
-  });
+  const reviews = `repos/${slug}/pulls/${pr}/reviews`;
+  const review =
+    fetchList(reviews).find(
+      (r) => r.user?.login === REVIEWER_REST_LOGIN && r.body?.includes(marker),
+    ) ??
+    post(reviews, {
+      commit_id: head,
+      event: "COMMENT",
+      body: `Agent-kit review: ${comments.length} new finding(s), one thread each. The Review report indexes them. ${marker}`,
+      comments,
+    });
   const unclaimed = fetchReviewComments(pr)
     .filter((c) => c.pull_request_review_id === review.id)
     .sort((a, b) => a.id - b.id);
@@ -735,7 +755,9 @@ const given = (args, name) =>
 /** What the status comment says at the end. */
 function outcome({ published, code }) {
   if (published === "success") return "completed. See the Review report.";
-  if (published === "failure") return "failed: the review could not be published. See the run.";
+  if (published === "failure") {
+    return "failed while publishing the review; part of it may be posted. See the run.";
+  }
   if (code === "3") {
     return "stopped at a limit before it completed; nothing was published. See the run.";
   }
@@ -856,11 +878,13 @@ function fetchThreads(pr) {
   return threads;
 }
 
+/** Every item of a paginated list. */
+function fetchList(path) {
+  return JSON.parse(gh(["api", "--paginate", "--slurp", path])).flat();
+}
+
 function fetchReviewComments(pr) {
-  const { slug } = repository();
-  return JSON.parse(
-    gh(["api", "--paginate", "--slurp", `repos/${slug}/pulls/${pr}/comments`]),
-  ).flat();
+  return fetchList(`repos/${repository().slug}/pulls/${pr}/comments`);
 }
 
 function where(pr) {

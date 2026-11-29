@@ -83,7 +83,7 @@ def test_the_launcher_step_runs_the_stage_on_the_prepared_files() -> None:
     assert launch["env"]["TRUSTED_SHA"] == "${{ steps.restore.outputs.runtime_sha }}"
     assert not [k for k in launch["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")]
     # Only a completed run's result leaves the job, and no transcript does.
-    assert run.index('if [ "$code" != 0 ]; then exit "$code"; fi') < run.index('echo "result=')
+    assert run.index('if [ "$code" != 0 ]; then exit "$code"; fi') < run.index('echo "result_')
     assert "upload-artifact" not in WORKFLOW.read_text(encoding="utf-8")
 
 
@@ -124,13 +124,28 @@ def test_publish_runs_only_for_a_completed_review_with_the_job_token() -> None:
     assert publish["if"] == "needs.review.result == 'success' && needs.review.outputs.stage_code == '0'"
     assert publish["env"]["GH_TOKEN"] == "${{ github.token }}"
     run = publish["run"]
-    assert 'git diff --text --no-ext-diff --no-textconv "$BASE_SHA...$HEAD_SHA"' in run
+    # No --text: a binary file shows no lines, so no comment is put on it.
+    assert 'git diff --no-ext-diff --no-textconv "$BASE_SHA...$HEAD_SHA"' in run
     assert "node .github/agent-runtime/review-threads.mjs publish" in run
     # Agent text reaches the script as files alone, never the script's text.
     assert "${{" not in run
     finish = step("Edit the status comment to the outcome", "publish")
     assert finish["if"] == "${{ always() && needs.review.outputs.status_comment != '' }}"
     assert finish["env"]["PUBLISHED"] == "${{ steps.publish.outcome }}"
+
+
+def test_a_result_at_its_cap_crosses_in_parts_a_variable_can_hold() -> None:
+    # Linux refuses one environment string over 131072 bytes.
+    launch = step(LAUNCH)["run"]
+    assert 'echo "result_$part=${encoded:$((part * 100000)):100000}"' in launch
+    publish = step("Publish the review", "publish")
+    outputs = workflow()["jobs"]["review"]["outputs"]
+    for part in range(4):
+        assert outputs[f"result_{part}"] == f"${{{{ steps.launch.outputs.result_{part} }}}}"
+        assert publish["env"][f"RESULT_{part}"] == f"${{{{ needs.review.outputs.result_{part} }}}}"
+    assert '"$RESULT_0" "$RESULT_1" "$RESULT_2" "$RESULT_3" | base64 -d' in publish["run"]
+    # The four parts hold the base64 of a file at the 256 KiB cap.
+    assert 4 * 100000 >= 4 * ((256 * 1024 + 2) // 3)
 
 
 def test_the_examples_grant_what_the_jobs_request() -> None:
