@@ -184,6 +184,8 @@ before(() => {
   git(kit, "tag", "-a", HARNESSES, "-m", HARNESSES);
   const bad = structuredClone(HARNESS_FACTS);
   bad.harnesses.codex.secrets[0].whereToGet = "Here.\n  $ echo injected";
+  bad.harnesses.gemini.displayName = "$ echo injected";
+  delete bad.harnesses.cursor.secrets[0].name;
   writeTree(kit, { "cli/harnesses.json": JSON.stringify(bad) });
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "bad harnesses.json");
@@ -936,15 +938,21 @@ describe("init: the harness", () => {
     assert.deepEqual(matching(claude.text, HARNESS_COMMANDS), []);
   });
 
-  it("refuses a harnesses.json whose text would not print as it is", async () => {
-    const dir = makeConsumer();
-    const before = snapshot(dir);
+  it("refuses a harness whose entry it cannot read or print as it is", async () => {
     const args = ALL.map((a) => (a === HARNESSES ? BAD_HARNESSES : a));
-    const res = await init(dir, [...args, "--harness", "codex"]);
-    assert.equal(res.code, 1, res.text);
-    assert.match(res.text, /REFUSED.*cli\/harnesses\.json at v1\.0\.0-alpha\.24/s);
-    assert.doesNotMatch(res.text, /\$ echo injected/);
-    assert.deepEqual(snapshot(dir), before);
+    // A second line, a name that would start a command, and a missing name.
+    for (const name of ["codex", "gemini", "cursor"]) {
+      const dir = makeConsumer();
+      const before = snapshot(dir);
+      const res = await init(dir, [...args, "--harness", name]);
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.text, /REFUSED.*cli\/harnesses\.json at v1\.0\.0-alpha\.24/s);
+      assert.doesNotMatch(res.text, /\$ echo injected/);
+      assert.deepEqual(snapshot(dir), before);
+    }
+    // An entry the run does not use does not stop it.
+    const claude = await init(makeConsumer(), args);
+    assert.equal(claude.code, 0, claude.text);
   });
 });
 

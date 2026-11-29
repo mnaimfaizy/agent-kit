@@ -321,10 +321,23 @@ function presetText(snap, name) {
 /** A line of text that prints as one line, as it is. */
 const isLine = (v) => typeof v === "string" && v !== "" && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(v);
 
+/** Whether init can go by a harness's entry, and print its text as it is. */
+const readable = (h) =>
+  isLine(h?.displayName) &&
+  // It starts a printed line, which must not look like a `$` command.
+  /^[\p{L}\p{N}]/u.test(h.displayName) &&
+  Array.isArray(h.secrets) &&
+  h.secrets.length > 0 &&
+  h.secrets.every(
+    (x) => typeof x?.name === "string" && SECRET_INPUT.test(x.name) && isLine(x.whereToGet),
+  ) &&
+  typeof h.supportLevels === "object" &&
+  h.supportLevels !== null;
+
 /**
- * The tag's `cli/harnesses.json` as far as init reads it, or null for a tag
- * from before it. The tag's file, never the installed CLI's adapters; its
- * shape only grows, so fields this CLI does not know are ignored.
+ * The harnesses in the tag's `cli/harnesses.json`, or null for a tag from
+ * before it. The tag's file, never the installed CLI's adapters; its shape
+ * only grows, so fields this CLI does not know are ignored.
  */
 function tagHarnesses(snap) {
   const text = tagText(snap, HARNESS_FILE);
@@ -335,23 +348,18 @@ function tagHarnesses(snap) {
   } catch {
     // Refused below, with every other shape this CLI cannot read.
   }
-  const readable = ([name, h]) =>
-    HARNESS_NAME.test(name) &&
-    isLine(h?.displayName) &&
-    Array.isArray(h.secrets) &&
-    h.secrets.length > 0 &&
-    h.secrets.every((x) => SECRET_INPUT.test(x?.name) && isLine(x.whereToGet)) &&
-    typeof h.supportLevels === "object" &&
-    h.supportLevels !== null;
   if (
     !harnesses ||
     !Object.hasOwn(harnesses, DEFAULT_HARNESS) ||
-    !Object.entries(harnesses).every(readable)
+    !Object.keys(harnesses).every((name) => HARNESS_NAME.test(name))
   ) {
-    throw new Refusal(`${HARNESS_FILE} at ${snap.tag} is not a harness list this CLI can read.`);
+    throw unreadableHarnesses(snap);
   }
   return harnesses;
 }
+
+const unreadableHarnesses = (snap) =>
+  new Refusal(`${HARNESS_FILE} at ${snap.tag} is not a harness list this CLI can read.`);
 
 /** Why `stage` cannot run on `harness` at its Support Level, or null if it can. */
 function cannotRun(harness, stage, tag) {
@@ -385,8 +393,9 @@ function planHarness(snap, { harness: chosen = DEFAULT_HARNESS, flows }) {
         `${Object.keys(harnesses).join(", ")}.`,
     );
   }
-  const stages = flows.flatMap((flow) => FLOW_STAGES[flow]);
   const fallback = harnesses[DEFAULT_HARNESS];
+  if (![harnesses[chosen], fallback].every(readable)) throw unreadableHarnesses(snap);
+  const stages = flows.flatMap((flow) => FLOW_STAGES[flow]);
   const pins =
     chosen === DEFAULT_HARNESS
       ? []
