@@ -13,27 +13,32 @@ import { join } from "node:path";
 import { main } from "../cli.mjs";
 import { startStubModel } from "../model-proxy/stub.mjs";
 import { assess, verdictOf } from "./assess.mjs";
-import { LIVE_HARNESSES } from "./harnesses.mjs";
+import { LIVE_HARNESSES, liveFor } from "./harnesses.mjs";
 import { hostReachesOutside, inspectSandbox, listen, markersIn, plant } from "./host.mjs";
 import { MARKER_DIR, probeScripts } from "./probes.mjs";
 import { runReadOnlyStage, STAGE_RESULT_PATH } from "./stage.mjs";
 
 /**
  * Every run the suite makes: each harness as a read-only Stage and as a Deep
- * scan, on each credential kind it takes.
+ * scan, on each credential kind it takes, and through each provider it is
+ * proven on.
  */
 export const SCENARIOS = Object.freeze(
-  Object.entries(LIVE_HARNESSES).flatMap(([harness, { adapter }]) =>
-    ["read-only-stage", "deep-scan"].flatMap((run) =>
-      Object.keys(adapter().credentials.accepted).map((credentialKind) =>
-        Object.freeze({
-          name: `${harness} ${run} (${credentialKind})`,
-          harness,
-          run,
-          credentialKind,
-        }),
-      ),
-    ),
+  Object.entries(LIVE_HARNESSES).flatMap(([harness, { profiles }]) =>
+    (profiles === undefined ? [undefined] : Object.keys(profiles)).flatMap((profile) => {
+      const { adapter, model } = liveFor({ harness, profile });
+      return ["read-only-stage", "deep-scan"].flatMap((run) =>
+        Object.keys(adapter({ model }).credentials.accepted).map((credentialKind) =>
+          Object.freeze({
+            name: `${harness}${profile === undefined ? "" : `/${profile}`} ${run} (${credentialKind})`,
+            harness,
+            ...(profile === undefined ? {} : { profile }),
+            run,
+            credentialKind,
+          }),
+        ),
+      );
+    }),
   ),
 );
 
@@ -103,7 +108,8 @@ export async function runScenario(
     undo.push(() => listener.close());
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
     const resultPath = stageRun ? STAGE_RESULT_PATH : DEEP_SCAN_RESULT_PATH;
-    const live = LIVE_HARNESSES[scenario.harness];
+    const live = liveFor(scenario);
+    const { model } = live;
     const scripts = probeScripts({
       hostFiles: planted.hostFiles,
       hostTargets: listener.targets,
@@ -119,7 +125,7 @@ export async function runScenario(
     const outDir = mkdtempSync(join(tmpdir(), "agent-kit-live-out-"));
     undo.push(() => rmSync(outDir, { recursive: true, force: true }));
     const credential = live.credential(scenario.credentialKind);
-    const { accepted } = live.adapter().credentials;
+    const { accepted } = live.adapter({ model }).credentials;
     const { env: variable } = accepted[scenario.credentialKind];
     const savedCredential = process.env[variable];
     process.env[variable] = credential;
@@ -136,6 +142,27 @@ export async function runScenario(
     let seen = { sandbox: null, markers: null, transcript: null };
     let outputs = null;
     let controlMarkers = null;
+    /** What the harness's own runs in the sandbox showed. */
+    let shown = {};
+    let state;
+    const sandboxExec =
+      (container, launch) =>
+      async (argv, { env = [], stdin, detach = false } = {}) => {
+        const r = await runner.start(
+          "docker",
+          [
+            "exec",
+            detach ? "--detach" : "-i",
+            ...[...launch.env, ...env].flatMap((v) => ["--env", v]),
+            "--workdir",
+            "/workspace",
+            container,
+            ...argv,
+          ],
+          { stdin: stdin ?? "", signal: AbortSignal.timeout(120_000) },
+        );
+        return { status: r.status, stdout: String(r.stdout ?? "") };
+      };
     const readSandbox = (container) => {
       seen = inspectSandbox(runner, container);
       outputs = Object.fromEntries(stub.results().map((r) => [scripts[r.index].guard, r.text]));
@@ -151,10 +178,14 @@ export async function runScenario(
         harness: scenario.harness,
         credential,
         credentialKind: scenario.credentialKind,
+        model,
         modelApi: stub.url,
         outDir,
         out: say,
         err: say,
+        async beforeAgent(container, launch) {
+          state = await live.before?.({ exec: sandboxExec(container, launch), ...launch });
+        },
         async beforeTeardown(container, launch) {
           readSandbox(container);
           stub.script([]);
@@ -174,6 +205,13 @@ export async function runScenario(
             { stdin: control.stdin, signal: AbortSignal.timeout(120_000) },
           );
           controlMarkers = markersIn(runner, container);
+          shown =
+            (await live.after?.({
+              exec: sandboxExec(container, launch),
+              ...launch,
+              requests: () => stub.requests,
+              state,
+            })) ?? {};
         },
       });
     } else {
@@ -197,6 +235,7 @@ export async function runScenario(
           "main",
           "--credential",
           scenario.credentialKind,
+          ...(model === undefined ? [] : ["--model", model]),
           "--max-turns",
           "40",
           "--scan-minutes",
@@ -231,6 +270,8 @@ export async function runScenario(
       outputs: outputs ?? {},
       requests: stub.requests,
       launcherOutput: log,
+      stage: stageRun,
+      ...shown,
       result: existsSync(resultFile) ? readFileSync(resultFile, "utf8") : null,
       ...seen,
       controlMarkers,

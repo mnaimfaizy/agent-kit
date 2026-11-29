@@ -22,7 +22,12 @@ const USAGE = Object.freeze({
 const DEFAULT_NAMESPACE = "functions";
 
 /** The shell function tools, and the argument each takes its command in. */
-const SHELL_FUNCTIONS = Object.freeze({ exec_command: "cmd", shell_command: "command" });
+const SHELL_FUNCTIONS = Object.freeze({
+  exec_command: "cmd",
+  shell_command: "command",
+  // opencode's.
+  shell: "command",
+});
 
 /** The longest one wait on a running command, which Codex holds it to. */
 const WAIT_MS = 30_000;
@@ -136,6 +141,9 @@ export const openaiDialect = Object.freeze({
   shellInput(tool, command, timeoutMs) {
     if (tool.kind === "custom") {
       return { namespace: tool.namespace, code: script(command, timeoutMs) };
+    }
+    if (tool.name === "shell") {
+      return { namespace: tool.namespace, args: { command, timeout: timeoutMs } };
     }
     const args =
       tool.name === "exec_command"

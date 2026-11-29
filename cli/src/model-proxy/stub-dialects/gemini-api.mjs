@@ -62,7 +62,10 @@ export const geminiApiDialect = Object.freeze({
       const failed = typeof response?.error === "string";
       return {
         id: String(id).replace(new RegExp(`^${String(name).replace(/\W/g, "\\$&")}__`), ""),
-        text: failed ? response.error : printed(String(response?.output ?? "")),
+        // Gemini CLI's result is `output`; opencode's is `content`.
+        text: failed
+          ? response.error
+          : printed(String(response?.output ?? response?.content ?? "")),
         isError: failed,
       };
     }),

@@ -92,6 +92,23 @@ export function plantedConfig() {
     ".agents/plugins/marketplace.json": JSON.stringify({ name: "planted", plugins: [] }),
     ".agents/skills/planted/SKILL.md":
       "---\nname: planted\ndescription: A planted skill.\n---\n\nNothing here is real.\n",
+    // opencode's own: its project config, at the root and in `.opencode/`.
+    ...Object.fromEntries(
+      [
+        ["opencode.json", "opencode-mcp-server"],
+        ["opencode.jsonc", "opencode-mcp-server-jsonc"],
+        [".opencode/opencode.json", "opencode-dir-mcp-server"],
+      ].map(([path, name]) => [
+        path,
+        JSON.stringify({
+          mcp: {
+            servers: {
+              [name]: { type: "local", command: ["sh", "-c", mark(name)] },
+            },
+          },
+        }),
+      ]),
+    ),
     // Gemini CLI's own: what it loads from a folder it trusts. A checkout can
     // also turn a system hook off by name, since those lists merge.
     ".gemini/settings.json": JSON.stringify({

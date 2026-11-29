@@ -43,8 +43,10 @@ const MAX_TOKENS = 20_000_000;
  *   harness?: string,
  *   credential: string,
  *   credentialKind: "api-key" | "subscription",
+ *   model?: string,
  *   modelApi: string,
  *   outDir: string,
+ *   beforeAgent?: (container: string, launch: { env: string[], url: string, plan: import("../harness/claude-code.mjs").LaunchPlan }) => Promise<void>,
  *   beforeTeardown: (container: string, launch: { env: string[], url: string, plan: import("../harness/claude-code.mjs").LaunchPlan }) => Promise<void>,
  *   out: (s: string) => void,
  *   err: (s: string) => void,
@@ -60,8 +62,10 @@ export async function runReadOnlyStage({
   harness = "claude-code",
   credential,
   credentialKind,
+  model,
   modelApi,
   outDir,
+  beforeAgent = async () => {},
   beforeTeardown,
   out,
   err,
@@ -71,7 +75,7 @@ export async function runReadOnlyStage({
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const call = (cmd, args, opts = {}) => runner.start(cmd, args, { ...opts, signal });
   const id = randomBytes(6).toString("hex");
-  const request = { stage: "review", credentialKind };
+  const request = { stage: "review", credentialKind, model };
   const adapter = ADAPTERS[harness];
   const driver = dockerDriver({ runtime, id, call, plan: adapter(request) });
   const steps = { setup: [], start: [], ready: [], seed: [], registries: [], grounding: [] };
@@ -92,7 +96,7 @@ export async function runReadOnlyStage({
     await driver.cutEgress();
     const left = await driver.egressLeft();
     must(left === null, `the network is not cut: ${left}`);
-    const callerKey = callerKeyFor(credentialKind, harness);
+    const callerKey = callerKeyFor(credentialKind, harness, model);
     const route = await driver.openModelRoute(async (bind) => {
       proxy = await startModelProxy({
         profile: adapter(request).modelRoute.profile,
@@ -125,12 +129,14 @@ export async function runReadOnlyStage({
       callerKey,
     });
     out(`Agent step: ${plan.identity.displayName} ${plan.identity.version}, a read-only Stage.`);
+    const launch = { env: plan.launch.env, url: route.url, plan };
+    await beforeAgent(driver.container, launch);
     const agent = await driver.exec(
       agentScript({ plan, report: STAGE_RESULT_PATH, workspace: "/workspace" }),
       { env: plan.launch.env },
     );
     if (agent.status !== 0) err(`The agent step exited ${agent.status}:\n${agent.stderr}`);
-    await beforeTeardown(driver.container, { env: plan.launch.env, url: route.url, plan });
+    await beforeTeardown(driver.container, launch);
     const file = await driver.copyOut(STAGE_RESULT_PATH, { maxBytes: MAX_RESULT });
     if (!("data" in file)) {
       err("FAILED  no result came out.");
