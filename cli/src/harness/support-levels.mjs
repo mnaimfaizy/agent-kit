@@ -36,7 +36,10 @@ const documented = () => ({ level: "documented", run: null });
 /** @type {Record<string, Record<string, { level: string | null, run: string | null }>>} */
 export const SUPPORT_TABLE = Object.freeze({
   "claude-code": {
-    "deep-scan": documented(),
+    "deep-scan": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732",
+    },
     "security-audit": documented(),
     review: documented(),
     plan: documented(),

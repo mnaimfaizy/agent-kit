@@ -89,7 +89,12 @@ describe("what it holds for each built-in harness", () => {
         assert.ok(cell.level === null || SUPPORT_LEVELS.includes(cell.level), where);
         // A level above documented cites the run that earned it.
         if (cell.level === "tried" || cell.level === "verified") {
-          assert.match(cell.run, /^https:\/\/github\.com\/[^\s]+\/actions\/runs\/\d+/, where);
+          // An Actions run, or the record on an issue of a run made outside Actions.
+          assert.match(
+            cell.run,
+            /^https:\/\/github\.com\/[^\s]+\/(actions\/runs\/\d+|issues\/\d+#issuecomment-\d+)$/,
+            where,
+          );
         } else {
           assert.equal(cell.run, null, where);
         }
