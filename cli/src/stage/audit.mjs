@@ -4,6 +4,8 @@
 // skill, the prompt and the Threat pack, is built by the trusted step that
 // calls the Launcher, so the report has the shape the audit always had.
 
+import { withStopped } from "../deep-scan/limits.mjs";
+
 /** The Stage as `cli/harnesses.json` and the settings name it. */
 export const STAGE = "security-audit";
 
@@ -17,6 +19,12 @@ export const BRIEF_PATH = `${IN_DIR}/brief.md`;
 export const PROMPT_PATH = `${IN_DIR}/prompt.md`;
 /** The one result path every audit brief names. */
 export const RESULT_PATH = "/agent-kit/out/report.md";
+/** What the file is called when no flag names it. */
+export const RESULT_NAME = "result.md";
+/** The page that describes this Stage on the Launcher. */
+export const DOCS_PAGE = "security-audit.md#the-audit-through-the-launcher";
+/** The most of a result that is read out of the sandbox. */
+export const MAX_RESULT_BYTES = 10 * 1024 * 1024;
 
 /** The limits an audit runs within unless a flag says otherwise. */
 export const LIMITS = Object.freeze({
@@ -48,10 +56,22 @@ export function briefPreamble({ checkoutConfig, instructionFiles }) {
 }
 
 /**
- * Whether `data` is a Stage result: an audit report, which opens with the
- * heading report-format.md gives every report.
+ * Why `data` is no Stage result, or null when it is one: an audit report,
+ * which opens with the heading report-format.md gives every report.
  * @param {Buffer} data
+ * @returns {string | null}
  */
-export function isAuditReport(data) {
-  return /^## Security audit report[ \t]*\r?$/m.test(data.toString("utf8"));
+export function invalid(data) {
+  return /^## Security audit report[ \t]*\r?$/m.test(data.toString("utf8"))
+    ? null
+    : "the file there is not an audit report (no `## Security audit report` heading)";
 }
+
+/**
+ * The report as the run hands it on: marked as partial when a limit stopped it.
+ * @param {Buffer} data
+ * @param {string | null} limit
+ */
+export const markStopped = (data, limit) => withStopped(data, limit);
+/** What the result's line adds on a run a limit stopped. */
+export const stoppedNote = (limit) => `partial: marked Stopped: ${limit}`;

@@ -46,10 +46,11 @@ Commands:
              With --verify <file> --ref <ref>, a local-only
              Verification run: does a fix hold for known findings?
   stage      Run one CI Stage in the same sandbox, as the reusable
-             workflows do: stage audit, the static security audit.
-             Copies the checked-out commit in, hands the harness the
-             brief it is given, and writes the Stage result and the raw
-             transcript to private files. Writes nothing to GitHub.
+             workflows do: stage audit, the static security audit, or
+             stage review, the pull request review. Copies the
+             checked-out commit in, hands the harness the brief it is
+             given, and writes the Stage result and the raw transcript to
+             private files. Writes nothing to GitHub.
 
 Options for doctor:
   --ci            Check only Kit-owned paths and uses: pins (no gh needed).
@@ -176,6 +177,15 @@ min, scan 30 min, 100 turns, 5000000 tokens):
 Exit codes: 0 the harness exited cleanly and left a valid result, 1
 refused or failed, 2 usage error, 3 a limit stopped the run.
 
+Options for stage review (stage audit's, without --untracked; the
+harness also from AGENT_KIT_REVIEW_HARNESS. It runs on a pair at
+documented, with a warning. Its result is one JSON file, and a run a
+limit stopped leaves nothing to publish. Defaults: setup 10 min, scan
+30 min, 120 turns, 10000000 tokens):
+  --input <file>          A file the trusted step prepared, such as the
+                          diff, copied in beside the brief. Repeat it for
+                          each.
+
 Options for upgrade:
   --tag <vY>      The Agent-kit tag to move to (asked for when missing).
   --from <vX>     The tag you are leaving, when the pins already name <vY>
@@ -237,6 +247,7 @@ const COMMAND_OPTIONS = {
     "error-log",
     "trusted-ref",
     "untracked",
+    "input",
   ],
 };
 
@@ -310,6 +321,7 @@ export async function main(argv, io) {
         "error-log": { type: "string" },
         "trusted-ref": { type: "string" },
         untracked: { type: "boolean" },
+        input: { type: "string", multiple: true },
         yes: { type: "boolean", short: "y" },
         force: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -429,6 +441,7 @@ export async function main(argv, io) {
       errorLogPath: values["error-log"],
       trustedRef: values["trusted-ref"],
       untracked: Boolean(values.untracked),
+      inputPaths: values.input,
       provingRun: Boolean(values["proving-run"]),
       limitFlags: limitFlagsOf(values),
       ...hostOf(io),
