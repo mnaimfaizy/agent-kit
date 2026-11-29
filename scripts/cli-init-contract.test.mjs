@@ -830,9 +830,15 @@ describe("init: the harness", () => {
       "gh variable set AGENT_KIT_HARNESS --body codex",
       "gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS --body claude-code",
     ]);
+    // The fixture holds Claude Code at documented there too, and the reason says so.
     assert.match(
       res.text,
-      /^ {2}static security audit stays on Claude Code: Codex CLI is at Support Level documented[^\n]*tried[^\n]*\n {2}\$ gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS/m,
+      /^ {2}static security audit stays on Claude Code: Codex CLI is at Support Level documented[^\n]*tried[^\n]*Claude Code is documented on it too[^\n]*default harness\.\n {2}\$ gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS/m,
+    );
+    // The global reaches Stages init pins nothing for.
+    assert.match(
+      res.text,
+      /AGENT_KIT_HARNESS applies to every Stage of every Caller, the Deep scan and flows you add later included/,
     );
     // Both harnesses a Stage resolves to, the chosen one first.
     assert.deepEqual(matching(res.text, SECRETS), [
@@ -902,7 +908,10 @@ describe("init: the harness", () => {
       const before = snapshot(dir);
       const res = await init(dir, [...ALL, "--harness", name]);
       assert.equal(res.code, 2, res.text);
-      assert.match(res.text, /Custom harness[^\n]*blob\/v[^\n]*\/docs\/getting-started\.md#/);
+      // The ADR is the page that describes the file; this repository has it.
+      const [, page] = /Custom harness[^\n]*\/blob\/v[^/\n]+\/(docs\/\S+\.md)/.exec(res.text);
+      assert.match(page, /0027-/);
+      assert.match(readRepo(page), /Custom harness/);
       assert.deepEqual(snapshot(dir), before);
     }
     assert.match(parseAnswer("harness", "Codex CLI").error, /--harness takes a harness name/);

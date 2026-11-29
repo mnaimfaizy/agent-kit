@@ -78,7 +78,8 @@ const SECRET_INPUT = /^[a-z][a-z0-9_]*$/;
 const HARNESS_FILE = "cli/harnesses.json";
 /** The first tag that ships `cli/harnesses.json`: older ones run claude-code alone. */
 const FIRST_HARNESS_TAG = "v1.0.0-beta.14";
-const CUSTOM_DOCS_URL = `https://github.com/${DEFAULT_KIT_REPO}/blob/v${CLI_VERSION}/docs/getting-started.md#adopt-with-the-cli`;
+/** The page that describes the Custom harness file. */
+const CUSTOM_DOCS_URL = `https://github.com/${DEFAULT_KIT_REPO}/blob/v${CLI_VERSION}/docs/adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md`;
 
 /** The Stages each flow runs, and how a reason names each one. */
 const FLOW_STAGES = {
@@ -402,7 +403,11 @@ function planHarness(snap, { harness: chosen = DEFAULT_HARNESS, flows }) {
       : stages.flatMap((stage) => {
           const why = cannotRun(harnesses[chosen], stage, snap.tag);
           if (!why) return [];
-          const reason = `${STAGE_NAMES[stage]} stays on ${fallback.displayName}: ${why}.`;
+          let reason = `${STAGE_NAMES[stage]} stays on ${fallback.displayName}: ${why}.`;
+          // The default harness may sit below the same bar; do not imply it meets it.
+          if (SECURITY_STAGES.has(stage) && fallback.supportLevels[stage]?.level === "documented") {
+            reason += ` ${fallback.displayName} is documented on it too, and runs it as the default harness.`;
+          }
           return [{ stage, reason }];
         });
   const used = [
@@ -617,6 +622,11 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
   if (harness && harness.chosen !== DEFAULT_HARNESS) {
     step(
       `Harness (repository variables; unset is ${DEFAULT_HARNESS}):`,
+      {
+        note:
+          "AGENT_KIT_HARNESS applies to every Stage of every Caller, the Deep scan and flows " +
+          "you add later included; the pins here cover only the flows of this run.",
+      },
       setVariable("AGENT_KIT_HARNESS", harness.chosen),
       ...harness.pins.flatMap(({ stage, reason }) => [
         { note: reason },
