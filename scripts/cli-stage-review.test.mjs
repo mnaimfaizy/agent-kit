@@ -195,7 +195,11 @@ describe("agent-kit stage review: the brief and its files", () => {
   });
 
   for (const [why, args, message] of [
-    ["a file that does not exist", ["--input", join("no", "such.patch")], /--input .*must be a file/],
+    [
+      "a file that does not exist",
+      ["--input", join("no", "such.patch")],
+      /--input .*must be a file/,
+    ],
     ["a name the Launcher uses", null, /brief\.md/],
   ]) {
     it(`refuses ${why}`, async () => {

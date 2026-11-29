@@ -52,9 +52,7 @@
     {
       "name": "an unknown axis",
       "result": {
-        "entries": [
-          { "axis": "security", "path": "a", "line": 1, "summary": "s", "body": "b" }
-        ],
+        "entries": [{ "axis": "security", "path": "a", "line": 1, "summary": "s", "body": "b" }],
         "fixed": {},
         "checked": {},
         "replies": []

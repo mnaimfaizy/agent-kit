@@ -1,0 +1,548 @@
+// Contract for the review Stage's trusted publish (ADR 0026):
+// `.github/agent-runtime/review-threads.mjs publish`, run as a command against
+// fixture Stage results and a faked GitHub API. It posts every new entry as one
+// pull request review, moves an anchor that is not in the diff to the first
+// changed line under a note of the kit's, writes the Review report from the
+// threads it posted, and publishes nothing for a result over a cap or one that
+// names a thread that is not the reviewer's. With it: the open threads it
+// lists for the brief, and the status comment.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, it } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { invalid as invalidInLauncher } from "../cli/src/stage/review.mjs";
+import { checkReport } from "../.github/agent-runtime/review-threads.mjs";
+
+const SCRIPT = fileURLToPath(
+  new URL("../.github/agent-runtime/review-threads.mjs", import.meta.url),
+);
+const FIXTURES = JSON.parse(
+  readFileSync(new URL("./fixtures/review/results.json", import.meta.url), "utf8"),
+);
+
+const HEAD = "a".repeat(40);
+const REPO = "o/r";
+const PR_URL = "https://github.com/o/r/pull/7";
+const RUN_URL = "https://github.com/o/r/actions/runs/4242";
+const threadUrl = (id) => `${PR_URL}#discussion_r${id}`;
+
+/** A diff: two lines changed in app.js, a file with a space, a deleted one. */
+const DIFF = [
+  "diff --git a/src/logo.bin b/src/logo.bin",
+  "index 1111111..2222222 100644",
+  "--- a/src/logo.bin",
+  "+++ b/src/logo.bin",
+  "@@ -1 +1 @@",
+  "-\u0000old",
+  "+\u0000new",
+  "diff --git a/src/app.js b/src/app.js",
+  "index 3333333..4444444 100644",
+  "--- a/src/app.js",
+  "+++ b/src/app.js",
+  "@@ -1,3 +1,4 @@",
+  " const one = 1;",
+  "-const two = 2;",
+  "+const value2 = 2;",
+  "+++ added, and no header",
+  " export { one };",
+  "@@ -20,2 +21,2 @@ function far() {",
+  " // context",
+  "-return a;",
+  "+return b;",
+  "diff --git a/a b.txt b/a b.txt",
+  "new file mode 100644",
+  "index 0000000..5555555",
+  "--- /dev/null",
+  "+++ b/a b.txt\t",
+  "@@ -0,0 +1 @@",
+  "+spaced",
+  "\\ No newline at end of file",
+  "diff --git a/gone.js b/gone.js",
+  "deleted file mode 100644",
+  "index 6666666..0000000",
+  "--- a/gone.js",
+  "+++ /dev/null",
+  "@@ -1,2 +0,0 @@",
+  "-a",
+  "-b",
+  'diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"',
+  "index 7777777..8888888 100644",
+  '--- "a/caf\\303\\251.txt"',
+  '+++ "b/caf\\303\\251.txt"',
+  "@@ -1 +1 @@",
+  "-x",
+  "+y",
+  "",
+].join("\n");
+
+const bot = { login: "github-actions", __typename: "Bot" };
+const thread = (id, { resolved = false, author = bot, replies = [], path = "src/old.js" } = {}) => {
+  const root = { databaseId: id, url: threadUrl(id), body: "Earlier finding.", author };
+  return {
+    isResolved: resolved,
+    path,
+    line: 5,
+    originalLine: 5,
+    root: { nodes: [root] },
+    recent: { nodes: [root, ...replies] },
+  };
+};
+const declined = {
+  databaseId: 900,
+  url: threadUrl(900),
+  body: "No.\n\n<!-- address-pr-review verdict=declined -->",
+  author: bot,
+};
+/** The reviewer's: 11 open and answered, 12 resolved. 13 is a person's. */
+const THREADS = [
+  thread(11, { replies: [declined] }),
+  thread(12, { resolved: true }),
+  thread(13, { author: { login: "mallory", __typename: "User" } }),
+];
+
+const tmp = mkdtempSync(join(tmpdir(), "agent-kit-review-publish-"));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+// The faked GitHub API: `gh`, replaced in the script's own process by a module
+// loaded before it, which records each call and answers from the fixtures.
+const FAKE = join(tmp, "fake-gh.mjs");
+writeFileSync(
+  FAKE,
+  `
+import child from "node:child_process";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const dir = process.env.FAKE_DIR;
+const state = () => JSON.parse(readFileSync(dir + "/state.json", "utf8"));
+child.execFileSync = (command, args, options = {}) => {
+  if (command !== "gh") throw new Error("unexpected command " + command);
+  const input = options.input ? JSON.parse(options.input) : null;
+  const method = args.includes("-X") ? args[args.indexOf("-X") + 1] : input ? "POST" : "GET";
+  const path = args.find((a) => a.startsWith("repos/")) ?? "graphql";
+  appendFileSync(dir + "/calls.jsonl", JSON.stringify({ method, path, args, input }) + "\\n");
+  const s = state();
+  if (s.fail && path.endsWith(s.fail)) throw new Error("HTTP 422 from the fake");
+  if (path === "graphql") {
+    return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: {
+      pageInfo: { hasNextPage: false, endCursor: null }, nodes: s.threads } } } } });
+  }
+  if (method === "POST" && path.endsWith("/reviews")) {
+    // GitHub lists a review's comments in no promised order.
+    s.comments = input.comments
+      .map((c, i) => ({ id: 100 + i, pull_request_review_id: 555, path: c.path, body: c.body,
+        line: c.line, side: c.side, html_url: "${PR_URL}#discussion_r" + (100 + i),
+        user: { login: "github-actions[bot]" } }))
+      .reverse();
+    writeFileSync(dir + "/state.json", JSON.stringify(s));
+    return JSON.stringify({ id: 555 });
+  }
+  if (method === "GET" && path.endsWith("/pulls/7/comments")) {
+    return JSON.stringify([[{ id: 1, pull_request_review_id: 1, path: "x", body: "old" }], s.comments ?? []]);
+  }
+  if (method === "POST" && path.endsWith("/issues/7/comments")) {
+    return args.includes("--jq") ? "777\\n" : JSON.stringify({ id: 777 });
+  }
+  return "{}";
+};
+syncBuiltinESMExports();
+`,
+);
+
+/** Run the script's command with the faked API. */
+function run(args, { threads = THREADS, fail, env = {} } = {}) {
+  const dir = mkdtempSync(join(tmp, "run-"));
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ threads, fail }));
+  const output = join(dir, "github_output");
+  writeFileSync(output, "");
+  const r = spawnSync(
+    process.execPath,
+    ["--import", pathToFileURL(FAKE).href, SCRIPT, ...args(dir)],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        FAKE_DIR: dir,
+        GITHUB_REPOSITORY: REPO,
+        GITHUB_SERVER_URL: "https://github.com",
+        GITHUB_OUTPUT: output,
+        ...env,
+      },
+    },
+  );
+  const calls = existsSync(join(dir, "calls.jsonl"))
+    ? readFileSync(join(dir, "calls.jsonl"), "utf8").trim().split("\n").map(JSON.parse)
+    : [];
+  return {
+    code: r.status,
+    text: `${r.stdout}${r.stderr}`,
+    dir,
+    calls,
+    writes: calls.filter((c) => c.method !== "GET" && c.path !== "graphql"),
+    output: readFileSync(output, "utf8"),
+  };
+}
+
+/** Run `publish` on `result` (an object, or the file's text). */
+function publish(result, { listed = [threadUrl(11)], diff = DIFF, ...options } = {}) {
+  return run((dir) => {
+    writeFileSync(
+      join(dir, "result.json"),
+      typeof result === "string" ? result : JSON.stringify(result),
+    );
+    writeFileSync(join(dir, "diff.patch"), diff);
+    writeFileSync(join(dir, "listed.json"), JSON.stringify(listed));
+    return [
+      "publish",
+      "--pr",
+      "7",
+      "--head",
+      HEAD,
+      "--result",
+      join(dir, "result.json"),
+      "--diff",
+      join(dir, "diff.patch"),
+      "--listed",
+      join(dir, "listed.json"),
+      "--harness",
+      "codex",
+      "--run-url",
+      RUN_URL,
+    ];
+  }, options);
+}
+
+const empty = { entries: [], fixed: {}, checked: {}, replies: [] };
+const finding = (path, line, extra = {}) => ({
+  axis: "correctness",
+  path,
+  line,
+  summary: `at ${path}:${line}`,
+  body: `Body of ${path}:${line}.`,
+  ...extra,
+});
+const review = (res) => res.writes.find((c) => c.path.endsWith("/reviews"))?.input;
+const report = (res) => res.writes.find((c) => c.path.endsWith("/issues/7/comments"))?.input.body;
+const replies = (res) => res.writes.filter((c) => c.path.endsWith("/replies"));
+
+describe("publish: the review", () => {
+  it("posts every new entry as one pull request review on the reviewed head", () => {
+    const res = publish({
+      ...empty,
+      entries: [finding("src/app.js", 2), finding("a b.txt", 1, { axis: "standards" })],
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.equal(res.writes.filter((c) => c.path.endsWith("/reviews")).length, 1);
+    const posted = review(res);
+    assert.equal(posted.commit_id, HEAD);
+    assert.equal(posted.event, "COMMENT");
+    assert.ok(posted.body.trim());
+    assert.deepEqual(
+      posted.comments.map(({ path, line, side, body }) => [path, line, side, body]),
+      [
+        ["src/app.js", 2, "RIGHT", "Body of src/app.js:2."],
+        ["a b.txt", 1, "RIGHT", "Body of a b.txt:1."],
+      ],
+    );
+  });
+
+  for (const [why, path, line] of [
+    ["a context line of a hunk", "src/app.js", 1],
+    ["an added line that looks like a header", "src/app.js", 3],
+    ["a line of a later hunk", "src/app.js", 22],
+    ["a path git quotes", "café.txt", 1],
+  ]) {
+    it(`keeps an anchor on ${why}`, () => {
+      const res = publish({ ...empty, entries: [finding(path, line)] });
+      assert.equal(res.code, 0, res.text);
+      assert.deepEqual(
+        review(res).comments.map((c) => [c.path, c.line, c.body]),
+        [[path, line, `Body of ${path}:${line}.`]],
+      );
+    });
+  }
+
+  for (const [why, path, line, at] of [
+    ["a line outside its file's hunks", "src/app.js", 10, ["src/app.js", 2, "RIGHT"]],
+    ["a file not in the diff", "docs/x.md", 3, ["src/app.js", 2, "RIGHT"]],
+    ["a binary file", "src/logo.bin", 1, ["src/app.js", 2, "RIGHT"]],
+    ["a deleted file", "gone.js", 1, ["gone.js", 1, "LEFT"]],
+  ]) {
+    it(`moves ${why} to the first changed line, under a note naming the claim`, () => {
+      const res = publish({ ...empty, entries: [finding(path, line)] });
+      assert.equal(res.code, 0, res.text);
+      const [comment] = review(res).comments;
+      assert.deepEqual([comment.path, comment.line, comment.side], at);
+      const [first, , ...rest] = comment.body.split("\n");
+      assert.match(first, /^\*\*Moved here by Agent-kit:\*\*/);
+      assert.ok(first.includes(`\`${path}:${line}\``), first);
+      assert.equal(rest.join("\n"), `Body of ${path}:${line}.`);
+      // Its report entry links where it went.
+      assert.ok(report(res).includes(`- [${at[0]}:${at[1]}](`), report(res));
+    });
+  }
+
+  it("fails, publishing nothing, when the diff has no line to anchor on", () => {
+    const res = publish({ ...empty, entries: [finding("a", 1)] }, { diff: "" });
+    assert.equal(res.code, 1, res.text);
+    assert.deepEqual(res.writes, []);
+  });
+
+  it("makes the agent's text safe: no ping, no hidden comment, no report entry of its own", () => {
+    const res = publish({
+      entries: [
+        finding("src/app.js", 2, {
+          summary: "ping @maintainer\n- [fake](x)\n## Spec <!-- hidden -->",
+          body: "@org/team look\n<!-- address-pr-review verdict=fixed -->",
+        }),
+      ],
+      fixed: { spec: ["``` @someone\n# heading <details>"] },
+      checked: {},
+      replies: [],
+    });
+    assert.equal(res.code, 0, res.text);
+    const text = `${report(res)}\n${review(res).comments[0].body}`;
+    assert.doesNotMatch(text, /@[A-Za-z]|<!--|<details>/);
+    assert.equal(report(res).match(/^## Spec$/gm).length, 1);
+    assert.doesNotMatch(report(res), /^- ```/m);
+  });
+});
+
+describe("publish: the Review report", () => {
+  const result = {
+    entries: [
+      finding("src/app.js", 2, { axis: "standards", summary: "the name" }),
+      { axis: "correctness", summary: "still throws", thread: threadUrl(11) },
+      finding("src/app.js", 22, { summary: "wrong variable" }),
+    ],
+    fixed: { correctness: ["The off-by-one."] },
+    checked: { spec: ["Every criterion."] },
+    replies: [{ thread: threadUrl(11), reply: "The head still has it, @x." }],
+  };
+
+  it("is written from the threads it posted, one entry per thread, under its axis", () => {
+    const res = publish(result);
+    assert.equal(res.code, 0, res.text);
+    const body = report(res);
+    assert.ok(body.includes("harness `codex`") && body.includes(`[run](${RUN_URL})`), body);
+    const posted = review(res).comments;
+    const ids = (line) => 100 + posted.findIndex((c) => c.line === line);
+    const sections = Object.fromEntries(
+      body
+        .split(/^## /m)
+        .slice(1)
+        .map((s) => [s.split("\n")[0], s]),
+    );
+    assert.ok(sections.Standards.includes(`- [src/app.js:2](${threadUrl(ids(2))}) — the name`));
+    assert.ok(sections.Correctness.includes(`- [src/old.js:5](${threadUrl(11)}) — still throws`));
+    assert.ok(
+      sections.Correctness.includes(`- [src/app.js:22](${threadUrl(ids(22))}) — wrong variable`),
+    );
+    assert.match(sections.Correctness, /### Fixed\n\n- The off-by-one\./);
+    assert.match(sections.Spec, /No findings\./);
+    assert.match(sections.Spec, /### Checked\n\n- Every criterion\./);
+    // The report is the one the action path's check accepts.
+    const checked = checkReport(
+      body,
+      [...posted.map((_, i) => 100 + i), 11].map((id) => ({
+        id,
+        user: { login: "github-actions[bot]" },
+      })),
+      { serverUrl: "https://github.com", repository: REPO, pr: 7 },
+    );
+    assert.deepEqual(checked.problems, []);
+    assert.equal(checked.entries, 3);
+  });
+
+  it("is posted after the review, and the replies after it", () => {
+    const res = publish(result);
+    assert.deepEqual(
+      res.writes.map((c) => c.path.replace(/^repos\/o\/r\//, "")),
+      ["pulls/7/reviews", "issues/7/comments", "pulls/7/comments/11/replies"],
+    );
+    assert.match(replies(res)[0].input.body, /disagrees\*\* with the `declined` Verdict/);
+    assert.doesNotMatch(replies(res)[0].input.body, /@x/);
+  });
+
+  it("posts a report and no review when there is no new entry", () => {
+    const res = publish(empty);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(
+      res.writes.map((c) => c.path),
+      ["repos/o/r/issues/7/comments"],
+    );
+    for (const axis of ["Standards", "Spec", "Correctness"]) {
+      assert.match(report(res), new RegExp(`## ${axis}\\n\\nNo findings\\.`));
+    }
+  });
+
+  it("is not posted when the review is refused", () => {
+    const res = publish({ ...empty, entries: [finding("src/app.js", 2)] }, { fail: "/reviews" });
+    assert.equal(res.code, 1, res.text);
+    assert.equal(report(res), undefined);
+  });
+
+  it("refuses a reply on a thread with no Verdict, with a warning", () => {
+    const res = publish(
+      { ...empty, replies: [{ thread: threadUrl(11), reply: "why" }] },
+      { threads: [thread(11)] },
+    );
+    assert.equal(res.code, 0, res.text);
+    assert.equal(replies(res).length, 0);
+    assert.match(res.text, /::warning title=Reply not posted::/);
+  });
+});
+
+describe("publish: nothing is published", () => {
+  const nothing = (res, why) => {
+    assert.equal(res.code, 1, res.text);
+    assert.deepEqual(res.writes, [], res.text);
+    assert.match(res.text, /::error title=Review not published::/);
+    if (why) assert.match(res.text, why);
+  };
+  const existing = (url) => ({ axis: "spec", summary: "s", thread: url });
+
+  for (const [why, url, listed] of [
+    ["not listed in the brief", threadUrl(11), []],
+    ["resolved, so not an open one", threadUrl(12), [threadUrl(11)]],
+    ["another author's, listed or not", threadUrl(13), [threadUrl(13)]],
+    ["on another pull request", "https://github.com/o/r/pull/8#discussion_r11", undefined],
+    ["no thread at all", threadUrl(999), [threadUrl(999)]],
+  ]) {
+    it(`for an existing entry naming a thread that is ${why}`, () => {
+      nothing(
+        publish(
+          { ...empty, entries: [finding("src/app.js", 2), existing(url)] },
+          { ...(listed ? { listed } : {}) },
+        ),
+        /open threads/,
+      );
+    });
+  }
+
+  it("for a reply naming a thread that is not one of the listed ones", () => {
+    nothing(
+      publish({ ...empty, replies: [{ thread: threadUrl(13), reply: "r" }] }),
+      /open threads/,
+    );
+  });
+
+  const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+  for (const [why, result] of [
+    ["entries", { ...empty, entries: many(101, () => finding("src/app.js", 2)) }],
+    ["replies", { ...empty, replies: many(101, () => ({ thread: threadUrl(11), reply: "r" })) }],
+    ["notes in a list", { ...empty, checked: { spec: many(51, () => "n") } }],
+    ["a summary", { ...empty, entries: [finding("a", 1, { summary: "s".repeat(501) })] }],
+    ["a body", { ...empty, entries: [finding("a", 1, { body: "b".repeat(10_001) })] }],
+    ["a note", { ...empty, fixed: { spec: ["n".repeat(501)] } }],
+    ["a reply", { ...empty, replies: [{ thread: threadUrl(11), reply: "r".repeat(4001) }] }],
+    ["the file", `${JSON.stringify(empty)}${" ".repeat(256 * 1024)}`],
+    [
+      "the report",
+      {
+        ...empty,
+        fixed: Object.fromEntries(
+          ["standards", "spec", "correctness"].map((a) => [a, many(50, () => "n".repeat(500))]),
+        ),
+      },
+    ],
+  ]) {
+    it(`for a result over the cap on ${why}`, () => {
+      nothing(publish(result), /cap/);
+    });
+  }
+
+  for (const { name, result } of FIXTURES.invalid) {
+    it(`for ${name}`, () => nothing(publish(result)));
+  }
+
+  it("takes the shapes the Launcher takes, and no others", () => {
+    for (const { result, name } of FIXTURES.valid) {
+      assert.equal(invalidInLauncher(Buffer.from(JSON.stringify(result))), null, name);
+      assert.equal(publish(result).code, 0, name);
+    }
+    for (const { result, name } of FIXTURES.invalid) {
+      assert.ok(invalidInLauncher(Buffer.from(JSON.stringify(result))), name);
+    }
+  });
+
+  it("names no text of the agent's in why", () => {
+    const res = publish('{"entries": "::stop-commands::AGENT-TEXT"}');
+    nothing(res);
+    assert.doesNotMatch(res.text, /AGENT-TEXT/);
+  });
+});
+
+describe("open-threads --list", () => {
+  it("writes the urls of the reviewer's open threads, beside the brief's block", () => {
+    const res = run((dir) => ["open-threads", "--pr", "7", "--list", join(dir, "listed.json")]);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(JSON.parse(readFileSync(join(res.dir, "listed.json"), "utf8")), [
+      threadUrl(11),
+    ]);
+    assert.match(res.text, /untrusted_open_review_threads/);
+  });
+});
+
+describe("status: the one kit-written comment of a run", () => {
+  const shared = ["--harness", "codex", "--run-url", RUN_URL];
+
+  it("is posted when the run starts, and its id handed on", () => {
+    const res = run(() => ["status", "start", "--pr", "7", ...shared]);
+    assert.equal(res.code, 0, res.text);
+    assert.equal(res.output, "comment_id=777\n");
+    assert.equal(
+      res.writes[0].input.body,
+      `**Agent-kit review** · harness \`codex\` · [run](${RUN_URL})\n\nStatus: running.`,
+    );
+  });
+
+  for (const [published, code, outcome] of [
+    ["success", "0", /completed\. See the Review report/],
+    ["failure", "0", /failed: the review could not be published/],
+    ["", "3", /stopped at a limit .* nothing was published/],
+    ["", "1", /failed: nothing was published/],
+    ["", "", /failed: nothing was published/],
+  ]) {
+    it(`is edited to the outcome (publish ${published || "skipped"}, exit ${code || "none"})`, () => {
+      const res = run(() => [
+        "status",
+        "finish",
+        "--comment",
+        "777",
+        ...shared,
+        `--published=${published}`,
+        `--stage-code=${code}`,
+      ]);
+      assert.equal(res.code, 0, res.text);
+      assert.equal(res.writes[0].method, "PATCH");
+      assert.equal(res.writes[0].path, "repos/o/r/issues/comments/777");
+      assert.match(res.writes[0].input.body, outcome);
+    });
+  }
+
+  it("never fails the run when it cannot be posted", () => {
+    const res = run(() => ["status", "start", "--pr", "7", ...shared], { fail: "/comments" });
+    assert.equal(res.code, 0, res.text);
+    assert.equal(res.output, "");
+    assert.match(res.text, /::notice title=No status comment::/);
+  });
+
+  it("refuses a harness that is none", () => {
+    const res = run(() => [
+      "status",
+      "start",
+      "--pr",
+      "7",
+      "--harness",
+      "x`@y",
+      "--run-url",
+      RUN_URL,
+    ]);
+    assert.equal(res.code, 1, res.text);
+    assert.deepEqual(res.writes, []);
+  });
+});

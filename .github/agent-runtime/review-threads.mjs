@@ -1,30 +1,46 @@
 #!/usr/bin/env node
 /**
- * Trusted script of the review job (ADR 0011): every finding the kit's
- * reviewer makes is an inline review thread, and its tracking comment, the
- * Review report, is only an index of them.
+ * Trusted script of the review Stage (ADR 0011): every finding the kit's
+ * reviewer makes is an inline review thread, and the Review report is only an
+ * index of them.
  *
  *   open-threads   before the reviewer: its open threads on the pull request,
- *                  each with its latest Verdict, as a data block for its brief
+ *                  each with its latest Verdict, as a data block for its brief,
+ *                  and with `--list`, the unresolved ones' urls as a file
+ *
+ * On `claude-code-action`, where the reviewer posts its own threads and writes
+ * the report in its tracking comment:
+ *
  *   check-report   after the reviewer: every Review report entry links a
  *                  review thread the reviewer started on this pull request
  *   post-replies   after the check: the reviewer's disagreements with a
  *                  Verdict, posted as replies on those threads
  *
- * The reviewer posts with the job token, so its author is the Bot
+ * On the Launcher (ADR 0026), where the reviewer holds no GitHub credential and
+ * hands back a Stage result:
+ *
+ *   publish        from the result: one pull request review with every new
+ *                  finding, the Review report written from the threads posted,
+ *                  and the replies. Over a cap, or naming a thread that is not
+ *                  one of the reviewer's open ones, nothing is published
+ *   status         the run's one status comment: `status start`, and
+ *                  `status finish` with the outcome
+ *
+ * Whatever posts uses the job token, so its author is the Bot
  * `github-actions` (GraphQL) or `github-actions[bot]` (REST). The Review
  * responder posts its replies as the same account, each ending in a verdict
  * marker the responder's script writes and agent text cannot carry.
  *
- * The workflow restores this file from the pull request base and runs a
- * read-only copy under $RUNNER_TEMP, so it imports nothing from the
+ * The workflow runs this file from the trusted commit (the review job a
+ * read-only copy under $RUNNER_TEMP), so it imports nothing from the
  * repository.
  *
- * Environment (set by the workflow): GITHUB_REPOSITORY, GITHUB_SERVER_URL.
+ * Environment (set by the workflow): GITHUB_REPOSITORY, GITHUB_SERVER_URL,
+ * and for `status start` GITHUB_OUTPUT.
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const REVIEWER_GRAPHQL_LOGIN = "github-actions";
@@ -302,6 +318,468 @@ function entryProblem(text, { byId, here, pr }) {
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// The Launcher path: the Stage result, as the reviewer's sandbox handed it
+// back. Everything in it is agent text.
+// ---------------------------------------------------------------------------
+
+/** Over any of these, nothing is published. */
+export const CAPS = Object.freeze({
+  bytes: 256 * 1024,
+  entries: 100,
+  replies: 100,
+  notes: 50,
+  summary: 500,
+  note: 500,
+  body: 10_000,
+  reply: MAX_REPLY_CHARS,
+  /** The report's own comment, which GitHub caps at 65536 characters. */
+  report: 60_000,
+});
+
+const AXIS_KEYS = Object.freeze(AXES.map((axis) => axis.toLowerCase()));
+
+/** Why nothing is published, in the kit's own words: never the agent's. */
+export class Unpublishable extends Error {}
+
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const hasKeys = (v, keys) =>
+  isObject(v) && Object.keys(v).sort().join(",") === [...keys].sort().join(",");
+const isText = (v) => typeof v === "string" && v.trim() !== "";
+
+/**
+ * The Stage result in `data`, of the shape the Launcher's brief gives (the same
+ * check as cli/src/stage/review.mjs's, which a contract test holds to it) and
+ * within every cap, or an Unpublishable.
+ * @param {Buffer} data
+ */
+export function parseResult(data) {
+  if (data.length > CAPS.bytes) {
+    throw new Unpublishable(`the result is over the size cap of ${CAPS.bytes / 1024} KiB`);
+  }
+  let value;
+  try {
+    value = JSON.parse(data.toString("utf8"));
+  } catch {
+    throw new Unpublishable("the result is not JSON");
+  }
+  const need = (holds, what) => {
+    if (!holds) throw new Unpublishable(`the result does not match the schema: ${what}`);
+  };
+  const within = (size, cap, what) => {
+    if (size > cap) throw new Unpublishable(`the result is over the cap of ${cap} ${what}`);
+  };
+  need(
+    hasKeys(value, ["entries", "fixed", "checked", "replies"]),
+    "one object with the keys entries, fixed, checked and replies",
+  );
+  need(Array.isArray(value.entries), "entries is an array");
+  within(value.entries.length, CAPS.entries, "entries");
+  for (const [at, entry] of value.entries.entries()) {
+    const common = isObject(entry) && AXIS_KEYS.includes(entry.axis) && isText(entry.summary);
+    const existing = common && hasKeys(entry, ["axis", "summary", "thread"]);
+    const fresh =
+      common &&
+      hasKeys(entry, ["axis", "path", "line", "summary", "body"]) &&
+      isText(entry.path) &&
+      !/[\0-\x1f]/.test(entry.path) &&
+      Number.isSafeInteger(entry.line) &&
+      entry.line > 0 &&
+      isText(entry.body);
+    need(
+      (existing && isText(entry.thread)) || fresh,
+      `entry ${at} is neither a new finding nor an existing one`,
+    );
+    within(entry.summary.length, CAPS.summary, "characters in a summary");
+    if (fresh) within(entry.body.length, CAPS.body, "characters in a body");
+  }
+  for (const key of ["fixed", "checked"]) {
+    const notes = value[key];
+    need(
+      isObject(notes) &&
+        Object.entries(notes).every(
+          ([axis, list]) => AXIS_KEYS.includes(axis) && Array.isArray(list) && list.every(isText),
+        ),
+      `${key} holds lists of notes by axis`,
+    );
+    for (const list of Object.values(notes)) {
+      within(list.length, CAPS.notes, "notes in a list");
+      for (const note of list) within(note.length, CAPS.note, "characters in a note");
+    }
+  }
+  need(
+    Array.isArray(value.replies) &&
+      value.replies.every(
+        (r) => hasKeys(r, ["thread", "reply"]) && isText(r.thread) && isText(r.reply),
+      ),
+    "replies is an array of { thread, reply }",
+  );
+  within(value.replies.length, CAPS.replies, "replies");
+  for (const { reply } of value.replies) within(reply.length, CAPS.reply, "characters in a reply");
+  return value;
+}
+
+/** A path as git writes it in a diff header, C-style quoted or plain. */
+function headerPath(text) {
+  const raw = text.replace(/\t$/, "");
+  if (!raw.startsWith('"')) return raw === "/dev/null" ? null : raw.slice(2);
+  const bytes = [];
+  const escapes = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
+  const quoted = raw.slice(1, -1);
+  for (let i = 0; i < quoted.length; i++) {
+    if (quoted[i] !== "\\") {
+      const point = String.fromCodePoint(quoted.codePointAt(i));
+      bytes.push(...Buffer.from(point, "utf8"));
+      i += point.length - 1;
+      continue;
+    }
+    const octal = /^[0-7]{3}/.exec(quoted.slice(i + 1))?.[0];
+    if (octal) {
+      bytes.push(parseInt(octal, 8));
+      i += 3;
+    } else {
+      bytes.push(escapes[quoted[i + 1]] ?? quoted.charCodeAt(i + 1));
+      i += 1;
+    }
+  }
+  return Buffer.from(bytes).toString("utf8").slice(2);
+}
+
+/**
+ * Where a review comment can go in a `git diff`: for each file, the head's
+ * lines that are in a hunk (`lines`), and its first changed line (`first`),
+ * added if it has one, else deleted. A binary file has neither.
+ * @param {string} diff
+ * @returns {Map<string, { lines: Set<number>, first: { line: number, side: "RIGHT" | "LEFT" } | null }>}
+ */
+export function diffAnchors(diff) {
+  const files = new Map();
+  let old = null;
+  let file = null;
+  /** Lines the open hunk still holds, and the next one's number on each side. */
+  let hunk = null;
+  const close = () => {
+    if (!file) return;
+    const first = file.binary
+      ? null
+      : file.added
+        ? { line: file.added, side: "RIGHT" }
+        : file.deleted
+          ? { line: file.deleted, side: "LEFT" }
+          : null;
+    files.set(file.path, { lines: file.binary ? new Set() : file.lines, first });
+    file = null;
+  };
+  for (const line of String(diff).split("\n")) {
+    if (hunk && (hunk.oldLeft > 0 || hunk.newLeft > 0)) {
+      if (line.startsWith("\\")) continue;
+      if (line.includes("\0")) file.binary = true;
+      if (line.startsWith("+")) {
+        file.added ??= hunk.newAt;
+        file.lines.add(hunk.newAt++);
+        hunk.newLeft--;
+      } else if (line.startsWith("-")) {
+        file.deleted ??= hunk.oldAt;
+        hunk.oldAt++;
+        hunk.oldLeft--;
+      } else {
+        file.lines.add(hunk.newAt++);
+        hunk.oldAt++;
+        hunk.oldLeft--;
+        hunk.newLeft--;
+      }
+      continue;
+    }
+    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (header && file) {
+      hunk = {
+        oldAt: Number(header[1]),
+        oldLeft: Number(header[2] ?? 1),
+        newAt: Number(header[3]),
+        newLeft: Number(header[4] ?? 1),
+      };
+    } else if (line.startsWith("diff --git ")) {
+      close();
+      old = null;
+      hunk = null;
+    } else if (line.startsWith("--- ")) {
+      old = headerPath(line.slice(4));
+    } else if (line.startsWith("+++ ")) {
+      // A deleted file keeps its old path.
+      const path = headerPath(line.slice(4)) ?? old;
+      file = { path, lines: new Set(), added: null, deleted: null, binary: false };
+    }
+  }
+  close();
+  return files;
+}
+
+/**
+ * Where `entry`'s comment goes: its own line when that is in the diff, else the
+ * first changed line of its file, or of the first changed file. None is
+ * dropped: with no changed line anywhere, nothing is published.
+ */
+function anchorOf(entry, anchors) {
+  const own = anchors.get(entry.path);
+  if (own?.lines.has(entry.line)) {
+    return { path: entry.path, line: entry.line, side: "RIGHT", moved: false };
+  }
+  if (own?.first) return { path: entry.path, ...own.first, moved: true };
+  for (const [path, { first }] of anchors) {
+    if (first) return { path, ...first, moved: true };
+  }
+  throw new Unpublishable(
+    "the diff has no changed line a finding can be anchored on, so a new finding cannot be a thread",
+  );
+}
+
+/** Agent text that cannot ping anyone or hide in an HTML comment. */
+const neutralised = (text) => text.replace(/@(?=[A-Za-z0-9])/g, "@​").replace(/<!--/g, "&lt;!--");
+
+/**
+ * Agent text as one line of the report: no line of its own, no HTML, and
+ * nothing that opens a heading or a code fence.
+ */
+function oneLine(text) {
+  const line = neutralised(text.replace(/\s+/g, " ").trim()).replace(/</g, "&lt;");
+  return /^(```|~~~|#)/.test(line) ? `​${line}` : line;
+}
+
+/** A finding's comment, under the kit's note when it was moved. */
+function commentBody(entry, anchor) {
+  const body = neutralised(entry.body.replace(/\r\n/g, "\n"));
+  if (!anchor.moved) return body;
+  const claimed = neutralised(`${entry.path.replace(/`/g, "'")}:${entry.line}`);
+  return `**Moved here by Agent-kit:** this finding names \`${claimed}\`, which is not a line of this pull request's diff.\n\n${body}`;
+}
+
+/** A report entry's link text, its brackets escaped. */
+const linkText = (path, line) =>
+  neutralised(`${path}${line ? `:${line}` : ""}`).replace(/[\\[\]<]/g, "\\$&");
+
+/**
+ * The Review report, from the entries as their threads stand: `{ axis, path,
+ * line, url, summary }`, with the result's notes. The kit writes every line
+ * around the agent's summaries and notes.
+ */
+export function renderReport({ entries, fixed, checked, harness, runUrl }) {
+  const out = [`**Agent-kit review report** · harness \`${harness}\` · [run](${runUrl})`];
+  const counts = [];
+  for (const axis of AXES) {
+    const key = axis.toLowerCase();
+    const found = entries.filter((e) => e.axis === key);
+    counts.push(`${axis} ${found.length}`);
+    out.push("", `## ${axis}`, "");
+    if (found.length === 0) out.push("No findings.");
+    for (const e of found) {
+      out.push(`- [${linkText(e.path, e.line)}](${e.url}) — ${oneLine(e.summary)}`);
+    }
+    for (const [title, notes] of [
+      ["Fixed", fixed],
+      ["Checked", checked],
+    ]) {
+      if (!notes[key]?.length) continue;
+      out.push("", `### ${title}`, "", ...notes[key].map((note) => `- ${oneLine(note)}`));
+    }
+  }
+  out.push("", "---", "", `Findings: ${counts.join(", ")}.`, "");
+  return out.join("\n");
+}
+
+/**
+ * What a result publishes, decided before anything is written: the review's
+ * comments, the report's entries and the replies. An existing entry and a reply
+ * name one of the reviewer's open threads listed in the brief, which GitHub
+ * still has as the reviewer's on this pull request.
+ * @param {ReturnType<typeof parseResult>} result
+ * @param {{ listed: string[], threads: ReturnType<typeof reviewerThreads>, diff: string }} against
+ */
+export function planPublish(result, { listed, threads, diff }) {
+  const open = new Map(threads.filter((t) => listed.includes(t.url)).map((t) => [t.url, t]));
+  const named = (url, what) => {
+    const thread = open.get(url);
+    if (!thread) {
+      throw new Unpublishable(
+        `${what} names a thread that is not one of the reviewer's open threads listed in the brief`,
+      );
+    }
+    return thread;
+  };
+  const anchors = diffAnchors(diff);
+  const comments = [];
+  const seen = new Set();
+  const entries = [];
+  for (const [at, entry] of result.entries.entries()) {
+    const { axis, summary } = entry;
+    if (entry.thread !== undefined) {
+      const { url, path, line } = named(entry.thread, `entry ${at}`);
+      // One entry per thread.
+      if (!seen.has(url)) entries.push({ axis, summary, path, line, url });
+      seen.add(url);
+      continue;
+    }
+    const anchor = anchorOf(entry, anchors);
+    const { path, line, side } = anchor;
+    const comment = { path, line, side, body: commentBody(entry, anchor) };
+    comments.push(comment);
+    entries.push({ axis, summary, path, line, comment });
+  }
+  const replies = result.replies.map(({ thread, reply }, at) => {
+    const found = named(thread, `reply ${at}`);
+    return { comment_id: Number(THREAD_LINK.exec(found.url)[3]), reply };
+  });
+  return { comments, entries, replies };
+}
+
+/**
+ * Publish the result: the review, then the report from the threads GitHub gave
+ * it, then the replies. Nothing is written before every check has passed.
+ */
+function publish(args) {
+  const pr = prNumber(args);
+  const head = option(args, "head");
+  if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("--head must be a commit sha");
+  const run = runOf(args);
+  const result = parseResult(readFileSync(option(args, "result")));
+  const listed = JSON.parse(readFileSync(option(args, "listed"), "utf8"));
+  const diff = readFileSync(option(args, "diff"), "utf8");
+  const threads = reviewerThreads(fetchThreads(pr));
+  const plan = planPublish(result, { listed, threads, diff });
+  const { serverUrl, repository: slug } = where(pr);
+  // The report's size is judged before any write, with the longest url a
+  // new thread can have.
+  const longest = `${serverUrl}/${slug}/pull/${pr}#discussion_r${"9".repeat(20)}`;
+  const { fixed, checked } = result;
+  const reportWith = (urlOf) =>
+    renderReport({
+      ...run,
+      fixed,
+      checked,
+      entries: plan.entries.map((e) => ({ ...e, url: e.url ?? urlOf(e.comment) })),
+    });
+  if (reportWith(() => longest).length > CAPS.report) {
+    throw new Unpublishable(`the Review report would be over the cap of ${CAPS.report} characters`);
+  }
+
+  const posted = plan.comments.length ? postReview(pr, head, plan.comments) : new Map();
+  post(`repos/${slug}/issues/${pr}/comments`, {
+    body: reportWith((comment) => posted.get(comment)),
+  });
+  console.log(
+    `Review published: ${plan.comments.length} new thread(s), ${plan.entries.length} report entries.`,
+  );
+  postReplies(pr, plan.replies);
+}
+
+/**
+ * Post `comments` as one pull request review on `head`, and read the threads'
+ * urls back.
+ * @returns {Map<object, string>} each comment's url
+ */
+function postReview(pr, head, comments) {
+  const { slug } = repository();
+  const review = post(`repos/${slug}/pulls/${pr}/reviews`, {
+    commit_id: head,
+    event: "COMMENT",
+    body: `Agent-kit review: ${comments.length} new finding(s), one thread each. The Review report indexes them.`,
+    comments,
+  });
+  const unclaimed = fetchReviewComments(pr)
+    .filter((c) => c.pull_request_review_id === review.id)
+    .sort((a, b) => a.id - b.id);
+  const urls = new Map();
+  for (const comment of comments) {
+    const same = (c) => c.path === comment.path && c.body.replace(/\r\n/g, "\n") === comment.body;
+    let at = unclaimed.findIndex((c) => same(c) && (c.line ?? c.original_line) === comment.line);
+    if (at === -1) at = unclaimed.findIndex(same);
+    if (at === -1) {
+      throw new Error("GitHub did not list a comment of the review it accepted");
+    }
+    urls.set(comment, unclaimed.splice(at, 1)[0].html_url);
+  }
+  return urls;
+}
+
+/** Post the replies planReplies allows, as GitHub has the threads now. */
+function postReplies(pr, replies) {
+  if (replies.length === 0) {
+    console.log("No replies to post.");
+    return;
+  }
+  const plan = planReplies(replies, reviewerThreads(fetchThreads(pr)));
+  for (const why of plan.refused) console.log(`::warning title=Reply not posted::${why}`);
+  const { slug } = repository();
+  for (const { comment_id, body } of plan.post) {
+    post(`repos/${slug}/pulls/${pr}/comments/${comment_id}/replies`, { body });
+  }
+  console.log(`Posted ${plan.post.length} reply(ies); refused ${plan.refused.length}.`);
+}
+
+/** The harness and run link the kit writes into its comments. */
+function runOf(args) {
+  const harness = option(args, "harness");
+  if (!/^(claude-code|codex|gemini|antigravity|opencode|cursor)$/.test(harness)) {
+    throw new Error("--harness is not a known harness");
+  }
+  const runUrl = option(args, "run-url");
+  if (!/^https:\/\/[A-Za-z0-9.-]+\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(runUrl)) {
+    throw new Error("--run-url is not a workflow run's url");
+  }
+  return { harness, runUrl };
+}
+
+/** An option's value written `--name=value`, which may be empty. */
+const given = (args, name) =>
+  args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? "";
+
+/** What the status comment says at the end. */
+function outcome({ published, code }) {
+  if (published === "success") return "completed. See the Review report.";
+  if (published === "failure") return "failed: the review could not be published. See the run.";
+  if (code === "3") {
+    return "stopped at a limit before it completed; nothing was published. See the run.";
+  }
+  return "failed: nothing was published. See the run.";
+}
+
+/**
+ * The run's one status comment (ADR 0026): the kit writes every word of it,
+ * and nothing reads it. A comment that cannot be written fails nothing.
+ */
+function status([step, ...args]) {
+  const { harness, runUrl } = runOf(args);
+  const { slug } = repository();
+  const body = (state) =>
+    `**Agent-kit review** · harness \`${harness}\` · [run](${runUrl})\n\nStatus: ${state}`;
+  if (step === "start") {
+    const path = `repos/${slug}/issues/${prNumber(args)}/comments`;
+    try {
+      const { id } = post(path, { body: body("running.") });
+      appendFileSync(process.env.GITHUB_OUTPUT, `comment_id=${Number(id)}\n`);
+    } catch {
+      console.log(
+        "::notice title=No status comment::The status comment could not be posted; the review goes on.",
+      );
+    }
+  } else if (step === "finish") {
+    const id = option(args, "comment");
+    if (!/^[1-9][0-9]*$/.test(id)) throw new Error("--comment must be a comment id");
+    const state = outcome({
+      published: given(args, "published"),
+      code: given(args, "stage-code"),
+    });
+    try {
+      post(`repos/${slug}/issues/comments/${id}`, { body: body(state) }, "PATCH");
+    } catch {
+      console.log(
+        "::notice title=Status comment not updated::The status comment could not be edited to the outcome.",
+      );
+    }
+  } else {
+    throw new Error("usage: status start|finish");
+  }
+}
+
 /** JSON whose text cannot contain `<`, so it cannot close the fence around it. */
 function fencedJson(value) {
   return JSON.stringify(value, null, 2).replace(/</g, "\\u003c");
@@ -331,6 +809,11 @@ function gh(args, input) {
     maxBuffer: 64 * 1024 * 1024,
     stdio: ["pipe", "pipe", "inherit"],
   });
+}
+
+/** Write `body` to the API, and give GitHub's answer. */
+function post(path, body, method = "POST") {
+  return JSON.parse(gh(["api", "-X", method, path, "--input", "-"], JSON.stringify(body)));
 }
 
 function repository() {
@@ -404,7 +887,26 @@ function prNumber(args) {
 function main([command, ...args]) {
   switch (command) {
     case "open-threads": {
-      process.stdout.write(renderOpenThreads(reviewerThreads(fetchThreads(prNumber(args)))));
+      const threads = reviewerThreads(fetchThreads(prNumber(args)));
+      if (args.includes("--list")) {
+        const open = threads.filter((t) => !t.resolved).map((t) => t.url);
+        writeFileSync(option(args, "list"), JSON.stringify(open));
+      }
+      process.stdout.write(renderOpenThreads(threads));
+      break;
+    }
+    case "publish": {
+      try {
+        publish(args);
+      } catch (e) {
+        const why = e instanceof Unpublishable ? `${e.message}. Nothing was published.` : e.message;
+        console.log(`::error title=Review not published::${why.replace(/\s+/g, " ")}`);
+        process.exitCode = 1;
+      }
+      break;
+    }
+    case "status": {
+      status(args);
       break;
     }
     case "check-report": {
@@ -427,27 +929,7 @@ function main([command, ...args]) {
       const body = readFileSync(option(args, "report"), "utf8");
       const { list: replies, problem } = parseReplies(body, where(pr));
       if (problem) throw new Error(`Replies: ${problem}`);
-      if (replies.length === 0) {
-        console.log("No replies to post.");
-        break;
-      }
-      const plan = planReplies(replies, reviewerThreads(fetchThreads(pr)));
-      for (const why of plan.refused) console.log(`::warning title=Reply not posted::${why}`);
-      const { slug } = repository();
-      for (const { comment_id, body: reply } of plan.post) {
-        gh(
-          [
-            "api",
-            "-X",
-            "POST",
-            `repos/${slug}/pulls/${pr}/comments/${comment_id}/replies`,
-            "--input",
-            "-",
-          ],
-          JSON.stringify({ body: reply }),
-        );
-      }
-      console.log(`Posted ${plan.post.length} reply(ies); refused ${plan.refused.length}.`);
+      postReplies(pr, replies);
       break;
     }
     default:
