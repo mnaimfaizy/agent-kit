@@ -8,6 +8,7 @@ script, run under bash.
 """
 
 import json
+import json
 import os
 import re
 import shutil
@@ -134,8 +135,12 @@ def static_inputs() -> dict:
 def test_the_effort_input_is_the_static_workflows() -> None:
     effort = workflow()["on"]["workflow_call"]["inputs"]["effort"]
     static = static_inputs()["effort"]
-    assert effort == static, "the same description, type, default and requiredness as security-audit-reusable.yml"
-    assert effort["default"] == "", "empty leaves --effort off, so Claude Code's default applies"
+    without = lambda given: {k: v for k, v in given.items() if k != "description"}  # noqa: E731
+    assert without(effort) == without(static), "the same type, default and requiredness as security-audit-reusable.yml"
+    # The static workflow's levels, and the one Codex CLI takes beside them.
+    levels = static["description"].split(": ", 1)[1].split(". ", 1)[0]
+    assert levels in effort["description"] and "`ultra`" in effort["description"]
+    assert effort["default"] == "", "empty leaves --effort off, so the harness's default applies"
 
 
 def test_the_effort_reaches_only_the_check_and_the_launcher() -> None:
@@ -149,9 +154,14 @@ def test_the_effort_reaches_only_the_check_and_the_launcher() -> None:
     assert raw().count("inputs.effort") == 2
 
 
-MODEL_SECRETS = {"anthropic_api_key": "ANTHROPIC_API_KEY", "claude_code_oauth_token": "CLAUDE_CODE_OAUTH_TOKEN"}
+# The model secrets a harness that runs this Stage reads.
+MODEL_SECRETS = {
+    "anthropic_api_key": "ANTHROPIC_API_KEY",
+    "claude_code_oauth_token": "CLAUDE_CODE_OAUTH_TOKEN",
+    "openai_api_key": "OPENAI_API_KEY",
+}
 # Every model secret a Caller passes (ADR 0030).
-PROVIDER_SECRETS = (*MODEL_SECRETS, "openai_api_key", "gemini_api_key", "cursor_api_key")
+PROVIDER_SECRETS = (*MODEL_SECRETS, "gemini_api_key", "cursor_api_key")
 
 
 def test_the_model_secrets_are_an_api_key_or_the_opt_in_subscription_token() -> None:
@@ -179,7 +189,11 @@ def test_the_model_secrets_are_an_api_key_or_the_opt_in_subscription_token() -> 
 
 def test_each_model_secret_value_reaches_the_launcher_step_alone() -> None:
     # The check step's variable for each secret: whether it is set, never its value.
-    has = {"anthropic_api_key": "HAS_API_KEY", "claude_code_oauth_token": "HAS_OAUTH_TOKEN"}
+    has = {
+        "anthropic_api_key": "HAS_API_KEY",
+        "claude_code_oauth_token": "HAS_OAUTH_TOKEN",
+        "openai_api_key": "HAS_OPENAI_KEY",
+    }
     for name, var in MODEL_SECRETS.items():
         value = "${{ secrets." + name + " }}"
         holders = [s.get("name") for s in steps() if value in text(s)]
@@ -196,7 +210,7 @@ def test_no_github_token_or_advisory_token_reaches_the_launcher() -> None:
     launcher = text(step(LAUNCHER))
     for token in ("github.token", "GITHUB_TOKEN", "GH_TOKEN", "advisories_token", "secrets.", "ADVISORY"):
         if token == "secrets.":
-            assert launcher.count("secrets.") == 2, "only the two model secrets"
+            assert launcher.count("secrets.") == len(MODEL_SECRETS), "only the model secrets"
             continue
         assert token not in launcher, token
     job_env = yaml.safe_dump(job().get("env", {}))
@@ -340,6 +354,7 @@ def run_check(**inputs: str) -> subprocess.CompletedProcess:
     # As GitHub renders `secrets.x != ''`: the API key set, the token not.
     defaults["HAS_API_KEY"] = "true"
     defaults["HAS_OAUTH_TOKEN"] = "false"
+    defaults["HAS_OPENAI_KEY"] = "false"
     bash = shutil.which("bash")
     assert bash, "bash is needed to run the check step"
     with tempfile.TemporaryDirectory() as tmp:
@@ -367,8 +382,9 @@ def test_the_check_takes_the_static_workflows_effort_check() -> None:
     static = yaml.safe_load(STATIC.read_text(encoding="utf-8"))["jobs"]["security_audit"]["steps"]
     (static_check,) = [s for s in static if s.get("name") == "Check the harness, model, effort and credential"]
     effort_case = static_check["run"][static_check["run"].index('case "$EFFORT" in') :]
-    effort_case = effort_case[: effort_case.index("esac") + len("esac")]
-    assert effort_case in check, "the same effort check as security-audit-reusable.yml"
+    # The levels both take, as one case pattern; codex adds ultra beside it.
+    (levels,) = [line.strip() for line in effort_case.splitlines() if line.strip().startswith('"" |')]
+    assert levels in check, "the same levels as security-audit-reusable.yml"
 
 
 def test_the_check_accepts_each_effort_level_and_none() -> None:
@@ -402,8 +418,8 @@ def test_the_check_refuses_a_bad_model_or_limit_and_a_sum_past_the_timeout() -> 
     assert "m --x" not in run_check(model="m --x").stdout
 
 
-def test_the_check_refuses_every_harness_but_claude_code() -> None:
-    for harness in ("codex", "gemini", "opencode", "cursor", "custom:mine"):
+def test_the_check_refuses_every_harness_but_claude_code_and_codex() -> None:
+    for harness in ("gemini", "opencode", "cursor", "custom:mine"):
         result = run_check(harness=harness)
         assert result.returncode == 1, harness
         assert f"The {harness} harness is not yet wired for the Deep scan Stage" in result.stdout, result.stdout
@@ -411,6 +427,52 @@ def test_the_check_refuses_every_harness_but_claude_code() -> None:
     assert unknown.returncode == 1 and "::error title=Unknown harness::" in unknown.stdout
     assert "claude --x" not in unknown.stdout
     assert run_check(harness="").returncode == 0
+
+
+def check_output(**inputs: str) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
+    """The check step's result and the outputs it wrote."""
+    with tempfile.TemporaryDirectory() as tmp:
+        output = Path(tmp) / "outputs"
+        output.write_text("", encoding="utf-8")
+        result = run_check(github_output=output.as_posix(), **inputs)
+        return result, dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+
+
+CODEX = {"harness": "codex", "has_openai_key": "true"}
+
+
+def codex_facts() -> dict:
+    return json.loads((ROOT / "cli" / "harnesses.json").read_text(encoding="utf-8"))["harnesses"]["codex"]
+
+
+def test_the_check_runs_codex_on_its_own_key_whatever_claude_secrets_are_set() -> None:
+    result, outputs = check_output(**CODEX, model="", has_api_key="true", has_oauth_token="true")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert outputs["harness"] == "codex"
+    assert outputs["model"] == codex_facts()["defaultModel"]
+    named, outputs = check_output(**CODEX, model="gpt-x")
+    assert named.returncode == 0 and outputs["model"] == "gpt-x"
+    none = run_check(harness="codex", has_openai_key="false")
+    assert none.returncode == 1
+    assert "::error title=No model credential::The codex harness needs the openai_api_key" in none.stdout
+    # An OpenAI key alone is no claude-code credential.
+    claude = run_check(has_api_key="false", has_openai_key="true")
+    assert claude.returncode == 1 and "::error title=No model credential::" in claude.stdout
+    result, outputs = check_output(model="")
+    assert outputs == {"harness": "claude-code", "model": "claude-opus-5-5", "effort": ""}, result.stdout
+
+
+def test_the_check_takes_codexs_efforts_on_codex_alone() -> None:
+    for effort in codex_facts()["effortValues"]:
+        result, outputs = check_output(**CODEX, effort=effort)
+        assert result.returncode == 0 and outputs["effort"] == effort, (effort, result.stdout)
+    refused = run_check(effort="ultra")
+    assert refused.returncode == 1 and "::error title=Invalid effort input::" in refused.stdout
+    result, outputs = check_output(effort="ultra", effort_inherited="true")
+    assert result.returncode == 0 and outputs["effort"] == ""
+    assert "an effort claude-code accepts" in result.stdout
+    bad = run_check(**CODEX, effort="minimal-x")
+    assert bad.returncode == 1 and "max, ultra." in bad.stdout and "minimal-x" not in bad.stdout
 
 
 def test_the_check_fills_an_empty_model_and_the_launcher_reads_it() -> None:
@@ -435,9 +497,12 @@ def test_the_check_takes_exactly_one_model_credential() -> None:
 
 FAKE_KEY = "sk-ant-api03-fake-ci-key"
 FAKE_TOKEN = "sk-ant-oat01-fake-ci-token"
+FAKE_OPENAI_KEY = "sk-proj-fake-ci-key"
 
 
-def run_launcher(effort: str = "", **secrets: str) -> tuple[subprocess.CompletedProcess, list[str], dict[str, str]]:
+def run_launcher(
+    effort: str = "", harness: str = "claude-code", **secrets: str
+) -> tuple[subprocess.CompletedProcess, list[str], dict[str, str]]:
     """The launcher step's script, with a fake agent-kit that records its arguments and model variables."""
     bash = shutil.which("bash")
     assert bash, "bash is needed to run the launcher step"
@@ -448,8 +513,9 @@ def run_launcher(effort: str = "", **secrets: str) -> tuple[subprocess.Completed
         fake.write_text(
             "#!/usr/bin/env bash\n"
             'printf \'%s\\n\' "$@" > "$RECORD.args"\n'
-            "printf 'ANTHROPIC_API_KEY=%s\\nCLAUDE_CODE_OAUTH_TOKEN=%s\\n' "
-            '"${ANTHROPIC_API_KEY-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<unset>}" > "$RECORD.env"\n',
+            "printf 'ANTHROPIC_API_KEY=%s\\nCLAUDE_CODE_OAUTH_TOKEN=%s\\nOPENAI_API_KEY=%s\\n' "
+            '"${ANTHROPIC_API_KEY-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<unset>}" "${OPENAI_API_KEY-<unset>}" '
+            '> "$RECORD.env"\n',
             encoding="utf-8",
             newline="\n",
         )
@@ -473,6 +539,8 @@ def run_launcher(effort: str = "", **secrets: str) -> tuple[subprocess.Completed
             # A secret the Caller does not pass renders as an empty value.
             "ANTHROPIC_API_KEY": secrets.get("anthropic_api_key", ""),
             "CLAUDE_CODE_OAUTH_TOKEN": secrets.get("claude_code_oauth_token", ""),
+            "OPENAI_API_KEY": secrets.get("openai_api_key", ""),
+            "HARNESS": harness,
         }
         result = subprocess.run([bash, script.as_posix()], env=env, capture_output=True, text=True, check=False)
         args_file = Path(f"{record}.args")
@@ -490,7 +558,11 @@ def test_the_launcher_selects_the_subscription_path_from_the_token() -> None:
     result, args, seen = run_launcher(claude_code_oauth_token=FAKE_TOKEN)
     assert result.returncode == 0, result.stdout + result.stderr
     assert args[args.index("--credential") + 1] == "subscription"
-    assert seen == {"ANTHROPIC_API_KEY": "<unset>", "CLAUDE_CODE_OAUTH_TOKEN": FAKE_TOKEN}
+    assert seen == {
+        "ANTHROPIC_API_KEY": "<unset>",
+        "CLAUDE_CODE_OAUTH_TOKEN": FAKE_TOKEN,
+        "OPENAI_API_KEY": "<unset>",
+    }
     assert "--credential-from" not in args
     assert FAKE_TOKEN not in result.stdout + result.stderr
 
@@ -499,7 +571,30 @@ def test_the_launcher_keeps_the_api_key_path_from_the_key() -> None:
     result, args, seen = run_launcher(anthropic_api_key=FAKE_KEY)
     assert result.returncode == 0, result.stdout + result.stderr
     assert args[args.index("--credential") + 1] == "api-key"
-    assert seen == {"ANTHROPIC_API_KEY": FAKE_KEY, "CLAUDE_CODE_OAUTH_TOKEN": "<unset>"}
+    assert seen == {"ANTHROPIC_API_KEY": FAKE_KEY, "CLAUDE_CODE_OAUTH_TOKEN": "<unset>", "OPENAI_API_KEY": "<unset>"}
+    # claude-code is the launcher's own default: not named.
+    assert "--harness" not in args and "" not in args
+
+
+def test_the_launcher_names_codex_and_keeps_its_key_alone() -> None:
+    result, args, seen = run_launcher(
+        harness="codex",
+        openai_api_key=FAKE_OPENAI_KEY,
+        anthropic_api_key=FAKE_KEY,
+        claude_code_oauth_token=FAKE_TOKEN,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert args[args.index("--harness") + 1] == "codex"
+    assert args[args.index("--credential") + 1] == "api-key"
+    assert seen == {
+        "ANTHROPIC_API_KEY": "<unset>",
+        "CLAUDE_CODE_OAUTH_TOKEN": "<unset>",
+        "OPENAI_API_KEY": FAKE_OPENAI_KEY,
+    }
+    assert FAKE_OPENAI_KEY not in result.stdout + result.stderr
+    none, args, _ = run_launcher(harness="codex", anthropic_api_key=FAKE_KEY)
+    assert none.returncode == 1 and args == [], "deep-scan never ran"
+    assert "::error title=No model credential::" in none.stdout
 
 
 def test_the_launcher_passes_the_effort_as_a_flag_only_when_it_is_set() -> None:

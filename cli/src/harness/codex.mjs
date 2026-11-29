@@ -34,7 +34,7 @@ const VERSION = "0.172.0";
  * (`node docker/harness-images/image.mjs record codex`).
  */
 const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-codex";
-const IMAGE_DIGEST = "sha256:0000000000000000000000000000000000000000000000000000000000000000"; // inputs-none
+const IMAGE_DIGEST = "sha256:987c3c106226b35afdce2c9ce983253718623c56843c7b362196516ac966a2e3"; // inputs-070b8818f9d8f4a50bd20b9db465686c
 
 /** The system config line that keeps the update check off on any image. */
 const UPDATE_CHECK_OFF = "check_for_update_on_startup = false";

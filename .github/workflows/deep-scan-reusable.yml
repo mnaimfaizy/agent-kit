@@ -12,9 +12,11 @@ name: deep-scan-reusable
 # never on a pull request head.
 #
 # The model credential is its own Caller secret, in the launcher step's
-# environment alone, where the launcher keeps it in its proxy process: an
-# Anthropic API key (anthropic_api_key), or, opted into at the Caller's own
-# risk, a Claude subscription token (claude_code_oauth_token), never both.
+# environment alone, where the launcher keeps it in its proxy process. On
+# claude-code: an Anthropic API key (anthropic_api_key), or, opted into at the
+# Caller's own risk, a Claude subscription token (claude_code_oauth_token),
+# never both. On codex: an OpenAI API key (openai_api_key). The launcher step
+# keeps only the chosen harness's.
 # The first step sees only whether each is set, never its value. The job
 # token and the advisory token never reach that step. The delivery scripts are
 # staged from the trusted commit before the scan and digest-checked before
@@ -33,17 +35,17 @@ on:
         type: boolean
         default: false
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. Only `claude-code` runs this Stage so far; any other value fails the run before the agent starts."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code` and `codex` run this Stage; any other value fails the run before the agent starts. A Deep scan is refused on a harness whose Support Level for it is below `tried`."
         required: false
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the scan starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`)."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the scan starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`)."
         required: false
         type: string
         default: ""
       effort:
-        description: "Claude Code effort level: `low`, `medium`, `high`, `xhigh` or `max`. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
+        description: "The harness's effort level: `low`, `medium`, `high`, `xhigh` or `max`, and on `codex` also `ultra`. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
         required: false
         type: string
         default: ""
@@ -58,7 +60,7 @@ on:
         type: number
         default: 60
       max_turns:
-        description: "Claude Code's turn limit (deep-scan --max-turns)."
+        description: "Claude Code's turn limit (deep-scan --max-turns). Codex CLI has none, and ignores it."
         required: false
         type: number
         default: 200
@@ -75,7 +77,7 @@ on:
         description: "Subscription OAuth token from `claude setup-token`: the opt-in subscription path (deep-scan --credential subscription), at your own risk. It relies on undocumented Claude Code behaviour and may break with any release, has no refresh (rotate it by hand), leaves the terms question to you, and the max_tokens cap is its only spend lever. Set this or anthropic_api_key, not both. Only the launcher step sees it, and it never enters the sandbox."
         required: false
       openai_api_key:
-        description: "OpenAI API key. Optional: no harness that reads it runs this Stage yet."
+        description: "OpenAI API key for deep scans on `codex`, from a project with its own budget. Only the launcher step sees it, and it never enters the sandbox."
         required: false
       gemini_api_key:
         description: "Gemini API key. Optional: no harness that reads it runs this Stage yet."
@@ -128,6 +130,7 @@ jobs:
           # value, which only the launcher step holds.
           HAS_API_KEY: ${{ secrets.anthropic_api_key != '' }}
           HAS_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token != '' }}
+          HAS_OPENAI_KEY: ${{ secrets.openai_api_key != '' }}
           HARNESS: ${{ inputs.harness }}
           MODEL: ${{ inputs.model }}
           EFFORT: ${{ inputs.effort }}
@@ -148,7 +151,6 @@ jobs:
           # Which harness runs the Stage (ADR 0022). Checked first: a typo, or
           # a harness not wired for this Stage yet, costs nothing.
           harness="${HARNESS:-claude-code}"
-          wired=claude-code
           unknown() {
             echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, opencode, cursor, custom:<name>."
             exit 1
@@ -160,38 +162,54 @@ jobs:
               ;;
             *) unknown ;;
           esac
-          if [ "$harness" != "$wired" ]; then
-            echo "::error title=Harness not wired::The $harness harness is not yet wired for the Deep scan Stage. Only claude-code runs it: unset AGENT_KIT_DEEP_SCAN_HARNESS and AGENT_KIT_HARNESS, or set claude-code (the harness input)."
-            exit 1
-          fi
-          if [ "$HAS_API_KEY" = true ] && [ "$HAS_OAUTH_TOKEN" = true ]; then
-            echo "::error title=Two model credentials::Set anthropic_api_key or claude_code_oauth_token, not both."
-            exit 1
-          fi
-          if [ "$HAS_API_KEY" != true ] && [ "$HAS_OAUTH_TOKEN" != true ]; then
-            echo "::error title=No model credential::The claude-code harness needs the anthropic_api_key secret (the supported path) or, opted into at your own risk, claude_code_oauth_token."
-            exit 1
-          fi
+          case "$harness" in
+            claude-code)
+              if [ "$HAS_API_KEY" = true ] && [ "$HAS_OAUTH_TOKEN" = true ]; then
+                echo "::error title=Two model credentials::Set anthropic_api_key or claude_code_oauth_token, not both."
+                exit 1
+              fi
+              if [ "$HAS_API_KEY" != true ] && [ "$HAS_OAUTH_TOKEN" != true ]; then
+                echo "::error title=No model credential::The claude-code harness needs the anthropic_api_key secret (the supported path) or, opted into at your own risk, claude_code_oauth_token."
+                exit 1
+              fi
+              ;;
+            codex)
+              if [ "$HAS_OPENAI_KEY" != true ]; then
+                echo "::error title=No model credential::The codex harness needs the openai_api_key secret."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error title=Harness not wired::The $harness harness is not yet wired for the Deep scan Stage. claude-code and codex run it: set one of them (AGENT_KIT_DEEP_SCAN_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
+              exit 1
+              ;;
+          esac
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
+          if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
           model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'
           if ! [[ "$model" =~ $model_pattern ]]; then
             echo "::error title=Invalid model input::The model input is not a plain model id (letters, digits and . _ : @ / [ ] -)."
             exit 1
           fi
-          # The efforts cli/harnesses.json names for claude-code (ADR 0027). An
-          # inherited global that is none of them is dropped, not refused.
+          # The efforts cli/harnesses.json names for the harness (ADR 0027):
+          # codex takes ultra beside the rest. An inherited global that is none
+          # of them is dropped, not refused.
           effort="$EFFORT"
+          efforts="low, medium, high, xhigh, max"
+          if [ "$harness" = codex ]; then efforts="$efforts, ultra"; fi
+          refuse_effort() {
+            if [ "$EFFORT_INHERITED" != true ]; then
+              echo "::error title=Invalid effort input::The effort input must be empty or one of $efforts."
+              exit 1
+            fi
+            effort=""
+            echo "::notice title=Effort dropped::AGENT_KIT_EFFORT is not an effort $harness accepts ($efforts), so this Stage runs without --effort."
+          }
           case "$EFFORT" in
             "" | low | medium | high | xhigh | max) ;;
-            *)
-              if [ "$EFFORT_INHERITED" != true ]; then
-                echo "::error title=Invalid effort input::The effort input must be empty or one of low, medium, high, xhigh, max."
-                exit 1
-              fi
-              effort=""
-              echo "::notice title=Effort dropped::AGENT_KIT_EFFORT is not an effort claude-code accepts (low, medium, high, xhigh, max), so this Stage runs without --effort."
-              ;;
+            ultra) if [ "$harness" != codex ]; then refuse_effort; fi ;;
+            *) refuse_effort ;;
           esac
           for name in SETUP_MINUTES SCAN_MINUTES; do
             value="${!name}"
@@ -210,6 +228,7 @@ jobs:
             echo "::error title=Limits past the job timeout::setup_minutes + scan_minutes must be at most ${MAX_PHASE_MINUTES}, so the job's timeout-minutes (180) stays above the phase limits."
             exit 1
           fi
+          echo "harness=$harness" >> "$GITHUB_OUTPUT"
           echo "model=$model" >> "$GITHUB_OUTPUT"
           echo "effort=$effort" >> "$GITHUB_OUTPUT"
 
@@ -392,11 +411,13 @@ jobs:
         env:
           # The model credential: this step alone. deep-scan keeps it in its
           # model proxy, removes it from every command it runs, and refuses
-          # to start if GH_TOKEN or GITHUB_TOKEN is set. One of the two is
-          # set (the first step checks); the token selects the subscription
-          # path.
+          # to start if GH_TOKEN or GITHUB_TOKEN is set. The script keeps the
+          # chosen harness's alone (the first step checks it is there); on
+          # claude-code the token selects the subscription path.
           ANTHROPIC_API_KEY: ${{ secrets.anthropic_api_key }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token }}
+          OPENAI_API_KEY: ${{ secrets.openai_api_key }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
           AGENT_KIT: ${{ steps.cli.outputs.bin }}
           DEFAULT_BRANCH: ${{ steps.gate.outputs.default_branch }}
           MODEL: ${{ steps.settings.outputs.model }}
@@ -412,9 +433,19 @@ jobs:
           # GITHUB_ACTIONS=true puts deep-scan in its public-log mode: it prints
           # nothing the scan shaped. It tears the sandbox down before it exits.
           (umask 077 && mkdir -p "$(dirname "$REPORT")")
-          # Exactly one model credential, as the first step checked; the other
-          # variable is unset, so deep-scan sees only the one it reads.
-          if [ -n "${ANTHROPIC_API_KEY:-}" ] && [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+          # Exactly one model credential, as the first step checked; every
+          # other variable is unset, so deep-scan sees only the one it reads.
+          # claude-code is the launcher's default, so only codex is named.
+          harness=()
+          if [ "$HARNESS" = codex ]; then
+            if [ -z "${OPENAI_API_KEY:-}" ]; then
+              echo "::error title=No model credential::Set the openai_api_key secret."
+              exit 1
+            fi
+            unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
+            harness=(--harness codex)
+            credential=api-key
+          elif [ -n "${ANTHROPIC_API_KEY:-}" ] && [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
             echo "::error title=Two model credentials::Set anthropic_api_key or claude_code_oauth_token, not both."
             exit 1
           elif [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
@@ -427,13 +458,17 @@ jobs:
             echo "::error title=No model credential::Set the anthropic_api_key secret or claude_code_oauth_token."
             exit 1
           fi
-          # An empty effort leaves --effort off, so Claude Code's default applies.
+          if [ "$HARNESS" != codex ]; then
+            unset OPENAI_API_KEY
+          fi
+          # An empty effort leaves --effort off, so the harness's default applies.
           effort=()
           if [ -n "$EFFORT" ]; then
             effort=(--effort "$EFFORT")
           fi
           set +e
           "$AGENT_KIT" deep-scan \
+            "${harness[@]}" \
             --credential "$credential" \
             --default-branch "$DEFAULT_BRANCH" \
             --model "$MODEL" \

@@ -43,4 +43,12 @@ export const SUPPORT_TABLE = Object.freeze({
     implement: documented(),
     "review-response": documented(),
   },
+  codex: {
+    "deep-scan": documented(),
+    "security-audit": documented(),
+    review: documented(),
+    plan: documented(),
+    implement: documented(),
+    "review-response": documented(),
+  },
 });

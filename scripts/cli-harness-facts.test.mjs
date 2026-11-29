@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
+import { codex } from "../cli/src/harness/codex.mjs";
 import {
   buildHarnesses,
   readHarnesses,
@@ -51,7 +52,21 @@ describe("cli/harnesses.json equals what the adapters say", () => {
 
 describe("what it holds for each built-in harness", () => {
   it("lists a harness for each adapter the kit has", () => {
-    assert.deepEqual(Object.keys(shipped().harnesses), ["claude-code"]);
+    assert.deepEqual(Object.keys(shipped().harnesses), ["claude-code", "codex"]);
+  });
+
+  it("holds Codex CLI's secret, efforts and default model, every pair at documented", () => {
+    const held = shipped().harnesses.codex;
+    assert.equal(held.displayName, "Codex CLI");
+    assert.deepEqual(
+      held.secrets.map((s) => s.name),
+      Object.values(codex().credentials.accepted).map((c) => c.secret),
+    );
+    assert.deepEqual(held.effortValues, ["low", "medium", "high", "xhigh", "max", "ultra"]);
+    assert.equal(held.defaultModel, "gpt-6.2-sol");
+    for (const stage of STAGES) {
+      assert.deepEqual(held.supportLevels[stage], { level: "documented", run: null }, stage);
+    }
   });
 
   it("names every secret the adapter accepts, preferred first, each with where to get it", () => {
@@ -143,7 +158,9 @@ describe("the file's shape is grow-only", () => {
   });
 
   it("keeps every harness and Stage it has shipped", () => {
-    assert.ok(Object.hasOwn(shipped().harnesses, "claude-code"));
+    for (const name of ["claude-code", "codex"]) {
+      assert.ok(Object.hasOwn(shipped().harnesses, name), name);
+    }
     for (const stage of [
       "deep-scan",
       "security-audit",

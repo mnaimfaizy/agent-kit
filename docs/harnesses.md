@@ -14,14 +14,14 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 
 <!-- generated:support-levels -->
 
-| Stage                 | Claude Code  |
-| --------------------- | ------------ |
-| Deep scan             | `documented` |
-| static security audit | `documented` |
-| review                | `documented` |
-| plan                  | `documented` |
-| implement             | `documented` |
-| Review response       | `documented` |
+| Stage                 | Claude Code  | Codex CLI    |
+| --------------------- | ------------ | ------------ |
+| Deep scan             | `documented` | `documented` |
+| static security audit | `documented` | `documented` |
+| review                | `documented` | `documented` |
+| plan                  | `documented` | `documented` |
+| implement             | `documented` | `documented` |
+| Review response       | `documented` | `documented` |
 
 <!-- /generated:support-levels -->
 

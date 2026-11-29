@@ -186,11 +186,11 @@ describe("the Codex CLI launch plan", () => {
   });
 
   it("holds the run's caller key, never on the command line or in the config", () => {
-    const callerKey = "run-key-0123456789abcdef0123456789abcdef";
+    const callerKey = "the-runs-own-caller-value-for-this-test-only";
     const keyed = codex({ ...REQUEST, callerKey });
     assert.equal(keyed.credentials.accepted["api-key"].placeholder, callerKey);
     assert.equal(keyed.launch.env[0], `OPENAI_API_KEY=${callerKey}`);
-    assert.doesNotMatch(JSON.stringify([keyed.launch.argv, keyed.launch.files]), /run-key/);
+    assert.doesNotMatch(JSON.stringify([keyed.launch.argv, keyed.launch.files]), /runs-own/);
     assert.deepEqual(codex(REQUEST), plan, "one run's key only");
   });
 
