@@ -541,12 +541,35 @@ describe("stage-support", () => {
 
   it("fails a Stage on a harness its workflow does not run yet, whatever the facts say", () => {
     const r = support({
-      variables: { AGENT_KIT_REVIEW_HARNESS: "codex" },
+      variables: { AGENT_KIT_PLAN_HARNESS: "codex" },
       openTag: shippedFacts,
     });
     assert.equal(r.status, "fail", JSON.stringify(r));
-    assert.match(about(r, "review"), /review Stage runs only claude-code, so the run is refused/);
-    assert.equal(about(r, "plan").includes("refused"), false);
+    assert.match(about(r, "plan"), /plan Stage runs only claude-code, so the run is refused/);
+    assert.equal(about(r, "review").includes("refused"), false);
+  });
+
+  // The review's workflow names no one harness, so the tag's cells decide.
+  for (const harness of ["codex", "gemini"]) {
+    it(`passes a review on ${harness}, which the tag's kit runs`, () => {
+      const r = support({
+        variables: { AGENT_KIT_REVIEW_HARNESS: harness },
+        openTag: shippedFacts,
+      });
+      assert.equal(r.status, "pass", JSON.stringify(r));
+      assert.match(about(r, "review"), /Support Level documented/);
+    });
+  }
+
+  it("fails a review on a harness whose cell says the tag's kit does not run it", () => {
+    const facts = JSON.parse(readRepo("cli/harnesses.json"));
+    facts.harnesses.codex.supportLevels.review.wired = false;
+    const r = support({
+      variables: { AGENT_KIT_REVIEW_HARNESS: "codex" },
+      openTag: tagWith({ "cli/harnesses.json": JSON.stringify(facts) }),
+    });
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(about(r, "review"), /review Stage does not run codex, so the run is refused/);
   });
 
   it("passes a security Stage at tried, on a harness its workflow runs", () => {
