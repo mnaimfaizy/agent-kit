@@ -246,9 +246,17 @@ def stage_harness_model_and_effort(sources: Sources) -> str:
         harness, model, effort = stages[0].harness, stages[0].model, stages[0].effort
         rows.append(["any Stage above", shared(harness), shared(model), shared(effort)])
         # A Caller that passes no model leaves it to the workflow's harness default.
-        unset = default(model) if model.default else f"the harness's default (`{sources.default_model}`)"
+        unset = default(model) if model.default else f"the harness's default ({_default_models(sources)})"
         rows.append(["neither set", default(harness), unset, default(effort)])
     return _table(["Stage", "Harness", "Model", "Effort"], rows)
+
+
+def _default_models(sources: Sources) -> str:
+    """Each harness with an adapter and its default model: claude-code's as the workflows fill it in."""
+    facts = json.loads((sources.root / HARNESSES_FILE).read_text(encoding="utf-8"))["harnesses"]
+    models = {name: harness["defaultModel"] for name, harness in facts.items()}
+    models["claude-code"] = sources.default_model
+    return "; ".join(f"`{name}`: `{model}`" for name, model in models.items())
 
 
 def _shell_word(value: str) -> str:
@@ -306,7 +314,7 @@ def deep_scan_limits(sources: Sources) -> str:
 RECIPE_FIELD_ROWS = {
     "image": (
         "no; never with `dockerfile`",
-        "A glibc Linux base image, pinned by digest (`@sha256:`). Agent-kit copies its pinned Claude Code onto it.",
+        "A glibc Linux base image, pinned by digest (`@sha256:`). Agent-kit copies the pinned harness onto it.",
     ),
     "dockerfile": ("no; never with `image`", "A Dockerfile's path in the repository. Not a compose file."),
     "setup": (

@@ -43,6 +43,44 @@
           "run": null
         }
       }
+    },
+    "codex": {
+      "displayName": "Codex CLI",
+      "secrets": [
+        {
+          "name": "openai_api_key",
+          "whereToGet": "Create an API key in the OpenAI platform, in a project with its own budget: https://platform.openai.com/api-keys."
+        }
+      ],
+      "effortValues": ["low", "medium", "high", "xhigh", "max", "ultra"],
+      "noEffort": false,
+      "defaultModel": "gpt-6.2-sol",
+      "supportLevels": {
+        "deep-scan": {
+          "level": "documented",
+          "run": null
+        },
+        "security-audit": {
+          "level": "documented",
+          "run": null
+        },
+        "review": {
+          "level": "documented",
+          "run": null
+        },
+        "plan": {
+          "level": "documented",
+          "run": null
+        },
+        "implement": {
+          "level": "documented",
+          "run": null
+        },
+        "review-response": {
+          "level": "documented",
+          "run": null
+        }
+      }
     }
   }
 }

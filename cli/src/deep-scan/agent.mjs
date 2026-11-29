@@ -6,13 +6,14 @@
 // report-format.md, which it builds on), the Threat pack and the Scan recipe,
 // all read at the trusted ref, and the sandbox's paths. How the harness is
 // started, what it holds and how it says it hit its turn limit come from its
-// Harness adapter's launch plan (../harness/claude-code.mjs, ADR 0027); this
-// module runs that plan.
+// Harness adapter's launch plan (../harness/, ADR 0027); this module runs
+// that plan.
 
 import { firstLine } from "../exec.mjs";
-import { claudeCode } from "../harness/claude-code.mjs";
+import { ADAPTERS, DEFAULT_HARNESS } from "../harness/adapters.mjs";
 import { checkSafePath, UnsafePathError } from "../safe-paths.mjs";
 import { isMapping, parseYamlSubset, stripBom } from "../yaml-subset.mjs";
+import { HARNESS_TEXT } from "./harness-text.mjs";
 
 /** Where a Consumer's security-audit skill lives, as Agent-kit installs it. */
 export const SKILL_DIR = ".claude/skills/security-audit";
@@ -33,20 +34,31 @@ export const BRIEF_PATH = "/agent-kit/in/brief.md";
 
 /** The launcher's own folder in the sandbox, outside /workspace. */
 const KIT_DIR = "/agent-kit";
-const LOGS_DIR = `${KIT_DIR}/logs`;
+
+/** Folders of the launcher's that a plan's config file may not sit in: each is emptied first. */
+const OWN_FOLDERS = Object.freeze(["grounding", "in", "logs", "out"]);
 
 /**
  * The harness's launch plan for a Deep scan. Without a `baseUrl` (before the
  * model route is open) its launch is not yet one to run; its identity and
  * install layer are.
- * @param {{ baseUrl?: string, maxTurns?: number, model?: string, effort?: string, kind?: "api-key" | "subscription", callerKey?: string }} [opts]
+ * @param {{ harness?: string, baseUrl?: string, maxTurns?: number, model?: string, effort?: string, kind?: "api-key" | "subscription", callerKey?: string }} [opts]
+ *   `harness` is one the kit has an adapter for (default Claude Code).
  *   `model` is a plain model id and `effort` an effort level, both checked by
  *   the launcher. `kind` is the credential's (default an API key).
  *   `callerKey` is the run's (callerKeyFor): the agent holds it in place of
  *   the credential.
  */
-export function agentPlan({ baseUrl, maxTurns, model, effort, kind, callerKey } = {}) {
-  return claudeCode({
+export function agentPlan({
+  harness = DEFAULT_HARNESS,
+  baseUrl,
+  maxTurns,
+  model,
+  effort,
+  kind,
+  callerKey,
+} = {}) {
+  return ADAPTERS[harness]({
     stage: "deep-scan",
     proxyUrl: baseUrl,
     briefPath: BRIEF_PATH,
@@ -228,10 +240,12 @@ function plainPath(value) {
  *   grounding: Array<{ source: string, at: string }>,
  *   paths: { workspace: string, grounding: string, report: string },
  *   discovers?: boolean,
+ *   harness?: string,
  * }} opts  `discovers`: Claude Code runs without `--bare` (the
  *   subscription path), so the brief says what it discovers.
  */
 export function agentBrief({
+  harness = DEFAULT_HARNESS,
   branch,
   short,
   recipePath,
@@ -244,13 +258,14 @@ export function agentBrief({
   return [
     "# Deep scan brief, from the agent-kit deep-scan launcher",
     "",
-    "This is the launcher's brief. You are running inside the closed, disposable sandbox that `agent-kit deep-scan` started for a Deep scan: run the security-audit skill in `deep` mode, by the procedure below. Your only network route is the launcher's model proxy, and the web tools (WebFetch, WebSearch) are off.",
+    `This is the launcher's brief. You are running inside the closed, disposable sandbox that \`agent-kit deep-scan\` started for a Deep scan: run the security-audit skill in \`deep\` mode, by the procedure below. Your only network route is the launcher's model proxy, and ${HARNESS_TEXT[harness].webOff}.`,
     "",
     "## Where things are",
     "",
     `- The repository: \`${paths.workspace}\`, an export of \`${branch}\` at ${short} (the trusted ref). Scan the whole repository.`,
     ...groundingLines(grounding, paths),
     `- The report: write it to \`${paths.report}\`, early, and update it as each finding lands. It is the only file that leaves the sandbox.`,
+    ...removedLines(harness, paths),
     SETUP_DONE,
     ...(discovers ? [DISCOVERED] : []),
     "",
@@ -270,6 +285,22 @@ export function agentBrief({
     "",
     ...threatPackAndRecipe({ handIn, recipePath, recipeText }),
   ].join("\n");
+}
+
+/**
+ * A brief's line on what the launcher removes from the copy before the
+ * harness starts, where its launch plan says it does.
+ * @param {string} harness
+ * @param {{ workspace: string }} paths
+ * @returns {string[]}
+ */
+export function removedLines(harness, paths) {
+  const { launch, checkoutConfig } = ADAPTERS[harness]();
+  if (!launch.removeCheckoutConfig) return [];
+  const removed = checkoutConfig.map((path) => `\`${path}\``).join(", ");
+  return [
+    `- The harness's own config was removed from \`${paths.workspace}\` before you started (${removed}), so none of it could configure you: it is not part of this scan, and its absence is no finding.`,
+  ];
 }
 
 /** A brief's line on the setup phase, which the launcher already ran. */
@@ -324,23 +355,34 @@ export function threatPackAndRecipe({ handIn, recipePath, recipeText }) {
 }
 
 /**
- * The agent step's script, run with `sh -c` in the sandbox: the plan's
- * command, its stdin the plan's file, its own output kept in the plan's
+ * The agent step's script, run with `sh -c` in the sandbox. It first removes
+ * the checkout's harness config from the workspace, where the plan's launch
+ * says so, and writes the plan's config files, each folder emptied first, so
+ * nothing a setup step left there is read. Then the plan's command, its stdin
+ * the plan's file, its own output kept in the plan's
  * transcript (its error output is passed on too), and `turnsMarker` when the
  * plan's turn-cap marker is in that error output. The plan's environment is
  * the caller's to set.
- * @param {{ report: string, workspace: string, plan?: import("../harness/claude-code.mjs").LaunchPlan } & Parameters<typeof agentPlan>[0]} opts
- *   Without a `plan`, the rest are `agentPlan`'s, which makes one.
+ * @param {{ report: string, workspace: string, kitDir?: string, plan?: import("../harness/claude-code.mjs").LaunchPlan } & Parameters<typeof agentPlan>[0]} opts
+ *   Without a `plan`, the rest are `agentPlan`'s, which makes one. `kitDir`
+ *   is the launcher's folder; only tests pass another.
  */
-export function agentScript({ report, workspace, plan, ...request }) {
+export function agentScript({ report, workspace, kitDir = KIT_DIR, plan, ...request }) {
   const launched = plan ?? agentPlan(request);
-  const { launch, stops, transcript } = launched;
-  if (launch.files.length) {
-    // No adapter has one yet: refused, rather than launched without them.
-    throw new Error("the launcher does not write a launch plan's config files yet");
-  }
-  const logs = LOGS_DIR;
+  const { launch, stops, transcript, checkoutConfig } = launched;
+  const logs = `${kitDir}/logs`;
   const folderOf = (path) => path.slice(0, path.lastIndexOf("/"));
+  for (const { path } of launch.files) {
+    // Only in a folder of its own, right under the launcher's, since the
+    // script empties that folder.
+    const [folder, name, ...deeper] = path.startsWith(`${kitDir}/`)
+      ? path.slice(kitDir.length + 1).split("/")
+      : [];
+    const plain = [folder, name].every((part) => part && !/^.{1,2}$/.test(part));
+    if (!plain || deeper.length || OWN_FOLDERS.includes(folder)) {
+      throw new Error(`a launch plan's config file must sit in a folder of its own: ${path}`);
+    }
+  }
   const folders = [...new Set([folderOf(report), logs, folderOf(transcript.path)])];
   const stdin = launch.stdin ? ` < ${shQuote(launch.stdin.file)}` : "";
   // The harness's error output reaches the launcher through a pipe, as it
@@ -351,6 +393,15 @@ export function agentScript({ report, workspace, plan, ...request }) {
     "set -eu",
     `mkdir -p ${folders.join(" ")}`,
     `cd ${workspace}`,
+    ...(launch.removeCheckoutConfig
+      ? [`rm -rf -- ${checkoutConfig.map((path) => shQuote(`./${path}`)).join(" ")}`]
+      : []),
+    // Each on a line of its own, so a failure of either ends the script.
+    ...[...new Set(launch.files.map((f) => folderOf(f.path)))].flatMap((folder) => [
+      `rm -rf -- ${shQuote(folder)}`,
+      `mkdir -p ${shQuote(folder)}`,
+    ]),
+    ...launch.files.map(({ path, text }) => `printf '%s' ${shQuote(text)} > ${shQuote(path)}`),
     `rm -f ${logs}/agent.status`,
     `{ ${launch.argv.map(shQuote).join(" ")}${stdin} 2>&1 > ${shQuote(transcript.path)} || echo "$?" > ${logs}/agent.status; } | tee ${logs}/agent.err >&2`,
     "status=0",

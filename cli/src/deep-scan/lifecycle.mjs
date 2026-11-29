@@ -1,21 +1,22 @@
 // The Deep scan sandbox lifecycle (#369), from image to teardown, on the
 // runtime `selectRuntime` chose. In order: prepare the image (the Harness
-// image, or the recipe's with the harness copied from it, ADR 0029: a pinned
-// Claude Code, its auto-updater off); start the sandbox with no mount; copy
+// image, or the recipe's with the harness copied from it, ADR 0029: the pinned
+// harness, its updater off); start the sandbox with no mount; copy
 // in an export of the trusted ref (never the working tree) and the grounding
 // files, and nothing else; run the setup phase (`setup`, `start`, `ready`,
 // `seed`) with no agent and no model credential, its egress limited to the
 // recipe's `registries`; cut the network and check from the host that it is
 // cut; open the model route (the key-injecting model proxy on the host, the
 // scan's only way out) and check from the host that nothing else is open;
-// hand the agent its brief and run the real Claude Code (#370); copy out the
+// hand the agent its brief and run the real harness (#370); copy out the
 // one report file; and destroy the sandbox on every exit path, an interrupt
 // included. The real model credential reaches only the model proxy, in this
 // process: the sandbox gets a placeholder.
 //
 // Every run is bounded from out here (#371): the setup wall clock runs from
 // the image step until the agent step starts, the scan wall clock over the
-// agent step, Claude Code runs with the launcher's `--max-turns`, and the
+// agent step, the harness takes the launcher's `--max-turns` where it has a
+// turn limit, and the
 // model proxy refuses requests past the token cap. A limit that fires stops
 // the running step through the same seam an interrupt does, then the report
 // it left is copied out with the launcher's `Stopped:` line, and the sandbox
@@ -33,6 +34,7 @@ import { firstLine } from "../exec.mjs";
 import { agentBrief, agentPlan, agentScript, BRIEF_PATH, turnsMarker } from "./agent.mjs";
 import { callerKeyFor } from "./credential.mjs";
 import { dockerDriver, LABEL } from "./docker-driver.mjs";
+import { HARNESS_TEXT } from "./harness-text.mjs";
 import { groundingUrlProblem, isGroundingUrl } from "./grounding-url.mjs";
 import {
   LimitReached,
@@ -75,12 +77,13 @@ const PUBLIC_LOG = "the Public-log rule: this log is world-readable in GitHub Ac
  * name, or 1Password), never its value.
  * @param {"api-key" | "subscription"} kind
  * @param {string} from
+ * @param {string} harness
  */
-function credentialRefusedLine(kind, from) {
+function credentialRefusedLine(kind, from, harness) {
   const what =
     kind === "subscription"
       ? `the Claude subscription token from ${from} was not accepted (its value is not shown). Make a fresh one with claude setup-token, then run deep-scan again.`
-      : `the API key from ${from} was not accepted (its value is not shown). Check that the key is current and its Anthropic Console workspace is active, then run deep-scan again.`;
+      : `the API key from ${from} was not accepted (its value is not shown). ${HARNESS_TEXT[harness].keyRefused}, then run deep-scan again.`;
   return `The model API refused the credential: every answer was 401 or 403, so ${what}`;
 }
 
@@ -130,6 +133,7 @@ const SETUP_ORDER = ["setup", "start", "ready", "seed"];
  *   credential: string,
  *   credentialKind?: "api-key" | "subscription",
  *   credentialFrom?: string,
+ *   harness?: string,
  *   limits: import("./limits.mjs").Limits,
  *   model?: string,
  *   effort?: string,
@@ -223,7 +227,7 @@ export async function runLifecycle(opts) {
   };
   const id = randomBytes(6).toString("hex");
   // The harness's launch plan: the drivers put its install layer on the image.
-  const plan = agentPlan({ kind: opts.credentialKind });
+  const plan = agentPlan({ harness: opts.harness, kind: opts.credentialKind });
   const driver =
     runtime.id === "sbx"
       ? sbxDriver({ id, call, plan })
@@ -269,6 +273,7 @@ async function lifecycle({
   credential,
   credentialKind = "api-key",
   credentialFrom = "its source",
+  harness = "claude-code",
   limits,
   model,
   effort,
@@ -423,12 +428,13 @@ async function lifecycle({
 
   // 6. The model route: the key-injecting model proxy on this machine, the
   // scan's only way out, and the check from the host that nothing else is.
-  // The run's caller key: the sandboxed Claude Code holds it, and the proxy
+  // The run's caller key: the sandboxed harness holds it, and the proxy
   // forwards only a request that carries it.
-  const callerKey = callerKeyFor(credentialKind);
+  const callerKey = callerKeyFor(credentialKind, harness);
   let proxy = null;
   const route = await driver.openModelRoute(async (bind) => {
     proxy = await startModelProxy({
+      profile: agentPlan({ harness }).modelRoute.profile,
       credential,
       kind: credentialKind,
       bind,
@@ -466,8 +472,10 @@ async function lifecycle({
         grounding,
         paths,
         discovers: subscription,
+        harness,
       })
     : agentBrief({
+        harness,
         branch,
         short,
         recipePath,
@@ -489,6 +497,7 @@ async function lifecycle({
       : "copying the launcher's brief in",
   );
   const plan = agentPlan({
+    harness,
     baseUrl: route.url,
     maxTurns: limits.turns,
     model,
@@ -499,8 +508,10 @@ async function lifecycle({
   const { displayName, version } = plan.identity;
   /** What the line says for a model or effort not asked for. */
   const unasked = `${displayName}'s default`;
+  const text = HARNESS_TEXT[harness];
+  const turnCap = text.turnLimit ? `at most ${limits.turns} turns` : "no turn limit";
   out(
-    `Agent step: ${displayName} ${version} (${subscription ? "no --bare: the subscription path, with a placeholder token; project settings and MCP servers not loaded" : "--bare, a placeholder key"}, web tools off, at most ${limits.turns} turns; requested model: ${model ?? unasked}, effort: ${effort ?? unasked}), handed ${verification ? "the Verification-run procedure, the finding file" : "the deep procedure"}, the Threat pack and the Scan recipe.`,
+    `Agent step: ${displayName} ${version} (${text.agentStep(credentialKind)}, ${turnCap}; requested model: ${model ?? unasked}, effort: ${effort ?? unasked}), handed ${verification ? "the Verification-run procedure, the finding file" : "the deep procedure"}, the Threat pack and the Scan recipe.`,
   );
   clocks.end();
   // The scan wall clock: the agent step alone.
@@ -532,7 +543,7 @@ async function lifecycle({
   // its kind and where it came from, never its value. Locally only: a public
   // log gets none of the model API's answers.
   if (!publicLog && proxy?.credentialRefused())
-    err(credentialRefusedLine(credentialKind, credentialFrom));
+    err(credentialRefusedLine(credentialKind, credentialFrom, harness));
   const stopped = clocks.stopped();
   if (stopped) {
     out(`${stoppedStatus(stopped)} Copying out what report the agent left.`);

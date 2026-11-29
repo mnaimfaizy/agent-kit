@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
+import { codex } from "../cli/src/harness/codex.mjs";
 import {
   HARNESSES,
   inputsTag,
@@ -37,6 +38,45 @@ describe("the Harness images the script knows", () => {
       .map((f) => f.replace(".Dockerfile", ""));
     assert.deepEqual(Object.keys(HARNESSES), files);
     assert.equal(claudeCode().installLayer.image.split("@")[0], IMAGE);
+    assert.equal(
+      codex().installLayer.image.split("@")[0],
+      "ghcr.io/mnaimfaizy/agent-kit-sandbox-codex",
+    );
+  });
+});
+
+describe("the Dockerfile of the Codex CLI image", () => {
+  const text = read("docker/harness-images/codex.Dockerfile").replace(/\r\n?/g, "\n");
+
+  it("takes the CLI version from the build, and fails unless that version runs", () => {
+    assert.match(text, /@openai\/codex@\$CLI_VERSION/);
+    assert.match(text, /^RUN codex --version \| grep -F "\$CLI_VERSION"$/m);
+  });
+
+  it("links the native binary, with its code-mode host beside it, and runs it with no Node", () => {
+    assert.match(text, /ln -s "\.\.\/\$native" bin\/codex$/m);
+    assert.match(text, /test -x "\$\(dirname "\$native"\)\/codex-code-mode-host"/);
+    assert.match(
+      text,
+      /^RUN env -i PATH=\/nonexistent \/opt\/agent-kit\/bin\/codex --version \| grep -F "\$CLI_VERSION"$/m,
+    );
+  });
+
+  it("has the Claude Code image's base, so one refresh moves both alike", () => {
+    const from = (dockerfile) => [...dockerfile.matchAll(/^FROM .*$/gm)].map((m) => m[0]);
+    assert.deepEqual(from(text), from(DOCKERFILE));
+    const base = (dockerfile) =>
+      dockerfile.slice(
+        dockerfile.indexOf("ARG REFRESHED="),
+        dockerfile.indexOf("# The sandbox is one run's own"),
+      );
+    assert.equal(base(text), base(DOCKERFILE));
+  });
+
+  it("applies the adapter's install layer, with the harness first on the path", () => {
+    assert.match(text, /^ENV PATH="\/opt\/agent-kit\/bin:\$\{PATH\}"$/m);
+    const run = codex().installLayer.run.join("\n");
+    assert.ok(text.includes(`RUN ${run}\n`), run);
   });
 });
 
@@ -119,11 +159,14 @@ describe("recording a digest in the adapter", () => {
 
   // Offline, on every pull request: a pin changed with no new image recorded
   // fails here, so a release cannot carry a digest of another pin.
-  it("holds the digest of the current Dockerfile and CLI version", () => {
-    const tag = inputsTag(DOCKERFILE, claudeCode().identity.version);
-    const line = `const IMAGE_DIGEST = "${claudeCode().installLayer.image.split("@")[1]}"; // ${tag}`;
-    assert.ok(ADAPTER.replace(/\r/g, "").includes(`${line}\n`), `expected ${tag}`);
-  });
+  for (const [name, { adapter, source, dockerfile }] of Object.entries(HARNESSES)) {
+    it(`holds the digest of ${name}'s current Dockerfile and CLI version`, () => {
+      const plan = adapter();
+      const tag = inputsTag(read(dockerfile), plan.identity.version);
+      const line = `const IMAGE_DIGEST = "${plan.installLayer.image.split("@")[1]}"; // ${tag}`;
+      assert.ok(read(source).replace(/\r/g, "").includes(`${line}\n`), `expected ${tag}`);
+    });
+  }
 
   it("refuses what is not a digest, and a source with no such line", () => {
     assert.throws(() => recordDigest(ADAPTER, "latest", "t"), /not a sha256 digest/);
@@ -172,6 +215,7 @@ function script(
     "cli/src/harness/claude-code.mjs": recorded
       ? recordDigest(ADAPTER, recorded, recordedTag)
       : ADAPTER,
+    "docker/harness-images/codex.Dockerfile": read("docker/harness-images/codex.Dockerfile"),
   };
   const held = { ...tags };
   const run = (argv, { input } = {}) => {
@@ -318,9 +362,11 @@ describe("record and refresh", () => {
     };
     const r = script(["refresh"], { tags });
     assert.equal(r.code, 0, r.out);
-    const text = r.files["docker/harness-images/claude-code.Dockerfile"];
-    assert.ok(text.includes(digest("1")) && text.includes(digest("2")), text);
-    assert.match(text, /^ARG REFRESHED=2027-01-01$/m);
+    for (const { dockerfile } of Object.values(HARNESSES)) {
+      const text = r.files[dockerfile];
+      assert.ok(text.includes(digest("1")) && text.includes(digest("2")), text);
+      assert.match(text, /^ARG REFRESHED=2027-01-01$/m);
+    }
   });
 
   it("refuses an unknown command or harness", () => {

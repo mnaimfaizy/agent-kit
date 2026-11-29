@@ -110,7 +110,7 @@ describe("--effort: the effort level Claude Code runs at, as the static workflow
   it("is named by deep-scan's help and the CLI README", async () => {
     const help = [];
     await main(["--help"], { cwd: tmp, stdout: (s) => help.push(s), stderr: () => {} });
-    assert.match(help.join("\n"), /--effort <level> +The effort level Claude Code runs at/);
+    assert.match(help.join("\n"), /--effort <level> +The effort level the harness runs at/);
     const readme = readFileSync(join(import.meta.dirname, "..", "cli", "README.md"), "utf8");
     assert.ok(readme.includes("--effort"), "cli/README.md names --effort");
   });
