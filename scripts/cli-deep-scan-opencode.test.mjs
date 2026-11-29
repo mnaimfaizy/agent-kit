@@ -123,9 +123,16 @@ describe("a Deep scan on opencode", () => {
         assert.equal(status, 401, res.text);
         const [header, value] = provider.upstream(provider.key);
         assert.equal(seen[0].headers[header], value);
+        // Only the Gemini API refuses a key with a 400 too.
+        const statuses =
+          provider.env === "GEMINI_API_KEY"
+            ? "401, 403 or, for a key the Gemini API does not know, 400"
+            : "401 or 403";
         assert.match(
           res.err,
-          new RegExp(`so the API key from ${provider.env} was not accepted`),
+          new RegExp(
+            `every answer was ${statuses}, so the API key from ${provider.env} was not accepted`,
+          ),
           res.text,
         );
         assert.doesNotMatch(

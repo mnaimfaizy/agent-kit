@@ -53,13 +53,13 @@ export const HARNESS_TEXT = Object.freeze({
     // textFor names the provider the run's model picks.
     needsKey: "deep-scan on opencode needs the API key of its model's provider",
     keyRefused: "Check that the key is current and its provider's account is active",
-    refusedAs: "401, 403 or, for a key the Gemini API does not know, 400",
   }),
 });
 
 /**
  * `harness`'s text for a run on `model`: on opencode, whose model picks the
- * provider, the key it names is that provider's.
+ * provider, the key it names is that provider's, and so are the statuses its
+ * API refuses a key with.
  * @param {string} harness
  * @param {string} [model]
  * @returns {Readonly<HarnessText>}
@@ -74,5 +74,9 @@ export function textFor(harness, model) {
     ...text,
     needsKey: `deep-scan on opencode needs the ${displayName} API key its ${chosen.provider}/ model runs on`,
     keyRefused: `Check that the ${displayName} API key is current and its account is active`,
+    // The Gemini API refuses a key it does not know with a 400 too.
+    ...(chosen.provider === "google"
+      ? { refusedAs: "401, 403 or, for a key the Gemini API does not know, 400" }
+      : {}),
   };
 }
