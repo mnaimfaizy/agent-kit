@@ -20,6 +20,7 @@
 
 import {
   existsSync,
+  lstatSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -205,10 +206,13 @@ export async function runStage({
       continue;
     }
     const file = resolve(cwd, given);
-    if (existsSync(file)) return usage(`${flag} ${file} already exists; name a new file.`);
     const folder = dirname(file);
     if (!existsSync(folder) || !statSync(folder).isDirectory()) {
       return usage(`${flag} ${file}: its folder ${folder} does not exist.`);
+    }
+    // lstat, so a link counts as taken even when what it names is missing.
+    if (lstatSync(file, { throwIfNoEntry: false })) {
+      return usage(`${flag} ${file} already exists; name a new file.`);
     }
     // Two flags on one file would lose the report to the stream, after the run.
     const identity = fileIdentity(file);

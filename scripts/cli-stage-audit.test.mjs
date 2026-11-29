@@ -9,7 +9,7 @@
 // What is copied in is held by cli-stage-workspace.test.mjs.
 
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
@@ -350,6 +350,21 @@ describe("agent-kit stage audit: refusals before anything runs", () => {
       const res = await runStage(auditRepo(), [one, join(tmp, name), other, `${tmp}/./${name}`]);
       assert.equal(res.code, 2, res.text);
       assert.match(res.err, new RegExp(`^${one} and ${other} name the same file`, "m"));
+      assert.deepEqual(res.shims, []);
+    });
+  }
+
+  for (const flag of ["--result", "--transcript", "--error-log"]) {
+    it(`refuses a dangling link at ${flag}, before anything runs`, async (t) => {
+      const link = join(tmp, `dangling-${nextId()}`);
+      try {
+        symlinkSync(join(tmp, `missing-${nextId()}`), link, "file");
+      } catch {
+        return t.skip("this host cannot make a symbolic link");
+      }
+      const res = await runStage(auditRepo(), [flag, link]);
+      assert.equal(res.code, 2, res.text);
+      assert.match(res.err, /already exists/);
       assert.deepEqual(res.shims, []);
     });
   }
