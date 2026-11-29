@@ -202,6 +202,8 @@ The GitHub Release body is `release-notes/<tag>.md` on the tag. `prepare-release
 
 The [Harness live](../.github/workflows/harness-live.yml) workflow runs each pinned harness against the kit's stub model in the real sandbox, and has it attempt a breach of each Guard (ADR [0031](adr/0031-adapters-are-proven-against-a-stub-model-in-the-real-sandbox.md)). When its weekly run on `main` fails, it opens an issue, or adds to the open one. If a Guard was not held (breached, or its probe could not show it held), the issue is labelled `ready-for-human` and `guard-failure`.
 
+A harness may also have named assertions of its own, such as `gemini-plain-http-base-url` (the pinned Gemini CLI accepts the model proxy's plain-HTTP base URL). A failed one makes its scenario `error`, and the run's log and summary name the assertion, the log with why. It fails the run, but it is not a Guard failure: it labels no issue `guard-failure`, so by itself it blocks no release.
+
 While any open issue carries `guard-failure`, `cut-release.sh` refuses to tag, dry run included, with no override. It also refuses when `gh` cannot list the issues. To unblock:
 
 1. Read the run the issue links to. It names each scenario and Guard.
