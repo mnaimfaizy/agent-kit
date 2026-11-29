@@ -4,7 +4,8 @@ name: Harness images refresh
 # digests, rebuild and push every image, record the new digests, and open a
 # pull request. Merging it is a pin change like any other (ADR 0028): the
 # contract tests must pass. A pull request opened with the job token starts no
-# workflow by itself, so this dispatches CI and the image check on its branch.
+# workflow by itself, so this dispatches CI, the image check and the live suite
+# on its branch.
 #
 # Opening the pull request needs the repository setting "Allow GitHub Actions
 # to create and approve pull requests". Without it the run fails at that step,
@@ -80,3 +81,4 @@ jobs:
             --body "The monthly refresh (ADR 0029): the bases are at their current digests, every Harness image is rebuilt and pushed, and each adapter records its new digest. Merge only when CI and the image check pass (ADR 0028)."
           gh workflow run ci.yml --ref "$branch"
           gh workflow run harness-images.yml --ref "$branch"
+          gh workflow run harness-live.yml --ref "$branch"
