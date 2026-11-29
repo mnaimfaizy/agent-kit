@@ -35,7 +35,7 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 
 ### Proving runs
 
-A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. On your own machine, the run on an unproven pair is at your own risk.
+A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The one workflow that passes it is the security audit's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit also runs Claude Code through the Launcher there, with the CLI from the trusted commit. On your own machine, the run on an unproven pair is at your own risk.
 
 ## Effort
 

@@ -19,6 +19,11 @@ name: security-audit-reusable
 # (ADR 0025). There a trusted step posts one kit-written status comment on a
 # pull-request audit and edits it to the outcome (ADR 0026). Both paths publish
 # the same report by the same scripts.
+#
+# In Agent-kit's own repository alone (its dogfood audit), claude-code runs the
+# Launcher too, as a Proving run (ADR 0028), with the CLI taken from the
+# trusted commit and never from a pull request's head. The guard is the
+# repository the run belongs to, which no Caller input, variable or fork sets.
 
 on:
   workflow_call:
@@ -199,6 +204,8 @@ jobs:
           HAS_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token != '' }}
           HAS_API_KEY: ${{ secrets.anthropic_api_key != '' }}
           HAS_OPENAI_KEY: ${{ secrets.openai_api_key != '' }}
+          # Whether this is Agent-kit's own repository: its dogfood audit.
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -216,9 +223,11 @@ jobs:
               ;;
             *) unknown ;;
           esac
-          # claude-code stays on claude-code-action; codex runs the Launcher.
+          # claude-code stays on claude-code-action, except in Agent-kit's own
+          # repository, whose runs earn its Support Level on the Launcher;
+          # codex runs the Launcher.
           case "$harness" in
-            claude-code) launcher=false ;;
+            claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
             codex) launcher=true ;;
             *)
               echo "::error title=Harness not wired::The $harness harness is not yet wired for the security audit Stage. claude-code and codex run it: set one of them (AGENT_KIT_SECURITY_AUDIT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
@@ -1012,6 +1021,12 @@ jobs:
       - name: Install the agent-kit CLI (pinned)
         id: cli
         if: ${{ steps.settings.outputs.launcher == 'true' }}
+        env:
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          # The commit the staged scripts come from: on a pull-request audit the
+          # one the runtime was restored from (the base when it is on the trusted
+          # branch, else that branch's tip), else the commit the run is on.
+          TRUSTED_SHA: ${{ inputs.mode == 'pr' && (steps.restore.outputs.runtime_sha || '0000000000000000000000000000000000000000') || github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1019,6 +1034,20 @@ jobs:
           # install scripts off, and from outside the checkout, so no .npmrc of
           # a pull request's is read.
           prefix="$RUNNER_TEMP/agent-kit-cli"
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then
+            # Agent-kit's own dogfood audit runs the CLI it is proving: the
+            # trusted commit's cli/, read from git and unpacked outside the
+            # checkout. Never the working tree, which on a pull-request audit is
+            # the head, whose code would run beside the model key. The CLI has
+            # no dependencies to install.
+            mkdir -p "$prefix/src" "$prefix/bin"
+            git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix/src"
+            printf '#!/usr/bin/env bash\nexec node %q "$@"\n' "$prefix/src/cli/bin/agent-kit.mjs" > "$prefix/bin/agent-kit"
+            chmod 755 "$prefix/bin/agent-kit"
+            echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+            "$prefix/bin/agent-kit" --version
+            exit 0
+          fi
           cd "$RUNNER_TEMP"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
             "@mnaimfaizy/agent-kit@1.0.0-beta.14"
@@ -1042,6 +1071,8 @@ jobs:
           BRIEF: ${{ steps.brief.outputs.path }}
           # The commit the instruction files come from, as the staged scripts'.
           TRUSTED_SHA: ${{ inputs.mode == 'pr' && (steps.restore.outputs.runtime_sha || '0000000000000000000000000000000000000000') || github.sha }}
+          # Agent-kit's own repository alone makes a Proving run (ADR 0028).
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1063,6 +1094,7 @@ jobs:
           # A full audit also reads what the scanner command and the Dependabot
           # fetch wrote into the checkout.
           if [ "$MODE" = full ]; then args+=(--untracked); fi
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
           set +e
           "$AGENT_KIT" stage audit "${args[@]}"
           code=$?

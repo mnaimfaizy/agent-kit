@@ -167,12 +167,25 @@ def test_each_cells_wired_says_whether_the_stages_check_runs_the_harness() -> No
                 assert r.returncode == 0, (name, harness, r.stdout, r.stderr)
 
 
+# The one line a reusable workflow may pass the flag on, and the guard its step
+# reads: the run's own repository, which no Caller input, variable or fork sets.
+PROVING_LINE = 'if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi'
+OWN_REPOSITORY = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
+
+
 def test_no_reusable_workflow_exposes_the_proving_run_flag() -> None:
     reusable = sorted(WORKFLOWS.glob("*-reusable.yml"))
     assert len(reusable) >= len(STAGES)
     for path in reusable:
         text = path.read_text(encoding="utf-8")
-        assert "--proving-run" not in text, path.name
+        flagged = [line.strip() for line in text.splitlines() if "--proving-run" in line]
+        assert flagged == ([PROVING_LINE] if path.name == "security-audit-reusable.yml" else []), path.name
+        for job in workflow(path.name)["jobs"].values():
+            for step in job.get("steps", []):
+                guard = (step.get("env") or {}).get("KIT_REPOSITORY")
+                assert guard in (None, OWN_REPOSITORY), (path.name, step.get("name"))
+                if "--proving-run" in step.get("run", ""):
+                    assert guard == OWN_REPOSITORY, (path.name, step.get("name"))
         inputs = (workflow(path.name)["on"].get("workflow_call") or {}).get("inputs") or {}
         assert not [i for i in inputs if "proving" in i.lower()], path.name
 

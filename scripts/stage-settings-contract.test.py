@@ -113,6 +113,7 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
             expected["IS_FORK"] = "${{ inputs.is_fork }}"
         if name == AUDIT:
             expected["HAS_OPENAI_KEY"] = "${{ secrets.openai_api_key != '' }}"
+            expected["KIT_REPOSITORY"] = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
             # Whether it is the inherited AGENT_KIT_MODEL, dropped on another provider.
             expected["MODEL_INHERITED"] = (
                 "${{ vars.AGENT_KIT_SECURITY_AUDIT_MODEL == '' && inputs.model != '' "

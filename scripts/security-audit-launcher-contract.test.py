@@ -28,6 +28,7 @@ CLI_VERSION = json.loads((ROOT / "cli" / "package.json").read_text(encoding="utf
 ON_ACTION = "${{ steps.settings.outputs.launcher != 'true' }}"
 ON_LAUNCHER = "${{ steps.settings.outputs.launcher == 'true' }}"
 LAUNCH = "Run security audit (agent-kit stage audit)"
+CHECK = "Check the harness, model, effort and credential"
 ACTION = "Run security audit (Claude Code)"
 COMMENT = "Post the status comment"
 OUTCOME = "Edit the status comment to the outcome"
@@ -112,10 +113,6 @@ def test_the_launcher_is_this_releases_cli_on_gvisor_installed_outside_the_check
     assert step(gvisor)["run"] == held["run"], "the release the Deep scan installs"
 
 
-def test_no_workflow_input_makes_a_proving_run() -> None:
-    assert "--proving-run" not in WORKFLOW.read_text(encoding="utf-8")
-
-
 def run_launch(tmp: Path, code: int = 0, transcript: bool = True, **env: str):
     """The launcher step against a fake `agent-kit` that records its call."""
     called = tmp / "called"
@@ -197,6 +194,89 @@ def test_a_run_refused_before_the_agent_fails_the_step(tmp_path: Path) -> None:
     result, _, _, output = run_launch(tmp_path, code=1, transcript=False)
     assert result.returncode == 1
     assert output == "code=1\n"
+
+
+# --- The kit's own repository --------------------------------------------------
+
+OWN_REPOSITORY = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
+CLI_STEP = "Install the agent-kit CLI (pinned)"
+
+
+def test_only_the_kits_own_repository_makes_a_proving_run(tmp_path: Path) -> None:
+    for name in (CHECK, CLI_STEP, LAUNCH):
+        assert step(name)["env"]["KIT_REPOSITORY"] == OWN_REPOSITORY, name
+    for held, expected in (("false", False), ("", False), ("true", True)):
+        (tmp_path / held).mkdir(exist_ok=True)
+        _, args, _, _ = run_launch(tmp_path / held, KIT_REPOSITORY=held)
+        assert ("--proving-run" in args) is expected, held
+
+
+def test_the_kits_own_repository_runs_claude_code_on_the_launcher(tmp_path: Path) -> None:
+    for held, harness, launcher in (
+        ("false", "claude-code", "false"),
+        ("true", "claude-code", "true"),
+        ("false", "codex", "true"),
+    ):
+        output = tmp_path / "output"
+        output.write_text("", encoding="utf-8")
+        result = run_script(
+            step(CHECK)["run"],
+            {
+                "KIT_REPOSITORY": held,
+                "HARNESS": harness,
+                "MODEL": "",
+                "EFFORT": "",
+                "EFFORT_INHERITED": "false",
+                "MODEL_INHERITED": "false",
+                "HAS_OAUTH_TOKEN": "true",
+                "HAS_API_KEY": "false",
+                "HAS_OPENAI_KEY": "true",
+                "GITHUB_OUTPUT": output.as_posix(),
+                "GITHUB_STEP_SUMMARY": (tmp_path / "summary").as_posix(),
+            },
+            tmp_path,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert f"launcher={launcher}\n" in output.read_text(encoding="utf-8"), (held, harness)
+
+
+def git(cwd: Path, *args: str) -> str:
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    return subprocess.run(["git", *who, *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_the_kits_own_audit_runs_the_trusted_commits_cli_never_the_heads(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    entry = repo / "cli" / "bin" / "agent-kit.mjs"
+    entry.parent.mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "main")
+    entry.write_text('console.log("TRUSTED", ...process.argv.slice(2));\n', encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "trusted")
+    trusted = git(repo, "rev-parse", "HEAD")
+    entry.write_text('console.log("HEAD-CODE");\n', encoding="utf-8")
+    git(repo, "commit", "-qam", "head")
+    entry.write_text('console.log("WORKING-TREE");\n', encoding="utf-8")
+    (tmp_path / "temp").mkdir()
+    output = tmp_path / "output"
+    output.write_text("", encoding="utf-8")
+    result = run_script(
+        step(CLI_STEP)["run"],
+        {
+            "KIT_REPOSITORY": "true",
+            "TRUSTED_SHA": trusted,
+            "RUNNER_TEMP": (tmp_path / "temp").as_posix(),
+            "GITHUB_OUTPUT": output.as_posix(),
+        },
+        repo,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "TRUSTED --version\n"
+    installed = output.read_text(encoding="utf-8").removeprefix("bin=").strip()
+    ran = subprocess.run(
+        [bash(), installed, "stage", "audit"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout
+    assert ran == "TRUSTED stage audit\n"
 
 
 # --- The report has the same shape on both paths -----------------------------
