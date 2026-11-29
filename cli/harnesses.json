@@ -75,7 +75,7 @@
         "review": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "plan": {
           "level": "documented",
@@ -119,7 +119,7 @@
         "review": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "plan": {
           "level": "documented",

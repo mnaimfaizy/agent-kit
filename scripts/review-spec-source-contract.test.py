@@ -82,6 +82,7 @@ def run_brief(
     trusted: str = "[]",
     pr_body: str = "Closes #7",
     issue_input: str = "",
+    launcher: bool = False,
 ) -> tuple[subprocess.CompletedProcess, str]:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -139,6 +140,7 @@ def run_brief(
         "TRUSTED_SPEC_AUTHORS": trusted,
         "SKILL_PATH": str(skill),
         "OPEN_THREADS": str(open_threads),
+        "LAUNCHER": str(launcher).lower(),
     }
     result = run_bash(step(BRIEF_STEP)["run"], env=env, cwd=repo, capture_output=True, text=True, check=False)
     brief_file = repo / "review-brief.md"
@@ -151,6 +153,33 @@ def spec_in(brief: str) -> str:
     if "<untrusted_spec>" not in brief:
         return ""
     return brief.split("<untrusted_spec>", 1)[1].split("</untrusted_spec>", 1)[0]
+
+
+def test_the_launchers_brief_names_its_files_and_asks_for_no_post(tmp_path: Path) -> None:
+    # On the Launcher the reviewer reaches no GitHub: the pull request's text
+    # comes in the brief, fenced as data, and the result file takes its review.
+    result, brief = run_brief(tmp_path, [], pr_body="Closes #7" + chr(10) * 2 + "PR-BODY-MARKER", launcher=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    for needle in (
+        "/agent-kit/in/review-diff.patch",
+        "/agent-kit/in/review-log.txt",
+        "Every finding is an entry (ADR 0011)",
+        "say why in replies",
+        "# skill",
+    ):
+        assert needle in brief, needle
+    fenced = brief.split("<untrusted_pull_request>", 1)[1].split("</untrusted_pull_request>", 1)[0]
+    assert "PR-BODY-MARKER" in fenced
+    for gone in ("mcp__github_inline_comment", "tracking comment"):
+        assert gone not in brief, gone
+    assert "PR-BODY-MARKER" not in result.stdout + result.stderr
+
+
+def test_the_action_paths_brief_is_the_actions(tmp_path: Path) -> None:
+    result, brief = run_brief(tmp_path, [])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "mcp__github_inline_comment__create_inline_comment" in brief
+    assert "/agent-kit/in/" not in brief and "<untrusted_pull_request>" not in brief
 
 
 def test_a_trusted_maintainer_brief_becomes_the_spec(tmp_path: Path) -> None:
