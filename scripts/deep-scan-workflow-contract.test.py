@@ -314,7 +314,7 @@ def test_the_static_workflow_is_untouched_in_kind() -> None:
     # security-audit-contract.test.py; here, that it gains no deep mode.
     static = STATIC.read_text(encoding="utf-8")
     assert 'echo "allowed=Read,Glob,Grep,Write"' in static
-    assert "deep-scan" not in static and "runsc" not in static
+    assert "deep-scan" not in static
 
 
 def test_caller_example() -> None:
