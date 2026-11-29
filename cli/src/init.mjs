@@ -423,10 +423,25 @@ function planHarness(snap, { harness: chosen = DEFAULT_HARNESS, flows }) {
 }
 
 /**
+ * The secrets of a harness a new Consumer's run reads. A harness's secrets are
+ * alternatives, but where each names a `provider` (opencode's), a run reads
+ * only the one its model's `provider/model` names, and no model variable is
+ * set yet: the default model's.
+ */
+function readBy({ secrets, defaultModel }) {
+  const provider = isLine(defaultModel) ? /^([^/]+)\/./.exec(defaultModel)?.[1] : undefined;
+  const matched = secrets.filter((s) => provider !== undefined && s.provider === provider);
+  return matched.length ? { secrets: matched, model: defaultModel } : { secrets };
+}
+
+/**
  * The Secrets step's lines for one harness: its preferred credential and the
  * alternatives, each under the repository secret the written Callers pass.
+ * Where the model picks the credential, the default model's alone.
  */
-function secretLines({ displayName, secrets }, callers) {
+function secretLines(harness, callers) {
+  const { displayName } = harness;
+  const { secrets, model } = readBy(harness);
   const passed = secrets.flatMap(({ name, whereToGet }) => {
     const read = new RegExp(`^\\s*${name}:\\s*\\$\\{\\{\\s*secrets\\.([A-Za-z_]\\w*)`, "m");
     const secret = read.exec(callers)?.[1];
@@ -441,6 +456,13 @@ function secretLines({ displayName, secrets }, callers) {
     { note: `${displayName}, ${preferred.secret}: ${preferred.whereToGet}` },
     command("gh", "secret", "set", preferred.secret),
     ...others.map((x) => ({ note: `  or set ${x.secret} instead: ${x.whereToGet}` })),
+    ...(model === undefined
+      ? []
+      : [
+          {
+            note: `  Its default model is ${model}. For another provider's model, set AGENT_KIT_MODEL to it, as provider/model, and set that provider's secret instead.`,
+          },
+        ]),
   ];
 }
 
