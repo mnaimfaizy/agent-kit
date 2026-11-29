@@ -56,6 +56,10 @@ _Avoid_: third-party harness, plugin harness
 The image the kit publishes for one harness, holding that harness at its pinned version; what the contract tests ran against is what a Stage runs.
 _Avoid_: agent image, CLI image, toolbox image
 
+**Stub model**:
+A scripted stand-in for a model API, which the kit runs behind the model proxy to have a real harness attempt a breach of each Guard: it answers with fixed shell commands, so a run needs no key and goes the same way each time.
+_Avoid_: mock model, fake model, test double
+
 **Sandbox image**:
 The image a Stage's sandbox starts from: the kit's own by default, or one a Consumer names to bring their project's toolchain.
 _Avoid_: base image, runner image, container image
@@ -69,7 +73,7 @@ What leaves a Stage's sandbox for trusted code to read as data: the one file the
 _Avoid_: output, final message, response
 
 **Proving run**:
-A run of a Stage on a harness whose Support Level is below what the Stage requires, made on purpose to record the evidence that raises the level.
+A run on a harness whose Support Level is below what a Stage requires, made on purpose to record the evidence that raises the level: every Guard probed against a stub model on that exact harness and image, then the Stage itself on a real model, recorded under one run URL.
 _Avoid_: trial run, test run, override
 
 **Portable skill**:
