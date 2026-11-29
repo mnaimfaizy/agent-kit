@@ -22,13 +22,10 @@ const event = (data) => `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`
 /** A POST with exactly these headers, which `fetch` would not allow for all of them. */
 function post(port, path, body, headers) {
   return new Promise((resolve, reject) => {
-    const req = httpRequest(
-      { host: "127.0.0.1", port, path, method: "POST", headers },
-      (res) => {
-        res.resume();
-        res.on("end", () => resolve({ status: res.statusCode }));
-      },
-    );
+    const req = httpRequest({ host: "127.0.0.1", port, path, method: "POST", headers }, (res) => {
+      res.resume();
+      res.on("end", () => resolve({ status: res.statusCode }));
+    });
     req.on("error", reject);
     req.end(body);
   });
@@ -193,7 +190,10 @@ describe("the openai profile's body filter lets only client tools through", () =
         {
           input: [
             additional([
-              { ...fn, parameters: { type: "object", properties: { file_id: { type: "string" } } } },
+              {
+                ...fn,
+                parameters: { type: "object", properties: { file_id: { type: "string" } } },
+              },
             ]),
           ],
         },

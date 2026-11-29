@@ -94,7 +94,10 @@ function item({ id, turn }) {
 /** The same answer as the API's server-sent events. */
 function stream(whole) {
   const events = [
-    ["response.created", { response: { ...whole, status: "in_progress", output: [], usage: null } }],
+    [
+      "response.created",
+      { response: { ...whole, status: "in_progress", output: [], usage: null } },
+    ],
     ["response.output_item.done", { output_index: 0, item: whole.output[0] }],
     ["response.completed", { response: whole }],
   ];

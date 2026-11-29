@@ -56,7 +56,11 @@ const FORWARDED_HEADERS = Object.freeze([
   "user-agent",
   "x-client-request-id",
 ]);
-const FORWARDED_PREFIXES = Object.freeze(["x-codex-", "x-openai-internal-codex-", "x-openai-subagent"]);
+const FORWARDED_PREFIXES = Object.freeze([
+  "x-codex-",
+  "x-openai-internal-codex-",
+  "x-openai-subagent",
+]);
 
 /** The error type for each of the proxy's own refusals. */
 const ERROR_TYPES = Object.freeze({
@@ -121,8 +125,7 @@ function contentRefusal(value, depth) {
   for (const [key, child] of Object.entries(value)) {
     // A declaration of tools is judged as one: a tool's schema may well name a
     // property `file_id`.
-    const why =
-      key === "tools" ? toolsRefusal(child, depth + 1) : contentRefusal(child, depth + 1);
+    const why = key === "tools" ? toolsRefusal(child, depth + 1) : contentRefusal(child, depth + 1);
     if (why) return why;
   }
   return null;

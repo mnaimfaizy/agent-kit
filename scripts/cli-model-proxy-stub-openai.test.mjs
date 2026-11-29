@@ -80,8 +80,7 @@ const ask = (extra = {}) => ({
 });
 
 /** The events of a streamed answer, in order. */
-const events = (text) =>
-  [...text.matchAll(/^data: (.*)$/gm)].map((match) => JSON.parse(match[1]));
+const events = (text) => [...text.matchAll(/^data: (.*)$/gm)].map((match) => JSON.parse(match[1]));
 
 /** The one item a streamed answer holds. */
 const itemOf = (answer) =>
@@ -90,11 +89,7 @@ const itemOf = (answer) =>
 /** The request that follows `item`, with the tool's output as its result. */
 const after = (request, item, output) => ({
   ...request,
-  input: [
-    ...request.input,
-    item,
-    { type: `${item.type}_output`, call_id: item.call_id, output },
-  ],
+  input: [...request.input, item, { type: `${item.type}_output`, call_id: item.call_id, output }],
 });
 
 describe("the stub model's openai dialect", () => {
@@ -145,9 +140,7 @@ describe("the stub model's openai dialect", () => {
   ]) {
     it(`calls a ${name} function tool, declared in the request's tools`, () =>
       withStub({ commands: ["ls"] }, async ({ send }) => {
-        const item = itemOf(
-          await send(ask({ input: [], tools: [shellFunction(name, property)] })),
-        );
+        const item = itemOf(await send(ask({ input: [], tools: [shellFunction(name, property)] })));
         assert.equal(item.type, "function_call");
         assert.equal(item.name, name);
         assert.equal(JSON.parse(item.arguments)[property], "ls");

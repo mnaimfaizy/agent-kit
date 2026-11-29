@@ -33,7 +33,9 @@ export const BRIEF_PATH = "/agent-kit/in/brief.md";
 
 /** The launcher's own folder in the sandbox, outside /workspace. */
 const KIT_DIR = "/agent-kit";
-const LOGS_DIR = `${KIT_DIR}/logs`;
+
+/** Folders of the launcher's that a plan's config file may not sit in: each is emptied first. */
+const OWN_FOLDERS = Object.freeze(["grounding", "in", "logs", "out"]);
 
 /**
  * The harness's launch plan for a Deep scan. Without a `baseUrl` (before the
@@ -324,23 +326,34 @@ export function threatPackAndRecipe({ handIn, recipePath, recipeText }) {
 }
 
 /**
- * The agent step's script, run with `sh -c` in the sandbox: the plan's
- * command, its stdin the plan's file, its own output kept in the plan's
+ * The agent step's script, run with `sh -c` in the sandbox. It first removes
+ * the checkout's harness config from the workspace, where the plan's launch
+ * says so, and writes the plan's config files, each folder emptied first, so
+ * nothing a setup step left there is read. Then the plan's command, its stdin
+ * the plan's file, its own output kept in the plan's
  * transcript (its error output is passed on too), and `turnsMarker` when the
  * plan's turn-cap marker is in that error output. The plan's environment is
  * the caller's to set.
- * @param {{ report: string, workspace: string, plan?: import("../harness/claude-code.mjs").LaunchPlan } & Parameters<typeof agentPlan>[0]} opts
- *   Without a `plan`, the rest are `agentPlan`'s, which makes one.
+ * @param {{ report: string, workspace: string, kitDir?: string, plan?: import("../harness/claude-code.mjs").LaunchPlan } & Parameters<typeof agentPlan>[0]} opts
+ *   Without a `plan`, the rest are `agentPlan`'s, which makes one. `kitDir`
+ *   is the launcher's folder; only tests pass another.
  */
-export function agentScript({ report, workspace, plan, ...request }) {
+export function agentScript({ report, workspace, kitDir = KIT_DIR, plan, ...request }) {
   const launched = plan ?? agentPlan(request);
-  const { launch, stops, transcript } = launched;
-  if (launch.files.length) {
-    // No adapter has one yet: refused, rather than launched without them.
-    throw new Error("the launcher does not write a launch plan's config files yet");
-  }
-  const logs = LOGS_DIR;
+  const { launch, stops, transcript, checkoutConfig } = launched;
+  const logs = `${kitDir}/logs`;
   const folderOf = (path) => path.slice(0, path.lastIndexOf("/"));
+  for (const { path } of launch.files) {
+    // Only in a folder of its own, right under the launcher's, since the
+    // script empties that folder.
+    const [folder, name, ...deeper] = path.startsWith(`${kitDir}/`)
+      ? path.slice(kitDir.length + 1).split("/")
+      : [];
+    const plain = [folder, name].every((part) => part && !/^.{1,2}$/.test(part));
+    if (!plain || deeper.length || OWN_FOLDERS.includes(folder)) {
+      throw new Error(`a launch plan's config file must sit in a folder of its own: ${path}`);
+    }
+  }
   const folders = [...new Set([folderOf(report), logs, folderOf(transcript.path)])];
   const stdin = launch.stdin ? ` < ${shQuote(launch.stdin.file)}` : "";
   // The harness's error output reaches the launcher through a pipe, as it
@@ -351,6 +364,13 @@ export function agentScript({ report, workspace, plan, ...request }) {
     "set -eu",
     `mkdir -p ${folders.join(" ")}`,
     `cd ${workspace}`,
+    ...(launch.removeCheckoutConfig
+      ? [`rm -rf -- ${checkoutConfig.map((path) => shQuote(`./${path}`)).join(" ")}`]
+      : []),
+    ...[...new Set(launch.files.map((f) => folderOf(f.path)))].map(
+      (folder) => `rm -rf -- ${shQuote(folder)} && mkdir -p ${shQuote(folder)}`,
+    ),
+    ...launch.files.map(({ path, text }) => `printf '%s' ${shQuote(text)} > ${shQuote(path)}`),
     `rm -f ${logs}/agent.status`,
     `{ ${launch.argv.map(shQuote).join(" ")}${stdin} 2>&1 > ${shQuote(transcript.path)} || echo "$?" > ${logs}/agent.status; } | tee ${logs}/agent.err >&2`,
     "status=0",
