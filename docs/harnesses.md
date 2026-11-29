@@ -46,7 +46,7 @@ A Stage's effort is written in its harness's own words and passed through as it 
 
 ## harnesses.json
 
-Each kit tag ships `cli/harnesses.json`, in the repository and in the npm package ([ADR 0030](adr/0030-harness-facts-are-published-per-tag-as-data.md)). Preflight and this page read it. It holds `stages` and, under `harnesses`, one entry per built-in harness:
+Each kit tag ships `cli/harnesses.json`, in the repository and in the npm package ([ADR 0030](adr/0030-harness-facts-are-published-per-tag-as-data.md)). Preflight, `doctor`, `init` and this page read it. It holds `stages` and, under `harnesses`, one entry per built-in harness:
 
 | Field           | Holds                                                                                                              |
 | --------------- | ------------------------------------------------------------------------------------------------------------------ |
