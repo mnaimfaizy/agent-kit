@@ -44,6 +44,7 @@ const WIRED = Object.freeze({
   "claude-code": STAGES,
   codex: ["deep-scan"],
   gemini: ["deep-scan"],
+  opencode: ["deep-scan"],
 });
 
 /** @type {Record<string, Record<string, { level: string | null, run: string | null }>>} */
@@ -68,6 +69,14 @@ const LEVELS = {
     "review-response": documented(),
   },
   gemini: {
+    "deep-scan": documented(),
+    "security-audit": documented(),
+    review: documented(),
+    plan: documented(),
+    implement: documented(),
+    "review-response": documented(),
+  },
+  opencode: {
     "deep-scan": documented(),
     "security-audit": documented(),
     review: documented(),

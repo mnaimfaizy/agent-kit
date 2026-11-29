@@ -54,7 +54,7 @@ import {
 } from "./deep-scan/preflight.mjs";
 import { ADAPTERS } from "./harness/adapters.mjs";
 import { effortFor, readHarnesses } from "./harness/facts.mjs";
-import { resolveHarness } from "./harness/resolve.mjs";
+import { modelRefusal, resolveHarness } from "./harness/resolve.mjs";
 import { RUNTIMES_DOCS_URL, selectRuntime } from "./deep-scan/runtime.mjs";
 import {
   readFindingFile,
@@ -207,6 +207,10 @@ export async function runDeepScan({
   const facts = HARNESSES[harness];
   const text = HARNESS_TEXT[harness];
 
+  // On opencode the model picks the provider, which needs a proxy profile.
+  const unrouted = modelRefusal(harness, model);
+  if (unrouted !== null) return refuse([unrouted], HARNESS_DOCS_URL);
+
   // The Stage's own effort: one its harness does not accept is refused.
   if (effort !== undefined && (effort === "" || "refused" in effortFor(facts, { effort }))) {
     err(
@@ -247,13 +251,13 @@ export async function runDeepScan({
     return 2;
   }
   const subscription = chosen.kind === SUBSCRIPTION;
-  if (!Object.hasOwn(ADAPTERS[harness]().credentials.accepted, chosen.kind)) {
+  if (!Object.hasOwn(ADAPTERS[harness]({ model }).credentials.accepted, chosen.kind)) {
     err(
       `--credential ${chosen.kind} is not one ${facts.displayName} takes: leave it out for its API key.`,
     );
     return 2;
   }
-  const source = credentialSource(credentialFrom, chosen.kind, harness);
+  const source = credentialSource(credentialFrom, chosen.kind, harness, model);
   if ("error" in source) {
     err(source.error);
     return 2;
@@ -473,7 +477,14 @@ export async function runDeepScan({
   }
 
   // The model credential: read once, and kept only in this process.
-  const key = readCredential({ source, env, runner, kind: chosen.kind, harness });
+  const key = readCredential({
+    source,
+    env,
+    runner,
+    kind: chosen.kind,
+    harness,
+    model,
+  });
   if ("refused" in key) return refuse(key.refused, CREDENTIALS_DOCS_URL);
   out(
     subscription

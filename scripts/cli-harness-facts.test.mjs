@@ -52,7 +52,12 @@ describe("cli/harnesses.json equals what the adapters say", () => {
 
 describe("what it holds for each built-in harness", () => {
   it("lists a harness for each adapter the kit has", () => {
-    assert.deepEqual(Object.keys(shipped().harnesses), ["claude-code", "codex", "gemini"]);
+    assert.deepEqual(Object.keys(shipped().harnesses), [
+      "claude-code",
+      "codex",
+      "gemini",
+      "opencode",
+    ]);
   });
 
   it("holds Codex CLI's secret, efforts and default model, every pair at documented", () => {
@@ -76,6 +81,26 @@ describe("what it holds for each built-in harness", () => {
       STAGES.filter((stage) => shipped().harnesses[name].supportLevels[stage].wired);
     assert.deepEqual(wired("claude-code"), STAGES);
     assert.deepEqual(wired("codex"), ["deep-scan"]);
+  });
+
+  it("holds opencode's secret per provider, no effort setting, every pair at documented", () => {
+    const held = shipped().harnesses.opencode;
+    assert.equal(held.displayName, "opencode");
+    assert.deepEqual(
+      held.secrets.map((s) => [s.provider, s.name]),
+      [
+        ["anthropic", "anthropic_api_key"],
+        ["openai", "openai_api_key"],
+        ["google", "gemini_api_key"],
+      ],
+    );
+    assert.equal(held.noEffort, true);
+    assert.equal(held.defaultModel, "anthropic/claude-opus-5-5");
+    for (const stage of STAGES) {
+      const { level, run, wired } = held.supportLevels[stage];
+      assert.deepEqual({ level, run }, { level: "documented", run: null }, stage);
+      assert.equal(wired, stage === "deep-scan", stage);
+    }
   });
 
   it("names every secret the adapter accepts, preferred first, each with where to get it", () => {

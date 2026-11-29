@@ -14,15 +14,17 @@
 import { randomBytes } from "node:crypto";
 import { firstLine } from "../exec.mjs";
 import { ADAPTERS, DEFAULT_HARNESS } from "../harness/adapters.mjs";
-import { HARNESS_TEXT } from "./harness-text.mjs";
+import { textFor } from "./harness-text.mjs";
 import { GITHUB_TOKEN_VARS } from "./preflight.mjs";
 
 /**
  * The credentials `harness` accepts, from its launch plan: each kind's
  * variable is also the one it is read from by default.
  * @param {string} [harness]
+ * @param {string} [model]  on opencode, whose model picks the provider
  */
-export const acceptedBy = (harness = DEFAULT_HARNESS) => ADAPTERS[harness]().credentials.accepted;
+export const acceptedBy = (harness = DEFAULT_HARNESS, model) =>
+  ADAPTERS[harness]({ model }).credentials.accepted;
 
 /** The Claude Code credentials, which the subscription path's checks name. */
 const accepted = acceptedBy();
@@ -47,9 +49,10 @@ export const PLACEHOLDER_OAUTH_TOKEN = accepted.subscription.placeholder;
  * credential. It is worth nothing outside the run's proxy.
  * @param {"api-key" | "subscription"} kind
  * @param {string} [harness]
+ * @param {string} [model]
  */
-export function callerKeyFor(kind, harness) {
-  return `${acceptedBy(harness)[kind].placeholder}-${randomBytes(24).toString("hex")}`;
+export function callerKeyFor(kind, harness, model) {
+  return `${acceptedBy(harness, model)[kind].placeholder}-${randomBytes(24).toString("hex")}`;
 }
 
 /** The kinds `--credential` takes: an API key (the default) or the opt-in. */
@@ -96,11 +99,12 @@ export function credentialKind(value) {
  * @param {string | undefined} value
  * @param {"api-key" | "subscription"} [kind]
  * @param {string} [harness]
+ * @param {string} [model]
  * @returns {{ kind: "env", name: string } | { kind: "op", ref: string } | { error: string }}
  */
-export function credentialSource(value, kind = API_KEY, harness = DEFAULT_HARNESS) {
+export function credentialSource(value, kind = API_KEY, harness = DEFAULT_HARNESS, model) {
   if (value === undefined) {
-    return { kind: "env", name: acceptedBy(harness)[kind].env };
+    return { kind: "env", name: acceptedBy(harness, model)[kind].env };
   }
   if (value.startsWith("env:")) {
     const name = value.slice(4);
@@ -125,10 +129,18 @@ export function credentialSource(value, kind = API_KEY, harness = DEFAULT_HARNES
  *   runner: import("../exec.mjs").Runner,
  *   kind?: "api-key" | "subscription",
  *   harness?: string,
+ *   model?: string,
  * }} opts
  * @returns {{ credential: string, from: string } | { refused: string[] }}
  */
-export function readCredential({ source, env, runner, kind = API_KEY, harness = DEFAULT_HARNESS }) {
+export function readCredential({
+  source,
+  env,
+  runner,
+  kind = API_KEY,
+  harness = DEFAULT_HARNESS,
+  model,
+}) {
   const claude = harness === DEFAULT_HARNESS;
   const token = kind === SUBSCRIPTION;
   if (source.kind === "op") {
@@ -147,6 +159,7 @@ export function readCredential({ source, env, runner, kind = API_KEY, harness = 
       "1Password (op read)",
       kind,
       harness,
+      model,
     );
   }
   const { name } = source;
@@ -163,7 +176,7 @@ export function readCredential({ source, env, runner, kind = API_KEY, harness = 
             `Make one with claude setup-token, keep it in 1Password, and read it from there: --credential-from op://<vault>/<item>/<field>, or op run -- ${command} with ${name} set to an op:// reference.`,
           ]
         : [
-            `No model credential: ${name} is not set. ${HARNESS_TEXT[harness].needsKey}, which stays outside the sandbox, in its model proxy.`,
+            `No model credential: ${name} is not set. ${textFor(harness, model).needsKey}, which stays outside the sandbox, in its model proxy.`,
             `Set ${name} for this run, or read it from 1Password: --credential-from op://<vault>/<item>/<field>, or op run -- ${command} with ${name} set to an op:// reference.`,
           ],
     };
@@ -177,7 +190,7 @@ export function readCredential({ source, env, runner, kind = API_KEY, harness = 
       ],
     };
   }
-  return checked(value, name, name, kind, harness);
+  return checked(value, name, name, kind, harness, model);
 }
 
 /** The variable's value, by name in any letter case (as Windows matches it). */
@@ -187,7 +200,7 @@ function valueOf(env, name) {
   return key === undefined ? undefined : env[key];
 }
 
-function checked(value, what, from, kind, harness) {
+function checked(value, what, from, kind, harness, model) {
   if (!value) return { refused: [`No model credential: ${what} is empty.`] };
   // The credential goes into an HTTP header: printable ASCII with no space only.
   if (!/^[\x21-\x7e]+$/.test(value)) {
@@ -197,15 +210,20 @@ function checked(value, what, from, kind, harness) {
       ],
     };
   }
+  const isToken = value.startsWith(OAUTH_TOKEN_PREFIX);
   if (harness !== DEFAULT_HARNESS) {
-    if (!value.startsWith(ANTHROPIC_PREFIX)) return { credential: value, from };
+    // Another harness on an Anthropic model takes an Anthropic API key alone.
+    const anthropic = ADAPTERS[harness]({ model }).modelRoute.profile === "anthropic";
+    if (anthropic ? !isToken : !value.startsWith(ANTHROPIC_PREFIX)) {
+      return { credential: value, from };
+    }
+    const held = anthropic ? "a Claude subscription token" : "an Anthropic credential";
     return {
       refused: [
-        `${what} holds an Anthropic credential (its value is not shown). ${HARNESS_TEXT[harness].needsKey}.`,
+        `${what} holds ${held} (its value is not shown). ${textFor(harness, model).needsKey}.`,
       ],
     };
   }
-  const isToken = value.startsWith(OAUTH_TOKEN_PREFIX);
   if (kind !== SUBSCRIPTION && isToken) return notAnApiKey(what);
   if (kind === SUBSCRIPTION && !isToken) {
     return {

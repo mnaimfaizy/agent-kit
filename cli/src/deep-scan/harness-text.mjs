@@ -2,6 +2,8 @@
 // and in its refusals. Everything else comes from the harness's launch plan
 // (ADR 0027) and `cli/harnesses.json`.
 
+import { PROVIDERS, providerOf } from "../harness/opencode.mjs";
+
 /**
  * @typedef {{
  *   webOff: string,
@@ -44,4 +46,33 @@ export const HARNESS_TEXT = Object.freeze({
     keyRefused: "Check that the key is current and its Google Cloud project is active",
     refusedAs: "401, 403 or, for a key it does not know, 400",
   }),
+  opencode: Object.freeze({
+    webOff: "opencode's web search, web fetch, image and video tools are off",
+    agentStep: () => "a placeholder key, web tools off, the checkout's opencode config removed",
+    turnLimit: false,
+    // textFor names the provider the run's model picks.
+    needsKey: "deep-scan on opencode needs the API key of its model's provider",
+    keyRefused: "Check that the key is current and its provider's account is active",
+    refusedAs: "401, 403 or, for a key the Gemini API does not know, 400",
+  }),
 });
+
+/**
+ * `harness`'s text for a run on `model`: on opencode, whose model picks the
+ * provider, the key it names is that provider's.
+ * @param {string} harness
+ * @param {string} [model]
+ * @returns {Readonly<HarnessText>}
+ */
+export function textFor(harness, model) {
+  const text = HARNESS_TEXT[harness];
+  if (harness !== "opencode") return text;
+  const chosen = providerOf(model);
+  if ("refused" in chosen) return text;
+  const { displayName } = PROVIDERS[chosen.provider];
+  return {
+    ...text,
+    needsKey: `deep-scan on opencode needs the ${displayName} API key its ${chosen.provider}/ model runs on`,
+    keyRefused: `Check that the ${displayName} API key is current and its account is active`,
+  };
+}
