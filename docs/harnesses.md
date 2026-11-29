@@ -1,6 +1,6 @@
 # Harnesses and Support Levels
 
-A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). Claude Code is the only harness that runs a Stage so far.
+A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code` or `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)); every other Stage runs on `claude-code` only so far.
 
 ## Support Levels
 
@@ -14,14 +14,14 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 
 <!-- generated:support-levels -->
 
-| Stage                 | Claude Code                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------- |
-| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) |
-| static security audit | `documented`                                                                          |
-| review                | `documented`                                                                          |
-| plan                  | `documented`                                                                          |
-| implement             | `documented`                                                                          |
-| Review response       | `documented`                                                                          |
+| Stage                 | Claude Code                                                                           | Codex CLI    |
+| --------------------- | ------------------------------------------------------------------------------------- | ------------ |
+| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented` |
+| static security audit | `documented`                                                                          | `documented` |
+| review                | `documented`                                                                          | `documented` |
+| plan                  | `documented`                                                                          | `documented` |
+| implement             | `documented`                                                                          | `documented` |
+| Review response       | `documented`                                                                          | `documented` |
 
 <!-- /generated:support-levels -->
 
@@ -46,7 +46,7 @@ A Stage's effort is written in its harness's own words and passed through as it 
 
 ## harnesses.json
 
-Each kit tag ships `cli/harnesses.json`, in the repository and in the npm package ([ADR 0030](adr/0030-harness-facts-are-published-per-tag-as-data.md)). Preflight and this page read it. It holds `stages` and, under `harnesses`, one entry per built-in harness:
+Each kit tag ships `cli/harnesses.json`, in the repository and in the npm package ([ADR 0030](adr/0030-harness-facts-are-published-per-tag-as-data.md)). Preflight, `doctor`, `init` and this page read it. It holds `stages` and, under `harnesses`, one entry per built-in harness:
 
 | Field           | Holds                                                                                                              |
 | --------------- | ------------------------------------------------------------------------------------------------------------------ |

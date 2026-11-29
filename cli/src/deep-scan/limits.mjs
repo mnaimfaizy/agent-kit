@@ -1,7 +1,8 @@
 // The limits that bound every Deep scan (#371), all enforced from outside
 // the sandbox: the setup and scan wall clocks by the launcher, the turns by
-// the launcher's own `--max-turns` on the claude command line, and the token
-// cap by the model proxy, which counts the model API's returned `usage`.
+// the launcher's own `--max-turns` on the claude command line (a harness with
+// no turn limit, such as Codex CLI, has none), and the token cap by the model
+// proxy, which counts the model API's returned `usage`.
 // Limits come from launcher flags only (and, in CI, workflow inputs): the
 // Scan recipe never sets them (recipe.mjs refuses a limit field), so a
 // merged recipe change cannot raise a run's spend.
@@ -73,12 +74,17 @@ export function parseLimits(values, defaults = DEFAULT_LIMITS) {
   return { limits };
 }
 
-/** The limits as one line of the launcher's output. */
-export function describeLimits(limits) {
-  const flags = Object.values(LIMIT_FLAGS)
-    .map((f) => `--${f.flag}`)
+/**
+ * The limits as one line of the launcher's output. A harness with no turn
+ * limit (`turnLimit: false`) names none.
+ */
+export function describeLimits(limits, { turnLimit = true } = {}) {
+  const flags = Object.entries(LIMIT_FLAGS)
+    .filter(([key]) => turnLimit || key !== "turns")
+    .map(([, f]) => `--${f.flag}`)
     .join(", ");
-  return `Limits: setup ${limits.setupMinutes} min, scan ${limits.scanMinutes} min, ${limits.turns} turns, ${limits.tokens} tokens (raise them with ${flags}).`;
+  const turns = turnLimit ? `${limits.turns} turns, ` : "";
+  return `Limits: setup ${limits.setupMinutes} min, scan ${limits.scanMinutes} min, ${turns}${limits.tokens} tokens (raise them with ${flags}).`;
 }
 
 /** A run stopped by a limit: what fired, said for a person. */

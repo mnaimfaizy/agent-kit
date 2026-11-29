@@ -37,7 +37,7 @@ Commands:
              chooses a sandbox runtime from the host or refuses (no
              override), then runs the sandbox: image, copy-in of the
              default branch's tip, setup with egress only to the recipe's
-             registries, network cut, the real Claude Code behind a
+             registries, network cut, the real harness behind a
              key-injecting model proxy on this machine (its only route
              out), copy-out of the report only, and teardown. Every run
              is bounded by wall clocks, a turn limit and a token cap.
@@ -69,37 +69,46 @@ Options for init (each one is asked for when missing, on a terminal):
                           Kit-owned paths (use upgrade to change tags).
 
 Options for deep-scan:
+  --harness <name>        The harness that scans: claude-code or codex
+                          (default: AGENT_KIT_DEEP_SCAN_HARNESS, then
+                          AGENT_KIT_HARNESS, then claude-code). The run
+                          names it and its Support Level.
   --recipe <path>         The Scan recipe, relative to the repository root
                           (default .security/scan-recipe.yml).
   --default-branch <b>    The branch whose tip the recipe is read from
                           (default: origin's HEAD, else main).
   --credential <kind>     The model credential's kind: api-key (default),
-                          an Anthropic API key, or subscription, a Claude
-                          subscription token from claude setup-token, an
-                          opt-in at your own risk: it relies on
+                          the harness's own (Anthropic's for Claude Code,
+                          OpenAI's for Codex CLI), or, on Claude Code alone,
+                          subscription, a Claude subscription token from
+                          claude setup-token, an opt-in at your own risk: it relies on
                           undocumented Claude Code behaviour, has no
                           refresh, and the token cap is its only spend
                           lever (see docs/security-audit.md#credentials).
   --credential-from <s>   Where the credential is read from: env:<NAME>
                           (default env:ANTHROPIC_API_KEY, or
                           env:CLAUDE_CODE_OAUTH_TOKEN with --credential
-                          subscription; op run can fill either) or an
+                          subscription, or env:OPENAI_API_KEY on Codex
+                          CLI; op run can fill any) or an
                           op:// reference, read with op read. Never the
                           credential itself. It stays outside the
                           sandbox, in the model proxy.
   --setup-minutes <n>     The setup wall clock: image to agent step
                           (default 20).
   --scan-minutes <n>      The scan wall clock: the agent step (default 60).
-  --max-turns <n>         Claude Code's turn limit (default 200).
+  --max-turns <n>         Claude Code's turn limit (default 200). Codex
+                          CLI has none, and ignores it.
   --max-tokens <n>        The model proxy's token cap for the run, counting
                           input, output and cache tokens (default 5000000).
                           A limit that fires stops the run, copies out its
                           report with a Stopped: line, and exits 3.
-  --model <id>            The Claude model the agent runs on, a plain id
-                          such as claude-opus-5-5 (default: Claude Code's).
-  --effort <level>        The effort level Claude Code runs at: low,
-                          medium, high, xhigh or max (default: Claude
-                          Code's). The Agent step line names the model
+  --model <id>            The model the agent runs on, a plain id in the
+                          harness's own words, such as claude-opus-5-5
+                          (default: the harness's).
+  --effort <level>        The effort level the harness runs at: low,
+                          medium, high, xhigh or max, and ultra on Codex
+                          CLI (default: the harness's). The Agent step line
+                          names the model
                           and effort asked for, and the Model proxy line
                           the model the API answered with.
   --report <path>         Write the report to this new file, in a folder
@@ -128,7 +137,7 @@ Options for deep-scan:
                           refused. It relaxes nothing else, and the
                           reusable workflows never pass it.
 In GitHub Actions (GITHUB_ACTIONS=true) deep-scan keeps the Public-log
-rule: it prints nothing the scan shaped (Claude Code's error output, the
+rule: it prints nothing the scan shaped (the harness's error output, the
 model proxy's refusals), since the Actions log is world-readable.
 
 Options for upgrade:
@@ -158,6 +167,7 @@ const COMMAND_OPTIONS = {
   ],
   upgrade: ["tag", "from", "yes", "force"],
   "deep-scan": [
+    "harness",
     "recipe",
     "default-branch",
     "credential",
@@ -226,6 +236,7 @@ export async function main(argv, io) {
         verify: { type: "string" },
         preset: { type: "string" },
         "threat-pack-dir": { type: "string" },
+        harness: { type: "string" },
         recipe: { type: "string" },
         credential: { type: "string" },
         "credential-from": { type: "string" },
@@ -308,6 +319,7 @@ export async function main(argv, io) {
     return runDeepScan({
       cwd,
       runner,
+      harness: values.harness,
       recipePath: values.recipe,
       defaultBranch: values["default-branch"],
       credential: values.credential,

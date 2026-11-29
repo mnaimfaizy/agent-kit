@@ -1,25 +1,31 @@
 // The Deep scan's model credential (#370): where it is read from, and the
-// checks it passes before anything starts. It is an Anthropic API key (the
-// default, `--credential api-key`) or, opted into with `--credential
-// subscription` (#375), a Claude subscription token from `claude
-// setup-token`. It is read from an environment variable (ANTHROPIC_API_KEY,
-// or CLAUDE_CODE_OAUTH_TOKEN for a subscription token, by default; `op run`
-// can fill either) or from 1Password with `op read`, never from the command
-// line, where other processes could see it. Once read, it lives only in the
+// checks it passes before anything starts. It is the harness's API key (the
+// default, `--credential api-key`: an Anthropic one on Claude Code, an OpenAI
+// one on Codex CLI) or, on Claude Code alone and opted into with
+// `--credential subscription` (#375), a Claude subscription token from
+// `claude setup-token`. It is read from an environment variable (the one the
+// harness's launch plan names, ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN or
+// OPENAI_API_KEY, by default; `op run` can fill any) or from 1Password with
+// `op read`, never from the command line, where other processes could see it. Once read, it lives only in the
 // launcher's memory, for the model proxy: every command the launcher runs
 // gets an environment with the model credential variables removed, and the
 // sandbox gets only a placeholder.
 
 import { randomBytes } from "node:crypto";
 import { firstLine } from "../exec.mjs";
-import { claudeCode } from "../harness/claude-code.mjs";
+import { ADAPTERS, DEFAULT_HARNESS } from "../harness/adapters.mjs";
+import { HARNESS_TEXT } from "./harness-text.mjs";
 import { GITHUB_TOKEN_VARS } from "./preflight.mjs";
 
 /**
- * The credentials the harness accepts, from its launch plan: each kind's
+ * The credentials `harness` accepts, from its launch plan: each kind's
  * variable is also the one it is read from by default.
+ * @param {string} [harness]
  */
-const { accepted, scrub } = claudeCode().credentials;
+export const acceptedBy = (harness = DEFAULT_HARNESS) => ADAPTERS[harness]().credentials.accepted;
+
+/** The Claude Code credentials, which the subscription path's checks name. */
+const accepted = acceptedBy();
 
 /**
  * The start of the key the sandboxed agent holds in place of a real one;
@@ -35,15 +41,15 @@ export const PLACEHOLDER_OAUTH_TOKEN = accepted.subscription.placeholder;
 
 /**
  * The run's caller key: a placeholder with 24 random bytes added, made once
- * per run. The sandboxed Claude Code holds it in place of a credential, and
- * the model proxy forwards only a request that carries it, so a process in
- * the sandbox that never read Claude Code's environment cannot spend the
- * real credential. It is worth nothing outside the run's proxy.
+ * per run. The sandboxed harness holds it in place of a credential, and the
+ * model proxy forwards only a request that carries it, so a process in the
+ * sandbox that never read the harness's environment cannot spend the real
+ * credential. It is worth nothing outside the run's proxy.
  * @param {"api-key" | "subscription"} kind
+ * @param {string} [harness]
  */
-export function callerKeyFor(kind) {
-  const start = kind === SUBSCRIPTION ? PLACEHOLDER_OAUTH_TOKEN : PLACEHOLDER_API_KEY;
-  return `${start}-${randomBytes(24).toString("hex")}`;
+export function callerKeyFor(kind, harness) {
+  return `${acceptedBy(harness)[kind].placeholder}-${randomBytes(24).toString("hex")}`;
 }
 
 /** The kinds `--credential` takes: an API key (the default) or the opt-in. */
@@ -51,11 +57,18 @@ export const API_KEY = "api-key";
 export const SUBSCRIPTION = "subscription";
 const CREDENTIAL_KINDS = Object.freeze([API_KEY, SUBSCRIPTION]);
 
-/** Model credential variables, removed from every command the launcher runs. */
-export const CREDENTIAL_VARS = Object.freeze(scrub);
+/**
+ * Model credential variables, of every harness, removed from every command the
+ * launcher runs.
+ */
+export const CREDENTIAL_VARS = Object.freeze([
+  ...new Set(Object.values(ADAPTERS).flatMap((adapter) => adapter().credentials.scrub)),
+]);
 
 /** How a Claude subscription (OAuth) token starts; an API key starts sk-ant-api. */
 const OAUTH_TOKEN_PREFIX = "sk-ant-oat";
+/** How every Anthropic credential starts: no other provider's key does. */
+const ANTHROPIC_PREFIX = "sk-ant-";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const OP_REF = /^op:\/\/[^/\s][^\r\n]*$/;
@@ -82,11 +95,12 @@ export function credentialKind(value) {
  * key itself.
  * @param {string | undefined} value
  * @param {"api-key" | "subscription"} [kind]
+ * @param {string} [harness]
  * @returns {{ kind: "env", name: string } | { kind: "op", ref: string } | { error: string }}
  */
-export function credentialSource(value, kind = API_KEY) {
+export function credentialSource(value, kind = API_KEY, harness = DEFAULT_HARNESS) {
   if (value === undefined) {
-    return { kind: "env", name: accepted[kind].env };
+    return { kind: "env", name: acceptedBy(harness)[kind].env };
   }
   if (value.startsWith("env:")) {
     const name = value.slice(4);
@@ -110,10 +124,12 @@ export function credentialSource(value, kind = API_KEY) {
  *   env: Record<string, string | undefined>,
  *   runner: import("../exec.mjs").Runner,
  *   kind?: "api-key" | "subscription",
+ *   harness?: string,
  * }} opts
  * @returns {{ credential: string, from: string } | { refused: string[] }}
  */
-export function readCredential({ source, env, runner, kind = API_KEY }) {
+export function readCredential({ source, env, runner, kind = API_KEY, harness = DEFAULT_HARNESS }) {
+  const claude = harness === DEFAULT_HARNESS;
   const token = kind === SUBSCRIPTION;
   if (source.kind === "op") {
     const r = runner("op", ["read", "--no-newline", source.ref]);
@@ -130,11 +146,14 @@ export function readCredential({ source, env, runner, kind = API_KEY }) {
       "the op read result",
       "1Password (op read)",
       kind,
+      harness,
     );
   }
   const { name } = source;
-  if (!token && name.toUpperCase() === accepted[SUBSCRIPTION].env) return notAnApiKey(name);
-  const command = `npx @mnaimfaizy/agent-kit deep-scan${token ? " --credential subscription" : ""}`;
+  if (claude && !token && name.toUpperCase() === accepted[SUBSCRIPTION].env) {
+    return notAnApiKey(name);
+  }
+  const command = `npx @mnaimfaizy/agent-kit deep-scan${claude ? "" : ` --harness ${harness}`}${token ? " --credential subscription" : ""}`;
   const value = valueOf(env, name);
   if (!value) {
     return {
@@ -144,7 +163,7 @@ export function readCredential({ source, env, runner, kind = API_KEY }) {
             `Make one with claude setup-token, keep it in 1Password, and read it from there: --credential-from op://<vault>/<item>/<field>, or op run -- ${command} with ${name} set to an op:// reference.`,
           ]
         : [
-            `No model credential: ${name} is not set. deep-scan needs an Anthropic API key, which stays outside the sandbox, in its model proxy.`,
+            `No model credential: ${name} is not set. ${HARNESS_TEXT[harness].needsKey}, which stays outside the sandbox, in its model proxy.`,
             `Set ${name} for this run, or read it from 1Password: --credential-from op://<vault>/<item>/<field>, or op run -- ${command} with ${name} set to an op:// reference.`,
           ],
     };
@@ -158,7 +177,7 @@ export function readCredential({ source, env, runner, kind = API_KEY }) {
       ],
     };
   }
-  return checked(value, name, name, kind);
+  return checked(value, name, name, kind, harness);
 }
 
 /** The variable's value, by name in any letter case (as Windows matches it). */
@@ -168,13 +187,21 @@ function valueOf(env, name) {
   return key === undefined ? undefined : env[key];
 }
 
-function checked(value, what, from, kind) {
+function checked(value, what, from, kind, harness) {
   if (!value) return { refused: [`No model credential: ${what} is empty.`] };
   // The credential goes into an HTTP header: printable ASCII with no space only.
   if (!/^[\x21-\x7e]+$/.test(value)) {
     return {
       refused: [
         `${what} holds whitespace or a control character, so it is not a model credential (its value is not shown).`,
+      ],
+    };
+  }
+  if (harness !== DEFAULT_HARNESS) {
+    if (!value.startsWith(ANTHROPIC_PREFIX)) return { credential: value, from };
+    return {
+      refused: [
+        `${what} holds an Anthropic credential (its value is not shown). ${HARNESS_TEXT[harness].needsKey}.`,
       ],
     };
   }

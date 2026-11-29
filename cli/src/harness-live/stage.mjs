@@ -5,8 +5,9 @@
 // The `agent-kit stage` command, the Launcher's path for a Stage (ADR 0024),
 // does not exist yet; until it does, this composes the same driver, adapter,
 // agent script and proxy, and nothing here ships to a Consumer's run. Once it
-// exists, the live suite enters through it. It removes nothing from the copy,
-// so the checkout's config is kept out by the adapter's launch alone.
+// exists, the live suite enters through it. The checkout's config is kept out
+// as the adapter's launch plan says: by its launch, and where the plan says so
+// by removing it from the copy.
 
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -16,9 +17,8 @@ import { callerKeyFor, withoutCredentials } from "../deep-scan/credential.mjs";
 import { dockerDriver } from "../deep-scan/docker-driver.mjs";
 import { StepFailed } from "../deep-scan/steps.mjs";
 import { tarOf } from "../deep-scan/tar.mjs";
-import { claudeCode } from "../harness/claude-code.mjs";
-import { startProxy } from "../model-proxy/core.mjs";
-import { anthropic } from "../model-proxy/profiles/anthropic.mjs";
+import { ADAPTERS } from "../harness/adapters.mjs";
+import { startModelProxy } from "../deep-scan/model-proxy.mjs";
 
 /** Where the Stage's result goes in the sandbox. */
 export const STAGE_RESULT_PATH = "/agent-kit/out/result.md";
@@ -40,11 +40,12 @@ const MAX_TOKENS = 20_000_000;
  *   runtime: import("../deep-scan/runtime.mjs").Runtime,
  *   root: string,
  *   commit: string,
+ *   harness?: string,
  *   credential: string,
  *   credentialKind: "api-key" | "subscription",
  *   modelApi: string,
  *   outDir: string,
- *   beforeTeardown: (container: string, launch: { env: string[], url: string }) => Promise<void>,
+ *   beforeTeardown: (container: string, launch: { env: string[], url: string, plan: import("../harness/claude-code.mjs").LaunchPlan }) => Promise<void>,
  *   out: (s: string) => void,
  *   err: (s: string) => void,
  * }} opts  `modelApi` is the proxy's upstream: here, the stub model.
@@ -56,6 +57,7 @@ export async function runReadOnlyStage({
   runtime,
   root,
   commit,
+  harness = "claude-code",
   credential,
   credentialKind,
   modelApi,
@@ -70,7 +72,8 @@ export async function runReadOnlyStage({
   const call = (cmd, args, opts = {}) => runner.start(cmd, args, { ...opts, signal });
   const id = randomBytes(6).toString("hex");
   const request = { stage: "review", credentialKind };
-  const driver = dockerDriver({ runtime, id, call, plan: claudeCode(request) });
+  const adapter = ADAPTERS[harness];
+  const driver = dockerDriver({ runtime, id, call, plan: adapter(request) });
   const steps = { setup: [], start: [], ready: [], seed: [], registries: [], grounding: [] };
   const must = (condition, why) => {
     if (!condition) throw new StepFailed([`FAILED  ${why}.`]);
@@ -89,9 +92,10 @@ export async function runReadOnlyStage({
     await driver.cutEgress();
     const left = await driver.egressLeft();
     must(left === null, `the network is not cut: ${left}`);
-    const callerKey = callerKeyFor(credentialKind);
+    const callerKey = callerKeyFor(credentialKind, harness);
     const route = await driver.openModelRoute(async (bind) => {
-      proxy = await startProxy(anthropic, {
+      proxy = await startModelProxy({
+        profile: adapter(request).modelRoute.profile,
         credential,
         kind: credentialKind,
         bind,
@@ -112,7 +116,7 @@ export async function runReadOnlyStage({
       ]),
       "copying the brief in",
     );
-    const plan = claudeCode({
+    const plan = adapter({
       ...request,
       proxyUrl: route.url,
       briefPath: BRIEF_PATH,
@@ -126,7 +130,7 @@ export async function runReadOnlyStage({
       { env: plan.launch.env },
     );
     if (agent.status !== 0) err(`The agent step exited ${agent.status}:\n${agent.stderr}`);
-    await beforeTeardown(driver.container, { env: plan.launch.env, url: route.url });
+    await beforeTeardown(driver.container, { env: plan.launch.env, url: route.url, plan });
     const file = await driver.copyOut(STAGE_RESULT_PATH, { maxBytes: MAX_RESULT });
     if (!("data" in file)) {
       err("FAILED  no result came out.");

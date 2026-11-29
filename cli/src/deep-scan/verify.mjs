@@ -16,10 +16,12 @@ import {
   DISCOVERED,
   fence,
   groundingLines,
+  removedLines,
   SETUP_DONE,
   SKILL_DIR,
   threatPackAndRecipe,
 } from "./agent.mjs";
+import { HARNESS_TEXT } from "./harness-text.mjs";
 
 export const VERIFY_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs/security-audit.md#verification-run`;
 
@@ -197,10 +199,12 @@ const lfOf = (text) => text.replace(/\r\n?/g, "\n");
  *   grounding: Array<{ source: string, at: string }>,
  *   paths: { workspace: string, grounding: string, report: string },
  *   discovers?: boolean,
+ *   harness?: string,
  * }} opts  `discovers`: Claude Code runs without `--bare` (the
  *   subscription path), so the brief says what it discovers.
  */
 export function verificationBrief({
+  harness = "claude-code",
   ref,
   short,
   findings,
@@ -215,7 +219,7 @@ export function verificationBrief({
   return [
     "# Verification run brief, from the agent-kit deep-scan launcher",
     "",
-    "This is the launcher's brief. You are running inside the closed, disposable sandbox that `agent-kit deep-scan --verify` started for a Verification run: re-attempt the Reproduction of each finding in the finding file, by the Verification-run procedure below, and nothing more. Your only network route is the launcher's model proxy, and the web tools (WebFetch, WebSearch) are off.",
+    `This is the launcher's brief. You are running inside the closed, disposable sandbox that \`agent-kit deep-scan --verify\` started for a Verification run: re-attempt the Reproduction of each finding in the finding file, by the Verification-run procedure below, and nothing more. Your only network route is the launcher's model proxy, and ${HARNESS_TEXT[harness].webOff}.`,
     "",
     "## Where things are",
     "",
@@ -224,6 +228,7 @@ export function verificationBrief({
     ...findings.map((f) => `  - \`${f.conceptId}\` at ${f.location}`),
     ...groundingLines(grounding, paths),
     `- The report: write it to \`${paths.report}\`, in the Verification-run variant of the report format below, early, and update it as each answer lands. It is the only file that leaves the sandbox.`,
+    ...removedLines(harness, paths),
     SETUP_DONE,
     ...(discovers ? [DISCOVERED] : []),
     "",

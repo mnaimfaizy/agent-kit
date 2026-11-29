@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { claudeCode } from "../../cli/src/harness/claude-code.mjs";
+import { codex } from "../../cli/src/harness/codex.mjs";
 
 /** Each Harness image: its adapter, the adapter's source and the Dockerfile. */
 export const HARNESSES = Object.freeze({
@@ -30,6 +31,11 @@ export const HARNESSES = Object.freeze({
     adapter: claudeCode,
     source: "cli/src/harness/claude-code.mjs",
     dockerfile: "docker/harness-images/claude-code.Dockerfile",
+  },
+  codex: {
+    adapter: codex,
+    source: "cli/src/harness/codex.mjs",
+    dockerfile: "docker/harness-images/codex.Dockerfile",
   },
 });
 

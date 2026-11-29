@@ -304,9 +304,13 @@ describe("the Launcher runs the plan it is handed", () => {
     assert.match(text, /^mkdir -p \/agent-kit\/out \/agent-kit\/logs \/agent-kit\/stream$/m);
   });
 
-  it("refuses a plan with config files, which it does not write yet", () => {
+  it("refuses a config file outside the Launcher's own folder", () => {
     const launch = { ...given.launch, files: [{ path: "/etc/other.json", text: "{}" }] };
-    assert.throws(() => script({ ...given, launch }), /config files/);
+    assert.throws(() => script({ ...given, launch }), /config file/);
+  });
+
+  it("removes nothing from the workspace unless the plan's launch says so", () => {
+    assert.doesNotMatch(script(given), /\brm -rf\b/);
   });
 
   it("looks for no turn marker where the plan reports no turn cap", () => {

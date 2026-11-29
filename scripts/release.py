@@ -62,6 +62,7 @@ MANIFEST = "scripts/release-snapshot-manifest.txt"
 # scripts/ holds this tooling and the contract tests, whose example tags must not move.
 # The Deprecation register's `release:` is the release each change shipped in (#361).
 # security/deep-scan/ holds the dogfood Deep scan's fixtures, whose tags are crafted inputs (#374).
+# The findings ledger's `released vX` is the release each fix shipped in.
 HISTORY_PATHS = (
     "CHANGELOG.md",
     "release-notes/",
@@ -69,12 +70,16 @@ HISTORY_PATHS = (
     "scripts/",
     "docs/deprecations.yml",
     "security/deep-scan/",
+    "security/findings-ledger.md",
 )
 TEST_FILE = re.compile(r"\.test\.(?:py|mjs)$")
 BROKEN_SECTION = "## Broken releases"
 # A line that calls a tag broken is history. A whole word, so "unbroken" is not.
 BROKEN_WORD = re.compile(r"\bbroken\b", re.IGNORECASE)
 # Lockfiles pin dependency versions, which can equal a stable tag's version.
+# A mention inside a phrase about older releases is history: "from `vX` or earlier", "before vX".
+HISTORY_BEFORE = re.compile(r"\b(?:before|prior to|older than|earlier than)\s+`?$", re.IGNORECASE)
+HISTORY_AFTER = re.compile(r"^`?\s+or\s+(?:earlier|older|before)\b", re.IGNORECASE)
 LOCKFILE = re.compile(r"(?:^|/)(?:package-lock\.json|npm-shrinkwrap\.json|uv\.lock|yarn\.lock|pnpm-lock\.yaml)$")
 STATUS_LINE = re.compile(r"(\*\*Status:\*\* pre-release \(`)([^`]+)(`\))")
 STAGE_RANK = {"alpha": 0, "beta": 1, "rc": 2, "": 3}
@@ -296,26 +301,47 @@ def is_history(path: str) -> bool:
     return any(path == p or path.startswith(p) for p in HISTORY_PATHS)
 
 
-def bump_text(text: str, old_tag: str, new_tag: str) -> tuple[str, int]:
-    """Rewrite pins of `old_tag` to `new_tag`. Lines about broken tags are history and stay."""
+def in_history_phrase(line: str, start: int, end: int) -> bool:
+    """Whether the mention at line[start:end] is about older releases ("from `vX` or earlier")."""
+    return bool(HISTORY_BEFORE.search(line[:start]) or HISTORY_AFTER.search(line[end:]))
+
+
+def bump_text(text: str, old_tag: str, new_tag: str, kept: list[str] | None = None) -> tuple[str, int]:
+    """Rewrite pins of `old_tag` to `new_tag`. Lines about broken tags are history and stay, and so
+    do mentions in a phrase about older releases; those lines go into `kept` as `number:text`."""
     pattern = bump_pattern(old_tag)
     out: list[str] = []
     count = 0
     in_broken = False
-    for line in text.splitlines(keepends=True):
+    for number, line in enumerate(text.splitlines(keepends=True), 1):
         if line.startswith("## "):
             in_broken = line.rstrip() == BROKEN_SECTION
         if in_broken or BROKEN_WORD.search(line):
             out.append(line)
             continue
-        new_line, n = pattern.subn(lambda m: "".join(g for g in m.groups() if g) + new_tag[1:], line)
-        out.append(new_line)
-        count += n
+        moved = 0
+        history = False
+
+        def bump(m: re.Match[str], line: str = line) -> str:
+            nonlocal moved, history
+            if in_history_phrase(line, m.start(), m.end()):
+                history = True
+                return m.group(0)
+            moved += 1
+            return "".join(g for g in m.groups() if g) + new_tag[1:]
+
+        out.append(pattern.sub(bump, line))
+        count += moved
+        if history and kept is not None:
+            kept.append(f"{number}:{line.rstrip()}")
     return "".join(out), count
 
 
-def bump_pins(old_tag: str, new_tag: str) -> list[str]:
-    changed = []
+def bump_pins(old_tag: str, new_tag: str, write: bool = True) -> tuple[list[str], list[str]]:
+    """Bump the pins in tracked files. Returns the files changed (with `write=False`, the files that
+    still have pins, left as they are) and the lines kept as history phrases, as `path:number:text`."""
+    changed: list[str] = []
+    kept: list[str] = []
     found = git("-c", "core.quotePath=false", "grep", "-z", "-l", "-I", "-F", old_tag[1:], check=False)
     for path in filter(None, found.split("\x00")):
         if is_history(path):
@@ -323,12 +349,15 @@ def bump_pins(old_tag: str, new_tag: str) -> list[str]:
         file = Path(path)
         with file.open(encoding="utf-8", newline="") as handle:
             text = handle.read()
-        new_text, count = bump_text(text, old_tag, new_tag)
+        kept_here: list[str] = []
+        new_text, count = bump_text(text, old_tag, new_tag, kept_here)
+        kept.extend(f"{path}:{line}" for line in kept_here)
         if count:
-            with file.open("w", encoding="utf-8", newline="") as handle:
-                handle.write(new_text)
+            if write:
+                with file.open("w", encoding="utf-8", newline="") as handle:
+                    handle.write(new_text)
             changed.append(f"{path} ({count})")
-    return changed
+    return changed, kept
 
 
 def bump_status_line(text: str, new_tag: str) -> tuple[str, str | None]:
@@ -508,7 +537,8 @@ def prepare(args: argparse.Namespace) -> int:
         )
     base_sha = fetch_branch(base)
 
-    if git("branch", "--show-current") == branch:
+    rerun = git("branch", "--show-current") == branch
+    if rerun:
         if not git_ok("merge-base", "--is-ancestor", f"refs/remotes/{REMOTE}/{base}", "HEAD"):
             raise ReleaseError(f"{branch} is behind {REMOTE}/{base}. Rebase it first: git rebase {REMOTE}/{base}")
         print(f"On {branch} already; re-running the prepare steps.")
@@ -536,8 +566,25 @@ def prepare(args: argparse.Namespace) -> int:
     old = previous_tag(tag, released, args.from_tag)
     notes_for_author: list[str] = []
 
-    changed = bump_pins(old, tag) if old != tag else []
-    print(f"Pins: {old} -> {tag}: " + (", ".join(changed) if changed else "nothing left to bump."))
+    if old == tag:
+        changed, kept = [], []
+    elif rerun:
+        # The first run bumped the pins. A re-run never rewrites a file again, so a pin you reverted
+        # by hand stays reverted; it lists the files that still have pins of the old tag instead.
+        changed, kept = bump_pins(old, tag, write=False)
+        if changed:
+            print(f"Re-run: pins are not bumped again, so your edits stay. These still have {old} pins; check them:")
+            for path in changed:
+                print(f"  {path}")
+        else:
+            print(f"Pins: {old} -> {tag}: nothing left to bump.")
+    else:
+        changed, kept = bump_pins(old, tag)
+        print(f"Pins: {old} -> {tag}: " + (", ".join(changed) if changed else "nothing left to bump."))
+    if kept:
+        print(f"Left as history (a phrase about older releases names {old}); check these:")
+        for line in kept:
+            print(f"  {line[:160]}")
     if old != tag and not parse_tag(old)["stage"]:
         mention = re.compile(r"(?<![\w.])v?" + re.escape(old[1:]) + r"(?![0-9A-Za-z]|-[0-9A-Za-z])")
         left = git("-c", "core.quotePath=false", "grep", "-n", "-I", "-F", old[1:], check=False)

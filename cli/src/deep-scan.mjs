@@ -1,4 +1,6 @@
 // `agent-kit deep-scan`: the host-side launcher for a Deep scan (ADR 0019).
+// Its harness is `--harness`'s, else the Stage setting's
+// (harness/resolve.mjs): Claude Code or Codex CLI, each by its adapter.
 // It first refuses a harness whose Support Level for the Deep scan is below
 // `tried`, unless the run is a Proving run (`--proving-run`, ADR 0028).
 // Its first stage finds the Consumer's Scan recipe at the trusted ref (the
@@ -11,7 +13,7 @@
 // process); then the choice of a sandbox runtime from the host, or its
 // refusal, with no override (ADR 0018). Then the sandbox lifecycle on that
 // runtime, from image to teardown (deep-scan/lifecycle.mjs), its agent step
-// the real Claude Code behind the key-injecting model proxy, every run
+// the real harness behind the key-injecting model proxy, every run
 // bounded by the limits its flags set (deep-scan/limits.mjs). With
 // `--verify <file> --ref <ref>`, the run is a Verification run instead
 // (deep-scan/verify.mjs): local only, confirm-only against the finding file,
@@ -38,6 +40,7 @@ import {
   SUBSCRIPTION,
   withoutCredentials,
 } from "./deep-scan/credential.mjs";
+import { HARNESS_TEXT } from "./deep-scan/harness-text.mjs";
 import { DEFAULT_LIMITS, describeLimits, parseLimits, VERIFY_LIMITS } from "./deep-scan/limits.mjs";
 import { publicHttpsFetch } from "./deep-scan/grounding-url.mjs";
 import { runLifecycle } from "./deep-scan/lifecycle.mjs";
@@ -49,7 +52,9 @@ import {
   strayTokens,
   writeRunSummary,
 } from "./deep-scan/preflight.mjs";
+import { ADAPTERS } from "./harness/adapters.mjs";
 import { effortFor, readHarnesses } from "./harness/facts.mjs";
+import { resolveHarness } from "./harness/resolve.mjs";
 import { RUNTIMES_DOCS_URL, selectRuntime } from "./deep-scan/runtime.mjs";
 import {
   readFindingFile,
@@ -59,13 +64,17 @@ import {
 } from "./deep-scan/verify.mjs";
 import { CLI_VERSION } from "./tags.mjs";
 
-/** The Deep scan's harness, as `cli/harnesses.json` describes it. */
-const HARNESS = readHarnesses().harnesses["claude-code"];
+/** Each harness, as `cli/harnesses.json` describes it. */
+const HARNESSES = readHarnesses().harnesses;
 
-/** The effort levels it accepts: nothing else reaches the command line. */
-export const EFFORTS = Object.freeze(HARNESS.effortValues);
+/** The effort levels Claude Code accepts: nothing else reaches its command line. */
+export const EFFORTS = Object.freeze(HARNESSES["claude-code"].effortValues);
+
+/** `a, b or c`. */
+const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
 
 const CREDENTIALS_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs/security-audit.md#credentials`;
+const HARNESS_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs/harnesses.md`;
 const PROVING_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs/harnesses.md#proving-runs`;
 
 /**
@@ -73,6 +82,7 @@ const PROVING_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VE
  *   cwd: string,
  *   runner: import("./exec.mjs").Runner,
  *   recipePath?: string,
+ *   harness?: string,
  *   defaultBranch?: string,
  *   credential?: string,
  *   credentialFrom?: string,
@@ -110,6 +120,7 @@ export async function runDeepScan({
   cwd,
   runner: hostRunner,
   recipePath,
+  harness: harnessFlag,
   defaultBranch,
   credential,
   credentialFrom,
@@ -183,11 +194,22 @@ export async function runDeepScan({
     );
     return 2;
   }
+  // The harness (ADR 0022), before anything reads its facts.
+  const resolved = resolveHarness({ stage: "deep-scan", flag: harnessFlag, env });
+  if ("refused" in resolved) {
+    if (resolved.unknown && harnessFlag !== undefined) {
+      err(resolved.refused);
+      return 2;
+    }
+    return refuse([resolved.refused], HARNESS_DOCS_URL);
+  }
+  const { harness } = resolved;
+  const facts = HARNESSES[harness];
+  const text = HARNESS_TEXT[harness];
+
   // The Stage's own effort: one its harness does not accept is refused.
-  if (effort !== undefined && (effort === "" || "refused" in effortFor(HARNESS, { effort }))) {
-    err(
-      `--effort must be one of ${EFFORTS.slice(0, -1).join(", ")} or ${EFFORTS.at(-1)}, got: ${JSON.stringify(effort)}`,
-    );
+  if (effort !== undefined && (effort === "" || "refused" in effortFor(facts, { effort }))) {
+    err(`--effort must be one of ${either(facts.effortValues)}, got: ${JSON.stringify(effort)}`);
     return 2;
   }
 
@@ -221,14 +243,20 @@ export async function runDeepScan({
     return 2;
   }
   const subscription = chosen.kind === SUBSCRIPTION;
-  const source = credentialSource(credentialFrom, chosen.kind);
+  if (!Object.hasOwn(ADAPTERS[harness]().credentials.accepted, chosen.kind)) {
+    err(
+      `--credential ${chosen.kind} is not one ${facts.displayName} takes: leave it out for its API key.`,
+    );
+    return 2;
+  }
+  const source = credentialSource(credentialFrom, chosen.kind, harness);
   if ("error" in source) {
     err(source.error);
     return 2;
   }
 
   // The Support Level (ADR 0028), before anything is read or run.
-  const support = deepScanSupport({ provingRun });
+  const support = deepScanSupport({ harness, provingRun });
   // A refused run is named too, in the log and the run summary.
   out(support.line);
   const unwritten = writeRunSummary(env, support.summary);
@@ -361,7 +389,7 @@ export async function runDeepScan({
       [
         `${tokens.join(" and ")} ${tokens.length > 1 ? "are" : "is"} set in deep-scan's environment, and a GitHub token must never reach the sandbox.`,
         `Unset ${tokens.length > 1 ? "them" : "it"} for this run, for example:`,
-        `  env -u GH_TOKEN -u GITHUB_TOKEN npx @mnaimfaizy/agent-kit deep-scan${provingRun ? " --proving-run" : ""}`,
+        `  env -u GH_TOKEN -u GITHUB_TOKEN npx @mnaimfaizy/agent-kit deep-scan${harnessFlag !== undefined ? ` --harness ${harness}` : ""}${provingRun ? " --proving-run" : ""}`,
         "  In PowerShell: Remove-Item Env:GH_TOKEN, Env:GITHUB_TOKEN -ErrorAction SilentlyContinue, then run it again.",
       ],
       RUNTIMES_DOCS_URL,
@@ -441,7 +469,7 @@ export async function runDeepScan({
   }
 
   // The model credential: read once, and kept only in this process.
-  const key = readCredential({ source, env, runner, kind: chosen.kind });
+  const key = readCredential({ source, env, runner, kind: chosen.kind, harness });
   if ("refused" in key) return refuse(key.refused, CREDENTIALS_DOCS_URL);
   out(
     subscription
@@ -452,8 +480,14 @@ export async function runDeepScan({
   const choice = selectRuntime({ runner, platform });
   if ("refused" in choice) return refuse(choice.refused, RUNTIMES_DOCS_URL);
   out(`Sandbox runtime: ${choice.runtime.name}.`);
-  out(describeLimits(limits));
+  out(describeLimits(limits, { turnLimit: text.turnLimit }));
+  if (!text.turnLimit && limitFlags["max-turns"] !== undefined) {
+    out(
+      `${facts.displayName} has no turn limit, so --max-turns is ignored: the scan wall clock and the token cap bound the run.`,
+    );
+  }
   return runLifecycle({
+    harness,
     limits,
     ...(model !== undefined ? { model } : {}),
     ...(effort !== undefined ? { effort } : {}),

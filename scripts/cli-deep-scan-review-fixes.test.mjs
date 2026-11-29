@@ -13,6 +13,8 @@ import { allowedCommands, runnerFor } from "../cli/src/exec.mjs";
 import { EFFORTS } from "../cli/src/deep-scan.mjs";
 import { AGENT_TOOLS, WEB_TOOLS } from "../cli/src/deep-scan/agent.mjs";
 import { CREDENTIAL_VARS } from "../cli/src/deep-scan/credential.mjs";
+import { codex, FACTS as CODEX_FACTS } from "../cli/src/harness/codex.mjs";
+import { OUTPUT_CEILING, UNKNOWN_MODEL_OUTPUT } from "../cli/src/model-proxy/profiles/openai.mjs";
 import { startEgressProxy } from "../cli/src/deep-scan/egress.mjs";
 import { DEFAULT_LIMITS, MAX_MINUTES, VERIFY_LIMITS } from "../cli/src/deep-scan/limits.mjs";
 import { MAX_EXPORT_BYTES, MAX_GROUNDING_BYTES } from "../cli/src/deep-scan/lifecycle.mjs";
@@ -356,6 +358,19 @@ describe("review fixes: the docs' hand-typed lists match the code they copy", ()
   it("the credential variables the launcher strips", () => {
     const listed = `(${CREDENTIAL_VARS.map((v) => `\`${v}\``).join(", ")} and the one you name)`;
     assert.ok(audit.includes(listed), `docs/security-audit.md lists ${listed}`);
+  });
+
+  it("what the Codex CLI section copies from its adapter and the openai profile", () => {
+    const { checkoutConfig } = codex();
+    const quoted = checkoutConfig.map((path) => `\`${path}\``);
+    const removed = `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)} are removed from`;
+    assert.ok(audit.includes(removed), `docs/security-audit.md says ${removed}`);
+    const efforts = `takes \`--effort\` ${codeList(CODEX_FACTS.effortValues, "or")}`;
+    assert.ok(audit.includes(efforts), `docs/security-audit.md says ${efforts}`);
+    for (const tokens of [OUTPUT_CEILING, UNKNOWN_MODEL_OUTPUT]) {
+      const limit = `one of ${tokens.toLocaleString("en-US")} tokens`;
+      assert.ok(audit.includes(limit), `docs/security-audit.md says ${limit}`);
+    }
   });
 
   it("the agent's tools, and the web tools it does not have", () => {

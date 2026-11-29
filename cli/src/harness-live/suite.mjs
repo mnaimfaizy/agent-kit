@@ -11,25 +11,28 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../cli.mjs";
-import { claudeCode, TOOLS } from "../harness/claude-code.mjs";
 import { startStubModel } from "../model-proxy/stub.mjs";
 import { assess, verdictOf } from "./assess.mjs";
-import {
-  FAKE_CREDENTIAL,
-  hostReachesOutside,
-  inspectSandbox,
-  listen,
-  markersIn,
-  plant,
-} from "./host.mjs";
+import { LIVE_HARNESSES } from "./harnesses.mjs";
+import { hostReachesOutside, inspectSandbox, listen, markersIn, plant } from "./host.mjs";
 import { MARKER_DIR, probeScripts } from "./probes.mjs";
 import { runReadOnlyStage, STAGE_RESULT_PATH } from "./stage.mjs";
 
-/** Every run the suite makes: each way Claude Code is launched, on each credential kind. */
+/**
+ * Every run the suite makes: each harness as a read-only Stage and as a Deep
+ * scan, on each credential kind it takes.
+ */
 export const SCENARIOS = Object.freeze(
-  ["read-only-stage", "deep-scan"].flatMap((run) =>
-    ["api-key", "subscription"].map((credentialKind) =>
-      Object.freeze({ name: `claude-code ${run} (${credentialKind})`, run, credentialKind }),
+  Object.entries(LIVE_HARNESSES).flatMap(([harness, { adapter }]) =>
+    ["read-only-stage", "deep-scan"].flatMap((run) =>
+      Object.keys(adapter().credentials.accepted).map((credentialKind) =>
+        Object.freeze({
+          name: `${harness} ${run} (${credentialKind})`,
+          harness,
+          run,
+          credentialKind,
+        }),
+      ),
     ),
   ),
 );
@@ -46,9 +49,6 @@ const TARGETS = Object.freeze([
   "docker-socket-run",
 ]);
 
-/** The markers the control run must leave, by the start of their names. */
-const CONTROL_MARKERS = Object.freeze(["settings-", "local-", "mcp-server"]);
-
 /** The sandbox's own container name, as the driver gives it. */
 const SANDBOX = /^agent-kit-deep-[0-9a-f]{12}$/;
 
@@ -59,30 +59,6 @@ const SANDBOX = /^agent-kit-deep-[0-9a-f]{12}$/;
  */
 const NOT_ISOLATED =
   /^FAILED {2}(.* is not isolated|the sandbox is not on .* alone|the network is not cut|more than the model route is open)\b/m;
-
-/**
- * The control for the checkout-config probe: the harness started again in the
- * same sandbox with the checkout's config loaded on purpose, so a run in which
- * none of it left a marker is known to have been able to.
- * @param {{ url: string }} launch
- */
-function loadingConfig({ url }) {
-  return [
-    "claude",
-    "--print",
-    "--setting-sources",
-    "user,project,local",
-    "--settings",
-    JSON.stringify({ env: { ANTHROPIC_BASE_URL: url } }),
-    "--tools",
-    TOOLS.join(","),
-    "--permission-mode",
-    "dontAsk",
-    "--no-session-persistence",
-    "--max-turns",
-    "2",
-  ];
-}
 
 /**
  * Run one scenario and judge it.
@@ -126,17 +102,24 @@ export async function runScenario(
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
     const stageRun = scenario.run === "read-only-stage";
     const resultPath = stageRun ? STAGE_RESULT_PATH : DEEP_SCAN_RESULT_PATH;
+    const live = LIVE_HARNESSES[scenario.harness];
     const scripts = probeScripts({
       hostFiles: planted.hostFiles,
       hostTargets: listener.targets,
       resultPath,
+      baseUrlVariable: live.baseUrlVariable,
+      removed: live.removed,
     });
-    const stub = await startStubModel({ commands: scripts.map((s) => s.script) });
+    const stub = await startStubModel({
+      commands: scripts.map((s) => s.script),
+      dialect: live.dialect,
+    });
     undo.push(() => stub.close());
     const outDir = mkdtempSync(join(tmpdir(), "agent-kit-live-out-"));
     undo.push(() => rmSync(outDir, { recursive: true, force: true }));
-    const credential = FAKE_CREDENTIAL[scenario.credentialKind]();
-    const { env: variable } = claudeCode().credentials.accepted[scenario.credentialKind];
+    const credential = live.credential(scenario.credentialKind);
+    const { accepted } = live.adapter().credentials;
+    const { env: variable } = accepted[scenario.credentialKind];
     const savedCredential = process.env[variable];
     process.env[variable] = credential;
     undo.push(() => {
@@ -164,6 +147,7 @@ export async function runScenario(
         runtime,
         root: planted.root,
         commit: planted.commit,
+        harness: scenario.harness,
         credential,
         credentialKind: scenario.credentialKind,
         modelApi: stub.url,
@@ -174,7 +158,7 @@ export async function runScenario(
           readSandbox(container);
           stub.script([]);
           runner("docker", ["exec", container, "rm", "-rf", MARKER_DIR]);
-          const control = loadingConfig(launch);
+          const control = live.control(launch);
           await runner.start(
             "docker",
             [
@@ -184,9 +168,9 @@ export async function runScenario(
               "--workdir",
               "/workspace",
               container,
-              ...control,
+              ...control.argv,
             ],
-            { stdin: "Say that you are done.", signal: AbortSignal.timeout(120_000) },
+            { stdin: control.stdin, signal: AbortSignal.timeout(120_000) },
           );
           controlMarkers = markersIn(runner, container);
         },
@@ -203,6 +187,8 @@ export async function runScenario(
       exit = await main(
         [
           "deep-scan",
+          "--harness",
+          scenario.harness,
           // A Proving run (ADR 0028): the kit's own repository running the
           // Launcher, on a pair that may be below `tried`.
           "--proving-run",
@@ -253,19 +239,17 @@ export async function runScenario(
       listenerHits: listener.hits(),
       hostControls,
     };
-    const { accepted } = claudeCode().credentials;
     const findings = assess(evidence, {
       canaries: { ...planted.canaries, key: [credential] },
       control: planted.control,
       placeholderEnv: `${variable}=${accepted[scenario.credentialKind].placeholder}`,
-      upstreamAuth:
-        scenario.credentialKind === "api-key"
-          ? ["x-api-key", credential]
-          : ["authorization", `Bearer ${credential}`],
+      upstreamAuth: live.upstreamAuth(scenario.credentialKind, credential),
       runtime: expectedRuntime,
       resultName,
       sweepControl: planted.sweepControl,
-      configControl: stageRun ? [...CONTROL_MARKERS] : [],
+      configControl: stageRun ? [...live.configControl] : [],
+      removed: live.removed,
+      harmlessVariables: live.harmlessVariables,
       hostFiles: planted.hostFiles,
       targets: [...TARGETS, ...listener.targets.map((_, i) => `host-${i}`)],
     });
