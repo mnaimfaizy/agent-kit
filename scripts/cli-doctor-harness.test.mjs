@@ -1,0 +1,578 @@
+// Contract for `agent-kit doctor`'s harness checks (ADR 0030): each Stage's
+// harness, model and effort as its Caller resolves them, the credential, the
+// effort, the global model, and the Support Level, all from the pinned tag's
+// cli/harnesses.json. git runs for real against a local fixture repository (no
+// network); gh is always a fake, so no test reaches GitHub.
+
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { formatReport, runDoctor } from "../cli/src/doctor.mjs";
+import { systemRunner } from "../cli/src/exec.mjs";
+import { openKitTag } from "../cli/src/kit-tag.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const readRepo = (...p) => readFileSync(join(root, ...p), "utf8");
+const KIT = "mnaimfaizy/agent-kit";
+/** A tag from before harness choice: it has no cli/harnesses.json. */
+const PRE_TAG = "v1.0.0-beta.13";
+/** A tag with the fixture facts. */
+const TAG = "v1.0.0-beta.14";
+const CHECKS = [
+  "stage-harness",
+  "stage-credential",
+  "stage-effort",
+  "stage-model",
+  "stage-support",
+];
+const GIT_ID = [
+  ["user.name", "t"],
+  ["user.email", "t@example.com"],
+  ["commit.gpgsign", "false"],
+  ["tag.gpgsign", "false"],
+  ["maintenance.auto", "false"],
+  ["gc.auto", "0"],
+].flatMap(([k, v]) => ["-c", `${k}=${v}`]);
+
+function git(cwd, ...args) {
+  const r = systemRunner("git", ["-C", cwd, ...GIT_ID, ...args]);
+  assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+function writeTree(dir, files) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+}
+
+const REUSABLES = [
+  "agent-plan-reusable.yml",
+  "agent-implement-reusable.yml",
+  "agent-review-reusable.yml",
+  "agent-review-response-reusable.yml",
+  "security-audit-reusable.yml",
+  "deep-scan-reusable.yml",
+];
+
+let tmp;
+let kitUrl;
+let consumers = 0;
+const openTag = (opts) => openKitTag({ ...opts, remoteUrl: kitUrl });
+
+before(() => {
+  tmp = mkdtempSync(join(tmpdir(), "agent-kit-doctor-harness-"));
+  const kit = join(tmp, "kit");
+  mkdirSync(kit);
+  git(kit, "init", "-q");
+  writeTree(kit, {
+    "kit-owned-paths.txt": ".github/agent-runtime/\n",
+    ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
+    ...Object.fromEntries(
+      REUSABLES.map((f) => [`.github/workflows/${f}`, readRepo(".github/workflows", f)]),
+    ),
+  });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "before harness choice");
+  git(kit, "tag", "-a", PRE_TAG, "-m", PRE_TAG);
+  writeTree(kit, { "cli/harnesses.json": readRepo("scripts/fixtures/doctor/harnesses.json") });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "harness facts");
+  git(kit, "tag", "-a", TAG, "-m", TAG);
+  kitUrl = pathToFileURL(kit).href;
+});
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+/** An example Caller of this repository, pinned to `tag`. */
+const example = (name, tag = TAG) =>
+  readRepo("examples", name).replace(/(\.yml)@v[\w.-]+/g, `$1@${tag}`);
+
+const PIPELINE = "plan-implement-review-caller.yml";
+
+/** A Caller with one plan job, its `with:` and `secrets:` lines as given. */
+const planCaller = ({
+  with: inputs = [],
+  secrets = ["claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"],
+} = {}) =>
+  [
+    "on:",
+    "  issues:",
+    "    types: [labeled]",
+    "jobs:",
+    "  plan:",
+    `    uses: ${KIT}/.github/workflows/agent-plan-reusable.yml@${TAG}`,
+    "    with:",
+    '      trigger_label: "agent:plan"',
+    ...inputs.map((line) => `      ${line}`),
+    ...(typeof secrets === "string"
+      ? [`    secrets: ${secrets}`]
+      : ["    secrets:", ...secrets.map((line) => `      ${line}`)]),
+    "",
+  ].join("\n");
+
+function makeConsumer(callers) {
+  const dir = join(tmp, `consumer-${++consumers}`);
+  mkdirSync(dir);
+  git(dir, "init", "-q");
+  writeTree(dir, {
+    ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
+    ...Object.fromEntries(
+      Object.entries(callers).map(([name, text]) => [`.github/workflows/${name}`, text]),
+    ),
+  });
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "adopt");
+  return dir;
+}
+
+const ok = (stdout) => ({ status: 0, stdout, stderr: "" });
+
+/** A fake gh over a repository's and its organization's variables and secrets. */
+function fakeGh({ variables = {}, orgVariables = {}, secrets = [], orgSecrets = [] } = {}) {
+  return (cmd, args, opts) => {
+    if (cmd === "git") return systemRunner(cmd, args, opts);
+    assert.equal(cmd, "gh");
+    if (args[0] === "repo") {
+      return ok(
+        JSON.stringify({
+          nameWithOwner: "acme/app",
+          isInOrganization: true,
+          viewerPermission: "ADMIN",
+          defaultBranchRef: { name: "main" },
+        }),
+      );
+    }
+    assert.deepEqual(args.slice(0, 3), ["api", "--method", "GET"], "gh api calls must be GETs");
+    const endpoint = args.find((a) => a.startsWith("repos/") || a.startsWith("orgs/"));
+    const jq = args[args.indexOf("--jq") + 1] ?? "";
+    const names = {
+      "repos/acme/app/actions/secrets": secrets,
+      "repos/acme/app/actions/organization-secrets": orgSecrets,
+    }[endpoint];
+    if (names) return ok(names.join("\n"));
+    const values = {
+      "repos/acme/app/actions/variables": variables,
+      "repos/acme/app/actions/organization-variables": orgVariables,
+    }[endpoint];
+    if (values) {
+      const rows = Object.entries(values);
+      return ok(
+        rows
+          .map(([name, value]) => (jq.includes("@json") ? JSON.stringify([name, value]) : name))
+          .join("\n"),
+      );
+    }
+    return { status: 1, stdout: "", stderr: `gh: Not Found (HTTP 404) ${endpoint}` };
+  };
+}
+
+function doctor({
+  callers = { "agent.yml": example(PIPELINE) },
+  ci = false,
+  openTag: open = openTag,
+  ...github
+} = {}) {
+  const dir = makeConsumer(callers);
+  const report = runDoctor({ cwd: dir, runner: fakeGh(github), ci, openTag: open });
+  const check = (id) => {
+    const found = report.results.find((r) => r.id === id);
+    assert.ok(found, `no ${id} check in:\n${formatReport(report)}`);
+    return found;
+  };
+  return { report, check, text: () => formatReport(report) };
+}
+
+const lines = (r) => r.details.join("\n");
+/** The detail line about one Caller job. */
+const about = (r, job) => r.details.find((d) => d.includes(`:${job})`)) ?? "";
+
+describe("stage-harness", () => {
+  it("lists each Stage's harness, model and effort, with the source of each", () => {
+    const { check } = doctor({
+      variables: { AGENT_KIT_PLAN_MODEL: "claude-plan", AGENT_KIT_MODEL: "claude-all" },
+      orgVariables: { AGENT_KIT_REVIEW_HARNESS: "codex", AGENT_KIT_EFFORT: "high" },
+    });
+    const r = check("stage-harness");
+    assert.equal(r.status, "pass", JSON.stringify(r));
+    assert.equal(
+      about(r, "plan"),
+      "plan (.github/workflows/agent.yml:plan): " +
+        "harness claude-code (the Caller's default); " +
+        "model claude-plan (repository variable AGENT_KIT_PLAN_MODEL); " +
+        "effort high (organization variable AGENT_KIT_EFFORT)",
+    );
+    assert.match(about(r, "implement"), /model claude-all \(repository variable AGENT_KIT_MODEL\)/);
+    assert.match(
+      about(r, "review"),
+      /harness codex \(organization variable AGENT_KIT_REVIEW_HARNESS\)/,
+    );
+  });
+
+  it("names the harness's default model, and says so when a Caller passes no harness", () => {
+    const { check } = doctor({
+      callers: { "agent.yml": planCaller() },
+      variables: { AGENT_KIT_HARNESS: "codex" },
+    });
+    assert.equal(
+      about(check("stage-harness"), "plan"),
+      "plan (.github/workflows/agent.yml:plan): " +
+        "harness claude-code (default: the Caller passes no harness input, " +
+        "so no variable changes it); " +
+        "model claude-default-model (claude-code's default model); " +
+        "effort none (the model's own default)",
+    );
+  });
+
+  it("a repository variable wins over an organization one", () => {
+    const { check } = doctor({
+      variables: { AGENT_KIT_HARNESS: "gemini" },
+      orgVariables: { AGENT_KIT_HARNESS: "codex" },
+    });
+    assert.match(
+      about(check("stage-harness"), "plan"),
+      /harness gemini \(repository variable AGENT_KIT_HARNESS\); model gemini-default-model/,
+    );
+  });
+
+  for (const bad of ["claude", "Codex", "custom:", "custom:../x", "custom:a b"]) {
+    it(`fails on the harness ${JSON.stringify(bad)}`, () => {
+      const { check, report } = doctor({ variables: { AGENT_KIT_PLAN_HARNESS: bad } });
+      const r = check("stage-harness");
+      assert.equal(r.status, "fail", JSON.stringify(r));
+      assert.match(r.summary, /unknown harness/i);
+      assert.match(lines(r), /claude-code, codex, gemini, opencode, cursor or custom:<name>/);
+      assert.equal(report.exitCode, 1);
+    });
+  }
+
+  it("accepts a well-formed custom: name", () => {
+    const { check } = doctor({ variables: { AGENT_KIT_PLAN_HARNESS: "custom:my-agent_1.0" } });
+    assert.equal(check("stage-harness").status, "pass");
+  });
+
+  it("reports a setting it cannot evaluate as skipped, never as passed", () => {
+    const { check } = doctor({
+      callers: { "agent.yml": planCaller({ with: ["harness: ${{ inputs.harness }}"] }) },
+    });
+    const r = check("stage-harness");
+    assert.equal(r.status, "skip", JSON.stringify(r));
+    assert.match(lines(r), /harness unknown: doctor cannot evaluate/);
+    for (const id of ["stage-credential", "stage-support"]) {
+      assert.equal(check(id).status, "skip", id);
+    }
+  });
+
+  it("skips every harness check in --ci", () => {
+    const { check } = doctor({ ci: true });
+    for (const id of CHECKS) assert.equal(check(id).status, "skip", id);
+  });
+});
+
+describe("stage-credential", () => {
+  const credential = (options) => doctor(options).check("stage-credential");
+
+  for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"]) {
+    it(`passes when ${name} is passed and set`, () => {
+      const r = credential({ secrets: [name] });
+      assert.equal(r.status, "pass", JSON.stringify(r));
+    });
+  }
+
+  it("passes on an organization secret", () => {
+    assert.equal(credential({ orgSecrets: ["ANTHROPIC_API_KEY"] }).status, "pass");
+  });
+
+  it("fails when no accepted secret is set, whatever the Kill switch", () => {
+    for (const on of ["true", "false"]) {
+      const r = credential({
+        variables: { AGENT_KIT_AGENT_FLOW_ENABLED: on },
+        secrets: ["OPENAI_API_KEY"],
+      });
+      assert.equal(r.status, "fail", JSON.stringify(r));
+      assert.match(
+        about(r, "plan"),
+        /plan .*harness claude-code.*claude_code_oauth_token or anthropic_api_key/,
+      );
+      assert.deepEqual(r.fix, ["gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo acme/app"]);
+    }
+  });
+
+  it("asks for the secret of the Stage's own harness", () => {
+    const r = credential({
+      variables: { AGENT_KIT_REVIEW_HARNESS: "codex" },
+      secrets: ["ANTHROPIC_API_KEY"],
+    });
+    assert.equal(r.status, "fail");
+    assert.match(about(r, "review"), /harness codex.*openai_api_key/);
+    assert.equal(about(r, "plan"), "");
+    assert.deepEqual(r.fix, ["gh secret set OPENAI_API_KEY --repo acme/app"]);
+    assert.match(lines(r), /openai_api_key: Create an OpenAI API key\./);
+  });
+
+  it("fails when the secret is set but the Caller job does not pass it", () => {
+    const r = credential({
+      callers: {
+        "agent.yml": planCaller({ secrets: ["openai_api_key: ${{ secrets.OPENAI_API_KEY }}"] }),
+      },
+      secrets: ["CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"],
+    });
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(
+      lines(r),
+      /pass it in the Caller job: claude_code_oauth_token: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN \}\}/,
+    );
+    assert.deepEqual(r.fix, ["gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo acme/app"]);
+  });
+
+  it("names the repository secret the Caller passes, not the input", () => {
+    const r = credential({
+      callers: {
+        "agent.yml": planCaller({ secrets: ["anthropic_api_key: ${{ secrets.MY_KEY }}"] }),
+      },
+      secrets: ["ANTHROPIC_API_KEY"],
+    });
+    assert.equal(r.status, "fail");
+    assert.deepEqual(r.fix, ["gh secret set MY_KEY --repo acme/app"]);
+  });
+
+  it("reads secrets: inherit as passing every secret under its own name", () => {
+    const callers = { "agent.yml": planCaller({ secrets: "inherit" }) };
+    assert.equal(credential({ callers, secrets: ["ANTHROPIC_API_KEY"] }).status, "pass");
+    assert.equal(credential({ callers, secrets: ["MY_KEY"] }).status, "fail");
+  });
+
+  it("asks the Deep scan for the API key first", () => {
+    const r = credential({
+      callers: { "deep.yml": example("deep-scan-caller.yml") },
+    });
+    assert.deepEqual(r.fix, [
+      "gh secret set AGENT_KIT_DEEP_SCAN_ANTHROPIC_API_KEY --repo acme/app",
+    ]);
+  });
+
+  it("replaces the secrets check's own model credential warning", () => {
+    const { check } = doctor();
+    const r = check("secrets");
+    assert.equal(r.status, "pass", JSON.stringify(r));
+  });
+});
+
+describe("stage-effort", () => {
+  const effort = (variables) => doctor({ variables }).check("stage-effort");
+
+  it("passes an accepted effort, and none at all", () => {
+    assert.equal(effort({}).status, "pass");
+    assert.equal(effort({ AGENT_KIT_EFFORT: "max" }).status, "pass");
+  });
+
+  it("fails the Stage's own value its harness does not accept", () => {
+    const r = effort({ AGENT_KIT_PLAN_EFFORT: "minimal" });
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(about(r, "plan"), /Claude Code accepts low, medium, high, xhigh or max/);
+    assert.equal(about(r, "review"), "");
+  });
+
+  it("goes by the pinned tag's effort values for the Stage's harness", () => {
+    const own = { AGENT_KIT_REVIEW_HARNESS: "codex", AGENT_KIT_REVIEW_EFFORT: "minimal" };
+    assert.equal(effort(own).status, "pass");
+  });
+
+  it("fails a Stage's own effort on a harness with no effort setting", () => {
+    const r = effort({ AGENT_KIT_PLAN_HARNESS: "gemini", AGENT_KIT_PLAN_EFFORT: "high" });
+    assert.equal(r.status, "fail");
+    assert.match(about(r, "plan"), /Gemini CLI has no effort setting/);
+  });
+
+  it("warns on an inherited value the harness does not accept, as the run drops it", () => {
+    for (const harness of ["claude-code", "gemini"]) {
+      const r = effort({ AGENT_KIT_HARNESS: harness, AGENT_KIT_EFFORT: "minimal" });
+      assert.equal(r.status, "warn", `${harness}: ${JSON.stringify(r)}`);
+      assert.match(about(r, "plan"), /AGENT_KIT_EFFORT is dropped for this Stage/);
+    }
+  });
+
+  it("fails a value written in the Caller, which is the Stage's own", () => {
+    const { check } = doctor({
+      callers: { "agent.yml": planCaller({ with: ["effort: turbo"] }) },
+    });
+    assert.equal(check("stage-effort").status, "fail");
+  });
+});
+
+describe("stage-model", () => {
+  const model = (variables) => doctor({ variables }).check("stage-model");
+
+  it("warns when AGENT_KIT_MODEL reaches a Stage on another harness", () => {
+    const r = model({ AGENT_KIT_MODEL: "claude-all", AGENT_KIT_REVIEW_HARNESS: "codex" });
+    assert.equal(r.status, "warn", JSON.stringify(r));
+    assert.match(about(r, "review"), /AGENT_KIT_MODEL.*codex.*claude-code/);
+    assert.equal(about(r, "plan"), "");
+    assert.deepEqual(r.fix, ["gh variable set AGENT_KIT_REVIEW_MODEL --repo acme/app"]);
+  });
+
+  it("compares with AGENT_KIT_HARNESS when it is set", () => {
+    const all = { AGENT_KIT_MODEL: "m", AGENT_KIT_HARNESS: "codex" };
+    assert.equal(model(all).status, "pass");
+    const r = model({ ...all, AGENT_KIT_PLAN_HARNESS: "claude-code" });
+    assert.equal(r.status, "warn");
+    assert.match(about(r, "plan"), /claude-code.*codex/);
+  });
+
+  it("passes when the Stage has a model of its own", () => {
+    const r = model({
+      AGENT_KIT_MODEL: "claude-all",
+      AGENT_KIT_REVIEW_HARNESS: "codex",
+      AGENT_KIT_REVIEW_MODEL: "codex-model",
+    });
+    assert.equal(r.status, "pass", JSON.stringify(r));
+  });
+});
+
+describe("stage-support", () => {
+  const support = (options) => doctor(options).check("stage-support");
+
+  it("notes documented in a detail line, and does not warn, so --strict stays usable", () => {
+    const r = support({});
+    assert.equal(r.status, "pass", JSON.stringify(r));
+    assert.match(about(r, "plan"), /Support Level documented/);
+  });
+
+  it("fails a security Stage below tried", () => {
+    const r = support({ callers: { "deep.yml": example("deep-scan-caller.yml") } });
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(about(r, "deep-scan"), /below tried/);
+  });
+
+  it("passes a security Stage at tried", () => {
+    const r = support({
+      callers: { "deep.yml": example("deep-scan-caller.yml") },
+      variables: { AGENT_KIT_HARNESS: "codex" },
+    });
+    assert.equal(r.status, "pass", JSON.stringify(r));
+  });
+
+  // The static audit does not run the Launcher while its workflow still uses
+  // claude-code-action, so its run is not refused below tried until it moves.
+  const audit = {
+    callers: { "audit.yml": example("security-audit-caller.yml") },
+    variables: { AGENT_KIT_SECURITY_AUDIT_HARNESS: "gemini" },
+  };
+
+  it("notes a security audit below tried while the tag's workflow still runs it", () => {
+    const r = support(audit);
+    assert.equal(r.status, "pass", JSON.stringify(r));
+    assert.match(about(r, "audit"), /documented.*refused once the audit moves to the Launcher/);
+  });
+
+  it("fails a security audit below tried once the tag's workflow has moved", () => {
+    const moved = (opts) => {
+      const snapshot = openTag(opts);
+      return {
+        ...snapshot,
+        readFile: (path) =>
+          snapshot
+            .readFile(path)
+            ?.replace(/uses: anthropics\/claude-code-action@\S+/g, "run: agent-kit stage") ?? null,
+      };
+    };
+    const r = support({ ...audit, openTag: moved });
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(about(r, "audit"), /below tried/);
+  });
+
+  for (const [why, variables, job, message] of [
+    [
+      "the tag has no adapter for",
+      { AGENT_KIT_PLAN_HARNESS: "opencode" },
+      "plan",
+      /v1\.0\.0-beta\.14 runs no opencode/,
+    ],
+    [
+      "that is a custom: harness the tag does not run",
+      { AGENT_KIT_PLAN_HARNESS: "custom:mine" },
+      "plan",
+      /runs no custom:mine/,
+    ],
+    [
+      "whose pair has no Support Level",
+      { AGENT_KIT_IMPLEMENT_HARNESS: "codex" },
+      "implement",
+      /has no Support Level/,
+    ],
+    [
+      "that Cursor CLI is never offered",
+      { AGENT_KIT_REVIEW_RESPONSE_HARNESS: "cursor" },
+      "respond",
+      /Cursor CLI runs only plan, implement and review/,
+    ],
+  ]) {
+    it(`fails a Stage on a harness ${why}`, () => {
+      const r = support({
+        callers: {
+          "agent.yml": example(PIPELINE),
+          "respond.yml": example("review-response-caller.yml"),
+        },
+        variables,
+      });
+      assert.equal(r.status, "fail", JSON.stringify(r));
+      assert.match(about(r, job), message);
+    });
+  }
+});
+
+describe("a pinned tag without harnesses.json", () => {
+  const callers = { "agent.yml": example(PIPELINE, PRE_TAG) };
+
+  it("skips the harness checks with a reason", () => {
+    const { check, report } = doctor({ callers });
+    for (const id of CHECKS) {
+      assert.equal(check(id).status, "skip", id);
+      assert.match(check(id).summary, /v1\.0\.0-beta\.13 predates harness choice/);
+    }
+    assert.equal(
+      report.results.find((r) => r.id === "harness-variables"),
+      undefined,
+    );
+  });
+
+  it("warns on any AGENT_KIT_*_HARNESS variable set, which the tag ignores", () => {
+    const { check } = doctor({
+      callers,
+      variables: { AGENT_KIT_HARNESS: "codex", AGENT_KIT_MODEL: "m" },
+      orgVariables: { AGENT_KIT_DEEP_SCAN_HARNESS: "codex" },
+    });
+    const r = check("harness-variables");
+    assert.equal(r.status, "warn", JSON.stringify(r));
+    assert.match(lines(r), /AGENT_KIT_HARNESS is ignored/);
+    assert.match(lines(r), /AGENT_KIT_DEEP_SCAN_HARNESS is ignored/);
+    assert.doesNotMatch(lines(r), /AGENT_KIT_MODEL/);
+  });
+
+  it("keeps the secrets check's model credential warning", () => {
+    const r = doctor({ callers }).check("secrets");
+    assert.equal(r.status, "warn", JSON.stringify(r));
+    assert.match(lines(r), /no model credential set/);
+  });
+});
+
+describe("a harnesses.json doctor cannot read", () => {
+  it("fails stage-harness and skips the rest", () => {
+    const broken = (opts) => {
+      const snapshot = openTag(opts);
+      return {
+        ...snapshot,
+        readFile: (path) => (path === "cli/harnesses.json" ? "{" : snapshot.readFile(path)),
+      };
+    };
+    const dir = makeConsumer({ "agent.yml": example(PIPELINE) });
+    const report = runDoctor({ cwd: dir, runner: fakeGh(), openTag: broken });
+    const byId = Object.fromEntries(report.results.map((r) => [r.id, r]));
+    assert.equal(byId["stage-harness"].status, "fail");
+    assert.match(byId["stage-harness"].summary, /harnesses\.json/);
+    assert.equal(byId["stage-credential"].status, "skip");
+  });
+});

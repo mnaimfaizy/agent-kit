@@ -1,0 +1,504 @@
+// The harness checks: each Stage a Caller runs, checked the way its run's
+// preflight does (ADRs 0027, 0028 and 0030). A Stage's harness, model and
+// effort are what the Caller job's `with:` resolves to from the repository
+// variables. The harness facts are the pinned tag's cli/harnesses.json, read
+// as data: doctor never runs code it fetched from a tag. The effort and
+// Support Level rules are preflight's own.
+
+import { secretNames } from "../callers.mjs";
+import { effortFor, supportFor } from "../harness/facts.mjs";
+import { isMapping } from "../yaml-subset.mjs";
+import { command, NAME_PATTERN, result } from "./result.mjs";
+import { listNames, setCommand } from "./secrets-and-variables.mjs";
+
+/** Where every kit tag with harness choice publishes its harness facts. */
+export const HARNESSES_PATH = "cli/harnesses.json";
+
+/** The checks that need the pinned tag's harness facts. */
+export const STAGE_CHECKS = [
+  ["stage-harness", "Each Stage's harness, model and effort"],
+  ["stage-credential", "Each Stage's harness has its credential"],
+  ["stage-effort", "Each Stage's effort is one its harness accepts"],
+  ["stage-model", "The global model stays on the global harness"],
+  ["stage-support", "Each Stage may run on its harness"],
+];
+const TITLES = Object.fromEntries(STAGE_CHECKS);
+
+/** The reusable workflow each Stage runs in. */
+const STAGE_OF = {
+  "agent-plan-reusable.yml": "plan",
+  "agent-implement-reusable.yml": "implement",
+  "agent-review-reusable.yml": "review",
+  "agent-review-response-reusable.yml": "review-response",
+  "security-audit-reusable.yml": "security-audit",
+  "deep-scan-reusable.yml": "deep-scan",
+};
+
+// The accepted names, as every reusable workflow's first step checks them.
+const HARNESS_NAMES = ["claude-code", "codex", "gemini", "opencode", "cursor"];
+const CUSTOM_NAME = /^custom:[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const DEFAULT_HARNESS = "claude-code";
+/** Cursor CLI's weaker form is offered on these Stages only (ADR 0025). */
+const CURSOR_STAGES = ["plan", "implement", "review"];
+
+// A `uses:` of the action, not a comment that names it.
+const ACTION_STEP = /^\s*(?:-\s+)?uses:\s*anthropics\/claude-code-action@/m;
+
+/**
+ * Whether the tag's static security audit still runs on claude-code-action
+ * rather than the Launcher. Until it moves, its run is not refused below
+ * `tried`, and doctor says no more than the run does.
+ */
+const auditOnAction = (snapshot) =>
+  ACTION_STEP.test(snapshot.readFile(".github/workflows/security-audit-reusable.yml") ?? "");
+
+const isHarnessName = (name) => HARNESS_NAMES.includes(name) || CUSTOM_NAME.test(name);
+
+/** `REVIEW_RESPONSE` in `AGENT_KIT_REVIEW_RESPONSE_MODEL`. */
+const stageVariable = (stage, setting) =>
+  `AGENT_KIT_${stage.replaceAll("-", "_").toUpperCase()}_${setting}`;
+
+/**
+ * The pinned tag's harness facts, or null when the tag has no harnesses.json,
+ * which means it predates harness choice. Throws when the file is not what
+ * doctor can read. Its shape only grows, so unknown fields are ignored.
+ */
+export function readHarnessFacts(snapshot) {
+  const text = snapshot.readFile(HARNESSES_PATH);
+  if (text === null) return null;
+  const data = JSON.parse(text);
+  const readable = (h) =>
+    isMapping(h) &&
+    typeof h.displayName === "string" &&
+    Array.isArray(h.secrets) &&
+    h.secrets.every((s) => typeof s?.name === "string") &&
+    Array.isArray(h.effortValues) &&
+    typeof h.defaultModel === "string" &&
+    isMapping(h.supportLevels);
+  if (!isMapping(data?.harnesses) || !Object.values(data.harnesses).every(readable)) {
+    throw new Error("a harness entry lacks a field doctor reads");
+  }
+  return data;
+}
+
+/**
+ * Every repository variable's value as a workflow run sees it, by upper-case
+ * name: the repository's, else the organization's.
+ */
+function listValues(github, repo, ownerType) {
+  const values = new Map();
+  const add = (endpoint, scope) => {
+    for (const line of github.getLines(endpoint, ".variables[] | [.name, .value] | @json")) {
+      const [name, value] = JSON.parse(line);
+      values.set(String(name).toUpperCase(), { value: String(value), scope });
+    }
+  };
+  let orgNote = null;
+  if (ownerType === "Organization") {
+    try {
+      add(`repos/${repo}/actions/organization-variables`, "organization");
+    } catch {
+      orgNote =
+        "Organization variables could not be read; a setting shown here may be set at the organization.";
+    }
+  }
+  add(`repos/${repo}/actions/variables`, "repository");
+  return { values, orgNote };
+}
+
+// One operand of an `a || b` chain: `vars.NAME` or a quoted string.
+const OPERAND = /\s*(?:vars\.([A-Za-z_][A-Za-z0-9_]*)|'((?:[^']|'')*)')\s*(\|\||$)/y;
+
+/**
+ * What a Caller's `with:` value resolves to. It evaluates the form the example
+ * Callers use, a chain of variables and quoted strings; anything else is
+ * `unreadable`, never guessed at.
+ * @returns {{ value: string, variable?: string, scope?: string, passed: boolean, reads: string[] } | { unreadable: string }}
+ */
+function evaluate(raw, values) {
+  if (raw === undefined || raw === null) return { value: "", passed: false, reads: [] };
+  if (typeof raw !== "string") return { unreadable: JSON.stringify(raw) };
+  const text = raw.trim();
+  if (!text.includes("${{")) return { value: text, passed: true, reads: [] };
+  const expression = /^\$\{\{([\s\S]*)\}\}$/.exec(text)?.[1].trim();
+  if (!expression) return { unreadable: text };
+  const operands = [];
+  OPERAND.lastIndex = 0;
+  let more = true;
+  while (more) {
+    const m = OPERAND.exec(expression);
+    if (!m) return { unreadable: text };
+    operands.push(m);
+    more = m[3] === "||";
+  }
+  const reads = operands.filter((m) => m[1]).map((m) => m[1].toUpperCase());
+  for (const [, variable, literal] of operands) {
+    if (variable) {
+      const set = values.get(variable.toUpperCase());
+      if (set?.value) {
+        return {
+          value: set.value,
+          variable: variable.toUpperCase(),
+          scope: set.scope,
+          passed: true,
+          reads,
+        };
+      }
+    } else if (literal) {
+      return { value: literal.replaceAll("''", "'"), passed: true, reads };
+    }
+  }
+  return { value: "", passed: true, reads };
+}
+
+const from = (setting) =>
+  setting.variable
+    ? `${setting.scope} variable ${setting.variable}`
+    : // A literal, the last part of the chain or the whole value.
+      setting.reads.length
+      ? "the Caller's default"
+      : "written in the Caller";
+
+/** Each Caller job that runs a Stage, with its settings resolved. */
+function stageJobs(callers, values, facts) {
+  const jobs = [];
+  for (const caller of callers) {
+    for (const job of caller.jobs) {
+      const stage = STAGE_OF[job.uses.file];
+      if (!stage) continue;
+      const input = (name) => evaluate(job.with?.[name], values);
+      const harness = input("harness");
+      // The reusable workflow reads an empty harness as claude-code.
+      const name = "unreadable" in harness ? null : harness.value || DEFAULT_HARNESS;
+      const valid = name !== null && isHarnessName(name);
+      jobs.push({
+        stage,
+        job,
+        label: `${stage} (${caller.path}:${job.name})`,
+        harness,
+        model: input("model"),
+        effort: input("effort"),
+        name,
+        valid,
+        entry: valid && Object.hasOwn(facts.harnesses, name) ? facts.harnesses[name] : null,
+      });
+    }
+  }
+  return jobs;
+}
+
+/** One check's result: a failure outranks a warning, which outranks a part left unchecked. */
+function verdict(
+  id,
+  { failed = [], warned = [], unchecked = [], notes = [], fix = [] },
+  summaries,
+) {
+  const status = failed.length
+    ? "fail"
+    : warned.length
+      ? "warn"
+      : unchecked.length
+        ? "skip"
+        : "pass";
+  const count = { fail: failed, warn: warned, skip: unchecked, pass: [] }[status].length;
+  const summary = status === "pass" ? summaries.pass : summaries[status](count);
+  return result(id, TITLES[id], status, summary, {
+    details: [...failed, ...warned, ...unchecked, ...notes],
+    fix: [...new Set(fix)],
+  });
+}
+
+const unreadableNote = (setting, what) =>
+  `${what} unknown: doctor cannot evaluate ${JSON.stringify(setting.unreadable)}`;
+
+function checkHarness(jobs) {
+  const failed = [];
+  const unchecked = [];
+  const notes = [];
+  for (const { label, harness, model, effort, name, valid, entry } of jobs) {
+    let shownHarness;
+    if ("unreadable" in harness) shownHarness = unreadableNote(harness, "harness");
+    else {
+      let source = harness.value ? from(harness) : "the reusable workflow's default";
+      if (!harness.passed) {
+        source = "default: the Caller passes no harness input, so no variable changes it";
+      }
+      shownHarness = `harness ${name} (${source})`;
+    }
+    let shownModel;
+    if ("unreadable" in model) shownModel = unreadableNote(model, "model");
+    else if (model.value) shownModel = `model ${model.value} (${from(model)})`;
+    else if (entry) shownModel = `model ${entry.defaultModel} (${name}'s default model)`;
+    else shownModel = "model empty (the harness's default)";
+    let shownEffort;
+    if ("unreadable" in effort) shownEffort = unreadableNote(effort, "effort");
+    else if (effort.value) shownEffort = `effort ${effort.value} (${from(effort)})`;
+    else shownEffort = "effort none (the model's own default)";
+    const line = `${label}: ${shownHarness}; ${shownModel}; ${shownEffort}`;
+    if (name !== null && !valid) {
+      failed.push(
+        `${line} — not a harness: use claude-code, codex, gemini, opencode, cursor or custom:<name>`,
+      );
+    } else if ([harness, model, effort].some((s) => "unreadable" in s)) unchecked.push(line);
+    else notes.push(line);
+  }
+  return verdict(
+    "stage-harness",
+    { failed, unchecked, notes },
+    {
+      pass: `${jobs.length} Stage job(s) resolved.`,
+      fail: (n) => `${n} Stage job(s) name an unknown harness.`,
+      skip: (n) => `${n} Stage job(s) have a setting doctor could not resolve.`,
+    },
+  );
+}
+
+/** Why a job's harness has no facts to check it against. */
+const noFacts = ({ label, name }) =>
+  `${label}: not checked, as ${
+    name === null ? "its harness could not be resolved" : `there are no facts for harness ${name}`
+  }`;
+
+/** The harness's secrets, the one to set first leading. */
+function preferredSecrets(stage, entry) {
+  const names = entry.secrets.map((s) => s.name);
+  // The Deep scan's supported path is the API key, not a subscription token.
+  if (stage !== "deep-scan") return names;
+  return [...names].sort(
+    (a, b) => Number(b === "anthropic_api_key") - Number(a === "anthropic_api_key"),
+  );
+}
+
+function checkCredential({ jobs, github, repo, ownerType }) {
+  const ID = "stage-credential";
+  let listed;
+  try {
+    listed = listNames(github, repo, "secret", ownerType);
+  } catch (err) {
+    return result(ID, TITLES[ID], "skip", `Could not list repository secrets: ${err.message}`);
+  }
+  const isSet = (name) => listed.names.has(name.toUpperCase());
+  const failed = [];
+  const unchecked = [];
+  const fix = [];
+  const notes = [];
+  for (const item of jobs) {
+    const { stage, label, job, name, entry } = item;
+    if (!entry) {
+      unchecked.push(noFacts(item));
+      continue;
+    }
+    if (job.secretsUnsupported) {
+      unchecked.push(`${label}: not checked: ${job.secretsUnsupported}`);
+      continue;
+    }
+    const accepted = preferredSecrets(stage, entry);
+    // Each accepted input the job passes, with the secrets that fill it.
+    const passed = accepted.flatMap((input) => {
+      if (job.secrets === "inherit") return [{ input, names: [input.toUpperCase()] }];
+      const key = Object.keys(job.secrets).find((k) => k.toLowerCase() === input.toLowerCase());
+      const names = key === undefined ? [] : secretNames(job.secrets[key]);
+      return names.length ? [{ input, names }] : [];
+    });
+    if (passed.some((p) => p.names.some(isSet))) continue;
+    const secret = passed[0]?.names[0] ?? accepted[0].toUpperCase();
+    failed.push(
+      `${label}: harness ${name} needs ${accepted.join(" or ")}, passed by the Caller job and set` +
+        (passed.length
+          ? ""
+          : `; pass it in the Caller job: ${accepted[0]}: \${{ secrets.${secret} }}`),
+    );
+    for (const s of entry.secrets) {
+      if (typeof s.whereToGet === "string") notes.push(`${s.name}: ${s.whereToGet}`);
+    }
+    // No --body: gh prompts for the value, so it never lands in shell history.
+    const set = setCommand("secret", secret, repo);
+    if (set.cmd) fix.push(set.cmd);
+    else notes.push(set.note);
+  }
+  if (failed.length && listed.orgNote) notes.push(listed.orgNote);
+  return verdict(
+    ID,
+    { failed, unchecked, notes: [...new Set(notes)], fix },
+    {
+      pass: "Each Stage job passes a secret its harness accepts, and it is set.",
+      fail: (n) => `${n} Stage job(s) have no model credential.`,
+      skip: (n) => `${n} Stage job(s) were not checked.`,
+    },
+  );
+}
+
+function checkEffort(jobs, values) {
+  const failed = [];
+  const warned = [];
+  const unchecked = [];
+  const global = values.get("AGENT_KIT_EFFORT")?.value ?? "";
+  for (const item of jobs) {
+    const { stage, label, effort, entry } = item;
+    if (!entry) {
+      unchecked.push(noFacts(item));
+      continue;
+    }
+    if ("unreadable" in effort) {
+      unchecked.push(`${label}: ${unreadableNote(effort, "effort")}`);
+      continue;
+    }
+    // As the reusable workflows tell it: the Stage has no effort variable of
+    // its own, and what it got is AGENT_KIT_EFFORT (`==` ignores case).
+    const inherited =
+      !values.get(stageVariable(stage, "EFFORT"))?.value &&
+      effort.value.toLowerCase() === global.toLowerCase();
+    const found = effortFor(entry, { effort: effort.value, inherited });
+    if ("refused" in found) failed.push(`${label}: ${found.refused}`);
+    else if (found.log) warned.push(`${label}: ${found.log}`);
+  }
+  return verdict(
+    "stage-effort",
+    { failed, warned, unchecked },
+    {
+      pass: "Every Stage's effort is accepted.",
+      fail: (n) => `${n} Stage job(s) set an effort their harness does not accept.`,
+      warn: (n) => `${n} Stage job(s) drop the inherited AGENT_KIT_EFFORT.`,
+      skip: (n) => `${n} Stage job(s) were not checked.`,
+    },
+  );
+}
+
+function checkModel(jobs, values, repo) {
+  const warned = [];
+  const unchecked = [];
+  const fix = [];
+  const global = values.get("AGENT_KIT_HARNESS")?.value || DEFAULT_HARNESS;
+  for (const { stage, label, model, name, valid } of jobs) {
+    if (!valid || "unreadable" in model) {
+      unchecked.push(`${label}: not checked, as its harness or model could not be resolved`);
+      continue;
+    }
+    const own = stageVariable(stage, "MODEL");
+    if (model.variable !== "AGENT_KIT_MODEL" || values.get(own)?.value || name === global) continue;
+    warned.push(
+      `${label}: AGENT_KIT_MODEL reaches this Stage on ${name}, while the global harness is ` +
+        `${global}: set ${own} to a ${name} model`,
+    );
+    if (NAME_PATTERN.test(own)) fix.push(command("gh", "variable", "set", own, "--repo", repo));
+  }
+  return verdict(
+    "stage-model",
+    { warned, unchecked, fix },
+    {
+      pass: "AGENT_KIT_MODEL reaches no Stage on another harness.",
+      warn: (n) => `AGENT_KIT_MODEL reaches ${n} Stage job(s) on another harness.`,
+      skip: (n) => `${n} Stage job(s) were not checked.`,
+    },
+  );
+}
+
+function checkSupport(jobs, snapshot) {
+  const { tag } = snapshot;
+  const failed = [];
+  const unchecked = [];
+  const notes = [];
+  for (const item of jobs) {
+    const { stage, label, name, valid, entry } = item;
+    if (!valid) {
+      unchecked.push(noFacts(item));
+      continue;
+    }
+    if (name === "cursor" && !CURSOR_STAGES.includes(stage)) {
+      failed.push(`${label}: Cursor CLI runs only plan, implement and review`);
+      continue;
+    }
+    if (!entry) {
+      failed.push(`${label}: ${tag} runs no ${name} harness, so the run is refused`);
+      continue;
+    }
+    if (
+      stage === "security-audit" &&
+      entry.supportLevels[stage]?.level === "documented" &&
+      auditOnAction(snapshot)
+    ) {
+      notes.push(
+        `${label}: ${entry.displayName} on the ${stage} Stage is at Support Level documented, ` +
+          `below tried: the run is refused once the audit moves to the Launcher, and ${tag}'s has not`,
+      );
+      continue;
+    }
+    const found = supportFor(entry, { stage });
+    if (found.refused !== undefined) failed.push(`${label}: ${found.refused}`);
+    else if (found.warning !== undefined) notes.push(`${label}: ${found.warning}`);
+  }
+  return verdict(
+    "stage-support",
+    { failed, unchecked, notes },
+    {
+      pass: "Every Stage may run on its harness.",
+      fail: (n) => `${n} Stage job(s) are refused on their harness.`,
+      skip: (n) => `${n} Stage job(s) were not checked.`,
+    },
+  );
+}
+
+/**
+ * The five harness checks against the pinned tag's facts.
+ * @param {{ github: object, repo: string, ownerType: string, callers: object[], facts: object,
+ *   snapshot: { tag: string, readFile: (path: string) => string | null } }} opts
+ * @returns {object[]}
+ */
+export function checkStages({ github, repo, ownerType, callers, facts, snapshot }) {
+  const skipEach = (reason, details = []) =>
+    STAGE_CHECKS.map(([id, title]) => result(id, title, "skip", reason, { details }));
+  let listed;
+  try {
+    listed = listValues(github, repo, ownerType);
+  } catch (err) {
+    return skipEach(`Could not list repository variables: ${err.message}`);
+  }
+  const { values, orgNote } = listed;
+  const jobs = stageJobs(callers, values, facts);
+  const unread = callers
+    .filter((c) => c.parseIncomplete)
+    .map((c) => `${c.path}: ${c.parseIncomplete}`);
+  if (jobs.length === 0) return skipEach("No Caller job runs a Stage.", unread);
+  const results = [
+    checkHarness(jobs),
+    checkCredential({ jobs, github, repo, ownerType }),
+    checkEffort(jobs, values),
+    checkModel(jobs, values, repo),
+    checkSupport(jobs, snapshot),
+  ];
+  // A Caller doctor could not read fully is never reported as passed, and
+  // neither is a value an organization variable doctor cannot see may change.
+  return results.map((r) => {
+    const extra = [...unread, ...(orgNote ? [orgNote] : [])];
+    if (!extra.length) return r;
+    const status = unread.length && r.status === "pass" ? "skip" : r.status;
+    return { ...r, status, details: [...r.details, ...extra] };
+  });
+}
+
+/**
+ * For a tag from before harness choice: warn about every harness variable that
+ * is set, since nothing at the tag reads it.
+ * @returns {object[]} none when no harness variable is set
+ */
+export function checkHarnessVariables({ github, repo, ownerType, tag }) {
+  const ID = "harness-variables";
+  const TITLE = "Harness variables are read by the pinned tag";
+  let listed;
+  try {
+    listed = listNames(github, repo, "variable", ownerType);
+  } catch (err) {
+    return [result(ID, TITLE, "skip", `Could not list repository variables: ${err.message}`)];
+  }
+  const set = [...listed.names].filter((n) => /^AGENT_KIT_(?:[A-Z_]+_)?HARNESS$/.test(n)).sort();
+  if (set.length === 0) {
+    return listed.orgNote ? [result(ID, TITLE, "skip", listed.orgNote)] : [];
+  }
+  return [
+    result(ID, TITLE, "warn", `${set.length} harness variable(s) set, which ${tag} ignores.`, {
+      details: set.map(
+        (name) => `${name} is ignored by ${tag}, which runs every Stage on claude-code`,
+      ),
+    }),
+  ];
+}

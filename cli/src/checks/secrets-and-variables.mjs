@@ -150,7 +150,7 @@ export function deriveRequirements(callers, readReusable) {
   };
 }
 
-function listNames(github, repo, kind, ownerType) {
+export function listNames(github, repo, kind, ownerType) {
   const key = kind === "secret" ? "secrets" : "variables";
   const names = new Set(github.getLines(`repos/${repo}/actions/${key}`, `.${key}[].name`));
   let orgNote = null;
@@ -226,7 +226,7 @@ function jobsWithTwoCredentials(jobs, isSet) {
 }
 
 /** `gh secret set` / `gh variable set` for a valid name, or a by-hand note. */
-function setCommand(kind, name, repo, extra = []) {
+export function setCommand(kind, name, repo, extra = []) {
   if (!NAME_PATTERN.test(name)) return { note: byHand(`${kind} named`, name) };
   return { cmd: command("gh", kind, "set", name, "--repo", repo, ...extra) };
 }
@@ -238,7 +238,18 @@ function splitFixes(items) {
   };
 }
 
-export function checkSecrets({ github, repo, ownerType, requirements }) {
+/**
+ * `perStageCredential`: the pinned tag publishes its harness facts, so the
+ * `stage-credential` check asks each Stage for its own harness's secret, and
+ * this one asks for none.
+ */
+export function checkSecrets({
+  github,
+  repo,
+  ownerType,
+  requirements,
+  perStageCredential = false,
+}) {
   const ID = "secrets";
   const TITLE = "Secrets the Callers pass are set";
   const { problems, noCredential = [], unsupported = [] } = requirements;
@@ -266,8 +277,9 @@ export function checkSecrets({ github, repo, ownerType, requirements }) {
     (x) => !x.required && !isModelCredential(x) && !isSet(x),
   );
   const claudeCode = claudeCodeJobs(requirements.secrets);
-  const uncredentialed = jobsWithoutCredential(claudeCode, isSet);
+  const uncredentialed = perStageCredential ? [] : jobsWithoutCredential(claudeCode, isSet);
   const doubled = jobsWithTwoCredentials(claudeCode, isSet);
+  const unpassed = perStageCredential ? [] : noCredential;
   const describe = (x) => `${x.names.join(" or ")} (${x.where.join(", ")})`;
   // No --body: gh prompts for the value, so it never lands in shell history.
   const wanted = [...missingRequired, ...uncredentialed.map((x) => x.first), ...missingOptional];
@@ -287,7 +299,7 @@ export function checkSecrets({ github, repo, ownerType, requirements }) {
         `no model credential set: ${x.names} (${x.where.join(", ")}); the run fails without one`,
     ),
     ...missingOptional.map((x) => `optional, not set: ${describe(x)}`),
-    ...noCredential,
+    ...unpassed,
     ...unsupported,
     ...notes,
   ];
@@ -304,7 +316,7 @@ export function checkSecrets({ github, repo, ownerType, requirements }) {
       .join(" ");
     return result(ID, TITLE, "fail", summary, { details, fix });
   }
-  const bare = uncredentialed.length + noCredential.length;
+  const bare = uncredentialed.length + unpassed.length;
   if (bare || missingOptional.length) {
     const summary = [
       bare && "Some jobs have no model credential.",
