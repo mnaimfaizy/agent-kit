@@ -249,8 +249,9 @@ export async function runDeepScan({
   }
   const subscription = chosen.kind === SUBSCRIPTION;
   if (!Object.hasOwn(ADAPTERS[harness]().credentials.accepted, chosen.kind)) {
+    const why = HARNESS_TEXT[harness].noSubscription;
     err(
-      `--credential ${chosen.kind} is not one ${facts.displayName} takes: leave it out for its API key.`,
+      `--credential ${chosen.kind} is not one ${facts.displayName} takes: leave it out for its API key.${why === undefined ? "" : ` ${why}`}`,
     );
     return 2;
   }
