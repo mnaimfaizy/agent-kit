@@ -1,0 +1,69 @@
+{
+  "$comment": "Test facts only, unlike any release: harnesses with different effort values and Support Levels, so a doctor test can tell the pinned tag's facts from the installed CLI's.",
+  "stages": ["deep-scan", "security-audit", "review", "plan", "implement", "review-response"],
+  "harnesses": {
+    "claude-code": {
+      "displayName": "Claude Code",
+      "secrets": [
+        { "name": "claude_code_oauth_token", "whereToGet": "Run `claude setup-token`." },
+        { "name": "anthropic_api_key", "whereToGet": "Create a key in the Anthropic Console." }
+      ],
+      "effortValues": ["low", "medium", "high", "xhigh", "max"],
+      "noEffort": false,
+      "defaultModel": "claude-default-model",
+      "supportLevels": {
+        "deep-scan": { "level": "documented", "run": null },
+        "security-audit": { "level": "tried", "run": "https://example.com/run/1" },
+        "review": { "level": "documented", "run": null },
+        "plan": { "level": "documented", "run": null },
+        "implement": { "level": "documented", "run": null },
+        "review-response": { "level": "documented", "run": null }
+      }
+    },
+    "codex": {
+      "displayName": "Codex CLI",
+      "secrets": [{ "name": "openai_api_key", "whereToGet": "Create an OpenAI API key." }],
+      "effortValues": ["minimal", "high"],
+      "noEffort": false,
+      "defaultModel": "codex-default-model",
+      "supportLevels": {
+        "deep-scan": { "level": "tried", "run": "https://example.com/run/2" },
+        "security-audit": { "level": "documented", "run": null },
+        "review": { "level": "verified", "run": "https://example.com/run/3" },
+        "plan": { "level": "documented", "run": null },
+        "implement": { "level": null, "run": null },
+        "review-response": { "level": "documented", "run": null }
+      }
+    },
+    "gemini": {
+      "displayName": "Gemini CLI",
+      "secrets": [{ "name": "gemini_api_key", "whereToGet": "Create a Gemini API key." }],
+      "effortValues": [],
+      "noEffort": true,
+      "defaultModel": "gemini-default-model",
+      "supportLevels": {
+        "deep-scan": { "level": "documented", "run": null },
+        "security-audit": { "level": "documented", "run": null },
+        "review": { "level": "documented", "run": null },
+        "plan": { "level": "documented", "run": null },
+        "implement": { "level": "documented", "run": null },
+        "review-response": { "level": "documented", "run": null }
+      }
+    },
+    "cursor": {
+      "displayName": "Cursor CLI",
+      "secrets": [{ "name": "cursor_api_key", "whereToGet": "Create a Cursor API key." }],
+      "effortValues": [],
+      "noEffort": true,
+      "defaultModel": "cursor-default-model",
+      "supportLevels": {
+        "deep-scan": { "level": "documented", "run": null },
+        "security-audit": { "level": "documented", "run": null },
+        "review": { "level": "documented", "run": null },
+        "plan": { "level": "documented", "run": null },
+        "implement": { "level": "documented", "run": null },
+        "review-response": { "level": "documented", "run": null }
+      }
+    }
+  }
+}

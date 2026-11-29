@@ -24,6 +24,13 @@ import {
   deriveRequirements,
   deriveVariables,
 } from "./checks/secrets-and-variables.mjs";
+import {
+  checkHarnessVariables,
+  checkStages,
+  HARNESSES_PATH,
+  readHarnessFacts,
+  STAGE_CHECKS,
+} from "./checks/stages.mjs";
 import { firstLine } from "./exec.mjs";
 import { createGitHub } from "./github.mjs";
 import { openKitTag, PreManifestTagError, serverFromEnv } from "./kit-tag.mjs";
@@ -49,6 +56,7 @@ export const LOCAL_ONLY_CHECKS = [
   ["ruleset-tags", "Release tags have a v* tag ruleset"],
   ["release-tag-push", "Release tags can be pushed under the tag ruleset"],
   ["review-response-mode", "Review response mode is set up"],
+  ...STAGE_CHECKS,
 ];
 
 const skipAll = (ids, reason) => ids.map(([id, title]) => result(id, title, "skip", reason));
@@ -194,6 +202,7 @@ export function runDoctor({
       );
     } else {
       results.push(...localChecks({ runner, cwd, info, files, callers, snapshot }));
+      results.push(...harnessChecks({ runner, cwd, info, callers, snapshot }));
     }
   } finally {
     snapshot?.cleanup();
@@ -233,13 +242,16 @@ function localChecks({ runner, cwd, info, files, callers, snapshot }) {
   const out = { push: (...items) => raw.push(...items) };
 
   if (snapshot) {
+    // A tag that publishes its harness facts asks for each Stage's own
+    // credential, in the harness checks.
+    const perStageCredential = snapshot.readFile(HARNESSES_PATH) !== null;
     let requirements = null;
     out.push(
       guarded("secrets", () => {
         requirements = deriveRequirements(callers, (file) =>
           snapshot.readFile(`.github/workflows/${file}`),
         );
-        return checkSecrets({ github, repo, ownerType, requirements });
+        return checkSecrets({ github, repo, ownerType, requirements, perStageCredential });
       }),
     );
     out.push(
@@ -308,6 +320,37 @@ function localChecks({ runner, cwd, info, files, callers, snapshot }) {
     ),
   );
   return raw;
+}
+
+/** The harness checks, from the pinned tag's cli/harnesses.json. */
+function harnessChecks({ runner, cwd, info, callers, snapshot }) {
+  const skipEach = (reason) => skipAll(STAGE_CHECKS, reason);
+  if (!snapshot) return skipEach("Needs the pinned tag's harness facts; fix the pins first.");
+  const github = createGitHub(runner, { cwd, hostname: info.host ?? null });
+  const { repo, ownerType } = info;
+  const { tag } = snapshot;
+  let facts;
+  try {
+    facts = readHarnessFacts(snapshot);
+  } catch (err) {
+    const [[id, title], ...rest] = STAGE_CHECKS;
+    const reason = `${tag}'s ${HARNESSES_PATH} could not be read: ${firstLine(err.message)}`;
+    return [result(id, title, "fail", reason), ...skipAll(rest, reason)];
+  }
+  if (facts === null) {
+    return [
+      ...skipEach(`${tag} predates harness choice: it has no ${HARNESSES_PATH}.`),
+      ...checkHarnessVariables({ github, repo, ownerType, tag }),
+    ];
+  }
+  try {
+    return checkStages({ github, repo, ownerType, callers, facts, snapshot });
+  } catch (err) {
+    const crash = () => {
+      throw err;
+    };
+    return STAGE_CHECKS.map(([id, title]) => guarded(id, crash, title));
+  }
 }
 
 function finish({ mode, modeReason, repo, tag, results, refusal, strict }) {

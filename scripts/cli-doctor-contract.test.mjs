@@ -60,6 +60,8 @@ const readRepo = (...p) => readFileSync(join(root, ...p), "utf8");
 const KIT = "mnaimfaizy/agent-kit";
 const TAG = "v1.0.0-alpha.12";
 const OLD_TAG = "v1.0.0-alpha.10";
+// A tag from before harness choice: it has no cli/harnesses.json.
+const PRE_HARNESS_TAG = "v1.0.0-alpha.13";
 // This CLI's own version: doctor names it when the pinned tag is older.
 const CLI_VERSION = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "cli", "package.json"), "utf8"),
@@ -179,7 +181,12 @@ function fakeGh(routes = {}) {
     if (!route) return { status: 1, stdout: "", stderr: `gh: Not Found (HTTP 404) ${endpoint}` };
     const value = routes[route];
     if (value instanceof Error) return { status: 1, stdout: "", stderr: `gh: ${value.message}` };
-    return ok(typeof value === "string" ? value : value.join("\n"));
+    if (typeof value === "string") return ok(value);
+    // The harness checks ask for the variables' values: every one `true`.
+    if (args.at(-1).includes("@json")) {
+      return ok(value.map((name) => JSON.stringify([name, "true"])).join("\n"));
+    }
+    return ok(value.join("\n"));
   };
   return { runner, calls };
 }
@@ -231,6 +238,10 @@ before(() => {
   writeTree(kit, { "kit-owned-paths.txt": KIT_OWNED });
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "manifest");
+  git(kit, "tag", "-a", PRE_HARNESS_TAG, "-m", PRE_HARNESS_TAG);
+  writeTree(kit, { "cli/harnesses.json": readRepo("cli/harnesses.json") });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "harness facts");
   git(kit, "tag", "-a", TAG, "-m", TAG);
   kitUrl = pathToFileURL(kit).href;
 });
@@ -524,8 +535,9 @@ describe("secret and variable derivation", () => {
       "cursor_api_key",
     ].map((name) => `      ${name}: \${{ secrets.${name.toUpperCase()} }}\n`);
     const dir = makeConsumer("model-credential", {
+      tag: PRE_HARNESS_TAG,
       files: {
-        ".github/workflows/caller.yml": callerFor(TAG).replace(
+        ".github/workflows/caller.yml": callerFor(PRE_HARNESS_TAG).replace(
           /^ {6}claude_code_oauth_token: .*\n/m,
           every.join(""),
         ),
@@ -552,8 +564,9 @@ describe("secret and variable derivation", () => {
 
   it("secrets: a job that passes no claude-code credential at all is warned about", () => {
     const dir = makeConsumer("no-credential-passed", {
+      tag: PRE_HARNESS_TAG,
       files: {
-        ".github/workflows/caller.yml": callerFor(TAG).replace(
+        ".github/workflows/caller.yml": callerFor(PRE_HARNESS_TAG).replace(
           /^ {6}claude_code_oauth_token: .*\n/m,
           "      openai_api_key: ${{ secrets.OPENAI_API_KEY }}\n",
         ),
@@ -570,14 +583,17 @@ describe("secret and variable derivation", () => {
     );
   });
 
+  // At a tag from before harness choice, this check asks for the claude-code
+  // credential; from a tag with harnesses.json, stage-credential does.
   // The Deep scan takes exactly one of its two Claude Code secrets, and the API
   // key is the supported one.
   const deepScanSecrets = (name, listed) => {
     const dir = makeConsumer(name, {
+      tag: PRE_HARNESS_TAG,
       files: {
         ".github/workflows/deep-scan.yml": readRepo("examples/deep-scan-caller.yml").replace(
           /@v[\w.-]+/,
-          `@${TAG}`,
+          `@${PRE_HARNESS_TAG}`,
         ),
       },
     });
@@ -709,7 +725,10 @@ describe("fail / warn / skip exit codes", () => {
       /SKIP {2}Secrets the Callers pass are set: Could not list repository secrets/,
     );
     assert.match(text, /SKIP {2}Claude GitHub App installed/);
-    assert.match(text, /Skipped checks did not run and are not passes: secrets, claude-app\./);
+    assert.match(
+      text,
+      /Skipped checks did not run and are not passes: secrets, claude-app, stage-credential\./,
+    );
   });
 
   it("the Claude App check is skipped on a personal account, where gh cannot see installations", async () => {
