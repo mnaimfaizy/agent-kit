@@ -69,4 +69,4 @@ Threat pack for the dogfood security audit of this repository. Scope is the kit 
 
 - Consumer product code and Consumer Threat packs.
 - The Copilot archive while inert (not under `.github/workflows/`).
-- GitHub platform, Anthropic service and OpenAI service vulnerabilities, and those of the accepted sandbox runtimes and the 1Password CLI themselves.
+- GitHub platform, Anthropic service, OpenAI service and Google Gemini API service vulnerabilities, and those of the accepted sandbox runtimes and the 1Password CLI themselves.
