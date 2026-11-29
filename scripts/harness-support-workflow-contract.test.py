@@ -63,6 +63,7 @@ def run_check(
             **os.environ,
             "HARNESS": harness,
             "HAS_OPENAI_KEY": "true",
+            "HAS_GEMINI_KEY": "true",
             "MODEL": "",
             "EFFORT": effort,
             "EFFORT_INHERITED": str(inherited).lower(),
