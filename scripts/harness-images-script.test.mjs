@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
 import { codex } from "../cli/src/harness/codex.mjs";
+import { gemini } from "../cli/src/harness/gemini.mjs";
 import {
   HARNESSES,
   inputsTag,
@@ -42,6 +43,44 @@ describe("the Harness images the script knows", () => {
       codex().installLayer.image.split("@")[0],
       "ghcr.io/mnaimfaizy/agent-kit-sandbox-codex",
     );
+    assert.equal(
+      gemini().installLayer.image.split("@")[0],
+      "ghcr.io/mnaimfaizy/agent-kit-sandbox-gemini",
+    );
+  });
+});
+
+describe("the Dockerfile of the Gemini CLI image", () => {
+  const text = read("docker/harness-images/gemini.Dockerfile").replace(/\r\n?/g, "\n");
+
+  it("takes the CLI version from the build, and fails unless that version runs", () => {
+    assert.match(text, /@google\/gemini-cli@\$CLI_VERSION/);
+    assert.match(text, /^RUN gemini --version \| grep -F "\$CLI_VERSION"$/m);
+  });
+
+  it("starts the CLI on its own Node, and runs it with nothing on the path", () => {
+    assert.match(text, /exec \/opt\/agent-kit\/node\/bin\/node %s "\$@"/);
+    assert.match(
+      text,
+      /^RUN env -i PATH=\/nonexistent \/opt\/agent-kit\/bin\/gemini --version \| grep -F "\$CLI_VERSION"$/m,
+    );
+  });
+
+  it("has the Claude Code image's base, so one refresh moves both alike", () => {
+    const from = (dockerfile) => [...dockerfile.matchAll(/^FROM .*$/gm)].map((m) => m[0]);
+    assert.deepEqual(from(text), from(DOCKERFILE));
+    const base = (dockerfile) =>
+      dockerfile.slice(
+        dockerfile.indexOf("ARG REFRESHED="),
+        dockerfile.indexOf("# The sandbox is one run's own"),
+      );
+    assert.equal(base(text), base(DOCKERFILE));
+  });
+
+  it("applies the adapter's install layer, with the harness first on the path", () => {
+    assert.match(text, /^ENV PATH="\/opt\/agent-kit\/bin:\$\{PATH\}"$/m);
+    const run = gemini().installLayer.run.join("\n");
+    assert.ok(text.includes(`RUN ${run}\n`), run);
   });
 });
 
@@ -216,6 +255,7 @@ function script(
       ? recordDigest(ADAPTER, recorded, recordedTag)
       : ADAPTER,
     "docker/harness-images/codex.Dockerfile": read("docker/harness-images/codex.Dockerfile"),
+    "docker/harness-images/gemini.Dockerfile": read("docker/harness-images/gemini.Dockerfile"),
   };
   const held = { ...tags };
   const run = (argv, { input } = {}) => {
