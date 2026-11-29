@@ -194,7 +194,8 @@ def test_the_stage_blocks_hold_each_stages_variables() -> None:
         " `AGENT_KIT_SECURITY_AUDIT_EFFORT` |" in models
     ), models
     assert "| any Stage above | `AGENT_KIT_HARNESS` | `AGENT_KIT_MODEL` | `AGENT_KIT_EFFORT` |" in models, models
-    assert "| neither set | `claude-code` | the harness's default (`claude-opus-5-5`) | none |" in models, models
+    defaults = "`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`"
+    assert f"| neither set | `claude-code` | the harness's default ({defaults}) | none |" in models, models
 
 
 def test_a_changed_harness_default_model_without_regenerating_fails() -> None:

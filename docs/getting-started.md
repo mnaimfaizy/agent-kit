@@ -109,7 +109,7 @@ Settings → Secrets and variables → Actions → **New repository secret**, or
 | `AGENT_KIT_NOTIFY_*`                          | audit, optional             | SMTP settings for the optional email notice (counts only; the full report only if publishing fails). See [examples/security-audit-caller.yml](../examples/security-audit-caller.yml). |
 | `AGENT_KIT_DEEP_SCAN_ANTHROPIC_API_KEY`       | deep scan, opt-in           | An Anthropic API key, from a Console workspace with its own spend limit. Set this or the next one, not both. See [Deep scan in CI](security-audit.md#deep-scan-in-ci).                |
 | `AGENT_KIT_DEEP_SCAN_CLAUDE_CODE_OAUTH_TOKEN` | deep scan, opt-in           | Instead of the key: a subscription token from `claude setup-token`, an opt-in at your own risk ([the subscription path](security-audit.md#the-subscription-path-opt-in)).             |
-| `AGENT_KIT_DEEP_SCAN_OPENAI_API_KEY`          | deep scan, not yet used     | Leave unset: no harness that reads it runs the Deep scan yet.                                                                                                                         |
+| `AGENT_KIT_DEEP_SCAN_OPENAI_API_KEY`          | deep scan on Codex, opt-in  | An OpenAI API key, from a project with its own budget, when the Deep scan's harness is `codex` ([Codex CLI](security-audit.md#codex-cli)). Otherwise leave it unset.                  |
 | `AGENT_KIT_DEEP_SCAN_GEMINI_API_KEY`          | deep scan, not yet used     | Leave unset: no harness that reads it runs the Deep scan yet.                                                                                                                         |
 | `AGENT_KIT_DEEP_SCAN_CURSOR_API_KEY`          | deep scan, not yet used     | Leave unset: no harness that reads it runs the Deep scan yet.                                                                                                                         |
 
@@ -206,16 +206,16 @@ Set a flow's switch to anything but `true` (or delete it) to stop it instantly w
 
 <!-- generated:stage-harness-model-and-effort -->
 
-| Stage           | Harness                             | Model                                     | Effort                             |
-| --------------- | ----------------------------------- | ----------------------------------------- | ---------------------------------- |
-| deep scan       | `AGENT_KIT_DEEP_SCAN_HARNESS`       | `AGENT_KIT_DEEP_SCAN_MODEL`               | `AGENT_KIT_DEEP_SCAN_EFFORT`       |
-| plan            | `AGENT_KIT_PLAN_HARNESS`            | `AGENT_KIT_PLAN_MODEL`                    | `AGENT_KIT_PLAN_EFFORT`            |
-| implement       | `AGENT_KIT_IMPLEMENT_HARNESS`       | `AGENT_KIT_IMPLEMENT_MODEL`               | `AGENT_KIT_IMPLEMENT_EFFORT`       |
-| review          | `AGENT_KIT_REVIEW_HARNESS`          | `AGENT_KIT_REVIEW_MODEL`                  | `AGENT_KIT_REVIEW_EFFORT`          |
-| Review response | `AGENT_KIT_REVIEW_RESPONSE_HARNESS` | `AGENT_KIT_REVIEW_RESPONSE_MODEL`         | `AGENT_KIT_REVIEW_RESPONSE_EFFORT` |
-| security audit  | `AGENT_KIT_SECURITY_AUDIT_HARNESS`  | `AGENT_KIT_SECURITY_AUDIT_MODEL`          | `AGENT_KIT_SECURITY_AUDIT_EFFORT`  |
-| any Stage above | `AGENT_KIT_HARNESS`                 | `AGENT_KIT_MODEL`                         | `AGENT_KIT_EFFORT`                 |
-| neither set     | `claude-code`                       | the harness's default (`claude-opus-5-5`) | none                               |
+| Stage           | Harness                             | Model                                                                            | Effort                             |
+| --------------- | ----------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------- |
+| deep scan       | `AGENT_KIT_DEEP_SCAN_HARNESS`       | `AGENT_KIT_DEEP_SCAN_MODEL`                                                      | `AGENT_KIT_DEEP_SCAN_EFFORT`       |
+| plan            | `AGENT_KIT_PLAN_HARNESS`            | `AGENT_KIT_PLAN_MODEL`                                                           | `AGENT_KIT_PLAN_EFFORT`            |
+| implement       | `AGENT_KIT_IMPLEMENT_HARNESS`       | `AGENT_KIT_IMPLEMENT_MODEL`                                                      | `AGENT_KIT_IMPLEMENT_EFFORT`       |
+| review          | `AGENT_KIT_REVIEW_HARNESS`          | `AGENT_KIT_REVIEW_MODEL`                                                         | `AGENT_KIT_REVIEW_EFFORT`          |
+| Review response | `AGENT_KIT_REVIEW_RESPONSE_HARNESS` | `AGENT_KIT_REVIEW_RESPONSE_MODEL`                                                | `AGENT_KIT_REVIEW_RESPONSE_EFFORT` |
+| security audit  | `AGENT_KIT_SECURITY_AUDIT_HARNESS`  | `AGENT_KIT_SECURITY_AUDIT_MODEL`                                                 | `AGENT_KIT_SECURITY_AUDIT_EFFORT`  |
+| any Stage above | `AGENT_KIT_HARNESS`                 | `AGENT_KIT_MODEL`                                                                | `AGENT_KIT_EFFORT`                 |
+| neither set     | `claude-code`                       | the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`) | none                               |
 
 <!-- /generated:stage-harness-model-and-effort -->
 

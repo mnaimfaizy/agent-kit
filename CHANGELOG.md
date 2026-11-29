@@ -6,6 +6,14 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added
+
+- `agent-kit deep-scan` runs on **Codex CLI**: choose it with `--harness codex`, `AGENT_KIT_DEEP_SCAN_HARNESS` or `AGENT_KIT_HARNESS` (the Deep scan reusable workflow passes it through, with the `openai_api_key` secret). It comes with a Codex Harness adapter and a Harness image pinned by digest (`ghcr.io/mnaimfaizy/agent-kit-sandbox-codex`), an `openai` provider profile in the model proxy, and Codex CLI in `cli/harnesses.json`, every pair at `documented`, so a Codex Deep scan is refused without `--proving-run`. Codex CLI has no turn limit, and the checkout's `.codex`, `.agents/plugins` and `.agents/skills` are removed from the copy it scans. The Deep scan workflow refuses another provider's model for the chosen harness, and drops one inherited from `AGENT_KIT_MODEL` for the harness's default; a Scan recipe holding an OpenAI API key is refused ([#461](https://github.com/mnaimfaizy/agent-kit/issues/461), part of [#454](https://github.com/mnaimfaizy/agent-kit/issues/454), [Codex CLI](docs/security-audit.md#codex-cli)). **Consumer action:** none required.
+
+### Fixed
+
+- The Deep scan model proxy's token cap now counts an answer the sandboxed caller abandons: the proxy reads every answer to its end, and a successful answer that ends reporting no usage counts the tokens reserved for its request. **Consumer action:** none required.
+
 ## [1.0.0-beta.14] - 2026-11-29
 
 ### Changed

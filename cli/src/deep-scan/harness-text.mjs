@@ -1,0 +1,37 @@
+// What a Deep scan says that differs by harness: in the brief, in its output
+// and in its refusals. Everything else comes from the harness's launch plan
+// (ADR 0027) and `cli/harnesses.json`.
+
+/**
+ * @typedef {{
+ *   webOff: string,
+ *   agentStep: (kind: string) => string,
+ *   turnLimit: boolean,
+ *   needsKey: string,
+ *   keyRefused: string,
+ * }} HarnessText  `webOff` says that what of the harness's own reaches the web
+ *   is off. `agentStep` is what the agent step's line says the harness runs
+ *   with. `turnLimit` is whether it takes a turn limit. `needsKey` is what a
+ *   run with no API key is told it needs, and `keyRefused` what to check when
+ *   the model API refuses the key.
+ */
+
+/** @type {Readonly<Record<string, Readonly<HarnessText>>>} */
+export const HARNESS_TEXT = Object.freeze({
+  "claude-code": Object.freeze({
+    webOff: "the web tools (WebFetch, WebSearch) are off",
+    agentStep: (kind) =>
+      `${kind === "subscription" ? "no --bare: the subscription path, with a placeholder token; project settings and MCP servers not loaded" : "--bare, a placeholder key"}, web tools off`,
+    turnLimit: true,
+    needsKey: "deep-scan needs an Anthropic API key",
+    keyRefused: "Check that the key is current and its Anthropic Console workspace is active",
+  }),
+  codex: Object.freeze({
+    webOff: "Codex CLI's web search is off",
+    agentStep: () =>
+      "a placeholder key, web search off, the checkout's Codex config removed and no AGENTS.md loaded",
+    turnLimit: false,
+    needsKey: "deep-scan on Codex CLI needs an OpenAI API key",
+    keyRefused: "Check that the key is current and its OpenAI project is active",
+  }),
+});

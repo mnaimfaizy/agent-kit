@@ -474,10 +474,26 @@ export function shimCalls(host) {
  * runtime CLI for the agent step: it reads the base URL from the launcher's
  * --settings and the key from its environment, as Claude Code would, and
  * calls the model API through the proxy; then it tries to use the proxy for
- * another host. Each answer is recorded to model.jsonl.
+ * another host. Each answer is recorded to model.jsonl. A Codex agent step
+ * reads its base URL from the config file the script writes, and calls the
+ * Responses API with its key as a bearer value.
  */
 export async function playAgent(host, args, turns) {
   const script = args.at(-1);
+  const codexUrl = /^base_url = "([^"]+)\/v1"$/m.exec(script)?.[1];
+  if (codexUrl !== undefined) {
+    const base = new URL(codexUrl);
+    base.hostname = "127.0.0.1";
+    const key = args.find((a) => a.startsWith("OPENAI_API_KEY="))?.split("=")[1];
+    const res = await fetch(`${base.origin}/v1/responses`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: '{"model":"m","input":[],"store":false}',
+    });
+    await res.arrayBuffer();
+    appendFileSync(join(host.dir, "model.jsonl"), `${JSON.stringify(["responses", res.status])}\n`);
+    return;
+  }
   const settings = JSON.parse(/--settings '([^']*)'/.exec(script)[1]);
   // The sandbox reaches the host as host.docker.internal; this test is on it.
   const baseUrl = new URL(settings.env.ANTHROPIC_BASE_URL);

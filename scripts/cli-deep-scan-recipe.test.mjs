@@ -215,6 +215,15 @@ describe("an invalid recipe is refused with a precise message", () => {
       /registries: write it as a block list/,
     ],
     [
+      "a legacy OpenAI key in a setup step",
+      recipe({
+        drop: ["fixtures"],
+        // Put together here, so no file holds a key's shape.
+        add: `fixtures:\n  - user: bot\n    token: ${["sk", "-", "x".repeat(20), "T3Blbk", "FJ", "x".repeat(20)].join("")}`,
+      }),
+      /an OpenAI API key/,
+    ],
+    [
       "a real credential in a fixture",
       recipe({
         drop: ["fixtures"],
