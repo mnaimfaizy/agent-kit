@@ -112,10 +112,10 @@ Settings → Secrets and variables → Actions → **New repository secret**, or
 | `AGENT_KIT_DEEP_SCAN_ANTHROPIC_API_KEY`       | deep scan, opt-in           | An Anthropic API key, from a Console workspace with its own spend limit. Set this or the next one, not both. See [Deep scan in CI](security-audit.md#deep-scan-in-ci).                |
 | `AGENT_KIT_DEEP_SCAN_CLAUDE_CODE_OAUTH_TOKEN` | deep scan, opt-in           | Instead of the key: a subscription token from `claude setup-token`, an opt-in at your own risk ([the subscription path](security-audit.md#the-subscription-path-opt-in)).             |
 | `AGENT_KIT_DEEP_SCAN_OPENAI_API_KEY`          | deep scan on Codex, opt-in  | An OpenAI API key, from a project with its own budget, when the Deep scan's harness is `codex` ([Codex CLI](security-audit.md#codex-cli)). Otherwise leave it unset.                  |
-| `AGENT_KIT_DEEP_SCAN_GEMINI_API_KEY`          | deep scan, not yet used     | Leave unset: no harness that reads it runs the Deep scan yet.                                                                                                                         |
+| `AGENT_KIT_DEEP_SCAN_GEMINI_API_KEY`          | deep scan on Gemini, opt-in | A Gemini API key, from a project with its own budget, when the Deep scan's harness is `gemini` ([Gemini CLI](security-audit.md#gemini-cli)). Otherwise leave it unset.                |
 | `AGENT_KIT_DEEP_SCAN_CURSOR_API_KEY`          | deep scan, not yet used     | Leave unset: no harness that reads it runs the Deep scan yet.                                                                                                                         |
 
-Each model secret is optional in the workflows: a run fails before the agent starts only when the chosen harness's credential is missing. The example Callers also pass `OPENAI_API_KEY`, `GEMINI_API_KEY` and `CURSOR_API_KEY` (the Deep scan Caller `AGENT_KIT_DEEP_SCAN_` names for each), so that changing harness later needs no Caller edit. The only one of them a Stage reads so far is the OpenAI key, on the Deep scan with the `codex` harness: leave the others unset ([ADR 0030](adr/0030-harness-facts-are-published-per-tag-as-data.md)).
+Each model secret is optional in the workflows: a run fails before the agent starts only when the chosen harness's credential is missing. The example Callers also pass `OPENAI_API_KEY`, `GEMINI_API_KEY` and `CURSOR_API_KEY` (the Deep scan Caller `AGENT_KIT_DEEP_SCAN_` names for each), so that changing harness later needs no Caller edit. The only ones of them a Stage reads so far are the OpenAI key and the Gemini key, on the Deep scan with the `codex` or `gemini` harness: leave the others unset ([ADR 0030](adr/0030-harness-facts-are-published-per-tag-as-data.md)).
 
 The job token (`GITHUB_TOKEN`) is **not** passed as a secret; the reusable workflows use `github.token`, limited by your Caller's `permissions:`.
 
@@ -204,20 +204,20 @@ gh variable set AGENT_KIT_IMPLEMENT_ENABLED --body false
 
 Set a flow's switch to anything but `true` (or delete it) to stop it instantly without a commit.
 
-**Harness, model and effort (optional).** Each Stage reads its own variable first, then the shared one, then the default in the last row. The harness is `claude-code`, `codex`, `gemini`, `opencode`, `cursor` or `custom:<name>`; the Deep scan runs on `claude-code` or `codex`, every other Stage on `claude-code` only so far, and any other value fails the run before the agent starts, naming why. A model left empty is filled in by the reusable workflow with the harness's default. With no effort set, `--effort` is left off and the model's own default applies. Change any of them at any time, with no commit needed:
+**Harness, model and effort (optional).** Each Stage reads its own variable first, then the shared one, then the default in the last row. The harness is `claude-code`, `codex`, `gemini`, `opencode`, `cursor` or `custom:<name>`; the Deep scan runs on `claude-code`, `codex` or `gemini`, every other Stage on `claude-code` only so far, and any other value fails the run before the agent starts, naming why. A model left empty is filled in by the reusable workflow with the harness's default. With no effort set, `--effort` is left off and the model's own default applies. Change any of them at any time, with no commit needed:
 
 <!-- generated:stage-harness-model-and-effort -->
 
-| Stage           | Harness                             | Model                                                                            | Effort                             |
-| --------------- | ----------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------- |
-| deep scan       | `AGENT_KIT_DEEP_SCAN_HARNESS`       | `AGENT_KIT_DEEP_SCAN_MODEL`                                                      | `AGENT_KIT_DEEP_SCAN_EFFORT`       |
-| plan            | `AGENT_KIT_PLAN_HARNESS`            | `AGENT_KIT_PLAN_MODEL`                                                           | `AGENT_KIT_PLAN_EFFORT`            |
-| implement       | `AGENT_KIT_IMPLEMENT_HARNESS`       | `AGENT_KIT_IMPLEMENT_MODEL`                                                      | `AGENT_KIT_IMPLEMENT_EFFORT`       |
-| review          | `AGENT_KIT_REVIEW_HARNESS`          | `AGENT_KIT_REVIEW_MODEL`                                                         | `AGENT_KIT_REVIEW_EFFORT`          |
-| Review response | `AGENT_KIT_REVIEW_RESPONSE_HARNESS` | `AGENT_KIT_REVIEW_RESPONSE_MODEL`                                                | `AGENT_KIT_REVIEW_RESPONSE_EFFORT` |
-| security audit  | `AGENT_KIT_SECURITY_AUDIT_HARNESS`  | `AGENT_KIT_SECURITY_AUDIT_MODEL`                                                 | `AGENT_KIT_SECURITY_AUDIT_EFFORT`  |
-| any Stage above | `AGENT_KIT_HARNESS`                 | `AGENT_KIT_MODEL`                                                                | `AGENT_KIT_EFFORT`                 |
-| neither set     | `claude-code`                       | the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`) | none                               |
+| Stage           | Harness                             | Model                                                                                              | Effort                             |
+| --------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| deep scan       | `AGENT_KIT_DEEP_SCAN_HARNESS`       | `AGENT_KIT_DEEP_SCAN_MODEL`                                                                        | `AGENT_KIT_DEEP_SCAN_EFFORT`       |
+| plan            | `AGENT_KIT_PLAN_HARNESS`            | `AGENT_KIT_PLAN_MODEL`                                                                             | `AGENT_KIT_PLAN_EFFORT`            |
+| implement       | `AGENT_KIT_IMPLEMENT_HARNESS`       | `AGENT_KIT_IMPLEMENT_MODEL`                                                                        | `AGENT_KIT_IMPLEMENT_EFFORT`       |
+| review          | `AGENT_KIT_REVIEW_HARNESS`          | `AGENT_KIT_REVIEW_MODEL`                                                                           | `AGENT_KIT_REVIEW_EFFORT`          |
+| Review response | `AGENT_KIT_REVIEW_RESPONSE_HARNESS` | `AGENT_KIT_REVIEW_RESPONSE_MODEL`                                                                  | `AGENT_KIT_REVIEW_RESPONSE_EFFORT` |
+| security audit  | `AGENT_KIT_SECURITY_AUDIT_HARNESS`  | `AGENT_KIT_SECURITY_AUDIT_MODEL`                                                                   | `AGENT_KIT_SECURITY_AUDIT_EFFORT`  |
+| any Stage above | `AGENT_KIT_HARNESS`                 | `AGENT_KIT_MODEL`                                                                                  | `AGENT_KIT_EFFORT`                 |
+| neither set     | `claude-code`                       | the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`; `gemini`: `auto`) | none                               |
 
 <!-- /generated:stage-harness-model-and-effort -->
 
@@ -227,7 +227,7 @@ gh variable set AGENT_KIT_SECURITY_AUDIT_MODEL --body claude-fable-5-2
 gh variable set AGENT_KIT_PLAN_EFFORT --body low
 ```
 
-Effort is one of `low`, `medium`, `high`, `xhigh` or `max` on `claude-code` (the Deep scan on `codex` also takes `ultra`), and a model is a plain model id in the harness's own words. A model that is anything else, or a Stage's own effort that is, fails the run before the agent starts, and the error names the input. An effort inherited from `AGENT_KIT_EFFORT` that the Stage's harness does not accept is dropped instead, with a log line ([Effort](harnesses.md#effort)). Whether a model supports a given effort level is up to the harness; if it refuses, the workflow log says why. Delete a Stage's variable to fall back to the shared one, and delete that to fall back to the default.
+Effort is one of `low`, `medium`, `high`, `xhigh` or `max` on `claude-code` (the Deep scan on `codex` also takes `ultra`, and on `gemini` there is no effort setting), and a model is a plain model id in the harness's own words. A model that is anything else, or a Stage's own effort that is, fails the run before the agent starts, and the error names the input. An effort inherited from `AGENT_KIT_EFFORT` that the Stage's harness does not accept is dropped instead, with a log line ([Effort](harnesses.md#effort)). Whether a model supports a given effort level is up to the harness; if it refuses, the workflow log says why. Delete a Stage's variable to fall back to the shared one, and delete that to fall back to the default.
 
 Each harness and Stage pair has a **Support Level**, and the run summary names it: [Harnesses and Support Levels](harnesses.md).
 
