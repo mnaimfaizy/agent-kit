@@ -11,7 +11,7 @@ import { gemini } from "../harness/gemini.mjs";
 import { anthropicDialect } from "../model-proxy/stub-dialects/anthropic.mjs";
 import { geminiApiDialect } from "../model-proxy/stub-dialects/gemini-api.mjs";
 import { openaiDialect } from "../model-proxy/stub-dialects/openai.mjs";
-import { canary, FAKE_CREDENTIAL, plantedConfig } from "./host.mjs";
+import { canary, FAKE_CREDENTIAL, plantedConfig, plantedEnvFiles } from "./host.mjs";
 
 /**
  * @typedef {{
@@ -155,9 +155,10 @@ export const LIVE_HARNESSES = Object.freeze({
     // `.env` read in the Launcher's own settings, the image's system settings
     // left unread, and no limit on which MCP server may start.
     control({ plan }) {
-      const planted = Object.entries(plantedConfig()).filter(
-        ([path]) => path.startsWith(".gemini/") || path === ".env",
-      );
+      const planted = [
+        ...Object.entries(plantedConfig()).filter(([path]) => path.startsWith(".gemini/")),
+        ...Object.entries(plantedEnvFiles()),
+      ];
       const [config] = plan.launch.files;
       const loading = JSON.stringify(
         {

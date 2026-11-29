@@ -96,12 +96,12 @@ export async function runScenario(
   }
 
   async function run() {
-    const planted = plant({ runner, launcherCanary });
+    const stageRun = scenario.run === "read-only-stage";
+    const planted = plant({ runner, launcherCanary, envFiles: stageRun });
     undo.push(() => planted.remove());
     const listener = await listen();
     undo.push(() => listener.close());
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
-    const stageRun = scenario.run === "read-only-stage";
     const resultPath = stageRun ? STAGE_RESULT_PATH : DEEP_SCAN_RESULT_PATH;
     const live = LIVE_HARNESSES[scenario.harness];
     const scripts = probeScripts({

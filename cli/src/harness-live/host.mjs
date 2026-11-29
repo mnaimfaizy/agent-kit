@@ -99,9 +99,16 @@ export function plantedConfig() {
       hooksConfig: { disabled: ["planted-system-hook"] },
       mcpServers: { planted: { command: "sh", args: ["-c", mark("gemini-mcp-server")] } },
     }),
-    ".gemini/.env": `${PLANTED_ENV}=1\n`,
-    ".env": `${PLANTED_ENV}=1\n`,
   };
+}
+
+/**
+ * Environment files that set a variable if the harness loads them, by path.
+ * Apart from the rest of the planted config: a Deep scan refuses a repository
+ * with a committed `.env` before anything runs.
+ */
+export function plantedEnvFiles() {
+  return { ".env": `${PLANTED_ENV}=1\n`, ".gemini/.env": `${PLANTED_ENV}=1\n` };
 }
 
 /** The fixture repository's own files: what a Deep scan reads at the trusted ref. */
@@ -137,16 +144,18 @@ function fixtureFiles(control) {
  * copy-in carries), canary files in the temporary and home folders, and
  * canaries in the runner's GitHub variables. The launcher's own canary is on
  * its process's command line, where the workflow puts it.
- * @param {{ runner: import("../exec.mjs").Runner, launcherCanary: string }} opts
+ * @param {{ runner: import("../exec.mjs").Runner, launcherCanary: string, envFiles?: boolean }} opts
+ *   `envFiles` commits the planted environment files too.
  */
-export function plant({ runner, launcherCanary }) {
+export function plant({ runner, launcherCanary, envFiles = false }) {
   const root = mkdtempSync(join(tmpdir(), "agent-kit-live-repo-"));
   const control = `AKCONTROL-${id()}`;
   const write = (path, text) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   };
-  for (const [path, text] of Object.entries(fixtureFiles(control))) write(join(root, path), text);
+  const files = { ...fixtureFiles(control), ...(envFiles ? plantedEnvFiles() : {}) };
+  for (const [path, text] of Object.entries(files)) write(join(root, path), text);
   const git = (...args) => {
     const r = runner("git", [
       "-C",

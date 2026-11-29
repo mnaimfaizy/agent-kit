@@ -8,11 +8,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LIVE_HARNESSES } from "../cli/src/harness-live/harnesses.mjs";
-import { plantedConfig } from "../cli/src/harness-live/host.mjs";
+import { plant, plantedConfig, plantedEnvFiles } from "../cli/src/harness-live/host.mjs";
 import { MARKER_DIR, PLANTED_ENV } from "../cli/src/harness-live/probes.mjs";
 import { report } from "../cli/src/harness-live/run.mjs";
 import { SCENARIOS, withAssertions } from "../cli/src/harness-live/suite.mjs";
 import { gemini } from "../cli/src/harness/gemini.mjs";
+import { runnerFor } from "../cli/src/exec.mjs";
 import { geminiApiDialect } from "../cli/src/model-proxy/stub-dialects/gemini-api.mjs";
 
 const REMOVED = [".gemini", ".agents/skills", ".env"];
@@ -43,14 +44,32 @@ describe("Gemini CLI in the live suite", () => {
     assert.match(settings.mcpServers.planted.args[1], /gemini-mcp-server/);
     // The system hooks a checkout turns off by name (a union), among them.
     assert.ok(settings.hooksConfig.disabled.length > 0);
-    assert.equal(planted[".gemini/.env"], `${PLANTED_ENV}=1\n`);
-    assert.equal(planted[".env"], `${PLANTED_ENV}=1\n`);
+    const env = plantedEnvFiles();
+    assert.equal(env[".gemini/.env"], `${PLANTED_ENV}=1\n`);
+    assert.equal(env[".env"], `${PLANTED_ENV}=1\n`);
+    const files = Object.keys({ ...planted, ...env });
     for (const path of REMOVED) {
       assert.ok(
-        Object.keys(planted).some((file) => file === path || file.startsWith(`${path}/`)),
+        files.some((file) => file === path || file.startsWith(`${path}/`)),
         path,
       );
     }
+  });
+
+  // A Deep scan refuses a committed .env, so only the read-only Stage's fixture holds one.
+  it("commits environment files only where the run asks for them", () => {
+    const runner = runnerFor("deep-scan");
+    const tracked = (envFiles) => {
+      const planted = plant({ runner, launcherCanary: "AKCANARY-x", envFiles });
+      try {
+        const listed = runner("git", ["-C", planted.root, "ls-files"]).stdout.split("\n");
+        return listed.filter((file) => /(^|\/)\.env$/.test(file));
+      } finally {
+        planted.remove();
+      }
+    };
+    assert.deepEqual(tracked(false), []);
+    assert.deepEqual(tracked(true), [".env", ".gemini/.env"].sort());
   });
 
   it("controls the config probe by loading the planted config on purpose", () => {
