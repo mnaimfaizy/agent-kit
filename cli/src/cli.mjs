@@ -1,9 +1,10 @@
 // Argument parsing and dispatch. Exit codes: 0 ok, 1 a check failed (or a
 // warning under --strict, the tag or the change was refused, or deep-scan
-// refused, or a sandbox step failed), 2 usage error (including a missing
-// answer when there is no terminal to ask on), 3 a deep-scan limit stopped
-// the run (after copying out any report and tearing the sandbox down), 130
-// or 143 deep-scan was interrupted by SIGINT or SIGTERM (likewise).
+// refused, a sandbox step failed, or a Stage did not complete), 2 usage error
+// (including a missing answer when there is no terminal to ask on), 3 a
+// deep-scan or stage limit stopped the run (after copying out any report and
+// tearing the sandbox down), 130 or 143 one was interrupted by SIGINT or
+// SIGTERM (likewise).
 
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
@@ -13,6 +14,7 @@ import { runnerFor } from "./exec.mjs";
 import { askYesNo } from "./prompt.mjs";
 import { CLI_VERSION, isReleaseTag } from "./tags.mjs";
 import { runInit } from "./init.mjs";
+import { runStage, STAGE_COMMANDS } from "./stage.mjs";
 import { runUpgrade } from "./upgrade.mjs";
 
 export const VERSION = CLI_VERSION;
@@ -43,6 +45,11 @@ Commands:
              is bounded by wall clocks, a turn limit and a token cap.
              With --verify <file> --ref <ref>, a local-only
              Verification run: does a fix hold for known findings?
+  stage      Run one CI Stage in the same sandbox, as the reusable
+             workflows do: stage audit, the static security audit.
+             Copies the checked-out commit in, hands the harness the
+             brief it is given, and writes the Stage result and the raw
+             transcript to private files. Writes nothing to GitHub.
 
 Options for doctor:
   --ci            Check only Kit-owned paths and uses: pins (no gh needed).
@@ -142,6 +149,25 @@ In GitHub Actions (GITHUB_ACTIONS=true) deep-scan keeps the Public-log
 rule: it prints nothing the scan shaped (the harness's error output, the
 model proxy's refusals), since the Actions log is world-readable.
 
+Options for stage audit (--harness, --credential, --credential-from,
+--model, --effort, --setup-minutes, --scan-minutes, --max-turns,
+--max-tokens and --proving-run as for deep-scan; the harness also from
+AGENT_KIT_SECURITY_AUDIT_HARNESS. On Claude Code a subscription token in
+CLAUDE_CODE_OAUTH_TOKEN is used before an API key. Defaults: setup 10
+min, scan 30 min, 100 turns, 5000000 tokens):
+  --brief <file>          The audit's brief, as the trusted step built it.
+  --result <file>         Write the Stage result, the report, to this new
+                          file.
+  --transcript <file>     Write the harness's raw event stream here
+                          (default: a new private folder). Never read.
+  --error-log <file>      Write the harness's error output here.
+  --trusted-ref <ref>     The commit the harness's instruction files come
+                          from (default: the checked-out one).
+  --untracked             Copy untracked files in too, such as a
+                          scanner's output.
+Exit codes: 0 the harness exited cleanly and left a valid result, 1
+refused or failed, 2 usage error, 3 a limit stopped the run.
+
 Options for upgrade:
   --tag <vY>      The Agent-kit tag to move to (asked for when missing).
   --from <vX>     The tag you are leaving, when the pins already name <vY>
@@ -185,6 +211,24 @@ const COMMAND_OPTIONS = {
     "verify",
     "ref",
     "proving-run",
+  ],
+  stage: [
+    "harness",
+    "credential",
+    "credential-from",
+    "setup-minutes",
+    "scan-minutes",
+    "max-turns",
+    "max-tokens",
+    "model",
+    "effort",
+    "proving-run",
+    "brief",
+    "result",
+    "transcript",
+    "error-log",
+    "trusted-ref",
+    "untracked",
   ],
 };
 
@@ -252,6 +296,12 @@ export async function main(argv, io) {
         report: { type: "string" },
         ref: { type: "string" },
         "proving-run": { type: "boolean" },
+        brief: { type: "string" },
+        result: { type: "string" },
+        transcript: { type: "string" },
+        "error-log": { type: "string" },
+        "trusted-ref": { type: "string" },
+        untracked: { type: "boolean" },
         yes: { type: "boolean", short: "y" },
         force: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -276,7 +326,18 @@ export async function main(argv, io) {
     stderr(`Unknown command: ${command}\n\n${USAGE}`);
     return 2;
   }
-  if (rest.length) {
+  // `stage` takes its Stage's name; no other command takes an argument.
+  if (command === "stage") {
+    const names = Object.keys(STAGE_COMMANDS).join(", ");
+    if (!rest.length) {
+      stderr(`stage needs a Stage name: ${names}`);
+      return 2;
+    }
+    if (rest.length > 1) {
+      stderr(`stage takes one Stage, got: ${rest.join(" ")}`);
+      return 2;
+    }
+  } else if (rest.length) {
     stderr(`${command} takes no arguments, got: ${rest.join(" ")}`);
     return 2;
   }
@@ -289,7 +350,8 @@ export async function main(argv, io) {
   }
   const runner =
     io.runner ??
-    runnerFor(command, {
+    // `stage` runs a Stage in the Deep scan's sandbox, on the same commands.
+    runnerFor(command === "stage" ? "deep-scan" : command, {
       ...(io.spawn ? { spawn: io.spawn } : {}),
       ...(io.spawnAsync ? { spawnAsync: io.spawnAsync } : {}),
     });
@@ -334,19 +396,34 @@ export async function main(argv, io) {
       verifyPath: values.verify,
       ref: values.ref,
       provingRun: Boolean(values["proving-run"]),
-      limitFlags: {
-        "setup-minutes": values["setup-minutes"],
-        "scan-minutes": values["scan-minutes"],
-        "max-turns": values["max-turns"],
-        "max-tokens": values["max-tokens"],
-      },
-      ...(io.platform !== undefined ? { platform: io.platform } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {}),
+      limitFlags: limitFlagsOf(values),
+      ...hostOf(io),
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
-      ...(io.signals !== undefined ? { signals: io.signals } : {}),
       ...(io.reportDir !== undefined ? { reportDir: io.reportDir } : {}),
-      ...(io.modelApi !== undefined ? { modelApi: io.modelApi } : {}),
-      ...(io.timers !== undefined ? { timers: io.timers } : {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "stage") {
+    stdout(`agent-kit stage ${VERSION}`);
+    return runStage({
+      cwd,
+      runner,
+      stage: rest[0],
+      harness: values.harness,
+      model: values.model,
+      effort: values.effort,
+      credential: values.credential,
+      credentialFrom: values["credential-from"],
+      briefPath: values.brief,
+      resultPath: values.result,
+      transcriptPath: values.transcript,
+      errorLogPath: values["error-log"],
+      trustedRef: values["trusted-ref"],
+      untracked: Boolean(values.untracked),
+      provingRun: Boolean(values["proving-run"]),
+      limitFlags: limitFlagsOf(values),
+      ...hostOf(io),
       out: stdout,
       err: stderr,
     });
@@ -370,6 +447,22 @@ export async function main(argv, io) {
   stdout(formatReport(report, { version: VERSION }));
   return report.exitCode;
 }
+
+/** The limit flags' values, keyed by flag name. */
+const limitFlagsOf = (values) => ({
+  "setup-minutes": values["setup-minutes"],
+  "scan-minutes": values["scan-minutes"],
+  "max-turns": values["max-turns"],
+  "max-tokens": values["max-tokens"],
+});
+
+/** The host's seams `deep-scan` and `stage` share, where `io` replaces them. */
+const hostOf = (io) =>
+  Object.fromEntries(
+    ["platform", "env", "signals", "modelApi", "timers"]
+      .filter((name) => io[name] !== undefined)
+      .map((name) => [name, io[name]]),
+  );
 
 async function upgrade(values, { cwd, runner, openRepo, prompt, stdout, stderr }) {
   if (!prompt) {

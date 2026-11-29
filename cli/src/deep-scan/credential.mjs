@@ -125,10 +125,18 @@ export function credentialSource(value, kind = API_KEY, harness = DEFAULT_HARNES
  *   runner: import("../exec.mjs").Runner,
  *   kind?: "api-key" | "subscription",
  *   harness?: string,
- * }} opts
+ *   command?: string,
+ * }} opts  `command` is the one the refusals name (default `deep-scan`).
  * @returns {{ credential: string, from: string } | { refused: string[] }}
  */
-export function readCredential({ source, env, runner, kind = API_KEY, harness = DEFAULT_HARNESS }) {
+export function readCredential({
+  source,
+  env,
+  runner,
+  kind = API_KEY,
+  harness = DEFAULT_HARNESS,
+  command: commandName = "deep-scan",
+}) {
   const claude = harness === DEFAULT_HARNESS;
   const token = kind === SUBSCRIPTION;
   if (source.kind === "op") {
@@ -137,7 +145,7 @@ export function readCredential({ source, env, runner, kind = API_KEY, harness = 
       return {
         refused: [
           `Could not read the model credential with op read: ${firstLine(r.stderr) || `exit ${r.status}`}`,
-          "Sign in to the 1Password CLI (op signin, or unlock the desktop app's integration) and check the reference, then run deep-scan again.",
+          `Sign in to the 1Password CLI (op signin, or unlock the desktop app's integration) and check the reference, then run ${commandName} again.`,
         ],
       };
     }
@@ -153,7 +161,7 @@ export function readCredential({ source, env, runner, kind = API_KEY, harness = 
   if (claude && !token && name.toUpperCase() === accepted[SUBSCRIPTION].env) {
     return notAnApiKey(name);
   }
-  const command = `npx @mnaimfaizy/agent-kit deep-scan${claude ? "" : ` --harness ${harness}`}${token ? " --credential subscription" : ""}`;
+  const command = `npx @mnaimfaizy/agent-kit ${commandName}${claude ? "" : ` --harness ${harness}`}${token ? " --credential subscription" : ""}`;
   const value = valueOf(env, name);
   if (!value) {
     return {
@@ -171,7 +179,7 @@ export function readCredential({ source, env, runner, kind = API_KEY, harness = 
   if (value.startsWith("op://")) {
     return {
       refused: [
-        `${name} holds a 1Password reference, not a ${token ? "token" : "key"}: run deep-scan under op run, which resolves it, for example:`,
+        `${name} holds a 1Password reference, not a ${token ? "token" : "key"}: run ${commandName} under op run, which resolves it, for example:`,
         `  op run -- ${command}`,
         "or pass the reference with --credential-from instead.",
       ],

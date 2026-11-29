@@ -1,10 +1,11 @@
 // Which harness a Stage runs on (ADR 0022): `--harness`, else the Stage's
 // `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else Claude Code. An
 // unknown name is refused before anything runs, with the names there are; so
-// is a harness this version has no adapter for, and, on the Deep scan, one the
-// model proxy cannot front (ADR 0023).
+// is a harness this version has no adapter for, and, on a security Stage, one
+// the model proxy cannot front (ADR 0023).
 
 import { ADAPTERS, DEFAULT_HARNESS } from "./adapters.mjs";
+import { SECURITY_STAGES } from "./support-levels.mjs";
 
 /** Every harness the kit names; `custom:<name>` names a Custom harness beside them. */
 export const HARNESS_NAMES = Object.freeze([
@@ -41,9 +42,10 @@ export function resolveHarness({ stage, flag, env = {} }) {
       unknown: true,
     };
   }
-  if (harness === "cursor" && stage === "deep-scan") {
+  if (harness === "cursor" && SECURITY_STAGES.includes(stage)) {
+    const runs = stage === "deep-scan" ? "Deep scan" : "static security audit";
     return {
-      refused: `${from} names Cursor CLI, which the model proxy cannot front, so it runs no Deep scan: its key would have to sit in the sandbox, and its spend could not be capped.`,
+      refused: `${from} names Cursor CLI, which the model proxy cannot front, so it runs no ${runs}: its key would have to sit in the sandbox, and its spend could not be capped.`,
     };
   }
   if (!Object.hasOwn(ADAPTERS, harness)) {

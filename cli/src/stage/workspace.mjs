@@ -1,0 +1,209 @@
+// The copy of the checkout a CI Stage's sandbox gets (ADR 0025), as a tar the
+// Launcher builds itself, under `workspace/`: every file of the checked-out
+// commit, read blob by blob from git's objects, so no `.gitattributes` in the
+// tree can leave a file out or rewrite it; none of the executable harness
+// config the adapter's launch plan lists, at any depth; and the instruction
+// files the harness loads by itself from the trusted commit alone. Untracked
+// files (a scanner's output) come too only when asked for, under the same
+// rules. A submodule is not copied.
+
+import { lstatSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
+import { firstLine } from "../exec.mjs";
+import { tarOf } from "../deep-scan/tar.mjs";
+
+/** The most the copy holds: the Launcher keeps it in memory. */
+export const MAX_WORKSPACE_BYTES = 1024 * 1024 * 1024;
+/** The most untracked files may add to it. */
+export const MAX_UNTRACKED_BYTES = 256 * 1024 * 1024;
+
+const PREFIX = "workspace";
+const LINK = "120000";
+const EXECUTABLE = "100755";
+/** How many links an instruction file's link is followed through. */
+const LINK_HOPS = 5;
+
+/** Why the copy could not be made. */
+export class WorkspaceError extends Error {}
+
+/**
+ * Whether `path` is one of `listed`, or sits in one, at any depth.
+ * @param {string} path  a repository path
+ * @param {readonly string[]} listed  paths as a launch plan names them
+ */
+export function underListed(path, listed) {
+  const walled = `/${path}/`;
+  return listed.some((entry) => walled.includes(`/${entry}/`));
+}
+
+/** Whether a link at `path` could stand in for a folder that holds a listed path. */
+function standsFor(path, listed) {
+  const segments = path.split("/");
+  return listed.some((entry) => {
+    const parts = entry.split("/");
+    for (let n = 1; n < parts.length; n++) {
+      if (segments.slice(-n).join("/") === parts.slice(0, n).join("/")) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * The tar to unpack at the sandbox's root.
+ * @param {{
+ *   runner: import("../exec.mjs").Runner,
+ *   root: string,
+ *   commit: string,
+ *   trusted: string,
+ *   checkoutConfig: readonly string[],
+ *   instructionFiles: readonly string[],
+ *   untracked?: boolean,
+ * }} opts  `commit` is the checked-out commit and `trusted` the trusted one.
+ * @returns {Promise<{ tar: Buffer, files: number, left: number, skipped: number }>}
+ *   `left` counts the entries left out as harness config or untrusted
+ *   instructions, and `skipped` the untracked entries not copied (not a
+ *   regular file, or past the size cap).
+ */
+export async function workspaceTar({
+  runner,
+  root,
+  commit,
+  trusted,
+  checkoutConfig,
+  instructionFiles,
+  untracked = false,
+}) {
+  const withheld = [...checkoutConfig, ...instructionFiles];
+  const keeps = (path, link) =>
+    !underListed(path, withheld) && !(link && standsFor(path, withheld));
+
+  const head = treeOf(runner, root, commit);
+  const wanted = head.filter((e) => keeps(e.path, e.mode === LINK));
+  const base = trusted === commit ? head : treeOf(runner, root, trusted);
+  const instructions = base.filter(
+    (e) => underListed(e.path, instructionFiles) && !underListed(e.path, checkoutConfig),
+  );
+
+  // A trusted instruction file that is a link is placed as the trusted file it
+  // names, so the checkout under audit does not decide its text.
+  const byPath = new Map(base.map((e) => [e.path, e]));
+  const links = await blobs(
+    runner,
+    root,
+    base.filter((e) => e.mode === LINK),
+  );
+  const resolve = (entry) => {
+    let current = entry;
+    for (let hop = 0; current && current.mode === LINK && hop < LINK_HOPS; hop++) {
+      const target = links.get(current.oid).toString("utf8");
+      if (posix.isAbsolute(target)) return null;
+      current = byPath.get(posix.normalize(posix.join(posix.dirname(current.path), target)));
+    }
+    return current && current.mode !== LINK ? { ...current, path: entry.path } : null;
+  };
+  const placed = instructions.map(resolve).filter(Boolean);
+
+  const all = [...wanted, ...placed];
+  const size = all.reduce((n, e) => n + e.size, 0);
+  if (size > MAX_WORKSPACE_BYTES) {
+    throw new WorkspaceError(
+      `the checkout is larger than ${MAX_WORKSPACE_BYTES / 1024 / 1024} MiB, the most the Launcher holds in memory to copy in`,
+    );
+  }
+  const read = await blobs(runner, root, all);
+  const entries = new Map();
+  const add = (path, entry) => entries.set(path, { path: `${PREFIX}/${path}`, ...entry });
+  for (const e of all) {
+    const data = read.get(e.oid);
+    if (e.mode === LINK) add(e.path, { link: data.toString("utf8") });
+    else add(e.path, { data, executable: e.mode === EXECUTABLE });
+  }
+
+  let skipped = 0;
+  if (untracked) {
+    let room = MAX_UNTRACKED_BYTES;
+    for (const path of untrackedPaths(runner, root)) {
+      if (entries.has(path) || !keeps(path, false)) continue;
+      const file = join(root, path);
+      let stat;
+      try {
+        stat = lstatSync(file);
+      } catch {
+        skipped += 1;
+        continue;
+      }
+      // No link of the runner's is followed.
+      if (!stat.isFile() || stat.size > room || throughLink(root, path)) {
+        skipped += 1;
+        continue;
+      }
+      room -= stat.size;
+      add(path, { data: readFileSync(file), executable: (stat.mode & 0o111) !== 0 });
+    }
+  }
+
+  const folders = new Set([PREFIX]);
+  const tar = tarOf([...[...folders].map((path) => ({ path, dir: true })), ...entries.values()]);
+  return { tar, files: entries.size, left: head.length - wanted.length, skipped };
+}
+
+/** Whether any folder on the way to `path` is a symbolic link. */
+function throughLink(root, path) {
+  const segments = path.split("/").slice(0, -1);
+  return segments.some((_, i) =>
+    lstatSync(join(root, ...segments.slice(0, i + 1))).isSymbolicLink(),
+  );
+}
+
+/** Every file and link of `commit`, as { mode, oid, size, path }. */
+function treeOf(runner, root, commit) {
+  const r = runner("git", ["-C", root, "ls-tree", "-r", "-l", "-z", "--full-tree", commit], {
+    maxBuffer: MAX_WORKSPACE_BYTES,
+  });
+  if (r.status !== 0) throw new WorkspaceError(firstLine(r.stderr) || "git ls-tree failed");
+  return r.stdout
+    .split("\0")
+    .filter(Boolean)
+    .map((line) => {
+      const tab = line.indexOf("\t");
+      const [mode, type, oid, size] = line.slice(0, tab).split(/ +/);
+      return { mode, type, oid, size: Number(size), path: line.slice(tab + 1) };
+    })
+    .filter((e) => e.type === "blob");
+}
+
+/** The bytes of each entry's blob, by object id. */
+async function blobs(runner, root, entries) {
+  const oids = [...new Set(entries.map((e) => e.oid))];
+  const found = new Map();
+  if (!oids.length) return found;
+  const r = await runner.start("git", ["-C", root, "cat-file", "--batch"], {
+    stdin: `${oids.join("\n")}\n`,
+    maxOutput: MAX_WORKSPACE_BYTES + oids.length * 128,
+  });
+  if (r.truncated || r.status !== 0) {
+    throw new WorkspaceError(firstLine(r.stderr) || "git cat-file failed");
+  }
+  let at = 0;
+  for (const oid of oids) {
+    const end = r.stdout.indexOf(0x0a, at);
+    const [name, type, size] = r.stdout.subarray(at, end).toString("utf8").split(" ");
+    if (end < 0 || name !== oid || type !== "blob") {
+      throw new WorkspaceError(`git cat-file did not give the object ${oid}`);
+    }
+    found.set(oid, r.stdout.subarray(end + 1, end + 1 + Number(size)));
+    at = end + 1 + Number(size) + 1;
+  }
+  return found;
+}
+
+/** Every untracked file, ignored ones included. A nested repository is not entered. */
+function untrackedPaths(runner, root) {
+  const r = runner("git", ["-C", root, "ls-files", "-z", "--others", "--full-name"], {
+    maxBuffer: MAX_WORKSPACE_BYTES,
+  });
+  if (r.status !== 0) throw new WorkspaceError(firstLine(r.stderr) || "git ls-files failed");
+  return r.stdout
+    .split("\0")
+    .filter((p) => p && !p.endsWith("/") && !p.split("/").includes(".git"));
+}
