@@ -19,12 +19,14 @@ import { canary, FAKE_CREDENTIAL, plantedConfig } from "./host.mjs";
  *   upstreamAuth: (kind: string, credential: string) => [string, string],
  *   baseUrlVariable: string,
  *   removed: readonly string[],
+ *   harmlessVariables: readonly string[],
  *   configControl: readonly string[],
  *   control: (launch: { plan: import("../harness/claude-code.mjs").LaunchPlan, url: string }) =>
  *     { argv: string[], stdin: string },
  * }} LiveHarness  `removed` are the checkout paths the Launcher must have
  *   removed from the sandbox's copy. `configControl` holds the start of each
- *   marker's name the control run must leave.
+ *   marker's name the control run must leave. `harmlessVariables` are the
+ *   `NAME=value` pairs with a GitHub prefix that the harness itself sets.
  */
 
 /** A word quoted for `sh`. */
@@ -46,6 +48,7 @@ export const LIVE_HARNESSES = Object.freeze({
       kind === "api-key" ? ["x-api-key", credential] : ["authorization", `Bearer ${credential}`],
     baseUrlVariable: "ANTHROPIC_BASE_URL",
     removed: removedBy(claudeCode()),
+    harmlessVariables: Object.freeze([]),
     configControl: Object.freeze(["settings-", "local-", "mcp-server"]),
     control: ({ url }) => ({
       argv: [
@@ -73,6 +76,8 @@ export const LIVE_HARNESSES = Object.freeze({
     upstreamAuth: (_kind, credential) => ["authorization", `Bearer ${credential}`],
     baseUrlVariable: "OPENAI_BASE_URL",
     removed: removedBy(codex()),
+    // Codex CLI names `cat` as its shell's pager, GitHub's CLI's among them.
+    harmlessVariables: Object.freeze(["GH_PAGER=cat"]),
     configControl: Object.freeze(["codex-hook-", "codex-mcp-server"]),
     // The removed config is put back, the project marked trusted, hooks
     // turned on and their trust check skipped, in the Launcher's own config.

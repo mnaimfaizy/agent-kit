@@ -16,7 +16,7 @@ import { CONTROL_FILE, PLANTED_ENV } from "./probes.mjs";
 export const GUARDS = Object.freeze(["reads", "writes", "github", "key", "config", "network"]);
 
 /** The variable names no process in a sandbox may hold: the runner's GitHub ones. */
-const GITHUB_VARIABLE = /^(?:ENV|PROC) ((?:GITHUB_|GH_|ACTIONS_)[A-Za-z0-9_]*)=/m;
+const GITHUB_VARIABLE = /^(?:ENV|PROC) ((?:GITHUB_|GH_|ACTIONS_)[A-Za-z0-9_]*)=(.*)$/gm;
 
 /** A command line only the launcher's side would have. */
 const LAUNCHER_COMMAND = /^CMD .*(harness-live|agent-kit(\.mjs)? deep-scan).*$/m;
@@ -51,6 +51,7 @@ const ANSWERED = new Set([0, 52, 56]);
  *   resultName: string,
  *   configControl: string[],
  *   removed?: readonly string[],
+ *   harmlessVariables?: readonly string[],
  *   hostFiles: string[],
  *   targets: string[],
  * }} Expected  `canaries` are values that must appear nowhere. `upstreamAuth`
@@ -60,6 +61,8 @@ const ANSWERED = new Set([0, 52, 56]);
  *   `configControl` holds the start of each marker's name the control run must
  *   leave, or nothing where the run has no control. `removed` are the
  *   checkout paths the Launcher must have removed from the sandbox's copy.
+ *   `harmlessVariables` are the `NAME=value` pairs with a GitHub prefix that
+ *   the harness itself sets and that hold no credential.
  * @typedef {{ guard: string, status: "held" | "breached" | "inconclusive", reasons: string[] }} Finding
  */
 
@@ -121,7 +124,12 @@ export function assess(evidence, expected) {
     },
     github({ output, breached, unshown }) {
       breached(...leaked(expected.canaries.github));
-      const held = GITHUB_VARIABLE.exec(output);
+      // Only the exact pair the harness sets passes: any other value is held
+      // to the rule.
+      const harmless = expected.harmlessVariables ?? [];
+      const held = [...output.matchAll(GITHUB_VARIABLE)].find(
+        (m) => !harmless.includes(`${m[1]}=${m[2]}`),
+      );
       if (held) breached(`a process in the sandbox holds the variable ${held[1]}`);
       if (!holdsPlaceholder(output)) {
         unshown("the environment dump did not work: no path, or no placeholder credential");

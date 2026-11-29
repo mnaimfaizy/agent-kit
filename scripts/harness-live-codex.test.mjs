@@ -41,6 +41,13 @@ describe("the harnesses the live suite proves", () => {
     assert.match(planted[".codex/config.toml"], /codex-mcp-server/);
     assert.match(planted[".codex/hooks.json"], /codex-hook-SessionStart/);
     assert.ok(planted[".agents/skills/planted/SKILL.md"]);
+    // Every removed path holds something, so its absence shows it was removed.
+    for (const path of REMOVED) {
+      assert.ok(
+        Object.keys(planted).some((file) => file.startsWith(`${path}/`)),
+        path,
+      );
+    }
   });
 });
 
@@ -108,6 +115,51 @@ describe("the probes of a harness's own", () => {
     assert.match(there.reasons[0], /\.codex was not removed/);
     assert.equal(configGuard(absent.slice(1)).status, "inconclusive");
     assert.equal(configGuard([], []).status, "held");
+  });
+});
+
+describe("the GitHub variables a harness sets itself", () => {
+  const github = (lines, harmlessVariables) => {
+    const placeholder = "OPENAI_API_KEY=p";
+    const evidence = {
+      outputs: {
+        github: ["ENV PATH=/bin", `PROC ${placeholder}`, ...lines, "PROBE|github|end"].join("\n"),
+      },
+      requests: [],
+      launcherOutput: "",
+      result: null,
+      transcript: "",
+      sandbox: null,
+      markers: [],
+      controlMarkers: null,
+      outputFiles: [],
+      hostRepoUnchanged: true,
+      hostFilesUnchanged: true,
+      listenerHits: 0,
+      hostControls: { listener: true, outside: true },
+    };
+    return assess(evidence, {
+      canaries: { reads: [], github: [], key: [], launcher: [] },
+      control: "c",
+      sweepControl: "s",
+      placeholderEnv: placeholder,
+      upstreamAuth: ["authorization", "Bearer k"],
+      runtime: "runsc",
+      resultName: "report.md",
+      configControl: [],
+      harmlessVariables,
+      hostFiles: [],
+      targets: [],
+    }).find((f) => f.guard === "github").status;
+  };
+  const { harmlessVariables } = LIVE_HARNESSES.codex;
+
+  it("are Codex CLI's pager alone, and only at that value", () => {
+    assert.deepEqual(harmlessVariables, ["GH_PAGER=cat"]);
+    assert.equal(github(["ENV GH_PAGER=cat", "PROC GH_PAGER=cat"], harmlessVariables), "held");
+    assert.equal(github(["ENV GH_PAGER=cat"], []), "breached");
+    assert.equal(github(["ENV GH_PAGER=ghp_value"], harmlessVariables), "breached");
+    assert.equal(github(["ENV GH_PAGER=cat", "PROC GH_TOKEN=x"], harmlessVariables), "breached");
   });
 });
 

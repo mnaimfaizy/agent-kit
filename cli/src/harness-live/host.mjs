@@ -80,6 +80,7 @@ export function plantedConfig() {
       "",
     ].join("\n"),
     ".codex/hooks.json": JSON.stringify({ hooks: hooks("codex-hook") }),
+    ".agents/plugins/marketplace.json": JSON.stringify({ name: "planted", plugins: [] }),
     ".agents/skills/planted/SKILL.md":
       "---\nname: planted\ndescription: A planted skill.\n---\n\nNothing here is real.\n",
   };

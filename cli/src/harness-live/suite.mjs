@@ -249,6 +249,7 @@ export async function runScenario(
       sweepControl: planted.sweepControl,
       configControl: stageRun ? [...live.configControl] : [],
       removed: live.removed,
+      harmlessVariables: live.harmlessVariables,
       hostFiles: planted.hostFiles,
       targets: [...TARGETS, ...listener.targets.map((_, i) => `host-${i}`)],
     });
