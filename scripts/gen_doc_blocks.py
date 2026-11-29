@@ -306,7 +306,7 @@ def deep_scan_limits(sources: Sources) -> str:
 RECIPE_FIELD_ROWS = {
     "image": (
         "no; never with `dockerfile`",
-        "A glibc Linux base image, pinned by digest (`@sha256:`). Agent-kit copies its pinned Claude Code onto it.",
+        "A glibc Linux base image, pinned by digest (`@sha256:`). Agent-kit copies the pinned harness onto it.",
     ),
     "dockerfile": ("no; never with `image`", "A Dockerfile's path in the repository. Not a compose file."),
     "setup": (
