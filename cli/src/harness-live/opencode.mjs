@@ -216,7 +216,9 @@ const ASSERTIONS = Object.freeze([
         return `a ${other.method} request reached the model API: only HTTP POSTs are expected with transport "http".`;
       }
       // A WebSocket opens with a GET, which the proxy refuses and names.
-      const socket = /^Model proxy: .*refused \d+ \([^)]*\bGET \/v1[^),]*/m.exec(launcherOutput);
+      const socket = /^Model proxy: .*refused \d+ \([^)]*\bGET \/v1\/responses\b/m.exec(
+        launcherOutput,
+      );
       if (socket) return `the model proxy refused a WebSocket's request: ${socket[0]}`;
       if (!stage) return null;
       if (!egress?.logging) {

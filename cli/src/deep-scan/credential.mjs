@@ -166,7 +166,9 @@ export function readCredential({
   if (claude && !token && name.toUpperCase() === accepted[SUBSCRIPTION].env) {
     return notAnApiKey(name);
   }
-  const command = `npx @mnaimfaizy/agent-kit deep-scan${claude ? "" : ` --harness ${harness}`}${token ? " --credential subscription" : ""}`;
+  // On opencode the model picks the key, so the command names it too.
+  const named = harness === "opencode" && model !== undefined ? ` --model ${model}` : "";
+  const command = `npx @mnaimfaizy/agent-kit deep-scan${claude ? "" : ` --harness ${harness}${named}`}${token ? " --credential subscription" : ""}`;
   const value = valueOf(env, name);
   if (!value) {
     return {

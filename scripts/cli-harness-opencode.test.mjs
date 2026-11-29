@@ -317,7 +317,7 @@ describe("the credential opencode accepts", () => {
       );
       const { refused } = read(p.model, others);
       assert.match(refused.join("\n"), new RegExp(`${p.env} is not set`));
-      assert.match(refused.join("\n"), /--harness opencode/);
+      assert.ok(refused.join("\n").includes(`--harness opencode --model ${p.model}`));
     });
   }
 
