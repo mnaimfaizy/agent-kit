@@ -42,7 +42,7 @@ const VERSION = "2.4.3";
  * (`node docker/harness-images/image.mjs record opencode`).
  */
 const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-opencode";
-const IMAGE_DIGEST = "sha256:0000000000000000000000000000000000000000000000000000000000000000"; // not yet built
+const IMAGE_DIGEST = "sha256:6f7c304a8aa75ad823d0f345eeab7024f3bd502ece39211723b05a2ed8699450"; // inputs-bada713720af3f1339b1c796d7efa4ec
 
 /**
  * The providers opencode runs on, by its own id for each: the model proxy
