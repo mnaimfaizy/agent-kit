@@ -48,14 +48,16 @@ A Stage's effort is written in its harness's own words and passed through as it 
 
 Each kit tag ships `cli/harnesses.json`, in the repository and in the npm package ([ADR 0030](adr/0030-harness-facts-are-published-per-tag-as-data.md)). Preflight, `doctor`, `init` and this page read it. It holds `stages` and, under `harnesses`, one entry per built-in harness:
 
-| Field           | Holds                                                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `displayName`   | The harness's name as people read it.                                                                              |
-| `secrets`       | The kit secrets it accepts, the preferred one first, each with its `name` and a `whereToGet` line.                 |
-| `effortValues`  | The effort values it accepts; empty when it has no effort setting.                                                 |
-| `noEffort`      | `true` when it has no effort setting.                                                                              |
-| `defaultModel`  | The model a Stage gets when none is named.                                                                         |
-| `supportLevels` | One cell per Stage: `level` (`documented`, `tried`, `verified`, or `null` for none) and the `run` link, or `null`. |
+| Field           | Holds                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `displayName`   | The harness's name as people read it.                                                                                        |
+| `secrets`       | The kit secrets it accepts, the preferred one first, each with its `name` and a `whereToGet` line.                           |
+| `effortValues`  | The effort values it accepts; empty when it has no effort setting.                                                           |
+| `noEffort`      | `true` when it has no effort setting.                                                                                        |
+| `defaultModel`  | The model a Stage gets when none is named.                                                                                   |
+| `supportLevels` | One cell per Stage: `level` (`documented`, `tried`, `verified`, or `null` for none), the `run` link, or `null`, and `wired`. |
+
+A cell's `wired` is `true` when that tag's kit runs the Stage on the harness, and `false` when its reusable workflow refuses it, whatever the level: a pair starts at `documented` before its Stage runs on the harness. `agent-kit init` keeps such a Stage on `claude-code`. A tag from before the field is judged by `level` alone.
 
 The file's shape is grow-only: a field may be added, and is never renamed or removed, because an older CLI reads a newer tag's file and a newer CLI an older one.
 

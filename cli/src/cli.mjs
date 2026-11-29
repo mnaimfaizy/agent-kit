@@ -63,6 +63,8 @@ Options for init (each one is asked for when missing, on a terminal):
   --preset <name|none>    Inline examples/setup-presets/<name>.sh as
                           setup_commands (pipeline, review-response;
                           default none).
+  --harness <name>        The harness for every Stage (default claude-code);
+                          it changes only the printed steps.
   --threat-pack-dir <d>   Where the Threat pack goes (audit; default .security).
   --yes                   Ask nothing; every answer comes from flags.
   --force                 Overwrite existing Callers, Threat pack files and
@@ -161,6 +163,7 @@ const COMMAND_OPTIONS = {
     "default-branch",
     "verify",
     "preset",
+    "harness",
     "threat-pack-dir",
     "yes",
     "force",
@@ -303,6 +306,7 @@ export async function main(argv, io) {
         defaultBranch: values["default-branch"],
         verify: values.verify,
         preset: values.preset,
+        harness: values.harness,
         threatPackDir: values["threat-pack-dir"],
       },
       force: Boolean(values.force),

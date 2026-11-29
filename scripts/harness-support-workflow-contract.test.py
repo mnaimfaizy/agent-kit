@@ -17,7 +17,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
-CLAUDE = json.loads((ROOT / "cli" / "harnesses.json").read_text(encoding="utf-8"))["harnesses"]["claude-code"]
+HARNESSES = json.loads((ROOT / "cli" / "harnesses.json").read_text(encoding="utf-8"))["harnesses"]
+CLAUDE = HARNESSES["claude-code"]
 # Each workflow's Stage as harnesses.json names it, and its variable token.
 STAGES = {
     "agent-plan-reusable.yml": ("plan", "PLAN"),
@@ -46,7 +47,7 @@ def check_step(name: str) -> dict:
 
 
 def run_check(
-    name: str, effort: str = "", inherited: bool = False
+    name: str, effort: str = "", inherited: bool = False, harness: str = "claude-code"
 ) -> tuple[subprocess.CompletedProcess, dict[str, str], str]:
     """The check step's result, its outputs and the run summary it wrote."""
     bash = shutil.which("bash")
@@ -60,7 +61,8 @@ def run_check(
         summary.write_text("", encoding="utf-8")
         env = {
             **os.environ,
-            "HARNESS": "claude-code",
+            "HARNESS": harness,
+            "HAS_OPENAI_KEY": "true",
             "MODEL": "",
             "EFFORT": effort,
             "EFFORT_INHERITED": str(inherited).lower(),
@@ -149,6 +151,20 @@ def test_stages_run_at_documented_with_a_warning_in_the_run_summary() -> None:
         assert warned == (level == "documented"), (name, summary, r.stdout)
         # The step holds the level harnesses.json does: raising a cell means raising it here.
         assert f"level={level}\n" in check_step(name)["run"], name
+
+
+def test_each_cells_wired_says_whether_the_stages_check_runs_the_harness() -> None:
+    # `agent-kit init` pins a Stage by this field, so it follows the check step:
+    # its `wired=` line, or the Deep scan's per-harness arms.
+    for name, (stage, _) in STAGES.items():
+        for harness, facts in HARNESSES.items():
+            # The Deep scan refuses both of Claude Code's credentials together.
+            r, _, _ = run_check(name, harness=harness)
+            refused = "::error title=Harness not wired::" in r.stdout
+            wired = facts["supportLevels"][stage]["wired"]
+            assert wired is not refused, (name, harness, wired, r.stdout)
+            if wired:
+                assert r.returncode == 0, (name, harness, r.stdout, r.stderr)
 
 
 def test_no_reusable_workflow_exposes_the_proving_run_flag() -> None:

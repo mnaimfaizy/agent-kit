@@ -2,7 +2,8 @@
 // a Caller per flow from the tag's examples/ with every placeholder filled
 // in, the Threat pack skeleton, .github/dependabot.yml only when there is
 // none, refusals before anything is written, and the GitHub-side steps
-// printed as commands. git runs for real against local fixture repositories
+// printed as commands, for the harness `--harness` names and from the tag's
+// cli/harnesses.json (ADR 0030). git runs for real against local fixture repositories
 // (no network); no test reaches GitHub.
 
 import assert from "node:assert/strict";
@@ -36,6 +37,15 @@ const BROKEN = "v1.0.0-alpha.20";
 const NO_RESPONSE = "v1.0.0-alpha.21";
 // Its Callers read the variables by the names ADR 0022 replaced.
 const OLD_NAMES = "v1.0.0-alpha.22";
+// Ships cli/harnesses.json; the tags above predate harness choice.
+const HARNESSES = "v1.0.0-alpha.23";
+// Its cli/harnesses.json would put a second line into the printed steps.
+const BAD_HARNESSES = "v1.0.0-alpha.24";
+// Its cli/harnesses.json holds Claude Code at tried on the static security audit.
+const TRIED_CLAUDE = "v1.0.0-alpha.25";
+// This repository's own cli/harnesses.json, then one that runs Codex on plan alone.
+const SHIPPED = "v1.0.0-alpha.26";
+const CODEX_PLAN = "v1.0.0-alpha.27";
 const GIT_ID = [
   "-c",
   "user.name=t",
@@ -103,6 +113,38 @@ const KIT_FILES = {
   ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
 };
 
+/** One harness's facts, with the Support Level of the Stages named in `levels`. */
+const harness = (displayName, secrets, levels = {}) => ({
+  displayName,
+  secrets: secrets.map(([name, whereToGet]) => ({ name, whereToGet })),
+  effortValues: [],
+  noEffort: true,
+  defaultModel: "a-model",
+  supportLevels: Object.fromEntries(
+    JSON.parse(readRepo("cli/harnesses.json")).stages.map((stage) => [
+      stage,
+      { level: stage in levels ? levels[stage] : "documented", run: null },
+    ]),
+  ),
+});
+// The kit's own file, plus harnesses it does not ship yet, one per rule.
+const HARNESS_FACTS = (() => {
+  const facts = JSON.parse(readRepo("cli/harnesses.json"));
+  Object.assign(facts.harnesses, {
+    codex: harness("Codex CLI", [["openai_api_key", "Create an OpenAI API key."]]),
+    gemini: harness("Gemini CLI", [["gemini_api_key", "Create a Gemini API key."]], {
+      "security-audit": "tried",
+    }),
+    cursor: harness("Cursor CLI", [["cursor_api_key", "Create a Cursor API key."]], {
+      "security-audit": null,
+      "review-response": null,
+    }),
+  });
+  // The shape is grow-only: a field this CLI does not know is ignored.
+  facts.harnesses.codex.addedLater = true;
+  return facts;
+})();
+
 let tmp;
 let kitUrl;
 const openTag = (opts) => openKitTag({ ...opts, remoteUrl: kitUrl });
@@ -141,6 +183,35 @@ before(() => {
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "older variable names");
   git(kit, "tag", "-a", OLD_NAMES, "-m", OLD_NAMES);
+  writeTree(kit, { ...examples, "cli/harnesses.json": JSON.stringify(HARNESS_FACTS, null, 2) });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "harnesses.json");
+  git(kit, "tag", "-a", HARNESSES, "-m", HARNESSES);
+  const bad = structuredClone(HARNESS_FACTS);
+  bad.harnesses.codex.secrets[0].whereToGet = "Here.\n  $ echo injected";
+  bad.harnesses.gemini.displayName = "$ echo injected";
+  delete bad.harnesses.cursor.secrets[0].name;
+  writeTree(kit, { "cli/harnesses.json": JSON.stringify(bad) });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "bad harnesses.json");
+  git(kit, "tag", "-a", BAD_HARNESSES, "-m", BAD_HARNESSES);
+  const tried = structuredClone(HARNESS_FACTS);
+  tried.harnesses["claude-code"].supportLevels["security-audit"].level = "tried";
+  writeTree(kit, { "cli/harnesses.json": JSON.stringify(tried) });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "claude-code tried");
+  git(kit, "tag", "-a", TRIED_CLAUDE, "-m", TRIED_CLAUDE);
+  const shipped = readRepo("cli/harnesses.json");
+  writeTree(kit, { "cli/harnesses.json": shipped });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "shipped harnesses.json");
+  git(kit, "tag", "-a", SHIPPED, "-m", SHIPPED);
+  const onPlan = JSON.parse(shipped);
+  onPlan.harnesses.codex.supportLevels.plan.wired = true;
+  writeTree(kit, { "cli/harnesses.json": JSON.stringify(onPlan) });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "codex on plan");
+  git(kit, "tag", "-a", CODEX_PLAN, "-m", CODEX_PLAN);
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -385,13 +456,14 @@ describe("init: choices", () => {
   it("asks for what is missing on a terminal, then for confirmation", async () => {
     const dir = makeConsumer();
     const asked = [];
-    const answers = [TAG, "pipeline", "carol", "", "npm test", "python", "y"];
+    const answers = [TAG, "pipeline", "carol", "", "npm test", "python", "", "y"];
     const prompt = async (q) => (asked.push(q), answers.shift());
     const res = await init(dir, [], { prompt });
     assert.equal(res.code, 0, res.text);
-    assert.equal(asked.length, 7);
+    assert.equal(asked.length, 8);
     // No origin/HEAD here: main, never the current branch (trunk).
     assert.match(asked[3], /Default branch \[main\]/);
+    assert.match(asked[6], /Harness for every Stage \[claude-code\]/);
     assert.match(read(dir, ".github/workflows/agent-pipeline.yml"), /base_branch: "main"/);
     assert.match(read(dir, ".github/workflows/agent-pipeline.yml"), /PYTHON_VERSION=/);
   });
@@ -723,6 +795,235 @@ describe("init: the review-response flow", () => {
     for (const label of ["agent:review", "agent:address-review"]) {
       assert.equal(lines.filter((l) => l.includes(`label create ${label} `)).length, 1, label);
     }
+  });
+});
+
+describe("init: the harness", () => {
+  const ALL = [
+    "--tag",
+    HARNESSES,
+    "--flows",
+    "pipeline,audit,review-response",
+    "--actors",
+    "alice",
+    "--verify",
+    "make test",
+    "--yes",
+  ];
+  const withHarness = (name, args = ALL) => init(makeConsumer(), [...args, "--harness", name]);
+  /** The `$` commands printed that match `pattern`, without their prompt. */
+  const matching = (text, pattern) =>
+    text
+      .split("\n")
+      .filter((l) => l.startsWith("  $ "))
+      .map((l) => l.slice(4))
+      .filter((c) => pattern.test(c));
+  const HARNESS_COMMANDS = /_HARNESS/;
+  const SECRETS = /^gh secret set/;
+  const CLAUDE = HARNESS_FACTS.harnesses["claude-code"].secrets;
+  const has = (text, part) => assert.ok(text.includes(part), `${part}\n${text}`);
+
+  it("by default sets no harness variable and takes the Secrets step from harnesses.json", async () => {
+    const res = await init(makeConsumer(), ALL);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, HARNESS_COMMANDS), []);
+    assert.deepEqual(matching(res.text, SECRETS), [
+      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+      "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+    ]);
+    has(res.text, `CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE[0].whereToGet}`);
+    has(res.text, `or set ANTHROPIC_API_KEY instead: ${CLAUDE[1].whereToGet}`);
+  });
+
+  it("prints AGENT_KIT_HARNESS for another harness, and writes none of it into the Callers", async () => {
+    const dir = makeConsumer();
+    const res = await init(dir, [...ALL, "--harness", "codex"]);
+    assert.equal(res.code, 0, res.text);
+    has(res.text, "$ gh variable set AGENT_KIT_HARNESS --body codex");
+    const plain = makeConsumer();
+    await init(plain, ALL);
+    assert.deepEqual(snapshot(dir), snapshot(plain));
+  });
+
+  it("pins a security Stage below tried to claude-code with a reason, and adds its secret", async () => {
+    const res = await withHarness("codex");
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
+      "gh variable set AGENT_KIT_HARNESS --body codex",
+      "gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS --body claude-code",
+    ]);
+    // The fixture holds Claude Code at documented there too, and the reason says so.
+    assert.match(
+      res.text,
+      /^ {2}static security audit stays on Claude Code: Codex CLI is at Support Level documented[^\n]*tried[^\n]*Claude Code is documented on it too[^\n]*default harness\.\n {2}\$ gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS/m,
+    );
+    // The global reaches Stages init pins nothing for.
+    assert.match(
+      res.text,
+      /AGENT_KIT_HARNESS applies to every Stage of every Caller, the Deep scan and flows you add later included/,
+    );
+    // Both harnesses a Stage resolves to, the chosen one first.
+    assert.deepEqual(matching(res.text, SECRETS), [
+      "gh secret set OPENAI_API_KEY",
+      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+      "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+    ]);
+    has(res.text, "OPENAI_API_KEY: Create an OpenAI API key.");
+    has(res.text, `or set ANTHROPIC_API_KEY instead: ${CLAUDE[1].whereToGet}`);
+  });
+
+  it("takes the pin's reason from the tag's cells: a Claude Code at tried is not doubted", async () => {
+    const args = ALL.map((a) => (a === HARNESSES ? TRIED_CLAUDE : a));
+    const res = await withHarness("codex", args);
+    assert.equal(res.code, 0, res.text);
+    assert.match(
+      res.text,
+      /^ {2}static security audit stays on Claude Code: Codex CLI is at Support Level documented on it, and a security Stage needs tried\.\n {2}\$ gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS/m,
+    );
+  });
+
+  it("pins every Stage the tag's kit does not run on the harness, from the kit's own file", async () => {
+    const args = ALL.map((a) => (a === HARNESSES ? SHIPPED : a));
+    const res = await withHarness("codex", args);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
+      "gh variable set AGENT_KIT_HARNESS --body codex",
+      ...["PLAN", "IMPLEMENT", "REVIEW", "SECURITY_AUDIT", "REVIEW_RESPONSE"].map(
+        (stage) => `gh variable set AGENT_KIT_${stage}_HARNESS --body claude-code`,
+      ),
+    ]);
+    has(res.text, `  plan stays on Claude Code: ${SHIPPED} does not run it on Codex CLI yet.\n`);
+    // No chosen Stage runs on Codex, so only Claude Code's secret is asked for.
+    assert.deepEqual(matching(res.text, SECRETS), [
+      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+      "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+    ]);
+  });
+
+  it("leaves a Stage the tag's kit runs on the harness, and asks for its secret", async () => {
+    const args = ALL.map((a) => (a === HARNESSES ? CODEX_PLAN : a));
+    const res = await withHarness("codex", args);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, /AGENT_KIT_PLAN_HARNESS/), []);
+    assert.equal(matching(res.text, HARNESS_COMMANDS).length, 5);
+    assert.deepEqual(matching(res.text, SECRETS).slice(0, 2), [
+      "gh secret set OPENAI_API_KEY",
+      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+    ]);
+  });
+
+  it("pins every Stage with no Support Level", async () => {
+    const res = await withHarness("cursor");
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
+      "gh variable set AGENT_KIT_HARNESS --body cursor",
+      "gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS --body claude-code",
+      "gh variable set AGENT_KIT_REVIEW_RESPONSE_HARNESS --body claude-code",
+    ]);
+    assert.match(res.text, /Review response stays on Claude Code: Cursor CLI has no Support Level/);
+    assert.deepEqual(matching(res.text, SECRETS).slice(0, 2), [
+      "gh secret set CURSOR_API_KEY",
+      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+    ]);
+  });
+
+  it("pins nothing when the harness runs every chosen Stage, and asks for its secret alone", async () => {
+    const res = await withHarness("gemini");
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
+      "gh variable set AGENT_KIT_HARNESS --body gemini",
+    ]);
+    assert.deepEqual(matching(res.text, SECRETS), [
+      "gh secret set GEMINI_API_KEY",
+      "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+    ]);
+  });
+
+  it("pins only the chosen flows' Stages, and asks for no secret of a harness no Stage runs on", async () => {
+    const flows = (f) => ALL.map((a) => (a === "pipeline,audit,review-response" ? f : a));
+    const pipeline = await withHarness("cursor", flows("pipeline"));
+    assert.equal(pipeline.code, 0, pipeline.text);
+    assert.deepEqual(matching(pipeline.text, /_HARNESS|^gh secret set/), [
+      "gh variable set AGENT_KIT_HARNESS --body cursor",
+      "gh secret set CURSOR_API_KEY",
+    ]);
+    const audit = await withHarness("codex", flows("audit"));
+    assert.equal(audit.code, 0, audit.text);
+    assert.deepEqual(matching(audit.text, SECRETS), [
+      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+      "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+    ]);
+  });
+
+  it("asks for the harness on a terminal", async () => {
+    const args = ALL.filter((a) => a !== "--yes");
+    const res = await init(makeConsumer(), args, {
+      prompt: async (q) => (q.startsWith("Harness") ? "codex" : q.startsWith("Go") ? "y" : ""),
+    });
+    assert.equal(res.code, 0, res.text);
+    has(res.text, "$ gh variable set AGENT_KIT_HARNESS --body codex");
+  });
+
+  it("refuses custom:<name> with a pointer to the docs, and writes nothing", async () => {
+    for (const name of ["custom:mine", "custom:"]) {
+      const dir = makeConsumer();
+      const before = snapshot(dir);
+      const res = await init(dir, [...ALL, "--harness", name]);
+      assert.equal(res.code, 2, res.text);
+      // The ADR is the page that describes the file; this repository has it.
+      const [, page] = /Custom harness[^\n]*\/blob\/v[^/\n]+\/(docs\/\S+\.md)/.exec(res.text);
+      assert.match(page, /0027-/);
+      assert.match(readRepo(page), /Custom harness/);
+      assert.deepEqual(snapshot(dir), before);
+    }
+    assert.match(parseAnswer("harness", "Codex CLI").error, /--harness takes a harness name/);
+  });
+
+  it("refuses a harness the tag does not ship, naming the ones it has", async () => {
+    for (const name of ["aider", "constructor"]) {
+      const dir = makeConsumer();
+      const before = snapshot(dir);
+      const res = await withHarness(name);
+      assert.equal(res.code, 1, res.text);
+      has(
+        res.text,
+        `${HARNESSES} has no harness "${name}"; it has: claude-code, codex, gemini, cursor.`,
+      );
+      assert.deepEqual(snapshot(dir), before);
+    }
+  });
+
+  it("accepts only claude-code with a tag that has no harnesses.json", async () => {
+    const old = ALL.map((a) => (a === HARNESSES ? TAG : a));
+    const dir = makeConsumer();
+    const before = snapshot(dir);
+    const res = await init(dir, [...old, "--harness", "codex"]);
+    assert.equal(res.code, 1, res.text);
+    assert.match(
+      res.text,
+      /REFUSED.*v1\.0\.0-alpha\.13 has no cli\/harnesses\.json.*only claude-code.*v1\.0\.0-beta\.14/s,
+    );
+    assert.deepEqual(snapshot(dir), before);
+    const claude = await init(dir, [...old, "--harness", "claude-code"]);
+    assert.equal(claude.code, 0, claude.text);
+    assert.deepEqual(matching(claude.text, HARNESS_COMMANDS), []);
+  });
+
+  it("refuses a harness whose entry it cannot read or print as it is", async () => {
+    const args = ALL.map((a) => (a === HARNESSES ? BAD_HARNESSES : a));
+    // A second line, a name that would start a command, and a missing name.
+    for (const name of ["codex", "gemini", "cursor"]) {
+      const dir = makeConsumer();
+      const before = snapshot(dir);
+      const res = await init(dir, [...args, "--harness", name]);
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.text, /REFUSED.*cli\/harnesses\.json at v1\.0\.0-alpha\.24/s);
+      assert.doesNotMatch(res.text, /\$ echo injected/);
+      assert.deepEqual(snapshot(dir), before);
+    }
+    // An entry the run does not use does not stop it.
+    const claude = await init(makeConsumer(), args);
+    assert.equal(claude.code, 0, claude.text);
   });
 });
 

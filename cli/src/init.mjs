@@ -3,6 +3,8 @@
 // examples/ with its placeholders filled in, writes the Threat pack skeleton
 // and (if there is none) .github/dependabot.yml, then prints the GitHub-side
 // steps as `gh` commands for the Consumer to run. It writes only local files.
+// The steps for the chosen harness come from the tag's cli/harnesses.json
+// (ADR 0030); nothing about a harness is written into a Caller.
 //
 // Plan first, then write: every file is read and every refusal checked
 // before anything on disk changes.
@@ -28,7 +30,7 @@ import {
   uncommittedChanges,
 } from "./local-writes.mjs";
 import { caseCollisions, checkSafePath, fileDirConflicts } from "./safe-paths.mjs";
-import { isReleaseTag } from "./tags.mjs";
+import { CLI_VERSION, isReleaseTag } from "./tags.mjs";
 import {
   DEFAULT_THREAT_PACK_DIR,
   FLOWS,
@@ -70,6 +72,32 @@ const RESPONSE_LABEL = [
   "Agent-kit: answer the review on this PR",
 ];
 
+const DEFAULT_HARNESS = "claude-code";
+const HARNESS_NAME = /^[a-z][a-z0-9-]*$/;
+const SECRET_INPUT = /^[a-z][a-z0-9_]*$/;
+const HARNESS_FILE = "cli/harnesses.json";
+/** The first tag that ships `cli/harnesses.json`: older ones run claude-code alone. */
+const FIRST_HARNESS_TAG = "v1.0.0-beta.14";
+/** The page that describes the Custom harness file. */
+const CUSTOM_DOCS_URL = `https://github.com/${DEFAULT_KIT_REPO}/blob/v${CLI_VERSION}/docs/adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md`;
+
+/** The Stages each flow runs, and how a reason names each one. */
+const FLOW_STAGES = {
+  pipeline: ["plan", "implement", "review"],
+  audit: ["security-audit"],
+  "review-response": ["review-response"],
+};
+const STAGE_NAMES = {
+  plan: "plan",
+  implement: "implement",
+  review: "review",
+  "security-audit": "static security audit",
+  "review-response": "Review response",
+};
+/** The Stages that need a pair at `tried` or above (ADR 0028). */
+const SECURITY_STAGES = new Set(["security-audit"]);
+const LEVELS = ["documented", "tried", "verified"];
+
 /** The `init` answers, as flags name them, with what each one asks. */
 export const QUESTIONS = [
   { key: "tag", flag: "--tag <vX>", ask: "Agent-kit tag to adopt (for example v1.0.0)" },
@@ -102,10 +130,15 @@ export const QUESTIONS = [
     ask: "Folder for the Threat pack",
     only: ["audit"],
   },
+  { key: "harness", flag: "--harness <name>", ask: "Harness for every Stage" },
 ];
 
 /** Answers with a default: asked about only on a terminal, never required. */
-const DEFAULTS = { preset: "none", threatPackDir: DEFAULT_THREAT_PACK_DIR };
+const DEFAULTS = {
+  preset: "none",
+  threatPackDir: DEFAULT_THREAT_PACK_DIR,
+  harness: DEFAULT_HARNESS,
+};
 
 const split = (s) =>
   String(s)
@@ -180,6 +213,18 @@ export function parseAnswer(key, raw, { prompted = false } = {}) {
       }
       return { value: dir };
     }
+    case "harness":
+      // Which names exist is the tag's to say, so planInit checks that.
+      if (s.startsWith("custom:")) {
+        return {
+          error:
+            "--harness takes a built-in harness. A Custom harness is a file you write " +
+            `deliberately, so init does not set one up: see ${CUSTOM_DOCS_URL}`,
+        };
+      }
+      return HARNESS_NAME.test(s)
+        ? { value: s }
+        : { error: `--harness takes a harness name, got ${JSON.stringify(s)}` };
     default:
       throw new Error(`unknown answer ${key}`);
   }
@@ -274,6 +319,131 @@ function presetText(snap, name) {
   return text;
 }
 
+/** A line of text that prints as one line, as it is. */
+const isLine = (v) => typeof v === "string" && v !== "" && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(v);
+
+/** Whether init can go by a harness's entry, and print its text as it is. */
+const readable = (h) =>
+  isLine(h?.displayName) &&
+  // It starts a printed line, which must not look like a `$` command.
+  /^[\p{L}\p{N}]/u.test(h.displayName) &&
+  Array.isArray(h.secrets) &&
+  h.secrets.length > 0 &&
+  h.secrets.every(
+    (x) => typeof x?.name === "string" && SECRET_INPUT.test(x.name) && isLine(x.whereToGet),
+  ) &&
+  typeof h.supportLevels === "object" &&
+  h.supportLevels !== null;
+
+/**
+ * The harnesses in the tag's `cli/harnesses.json`, or null for a tag from
+ * before it. The tag's file, never the installed CLI's adapters; its shape
+ * only grows, so fields this CLI does not know are ignored.
+ */
+function tagHarnesses(snap) {
+  const text = tagText(snap, HARNESS_FILE);
+  if (text === null) return null;
+  let harnesses;
+  try {
+    harnesses = JSON.parse(text)?.harnesses;
+  } catch {
+    // Refused below, with every other shape this CLI cannot read.
+  }
+  if (
+    !harnesses ||
+    !Object.hasOwn(harnesses, DEFAULT_HARNESS) ||
+    !Object.keys(harnesses).every((name) => HARNESS_NAME.test(name))
+  ) {
+    throw unreadableHarnesses(snap);
+  }
+  return harnesses;
+}
+
+const unreadableHarnesses = (snap) =>
+  new Refusal(`${HARNESS_FILE} at ${snap.tag} is not a harness list this CLI can read.`);
+
+/**
+ * Why `stage` cannot run on `harness` at `tag`, as sentences, or null if it
+ * can. `fallback` is the default harness, which the Stage would stay on.
+ */
+function cannotRun(harness, fallback, stage, tag) {
+  const { level, wired } = harness.supportLevels[stage] ?? {};
+  const name = harness.displayName;
+  if (!LEVELS.includes(level)) {
+    return `${name} has no Support Level for it at ${tag}, so it cannot run there.`;
+  }
+  // A tag whose file does not say is judged by the Support Level alone.
+  if (wired !== undefined && wired !== true) return `${tag} does not run it on ${name} yet.`;
+  if (level !== "documented" || !SECURITY_STAGES.has(stage)) return null;
+  const why = `${name} is at Support Level documented on it, and a security Stage needs tried.`;
+  // The default harness may sit below the same bar; do not imply it meets it.
+  return fallback.supportLevels[stage]?.level === "documented"
+    ? `${why} ${fallback.displayName} is documented on it too, and runs it as the default harness.`
+    : why;
+}
+
+/**
+ * What the chosen harness means for the chosen flows: the Stages kept on
+ * claude-code, and the harnesses a Stage then runs on. Null for a tag with no
+ * `cli/harnesses.json`, which takes claude-code only.
+ */
+function planHarness(snap, { harness: chosen = DEFAULT_HARNESS, flows }) {
+  const harnesses = tagHarnesses(snap);
+  if (harnesses === null) {
+    if (chosen === DEFAULT_HARNESS) return null;
+    throw new Refusal(
+      `${snap.tag} has no ${HARNESS_FILE}: it predates harness choice, so init accepts only ` +
+        `${DEFAULT_HARNESS} with it. Harness choice starts with ${FIRST_HARNESS_TAG}.`,
+    );
+  }
+  if (!Object.hasOwn(harnesses, chosen)) {
+    throw new Refusal(
+      `${snap.tag} has no harness ${JSON.stringify(chosen)}; it has: ` +
+        `${Object.keys(harnesses).join(", ")}.`,
+    );
+  }
+  const fallback = harnesses[DEFAULT_HARNESS];
+  if (![harnesses[chosen], fallback].every(readable)) throw unreadableHarnesses(snap);
+  const stages = flows.flatMap((flow) => FLOW_STAGES[flow]);
+  const pins =
+    chosen === DEFAULT_HARNESS
+      ? []
+      : stages.flatMap((stage) => {
+          const why = cannotRun(harnesses[chosen], fallback, stage, snap.tag);
+          if (!why) return [];
+          return [
+            { stage, reason: `${STAGE_NAMES[stage]} stays on ${fallback.displayName}: ${why}` },
+          ];
+        });
+  const used = [
+    ...(pins.length < stages.length ? [chosen] : []),
+    ...(pins.length ? [DEFAULT_HARNESS] : []),
+  ];
+  return { chosen, pins, used: used.map((name) => harnesses[name]) };
+}
+
+/**
+ * The Secrets step's lines for one harness: its preferred credential and the
+ * alternatives, each under the repository secret the written Callers pass.
+ */
+function secretLines({ displayName, secrets }, callers) {
+  const passed = secrets.flatMap(({ name, whereToGet }) => {
+    const read = new RegExp(`^\\s*${name}:\\s*\\$\\{\\{\\s*secrets\\.([A-Za-z_]\\w*)`, "m");
+    const secret = read.exec(callers)?.[1];
+    return secret ? [{ secret, whereToGet }] : [];
+  });
+  // Callers that pass none of them: name each secret after its input.
+  const offered = passed.length
+    ? passed
+    : secrets.map(({ name, whereToGet }) => ({ secret: name.toUpperCase(), whereToGet }));
+  const [preferred, ...others] = offered;
+  return [
+    { note: `${displayName}, ${preferred.secret}: ${preferred.whereToGet}` },
+    command("gh", "secret", "set", preferred.secret),
+    ...others.map((x) => ({ note: `  or set ${x.secret} instead: ${x.whereToGet}` })),
+  ];
+}
+
 /**
  * Work out everything init would write and throw Refusal for anything that
  * stops it. Touches nothing on disk.
@@ -334,6 +504,8 @@ export function planInit({ runner, root, snap, answers, force }) {
       `--threat-pack-dir ${dir} overlaps the Kit-owned path ${kitOwned}, which upgrade replaces.`,
     );
   }
+
+  const harness = planHarness(snap, answers);
 
   const values = {
     actors: answers.actors,
@@ -416,7 +588,7 @@ export function planInit({ runner, root, snap, answers, force }) {
   const { changed: dirty, ignored } = replaced.length
     ? uncommittedChanges({ runner, root, paths: replaced })
     : { changed: [], ignored: [] };
-  return { deletes, writes, conflicts, notes, dependabot, dirty, ignored, unchanged };
+  return { deletes, writes, conflicts, notes, dependabot, dirty, ignored, unchanged, harness };
 }
 
 /**
@@ -433,16 +605,18 @@ function variableRead(name, callers) {
 /**
  * The GitHub-side steps init does not take, as POSIX-shell commands built
  * with checks/result.mjs `command()` (every argument fixed or allowlisted).
+ * `harness` is planInit's, or null for a tag without cli/harnesses.json.
  */
-export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "" }) {
+export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harness = null }) {
   const pipeline = flows.includes("pipeline");
   const audit = flows.includes("audit");
   const response = flows.includes("review-response");
   const lines = [];
   let n = 0;
+  // A command prints after `$`; a `{ note }` prints as text between commands.
   const step = (title, ...cmds) => {
     lines.push(`${++n}. ${title}`);
-    for (const c of cmds) lines.push(`  $ ${c}`);
+    for (const c of cmds) lines.push(typeof c === "string" ? `  $ ${c}` : `  ${c.note}`);
   };
   // Offered only when the Callers pass it; an older tag's do not.
   const apiKey = /\bsecrets\.ANTHROPIC_API_KEY\b/.test(callers)
@@ -450,11 +624,38 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "" }) {
     : "";
   const setVariable = (name, value) =>
     command("gh", "variable", "set", variableRead(name, callers), "--body", value);
-  step(
-    `Secrets (gh asks for each value; CLAUDE_CODE_OAUTH_TOKEN comes from \`claude setup-token\`${apiKey}):`,
-    command("gh", "secret", "set", "CLAUDE_CODE_OAUTH_TOKEN"),
-    ...(audit ? [command("gh", "secret", "set", "AGENT_KIT_ADVISORIES_TOKEN")] : []),
-  );
+  if (harness && harness.chosen !== DEFAULT_HARNESS) {
+    step(
+      `Harness (repository variables; unset is ${DEFAULT_HARNESS}):`,
+      {
+        note:
+          "AGENT_KIT_HARNESS applies to every Stage of every Caller, the Deep scan and flows " +
+          "you add later included; the pins here cover only the flows of this run.",
+      },
+      setVariable("AGENT_KIT_HARNESS", harness.chosen),
+      ...harness.pins.flatMap(({ stage, reason }) => [
+        { note: reason },
+        setVariable(
+          `AGENT_KIT_${stage.toUpperCase().replaceAll("-", "_")}_HARNESS`,
+          DEFAULT_HARNESS,
+        ),
+      ]),
+    );
+  }
+  const advisories = audit ? [command("gh", "secret", "set", "AGENT_KIT_ADVISORIES_TOKEN")] : [];
+  if (harness) {
+    step(
+      "Secrets (gh asks for each value):",
+      ...harness.used.flatMap((h) => secretLines(h, callers)),
+      ...advisories,
+    );
+  } else {
+    step(
+      `Secrets (gh asks for each value; CLAUDE_CODE_OAUTH_TOKEN comes from \`claude setup-token\`${apiKey}):`,
+      command("gh", "secret", "set", "CLAUDE_CODE_OAUTH_TOKEN"),
+      ...advisories,
+    );
+  }
   const labels = [...(pipeline ? LABELS : []), ...(response ? [RESPONSE_LABEL] : [])];
   if (labels.length) {
     step(
@@ -649,6 +850,7 @@ export async function runInit({
       tag: answers.tag,
       kitRepo: DEFAULT_KIT_REPO,
       serverUrl,
+      harness: plan.harness,
       callers: answers.flows
         .map((flow) => FLOWS[flow].caller)
         .map((path) => plan.writes.find((w) => w.path === path).bytes.toString("utf8"))

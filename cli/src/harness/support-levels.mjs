@@ -34,8 +34,16 @@ export const SUPPORT_LEVELS = Object.freeze(["documented", "tried", "verified"])
 
 const documented = () => ({ level: "documented", run: null });
 
+/**
+ * The Stages this kit runs on each harness: the ones whose reusable workflow's
+ * check step does not refuse it as "not wired". A contract test holds the two
+ * equal, so the pull request that wires a Stage adds it here.
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+const WIRED = Object.freeze({ "claude-code": STAGES, codex: ["deep-scan"] });
+
 /** @type {Record<string, Record<string, { level: string | null, run: string | null }>>} */
-export const SUPPORT_TABLE = Object.freeze({
+const LEVELS = {
   "claude-code": {
     "deep-scan": {
       level: "tried",
@@ -55,4 +63,23 @@ export const SUPPORT_TABLE = Object.freeze({
     implement: documented(),
     "review-response": documented(),
   },
-});
+};
+
+/**
+ * Each pair's cell as `harnesses.json` publishes it: its level and run, and
+ * `wired`, whether this kit runs the Stage on the harness at all.
+ * @type {Readonly<Record<string, Record<string, { level: string | null, run: string | null, wired: boolean }>>>}
+ */
+export const SUPPORT_TABLE = Object.freeze(
+  Object.fromEntries(
+    Object.entries(LEVELS).map(([harness, cells]) => [
+      harness,
+      Object.fromEntries(
+        Object.entries(cells).map(([stage, cell]) => [
+          stage,
+          { ...cell, wired: WIRED[harness].includes(stage) },
+        ]),
+      ),
+    ]),
+  ),
+);
