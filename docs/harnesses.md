@@ -1,6 +1,6 @@
 # Harnesses and Support Levels
 
-A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code`, `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)) or `gemini` (Gemini CLI, [what differs](security-audit.md#gemini-cli)). The static security audit runs on `claude-code` or `codex` ([the audit through the Launcher](security-audit.md#the-audit-through-the-launcher)); every other Stage runs on `claude-code` only so far.
+A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code`, `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)) or `gemini` (Gemini CLI, [what differs](security-audit.md#gemini-cli)). The static security audit runs on `claude-code` or `codex` ([the audit through the Launcher](security-audit.md#the-audit-through-the-launcher)), and the review on `claude-code`, `codex` or `gemini` ([the review through the Launcher](plan-implement-review.md#the-review-through-the-launcher)); every other Stage runs on `claude-code` only so far.
 
 ## Support Levels
 
@@ -31,11 +31,11 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 
 - **The Deep scan** is refused on a pair below `tried`, before anything runs, unless the run is a Proving run. Every run prints the harness, its Support Level and whether it is a Proving run, and in GitHub Actions writes that line to the run summary. The [Deep scan workflow](security-audit.md#deep-scan-in-ci) never makes a Proving run, so while its pair is below `tried` its scan is refused.
 - **The static security audit** is a security Stage too. On `codex` it runs through the [Launcher](security-audit.md#the-audit-through-the-launcher), which refuses a pair below `tried`, before any sandbox starts, unless the run is a Proving run. On `claude-code` it still runs on `claude-code-action`, which is not refused at any level: its run summary names the level, with a warning at `documented`.
-- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary.
+- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher.
 
 ### Proving runs
 
-A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The one workflow that passes it is the security audit's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit also runs Claude Code through the Launcher there, with the CLI from the trusted commit. On your own machine, the run on an unproven pair is at your own risk.
+A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The workflows that pass it are the security audit's and the review's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit and review also run Claude Code through the Launcher there, with the CLI from the trusted commit. A review is not a security Stage, so there the flag only marks the run. On your own machine, the run on an unproven pair is at your own risk.
 
 ## Effort
 
