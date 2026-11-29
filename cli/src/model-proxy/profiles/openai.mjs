@@ -13,6 +13,9 @@
 //   search the client runs), wherever it is declared; only the input items
 //   Codex CLI sends, none naming something the API holds or ran; and no
 //   content that names a file or URL for the API to fetch.
+//
+// The body sent on is the one judged, written out again, with an output limit
+// where the request declared none.
 
 /** The model API every forwarded request goes to. */
 export const MODEL_API = "https://api.openai.com";
@@ -38,10 +41,12 @@ const MAX_STREAM_LINE = 32 * 1024 * 1024;
 const BYTES_PER_TOKEN = 2;
 
 /**
- * The output tokens held against the cap for a request that declares no limit,
- * as Codex CLI's requests declare none, until the answer says what it used.
+ * The output limit given to a request that declares none, as Codex CLI's
+ * requests declare none: the most the models Codex CLI runs on can write in one
+ * answer. It is written into the body sent on, so the API holds the answer to
+ * what the cap reserves for it.
  */
-const UNDECLARED_OUTPUT = 32_000;
+export const UNDECLARED_OUTPUT = 128_000;
 
 /** How deep the body's input is walked; deeper is refused. */
 const MAX_DEPTH = 64;
@@ -205,6 +210,10 @@ export function requestRefusal(body) {
   if (tier !== undefined && tier !== null && !SERVICE_TIERS.includes(tier)) {
     return "a premium service tier";
   }
+  const limit = body.max_output_tokens;
+  if (limit !== undefined && limit !== null && !(Number.isSafeInteger(limit) && limit > 0)) {
+    return "an output limit that is not a positive whole number";
+  }
   const instructions = body.instructions;
   if (instructions !== undefined && instructions !== null && typeof instructions !== "string") {
     return "instructions that are not text";
@@ -258,7 +267,7 @@ export const openai = Object.freeze({
   inScope: (path, decoded) => path === decoded && decoded.startsWith("/v1/"),
   routes: ROUTES,
   refusesQuery: true,
-  reserialises: true,
+  rewrite: (body) => ({ ...body, max_output_tokens: body.max_output_tokens ?? UNDECLARED_OUTPUT }),
   refusals: Object.freeze({
     scope: "only the model API's /v1/ paths",
     route: "only POST to the Responses API, with no query string",
@@ -267,7 +276,7 @@ export const openai = Object.freeze({
   maxStreamLine: MAX_STREAM_LINE,
   requestRefusal,
   inputEstimate: (body) => Math.ceil(body.length / BYTES_PER_TOKEN),
-  declaredLimit: (body) => body.max_output_tokens ?? UNDECLARED_OUTPUT,
+  declaredLimit: (body) => body.max_output_tokens,
   errorBody: (kind, message) => ({
     error: { message, type: ERROR_TYPES[kind], code: kind },
   }),

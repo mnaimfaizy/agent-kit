@@ -94,8 +94,10 @@ const DROPPED = [
  * @property {number} maxRequestBytes  the largest request body read, judged and forwarded
  * @property {boolean} [refusesQuery]  whether a path with a query string is refused;
  *   else the query is forwarded as sent
- * @property {boolean} [reserialises]  whether the body sent on is the one that was
- *   judged, written out again, so a key given twice cannot be read two ways
+ * @property {(body: object) => object} [rewrite]  for a profile whose body sent on is
+ *   the one that was judged, written out again, so a key given twice cannot be
+ *   read two ways: given the judged body, the one to send, with whatever the
+ *   profile sets in it. The reservation is read from that one
  * @property {number} [maxStreamLine]  the longest line of a stream the meter reads,
  *   where the API's events can pass the core's default of 1 MiB
  * @property {(body: object) => string | null} requestRefusal  why the parsed body, a JSON
@@ -302,7 +304,10 @@ export async function startProxy(
         answerError(res, 400, "invalid_request", `refused ${why}`);
         return;
       }
-      if (profile.reserialises === true) body = Buffer.from(JSON.stringify(parsed), "utf8");
+      if (profile.rewrite !== undefined) {
+        parsed = profile.rewrite(parsed);
+        body = Buffer.from(JSON.stringify(parsed), "utf8");
+      }
       // What this request may spend, held against the cap while it is in
       // flight: its declared output and an estimate of its input.
       const reservation = route.spends

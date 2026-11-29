@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { request as httpRequest } from "node:http";
 import { describe, it } from "node:test";
 import { startProxy } from "../cli/src/model-proxy/core.mjs";
-import { openai } from "../cli/src/model-proxy/profiles/openai.mjs";
+import { openai, UNDECLARED_OUTPUT } from "../cli/src/model-proxy/profiles/openai.mjs";
 
 const REAL = "sk-proj-fake-real-key-for-profile-tests";
 const CALLER = "agent-kit-deep-scan-placeholder-0123456789abcdef";
@@ -55,6 +55,32 @@ async function withProxy({ type = JSON_TYPE, text = "{}", status = 200, ...opts 
     });
   try {
     await body({ seen, proxy, send });
+  } finally {
+    await proxy.close();
+    await new Promise((r) => api.close(r));
+  }
+}
+
+/** Run `body` behind the profile's proxy, with the bodies its upstream received. */
+async function withBodies(body) {
+  const bodies = [];
+  const api = createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      bodies.push(Buffer.concat(chunks).toString("utf8"));
+      res.writeHead(200, { "content-type": JSON_TYPE }).end("{}");
+    });
+  });
+  await new Promise((r) => api.listen(0, "127.0.0.1", r));
+  const proxy = await startProxy(openai, {
+    credential: REAL,
+    kind: "api-key",
+    bind: "127.0.0.1",
+    upstream: `http://127.0.0.1:${api.address().port}`,
+  });
+  try {
+    await body({ bodies, proxy });
   } finally {
     await proxy.close();
     await new Promise((r) => api.close(r));
@@ -277,33 +303,13 @@ describe("the openai profile's body filter lets only client tools through", () =
 });
 
 describe("the openai profile sends on the body it judged", () => {
-  it("writes it out again, so a key given twice reaches the API once", async () => {
-    const bodies = [];
-    const api = createServer((req, res) => {
-      const chunks = [];
-      req.on("data", (c) => chunks.push(c));
-      req.on("end", () => {
-        bodies.push(Buffer.concat(chunks).toString("utf8"));
-        res.writeHead(200, { "content-type": JSON_TYPE }).end("{}");
-      });
-    });
-    await new Promise((r) => api.listen(0, "127.0.0.1", r));
-    const proxy = await startProxy(openai, {
-      credential: REAL,
-      kind: "api-key",
-      bind: "127.0.0.1",
-      upstream: `http://127.0.0.1:${api.address().port}`,
-    });
-    try {
-      const sent = '{"model":"m","store":true,"store":false}';
+  it("writes it out again, so a key given twice reaches the API once", () =>
+    withBodies(async ({ bodies, proxy }) => {
+      const sent = '{"model":"m","store":true,"store":false,"max_output_tokens":5}';
       const res = await post(proxy.port, "/v1/responses", sent, { "content-type": JSON_TYPE });
       assert.equal(res.status, 200);
-      assert.deepEqual(bodies, ['{"model":"m","store":false}']);
-    } finally {
-      await proxy.close();
-      await new Promise((r) => api.close(r));
-    }
-  });
+      assert.deepEqual(bodies, ['{"model":"m","store":false,"max_output_tokens":5}']);
+    }));
 });
 
 describe("the openai profile's usage reducer counts each token once", () => {
@@ -360,10 +366,36 @@ describe("the openai profile's usage reducer counts each token once", () => {
       },
     ));
 
-  it("holds a reservation for a request that declares no output limit", () => {
-    assert.ok(openai.declaredLimit({}) > 0);
-    assert.equal(openai.declaredLimit({ max_output_tokens: 7 }), 7);
+  it("refuses an output limit that is not a positive whole number", () =>
+    withProxy({}, async ({ seen, proxy }) => {
+      // As text, so a number too large to hold reaches the proxy as sent.
+      for (const limit of ["0", "-1", "1.5", '"9999"', "1e20", "1e400", "{}", "true"]) {
+        const sent = `{"model":"m","store":false,"max_output_tokens":${limit}}`;
+        const res = await post(proxy.port, "/v1/responses", sent, { "content-type": JSON_TYPE });
+        assert.equal(res.status, 400, limit);
+      }
+      assert.equal(seen.length, 0);
+    }));
+
+  it("sends on the limit it reserves where the request declares none, and else its own", () => {
+    const limits = [];
+    return withBodies(async ({ bodies, proxy }) => {
+      for (const extra of ["", ',"max_output_tokens":null', ',"max_output_tokens":7']) {
+        const sent = `{"model":"m","store":false${extra}}`;
+        const res = await post(proxy.port, "/v1/responses", sent, { "content-type": JSON_TYPE });
+        assert.equal(res.status, 200, extra);
+      }
+      for (const body of bodies) limits.push(JSON.parse(body).max_output_tokens);
+      assert.deepEqual(limits, [UNDECLARED_OUTPUT, UNDECLARED_OUTPUT, 7]);
+      assert.equal(openai.declaredLimit(JSON.parse(bodies[0])), UNDECLARED_OUTPUT);
+    });
   });
+
+  it("charges the limit it sent on when an answer reports no usage", () =>
+    withProxy({ type: SSE, text: event({ type: "response.created" }) }, async ({ proxy, send }) => {
+      await (await send()).text();
+      assert.ok(proxy.tokens() > UNDECLARED_OUTPUT, String(proxy.tokens()));
+    }));
 
   it("settles each request to its real usage, refusing once that reaches the cap", () =>
     withProxy(
