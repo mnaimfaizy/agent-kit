@@ -169,7 +169,7 @@ Skip if you only use plan → implement → review.
 
 Callers read every Stage setting from repository variables named `AGENT_KIT_<STAGE>_<SETTING>`, with the Stage tokens `PLAN`, `IMPLEMENT`, `REVIEW`, `REVIEW_RESPONSE`, `SECURITY_AUDIT` and `DEEP_SCAN` ([ADR 0009](adr/0009-stage-settings-resolve-in-the-caller.md), [ADR 0022](adr/0022-stage-settings-are-named-for-the-kit-not-the-harness.md)). Settings that configure Claude Code itself (`CLAUDE_CODE_VERSION`, the `CLAUDE_CODE_*` environment) keep their names.
 
-**Upgrading from `v1.0.0-beta.14` or earlier.** These variables started with `CLAUDE_` before. The new example Callers read only the new names, with no fallback, so copying one turns its flow off until you set the new switch (`AGENT_KIT_AGENT_FLOW_ENABLED` for plan, implement and review), and every model and effort you set under an old name is ignored. Set each new variable to the old one's value, then delete the old one; `agent-kit doctor` names every one still set. A Caller you have not replaced keeps reading the old names against the new tag.
+**Upgrading from `v1.0.0-beta.13` or earlier.** These variables started with `CLAUDE_` before. The new example Callers read only the new names, with no fallback, so copying one turns its flow off until you set the new switch (`AGENT_KIT_AGENT_FLOW_ENABLED` for plan, implement and review), and every model and effort you set under an old name is ignored. Set each new variable to the old one's value, then delete the old one; `agent-kit doctor` names every one still set. A Caller you have not replaced keeps reading the old names against the new tag.
 
 Each Stage's **Kill switch** variables keep it off until every condition in its row holds:
 
