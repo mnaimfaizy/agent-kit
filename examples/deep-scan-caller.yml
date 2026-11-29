@@ -27,8 +27,9 @@ jobs:
       max_tokens: 5000000
     secrets:
       # Every provider secret is passed (an unset one is empty), so changing
-      # harness needs no edit here. The Deep scan runs on claude-code alone so
-      # far, which takes exactly one of the first two: set one secret, not both.
+      # harness needs no edit here. On codex, set openai_api_key, an OpenAI API
+      # key. On claude-code, which takes exactly one of the first two, set one
+      # secret, not both.
       # An API key from a dedicated Console workspace with its own spend limit is
       # the supported path. Or, opted into at your own risk, a Claude
       # subscription token from `claude setup-token`: it relies on undocumented

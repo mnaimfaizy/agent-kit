@@ -157,8 +157,9 @@ gh variable set AGENT_KIT_REVIEW_RESPONSE_ENABLED --body true
 
 # Optional: harness, model and effort for every dogfood run, from
 # AGENT_KIT_HARNESS, AGENT_KIT_MODEL and AGENT_KIT_EFFORT (unset: claude-code,
-# the only harness that runs a Stage so far; claude-opus-5-5, which the
-# reusable workflow fills in; no --effort). A per-Stage override is
+# the only harness that runs these Stages so far, though a Deep scan also runs
+# on codex; claude-opus-5-5, which the reusable workflow fills in; no
+# --effort). A per-Stage override is
 # AGENT_KIT_<STAGE>_HARNESS, _MODEL or _EFFORT, with PLAN, IMPLEMENT, REVIEW,
 # REVIEW_RESPONSE or SECURITY_AUDIT.
 # AGENT_KIT_<STAGE>_ENABLED=false turns one Agent flow Stage off.
