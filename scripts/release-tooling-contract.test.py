@@ -499,7 +499,63 @@ def test_bump_leaves_pre_releases_prose_and_tooling_of_a_stable_tag_alone() -> N
         assert release.is_history(path), path
     # The Deprecation register records the release each change shipped in (#361).
     assert release.is_history("docs/deprecations.yml")
+    # So does the findings ledger: `released vX` is the release each fix shipped in.
+    assert release.is_history("security/findings-ledger.md")
     assert not release.is_history("docs/getting-started.md")
+
+
+def test_bump_leaves_phrases_about_older_releases_alone() -> None:
+    # beta.14's prep moved "Upgrading from `v1.0.0-beta.13` or earlier." to beta.14 (#572).
+    text = (
+        "**Upgrading from `v1.0.0-beta.5` or earlier.** Then run --tag v1.0.0-beta.5.\n"
+        "Releases before v1.0.0-beta.5 used old names; prior to `v1.0.0-beta.5` too.\n"
+        "Tags v1.0.0-beta.5 or older are gone.\n"
+        "Pin @v1.0.0-beta.5 before you start.\n"
+    )
+    kept: list[str] = []
+    bumped, count = release.bump_text(text, "v1.0.0-beta.5", "v1.0.0-beta.6", kept)
+    assert bumped == (
+        "**Upgrading from `v1.0.0-beta.5` or earlier.** Then run --tag v1.0.0-beta.6.\n"
+        "Releases before v1.0.0-beta.5 used old names; prior to `v1.0.0-beta.5` too.\n"
+        "Tags v1.0.0-beta.5 or older are gone.\n"
+        "Pin @v1.0.0-beta.6 before you start.\n"
+    )
+    assert count == 2
+    assert [line.split(":", 1)[0] for line in kept] == ["1", "2", "3"]
+    # A stable old tag's pin shapes follow the same rule.
+    bumped, _ = release.bump_text("from tag `v1.0.0` or earlier; e.g. `v1.0.0`\n", "v1.0.0", "v1.0.1")
+    assert bumped == "from tag `v1.0.0` or earlier; e.g. `v1.0.1`\n"
+
+
+def test_prepare_leaves_the_findings_ledger_and_upgrade_notes_alone() -> None:
+    with sandbox():
+        ledger = "| `some-finding` | released v1.0.0-beta.1 | 2026-01-01 | n/a | fixed |\n"
+        on_main(
+            {
+                "security/findings-ledger.md": ledger,
+                "docs/getting-started.md": "**Upgrading from `v1.0.0-beta.1` or earlier.**\n\nTAG=v1.0.0-beta.1\n",
+            }
+        )
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2")
+        assert code == 0, out
+        assert read("security/findings-ledger.md") == ledger
+        assert read("docs/getting-started.md") == "**Upgrading from `v1.0.0-beta.1` or earlier.**\n\nTAG=v1.0.0-beta.2\n"
+        assert "Left as history" in out and "docs/getting-started.md:1:**Upgrading from" in out
+        assert "findings-ledger" not in out
+
+
+def test_prepare_re_run_keeps_a_pin_reverted_by_hand() -> None:
+    # beta.14's `--open-pr` re-run bumped hand-reverted files again (#572).
+    with sandbox():
+        assert run("prepare", "--tag", "v1.0.0-beta.2")[0] == 0
+        assert "@v1.0.0-beta.2" in read("examples/audit-caller.yml")
+        g("checkout", "HEAD", "--", "examples/audit-caller.yml")
+        write("release-notes/v1.0.0-beta.2.md", "Real notes.\n")
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--commit")
+        assert code == 0, out
+        assert read("examples/audit-caller.yml") == SEED["examples/audit-caller.yml"]
+        assert "examples/audit-caller.yml" not in g("show", "--name-only", "--format=", "HEAD")
+        assert "pins are not bumped again" in out and "  examples/audit-caller.yml (1)" in out
 
 
 def test_prepare_lists_the_stable_mentions_it_left() -> None:
