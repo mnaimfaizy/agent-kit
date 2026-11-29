@@ -143,18 +143,23 @@ Options for deep-scan:
                           scan is below tried, to record the evidence that
                           raises it (a Proving run, marked in the output
                           and the run summary). Without it such a run is
-                          refused. It relaxes nothing else, and the
-                          reusable workflows never pass it.
+                          refused. It relaxes nothing else. No Caller input
+                          sets it, and the Deep scan workflow never passes it.
 In GitHub Actions (GITHUB_ACTIONS=true) deep-scan keeps the Public-log
 rule: it prints nothing the scan shaped (the harness's error output, the
 model proxy's refusals), since the Actions log is world-readable.
 
 Options for stage audit (--harness, --credential, --credential-from,
---model, --effort, --setup-minutes, --scan-minutes, --max-turns,
---max-tokens and --proving-run as for deep-scan; the harness also from
+--model, --effort, --setup-minutes, --scan-minutes, --max-turns and
+--max-tokens as for deep-scan; the harness also from
 AGENT_KIT_SECURITY_AUDIT_HARNESS. On Claude Code a subscription token in
 CLAUDE_CODE_OAUTH_TOKEN is used before an API key. Defaults: setup 10
 min, scan 30 min, 100 turns, 5000000 tokens):
+  --proving-run           Run on a harness whose Support Level for the audit
+                          is below tried, as a Proving run. Without it such
+                          a run is refused. No Caller input sets it: the
+                          audit workflow passes it only in Agent-kit's own
+                          repository.
   --brief <file>          The audit's brief, as the trusted step built it.
   --result <file>         Write the Stage result, the report, to this new
                           file.

@@ -172,7 +172,12 @@ jobs:
     name: Security audit
     if: ${{ !inputs.kill_switch }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The Launcher path (codex, and the kit's own repository) gets more: its
+    # limits alone are 10 minutes of setup and 30 of audit, and the gVisor and
+    # CLI installs and the trusted Collect and delivery steps need room around
+    # them, or a job killed at its timeout would lose the transcript. The
+    # claude-code-action path keeps 45.
+    timeout-minutes: ${{ (inputs.harness == 'codex' || github.repository == 'mnaimfaizy/agent-kit') && 70 || 45 }}
     env:
       MODE: ${{ inputs.mode }}
       THREAT_MODEL_PATH: ${{ inputs.threat_model_path }}

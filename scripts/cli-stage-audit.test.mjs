@@ -339,6 +339,21 @@ describe("agent-kit stage audit: refusals before anything runs", () => {
     assert.match(res.err, /already exists/);
   });
 
+  for (const [one, other] of [
+    ["--result", "--transcript"],
+    ["--result", "--error-log"],
+    ["--transcript", "--error-log"],
+  ]) {
+    it(`refuses ${one} and ${other} naming one file, before anything runs`, async () => {
+      const name = `same-${nextId()}`;
+      // Two spellings of one path.
+      const res = await runStage(auditRepo(), [one, join(tmp, name), other, `${tmp}/./${name}`]);
+      assert.equal(res.code, 2, res.text);
+      assert.match(res.err, new RegExp(`^${one} and ${other} name the same file`, "m"));
+      assert.deepEqual(res.shims, []);
+    });
+  }
+
   it("refuses a host with no accepted sandbox runtime", async () => {
     const res = await runStage(auditRepo(), [], {
       host: makeHost("linux", { docker: docker() }),

@@ -196,6 +196,27 @@ def test_a_run_refused_before_the_agent_fails_the_step(tmp_path: Path) -> None:
     assert output == "code=1\n"
 
 
+# --- Time ----------------------------------------------------------------------
+
+
+def test_the_launcher_paths_job_outlasts_its_limits_with_room_to_deliver() -> None:
+    job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["security_audit"]
+    when = r"\$\{\{ \(inputs\.harness == 'codex' \|\| github\.repository == 'mnaimfaizy/agent-kit'\)"
+    then = r" && (\d+) \|\| (\d+) \}\}"
+    found = re.fullmatch(
+        when + then,
+        job["timeout-minutes"],
+    )
+    assert found, job["timeout-minutes"]
+    launcher, action = map(int, found.groups())
+    assert action == 45, "the claude-code-action path keeps its time"
+    limits = AUDIT_STAGE.read_text(encoding="utf-8")
+    held = sum(int(re.search(rf"{name}: (\d+),", limits).group(1)) for name in ("setupMinutes", "scanMinutes"))
+    assert launcher >= held + 30, (launcher, held)
+    # The step passes no limit of its own, so those defaults are the run's.
+    assert "-minutes" not in step(LAUNCH)["run"]
+
+
 # --- The kit's own repository --------------------------------------------------
 
 OWN_REPOSITORY = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"

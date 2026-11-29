@@ -18,9 +18,16 @@
 // result, and by nothing else: its raw event stream is copied to a private
 // file and never read. Nothing is written to GitHub.
 
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { agentScript, turnsMarker } from "./deep-scan/agent.mjs";
 import {
   acceptedBy,
@@ -182,8 +189,10 @@ export async function runStage({
       `--brief ${briefPath}: it must be a file with the Stage's brief, of at most ${MAX_BRIEF_BYTES / 1024 / 1024} MiB.`,
     );
   }
-  /** The files the run writes: each new, in a folder that exists. */
+  /** The files the run writes: each new, its own, in a folder that exists. */
   const files = {};
+  /** The flag that named each file, by the file's identity. */
+  const named = new Map();
   let privateDir = null;
   for (const [flag, given, name] of [
     ["--result", resultPath, "result.md"],
@@ -201,6 +210,14 @@ export async function runStage({
     if (!existsSync(folder) || !statSync(folder).isDirectory()) {
       return usage(`${flag} ${file}: its folder ${folder} does not exist.`);
     }
+    // Two flags on one file would lose the report to the stream, after the run.
+    const identity = fileIdentity(file);
+    if (named.has(identity)) {
+      return usage(
+        `${named.get(identity)} and ${flag} name the same file, ${file}; give each its own.`,
+      );
+    }
+    named.set(identity, flag);
     files[flag] = file;
   }
 
@@ -536,6 +553,15 @@ async function copyStream(driver, path, file, what, { publicLog, out, err }) {
       ? found.error
       : firstLine(found.missing.stderr) || "there is none";
   err(`The ${what} did not come out (${why}).`);
+}
+
+/**
+ * What tells whether two new files are one: the folder's real path and the
+ * name, in any letter case where the host's filesystem usually ignores it.
+ */
+function fileIdentity(file) {
+  const path = join(realpathSync(dirname(file)), basename(file));
+  return process.platform === "linux" ? path : path.toLowerCase();
 }
 
 /** The brief's text, or null when `file` is not a brief that can be handed in. */
