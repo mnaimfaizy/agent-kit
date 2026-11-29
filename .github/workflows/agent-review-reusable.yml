@@ -1202,6 +1202,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The per-Stage tool lists retire on this path (ADR 0027).
+          echo "No tool list applies on the Launcher path (extra_allowed_tools included): the sandbox bounds what the reviewer can do."
           # GITHUB_ACTIONS=true puts the Launcher in its public-log mode: it
           # prints nothing the agent shaped. Only the harness's own credential
           # stays set; on claude-code a subscription token wins over an API key.

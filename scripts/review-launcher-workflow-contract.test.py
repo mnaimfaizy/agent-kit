@@ -88,9 +88,19 @@ def test_the_launcher_step_runs_the_stage_on_the_prepared_files() -> None:
 
 
 def test_extra_tools_are_no_part_of_the_launcher_path() -> None:
+    # The review takes no such input, and the Launcher path says in one fixed
+    # line that no tool list applies there.
+    inputs = workflow()[True]["workflow_call"]["inputs"]
+    assert "extra_allowed_tools" not in inputs
     launch = step(LAUNCH)
-    assert "extra_allowed_tools" not in yaml.safe_dump(launch)
-    assert "allowedTools" not in launch["run"]
+    line = (
+        'echo "No tool list applies on the Launcher path (extra_allowed_tools included): '
+        'the sandbox bounds what the reviewer can do."'
+    )
+    run = launch["run"]
+    assert line in [part.strip() for part in run.splitlines()]
+    assert run.index(line) < run.index('"$AGENT_KIT" stage review')
+    assert "allowedTools" not in run and "--allowed" not in run
 
 
 def test_the_publish_job_holds_no_agent_and_only_trusted_code() -> None:
