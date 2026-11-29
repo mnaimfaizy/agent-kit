@@ -1,17 +1,18 @@
 // The scan phase's only route out (#370): the model proxy's core
 // (../model-proxy/core.mjs), which runs in the launcher, on the host, outside
 // the sandbox, with the provider profile the harness's launch plan names
-// (ADR 0023): `anthropic` or `openai`. The core's header says what is
+// (ADR 0023): `anthropic`, `openai` or `gemini-api`. The core's header says what is
 // forwarded and how the run's token cap (#371) holds; each profile's says what
 // of its API passes, and how the real credential goes in. Node core only
 // (ADR 0001).
 
 import { startProxy } from "../model-proxy/core.mjs";
 import { anthropic } from "../model-proxy/profiles/anthropic.mjs";
+import { geminiApi } from "../model-proxy/profiles/gemini-api.mjs";
 import { openai } from "../model-proxy/profiles/openai.mjs";
 
 /** The provider profiles a launch plan's model route may name. */
-export const PROFILES = Object.freeze({ anthropic, openai });
+export const PROFILES = Object.freeze({ anthropic, openai, "gemini-api": geminiApi });
 
 export { MAX_IN_FLIGHT, MODEL_ID } from "../model-proxy/core.mjs";
 export {

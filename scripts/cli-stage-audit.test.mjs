@@ -295,7 +295,13 @@ describe("agent-kit stage audit: refusals before anything runs", () => {
   for (const [why, args, code, message] of [
     ["an unknown harness", ["--harness", "claude"], 2, /no known harness/],
     ["Cursor CLI", ["--harness", "cursor"], 1, /model proxy cannot front/],
-    ["a harness with no adapter", ["--harness", "gemini"], 1, /no adapter in this version/],
+    ["a harness with no adapter", ["--harness", "opencode"], 1, /no adapter in this version/],
+    [
+      "an effort on a harness that has none",
+      ["--harness", "gemini", "--effort", "high"],
+      2,
+      /Gemini CLI has no effort setting: leave --effort out/,
+    ],
     ["another harness's effort", ["--effort", "ultra"], 2, /--effort must be one of/],
     ["a model that is no plain id", ["--model", "a b"], 2, /--model must be a plain model id/],
     ["a wall clock of nothing", ["--scan-minutes", "0"], 2, /--scan-minutes/],

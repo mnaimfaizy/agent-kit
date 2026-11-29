@@ -251,7 +251,8 @@ jobs:
           # model API would only refuse. An inherited one is dropped, the
           # Stage's own fails. Any other id passes: the kit keeps no table.
           case "$harness:$model" in
-            codex:claude* | codex:anthropic.* | codex:opus* | codex:sonnet* | codex:haiku* | codex:fable* | claude-code:gpt-* | claude-code:o[0-9]* | claude-code:codex-*)
+            codex:claude* | codex:anthropic.* | codex:opus* | codex:sonnet* | codex:haiku* | codex:fable* | claude-code:gpt-* | claude-code:o[0-9]* | claude-code:codex-* | \
+              codex:gemini-* | codex:auto | claude-code:gemini-* | claude-code:auto)
               if [ "${MODEL_INHERITED:-}" != true ]; then
                 echo "::error title=Invalid model input::The model input names another provider's model, which the $harness harness cannot use."
                 exit 1

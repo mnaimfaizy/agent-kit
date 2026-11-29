@@ -300,7 +300,9 @@ def test_the_audit_on_codex_needs_the_openai_key() -> None:
 def test_the_audit_refuses_another_providers_model_unless_it_is_inherited() -> None:
     for harness, model, default in (
         ("codex", "claude-opus-5-5", "gpt-6.2-sol"),
+        ("codex", "gemini-3-pro", "gpt-6.2-sol"),
         ("claude-code", "gpt-6.2-sol", DEFAULT_MODEL),
+        ("claude-code", "auto", DEFAULT_MODEL),
     ):
         r, output = run_check(AUDIT, model, harness=harness, openai=True)
         assert r.returncode == 1, (harness, r.stdout)

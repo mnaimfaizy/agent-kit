@@ -177,7 +177,9 @@ export async function runStage({
   const facts = readHarnesses().harnesses[harness];
   if (effort !== undefined && (effort === "" || "refused" in effortFor(facts, { effort }))) {
     return usage(
-      `--effort must be one of ${either(facts.effortValues)}, got: ${JSON.stringify(effort)}`,
+      facts.noEffort
+        ? `${facts.displayName} has no effort setting: leave --effort out.`
+        : `--effort must be one of ${either(facts.effortValues)}, got: ${JSON.stringify(effort)}`,
     );
   }
   const bounds = parseLimits(limitFlags, definition.LIMITS);
@@ -470,7 +472,7 @@ async function launch({
   );
   if (!publicLog && proxy?.credentialRefused()) {
     err(
-      `The model API refused the credential from ${credentialFrom}: every answer was 401 or 403. ${HARNESS_TEXT[harness].keyRefused}.`,
+      `The model API refused the credential from ${credentialFrom}: every answer was ${HARNESS_TEXT[harness].refusedAs ?? "401 or 403"}. ${HARNESS_TEXT[harness].keyRefused}.`,
     );
   }
 

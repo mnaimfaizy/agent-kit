@@ -158,9 +158,10 @@ MODEL_SECRETS = {
     "anthropic_api_key": "ANTHROPIC_API_KEY",
     "claude_code_oauth_token": "CLAUDE_CODE_OAUTH_TOKEN",
     "openai_api_key": "OPENAI_API_KEY",
+    "gemini_api_key": "GEMINI_API_KEY",
 }
 # Every model secret a Caller passes (ADR 0030).
-PROVIDER_SECRETS = (*MODEL_SECRETS, "gemini_api_key", "cursor_api_key")
+PROVIDER_SECRETS = (*MODEL_SECRETS, "cursor_api_key")
 
 
 def test_the_model_secrets_are_an_api_key_or_the_opt_in_subscription_token() -> None:
@@ -192,6 +193,7 @@ def test_each_model_secret_value_reaches_the_launcher_step_alone() -> None:
         "anthropic_api_key": "HAS_API_KEY",
         "claude_code_oauth_token": "HAS_OAUTH_TOKEN",
         "openai_api_key": "HAS_OPENAI_KEY",
+        "gemini_api_key": "HAS_GEMINI_KEY",
     }
     for name, var in MODEL_SECRETS.items():
         value = "${{ secrets." + name + " }}"
@@ -355,6 +357,7 @@ def run_check(**inputs: str) -> subprocess.CompletedProcess:
     defaults["HAS_API_KEY"] = "true"
     defaults["HAS_OAUTH_TOKEN"] = "false"
     defaults["HAS_OPENAI_KEY"] = "false"
+    defaults["HAS_GEMINI_KEY"] = "false"
     bash = shutil.which("bash")
     assert bash, "bash is needed to run the check step"
     with tempfile.TemporaryDirectory() as tmp:
@@ -418,8 +421,8 @@ def test_the_check_refuses_a_bad_model_or_limit_and_a_sum_past_the_timeout() -> 
     assert "m --x" not in run_check(model="m --x").stdout
 
 
-def test_the_check_refuses_every_harness_but_claude_code_and_codex() -> None:
-    for harness in ("gemini", "opencode", "cursor", "custom:mine"):
+def test_the_check_refuses_every_harness_but_claude_code_codex_and_gemini() -> None:
+    for harness in ("opencode", "cursor", "custom:mine"):
         result = run_check(harness=harness)
         assert result.returncode == 1, harness
         assert f"The {harness} harness is not yet wired for the Deep scan Stage" in result.stdout, result.stdout
@@ -475,15 +478,45 @@ def test_the_check_takes_codexs_efforts_on_codex_alone() -> None:
     assert bad.returncode == 1 and "max, ultra." in bad.stdout and "minimal-x" not in bad.stdout
 
 
+GEMINI = {"harness": "gemini", "has_gemini_key": "true", "model": ""}
+
+
+def test_the_check_runs_gemini_on_its_own_key_and_default_model() -> None:
+    result, outputs = check_output(**GEMINI, has_api_key="true", has_oauth_token="true")
+    assert result.returncode == 0, result.stdout + result.stderr
+    default = json.loads((ROOT / "cli" / "harnesses.json").read_text(encoding="utf-8"))["harnesses"]["gemini"]
+    assert outputs == {"harness": "gemini", "model": default["defaultModel"], "effort": ""}
+    none = run_check(harness="gemini", has_gemini_key="false", has_openai_key="true")
+    assert none.returncode == 1
+    assert "::error title=No model credential::The gemini harness needs the gemini_api_key" in none.stdout
+
+
+def test_the_check_takes_no_effort_on_gemini() -> None:
+    for effort in ("low", "high", "ultra", "minimal-x"):
+        refused = run_check(**GEMINI, effort=effort)
+        assert refused.returncode == 1, effort
+        assert "::error title=Invalid effort input::" in refused.stdout and "no effort setting" in refused.stdout
+        assert effort not in refused.stdout
+        result, outputs = check_output(**GEMINI, effort=effort, effort_inherited="true")
+        assert result.returncode == 0 and outputs["effort"] == "", (effort, result.stdout)
+        assert "::notice title=Effort dropped::" in result.stdout and "no effort setting" in result.stdout
+
+
 # Model ids that are plainly another provider's, by the harness that cannot use them.
 OTHERS_MODELS = {
-    "codex": ("claude-opus-5-5", "claude-x[1m]", "opus", "sonnet", "haiku", "fable", "anthropic.claude-x"),
-    "claude-code": ("gpt-6.2-sol", "gpt-5.5", "o3", "o4-mini", "codex-auto-review"),
+    "codex": (
+        *("claude-opus-5-5", "claude-x[1m]", "opus", "sonnet", "haiku", "fable", "anthropic.claude-x"),
+        *("gemini-3.1-pro-preview", "auto"),
+    ),
+    "claude-code": ("gpt-6.2-sol", "gpt-5.5", "o3", "o4-mini", "codex-auto-review", "gemini-2.5-pro", "auto"),
+    "gemini": ("claude-opus-5-5", "opus", "anthropic.claude-x", "gpt-6.2-sol", "o3", "codex-auto-review"),
 }
 
 
 def harness_inputs(harness: str, model: str) -> dict[str, str]:
-    return {**CODEX, "model": model} if harness == "codex" else {"harness": harness, "model": model}
+    return {"codex": {**CODEX, "model": model}, "gemini": {**GEMINI, "model": model}}.get(
+        harness, {"harness": harness, "model": model}
+    )
 
 
 def test_the_check_reads_whether_the_model_is_inherited() -> None:
@@ -523,6 +556,9 @@ def test_a_model_the_harness_can_use_passes_through_however_it_was_set() -> None
         ("claude-code", "claude-fable-5-2"),
         ("claude-code", "opus"),
         ("claude-code", "my-own-model"),
+        ("gemini", "auto"),
+        ("gemini", "gemini-x"),
+        ("gemini", "my-own-model"),
     ):
         for inherited in ("true", "false"):
             result, outputs = check_output(**harness_inputs(harness, model), model_inherited=inherited)
@@ -553,6 +589,7 @@ def test_the_check_takes_exactly_one_model_credential() -> None:
 FAKE_KEY = "sk-ant-api03-fake-ci-key"
 FAKE_TOKEN = "sk-ant-oat01-fake-ci-token"
 FAKE_OPENAI_KEY = "sk-proj-fake-ci-key"
+FAKE_GEMINI_KEY = "AIza-fake-ci-key"
 
 
 def run_launcher(
@@ -571,6 +608,8 @@ def run_launcher(
             "printf 'ANTHROPIC_API_KEY=%s\\nCLAUDE_CODE_OAUTH_TOKEN=%s\\nOPENAI_API_KEY=%s\\n' "
             '"${ANTHROPIC_API_KEY-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<unset>}" "${OPENAI_API_KEY-<unset>}" '
             '> "$RECORD.env"\n'
+            "printf 'GEMINI_API_KEY=%s\\n' "
+            '"${GEMINI_API_KEY-<unset>}" >> "$RECORD.env"\n'
             "printf 'AGENT_KIT_DEEP_SCAN_HARNESS=%s\\n' "
             '"${AGENT_KIT_DEEP_SCAN_HARNESS-<unset>}" > "$RECORD.harness"\n',
             encoding="utf-8",
@@ -597,6 +636,7 @@ def run_launcher(
             "ANTHROPIC_API_KEY": secrets.get("anthropic_api_key", ""),
             "CLAUDE_CODE_OAUTH_TOKEN": secrets.get("claude_code_oauth_token", ""),
             "OPENAI_API_KEY": secrets.get("openai_api_key", ""),
+            "GEMINI_API_KEY": secrets.get("gemini_api_key", ""),
             "HARNESS": harness,
             **(runner_env or {}),
         }
@@ -624,6 +664,7 @@ def test_the_launcher_selects_the_subscription_path_from_the_token() -> None:
         "ANTHROPIC_API_KEY": "<unset>",
         "CLAUDE_CODE_OAUTH_TOKEN": FAKE_TOKEN,
         "OPENAI_API_KEY": "<unset>",
+        "GEMINI_API_KEY": "<unset>",
     }
     assert "--credential-from" not in args
     assert FAKE_TOKEN not in result.stdout + result.stderr
@@ -633,7 +674,12 @@ def test_the_launcher_keeps_the_api_key_path_from_the_key() -> None:
     result, args, seen = run_launcher(anthropic_api_key=FAKE_KEY)
     assert result.returncode == 0, result.stdout + result.stderr
     assert args[args.index("--credential") + 1] == "api-key"
-    assert seen == {"ANTHROPIC_API_KEY": FAKE_KEY, "CLAUDE_CODE_OAUTH_TOKEN": "<unset>", "OPENAI_API_KEY": "<unset>"}
+    assert seen == {
+        "ANTHROPIC_API_KEY": FAKE_KEY,
+        "CLAUDE_CODE_OAUTH_TOKEN": "<unset>",
+        "OPENAI_API_KEY": "<unset>",
+        "GEMINI_API_KEY": "<unset>",
+    }
     # claude-code is the launcher's own default: not named.
     assert "--harness" not in args and "" not in args
 
@@ -644,6 +690,7 @@ def test_the_checked_harness_decides_the_run_whatever_the_runner_has_set() -> No
     for harness, secrets in (
         ("claude-code", {"anthropic_api_key": FAKE_KEY}),
         ("codex", {"openai_api_key": FAKE_OPENAI_KEY}),
+        ("gemini", {"gemini_api_key": FAKE_GEMINI_KEY}),
     ):
         result, _, seen = run_launcher(
             harness=harness,
@@ -668,9 +715,33 @@ def test_the_launcher_names_codex_and_keeps_its_key_alone() -> None:
         "ANTHROPIC_API_KEY": "<unset>",
         "CLAUDE_CODE_OAUTH_TOKEN": "<unset>",
         "OPENAI_API_KEY": FAKE_OPENAI_KEY,
+        "GEMINI_API_KEY": "<unset>",
     }
     assert FAKE_OPENAI_KEY not in result.stdout + result.stderr
     none, args, _ = run_launcher(harness="codex", anthropic_api_key=FAKE_KEY)
+    assert none.returncode == 1 and args == [], "deep-scan never ran"
+    assert "::error title=No model credential::" in none.stdout
+
+
+def test_the_launcher_names_gemini_and_keeps_its_key_alone() -> None:
+    result, args, seen = run_launcher(
+        harness="gemini",
+        gemini_api_key=FAKE_GEMINI_KEY,
+        openai_api_key=FAKE_OPENAI_KEY,
+        anthropic_api_key=FAKE_KEY,
+        claude_code_oauth_token=FAKE_TOKEN,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert args[args.index("--harness") + 1] == "gemini"
+    assert args[args.index("--credential") + 1] == "api-key"
+    assert seen == {
+        "ANTHROPIC_API_KEY": "<unset>",
+        "CLAUDE_CODE_OAUTH_TOKEN": "<unset>",
+        "OPENAI_API_KEY": "<unset>",
+        "GEMINI_API_KEY": FAKE_GEMINI_KEY,
+    }
+    assert FAKE_GEMINI_KEY not in result.stdout + result.stderr
+    none, args, _ = run_launcher(harness="gemini", openai_api_key=FAKE_OPENAI_KEY)
     assert none.returncode == 1 and args == [], "deep-scan never ran"
     assert "::error title=No model credential::" in none.stdout
 

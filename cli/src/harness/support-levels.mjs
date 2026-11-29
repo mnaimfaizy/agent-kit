@@ -43,6 +43,7 @@ const documented = () => ({ level: "documented", run: null });
 const WIRED = Object.freeze({
   "claude-code": STAGES,
   codex: ["deep-scan", "security-audit"],
+  gemini: ["deep-scan"],
 });
 
 /** @type {Record<string, Record<string, { level: string | null, run: string | null }>>} */
@@ -59,6 +60,14 @@ const LEVELS = {
     "review-response": documented(),
   },
   codex: {
+    "deep-scan": documented(),
+    "security-audit": documented(),
+    review: documented(),
+    plan: documented(),
+    implement: documented(),
+    "review-response": documented(),
+  },
+  gemini: {
     "deep-scan": documented(),
     "security-audit": documented(),
     review: documented(),

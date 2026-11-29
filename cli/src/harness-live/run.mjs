@@ -46,6 +46,9 @@ export function report(results) {
       return `| ${r.name} | ${r.verdict} | ${bad.map((f) => `${f.guard} (${f.status})`).join(", ") || "none"} |`;
     }),
     "",
+    ...results.flatMap((r) =>
+      (r.failedAssertions ?? []).map(({ name }) => `- ${r.name}: the ${name} assertion failed.`),
+    ),
   ].join("\n");
   return {
     exit: results.length > 0 && results.every((r) => r.verdict === "pass") ? 0 : 1,
@@ -58,6 +61,7 @@ export function report(results) {
 function describe(result) {
   const lines = [
     `::group::${result.name}: ${result.verdict} (exit ${result.exit})`,
+    ...(result.failedAssertions ?? []).map(({ name, why }) => `${name}: failed\n  - ${why}`),
     ...result.findings.map(
       (f) => `${f.guard}: ${f.status}${f.reasons.map((r) => `\n  - ${r}`).join("")}`,
     ),
