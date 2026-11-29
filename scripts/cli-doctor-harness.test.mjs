@@ -559,6 +559,24 @@ describe("a pinned tag without harnesses.json", () => {
   });
 });
 
+describe("settings doctor cannot see", () => {
+  it("never passes a Stage check when organization variables cannot be read", () => {
+    const dir = makeConsumer({ "agent.yml": example(PIPELINE) });
+    const gh = fakeGh({ secrets: ["ANTHROPIC_API_KEY"] });
+    const runner = (cmd, args, opts) =>
+      args.includes("repos/acme/app/actions/organization-variables")
+        ? { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" }
+        : gh(cmd, args, opts);
+    const report = runDoctor({ cwd: dir, runner, openTag });
+    for (const id of CHECKS) {
+      const r = report.results.find((x) => x.id === id);
+      assert.equal(r.status, "skip", `${id}: ${JSON.stringify(r)}`);
+      assert.match(r.summary, /could not be read/);
+      assert.match(lines(r), /Organization variables could not be read/);
+    }
+  });
+});
+
 describe("a harnesses.json doctor cannot read", () => {
   it("fails stage-harness and skips the rest", () => {
     const broken = (opts) => {

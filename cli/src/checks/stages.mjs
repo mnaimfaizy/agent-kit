@@ -466,14 +466,17 @@ export function checkStages({ github, repo, ownerType, callers, facts, snapshot 
     checkModel(jobs, values, repo),
     checkSupport(jobs, snapshot),
   ];
-  // A Caller doctor could not read fully is never reported as passed, and
-  // neither is a value an organization variable doctor cannot see may change.
-  return results.map((r) => {
-    const extra = [...unread, ...(orgNote ? [orgNote] : [])];
-    if (!extra.length) return r;
-    const status = unread.length && r.status === "pass" ? "skip" : r.status;
-    return { ...r, status, details: [...r.details, ...extra] };
-  });
+  // A pass is never reported for what doctor could not read: part of a Caller,
+  // or organization variables that may change what a Stage resolves to.
+  const extra = [...unread, ...(orgNote ? [orgNote] : [])];
+  if (!extra.length) return results;
+  return results.map((r) => ({
+    ...r,
+    ...(r.status === "pass"
+      ? { status: "skip", summary: "Some Callers or variables could not be read." }
+      : {}),
+    details: [...r.details, ...extra],
+  }));
 }
 
 /**
