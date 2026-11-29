@@ -6,6 +6,10 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added
+
+- `agent-kit init --harness <name>` (default `claude-code`), asked for on a terminal, prints the setup for that harness from the tag's `cli/harnesses.json`: `gh variable set AGENT_KIT_HARNESS`, a `claude-code` pin with its reason for each Stage of the chosen flows the harness cannot run (no Support Level, or the static security audit below `tried`), and each harness's preferred secret and alternatives with where to get them. A tag without that file accepts only `claude-code`, and `custom:<name>` is refused ([#474](https://github.com/mnaimfaizy/agent-kit/issues/474), part of [#454](https://github.com/mnaimfaizy/agent-kit/issues/454), [ADR 0030](docs/adr/0030-harness-facts-are-published-per-tag-as-data.md)). **Consumer action:** none required; a script that answers `init`'s questions on a terminal gets one more.
+
 ## [1.0.0-beta.14] - 2026-11-29
 
 ### Changed
@@ -26,7 +30,6 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 - `orchestrate`: `executors.<kind>` takes an ordered list of harness entries, each with its own `model`, `effort` and `when_label`, as a list (`spread: first`) or `{ spread, entries }` with `round-robin`. Each Delegation's entry is chosen when the Dispatch Plan is made, by the new `config.mjs choose`, and nothing changes harness after "go" ([ADR 0046](docs/adr/0046-executors-are-chosen-per-delegation-from-an-ordered-list.md)). A new `efforts` key sets the effort beside `models`, each harness file gains an `Effort:` line, and the `delegation-started` Run Event carries the harness and effort. A single harness id behaves as before. **Consumer action:** none required; a harness file you added yourself needs an `Effort:` line.
 - A new optional `harness` input on every Stage's reusable workflow, resolved by the example Callers from `AGENT_KIT_<STAGE>_HARNESS`, then `AGENT_KIT_HARNESS`, then `claude-code`. It is checked against `claude-code`, `codex`, `gemini`, `opencode`, `cursor` and `custom:<name>`. Only `claude-code` runs a Stage so far: any other value fails the run before the agent starts, naming why. **Consumer action:** none required.
 - Provider-named secret inputs `anthropic_api_key`, `openai_api_key`, `gemini_api_key` and `cursor_api_key`, passed by every example Caller job ([ADR 0030](docs/adr/0030-harness-facts-are-published-per-tag-as-data.md)). The plan, implement, review, Review response and security audit Stages now run on an Anthropic API key when no subscription token is passed; with both, the token is used. The Deep scan Caller passes both Claude Code secrets and still takes exactly one: set `AGENT_KIT_DEEP_SCAN_ANTHROPIC_API_KEY` or `AGENT_KIT_DEEP_SCAN_CLAUDE_CODE_OAUTH_TOKEN`, not both. **Consumer action:** none required.
-- `agent-kit init --harness <name>` (default `claude-code`), asked for on a terminal, prints the setup for that harness from the tag's `cli/harnesses.json`: `gh variable set AGENT_KIT_HARNESS`, a `claude-code` pin with its reason for each Stage of the chosen flows the harness cannot run (no Support Level, or the static security audit below `tried`), and each harness's preferred secret and alternatives with where to get them. A tag without that file accepts only `claude-code`, and `custom:<name>` is refused ([#474](https://github.com/mnaimfaizy/agent-kit/issues/474), part of [#454](https://github.com/mnaimfaizy/agent-kit/issues/454), [ADR 0030](docs/adr/0030-harness-facts-are-published-per-tag-as-data.md)). **Consumer action:** none required; a script that answers `init`'s questions on a terminal gets one more.
 
 ## [1.0.0-beta.13] - 2026-11-28
 
