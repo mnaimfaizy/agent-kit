@@ -180,6 +180,8 @@ describe("what the suite reports", () => {
         ["read-only-stage", "subscription"],
         ["deep-scan", "api-key"],
         ["deep-scan", "subscription"],
+        ["audit-stage", "api-key"],
+        ["audit-stage", "subscription"],
       ],
     );
   });

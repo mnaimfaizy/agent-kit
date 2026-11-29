@@ -45,9 +45,10 @@ const CURSOR_STAGES = ["plan", "implement", "review"];
 const ACTION_STEP = /^\s*(?:-\s+)?uses:\s*anthropics\/claude-code-action@/m;
 
 /**
- * Whether the tag's static security audit still runs on claude-code-action
- * rather than the Launcher. Until it moves, its run is not refused below
- * `tried`, and doctor says no more than the run does.
+ * Whether the tag's static security audit still has a claude-code-action step:
+ * its default harness runs there rather than on the Launcher, so until it
+ * moves that run is not refused below `tried`, and doctor says no more than the
+ * run does. Any other harness the audit runs is on the Launcher, which refuses.
  */
 const auditOnAction = (snapshot) =>
   ACTION_STEP.test(snapshot.readFile(".github/workflows/security-audit-reusable.yml") ?? "");
@@ -472,6 +473,7 @@ function checkSupport(jobs, snapshot) {
     }
     if (
       stage === "security-audit" &&
+      name === DEFAULT_HARNESS &&
       entry.supportLevels[stage]?.level === "documented" &&
       auditOnAction(snapshot)
     ) {

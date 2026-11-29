@@ -26,28 +26,17 @@
 // Kata, Firecracker on Docker Engine) and sbx-driver.mjs (Docker
 // Sandboxes). This module owns the order, the output and every refusal.
 
-import { randomBytes } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firstLine } from "../exec.mjs";
 import { agentBrief, agentPlan, agentScript, BRIEF_PATH, turnsMarker } from "./agent.mjs";
-import { callerKeyFor } from "./credential.mjs";
-import { dockerDriver, LABEL } from "./docker-driver.mjs";
+import { LABEL } from "./docker-driver.mjs";
 import { HARNESS_TEXT } from "./harness-text.mjs";
 import { groundingUrlProblem, isGroundingUrl } from "./grounding-url.mjs";
-import {
-  LimitReached,
-  STOPPED_EXIT,
-  stoppedStatus,
-  TOKENS,
-  TURNS,
-  WALL_CLOCK,
-  withStopped,
-} from "./limits.mjs";
-import { startModelProxy } from "./model-proxy.mjs";
-import { sbxDriver } from "./sbx-driver.mjs";
-import { ENDS_HERE, indent, Interrupted, outputLines, StepFailed } from "./steps.mjs";
+import { LimitReached, STOPPED_EXIT, stoppedStatus, TURNS, withStopped } from "./limits.mjs";
+import { cutNetwork, openModelRoute, runInSandbox } from "./sandbox-run.mjs";
+import { ENDS_HERE, indent, outputLines, StepFailed } from "./steps.mjs";
 import { tarOf } from "./tar.mjs";
 import { checkVerificationReport, FINDINGS_PATH, verificationBrief } from "./verify.mjs";
 
@@ -162,103 +151,11 @@ const SETUP_ORDER = ["setup", "start", "ready", "seed"];
  * }} Verification
  */
 export async function runLifecycle(opts) {
-  const { runner, runtime, out, err, signals } = opts;
-  const controller = new AbortController();
-  const { signal } = controller;
-  const handlers = Object.fromEntries(
-    ["SIGINT", "SIGTERM"].map((sig) => [
-      sig,
-      () => {
-        if (signal.aborted) return;
-        err(`Interrupted (${sig}): stopping the current step and destroying the sandbox.`);
-        controller.abort(sig);
-      },
-    ]),
-  );
-  for (const [sig, handler] of Object.entries(handlers)) signals.on(sig, handler);
-
-  const interrupted = () => new Interrupted(String(signal.reason ?? "SIGINT"));
-
-  // The phase clocks. A limit aborts only the phase's own controller, so the
-  // steps after it (the copy-out, the teardown) still run.
-  const { timers, limits } = opts;
-  /** @type {{ controller: AbortController, timer: unknown } | null} */
-  let phase = null;
-  /** @type {{ limit: string, detail: string } | null} */
-  let stopped = null;
-  const stop = (limit, detail) => {
-    if (stopped || signal.aborted) return;
-    stopped = { limit, detail };
-    err(`${stoppedStatus(stopped)} Stopping the current step.`);
-    phase?.controller.abort(stopped);
-  };
-  const clocks = {
-    begin(name, minutes) {
-      const controller = new AbortController();
-      const timer = timers.setTimeout(
-        () => stop(WALL_CLOCK, `the ${name} phase's ${minutes}-minute limit`),
-        minutes * 60_000,
-      );
-      phase = { controller, timer };
-      if (stopped) controller.abort(stopped);
-    },
-    end() {
-      if (phase) timers.clearTimeout(phase.timer);
-      phase = null;
-    },
-    stop,
-    stopped: () => stopped,
-    /** The signal a step stops on: an interrupt, or its phase's limit. */
-    signal: () => (phase ? AbortSignal.any([signal, phase.controller.signal]) : signal),
-    /** What a step stopped by `clocks.signal()` throws. */
-    reason: () => (signal.aborted ? interrupted() : new LimitReached(stopped)),
-  };
-
-  /** @type {import("./docker-driver.mjs").Call} */
-  const call = async (cmd, args, { stdin, cwd, maxOutput } = {}) => {
-    const stepSignal = clocks.signal();
-    if (stepSignal.aborted) throw clocks.reason();
-    const r = await runner.start(cmd, args, { stdin, cwd, maxOutput, signal: stepSignal });
-    if (r.aborted || stepSignal.aborted) throw clocks.reason();
-    if (r.truncated) return r;
-    // Ctrl+C in a terminal reaches the runtime's child too, and can end it
-    // before the handler above runs: that is an interrupt, not a failure.
-    if (r.signal === "SIGINT" || r.signal === "SIGTERM") throw new Interrupted(r.signal);
-    return r;
-  };
-  const id = randomBytes(6).toString("hex");
   // The harness's launch plan: the drivers put its install layer on the image.
   const plan = agentPlan({ harness: opts.harness, kind: opts.credentialKind });
-  const driver =
-    runtime.id === "sbx"
-      ? sbxDriver({ id, call, plan })
-      : dockerDriver({ runtime, id, call, plan });
-
-  let code;
-  let thrown = null;
-  try {
-    code = await lifecycle({ ...opts, driver, clocks });
-  } catch (e) {
-    if (e instanceof LimitReached) {
-      // A limit before the agent step: there is no report to deliver.
-      out(`${stoppedStatus(e.stop)} No report came out: nothing was written, filed or posted.`);
-      code = STOPPED_EXIT;
-    } else if (e instanceof Interrupted) {
-      code = e.signal === "SIGTERM" ? 143 : 130;
-    } else if (e instanceof StepFailed) {
-      err(e.lines.join("\n"));
-      code = 1;
-    } else {
-      thrown = e;
-    }
-  }
-  clocks.end();
-  await driver.close();
-  const tornDown = teardown(runner, driver.teardown(), out, err);
-  driver.cleanup?.();
-  for (const [sig, handler] of Object.entries(handlers)) signals.off(sig, handler);
-  if (thrown) throw thrown;
-  return (code === 0 || code === STOPPED_EXIT) && !tornDown ? 1 : code;
+  return runInSandbox({ ...opts, plan }, ({ driver, clocks }) =>
+    lifecycle({ ...opts, driver, clocks }),
+  );
 }
 
 async function lifecycle({
@@ -420,36 +317,19 @@ async function lifecycle({
   }
 
   // 5. Cut the network, and check from the host that it is cut.
-  await driver.cutEgress();
-  const left = await driver.egressLeft();
-  if (left !== null) {
-    throw new StepFailed([`FAILED  the network is not cut: ${left}.`, ENDS_HERE]);
-  }
-  out("Network: cut (checked from the host); the agent step has no network.");
+  await cutNetwork(driver, out);
 
   // 6. The model route: the key-injecting model proxy on this machine, the
   // scan's only way out, and the check from the host that nothing else is.
-  // The run's caller key: the sandboxed harness holds it, and the proxy
-  // forwards only a request that carries it.
-  const callerKey = callerKeyFor(credentialKind, harness);
-  let proxy = null;
-  const route = await driver.openModelRoute(async (bind) => {
-    proxy = await startModelProxy({
-      profile: agentPlan({ harness }).modelRoute.profile,
-      credential,
-      kind: credentialKind,
-      bind,
-      callerKey,
-      maxTokens: limits.tokens,
-      onCap: () => clocks.stop(TOKENS, `the run's ${limits.tokens}-token cap`),
-      ...(modelApi !== undefined ? { upstream: modelApi } : {}),
-    });
-    return proxy;
+  const { callerKey, route, proxy } = await openModelRoute({
+    driver,
+    clocks,
+    harness,
+    credential,
+    credentialKind,
+    maxTokens: limits.tokens,
+    modelApi,
   });
-  const extra = await driver.egressLeft();
-  if (extra !== null) {
-    throw new StepFailed([`FAILED  more than the model route is open: ${extra}.`, ENDS_HERE]);
-  }
   if (route.isolation) out(route.isolation);
   out(
     `Model route: only the model proxy on your machine (${route.note}), which forwards to the model API alone, with your ${credentialKind === "subscription" ? "token as its bearer value" : "key"}; checked from the host.`,
@@ -638,34 +518,6 @@ async function lifecycle({
   );
   if (stopped) return STOPPED_EXIT;
   return agent?.status === 0 ? 0 : 1;
-}
-
-/**
- * Run each teardown command, whatever happened before. Synchronous, so it
- * finishes even while an interrupt is pending.
- * @returns {boolean} whether nothing was left behind
- */
-function teardown(runner, commands, out, err) {
-  if (!commands.length) return true;
-  const left = [];
-  for (const { what, cmd, args } of commands) {
-    const r = runner(cmd, args);
-    if (r.status !== 0 && !/no such|not found/i.test(r.stderr)) {
-      left.push(`${what}: ${firstLine(r.stderr) || `exit ${r.status}`}`);
-    }
-  }
-  if (left.length) {
-    err(
-      [
-        "TEARDOWN  could not remove:",
-        ...left.map((l) => `  - ${l}`),
-        `Remove them by hand; every Docker resource carries the label ${LABEL}, and every sandbox's name starts with agent-kit-deep-.`,
-      ].join("\n"),
-    );
-    return false;
-  }
-  out(`Teardown: removed ${commands.map((c) => c.what).join(", ")}.`);
-  return true;
 }
 
 async function fetchGrounding(fetch, url, where, clocks) {

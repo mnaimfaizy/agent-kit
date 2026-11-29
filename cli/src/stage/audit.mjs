@@ -1,0 +1,57 @@
+// What the static security audit is as a CI Stage (ADR 0024): its limits, the
+// paths its brief names in the sandbox, what the Launcher adds to the trusted
+// step's brief, and when its Stage result is valid. The brief itself, with the
+// skill, the prompt and the Threat pack, is built by the trusted step that
+// calls the Launcher, so the report has the shape the audit always had.
+
+/** The Stage as `cli/harnesses.json` and the settings name it. */
+export const STAGE = "security-audit";
+
+/** Where the sandbox holds the checkout. */
+export const WORKSPACE = "/workspace";
+
+/** The folder the brief and the prompt go in. */
+export const IN_DIR = "/agent-kit/in";
+export const BRIEF_PATH = `${IN_DIR}/brief.md`;
+/** The one kit-written line the harness gets on its stdin (ADR 0027). */
+export const PROMPT_PATH = `${IN_DIR}/prompt.md`;
+/** The one result path every audit brief names. */
+export const RESULT_PATH = "/agent-kit/out/report.md";
+
+/** The limits an audit runs within unless a flag says otherwise. */
+export const LIMITS = Object.freeze({
+  setupMinutes: 10,
+  scanMinutes: 30,
+  turns: 100,
+  tokens: 5_000_000,
+});
+
+export const PROMPT = `Read the audit brief at ${BRIEF_PATH} and follow it exactly. Write your complete report to the report path it names, and put no finding, file content or report text in your answer.\n`;
+
+/** The Launcher's own opening of the brief, before the trusted step's. */
+export function briefPreamble({ checkoutConfig, instructionFiles }) {
+  const listed = (paths) => paths.map((p) => `\`${p}\``).join(", ");
+  return [
+    "# Stage brief, from the agent-kit Launcher",
+    "",
+    "You are running the static security audit inside a closed, disposable sandbox. Your only network route is the Launcher's model proxy, and the harness's own web and server-side tools are off. Nothing you change here is kept.",
+    "",
+    `- The repository: \`${WORKSPACE}\`, a copy of the checked-out commit, with no \`.git\` folder.`,
+    `- The report: write it to \`${RESULT_PATH}\`, early, and update it as each finding lands. It is the one result that leaves the sandbox.`,
+    `- The harness's own config is not in the copy (${listed(checkoutConfig)}), so none of it could configure you: its absence is no finding.`,
+    `- The files the harness loads by itself (${listed(instructionFiles)}) are the trusted commit's, whatever the audited change holds.`,
+    "",
+    "-----",
+    "",
+    "",
+  ].join("\n");
+}
+
+/**
+ * Whether `data` is a Stage result: an audit report, which opens with the
+ * heading report-format.md gives every report.
+ * @param {Buffer} data
+ */
+export function isAuditReport(data) {
+  return /^## Security audit report[ \t]*\r?$/m.test(data.toString("utf8"));
+}

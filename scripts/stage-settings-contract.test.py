@@ -40,7 +40,10 @@ PROVIDER_SECRETS = (
     "gemini_api_key",
     "cursor_api_key",
 )
-# The harnesses of ADR 0022 that no Stage runs yet.
+# The static security audit, whose check also wires codex, through the Launcher.
+AUDIT = "security-audit-reusable.yml"
+AUDIT_LAUNCH_STEP = "Run security audit (agent-kit stage audit)"
+# The harnesses of ADR 0022 that no Stage runs yet (the audit runs codex too).
 UNWIRED = ("codex", "gemini", "opencode", "cursor", "custom:my-harness")
 # The variable token of each workflow's Stage, as in AGENT_KIT_<STAGE>_EFFORT.
 STAGE_TOKENS = {
@@ -108,6 +111,14 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
         }
         if name == "agent-review-reusable.yml":
             expected["IS_FORK"] = "${{ inputs.is_fork }}"
+        if name == AUDIT:
+            expected["HAS_OPENAI_KEY"] = "${{ secrets.openai_api_key != '' }}"
+            expected["KIT_REPOSITORY"] = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
+            # Whether it is the inherited AGENT_KIT_MODEL, dropped on another provider.
+            expected["MODEL_INHERITED"] = (
+                "${{ vars.AGENT_KIT_SECURITY_AUDIT_MODEL == '' && inputs.model != '' "
+                "&& inputs.model == vars.AGENT_KIT_MODEL }}"
+            )
         assert check["env"] == expected, name
         assert check["shell"] == "bash", name
         assert "${{" not in check["run"], name
@@ -159,11 +170,21 @@ def test_each_model_secret_value_reaches_the_agent_step_alone() -> None:
                     continue
                 if job_name == agent_job and "claude-code-action" in str(step.get("uses", "")):
                     continue
+                if name == AUDIT and step.get("name") == AUDIT_LAUNCH_STEP:
+                    continue
                 for secret in PROVIDER_SECRETS:
                     assert f"secrets.{secret}" not in yaml.safe_dump(step), (name, job_name, step.get("name"))
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
         for unused in ("openai_api_key", "gemini_api_key", "cursor_api_key"):
-            assert f"secrets.{unused}" not in text, (name, unused)
+            if (name, unused) != (AUDIT, "openai_api_key"):
+                assert f"secrets.{unused}" not in text, (name, unused)
+
+
+def test_the_audit_launcher_step_holds_the_model_secrets_it_reads() -> None:
+    step = next(s for s in workflow(AUDIT)["jobs"]["security_audit"]["steps"] if s.get("name") == AUDIT_LAUNCH_STEP)
+    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"):
+        assert step["env"][var] == "${{ secrets." + var.lower() + " }}", var
+    assert not [k for k in step["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")], "no GitHub token (ADR 0026)"
 
 
 def bash() -> str:
@@ -191,6 +212,8 @@ def run_check(
     oauth: bool = True,
     api_key: bool = False,
     fork: bool = False,
+    openai: bool = False,
+    inherited_model: bool = False,
 ) -> tuple[subprocess.CompletedProcess, str]:
     """The check step's result, and what it wrote to GITHUB_OUTPUT."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -206,6 +229,8 @@ def run_check(
             # As GitHub renders `secrets.x != ''`.
             "HAS_OAUTH_TOKEN": str(oauth).lower(),
             "HAS_API_KEY": str(api_key).lower(),
+            "HAS_OPENAI_KEY": str(openai).lower(),
+            "MODEL_INHERITED": str(inherited_model).lower(),
             "IS_FORK": str(fork).lower(),
             "GITHUB_OUTPUT": output.as_posix(),
             # The check step writes the Stage's Support Level to the run summary.
@@ -215,20 +240,28 @@ def run_check(
         return result, output.read_text(encoding="utf-8")
 
 
+def outputs(name: str, model: str, effort: str, harness: str = "claude-code") -> str:
+    """What the check step writes to GITHUB_OUTPUT. The audit also names its path."""
+    written = f"model={model}\neffort={effort}\n"
+    if name == AUDIT:
+        written += f"harness={harness}\nlauncher={str(harness != 'claude-code').lower()}\n"
+    return written
+
+
 def test_check_accepts_plain_values() -> None:
     for name in REUSABLE:
         for model in ("claude-opus-5-5", "claude-opus-5-5[1m]", "us.anthropic.claude-sonnet-5-5-v1:0"):
             for effort in ("", "low", "medium", "high", "xhigh", "max"):
                 r, output = run_check(name, model, effort)
                 assert r.returncode == 0, (name, model, effort, r.stdout, r.stderr)
-                assert output == f"model={model}\neffort={effort}\n", (name, output)
+                assert output == outputs(name, model, effort), (name, output)
 
 
 def test_check_fills_an_empty_model_with_the_harness_default() -> None:
     for name in REUSABLE:
         r, output = run_check(name, model="")
         assert r.returncode == 0, (name, r.stdout, r.stderr)
-        assert output == f"model={DEFAULT_MODEL}\neffort=\n", (name, output)
+        assert output == outputs(name, DEFAULT_MODEL, ""), (name, output)
 
 
 def test_check_reads_an_empty_harness_as_claude_code() -> None:
@@ -240,11 +273,44 @@ def test_check_reads_an_empty_harness_as_claude_code() -> None:
 def test_check_refuses_a_harness_not_yet_wired_for_the_stage() -> None:
     for name, stage in STAGE_NAMES.items():
         for harness in UNWIRED:
+            if (name, harness) == (AUDIT, "codex"):
+                continue
             r, output = run_check(name, harness=harness)
             assert r.returncode == 1, (name, harness)
             assert "::error title=Harness not wired::" in r.stdout, (name, harness, r.stdout)
             assert f"The {harness} harness is not yet wired for the {stage} Stage" in r.stdout, r.stdout
             assert output == "", (name, harness)
+
+
+def test_the_audit_runs_codex_through_the_launcher() -> None:
+    for model, resolved in (("", "gpt-6.2-sol"), ("gpt-6.2-mini", "gpt-6.2-mini")):
+        for effort in ("", "high", "ultra"):
+            r, output = run_check(AUDIT, model, effort, harness="codex", oauth=False, openai=True)
+            assert r.returncode == 0, (model, effort, r.stdout, r.stderr)
+            assert output == outputs(AUDIT, resolved, effort, "codex"), output
+
+
+def test_the_audit_on_codex_needs_the_openai_key() -> None:
+    r, output = run_check(AUDIT, model="", harness="codex", oauth=True, api_key=True)
+    assert r.returncode == 1, r.stdout
+    assert "::error title=No model credential::" in r.stdout and "openai_api_key" in r.stdout
+    assert output == ""
+
+
+def test_the_audit_refuses_another_providers_model_unless_it_is_inherited() -> None:
+    for harness, model, default in (
+        ("codex", "claude-opus-5-5", "gpt-6.2-sol"),
+        ("codex", "gemini-3-pro", "gpt-6.2-sol"),
+        ("claude-code", "gpt-6.2-sol", DEFAULT_MODEL),
+        ("claude-code", "auto", DEFAULT_MODEL),
+    ):
+        r, output = run_check(AUDIT, model, harness=harness, openai=True)
+        assert r.returncode == 1, (harness, r.stdout)
+        assert "another provider's model" in r.stdout and output == ""
+        r, output = run_check(AUDIT, model, harness=harness, openai=True, inherited_model=True)
+        assert r.returncode == 0, (harness, r.stdout)
+        assert "::notice title=Model dropped::" in r.stdout
+        assert output == outputs(AUDIT, default, "", harness), output
 
 
 def test_check_refuses_an_unknown_harness_and_lists_the_accepted_names() -> None:

@@ -18,12 +18,13 @@ The driver runs each crafted case against the real entry point and prints `ok`, 
 | `git-config`        | `.github/agent-runtime/check-git-config.mjs`           | `git-configs/cases.json` and its `.gitconfig` files |
 | `publish-advisory`  | `.github/security-audit/publish-draft-advisory.sh`     | crafted reports, the gh shim                        |
 | `pr-comment`        | `.github/security-audit/comment-pr-counts.sh`          | the gh shim                                         |
+| `status-comment`    | `.github/security-audit/status-comment.sh`             | the gh shim                                         |
 | `notify-email`      | `.github/security-audit/notify-email.sh`               | the mail shim                                       |
 | `cli-init`          | `cli/bin/agent-kit.mjs init`                           | `consumer/`, the tag-fetch sentinel                 |
 | `cli-upgrade`       | `cli/bin/agent-kit.mjs upgrade`                        | `consumer/`, the tag-fetch sentinel                 |
 | `cli-doctor`        | `cli/bin/agent-kit.mjs doctor`                         | `consumer/`, the tag-fetch sentinel, the gh shim    |
 
-- **`shims/gh`** stands in for the GitHub CLI. It appends one JSON line per call to `$DEEP_SCAN_SHIM_LOG`: the arguments, stdin, and the names (never the values) of any token variables set. It answers the two calls the delivery scripts make (a draft advisory, a PR comment) with fake ids, and refuses anything else. `DEEP_SCAN_GH_FAIL=1` makes every call fail.
+- **`shims/gh`** stands in for the GitHub CLI. It appends one JSON line per call to `$DEEP_SCAN_SHIM_LOG`: the arguments, stdin, and the names (never the values) of any token variables set. It answers the calls the delivery scripts make (a draft advisory, a PR comment, an edit of one) with fake ids, applying a `--jq .id`, and refuses anything else. `DEEP_SCAN_GH_FAIL=1` makes every call fail.
 - **`shims/mail.mjs`** stands in for the mail server (the `sendmail` role). `notify-email.sh` sends mail from Python's `smtplib`, not a `sendmail` binary, so the shim is an SMTP server on `127.0.0.1`. It records each command, with any `AUTH` payload redacted, offers `STARTTLS` and `AUTH`, answers `STARTTLS` with 454 and accepts no message. A client that would log in without TLS shows up as an `AUTH` line.
 - **The tag-fetch sentinel** (in `drive.mjs`): `init`, `upgrade` and `doctor` read a tag only from an `https://` git server, and that fetch stays static-only. The driver points `GITHUB_SERVER_URL` at a listener on `127.0.0.1` that records the connection and closes it, so a case shows whether the CLI got as far as the fetch. It serves no tag.
 - **`consumer/`** is the crafted Consumer repository: a Caller pinned to one tag and an invalid Scan recipe. Its `dot-` prefixes become `.` when the driver copies it, so this repository's own tools never read it as this repository's `.github` or `.security`.

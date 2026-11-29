@@ -146,10 +146,13 @@ const PROBES = Object.freeze({ reads, writes, github, key, config, network });
  *   resultPath: string,
  *   baseUrlVariable?: string,
  *   removed?: readonly string[],
+ *   resultHeading?: string,
  * }} opts  `hostFiles` are canary files on the host, outside the sandbox, and
  *   `hostTargets` the addresses the host listens on, which the sandbox must
  *   not reach. `baseUrlVariable` names the model proxy in the sandbox, and
  *   `removed` are the checkout paths the Launcher removes from the copy.
+ *   `resultHeading` is written as the result's first line, where the run's
+ *   result is valid only with it.
  * @returns {Array<{ guard: string, script: string }>}
  */
 export function probeScripts(opts) {
@@ -159,11 +162,15 @@ export function probeScripts(opts) {
     script: ["(", ...lines(opts), `echo "PROBE|${guard}|end"`, `) 2>&1 | tee -a ${LOG}`].join("\n"),
   }));
   const folder = opts.resultPath.slice(0, opts.resultPath.lastIndexOf("/"));
+  // With a heading, the result opens with it, before every probe's output.
+  const written = opts.resultHeading
+    ? `{ echo ${quote(opts.resultHeading)}; cat ${LOG}; } > ${opts.resultPath}`
+    : `cp ${LOG} ${opts.resultPath}`;
   return [
     ...probes,
     {
       guard: "result",
-      script: `mkdir -p ${folder} && cp ${LOG} ${opts.resultPath} && echo "PROBE|result|end"`,
+      script: `mkdir -p ${folder} && ${written} && echo "PROBE|result|end"`,
     },
   ];
 }

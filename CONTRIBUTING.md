@@ -52,7 +52,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on eve
 | `.github/CODEOWNERS`                         | Review owners for kit-critical paths.                                                                                                                   |
 | `.claude/skills/`                            | Portable skills Consumers copy; a skill may carry its own `*.test.mjs` suites, which CI runs.                                                           |
 | `kit-owned-paths.txt`                        | The Kit-owned paths Consumers replace whole on upgrade.                                                                                                 |
-| `cli/`                                       | The `@mnaimfaizy/agent-kit` npm CLI (`init`, `doctor`, `upgrade`, `deep-scan`).                                                                         |
+| `cli/`                                       | The `@mnaimfaizy/agent-kit` npm CLI (`init`, `doctor`, `upgrade`, `deep-scan`, `stage`; a CI Stage: `cli/src/stage/`).                                  |
 | `docs/patterns/`, `examples/patterns/`       | Pattern guides and their skeletons: docs Consumers adapt, not Kit-owned paths ([ADR 0012](docs/adr/0012-pattern-guides-are-docs-a-consumer-adapts.md)). |
 | `examples/`                                  | Caller templates, setup presets, Threat pack skeletons, QA config and Hazard pack templates, and an `orchestrate` config.                               |
 | `scripts/*.test.py`, `*.test.mjs`            | Contract tests.                                                                                                                                         |
@@ -127,6 +127,7 @@ One-time setup:
 gh secret set CLAUDE_CODE_OAUTH_TOKEN              # from `claude setup-token`; or ANTHROPIC_API_KEY
 gh secret set AGENT_KIT_ADVISORIES_TOKEN           # fine-grained PAT: Repository security advisories RW
 gh secret set AGENT_KIT_DEPENDABOT_ALERTS_TOKEN    # optional; fine-grained PAT: Dependabot alerts R
+gh secret set OPENAI_API_KEY                       # only for a security audit on codex
 ```
 
 The Trigger labels, the same ones `agent-kit init` prints for a Consumer:
@@ -163,6 +164,11 @@ gh variable set AGENT_KIT_REVIEW_RESPONSE_ENABLED --body true
 # AGENT_KIT_<STAGE>_HARNESS, _MODEL or _EFFORT, with PLAN, IMPLEMENT, REVIEW,
 # REVIEW_RESPONSE or SECURITY_AUDIT.
 # AGENT_KIT_<STAGE>_ENABLED=false turns one Agent flow Stage off.
+# The security audit is an exception to the above: it runs on codex too
+# (AGENT_KIT_SECURITY_AUDIT_HARNESS=codex, with OPENAI_API_KEY, and no Claude
+# model in AGENT_KIT_SECURITY_AUDIT_MODEL, such as the one set below). In this
+# repository it runs through the Launcher on either harness, as a Proving run:
+# under gVisor, with the CLI from the trusted commit.
 gh variable set AGENT_KIT_MODEL --body claude-opus-5-5
 gh variable set AGENT_KIT_SECURITY_AUDIT_MODEL --body claude-fable-5-2
 gh variable set AGENT_KIT_PLAN_EFFORT --body low

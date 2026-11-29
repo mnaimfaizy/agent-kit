@@ -1,42 +1,89 @@
-// The tar streams the Deep scan launcher moves across the sandbox boundary,
-// in Node core (ADR 0001). In: a ustar archive of files the launcher wrote
-// itself (the grounding it fetched). Out: the one report file, read from the
+// The tar streams the Launcher moves across the sandbox boundary,
+// in Node core (ADR 0001). In: a ustar archive the launcher builds itself
+// (the grounding it fetched, a brief, a CI Stage's copy of the checkout). Out: the one report file, read from the
 // archive `tar -c` writes from the sandbox through `docker exec`, refusing anything that is
 // not exactly one regular file.
 
 const BLOCK = 512;
 
 /**
- * A ustar archive of `entries`, each a folder (`dir: true`) or a file with
- * its bytes. Paths are relative, use `/`, and fit in 100 bytes.
- * @param {Array<{ path: string, dir?: boolean, data?: Buffer }>} entries
+ * A ustar archive of `entries`, each a folder (`dir: true`), a symbolic link
+ * (`link`, its target) or a file with its bytes. Paths are relative and use
+ * `/`; a path or link target past ustar's 100 bytes goes in a PAX header.
+ * @param {Array<{ path: string, dir?: boolean, link?: string, executable?: boolean, data?: Buffer }>} entries
  * @returns {Buffer}
  */
 export function tarOf(entries) {
   const parts = [];
   for (const entry of entries) {
     const name = entry.dir ? `${entry.path.replace(/\/$/, "")}/` : entry.path;
-    if (Buffer.byteLength(name) > 100 || name.startsWith("/") || name.split("/").includes("..")) {
+    if (name.startsWith("/") || name.split("/").includes("..") || name.includes("\0")) {
       throw new Error(`tar entry name not allowed: ${JSON.stringify(name)}`);
     }
-    const data = entry.dir ? Buffer.alloc(0) : (entry.data ?? Buffer.alloc(0));
-    const header = Buffer.alloc(BLOCK);
-    header.write(name, 0, 100, "utf8");
-    header.write(octal(entry.dir ? 0o755 : 0o644, 8), 100, "ascii");
-    header.write(octal(0, 8), 108, "ascii");
-    header.write(octal(0, 8), 116, "ascii");
-    header.write(octal(data.length, 12), 124, "ascii");
-    header.write(octal(0, 12), 136, "ascii");
-    header.write("        ", 148, "ascii");
-    header.write(entry.dir ? "5" : "0", 156, "ascii");
-    header.write("ustar\u000000", 257, "binary");
-    let sum = 0;
-    for (const byte of header) sum += byte;
-    header.write(`${sum.toString(8).padStart(6, "0")}\u0000 `, 148, "binary");
-    parts.push(header, data, Buffer.alloc(padding(data.length)));
+    const data =
+      entry.dir || entry.link !== undefined ? Buffer.alloc(0) : (entry.data ?? Buffer.alloc(0));
+    const long = [
+      ...(Buffer.byteLength(name) > NAME_BYTES ? [["path", name]] : []),
+      ...(Buffer.byteLength(entry.link ?? "") > NAME_BYTES ? [["linkpath", entry.link]] : []),
+    ];
+    if (long.length) {
+      const records = Buffer.from(
+        long.map(([key, value]) => paxRecord(key, value)).join(""),
+        "utf8",
+      );
+      parts.push(
+        headerOf({ name: "PaxHeader", type: "x", mode: 0o644, size: records.length }),
+        records,
+        Buffer.alloc(padding(records.length)),
+      );
+    }
+    parts.push(
+      headerOf({
+        name,
+        type: entry.dir ? "5" : entry.link !== undefined ? "2" : "0",
+        mode: entry.dir || entry.executable ? 0o755 : 0o644,
+        size: data.length,
+        link: entry.link,
+      }),
+      data,
+      Buffer.alloc(padding(data.length)),
+    );
   }
   parts.push(Buffer.alloc(BLOCK * 2));
   return Buffer.concat(parts);
+}
+
+/** The longest name or link target a ustar header holds. */
+const NAME_BYTES = 100;
+
+/** One 512-byte ustar header. A name too long for it is cut: its PAX header holds it. */
+function headerOf({ name, type, mode, size, link }) {
+  const header = Buffer.alloc(BLOCK);
+  header.write(name, 0, NAME_BYTES, "utf8");
+  header.write(octal(mode, 8), 100, "ascii");
+  header.write(octal(0, 8), 108, "ascii");
+  header.write(octal(0, 8), 116, "ascii");
+  header.write(octal(size, 12), 124, "ascii");
+  header.write(octal(0, 12), 136, "ascii");
+  header.write("        ", 148, "ascii");
+  header.write(type, 156, "ascii");
+  if (link !== undefined) header.write(link, 157, NAME_BYTES, "utf8");
+  header.write("ustar\u000000", 257, "binary");
+  let sum = 0;
+  for (const byte of header) sum += byte;
+  header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "binary");
+  return header;
+}
+
+/** A PAX record, `<length> <key>=<value>
+`, its length counting itself. */
+function paxRecord(key, value) {
+  const body = ` ${key}=${value}
+`;
+  const bytes = Buffer.byteLength(body);
+  let length = bytes + String(bytes).length;
+  if (String(length).length !== String(bytes).length) length = bytes + String(length).length;
+  return `${length}${body}`;
 }
 
 /**

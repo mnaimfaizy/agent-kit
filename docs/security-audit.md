@@ -21,7 +21,9 @@ The reusable job supports:
 
 What the audit agent can and cannot change or run: [Agent limits](plan-implement-review.md#agent-limits).
 
-The run summary names the harness, its [Support Level](harnesses.md#support-levels) and that it is not a Proving run, with a warning at `documented`. The static audit is a security Stage, so it will be refused below `tried` once it runs through the Launcher; until then it runs, whatever its level.
+The run summary names the harness, its [Support Level](harnesses.md#support-levels) and that it is not a Proving run, with a warning at `documented`. The static audit is a security Stage: on the [Launcher path](#the-audit-through-the-launcher) (`codex`) it is refused below `tried`; on `claude-code` it runs on `claude-code-action`, whatever its level.
+
+The limits and transcript paragraphs below describe the `claude-code` path; [the Launcher path](#the-audit-through-the-launcher) says what differs on `codex`.
 
 `pr` mode requires `head_sha`, `base_sha`, `base_ref`, and `pr_number`. The job restores instructions and `.github/agent-runtime/`, and stages its credentialed scripts, from the base before the agent starts, when the base is on the trusted branch (`trusted_branch`, otherwise the repository's default branch); otherwise from that branch's tip. `scan_command` runs in `full` mode only. `full` mode audits the commit the run was dispatched on and refuses a `head_sha` or `base_sha`: to audit a pull request, use `pr` mode.
 
@@ -34,6 +36,28 @@ If the agent finishes without writing a report, the job fails with `Empty report
 Only these two failure emails carry detail that may include findings; the routine notice is counts-only.
 
 Every run that reaches Collect transcript also logs one `Final line:` verdict on whether the agent's last message matched `audit complete: <N> findings`: `matched (<N> findings)`, `(unrecognized)` or `(absent)`. It never shows the message itself.
+
+## The audit through the Launcher
+
+With the `harness` input `codex`, the workflow runs the audit on Agent-kit's **Launcher** instead of `claude-code-action` ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)): it installs gVisor and this release's CLI, and calls `agent-kit stage audit`. The gate, the trusted-branch restore, the staged scripts, `scan_command`, the Dependabot grounding, the brief and the delivery are the same steps, and the private draft advisory has the same shape. What differs:
+
+- **Support Level.** Codex CLI on this Stage starts at [`documented`](harnesses.md#support-levels), so the Launcher refuses it, before any sandbox starts, until a kit release raises the pair to `tried`. No input makes a Proving run.
+- **Credential.** `openai_api_key`, held by the model proxy outside the sandbox. The agent holds a placeholder. A run without it fails in the first step.
+- **Model and effort.** An empty `model` is `gpt-6.2-sol`; `effort` also takes `ultra`. A Claude model of the Stage's own fails the run, and one inherited from `AGENT_KIT_MODEL` is dropped for the default.
+- **Sandbox.** The harness runs under gVisor with the network cut to the model proxy, checked from the host. It has a shell and may write, in a disposable copy: nothing it changes is kept, and only the report, the raw transcript and the error output come out.
+- **What it sees.** The checked-out commit, read from git's objects, so no `.gitattributes` hides a file; a `full` audit adds the untracked files (a scanner's output, the Dependabot grounding). The harness's executable config (`.codex`, `.agents/plugins`, `.agents/skills`) is left out at any depth, and `AGENTS.md` comes from the trusted commit alone. A submodule is not copied.
+- **Limits.** Setup 10 minutes, the audit 30 minutes and 5,000,000 tokens; Codex CLI has no turn limit. The job's timeout is 70 minutes on this path (45 on `claude-code`), so a run that reaches its limits still has time to deliver. A run completes only when the harness exits cleanly and leaves a report that opens with `## Security audit report`. A run that does not, a limit included, files no report: the failed-run draft carries the transcript, the error output and any partial report.
+- **Transcript.** Copied raw into the draft advisory and never read: there is no `Final line:` in the log.
+- **Status comment.** On a `pr` audit a trusted step posts one comment (Stage, harness, run link) and edits it to the outcome, with the finding count, in place of the counts comment. It carries no agent text. A `full` audit has no pull request to comment on. A comment that cannot be posted does not fail the run.
+- **Files to copy.** `.github/security-audit/status-comment.sh` must be on the trusted commit, with the rest of `.github/security-audit/` at the tag your Caller pins.
+
+On your own machine, from a checkout of the commit to audit, the same command runs with a brief you give it and an accepted [sandbox runtime](#sandbox-runtimes):
+
+```bash
+npx @mnaimfaizy/agent-kit stage audit --harness codex --proving-run --brief brief.md --result report.md
+```
+
+It reads the credential from the environment (or `--credential-from`), refuses a GitHub token there, and writes nothing to GitHub. `--help` lists its options.
 
 ## Dependabot alert grounding (optional)
 
@@ -92,7 +116,8 @@ The Caller owns:
 - optional email secrets
 - optional Dependabot alerts token
 - a `claude-code` credential: a Claude subscription token (`claude_code_oauth_token`) or an Anthropic API key (`anthropic_api_key`); for the opt-in deep scan the API key is the supported path, and the token is at your own risk
-- the other providers' secrets (`openai_api_key`, `gemini_api_key`, `cursor_api_key`), optional and read by no harness that runs the audit yet
+- on `codex`, an OpenAI API key (`openai_api_key`)
+- the other providers' secrets (`gemini_api_key`, `cursor_api_key`), optional and read by no harness that runs the audit yet
 - `permissions:` that cover what the reusable job requests (`contents: read`, `pull-requests: write`, `security-events: write`)
 - for `pr` mode, the head SHA, base SHA, base ref, and PR number
 
