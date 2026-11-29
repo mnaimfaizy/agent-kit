@@ -361,6 +361,63 @@ describe("stage-credential", () => {
   });
 });
 
+/** The pinned tag, with `files` read in place of its own. */
+const tagWith = (files) => (opts) => {
+  const snapshot = openTag(opts);
+  return {
+    ...snapshot,
+    readFile: (path) => (path in files ? files[path] : snapshot.readFile(path)),
+  };
+};
+/** The tag with the facts the kit ships, not the fixture's. */
+const shippedFacts = tagWith({ "cli/harnesses.json": readRepo("cli/harnesses.json") });
+
+describe("stage-credential with the shipped facts", () => {
+  const deep = (secrets) =>
+    doctor({
+      callers: { "deep.yml": example("deep-scan-caller.yml") },
+      variables: { AGENT_KIT_DEEP_SCAN_HARNESS: "codex" },
+      secrets,
+      openTag: shippedFacts,
+    });
+
+  it("accepts openai_api_key for a Stage on codex", () => {
+    const r = deep(["AGENT_KIT_DEEP_SCAN_OPENAI_API_KEY"]).check("stage-credential");
+    assert.equal(r.status, "pass", JSON.stringify(r));
+  });
+
+  it("asks a Stage on codex for it, whatever else is set", () => {
+    const { check } = deep([
+      "AGENT_KIT_DEEP_SCAN_ANTHROPIC_API_KEY",
+      "AGENT_KIT_DEEP_SCAN_CLAUDE_CODE_OAUTH_TOKEN",
+      "AGENT_KIT_ADVISORIES_TOKEN",
+    ]);
+    const r = check("stage-credential");
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(about(r, "deep-scan"), /harness codex needs openai_api_key/);
+    assert.deepEqual(r.fix, ["gh secret set AGENT_KIT_DEEP_SCAN_OPENAI_API_KEY --repo acme/app"]);
+    // Two Claude Code secrets fail only a Deep scan that runs claude-code.
+    assert.notEqual(check("secrets").status, "fail", JSON.stringify(check("secrets")));
+  });
+
+  it("fails a claude-code Deep scan with both of its credentials set", () => {
+    const { check } = doctor({
+      callers: { "deep.yml": example("deep-scan-caller.yml") },
+      secrets: [
+        "AGENT_KIT_DEEP_SCAN_ANTHROPIC_API_KEY",
+        "AGENT_KIT_DEEP_SCAN_CLAUDE_CODE_OAUTH_TOKEN",
+        "AGENT_KIT_ADVISORIES_TOKEN",
+      ],
+      openTag: shippedFacts,
+    });
+    const r = check("stage-credential");
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(about(r, "deep-scan"), /two model credentials set/);
+    assert.deepEqual(r.fix, []);
+    assert.notEqual(check("secrets").status, "fail", JSON.stringify(check("secrets")));
+  });
+});
+
 describe("stage-effort", () => {
   const effort = (variables) => doctor({ variables }).check("stage-effort");
 
@@ -447,41 +504,45 @@ describe("stage-support", () => {
     assert.match(about(r, "deep-scan"), /below tried/);
   });
 
-  it("passes a security Stage at tried", () => {
-    const r = support({
-      callers: { "deep.yml": example("deep-scan-caller.yml") },
-      variables: { AGENT_KIT_HARNESS: "codex" },
-    });
-    assert.equal(r.status, "pass", JSON.stringify(r));
-  });
-
   // The static audit does not run the Launcher while its workflow still uses
   // claude-code-action, so its run is not refused below tried until it moves.
-  const audit = {
-    callers: { "audit.yml": example("security-audit-caller.yml") },
-    variables: { AGENT_KIT_SECURITY_AUDIT_HARNESS: "gemini" },
-  };
+  const facts = JSON.parse(readRepo("scripts/fixtures/doctor/harnesses.json"));
+  facts.harnesses["claude-code"].supportLevels["security-audit"].level = "documented";
+  const belowTried = { "cli/harnesses.json": JSON.stringify(facts) };
+  const audit = { callers: { "audit.yml": example("security-audit-caller.yml") } };
 
   it("notes a security audit below tried while the tag's workflow still runs it", () => {
-    const r = support(audit);
+    const r = support({ ...audit, openTag: tagWith(belowTried) });
     assert.equal(r.status, "pass", JSON.stringify(r));
     assert.match(about(r, "audit"), /documented.*refused once the audit moves to the Launcher/);
   });
 
   it("fails a security audit below tried once the tag's workflow has moved", () => {
-    const moved = (opts) => {
-      const snapshot = openTag(opts);
-      return {
-        ...snapshot,
-        readFile: (path) =>
-          snapshot
-            .readFile(path)
-            ?.replace(/uses: anthropics\/claude-code-action@\S+/g, "run: agent-kit stage") ?? null,
-      };
-    };
-    const r = support({ ...audit, openTag: moved });
+    const path = ".github/workflows/security-audit-reusable.yml";
+    const moved = readRepo(path)
+      .replace(/uses: anthropics\/claude-code-action@\S+/g, "run: agent-kit stage")
+      .replace(/^ *wired=claude-code$/m, "");
+    const r = support({ ...audit, openTag: tagWith({ ...belowTried, [path]: moved }) });
     assert.equal(r.status, "fail", JSON.stringify(r));
     assert.match(about(r, "audit"), /below tried/);
+  });
+
+  it("fails a Stage on a harness its workflow does not run yet, whatever the facts say", () => {
+    const r = support({
+      variables: { AGENT_KIT_REVIEW_HARNESS: "codex" },
+      openTag: shippedFacts,
+    });
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(about(r, "review"), /review Stage runs only claude-code, so the run is refused/);
+    assert.equal(about(r, "plan").includes("refused"), false);
+  });
+
+  it("passes a security Stage at tried, on a harness its workflow runs", () => {
+    const r = support({
+      callers: { "deep.yml": example("deep-scan-caller.yml") },
+      variables: { AGENT_KIT_HARNESS: "codex" },
+    });
+    assert.equal(r.status, "pass", JSON.stringify(r));
   });
 
   for (const [why, variables, job, message] of [

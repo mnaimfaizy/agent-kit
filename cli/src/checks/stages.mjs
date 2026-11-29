@@ -52,6 +52,19 @@ const ACTION_STEP = /^\s*(?:-\s+)?uses:\s*anthropics\/claude-code-action@/m;
 const auditOnAction = (snapshot) =>
   ACTION_STEP.test(snapshot.readFile(".github/workflows/security-audit-reusable.yml") ?? "");
 
+// The first step of a reusable workflow that runs one harness names it so.
+const WIRED = /^\s*wired=([a-z0-9-]+)\s*$/m;
+
+/**
+ * The one harness the tag's reusable workflow for `stage` runs, or null when it
+ * names none and the tag's facts decide. harnesses.json lists a harness as soon
+ * as any Stage runs it, so a Stage not yet wired for it still refuses the run.
+ */
+function wiredHarness(snapshot, stage) {
+  const file = Object.keys(STAGE_OF).find((name) => STAGE_OF[name] === stage);
+  return WIRED.exec(snapshot.readFile(`.github/workflows/${file}`) ?? "")?.[1] ?? null;
+}
+
 const isHarnessName = (name) => HARNESS_NAMES.includes(name) || CUSTOM_NAME.test(name);
 
 /** `REVIEW_RESPONSE` in `AGENT_KIT_REVIEW_RESPONSE_MODEL`. */
@@ -324,7 +337,16 @@ function checkCredential({ jobs, github, repo, ownerType }) {
       const names = key === undefined ? [] : secretNames(job.secrets[key]);
       return names.length ? [{ input, names }] : [];
     });
-    if (passed.some((p) => p.names.some(isSet))) continue;
+    const set = passed.flatMap((p) => p.names.find(isSet) ?? []);
+    // The Deep scan on claude-code takes exactly one of its two credentials.
+    if (stage === "deep-scan" && name === "claude-code" && set.length > 1) {
+      failed.push(
+        `${label}: two model credentials set: ${set.join(" and ")}; every run fails. ` +
+          "Delete one: the API key is the supported path.",
+      );
+      continue;
+    }
+    if (set.length) continue;
     // What it passes may be set where doctor could not look.
     if (passed.length && listed.orgNote) {
       const names = passed.flatMap((p) => p.names).join(" or ");
@@ -342,9 +364,9 @@ function checkCredential({ jobs, github, repo, ownerType }) {
       if (typeof s.whereToGet === "string") notes.push(`${s.name}: ${s.whereToGet}`);
     }
     // No --body: gh prompts for the value, so it never lands in shell history.
-    const set = setCommand("secret", secret, repo);
-    if (set.cmd) fix.push(set.cmd);
-    else notes.push(set.note);
+    const wanted = setCommand("secret", secret, repo);
+    if (wanted.cmd) fix.push(wanted.cmd);
+    else notes.push(wanted.note);
   }
   if ((failed.length || unchecked.length) && listed.orgNote) notes.push(listed.orgNote);
   return verdict(
@@ -352,7 +374,7 @@ function checkCredential({ jobs, github, repo, ownerType }) {
     { failed, unchecked, notes: [...new Set(notes)], fix },
     {
       pass: "Each Stage job passes a secret its harness accepts, and it is set.",
-      fail: (n) => `${n} Stage job(s) have no model credential.`,
+      fail: (n) => `${n} Stage job(s) fail on their model credential.`,
       skip: (n) => `${n} Stage job(s) were not checked.`,
     },
   );
@@ -440,6 +462,12 @@ function checkSupport(jobs, snapshot) {
     }
     if (!entry) {
       failed.push(`${label}: ${tag} runs no ${name} harness, so the run is refused`);
+      continue;
+    }
+    const wired = wiredHarness(snapshot, stage);
+    // A pair with no level keeps its own reason, below.
+    if (wired !== null && wired !== name && entry.supportLevels[stage]?.level) {
+      failed.push(`${label}: ${tag}'s ${stage} Stage runs only ${wired}, so the run is refused`);
       continue;
     }
     if (

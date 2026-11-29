@@ -240,8 +240,8 @@ function splitFixes(items) {
 
 /**
  * `perStageCredential`: the pinned tag publishes its harness facts, so the
- * `stage-credential` check asks each Stage for its own harness's secret, and
- * this one asks for none.
+ * `stage-credential` check judges each Stage's model credential by its harness
+ * (a missing one, or a Deep scan with two), and this one judges none.
  */
 export function checkSecrets({
   github,
@@ -278,7 +278,7 @@ export function checkSecrets({
   );
   const claudeCode = claudeCodeJobs(requirements.secrets);
   const uncredentialed = perStageCredential ? [] : jobsWithoutCredential(claudeCode, isSet);
-  const doubled = jobsWithTwoCredentials(claudeCode, isSet);
+  const doubled = perStageCredential ? [] : jobsWithTwoCredentials(claudeCode, isSet);
   const unpassed = perStageCredential ? [] : noCredential;
   const describe = (x) => `${x.names.join(" or ")} (${x.where.join(", ")})`;
   // No --body: gh prompts for the value, so it never lands in shell history.
