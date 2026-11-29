@@ -7,7 +7,7 @@
 
 import { secretNames } from "../callers.mjs";
 import { effortFor, supportFor } from "../harness/facts.mjs";
-import { isMapping } from "../yaml-subset.mjs";
+import { isMapping, parseYamlSubset } from "../yaml-subset.mjs";
 import { command, NAME_PATTERN, result } from "./result.mjs";
 import { listNames, setCommand } from "./secrets-and-variables.mjs";
 
@@ -113,12 +113,15 @@ const OPERAND = /\s*(?:vars\.([A-Za-z_][A-Za-z0-9_]*)|'((?:[^']|'')*)')\s*(\|\||
  * What a Caller's `with:` value resolves to. It evaluates the form the example
  * Callers use, a chain of variables and quoted strings; anything else is
  * `unreadable`, never guessed at.
- * @returns {{ value: string, variable?: string, scope?: string, passed: boolean, reads: string[] } | { unreadable: string }}
+ * @returns {{ value: string, variable?: string, scope?: string, passed: boolean, reads: string[] } |
+ *   { unreadable: string, why?: string }}
  */
 function evaluate(raw, values) {
   if (raw === undefined || raw === null) return { value: "", passed: false, reads: [] };
   if (typeof raw !== "string") return { unreadable: JSON.stringify(raw) };
   const text = raw.trim();
+  // A YAML alias or anchor, which the reader leaves unresolved.
+  if (/^[*&]/.test(text)) return { unreadable: text };
   if (!text.includes("${{")) return { value: text, passed: true, reads: [] };
   const expression = /^\$\{\{([\s\S]*)\}\}$/.exec(text)?.[1].trim();
   if (!expression) return { unreadable: text };
@@ -159,14 +162,35 @@ const from = (setting) =>
       ? "the Caller's default"
       : "written in the Caller";
 
+/**
+ * Why a job's `with:`, as written, hides what it passes from doctor's reader,
+ * or null. Read as "no inputs", it would check the job against claude-code.
+ */
+function hiddenInputs(written) {
+  const block = written?.with;
+  if (block === undefined || block === null || block === "") {
+    return written && "<<" in written
+      ? "the job uses a merge key (<<), which may hold its `with:`"
+      : null;
+  }
+  if (!isMapping(block)) {
+    return `\`with:\` is not a block mapping doctor can read: ${JSON.stringify(block)}`;
+  }
+  return "<<" in block ? "`with:` uses a merge key (<<)" : null;
+}
+
 /** Each Caller job that runs a Stage, with its settings resolved. */
 function stageJobs(callers, values, facts) {
   const jobs = [];
   for (const caller of callers) {
+    // The jobs as written: `caller.jobs` reads an unparsed `with:` as empty.
+    const written = parseYamlSubset(caller.text).jobs;
     for (const job of caller.jobs) {
       const stage = STAGE_OF[job.uses.file];
       if (!stage) continue;
-      const input = (name) => evaluate(job.with?.[name], values);
+      const hidden = hiddenInputs(written?.[job.name]);
+      const input = (name) =>
+        hidden ? { unreadable: name, why: hidden } : evaluate(job.with[name], values);
       const harness = input("harness");
       // The reusable workflow reads an empty harness as claude-code.
       const name = "unreadable" in harness ? null : harness.value || DEFAULT_HARNESS;
@@ -209,7 +233,8 @@ function verdict(
 }
 
 const unreadableNote = (setting, what) =>
-  `${what} unknown: doctor cannot evaluate ${JSON.stringify(setting.unreadable)}`;
+  `${what} unknown: ` +
+  (setting.why ?? `doctor cannot evaluate ${JSON.stringify(setting.unreadable)}`);
 
 function checkHarness(jobs) {
   const failed = [];
@@ -236,9 +261,8 @@ function checkHarness(jobs) {
     else shownEffort = "effort none (the model's own default)";
     const line = `${label}: ${shownHarness}; ${shownModel}; ${shownEffort}`;
     if (name !== null && !valid) {
-      failed.push(
-        `${line} — not a harness: use claude-code, codex, gemini, opencode, cursor or custom:<name>`,
-      );
+      const accepted = `${HARNESS_NAMES.join(", ")} or custom:<name>`;
+      failed.push(`${line} — not a harness: use ${accepted}`);
     } else if ([harness, model, effort].some((s) => "unreadable" in s)) unchecked.push(line);
     else notes.push(line);
   }
@@ -301,6 +325,12 @@ function checkCredential({ jobs, github, repo, ownerType }) {
       return names.length ? [{ input, names }] : [];
     });
     if (passed.some((p) => p.names.some(isSet))) continue;
+    // What it passes may be set where doctor could not look.
+    if (passed.length && listed.orgNote) {
+      const names = passed.flatMap((p) => p.names).join(" or ");
+      unchecked.push(`${label}: not checked: ${names} is not among the secrets doctor could list`);
+      continue;
+    }
     const secret = passed[0]?.names[0] ?? accepted[0].toUpperCase();
     failed.push(
       `${label}: harness ${name} needs ${accepted.join(" or ")}, passed by the Caller job and set` +
@@ -316,7 +346,7 @@ function checkCredential({ jobs, github, repo, ownerType }) {
     if (set.cmd) fix.push(set.cmd);
     else notes.push(set.note);
   }
-  if (failed.length && listed.orgNote) notes.push(listed.orgNote);
+  if ((failed.length || unchecked.length) && listed.orgNote) notes.push(listed.orgNote);
   return verdict(
     ID,
     { failed, unchecked, notes: [...new Set(notes)], fix },

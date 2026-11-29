@@ -560,6 +560,63 @@ describe("a pinned tag without harnesses.json", () => {
 });
 
 describe("settings doctor cannot see", () => {
+  const plain = planCaller();
+  // Each hides the inputs the job passes from doctor's reader, so none of them
+  // may be read as a job that passes none.
+  for (const [what, text] of [
+    [
+      "a flow mapping",
+      plain.replace(/ {4}with:\n.*\n/, "    with: { harness: codex, effort: turbo }\n"),
+    ],
+    ["an alias", plain.replace(/ {4}with:\n.*\n/, "    with: *stage-defaults\n")],
+    ["an anchor", plain.replace("    with:\n", "    with: &stage-defaults\n")],
+    ["a merge key", plain.replace("    with:\n", "    with:\n      <<: *stage-defaults\n")],
+    ["a merge key on the job", plain.replace(/ {4}with:\n.*\n/, "    <<: *stage-job\n")],
+    ["an aliased value", planCaller({ with: ["harness: *the-harness"] })],
+  ]) {
+    it(`skips the Stage checks on a with: block that uses ${what}`, () => {
+      const { check, report } = doctor({
+        callers: { "agent.yml": text },
+        secrets: ["CLAUDE_CODE_OAUTH_TOKEN"],
+      });
+      for (const id of CHECKS) {
+        const r = check(id);
+        assert.equal(r.status, "skip", `${id}: ${JSON.stringify(r)}`);
+      }
+      assert.match(lines(check("stage-harness")), /harness unknown: .*(with:|\*the-harness)/);
+      assert.equal(report.results.filter((r) => /^stage-/.test(r.id)).length, CHECKS.length);
+    });
+  }
+
+  /** gh, refusing to list one of the organization's lists. */
+  const without = (endpoint, github) => {
+    const gh = fakeGh(github);
+    return (cmd, args, opts) =>
+      args.includes(`repos/acme/app/actions/${endpoint}`)
+        ? { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" }
+        : gh(cmd, args, opts);
+  };
+
+  it("skips a credential it cannot see when organization secrets cannot be listed", () => {
+    const dir = makeConsumer({ "agent.yml": example(PIPELINE) });
+    const runner = without("organization-secrets", {});
+    const report = runDoctor({ cwd: dir, runner, openTag });
+    const r = report.results.find((x) => x.id === "stage-credential");
+    assert.equal(r.status, "skip", JSON.stringify(r));
+    assert.match(lines(r), /Organization secrets could not be read/);
+    assert.deepEqual(r.fix, []);
+  });
+
+  it("still fails a job that passes no accepted secret, listed or not", () => {
+    const dir = makeConsumer({
+      "agent.yml": planCaller({ secrets: ["openai_api_key: ${{ secrets.OPENAI_API_KEY }}"] }),
+    });
+    const runner = without("organization-secrets", {});
+    const report = runDoctor({ cwd: dir, runner, openTag });
+    const r = report.results.find((x) => x.id === "stage-credential");
+    assert.equal(r.status, "fail", JSON.stringify(r));
+  });
+
   it("never passes a Stage check when organization variables cannot be read", () => {
     const dir = makeConsumer({ "agent.yml": example(PIPELINE) });
     const gh = fakeGh({ secrets: ["ANTHROPIC_API_KEY"] });
