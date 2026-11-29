@@ -40,13 +40,50 @@ const MAX_STREAM_LINE = 32 * 1024 * 1024;
 /** As the `anthropic` profile: fewer bytes per token than ordinary text takes. */
 const BYTES_PER_TOKEN = 2;
 
+// A request that declares no output limit, as Codex CLI's declare none, is
+// given one: written into the body sent on, so the API holds the answer to what
+// the cap reserves for it. The API refuses a limit above the model's own
+// ceiling, so it goes by the model.
+
+/** The output ceiling of the models in CEILING_MODELS. */
+export const OUTPUT_CEILING = 128_000;
+
 /**
- * The output limit given to a request that declares none, as Codex CLI's
- * requests declare none: the most the models Codex CLI runs on can write in one
- * answer. It is written into the body sent on, so the API holds the answer to
- * what the cap reserves for it.
+ * The limit for any other model: low enough for every model that serves the
+ * Responses API with tools, so a model the profile does not know still runs,
+ * with shorter answers.
  */
-export const UNDECLARED_OUTPUT = 128_000;
+export const UNKNOWN_MODEL_OUTPUT = 16_384;
+
+/**
+ * The models known to take OUTPUT_CEILING: those the pinned Codex CLI bundles
+ * (`codex debug models --bundled`). A pin bump updates the list.
+ */
+export const CEILING_MODELS = Object.freeze([
+  "codex-auto-review",
+  "gpt-5.5",
+  "gpt-5.6-luna",
+  "gpt-5.6-sol",
+  "gpt-5.6-terra",
+  "gpt-6-astra",
+  "gpt-6-luna",
+  "gpt-6-sol",
+  "gpt-6.1-sol",
+  "gpt-6.1-terra",
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
+  "gpt-daybreak-blue-latest",
+  "gpt-daybreak-red-latest",
+]);
+
+/** A model id's date, as a snapshot of a model is named. */
+const SNAPSHOT = /-\d{4}-\d{2}-\d{2}$/;
+
+/** The output limit for a request naming `model` and declaring none. */
+const outputLimit = (model) =>
+  typeof model === "string" && CEILING_MODELS.includes(model.replace(SNAPSHOT, ""))
+    ? OUTPUT_CEILING
+    : UNKNOWN_MODEL_OUTPUT;
 
 /** How deep the body's input is walked; deeper is refused. */
 const MAX_DEPTH = 64;
@@ -267,7 +304,10 @@ export const openai = Object.freeze({
   inScope: (path, decoded) => path === decoded && decoded.startsWith("/v1/"),
   routes: ROUTES,
   refusesQuery: true,
-  rewrite: (body) => ({ ...body, max_output_tokens: body.max_output_tokens ?? UNDECLARED_OUTPUT }),
+  rewrite: (body) => ({
+    ...body,
+    max_output_tokens: body.max_output_tokens ?? outputLimit(body.model),
+  }),
   refusals: Object.freeze({
     scope: "only the model API's /v1/ paths",
     route: "only POST to the Responses API, with no query string",

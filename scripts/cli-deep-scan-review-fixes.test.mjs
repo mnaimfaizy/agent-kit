@@ -14,7 +14,7 @@ import { EFFORTS } from "../cli/src/deep-scan.mjs";
 import { AGENT_TOOLS, WEB_TOOLS } from "../cli/src/deep-scan/agent.mjs";
 import { CREDENTIAL_VARS } from "../cli/src/deep-scan/credential.mjs";
 import { codex, FACTS as CODEX_FACTS } from "../cli/src/harness/codex.mjs";
-import { UNDECLARED_OUTPUT } from "../cli/src/model-proxy/profiles/openai.mjs";
+import { OUTPUT_CEILING, UNKNOWN_MODEL_OUTPUT } from "../cli/src/model-proxy/profiles/openai.mjs";
 import { startEgressProxy } from "../cli/src/deep-scan/egress.mjs";
 import { DEFAULT_LIMITS, MAX_MINUTES, VERIFY_LIMITS } from "../cli/src/deep-scan/limits.mjs";
 import { MAX_EXPORT_BYTES, MAX_GROUNDING_BYTES } from "../cli/src/deep-scan/lifecycle.mjs";
@@ -367,8 +367,10 @@ describe("review fixes: the docs' hand-typed lists match the code they copy", ()
     assert.ok(audit.includes(removed), `docs/security-audit.md says ${removed}`);
     const efforts = `takes \`--effort\` ${codeList(CODEX_FACTS.effortValues, "or")}`;
     assert.ok(audit.includes(efforts), `docs/security-audit.md says ${efforts}`);
-    const limit = `one of ${UNDECLARED_OUTPUT.toLocaleString("en-US")} tokens`;
-    assert.ok(audit.includes(limit), `docs/security-audit.md says ${limit}`);
+    for (const tokens of [OUTPUT_CEILING, UNKNOWN_MODEL_OUTPUT]) {
+      const limit = `one of ${tokens.toLocaleString("en-US")} tokens`;
+      assert.ok(audit.includes(limit), `docs/security-audit.md says ${limit}`);
+    }
   });
 
   it("the agent's tools, and the web tools it does not have", () => {

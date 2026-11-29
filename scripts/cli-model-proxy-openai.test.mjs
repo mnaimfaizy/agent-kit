@@ -8,7 +8,13 @@ import { createServer } from "node:http";
 import { request as httpRequest } from "node:http";
 import { describe, it } from "node:test";
 import { startProxy } from "../cli/src/model-proxy/core.mjs";
-import { openai, UNDECLARED_OUTPUT } from "../cli/src/model-proxy/profiles/openai.mjs";
+import { FACTS } from "../cli/src/harness/codex.mjs";
+import {
+  CEILING_MODELS,
+  OUTPUT_CEILING,
+  openai,
+  UNKNOWN_MODEL_OUTPUT,
+} from "../cli/src/model-proxy/profiles/openai.mjs";
 
 const REAL = "sk-proj-fake-real-key-for-profile-tests";
 const CALLER = "agent-kit-deep-scan-placeholder-0123456789abcdef";
@@ -386,15 +392,53 @@ describe("the openai profile's usage reducer counts each token once", () => {
         assert.equal(res.status, 200, extra);
       }
       for (const body of bodies) limits.push(JSON.parse(body).max_output_tokens);
-      assert.deepEqual(limits, [UNDECLARED_OUTPUT, UNDECLARED_OUTPUT, 7]);
-      assert.equal(openai.declaredLimit(JSON.parse(bodies[0])), UNDECLARED_OUTPUT);
+      // `m` is no model the profile knows.
+      assert.deepEqual(limits, [UNKNOWN_MODEL_OUTPUT, UNKNOWN_MODEL_OUTPUT, 7]);
+      assert.equal(openai.declaredLimit(JSON.parse(bodies[0])), UNKNOWN_MODEL_OUTPUT);
     });
   });
+
+  it("writes each model it knows its ceiling, and any other the limit every model takes", () => {
+    const sent = (model) =>
+      openai.declaredLimit(openai.rewrite({ ...(model === undefined ? {} : { model }) }));
+    assert.equal(OUTPUT_CEILING, 128_000);
+    assert.equal(UNKNOWN_MODEL_OUTPUT, 16_384);
+    assert.ok(CEILING_MODELS.includes(FACTS.defaultModel), "the pinned Codex's own default");
+    for (const model of CEILING_MODELS) {
+      assert.equal(sent(model), OUTPUT_CEILING, model);
+      assert.equal(sent(`${model}-2026-01-31`), OUTPUT_CEILING, `a dated ${model}`);
+    }
+    // A smaller sibling, a longer name or a look-alike is not the model known.
+    for (const model of [
+      "gpt-4o-mini",
+      "gpt-5.5-mini",
+      "gpt-5.5-2026",
+      "my-gpt-5.5",
+      "GPT-5.5",
+      "constructor",
+      "",
+      7,
+      null,
+      undefined,
+    ]) {
+      assert.equal(sent(model), UNKNOWN_MODEL_OUTPUT, String(model));
+    }
+  });
+
+  it("reserves exactly the limit it sends on, for a known model too", () =>
+    withProxy({ type: SSE, text: event({ type: "response.created" }) }, async ({ proxy, send }) => {
+      const request = { ...TURN, model: FACTS.defaultModel };
+      await (await send({ request })).text();
+      // The input's estimate, from the body sent on, and the ceiling.
+      const sentOn = JSON.stringify({ ...request, max_output_tokens: OUTPUT_CEILING });
+      assert.equal(proxy.tokens(), Math.ceil(Buffer.byteLength(sentOn) / 2) + OUTPUT_CEILING);
+    }));
 
   it("charges the limit it sent on when an answer reports no usage", () =>
     withProxy({ type: SSE, text: event({ type: "response.created" }) }, async ({ proxy, send }) => {
       await (await send()).text();
-      assert.ok(proxy.tokens() > UNDECLARED_OUTPUT, String(proxy.tokens()));
+      assert.ok(proxy.tokens() > UNKNOWN_MODEL_OUTPUT, String(proxy.tokens()));
+      assert.ok(proxy.tokens() < OUTPUT_CEILING, String(proxy.tokens()));
     }));
 
   it("settles each request to its real usage, refusing once that reaches the cap", () =>
