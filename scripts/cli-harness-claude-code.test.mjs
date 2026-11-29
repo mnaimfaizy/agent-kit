@@ -88,7 +88,14 @@ function assertCommonParts(plan) {
     ".claude/settings.local.json",
     ".mcp.json",
   ]);
-  assert.deepEqual(plan.instructionFiles, ["CLAUDE.md", "CLAUDE.local.md"]);
+  assert.deepEqual(plan.instructionFiles, [
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    ".claude/rules",
+    ".claude/skills",
+    ".claude/agents",
+    ".claude/commands",
+  ]);
   assert.deepEqual(plan.stops, { turnCap: { stderrPattern: "^Error: Reached max turns" } });
   assert.deepEqual(plan.transcript, { path: "/agent-kit/logs/agent.log" });
 }
