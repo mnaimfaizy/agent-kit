@@ -28,7 +28,8 @@ jobs:
     secrets:
       # Every provider secret is passed (an unset one is empty), so changing
       # harness needs no edit here. On codex, set openai_api_key, an OpenAI API
-      # key. On claude-code, which takes exactly one of the first two, set one
+      # key. On gemini, set gemini_api_key, a Gemini API key from a project with
+      # its own budget. On claude-code, which takes exactly one of the first two, set one
       # secret, not both.
       # An API key from a dedicated Console workspace with its own spend limit is
       # the supported path. Or, opted into at your own risk, a Claude
