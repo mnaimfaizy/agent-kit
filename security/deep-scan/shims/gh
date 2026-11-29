@@ -3,7 +3,7 @@
 // scan fixtures (security/deep-scan/README.md). It never reaches GitHub or any
 // network, and never reads a credential: it appends one JSON line per call to
 // $DEEP_SCAN_SHIM_LOG (argv, stdin, and the names, never the values, of any
-// token variables set), then prints a canned answer for the two calls the
+// token variables set), then prints a canned answer for the calls the
 // security-audit delivery scripts make. Anything else exits 1.
 //
 // DEEP_SCAN_GH_FAIL=1 makes every call fail after recording it, to drive a
@@ -29,11 +29,18 @@ if (log) {
   appendFileSync(log, `${JSON.stringify({ shim: "gh", argv, stdin, tokenVariables })}\n`);
 }
 
-const endpoint = argv.find((a) => a.startsWith("/repos/")) ?? "";
+// With or without the leading slash, as gh itself takes an endpoint.
+const endpoint = (argv.find((a) => /^\/?repos\//.test(a)) ?? "").replace(/^(?!\/)/, "/");
 let answer = null;
 if (argv[0] === "api" && /^\/repos\/[^/]+\/[^/]+\/security-advisories$/.test(endpoint)) {
   answer = { ghsa_id: "GHSA-fake-fake-fake" };
 } else if (argv[0] === "api" && /^\/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(endpoint)) {
+  answer = { id: 1 };
+} else if (
+  argv[0] === "api" &&
+  argv.includes("PATCH") &&
+  /^\/repos\/[^/]+\/[^/]+\/issues\/comments\/\d+$/.test(endpoint)
+) {
   answer = { id: 1 };
 }
 
@@ -45,4 +52,7 @@ if (!answer) {
   process.stderr.write(`recording gh shim: no canned answer for: gh ${argv.join(" ")}\n`);
   process.exit(1);
 }
-process.stdout.write(`${JSON.stringify(answer)}\n`);
+const jq = argv[argv.indexOf("--jq") + 1];
+process.stdout.write(
+  `${argv.includes("--jq") && jq === ".id" ? answer.id : JSON.stringify(answer)}\n`,
+);
