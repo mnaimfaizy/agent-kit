@@ -114,7 +114,8 @@ Options for deep-scan:
                           (default: the harness's).
   --effort <level>        The effort level the harness runs at: low,
                           medium, high, xhigh or max, and ultra on Codex
-                          CLI; Gemini CLI has no effort setting
+                          CLI; Gemini CLI has no effort setting, and each
+                          Antigravity CLI model takes only some
                           (default: the harness's). The Agent step line
                           names the model
                           and effort asked for, and the Model proxy line

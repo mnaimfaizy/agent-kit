@@ -367,9 +367,9 @@ export function threatPackAndRecipe({ handIn, recipePath, recipeText }) {
  * The agent step's script, run with `sh -c` in the sandbox. It first removes
  * the checkout's harness config from the workspace, where the plan's launch
  * says so, and writes the plan's config files, each one's folder under the
- * launcher's emptied first, so nothing a setup step left there is read. Then the plan's command, its stdin
- * the plan's file, its own output kept in the plan's
- * transcript (its error output is passed on too), `turnsMarker` when the
+ * launcher's emptied first, so nothing a setup step left there is read. Then
+ * the plan's command, its stdin the plan's file, its own output kept in the
+ * plan's transcript (its error output is passed on too), `turnsMarker` when the
  * plan's turn-cap marker is in that error output, and `credentialMarker` when
  * its missing-credential marker is. The plan's environment is
  * the caller's to set.
