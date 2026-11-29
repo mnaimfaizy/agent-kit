@@ -421,7 +421,7 @@ def test_the_check_refuses_a_bad_model_or_limit_and_a_sum_past_the_timeout() -> 
     assert "m --x" not in run_check(model="m --x").stdout
 
 
-def test_the_check_refuses_every_harness_but_claude_code_codex_and_gemini() -> None:
+def test_the_check_refuses_every_harness_but_the_four_that_run_the_scan() -> None:
     for harness in ("opencode", "cursor", "custom:mine"):
         result = run_check(harness=harness)
         assert result.returncode == 1, harness
@@ -502,6 +502,27 @@ def test_the_check_takes_no_effort_on_gemini() -> None:
         assert "::notice title=Effort dropped::" in result.stdout and "no effort setting" in result.stdout
 
 
+ANTIGRAVITY = {"harness": "antigravity", "has_gemini_key": "true", "model": ""}
+
+
+def test_the_check_runs_antigravity_on_the_gemini_key_and_its_default_model() -> None:
+    result, outputs = check_output(**ANTIGRAVITY, has_api_key="true", has_oauth_token="true")
+    assert result.returncode == 0, result.stdout + result.stderr
+    facts = json.loads((ROOT / "cli" / "harnesses.json").read_text(encoding="utf-8"))["harnesses"]["antigravity"]
+    assert outputs == {"harness": "antigravity", "model": facts["defaultModel"], "effort": ""}
+    none = run_check(harness="antigravity", has_gemini_key="false", has_openai_key="true")
+    assert none.returncode == 1
+    assert "::error title=No model credential::The antigravity harness needs the gemini_api_key" in none.stdout
+
+
+def test_the_check_takes_antigravitys_efforts_and_no_ultra() -> None:
+    for effort in ("low", "medium", "high", "xhigh", "max"):
+        result, outputs = check_output(**ANTIGRAVITY, effort=effort)
+        assert result.returncode == 0 and outputs["effort"] == effort, (effort, result.stdout)
+    refused = run_check(**ANTIGRAVITY, effort="ultra")
+    assert refused.returncode == 1 and "::error title=Invalid effort input::" in refused.stdout
+
+
 # Model ids that are plainly another provider's, by the harness that cannot use them.
 OTHERS_MODELS = {
     "codex": (
@@ -510,13 +531,15 @@ OTHERS_MODELS = {
     ),
     "claude-code": ("gpt-6.2-sol", "gpt-5.5", "o3", "o4-mini", "codex-auto-review", "gemini-2.5-pro", "auto"),
     "gemini": ("claude-opus-5-5", "opus", "anthropic.claude-x", "gpt-6.2-sol", "o3", "codex-auto-review"),
+    "antigravity": ("claude-opus-5-5", "opus", "anthropic.claude-x", "gpt-6.2-sol", "o3", "codex-auto-review", "auto"),
 }
 
 
 def harness_inputs(harness: str, model: str) -> dict[str, str]:
-    return {"codex": {**CODEX, "model": model}, "gemini": {**GEMINI, "model": model}}.get(
-        harness, {"harness": harness, "model": model}
-    )
+    known = {"codex": CODEX, "gemini": GEMINI, "antigravity": ANTIGRAVITY}
+    if harness in known:
+        return {**known[harness], "model": model}
+    return {"harness": harness, "model": model}
 
 
 def test_the_check_reads_whether_the_model_is_inherited() -> None:
@@ -559,6 +582,8 @@ def test_a_model_the_harness_can_use_passes_through_however_it_was_set() -> None
         ("gemini", "auto"),
         ("gemini", "gemini-x"),
         ("gemini", "my-own-model"),
+        ("antigravity", "gemini-3.1-pro"),
+        ("antigravity", "my-own-model"),
     ):
         for inherited in ("true", "false"):
             result, outputs = check_output(**harness_inputs(harness, model), model_inherited=inherited)
@@ -742,6 +767,29 @@ def test_the_launcher_names_gemini_and_keeps_its_key_alone() -> None:
     }
     assert FAKE_GEMINI_KEY not in result.stdout + result.stderr
     none, args, _ = run_launcher(harness="gemini", openai_api_key=FAKE_OPENAI_KEY)
+    assert none.returncode == 1 and args == [], "deep-scan never ran"
+    assert "::error title=No model credential::" in none.stdout
+
+
+def test_the_launcher_names_antigravity_and_keeps_the_gemini_key_alone() -> None:
+    result, args, seen = run_launcher(
+        harness="antigravity",
+        gemini_api_key=FAKE_GEMINI_KEY,
+        openai_api_key=FAKE_OPENAI_KEY,
+        anthropic_api_key=FAKE_KEY,
+        claude_code_oauth_token=FAKE_TOKEN,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert args[args.index("--harness") + 1] == "antigravity"
+    assert args[args.index("--credential") + 1] == "api-key"
+    assert seen == {
+        "ANTHROPIC_API_KEY": "<unset>",
+        "CLAUDE_CODE_OAUTH_TOKEN": "<unset>",
+        "OPENAI_API_KEY": "<unset>",
+        "GEMINI_API_KEY": FAKE_GEMINI_KEY,
+    }
+    assert FAKE_GEMINI_KEY not in result.stdout + result.stderr
+    none, args, _ = run_launcher(harness="antigravity", openai_api_key=FAKE_OPENAI_KEY)
     assert none.returncode == 1 and args == [], "deep-scan never ran"
     assert "::error title=No model credential::" in none.stdout
 
