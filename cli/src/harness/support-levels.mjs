@@ -1,7 +1,8 @@
 // The Support Level table (ADR 0028): kit-owned, harness by Stage, each cell a
 // level and a link to the run that earned it. It is published inside
 // `cli/harnesses.json` (ADR 0030), which `node scripts/gen_harnesses.mjs`
-// writes from here and the adapters; preflight and the docs read that file.
+// writes from here and the adapters; preflight, `doctor`, `init` and the docs
+// read that file.
 //
 // A pair starts at `documented` when its adapter merges. A level changes only
 // by a pull request that edits its cell here and cites the run:
