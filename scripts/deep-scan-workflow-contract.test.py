@@ -8,7 +8,6 @@ script, run under bash.
 """
 
 import json
-import json
 import os
 import re
 import shutil
