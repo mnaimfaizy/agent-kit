@@ -73,8 +73,9 @@ const PUBLIC_LOG = "the Public-log rule: this log is world-readable in GitHub Ac
 
 /**
  * The line a run prints when the model API refused the credential in every
- * answer (a 401 or 403, or what the harness's API answers beside them): the credential's kind and where it came from (a variable's
- * name, or 1Password), never its value.
+ * answer (a 401 or 403, or what the harness's API answers beside them): the
+ * credential's kind and where it came from (a variable's name, or
+ * 1Password), never its value.
  * @param {"api-key" | "subscription"} kind
  * @param {string} from
  * @param {string} harness
