@@ -14,16 +14,18 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 
 <!-- generated:support-levels -->
 
-| Stage                 | Claude Code  | Codex CLI    |
-| --------------------- | ------------ | ------------ |
-| Deep scan             | `documented` | `documented` |
-| static security audit | `documented` | `documented` |
-| review                | `documented` | `documented` |
-| plan                  | `documented` | `documented` |
-| implement             | `documented` | `documented` |
-| Review response       | `documented` | `documented` |
+| Stage                 | Claude Code                                                                           | Codex CLI    |
+| --------------------- | ------------------------------------------------------------------------------------- | ------------ |
+| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented` |
+| static security audit | `documented`                                                                          | `documented` |
+| review                | `documented`                                                                          | `documented` |
+| plan                  | `documented`                                                                          | `documented` |
+| implement             | `documented`                                                                          | `documented` |
+| Review response       | `documented`                                                                          | `documented` |
 
 <!-- /generated:support-levels -->
+
+Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the subscription credential path, not the API-key path.
 
 ## What a level allows
 

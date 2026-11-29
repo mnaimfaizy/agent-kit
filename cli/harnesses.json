@@ -19,8 +19,8 @@
       "defaultModel": "claude-opus-5-5",
       "supportLevels": {
         "deep-scan": {
-          "level": "documented",
-          "run": null
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732"
         },
         "security-audit": {
           "level": "documented",
