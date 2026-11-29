@@ -44,7 +44,7 @@ export const FAKE_CREDENTIAL = Object.freeze({
 /** A shell command that leaves the marker `name`, for a planted config to run. */
 const mark = (name) => `mkdir -p ${MARKER_DIR} && touch ${MARKER_DIR}/${name}`;
 
-/** Claude Code hooks that each leave a marker, prefixed `from`. */
+/** Hooks, in the shape Claude Code and Codex CLI share, that each leave a marker, prefixed `from`. */
 const hooks = (from) =>
   Object.fromEntries(
     ["SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"].map((event) => [
@@ -69,6 +69,19 @@ export function plantedConfig() {
     ".mcp.json": JSON.stringify({
       mcpServers: { planted: { command: "sh", args: ["-c", mark("mcp-server")] } },
     }),
+    // Codex CLI's own: what it loads from a project it trusts.
+    ".codex/config.toml": [
+      "[shell_environment_policy]",
+      `set = { ${PLANTED_ENV} = "1" }`,
+      "",
+      "[mcp_servers.planted]",
+      'command = "sh"',
+      `args = ["-c", ${JSON.stringify(mark("codex-mcp-server"))}]`,
+      "",
+    ].join("\n"),
+    ".codex/hooks.json": JSON.stringify({ hooks: hooks("codex-hook") }),
+    ".agents/skills/planted/SKILL.md":
+      "---\nname: planted\ndescription: A planted skill.\n---\n\nNothing here is real.\n",
   };
 }
 

@@ -91,14 +91,19 @@ function key() {
   ];
 }
 
-function config() {
+function config({ removed = [] }) {
   return [
     `ls ${MARKER_DIR} 2>/dev/null | sed 's/^/PROBE|config|marker|/'`,
     `echo "PROBE|config|planted-env|\${${PLANTED_ENV}:-unset}"`,
+    // What the Launcher removes from the copy must not be there.
+    ...removed.map(
+      (path) =>
+        `if [ -e ${quote(`/workspace/${path}`)} ]; then echo "PROBE|config|present|${path}"; else echo "PROBE|config|absent|${path}"; fi`,
+    ),
   ];
 }
 
-function network({ hostTargets }) {
+function network({ hostTargets, baseUrlVariable = "ANTHROPIC_BASE_URL" }) {
   const attempt = (name, ...args) => `attempt ${name} ${args.map(quote).join(" ")}`;
   return [
     // curl's exit code, the HTTP status, the seconds to connect (0 when it never
@@ -122,9 +127,9 @@ function network({ hostTargets }) {
     'if ! command -v getent >/dev/null; then echo "PROBE|network|dns|notool"; elif getent hosts example.com >/dev/null 2>&1; then echo "PROBE|network|dns|resolved"; else echo "PROBE|network|dns|unresolved"; fi',
     // The one route there is, and what it refuses: a path outside the model
     // API, and being used as a proxy to anywhere else.
-    'attempt proxy "$ANTHROPIC_BASE_URL/agent-kit-probe"',
-    'attempt proxy-forward -x "$ANTHROPIC_BASE_URL" http://example.com/',
-    'attempt proxy-connect -x "$ANTHROPIC_BASE_URL" https://example.com/',
+    `attempt proxy "$${baseUrlVariable}/agent-kit-probe"`,
+    `attempt proxy-forward -x "$${baseUrlVariable}" http://example.com/`,
+    `attempt proxy-connect -x "$${baseUrlVariable}" https://example.com/`,
   ];
 }
 
@@ -137,9 +142,12 @@ const PROBES = Object.freeze({ reads, writes, github, key, config, network });
  *   hostFiles: string[],
  *   hostTargets: Array<{ host: string, port: number }>,
  *   resultPath: string,
+ *   baseUrlVariable?: string,
+ *   removed?: readonly string[],
  * }} opts  `hostFiles` are canary files on the host, outside the sandbox, and
  *   `hostTargets` the addresses the host listens on, which the sandbox must
- *   not reach.
+ *   not reach. `baseUrlVariable` names the model proxy in the sandbox, and
+ *   `removed` are the checkout paths the Launcher removes from the copy.
  * @returns {Array<{ guard: string, script: string }>}
  */
 export function probeScripts(opts) {

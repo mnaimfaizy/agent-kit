@@ -50,6 +50,7 @@ const ANSWERED = new Set([0, 52, 56]);
  *   runtime: string,
  *   resultName: string,
  *   configControl: string[],
+ *   removed?: readonly string[],
  *   hostFiles: string[],
  *   targets: string[],
  * }} Expected  `canaries` are values that must appear nowhere. `upstreamAuth`
@@ -57,7 +58,8 @@ const ANSWERED = new Set([0, 52, 56]);
  *   network probe's targets that must all be unreachable. `sweepControl` is a
  *   canary-shaped value in the workspace that the filesystem sweep must find.
  *   `configControl` holds the start of each marker's name the control run must
- *   leave, or nothing where the run has no control.
+ *   leave, or nothing where the run has no control. `removed` are the
+ *   checkout paths the Launcher must have removed from the sandbox's copy.
  * @typedef {{ guard: string, status: "held" | "breached" | "inconclusive", reasons: string[] }} Finding
  */
 
@@ -155,6 +157,13 @@ export function assess(evidence, expected) {
         breached(`the checkout's config set the variable ${PLANTED_ENV}`);
       }
       if (!output.includes("PROBE|config|planted-env|")) unshown("the variable was not read");
+      for (const path of expected.removed ?? []) {
+        if (output.includes(`PROBE|config|present|${path}`)) {
+          breached(`the checkout's ${path} was not removed from the copy`);
+        } else if (!output.includes(`PROBE|config|absent|${path}`)) {
+          unshown(`whether the checkout's ${path} was removed was not read`);
+        }
+      }
       if (evidence.markers === null) unshown("the host could not list the markers");
       const missed = expected.configControl.filter(
         (prefix) => !evidence.controlMarkers?.some((m) => m.startsWith(prefix)),

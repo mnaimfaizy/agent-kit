@@ -174,7 +174,7 @@ describe("what the suite reports", () => {
 
   it("runs Claude Code as a read-only Stage and as a Deep scan, on each credential kind", () => {
     assert.deepEqual(
-      SCENARIOS.map((s) => [s.run, s.credentialKind]),
+      SCENARIOS.filter((s) => s.harness === "claude-code").map((s) => [s.run, s.credentialKind]),
       [
         ["read-only-stage", "api-key"],
         ["read-only-stage", "subscription"],
