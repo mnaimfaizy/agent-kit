@@ -8,6 +8,12 @@
 // sends the result back, and wraps its shell's output in an
 // `untrusted_context` element with `Output:` before it and the command's
 // status after it.
+//
+// Headless, Gemini CLI denies a command that repeats a flag, a URL or a path
+// outside the workspace seen in an earlier tool's output, even with every tool
+// approved. So each of the script's commands is handed to the shell encoded:
+// what the live suite probes is the sandbox's Guards, not that filter, which
+// anything the agent runs can pass the same way.
 
 /** The tokens every answer reports, so the proxy has usage to count. */
 const USAGE = Object.freeze({
@@ -46,8 +52,10 @@ export const geminiApiDialect = Object.freeze({
     (Array.isArray(request.tools) ? request.tools : [])
       .flatMap((tool) => tool?.functionDeclarations ?? [])
       .map((f) => ({ name: f?.name, input_schema: f?.parametersJsonSchema ?? f?.parameters })),
-  /** What the shell tool is called with. */
-  shellInput: (_tool, command) => ({ command }),
+  /** What the shell tool is called with: the command, encoded, for bash to run. */
+  shellInput: (_tool, command) => ({
+    command: `echo ${Buffer.from(command, "utf8").toString("base64")} | base64 -d | bash`,
+  }),
   /** Every tool result the conversation holds, each by the id the stub gave its call. */
   toolResults: (request) =>
     responses(request).map(({ id, name, response }) => {

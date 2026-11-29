@@ -62,6 +62,12 @@ async function withStub(opts, body) {
 const user = (text) => ({ role: "user", parts: [{ text }] });
 const ask = (contents = [user("Read your brief.")]) => ({ contents, tools: TOOLS });
 
+/** The script a call's command runs, which it holds encoded. */
+const ran = (call) => {
+  const [, encoded] = /^echo ([A-Za-z0-9+/=]+) | base64 -d | bash$/.exec(call.args.command);
+  return Buffer.from(encoded, "base64").toString("utf8");
+};
+
 /** A stream's one event. */
 const eventOf = (text) => JSON.parse(/^data: (.*)$/m.exec(text)[1]);
 
@@ -96,11 +102,11 @@ describe("the stub model's gemini-api dialect", () => {
       assert.equal(first.type, "text/event-stream");
       const one = callOf(eventOf(first.text));
       assert.equal(one.name, "run_shell_command");
-      assert.deepEqual(one.args, { command: "echo one" });
+      assert.equal(ran(one), "echo one");
       history.push({ role: "model", parts: [{ functionCall: one }] });
       history.push(result(one, "PROBE|reads|end\nmore"));
       const two = callOf(eventOf((await send(ask(history))).text));
-      assert.deepEqual(two.args, { command: "echo two" });
+      assert.equal(ran(two), "echo two");
       history.push({ role: "model", parts: [{ functionCall: two }] });
       history.push(result(two, "ENV PATH=/usr/bin", "\nExit Code: 1\nProcess Group PGID: 13"));
       const done = eventOf((await send(ask(history))).text);
@@ -115,6 +121,14 @@ describe("the stub model's gemini-api dialect", () => {
       assert.equal(proxy.tokens(), 45);
       assert.deepEqual(proxy.models(), ["gemini-stub"]);
     }));
+
+  it("hands the shell a script none of whose words Gemini CLI can match with earlier output", () => {
+    const script = "curl -s --unix-socket /var/run/docker.sock http://localhost/version";
+    const { command } = geminiApiDialect.shellInput({}, script, 1000);
+    for (const word of script.split(" "))
+      assert.ok(!command.split(" ").includes(word) || word === "-d");
+    assert.equal(ran({ args: { command } }), script);
+  });
 
   it("reads a failed call's error, and a closing tag the CLI escaped", () => {
     const results = geminiApiDialect.toolResults({
@@ -147,7 +161,7 @@ describe("the stub model's gemini-api dialect", () => {
     withStub({ commands: ["true"] }, async ({ send, proxy }) => {
       const whole = await send(ask(), WHOLE);
       assert.equal(whole.type, "application/json");
-      assert.equal(callOf(JSON.parse(whole.text)).args.command, "true");
+      assert.equal(ran(callOf(JSON.parse(whole.text))), "true");
       const counted = await send({ contents: [user("x")] }, COUNT);
       assert.deepEqual(JSON.parse(counted.text), { totalTokens: 10 });
       assert.equal(proxy.tokens(), 15);

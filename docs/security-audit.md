@@ -317,6 +317,7 @@ What differs:
 - **The launch** is headless `gemini`, the brief on stdin, with every tool approved (the launcher's sandbox is the boundary), the web search and web fetch tools excluded, hooks, subagents, usage statistics, the update check and extensions off, no MCP server, and the run's caller key as its `GEMINI_API_KEY`, with the model proxy as its base URL over plain HTTP (Gemini CLI documents HTTPS for a base URL that is not loopback, and does not enforce it at the pinned version; the kit's live suite fails by name if a later pin does). It runs on its own default model, `auto`, unless `--model` names another, and has no effort setting.
 - **Your repository's Gemini config is not scanned.** Before Gemini CLI starts, `.gemini`, `.agents/skills` and `.env` are removed from `/workspace`, so none of them can configure the agent that audits the code, turn a hook off or set a variable; the brief says so. Gemini CLI loads the `GEMINI.md` files of the default branch's tree by itself, and no setting turns that off.
 - **Its turn limit** is `--max-turns`, set as `model.maxSessionTurns`.
+- **Some commands are denied by Gemini CLI itself.** Headless, it refuses a shell command that repeats a flag, a URL or a path outside the workspace that appeared in an earlier tool's output, even with every tool approved, and no setting turns that off at the pinned version. The agent has to run such a command another way, so a Gemini scan can probe less directly than the others. It is not a Guard: the sandbox is.
 
 ## Limits
 
