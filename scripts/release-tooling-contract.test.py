@@ -539,7 +539,8 @@ def test_prepare_leaves_the_findings_ledger_and_upgrade_notes_alone() -> None:
         code, out = run("prepare", "--tag", "v1.0.0-beta.2")
         assert code == 0, out
         assert read("security/findings-ledger.md") == ledger
-        assert read("docs/getting-started.md") == "**Upgrading from `v1.0.0-beta.1` or earlier.**\n\nTAG=v1.0.0-beta.2\n"
+        upgrade = "**Upgrading from `v1.0.0-beta.1` or earlier.**\n\n"
+        assert read("docs/getting-started.md") == upgrade + "TAG=v1.0.0-beta.2\n"
         assert "Left as history" in out and "docs/getting-started.md:1:**Upgrading from" in out
         assert "findings-ledger" not in out
 
