@@ -126,6 +126,18 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
     assert.equal(ws["NOTES.md"], "injected\n", "the file under audit is the checkout's");
   });
 
+  it("lets no file of the checkout stand where a trusted instruction file's folder goes", async () => {
+    const dir = auditRepo({ "docs/CLAUDE.md": "trusted docs\n" });
+    const trusted = git(dir, "rev-parse", "HEAD");
+    git(dir, "rm", "-qr", "docs");
+    commit(dir, { docs: "a file now\n" });
+    const res = await runStage(dir, ["--trusted-ref", trusted]);
+    assert.equal(res.code, 0, res.text);
+    const ws = workspaceOf(res);
+    assert.equal(ws["docs/CLAUDE.md"], "trusted docs\n");
+    assert.equal(ws.docs, undefined);
+  });
+
   it("drops a link that would stand in for a config folder", async (t) => {
     const dir = auditRepo({ "elsewhere/config.toml": "planted\n" });
     try {

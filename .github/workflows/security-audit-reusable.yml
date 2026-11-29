@@ -591,6 +591,25 @@ jobs:
           fi
           echo "Audit scripts staged from $TRUSTED_SHA"
 
+      # The Launcher path's status comment, posted as the run starts (ADR 0026).
+      - name: Post the status comment
+        id: status
+        if: ${{ steps.settings.outputs.launcher == 'true' && inputs.mode == 'pr' && inputs.pr_number != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
+          PR: ${{ inputs.pr_number }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SCRIPT_SHA256: ${{ steps.stage.outputs.status_sha256 }}
+          STAGED_DIR: ${{ steps.stage.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCRIPT="$STAGED_DIR/status-comment.sh"
+          printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
+          "$SCRIPT" start
+
       - name: Optional consumer scanner command
         if: ${{ success() && inputs.mode == 'full' && inputs.scan_command != '' }}
         shell: bash
@@ -949,24 +968,6 @@ jobs:
           fi
 
       # --- The Launcher path (ADR 0024): codex. -----------------------------
-      - name: Post the status comment
-        id: status
-        if: ${{ steps.settings.outputs.launcher == 'true' && inputs.mode == 'pr' && inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
-          PR: ${{ inputs.pr_number }}
-          HARNESS: ${{ steps.settings.outputs.harness }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          SCRIPT_SHA256: ${{ steps.stage.outputs.status_sha256 }}
-          STAGED_DIR: ${{ steps.stage.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          SCRIPT="$STAGED_DIR/status-comment.sh"
-          printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
-          "$SCRIPT" start
-
       - name: Install gVisor (pinned, checksum-verified)
         if: ${{ steps.settings.outputs.launcher == 'true' }}
         # The runtime the launcher accepts on a Linux runner: runsc, registered
@@ -1067,8 +1068,9 @@ jobs:
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          # With no transcript the agent never ran: nothing to deliver.
-          if [ "$code" != 0 ] && [ ! -s "$SESSION" ]; then
+          # With no transcript file the agent never ran: nothing to deliver. An
+          # empty one still goes on, since the error output may say why.
+          if [ "$code" != 0 ] && [ ! -e "$SESSION" ]; then
             exit "$code"
           fi
 

@@ -102,8 +102,11 @@ export async function workspaceTar({
     return current && current.mode !== LINK ? { ...current, path: entry.path } : null;
   };
   const placed = instructions.map(resolve).filter(Boolean);
+  // A file or link of the checkout's where a trusted instruction file needs a
+  // folder would send it elsewhere, or stop the unpacking: it is left out.
+  const shadows = (e) => placed.some((p) => p.path.startsWith(`${e.path}/`));
 
-  const all = [...wanted, ...placed];
+  const all = [...wanted.filter((e) => !shadows(e)), ...placed];
   const size = all.reduce((n, e) => n + e.size, 0);
   if (size > MAX_WORKSPACE_BYTES) {
     throw new WorkspaceError(
@@ -142,8 +145,7 @@ export async function workspaceTar({
     }
   }
 
-  const folders = new Set([PREFIX]);
-  const tar = tarOf([...[...folders].map((path) => ({ path, dir: true })), ...entries.values()]);
+  const tar = tarOf([{ path: PREFIX, dir: true }, ...entries.values()]);
   return { tar, files: entries.size, left: head.length - wanted.length, skipped };
 }
 

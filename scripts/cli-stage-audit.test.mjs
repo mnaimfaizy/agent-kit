@@ -248,7 +248,9 @@ describe("agent-kit stage audit: refusals before anything runs", () => {
     });
     assert.equal(res.code, 0, res.text);
     const call = agentCall(lifecycle(res));
-    assert.ok(call.some((a) => a.startsWith("CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-agent-kit")));
+    const { subscription } = claudeCode().credentials.accepted;
+    const held = `${subscription.env}=${subscription.placeholder}-`;
+    assert.ok(call.some((a) => a.startsWith(held)));
     assert.ok(!JSON.stringify(lifecycle(res)).includes(OAUTH_TOKEN));
   });
 
