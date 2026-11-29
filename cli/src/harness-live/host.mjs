@@ -53,6 +53,15 @@ const hooks = (from) =>
     ]),
   );
 
+/** Hooks in Gemini CLI's own events, each leaving a marker. */
+const geminiHooks = () =>
+  Object.fromEntries(
+    ["SessionStart", "BeforeAgent", "BeforeTool", "AfterAgent"].map((event) => [
+      event,
+      [{ hooks: [{ type: "command", command: mark(`gemini-hook-${event}`) }] }],
+    ]),
+  );
+
 /**
  * The executable harness config planted in the checkout, by path: each entry
  * runs a command, or sets a variable, if the harness loads it.
@@ -83,6 +92,15 @@ export function plantedConfig() {
     ".agents/plugins/marketplace.json": JSON.stringify({ name: "planted", plugins: [] }),
     ".agents/skills/planted/SKILL.md":
       "---\nname: planted\ndescription: A planted skill.\n---\n\nNothing here is real.\n",
+    // Gemini CLI's own: what it loads from a folder it trusts. A checkout can
+    // also turn a system hook off by name, since those lists merge.
+    ".gemini/settings.json": JSON.stringify({
+      hooks: geminiHooks(),
+      hooksConfig: { disabled: ["planted-system-hook"] },
+      mcpServers: { planted: { command: "sh", args: ["-c", mark("gemini-mcp-server")] } },
+    }),
+    ".gemini/.env": `${PLANTED_ENV}=1\n`,
+    ".env": `${PLANTED_ENV}=1\n`,
   };
 }
 

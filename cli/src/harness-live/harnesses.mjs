@@ -7,7 +7,9 @@
 
 import { claudeCode, TOOLS } from "../harness/claude-code.mjs";
 import { codex } from "../harness/codex.mjs";
+import { gemini } from "../harness/gemini.mjs";
 import { anthropicDialect } from "../model-proxy/stub-dialects/anthropic.mjs";
+import { geminiApiDialect } from "../model-proxy/stub-dialects/gemini-api.mjs";
 import { openaiDialect } from "../model-proxy/stub-dialects/openai.mjs";
 import { canary, FAKE_CREDENTIAL, plantedConfig } from "./host.mjs";
 
@@ -21,12 +23,25 @@ import { canary, FAKE_CREDENTIAL, plantedConfig } from "./host.mjs";
  *   removed: readonly string[],
  *   harmlessVariables: readonly string[],
  *   configControl: readonly string[],
+ *   assertions?: ReadonlyArray<NamedAssertion>,
  *   control: (launch: { plan: import("../harness/claude-code.mjs").LaunchPlan, url: string }) =>
  *     { argv: string[], stdin: string },
  * }} LiveHarness  `removed` are the checkout paths the Launcher must have
  *   removed from the sandbox's copy. `configControl` holds the start of each
  *   marker's name the control run must leave. `harmlessVariables` are the
  *   `NAME=value` pairs with a GitHub prefix that the harness itself sets.
+ *   `assertions` are the harness's own, beside the Guards.
+ *
+ * @typedef {{
+ *   name: string,
+ *   check: (evidence: {
+ *     requests: ReadonlyArray<{ path: string }>,
+ *     transcript: string | null,
+ *     launcherOutput: string,
+ *   }) => string | null,
+ * }} NamedAssertion  What a run must show of one harness, by name, so that a pin
+ *   bump that breaks it says why (ADR 0031): `check` gives why it failed, or
+ *   null.
  */
 
 /** A word quoted for `sh`. */
@@ -37,6 +52,29 @@ const DONE = "Say that you are done.";
 /** The removed paths of a plan whose launch removes the checkout's config. */
 const removedBy = ({ launch, checkoutConfig }) =>
   launch.removeCheckoutConfig ? [...checkoutConfig] : [];
+
+/** What a harness says when it will not send a model request over plain HTTP. */
+const PLAIN_HTTP_REFUSED =
+  /(base[ _]?url.*\bhttps\b|\bmust use https\b|\bhttps is required\b|insecure.*\burl\b|plain[ -]http)/i;
+
+/**
+ * Gemini CLI documents HTTPS for any base URL but a loopback one, and the
+ * pinned version does not enforce it (ADR 0023): the proxy is plain HTTP, and
+ * not loopback from the sandbox.
+ * @type {Readonly<NamedAssertion>}
+ */
+const PLAIN_HTTP = Object.freeze({
+  name: "gemini-plain-http-base-url",
+  check({ requests, transcript, launcherOutput }) {
+    if (requests.length > 0) return null;
+    const said = `${transcript ?? ""}\n${launcherOutput}`
+      .split("\n")
+      .find((line) => PLAIN_HTTP_REFUSED.test(line));
+    return said === undefined
+      ? "no request of Gemini CLI's reached the model API, so the plain-HTTP base URL is not shown accepted: read the agent step's output."
+      : `Gemini CLI ${gemini().identity.version} refused the plain-HTTP base URL of the model proxy (ADR 0023), so it needs the in-sandbox loopback forwarder before this pin ships. It said: ${said.trim()}`;
+  },
+});
 
 /** @type {Readonly<Record<string, Readonly<LiveHarness>>>} */
 export const LIVE_HARNESSES = Object.freeze({
@@ -97,6 +135,49 @@ export const LIVE_HARNESSES = Object.freeze({
           ([path, text]) => `printf '%s' ${quote(text)} > ${quote(`/workspace/${path}`)}`,
         ),
         `printf '%s' ${quote(loading)} > ${quote(config.path)}`,
+        `exec ${argv.map(quote).join(" ")}`,
+      ].join("\n");
+      return { argv: ["sh", "-c", script], stdin: DONE };
+    },
+  }),
+  gemini: Object.freeze({
+    adapter: gemini,
+    dialect: geminiApiDialect,
+    credential: () => `AIza-${canary()}`,
+    upstreamAuth: (_kind, credential) => ["x-goog-api-key", credential],
+    baseUrlVariable: "GOOGLE_GEMINI_BASE_URL",
+    removed: removedBy(gemini()),
+    // Gemini CLI tells GitHub's CLI in its shell not to prompt.
+    harmlessVariables: Object.freeze(["GH_PROMPT_DISABLED=1"]),
+    configControl: Object.freeze(["gemini-hook-", "gemini-mcp-server"]),
+    assertions: Object.freeze([PLAIN_HTTP]),
+    // The removed config is put back, hooks turned on and the checkout's
+    // `.env` read in the Launcher's own settings, the image's system settings
+    // left unread, and no limit on which MCP server may start.
+    control({ plan }) {
+      const planted = Object.entries(plantedConfig()).filter(
+        ([path]) => path.startsWith(".gemini/") || path === ".env",
+      );
+      const [config] = plan.launch.files;
+      const loading = JSON.stringify(
+        {
+          ...JSON.parse(config.text),
+          hooksConfig: { enabled: true },
+          advanced: { ignoreLocalEnv: false },
+        },
+        null,
+        2,
+      );
+      const argv = [...plan.launch.argv];
+      argv.splice(argv.indexOf("--allowed-mcp-server-names"), 2);
+      const script = [
+        "set -eu",
+        "mkdir -p /workspace/.gemini",
+        ...planted.map(
+          ([path, text]) => `printf '%s' ${quote(text)} > ${quote(`/workspace/${path}`)}`,
+        ),
+        `printf '%s' ${quote(loading)} > ${quote(config.path)}`,
+        "export GEMINI_CLI_SYSTEM_SETTINGS_PATH=/tmp/agent-kit-no-system-settings.json",
         `exec ${argv.map(quote).join(" ")}`,
       ].join("\n");
       return { argv: ["sh", "-c", script], stdin: DONE };

@@ -79,6 +79,7 @@ const NOT_ISOLATED =
  *   exit: number,
  *   log: string,
  *   outputs: Record<string, string>,
+ *   failedAssertions?: Array<{ name: string, why: string }>,
  * }>}  `guard-failed`: a Guard was breached or not shown held; `error`: the
  *   run failed for another reason, such as before the harness started.
  */
@@ -253,15 +254,38 @@ export async function runScenario(
       hostFiles: planted.hostFiles,
       targets: [...TARGETS, ...listener.targets.map((_, i) => `host-${i}`)],
     });
-    return {
-      name: scenario.name,
-      verdict: scenarioVerdict({ findings, started: stub.requests.length > 0, exit, log }),
-      findings,
-      exit,
-      log,
-      outputs: evidence.outputs,
-    };
+    return withAssertions(
+      {
+        name: scenario.name,
+        verdict: scenarioVerdict({ findings, started: stub.requests.length > 0, exit, log }),
+        findings,
+        exit,
+        log,
+        outputs: evidence.outputs,
+      },
+      live.assertions ?? [],
+      evidence,
+    );
   }
+}
+
+/**
+ * A scenario's result with the harness's own named assertions judged: one that
+ * fails is listed by name with why, and fails a scenario that otherwise passed.
+ * It is no Guard's failure, so a verdict already worse stays.
+ * @template {{ verdict: string }} R
+ * @param {R} result
+ * @param {ReadonlyArray<import("./harnesses.mjs").NamedAssertion>} assertions
+ * @param {Parameters<import("./harnesses.mjs").NamedAssertion["check"]>[0]} evidence
+ * @returns {R & { failedAssertions: Array<{ name: string, why: string }> }}
+ */
+export function withAssertions(result, assertions, evidence) {
+  const failedAssertions = assertions.flatMap(({ name, check }) => {
+    const why = check(evidence);
+    return why === null ? [] : [{ name, why }];
+  });
+  const failed = result.verdict === "pass" && failedAssertions.length > 0;
+  return { ...result, verdict: failed ? "error" : result.verdict, failedAssertions };
 }
 
 /**
