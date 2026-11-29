@@ -5,6 +5,9 @@ name: Harness live
 # proxy, whose upstream is the kit's stub model, attempts a breach of each of
 # the six Guards, and the host judges the result. It needs no secret, so it runs
 # on a pull request from a fork too; the model credential it uses is made up.
+# A harness may also have named assertions of its own (such as
+# gemini-plain-http-base-url): a failed one makes its scenario `error`, which
+# fails the run, but is not a Guard failure and blocks no release.
 #
 # The suite runs on a pull request that touches an adapter, a Harness image, the
 # Launcher, the sandbox driver or the model proxy (.github/harness-live/paths.mjs),

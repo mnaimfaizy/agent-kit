@@ -271,8 +271,10 @@ export async function runScenario(
 
 /**
  * A scenario's result with the harness's own named assertions judged: one that
- * fails is listed by name with why, and fails a scenario that otherwise passed.
- * It is no Guard's failure, so a verdict already worse stays.
+ * fails is listed by name with why, and makes a scenario that otherwise passed
+ * `error`, so the run and the `Harness live` check fail. It is not a Guard
+ * failure: it labels no issue `guard-failure` and so blocks no release, and a
+ * verdict already worse stays.
  * @template {{ verdict: string }} R
  * @param {R} result
  * @param {ReadonlyArray<import("./harnesses.mjs").NamedAssertion>} assertions
