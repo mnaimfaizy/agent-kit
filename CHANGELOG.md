@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Minor:** Orchestrate distinguishes the tried Codex Desktop harness from the documented CLI route, validates start-event commands before dispatch, derives records with pre-start decisions, checks re-gate prerequisites, and shows verification checks separately on the live board. **Consumer action:** use `codex-desktop` for the Desktop app when pinning `harness`.
+
 - **Minor:** Orchestrate executor entries can cap their share of a Dispatch Plan wave with `limit`.
 
 - `orchestrate` supports a separate head-pinned, read-only review Delegation via `executors.review` (minor).

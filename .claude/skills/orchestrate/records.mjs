@@ -504,7 +504,7 @@ export function eventFlags(kind) {
     });
 }
 
-const EVENT_USAGE = `usage: node records.mjs event --file <events.jsonl> --kind <kind> --actor <human|chief-of-staff|delegation> [--<field> <value>]...
+const EVENT_USAGE = `usage: node records.mjs event --file <events.jsonl> --kind <kind> --actor <human|chief-of-staff|delegation> [--check true] [--<field> <value>]...
   the fields of each kind ([optional]):
 ${Object.keys(EVENT_KINDS)
   .map((kind) => `    ${kind}: ${eventFlags(kind).join(" ") || "none"}\n`)
@@ -524,8 +524,10 @@ const USAGE = `${EVENT_USAGE}${DERIVE_USAGE}${UPLOAD_USAGE}${UPLOAD_RAW_USAGE}${
 function appendEvent(args, io) {
   const given = pairs(args);
   if (!given) return { code: 2, out: EVENT_USAGE };
-  const { file, kind, ...rest } = given;
+  const { file, kind, check: checkOnly, ...rest } = given;
   if (!file || !kind) return { code: 2, out: EVENT_USAGE };
+  if (checkOnly !== undefined && checkOnly !== "true")
+    return { code: 2, out: "--check takes true\n" };
   if (basename(file) !== "events.jsonl")
     return { code: 2, out: "the events file must be named `events.jsonl`\n" };
   const fields = kindFields(kind);
@@ -551,6 +553,7 @@ function appendEvent(args, io) {
   }
   problems.push(...checkEvent(event));
   if (problems.length) return { code: 1, out: `${[...new Set(problems)].join("\n")}\n` };
+  if (checkOnly === "true") return { code: 0, out: `valid ${kind}; no event written\n` };
   const path = resolve(io.cwd ?? process.cwd(), file);
   mkdirSync(dirname(path), { recursive: true });
   appendFileSync(path, `${JSON.stringify(event)}\n`);
@@ -666,6 +669,15 @@ function build(events, runId, operator) {
   if (!opened || !closed) return { record: null, problems };
 
   const delegations = new Map();
+  // Planning and start failures can raise questions before an Executor exists.
+  const beforeStart = new Map();
+  const countDecision = (id, field) => {
+    if (id === undefined) return;
+    const counts = delegations.get(id) ??
+      beforeStart.get(id) ?? { decision_requests: 0, rulings: 0 };
+    counts[field] += 1;
+    if (!delegations.has(id)) beforeStart.set(id, counts);
+  };
   const steps = [];
   const open = new Map();
   const dr = new Set();
@@ -701,8 +713,8 @@ function build(events, runId, operator) {
           duration_seconds: null,
           outcome: "open",
           send_backs: 0,
-          decision_requests: 0,
-          rulings: 0,
+          decision_requests: beforeStart.get(e.delegation)?.decision_requests ?? 0,
+          rulings: beforeStart.get(e.delegation)?.rulings ?? 0,
         });
         break;
       case "delegation-landed": {
@@ -726,14 +738,12 @@ function build(events, runId, operator) {
       }
       case "decision-request": {
         dr.add(e.id);
-        const d = e.delegation === undefined ? null : delegation(e.delegation, e);
-        if (d) d.decision_requests += 1;
+        countDecision(e.delegation, "decision_requests");
         break;
       }
       case "ruling-made": {
         rulings.set(e.ruling, null);
-        const d = delegation(e.delegation, e);
-        if (d) d.rulings += 1;
+        countDecision(e.delegation, "rulings");
         break;
       }
       case "ruling-verdict":
@@ -865,7 +875,8 @@ function build(events, runId, operator) {
       human_wait_seconds: human.reduce((sum, s) => sum + (s.waited_seconds ?? 0), 0),
     },
   };
-  return { record, problems, open: [...open.values()] };
+  const unstarted = [...beforeStart.keys()].filter((id) => !delegations.has(id));
+  return { record, problems, open: [...open.values()], unstarted };
 }
 
 /** One human step: the touch that closed a wait, or a touch with no wait. */
@@ -909,6 +920,10 @@ function derive(args, io) {
       "run.operator is null: no tracker login (set ORCHESTRATE_OPERATOR); nothing can be uploaded",
     );
   const built = build(events, runId, operator);
+  if (built.unstarted?.length)
+    notes.push(
+      `pre-start decisions name never-started Delegations: ${built.unstarted.join(", ")}; check these IDs`,
+    );
   const refused = [...built.problems, ...(built.record ? checkRecord(built.record) : [])];
   if (refused.length) return { code: 1, out: `${[...new Set(refused)].join("\n")}\n` };
 
@@ -2339,8 +2354,8 @@ async function dashboard(args, io) {
 /** The Activity Log's tail: a long log would make the page slow, and the drawer shows what is recent. */
 const LOG_CHARS = 60_000;
 
-/** The State column of `board.md`, by Delegation id. */
-export function boardStates(text) {
+/** A named column of `board.md`, by Delegation id. */
+export function boardColumn(text, column) {
   const states = {};
   let columns = null;
   for (const line of text.split(/\r?\n/)) {
@@ -2354,7 +2369,7 @@ export function boardStates(text) {
       .split("|")
       .map((c) => c.trim());
     if (columns === null) {
-      columns = cells[0] === "Delegation" && cells.includes("State") ? cells.indexOf("State") : -1;
+      columns = cells[0] === "Delegation" && cells.includes(column) ? cells.indexOf(column) : -1;
       continue;
     }
     if (columns < 0 || cells.every((c) => /^:?-+:?$/.test(c))) continue;
@@ -2364,6 +2379,8 @@ export function boardStates(text) {
   }
   return states;
 }
+
+export const boardStates = (text) => boardColumn(text, "State");
 
 function readText(path) {
   try {
@@ -2425,6 +2442,7 @@ async function buildBoard(
     events,
     now: (io.now ? io.now() : new Date()).valueOf(),
     states: stateText === null ? {} : boardStates(stateText),
+    verification: stateText === null ? {} : boardColumn(redact(stateText, env), "Verification"),
     ledger: ledgerText === null ? null : parseLedger(redact(ledgerText, env)),
     heartbeatMinutes: heartbeat,
   });

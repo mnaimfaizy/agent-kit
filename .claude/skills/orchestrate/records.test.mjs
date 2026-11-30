@@ -74,6 +74,33 @@ const derived = async (dir = root(), io) => {
 };
 
 describe("event: append one Run Event", () => {
+  it("validates a brief's start command without writing an event", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "orchestrate-start-"));
+    made.push(dir);
+    const file = "delegations/d1/events.jsonl";
+    const args = [
+      "event",
+      "--file",
+      file,
+      "--kind",
+      "delegation-started",
+      "--actor",
+      "delegation",
+      "--delegation",
+      "d1",
+      "--delegation-kind",
+      "building",
+      "--executor",
+      "live-session",
+      "--model",
+      "default",
+      "--start-route",
+    ];
+    assert.equal((await main([...args, "spawn", "--check", "true"], { cwd: dir })).code, 1);
+    assert.equal((await main([...args, "direct", "--check", "true"], { cwd: dir })).code, 0);
+    assert.equal(existsSync(join(dir, file)), false);
+  });
+
   it("appends a line with the clock's time, the kind, the actor and the typed fields", async () => {
     const dir = mkdtempSync(join(tmpdir(), "orchestrate-records-"));
     made.push(dir);
@@ -990,6 +1017,56 @@ describe("derive: waits and Rulings as Run Events", () => {
 });
 
 describe("derive: ordering, summary and by-design steps", () => {
+  it("counts decisions and rulings made before a delegation starts without changing its start time", async () => {
+    const dir = root();
+    const events = [
+      {
+        at: "2026-11-19T01:50:00Z",
+        kind: "decision-request",
+        actor: "chief-of-staff",
+        delegation: "d777",
+        id: "dr777",
+      },
+      {
+        at: "2026-11-19T01:51:00Z",
+        kind: "ruling-made",
+        actor: "chief-of-staff",
+        delegation: "d777",
+        ruling: "R777",
+      },
+      {
+        at: "2026-11-19T01:52:00Z",
+        kind: "decision-request",
+        actor: "chief-of-staff",
+        delegation: "d778",
+        id: "dr778",
+      },
+    ];
+    appendFileSync(
+      join(runFolder(dir), "events.jsonl"),
+      events.map((e) => JSON.stringify(e)).join("\n") + "\n",
+    );
+    const folder = join(runFolder(dir), "delegations", "d777");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, "events.jsonl"),
+      `${JSON.stringify({ at: "2026-11-19T02:00:00Z", kind: "delegation-started", actor: "delegation", delegation: "d777", delegation_kind: "building", executor: "live-session", model: "default", start_route: "direct" })}\n`,
+    );
+    const result = await derive(dir);
+    assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /never-started Delegations: d778/);
+    assert.doesNotMatch(result.out, /never-started Delegations: d777/);
+    const record = JSON.parse(readFileSync(recordPath(dir), "utf8"));
+    const d = record.delegations.find((item) => item.id === "d777");
+    assert.equal(d.started_at, "2026-11-19T02:00:00Z");
+    assert.equal(d.decision_requests, 1);
+    assert.equal(d.rulings, 1);
+    assert.equal(
+      record.delegations.some((item) => item.id === "d778"),
+      false,
+    );
+  });
+
   it("puts a Delegation's start before a Chief of Staff event of the same second that names it", async () => {
     const dir = root();
     const stamp = "2026-11-19T06:20:00Z";
@@ -5188,6 +5265,31 @@ describe("board: the spec-344 stream replayed", () => {
     // Each Needs you card, and each wait of the run, is counted in the column header too.
     const header = Number(/<h2>Needs you <span class="n">(\d+)<\/span>/.exec(html)[1]);
     assert.ok(header >= 1);
+  });
+
+  it("shows the board's distinct verification checks on the delegation card", async () => {
+    const dir = replayed("2026-11-19T03:35:00Z");
+    writeFileSync(
+      join(runFolder(dir), "board.md"),
+      "| Delegation | State | Verification |\n| --- | --- | --- |\n| d350 | reported | CI: passed; re-gate: running; review: pending; merge: unchecked |\n",
+    );
+    const { html } = await board(dir, [], { until: "2026-11-19T03:35:00Z" });
+    const card = /<div class="card" data-delegation="d350"[\s\S]*?\n<\/div>/.exec(html)[0];
+    assert.match(card, /CI: passed; re-gate: running; review: pending; merge: unchecked/);
+  });
+
+  it("redacts credentials and escapes markup in board verification text", async () => {
+    const dir = replayed("2026-11-19T03:35:00Z");
+    writeFileSync(
+      join(runFolder(dir), "board.md"),
+      `| Delegation | State | Verification |\n| --- | --- | --- |\n| d350 | reported | ${SECRET} <script> |\n`,
+    );
+    const { html } = await board(dir, [], {
+      until: "2026-11-19T03:35:00Z",
+      env: { GH_TOKEN: SECRET },
+    });
+    assert.ok(!html.includes(SECRET));
+    assert.match(html, /\[redacted\] &lt;script&gt;/);
   });
 
   it("counts the Needs you header as the banner counts it, two waits on one card included (C7)", async () => {
