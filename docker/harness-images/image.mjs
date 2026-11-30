@@ -22,6 +22,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { antigravity } from "../../cli/src/harness/antigravity.mjs";
 import { claudeCode } from "../../cli/src/harness/claude-code.mjs";
 import { codex } from "../../cli/src/harness/codex.mjs";
 import { gemini } from "../../cli/src/harness/gemini.mjs";
@@ -42,6 +43,11 @@ export const HARNESSES = Object.freeze({
     adapter: gemini,
     source: "cli/src/harness/gemini.mjs",
     dockerfile: "docker/harness-images/gemini.Dockerfile",
+  },
+  antigravity: {
+    adapter: antigravity,
+    source: "cli/src/harness/antigravity.mjs",
+    dockerfile: "docker/harness-images/antigravity.Dockerfile",
   },
 });
 

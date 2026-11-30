@@ -1,6 +1,6 @@
 # Harnesses and Support Levels
 
-A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code`, `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)) or `gemini` (Gemini CLI, [what differs](security-audit.md#gemini-cli)). The static security audit runs on `claude-code` or `codex` ([the audit through the Launcher](security-audit.md#the-audit-through-the-launcher)); every other Stage runs on `claude-code` only so far.
+A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code`, `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)), `gemini` (Gemini CLI, [what differs](security-audit.md#gemini-cli)) or `antigravity` (Antigravity CLI, [what differs](security-audit.md#antigravity-cli)). The static security audit runs on `claude-code` or `codex` ([the audit through the Launcher](security-audit.md#the-audit-through-the-launcher)); every other Stage runs on `claude-code` only so far.
 
 ## Support Levels
 
@@ -14,14 +14,14 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 
 <!-- generated:support-levels -->
 
-| Stage                 | Claude Code                                                                           | Codex CLI    | Gemini CLI   |
-| --------------------- | ------------------------------------------------------------------------------------- | ------------ | ------------ |
-| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented` | `documented` |
-| static security audit | `documented`                                                                          | `documented` | `documented` |
-| review                | `documented`                                                                          | `documented` | `documented` |
-| plan                  | `documented`                                                                          | `documented` | `documented` |
-| implement             | `documented`                                                                          | `documented` | `documented` |
-| Review response       | `documented`                                                                          | `documented` | `documented` |
+| Stage                 | Claude Code                                                                           | Codex CLI    | Gemini CLI   | Antigravity CLI |
+| --------------------- | ------------------------------------------------------------------------------------- | ------------ | ------------ | --------------- |
+| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented` | `documented` | `documented`    |
+| static security audit | `documented`                                                                          | `documented` | `documented` | `documented`    |
+| review                | `documented`                                                                          | `documented` | `documented` | `documented`    |
+| plan                  | `documented`                                                                          | `documented` | `documented` | `documented`    |
+| implement             | `documented`                                                                          | `documented` | `documented` | `documented`    |
+| Review response       | `documented`                                                                          | `documented` | `documented` | `documented`    |
 
 <!-- /generated:support-levels -->
 

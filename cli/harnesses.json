@@ -137,6 +137,50 @@
           "wired": false
         }
       }
+    },
+    "antigravity": {
+      "displayName": "Antigravity CLI",
+      "secrets": [
+        {
+          "name": "gemini_api_key",
+          "whereToGet": "Create an API key in Google AI Studio, in a project with its own budget: https://aistudio.google.com/apikey."
+        }
+      ],
+      "effortValues": ["low", "medium", "high", "xhigh", "max"],
+      "noEffort": false,
+      "defaultModel": "gemini-3.1-pro",
+      "supportLevels": {
+        "deep-scan": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "security-audit": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "review": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "plan": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "implement": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "review-response": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        }
+      }
     }
   }
 }

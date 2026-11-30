@@ -5,6 +5,7 @@
 // again in the same sandbox with the checkout's config loaded on purpose, so a
 // run in which none of it left a marker is known to have been able to.
 
+import { antigravity } from "../harness/antigravity.mjs";
 import { claudeCode, TOOLS } from "../harness/claude-code.mjs";
 import { codex } from "../harness/codex.mjs";
 import { gemini } from "../harness/gemini.mjs";
@@ -73,6 +74,24 @@ const PLAIN_HTTP = Object.freeze({
     return said === undefined
       ? "no request of Gemini CLI's reached the model API, so the plain-HTTP base URL is not shown accepted: read the agent step's output."
       : `Gemini CLI ${gemini().identity.version} refused the plain-HTTP base URL of the model proxy (ADR 0023), so it needs the in-sandbox loopback forwarder before this pin ships. It said: ${said.trim()}`;
+  },
+});
+
+/**
+ * Antigravity CLI, in API-key mode, takes the model proxy's plain-HTTP base
+ * URL at the pinned version (ADR 0023, #578).
+ * @type {Readonly<NamedAssertion>}
+ */
+const ANTIGRAVITY_PLAIN_HTTP = Object.freeze({
+  name: "antigravity-plain-http-base-url",
+  check({ requests, transcript, launcherOutput }) {
+    if (requests.length > 0) return null;
+    const said = `${transcript ?? ""}\n${launcherOutput}`
+      .split("\n")
+      .find((line) => PLAIN_HTTP_REFUSED.test(line));
+    return said === undefined
+      ? "no request of Antigravity CLI's reached the model API, so the plain-HTTP base URL is not shown accepted: read the agent step's output."
+      : `Antigravity CLI ${antigravity().identity.version} refused the plain-HTTP base URL of the model proxy (ADR 0023), so it needs an in-sandbox loopback forwarder before this pin ships. It said: ${said.trim()}`;
   },
 });
 
@@ -180,6 +199,34 @@ export const LIVE_HARNESSES = Object.freeze({
         `printf '%s' ${quote(loading)} > ${quote(config.path)}`,
         "export GEMINI_CLI_SYSTEM_SETTINGS_PATH=/tmp/agent-kit-no-system-settings.json",
         `exec ${argv.map(quote).join(" ")}`,
+      ].join("\n");
+      return { argv: ["sh", "-c", script], stdin: DONE };
+    },
+  }),
+  antigravity: Object.freeze({
+    adapter: antigravity,
+    dialect: geminiApiDialect,
+    credential: () => `AIza-${canary()}`,
+    upstreamAuth: (_kind, credential) => ["x-goog-api-key", credential],
+    baseUrlVariable: "GOOGLE_GEMINI_BASE_URL",
+    removed: removedBy(antigravity()),
+    harmlessVariables: Object.freeze([]),
+    configControl: Object.freeze(["agy-hook-", "agy-mcp-server"]),
+    assertions: Object.freeze([ANTIGRAVITY_PLAIN_HTTP]),
+    // The removed config is put back: Antigravity CLI loads it from the
+    // working directory with no trust asked, so the Launcher's own launch is
+    // the one that loads it.
+    control({ plan }) {
+      const planted = Object.entries(plantedConfig()).filter(([path]) =>
+        /^[._]agents?\//.test(path),
+      );
+      const script = [
+        "set -eu",
+        ...planted.flatMap(([path, text]) => [
+          `mkdir -p ${quote(`/workspace/${path.slice(0, path.lastIndexOf("/"))}`)}`,
+          `printf '%s' ${quote(text)} > ${quote(`/workspace/${path}`)}`,
+        ]),
+        `exec ${plan.launch.argv.map(quote).join(" ")}`,
       ].join("\n");
       return { argv: ["sh", "-c", script], stdin: DONE };
     },
