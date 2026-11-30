@@ -17,6 +17,7 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { runnerFor } from "../exec.mjs";
 import { selectRuntime } from "../deep-scan/runtime.mjs";
+import { fixtureScenarios } from "./custom.mjs";
 import { runScenario, SCENARIOS } from "./suite.mjs";
 
 /** A scenario's name as an output holds it: no space or bracket. */
@@ -58,7 +59,7 @@ export function report(results) {
 }
 
 /** One scenario's findings and, when it did not pass, everything to debug it with. */
-function describe(result) {
+export function describe(result) {
   const lines = [
     `::group::${result.name}: ${result.verdict} (exit ${result.exit})`,
     ...(result.failedAssertions ?? []).map(({ name, why }) => `${name}: failed\n  - ${why}`),
@@ -96,16 +97,55 @@ async function suite(launcherCanary) {
     );
     return 1;
   }
+  const results = await runScenarios([...SCENARIOS, ...fixtureScenarios()], {
+    runner,
+    runtime: choice.runtime,
+    launcherCanary,
+    out: console.log,
+    // The last value written for an output wins.
+    after(results) {
+      if (process.env.GITHUB_OUTPUT) {
+        appendFileSync(process.env.GITHUB_OUTPUT, `${report(results).outputs}\n`);
+      }
+    },
+  });
+  const { exit, summary } = report(results);
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  }
+  return exit;
+}
+
+/**
+ * Every scenario in turn, printing what each showed. A scenario that throws is
+ * an `error` result.
+ * @param {ReadonlyArray<Parameters<typeof runScenario>[0]>} scenarios
+ * @param {{
+ *   runner: import("../exec.mjs").Runner,
+ *   runtime: import("../deep-scan/runtime.mjs").Runtime,
+ *   launcherCanary: string,
+ *   out: (s: string) => void,
+ *   after?: (results: object[]) => void,
+ *   platform?: string,
+ *   scenarioRunner?: typeof runScenario,
+ * }} opts
+ */
+export async function runScenarios(
+  scenarios,
+  { runner, runtime, launcherCanary, out, after, platform, scenarioRunner = runScenario },
+) {
   const results = [];
-  for (const scenario of SCENARIOS) {
-    console.log(`Running ${scenario.name} ...`);
+  for (const scenario of scenarios) {
+    out(`Running ${scenario.name} ...`);
     let result;
     try {
-      result = await runScenario(scenario, {
+      result = await scenarioRunner(scenario, {
         runner,
         launcherCanary,
-        runtime: choice.runtime,
-        expectedRuntime: choice.runtime.dockerRuntime,
+        runtime,
+        expectedRuntime: runtime.dockerRuntime,
+        ...(platform === undefined ? {} : { platform }),
       });
     } catch (e) {
       result = {
@@ -118,18 +158,10 @@ async function suite(launcherCanary) {
       };
     }
     results.push(result);
-    console.log(describe(result));
-    // The last value written for an output wins.
-    if (process.env.GITHUB_OUTPUT) {
-      appendFileSync(process.env.GITHUB_OUTPUT, `${report(results).outputs}\n`);
-    }
+    out(describe(result));
+    after?.(results);
   }
-  const { exit, summary } = report(results);
-  console.log(summary);
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-  }
-  return exit;
+  return results;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

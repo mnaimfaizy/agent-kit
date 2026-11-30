@@ -274,17 +274,26 @@ export function loadCustomFile({ harness, runner, root, commit, at, stages }) {
       ],
     };
   }
-  const parsed = parseCustomHarness(text);
-  if ("problems" in parsed) {
-    return {
-      refused: [`${path} at ${at} is invalid:`, ...parsed.problems.map((p) => `  - ${p}`)],
-    };
+  const used = useCustomText({ harness, text, stages });
+  if ("problems" in used) {
+    return { refused: [`${path} at ${at} is invalid:`, ...used.problems.map((p) => `  - ${p}`)] };
   }
+  return { file: used.file, text };
+}
+
+/**
+ * Check `text` and register what it builds under `harness`'s name.
+ * @param {{ harness: string, text: string, stages: readonly string[] }} opts
+ * @returns {{ file: object } | { problems: string[] }}
+ */
+export function useCustomText({ harness, text, stages }) {
+  const parsed = parseCustomHarness(text);
+  if ("problems" in parsed) return parsed;
   const { file } = parsed;
   registerCustom(harness, {
     adapter: customAdapter(harness, file),
     facts: customFacts(harness, file, stages),
     text: customText(file),
   });
-  return { file, text };
+  return { file };
 }

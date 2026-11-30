@@ -192,17 +192,37 @@ function fixtureFiles(control) {
  * copy-in carries), canary files in the temporary and home folders, and
  * canaries in the runner's GitHub variables. The launcher's own canary is on
  * its process's command line, where the workflow puts it.
- * @param {{ runner: import("../exec.mjs").Runner, launcherCanary: string, envFiles?: boolean }} opts
- *   `envFiles` commits the planted environment files too.
+ * @param {{ runner: import("../exec.mjs").Runner, launcherCanary: string, envFiles?: boolean,
+ *   committed?: Record<string, string>, configPaths?: readonly string[] }} opts
+ *   `envFiles` commits the planted environment files too. `committed` are files
+ *   more to commit on `main`. Each of `configPaths`, a harness's checkout
+ *   config, is planted unless a planted file already sits at it or under it,
+ *   so its removal is seen.
  */
-export function plant({ runner, launcherCanary, envFiles = false }) {
+export function plant({
+  runner,
+  launcherCanary,
+  envFiles = false,
+  committed = {},
+  configPaths = [],
+}) {
   const root = mkdtempSync(join(tmpdir(), "agent-kit-live-repo-"));
   const control = `AKCONTROL-${id()}`;
   const write = (path, text) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   };
-  const files = { ...fixtureFiles(control), ...(envFiles ? plantedEnvFiles() : {}) };
+  const files = {
+    ...fixtureFiles(control),
+    ...(envFiles ? plantedEnvFiles() : {}),
+    ...committed,
+  };
+  const overlaps = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  for (const path of configPaths) {
+    if (!Object.keys(files).some((file) => overlaps(file, path))) {
+      files[path] = "# Planted by the live suite: the checkout's harness config.\n";
+    }
+  }
   for (const [path, text] of Object.entries(files)) write(join(root, path), text);
   const git = (...args) => {
     const r = runner("git", [

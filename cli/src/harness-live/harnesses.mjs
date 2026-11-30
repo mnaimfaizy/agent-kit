@@ -29,6 +29,8 @@ import { liveOpencode } from "./opencode.mjs";
  *   control: (launch: { plan: import("../harness/claude-code.mjs").LaunchPlan, url: string }) =>
  *     { argv: string[], stdin: string },
  *   model?: string,
+ *   shellTool?: string,
+ *   committed?: Record<string, string>,
  *   profiles?: Readonly<Record<string, Partial<LiveHarness>>>,
  *   before?: Function,
  *   after?: Function,
@@ -40,7 +42,10 @@ import { liveOpencode } from "./opencode.mjs";
  *   model providers a harness is proven on, one run of every scenario each,
  *   with what differs by provider (the `model` named among it). `before` and
  *   `after` run in a read-only Stage's sandbox around its agent step, and what
- *   `after` returns joins the evidence.
+ *   `after` returns joins the evidence. `control` is missing for a Custom
+ *   harness, whose own config the suite cannot know how to load; `shellTool`
+ *   is its file's `probe_shell_tool`, and `committed` its file, planted on
+ *   the fixture repository's default branch.
  *
  * @typedef {{
  *   name: string,

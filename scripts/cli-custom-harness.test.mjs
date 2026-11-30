@@ -149,7 +149,7 @@ describe("custom:<name> loaded from the trusted commit", () => {
   });
 
   it("builds the launch plan from the default branch's file, not the checkout's", () => {
-    assert.deepEqual(load("custom:mine"), {});
+    assert.equal(load("custom:mine").text, VALID);
     const plan = adapterFor("custom:mine")({
       proxyUrl: "http://proxy:1",
       briefPath: "/agent-kit/in/brief.md",
@@ -209,7 +209,7 @@ describe("custom:<name> loaded from the trusted commit", () => {
   });
 
   it("reads the file at the trusted ref when one is named", () => {
-    assert.deepEqual(load("custom:theirs", { trustedRef: "change" }), {});
+    assert.equal(load("custom:theirs", { trustedRef: "change" }).text, VALID);
   });
 
   for (const name of ["theirs", "untracked", "absent"]) {

@@ -105,7 +105,9 @@ export function modelRefusal(harness, model) {
  *   trustedRef?: string,
  *   defaultBranch?: string,
  * }} opts
- * @returns {{ refused?: string[] }}
+ * @returns {{ refused?: string[] } | { text: string, commit: string, at: string }}
+ *   For a Custom harness that loaded, the file's text and the commit it is
+ *   from; for a built-in one, nothing.
  */
 export function loadHarness({ harness, runner, cwd, trustedRef, defaultBranch }) {
   if (!isCustom(harness)) return {};
@@ -141,13 +143,7 @@ export function loadHarness({ harness, runner, cwd, trustedRef, defaultBranch })
     };
   }
   const commit = found.stdout.trim();
-  const loaded = loadCustomFile({
-    harness,
-    runner,
-    root,
-    commit,
-    at: `${branch} (${commit.slice(0, 12)})`,
-    stages: STAGES,
-  });
-  return "refused" in loaded ? { refused: loaded.refused } : {};
+  const at = `${branch} (${commit.slice(0, 12)})`;
+  const loaded = loadCustomFile({ harness, runner, root, commit, at, stages: STAGES });
+  return "refused" in loaded ? { refused: loaded.refused } : { text: loaded.text, commit, at };
 }
