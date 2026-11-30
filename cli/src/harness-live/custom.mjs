@@ -37,7 +37,7 @@ const PROFILES = Object.freeze({
 });
 
 /** The runs of each harness, in the suite's order. */
-const RUNS = Object.freeze(["read-only-stage", "deep-scan", "audit-stage"]);
+const RUNS = Object.freeze(["read-only-stage", "deep-scan", "audit-stage", "review-stage"]);
 
 /**
  * The scenarios of the Custom harness file `text`, selected as `harness`,

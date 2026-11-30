@@ -67,7 +67,7 @@ def test_open_threads_are_listed_from_a_staged_copy_before_the_brief() -> None:
     run = listing["run"]
     assert 'cp "$SRC" "$STAGED/review-threads.mjs"' in run
     assert 'chmod 444 "$STAGED/review-threads.mjs"' in run
-    assert 'node "$STAGED/review-threads.mjs" open-threads --pr "$PR" > "$STAGED/open-threads.md"' in run
+    assert 'node "$STAGED/review-threads.mjs" open-threads --pr "$PR" "${list[@]}" > "$STAGED/open-threads.md"' in run
     assert listing["env"]["GH_TOKEN"] == "${{ github.token }}"
     # The brief requires the list, and carries it.
     brief = step(BRIEF_STEP)
@@ -158,7 +158,7 @@ def test_the_report_check_fails_the_job_before_the_handoff() -> None:
     assert f"{check} ||" not in run
     assert report["env"]["SCRIPT_SHA256"] == "${{ steps.threads.outputs.script_sha256 }}"
     handoff = workflow()["jobs"]["handoff"]
-    assert handoff["needs"] == "review"
+    assert "review" in handoff["needs"]
     assert "needs.review.result == 'success'" in handoff["if"]
 
 

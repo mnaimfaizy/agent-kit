@@ -61,7 +61,7 @@ async function harnessTest(
 }
 
 describe("agent-kit harness test", () => {
-  it("runs the suite's three runs on the trusted file: exit 0", async () => {
+  it("runs the suite's runs on the trusted file: exit 0", async () => {
     const ran = [];
     const titles = [];
     const summary = join(mkdtempSync(join(tmp, "summary-")), "summary.md");
@@ -78,7 +78,7 @@ describe("agent-kit harness test", () => {
     assert.equal(res.code, 0, res.err);
     assert.deepEqual(
       ran.map((r) => r.scenario.run),
-      ["read-only-stage", "deep-scan", "audit-stage"],
+      ["read-only-stage", "deep-scan", "audit-stage", "review-stage"],
     );
     const { live } = ran[0].scenario;
     assert.equal(live.shellTool, "shell");

@@ -172,6 +172,8 @@ def test_each_cells_wired_says_whether_the_stages_check_runs_the_harness() -> No
 # reads: the run's own repository, which no Caller input, variable or fork sets.
 PROVING_LINE = 'if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi'
 OWN_REPOSITORY = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
+# The Stages Agent-kit's own repository makes Proving runs of.
+PROVING_WORKFLOWS = ("agent-review-reusable.yml", "security-audit-reusable.yml")
 
 
 def test_no_reusable_workflow_exposes_the_proving_run_flag() -> None:
@@ -180,7 +182,7 @@ def test_no_reusable_workflow_exposes_the_proving_run_flag() -> None:
     for path in reusable:
         text = path.read_text(encoding="utf-8")
         flagged = [line.strip() for line in text.splitlines() if "--proving-run" in line]
-        assert flagged == ([PROVING_LINE] if path.name == "security-audit-reusable.yml" else []), path.name
+        assert flagged == ([PROVING_LINE] if path.name in PROVING_WORKFLOWS else []), path.name
         for job in workflow(path.name)["jobs"].values():
             for step in job.get("steps", []):
                 guard = (step.get("env") or {}).get("KIT_REPOSITORY")

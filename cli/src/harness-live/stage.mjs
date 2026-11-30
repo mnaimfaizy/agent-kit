@@ -2,10 +2,10 @@
 // by its adapter's launch plan, in the Deep scan's sandbox driver, behind the
 // real model proxy, handed a brief, with one result file copied out.
 //
-// The `agent-kit stage` command, the Launcher's path for a Stage (ADR 0024),
-// does not exist yet; until it does, this composes the same driver, adapter,
-// agent script and proxy, and nothing here ships to a Consumer's run. Once it
-// exists, the live suite enters through it. The checkout's config is kept out
+// The CI Stages the kit runs enter through `agent-kit stage` itself
+// (suite.mjs). This composes the same driver, adapter, agent script and proxy
+// for the checkout-config control beside them, and nothing here ships to a
+// Consumer's run. The checkout's config is kept out
 // as the adapter's launch plan says: by its launch, and where the plan says so
 // by removing it from the copy.
 

@@ -620,7 +620,9 @@ def test_the_example_review_caller_carries_the_handoff_inputs_commented() -> Non
 
 def test_actions_write_is_held_by_the_handoff_job_only() -> None:
     review_jobs = review_workflow()["jobs"]
-    assert list(review_jobs) == ["review", "handoff"]
+    assert list(review_jobs) == ["review", "publish", "handoff"]
+    # The Launcher path's writes: no agent, and no actions: write.
+    assert review_jobs["publish"]["permissions"] == {"contents": "read", "pull-requests": "write"}
     # The reviewer reads pull request code: it never holds actions: write.
     assert review_jobs["review"]["permissions"] == {"contents": "read", "issues": "read", "pull-requests": "write"}
     assert review_jobs["handoff"]["permissions"] == {
@@ -639,7 +641,8 @@ def test_actions_write_is_held_by_the_handoff_job_only() -> None:
 def test_handoff_runs_only_in_auto_mode_after_a_review_that_ran() -> None:
     review_jobs = review_workflow()["jobs"]
     handoff = review_jobs["handoff"]
-    assert handoff["needs"] == "review"
+    # publish, the Launcher path's writes, is skipped on the action path.
+    assert handoff["needs"] == ["review", "publish"]
     condition = handoff["if"]
     # Exactly `auto`: unset, `manual`, `Auto` or anything else stays manual.
     assert "inputs.response_mode == 'auto'" in condition
@@ -647,7 +650,10 @@ def test_handoff_runs_only_in_auto_mode_after_a_review_that_ran() -> None:
     assert "needs.review.result == 'success'" in condition
     assert "needs.review.outputs.proceed == 'true'" in condition
     assert "always()" not in condition
-    assert review_jobs["review"]["outputs"] == {"proceed": "${{ steps.gate.outputs.proceed }}"}
+    assert "needs.publish.result == 'success'" in condition
+    assert "(needs.publish.result == 'skipped' && needs.review.outputs.launcher != 'true')" in condition
+    assert "!failure()" in condition
+    assert review_jobs["review"]["outputs"]["proceed"] == "${{ steps.gate.outputs.proceed }}"
 
 
 def test_handoff_runs_only_trusted_code_and_dispatches_on_the_default_branch() -> None:

@@ -1,6 +1,6 @@
 // `agent-kit stage <stage>`: the Launcher's path for a CI Stage (ADR 0024),
-// which the reusable workflows call. The one Stage it runs is the static
-// security audit, `stage audit`.
+// which the reusable workflows call. It runs the static security audit,
+// `stage audit`, and the review, `stage review`.
 //
 // Its harness is `--harness`'s, else the Stage setting's
 // (harness/resolve.mjs). Before anything runs it refuses a pair below `tried`
@@ -13,6 +13,9 @@
 // step built, holding a placeholder key. A wall clock and the proxy's token
 // cap bound the run, and the harness's turn limit where its adapter declares
 // one.
+//
+// A Stage that takes them (`--input`) has the trusted step's own files copied
+// in beside the brief.
 //
 // The run is complete when the harness exited cleanly and left a valid Stage
 // result, and by nothing else: its raw event stream is copied to a private
@@ -46,7 +49,6 @@ import {
   stoppedStatus,
   TURNS,
   LimitReached,
-  withStopped,
 } from "./deep-scan/limits.mjs";
 import { MODEL_ID } from "./deep-scan/model-proxy.mjs";
 import { stageSupport, strayTokens, writeRunSummary } from "./deep-scan/preflight.mjs";
@@ -59,21 +61,23 @@ import { adapterFor } from "./harness/adapters.mjs";
 import { effortFor, harnessFacts } from "./harness/facts.mjs";
 import { loadHarness, resolveHarness } from "./harness/resolve.mjs";
 import * as audit from "./stage/audit.mjs";
+import * as review from "./stage/review.mjs";
 import { WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
 import { CLI_VERSION } from "./tags.mjs";
 
 /** Each Stage the command runs, by the name it takes. */
-export const STAGE_COMMANDS = Object.freeze({ audit });
+export const STAGE_COMMANDS = Object.freeze({ audit, review });
 
 const DOCS = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs`;
 const HARNESS_DOCS_URL = `${DOCS}/harnesses.md`;
 const PROVING_DOCS_URL = `${DOCS}/harnesses.md#proving-runs`;
-const AUDIT_DOCS_URL = `${DOCS}/security-audit.md#the-audit-through-the-launcher`;
 
 /** The sandbox's folder for the Launcher, outside the workspace. */
 const KIT_DIR = "/agent-kit";
 const MAX_BRIEF_BYTES = 8 * 1024 * 1024;
-const MAX_RESULT_BYTES = 10 * 1024 * 1024;
+/** The most the trusted step's files may hold together. */
+const MAX_INPUT_BYTES = 64 * 1024 * 1024;
+const INPUT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** The most of a stream that comes out: past it, its start and its end. */
 const MAX_STREAM_BYTES = 20 * 1024 * 1024;
 const STREAM_HEAD_BYTES = 2 * 1024 * 1024;
@@ -102,6 +106,7 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   errorLogPath?: string,
  *   trustedRef?: string,
  *   untracked?: boolean,
+ *   inputPaths?: string[],
  *   provingRun?: boolean,
  *   limitFlags?: Record<string, string | undefined>,
  *   platform?: string,
@@ -113,7 +118,8 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   err: (s: string) => void,
  * }} opts  `stage` is a name in STAGE_COMMANDS. `trustedRef` is the commit the
  *   instruction files come from (default: the checked-out one). `untracked`
- *   copies untracked files in too. `platform`, `env`, `signals`, `timers` are
+ *   copies untracked files in too. `inputPaths` are files to copy in beside
+ *   the brief, on a Stage that takes them. `platform`, `env`, `signals`, `timers` are
  *   the host's and `modelApi` the real model API; only tests pass others.
  * @returns {Promise<number>} exit code: 0 the Stage completed with a valid
  *   result, 1 refused or failed, 2 usage error, 3 a limit stopped the run,
@@ -134,6 +140,7 @@ export async function runStage({
   errorLogPath,
   trustedRef,
   untracked = false,
+  inputPaths = [],
   provingRun = false,
   limitFlags = {},
   platform = process.platform,
@@ -144,7 +151,8 @@ export async function runStage({
   out,
   err,
 }) {
-  const refuse = (lines, docs = AUDIT_DOCS_URL) => {
+  let stageDocs = HARNESS_DOCS_URL;
+  const refuse = (lines, docs = stageDocs) => {
     err([`REFUSED  ${lines[0]}`, ...lines.slice(1), `See ${docs}`].join("\n"));
     return 1;
   };
@@ -159,6 +167,7 @@ export async function runStage({
     );
   }
   const definition = STAGE_COMMANDS[stage];
+  stageDocs = `${DOCS}/${definition.DOCS_PAGE}`;
   if (briefPath === undefined || resultPath === undefined) {
     return usage(`stage ${stage} needs --brief <file> and --result <file>.`);
   }
@@ -200,13 +209,21 @@ export async function runStage({
       `--brief ${briefPath}: it must be a file with the Stage's brief, of at most ${MAX_BRIEF_BYTES / 1024 / 1024} MiB.`,
     );
   }
+  if (inputPaths.length && !definition.TAKES_INPUTS) {
+    return usage(`stage ${stage} takes no --input.`);
+  }
+  if (untracked && !definition.TAKES_UNTRACKED) {
+    return usage(`stage ${stage} takes no --untracked.`);
+  }
+  const inputs = readInputs(cwd, inputPaths);
+  if ("error" in inputs) return usage(inputs.error);
   /** The files the run writes: each new, its own, in a folder that exists. */
   const files = {};
   /** The flag that named each file, by the file's identity. */
   const named = new Map();
   let privateDir = null;
   for (const [flag, given, name] of [
-    ["--result", resultPath, "result.md"],
+    ["--result", resultPath, definition.RESULT_NAME],
     ["--transcript", transcriptPath, "transcript.log"],
     ["--error-log", errorLogPath, "errors.log"],
   ]) {
@@ -368,6 +385,7 @@ export async function runStage({
         modelApi,
         commit,
         brief,
+        inputs: inputs.files,
         shape,
         workspace,
         files,
@@ -395,6 +413,7 @@ async function launch({
   modelApi,
   commit,
   brief,
+  inputs,
   shape,
   workspace,
   files,
@@ -428,13 +447,15 @@ async function launch({
   if (route.isolation) out(route.isolation);
   out(`Model route: only the model proxy (${route.note}), which forwards to the model API alone.`);
 
-  const text = `${definition.briefPreamble(shape)}${brief}`;
+  const names = inputs.map((input) => input.name);
+  const text = `${definition.briefPreamble(shape, names)}${brief}`;
   await driver.copyIn(
     tarOf([
       { path: "agent-kit", dir: true },
       { path: definition.IN_DIR.slice(1), dir: true },
       { path: definition.BRIEF_PATH.slice(1), data: Buffer.from(text, "utf8") },
       { path: definition.PROMPT_PATH.slice(1), data: Buffer.from(definition.PROMPT, "utf8") },
+      ...inputs.map(({ name, data }) => ({ path: `${definition.IN_DIR.slice(1)}/${name}`, data })),
     ]),
     "copying the brief in",
   );
@@ -515,7 +536,9 @@ async function launch({
     );
   }
 
-  const file = await driver.copyOut(definition.RESULT_PATH, { maxBytes: MAX_RESULT_BYTES });
+  const file = await driver.copyOut(definition.RESULT_PATH, {
+    maxBytes: definition.MAX_COPY_BYTES ?? definition.MAX_RESULT_BYTES,
+  });
   const why =
     "missing" in file
       ? `no file at ${definition.RESULT_PATH}`
@@ -523,9 +546,7 @@ async function launch({
         ? publicLog
           ? `it was not copied out (why stays out of the log: ${PUBLIC_LOG})`
           : `it was not copied out: ${file.error}`
-        : !definition.isAuditReport(file.data)
-          ? "the file there is not an audit report (no `## Security audit report` heading)"
-          : null;
+        : definition.invalid(file.data);
   if (why !== null) {
     if (stopped) {
       out(`${stoppedStatus(stopped)} No Stage result came out.`);
@@ -533,12 +554,12 @@ async function launch({
     }
     throw new StepFailed([`FAILED  no valid Stage result: ${why}.`]);
   }
-  writeFileSync(files["--result"], withStopped(file.data, stopped?.limit ?? null), {
+  writeFileSync(files["--result"], definition.markStopped(file.data, stopped?.limit ?? null), {
     mode: 0o600,
     flag: "wx",
   });
   out(
-    `Stage result: ${files["--result"]}${stopped ? `, partial: marked Stopped: ${stopped.limit}` : ""}. Nothing was filed or posted.`,
+    `Stage result: ${files["--result"]}${stopped ? `, ${definition.stoppedNote(stopped.limit)}` : ""}. Nothing was filed or posted.`,
   );
   if (stopped) return STOPPED_EXIT;
   return failed ? 1 : 0;
@@ -576,6 +597,38 @@ async function copyStream(driver, path, file, what, { publicLog, out, err }) {
 function fileIdentity(file) {
   const path = join(realpathSync(dirname(file)), basename(file));
   return process.platform === "linux" ? path : path.toLowerCase();
+}
+
+/**
+ * The files to copy in beside the brief, each a regular file of a plain name
+ * of its own, or why one cannot be.
+ * @returns {{ files: Array<{ name: string, data: Buffer }> } | { error: string }}
+ */
+function readInputs(cwd, paths) {
+  const files = [];
+  let size = 0;
+  for (const given of paths) {
+    const file = resolve(cwd, given);
+    const name = basename(file);
+    // The brief and the prompt are the Launcher's own.
+    if (!INPUT_NAME.test(name) || ["brief.md", "prompt.md"].includes(name)) {
+      return {
+        error: `--input ${given}: its name must be letters, digits and . _ -, and neither brief.md nor prompt.md.`,
+      };
+    }
+    if (files.some((f) => f.name === name)) {
+      return { error: `--input ${given}: another input is already named ${name}.` };
+    }
+    const stat = statSync(file, { throwIfNoEntry: false });
+    size += stat?.size ?? 0;
+    if (!stat?.isFile() || size > MAX_INPUT_BYTES) {
+      return {
+        error: `--input ${given}: it must be a file, and the inputs hold at most ${MAX_INPUT_BYTES / 1024 / 1024} MiB together.`,
+      };
+    }
+    files.push({ name, data: readFileSync(file) });
+  }
+  return { files };
 }
 
 /** The brief's text, or null when `file` is not a brief that can be handed in. */
