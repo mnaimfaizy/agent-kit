@@ -81,6 +81,15 @@ export function agentPlan({
 export const turnsMarker = (plan) =>
   `agent-kit-deep-scan: ${plan.identity.displayName} reached its turn limit`;
 
+/**
+ * What the agent step's script prints when the harness said it has no
+ * credential it reads (Antigravity CLI asks for a sign-in): a fixed line, as
+ * `turnsMarker`'s, printed on the plan's marker in the harness's error output.
+ * @param {import("../harness/claude-code.mjs").LaunchPlan} plan
+ */
+export const credentialMarker = (plan) =>
+  `agent-kit-deep-scan: ${plan.identity.displayName} found no model credential`;
+
 /** The Claude Code plan's line. */
 export const TURNS_MARKER = turnsMarker(agentPlan());
 
@@ -357,11 +366,12 @@ export function threatPackAndRecipe({ handIn, recipePath, recipeText }) {
 /**
  * The agent step's script, run with `sh -c` in the sandbox. It first removes
  * the checkout's harness config from the workspace, where the plan's launch
- * says so, and writes the plan's config files, each folder emptied first, so
- * nothing a setup step left there is read. Then the plan's command, its stdin
- * the plan's file, its own output kept in the plan's
- * transcript (its error output is passed on too), and `turnsMarker` when the
- * plan's turn-cap marker is in that error output. The plan's environment is
+ * says so, and writes the plan's config files, each one's folder under the
+ * launcher's emptied first, so nothing a setup step left there is read. Then
+ * the plan's command, its stdin the plan's file, its own output kept in the
+ * plan's transcript (its error output is passed on too), `turnsMarker` when the
+ * plan's turn-cap marker is in that error output, and `credentialMarker` when
+ * its missing-credential marker is. The plan's environment is
  * the caller's to set.
  * @param {{ report: string, workspace: string, kitDir?: string, plan?: import("../harness/claude-code.mjs").LaunchPlan } & Parameters<typeof agentPlan>[0]} opts
  *   Without a `plan`, the rest are `agentPlan`'s, which makes one. `kitDir`
@@ -372,16 +382,17 @@ export function agentScript({ report, workspace, kitDir = KIT_DIR, plan, ...requ
   const { launch, stops, transcript, checkoutConfig } = launched;
   const logs = `${kitDir}/logs`;
   const folderOf = (path) => path.slice(0, path.lastIndexOf("/"));
+  const owned = new Map();
   for (const { path } of launch.files) {
-    // Only in a folder of its own, right under the launcher's, since the
+    // Only under a folder of its own, right under the launcher's, since the
     // script empties that folder.
-    const [folder, name, ...deeper] = path.startsWith(`${kitDir}/`)
-      ? path.slice(kitDir.length + 1).split("/")
-      : [];
-    const plain = [folder, name].every((part) => part && !/^.{1,2}$/.test(part));
-    if (!plain || deeper.length || OWN_FOLDERS.includes(folder)) {
+    const parts = path.startsWith(`${kitDir}/`) ? path.slice(kitDir.length + 1).split("/") : [];
+    const plain = parts.length > 1 && parts.every((part) => part && !/^\.{1,2}$/.test(part));
+    if (!plain || OWN_FOLDERS.includes(parts[0])) {
       throw new Error(`a launch plan's config file must sit in a folder of its own: ${path}`);
     }
+    const own = `${kitDir}/${parts[0]}`;
+    owned.set(own, (owned.get(own) ?? new Set()).add(folderOf(path)));
   }
   const folders = [...new Set([folderOf(report), logs, folderOf(transcript.path)])];
   const stdin = launch.stdin ? ` < ${shQuote(launch.stdin.file)}` : "";
@@ -397,9 +408,9 @@ export function agentScript({ report, workspace, kitDir = KIT_DIR, plan, ...requ
       ? [`rm -rf -- ${checkoutConfig.map((path) => shQuote(`./${path}`)).join(" ")}`]
       : []),
     // Each on a line of its own, so a failure of either ends the script.
-    ...[...new Set(launch.files.map((f) => folderOf(f.path)))].flatMap((folder) => [
-      `rm -rf -- ${shQuote(folder)}`,
-      `mkdir -p ${shQuote(folder)}`,
+    ...[...owned].flatMap(([own, parents]) => [
+      `rm -rf -- ${shQuote(own)}`,
+      ...[...parents].map((folder) => `mkdir -p ${shQuote(folder)}`),
     ]),
     ...launch.files.map(({ path, text }) => `printf '%s' ${shQuote(text)} > ${shQuote(path)}`),
     `rm -f ${logs}/agent.status`,
@@ -410,6 +421,11 @@ export function agentScript({ report, workspace, kitDir = KIT_DIR, plan, ...requ
     ...(stops.turnCap
       ? [
           `if grep -q ${shQuote(stops.turnCap.stderrPattern)} ${logs}/agent.err; then echo ${shQuote(turnsMarker(launched))}; fi`,
+        ]
+      : []),
+    ...(stops.credentialMissing
+      ? [
+          `if grep -qiE ${shQuote(stops.credentialMissing.stderrPattern)} ${logs}/agent.err; then echo ${shQuote(credentialMarker(launched))}; fi`,
         ]
       : []),
     'exit "$status"',

@@ -244,7 +244,10 @@ describe("stage-harness", () => {
       const r = check("stage-harness");
       assert.equal(r.status, "fail", JSON.stringify(r));
       assert.match(r.summary, /unknown harness/i);
-      assert.match(lines(r), /claude-code, codex, gemini, opencode, cursor or custom:<name>/);
+      assert.match(
+        lines(r),
+        /claude-code, codex, gemini, antigravity, opencode, cursor or custom:<name>/,
+      );
       assert.equal(report.exitCode, 1);
     });
   }

@@ -30,7 +30,14 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firstLine } from "../exec.mjs";
-import { agentBrief, agentPlan, agentScript, BRIEF_PATH, turnsMarker } from "./agent.mjs";
+import {
+  agentBrief,
+  agentPlan,
+  agentScript,
+  BRIEF_PATH,
+  credentialMarker,
+  turnsMarker,
+} from "./agent.mjs";
 import { LABEL } from "./docker-driver.mjs";
 import { textFor } from "./harness-text.mjs";
 import { groundingUrlProblem, isGroundingUrl } from "./grounding-url.mjs";
@@ -427,6 +434,16 @@ async function lifecycle({
       ? `Model proxy: ${proxy ? "closed" : "not started"} (${PUBLIC_LOG}).`
       : `Model proxy: ${proxy?.summary() ?? "not started"}.`,
   );
+  // The harness said it has no credential it reads: the script's fixed line.
+  if (
+    agent &&
+    agent.status !== 0 &&
+    agent.stdout.toString("utf8").split(/\r?\n/).includes(credentialMarker(plan))
+  ) {
+    err(
+      `No model credential: ${displayName} said authentication is required, so it read no API key in the sandbox and asked for a sign-in, which deep-scan never gives it. This is a fault of the harness's launch, not of your key: report it with this line.`,
+    );
+  }
   // Every answer a refusal: say plainly that the credential was refused,
   // its kind and where it came from, never its value. Locally only: a public
   // log gets none of the model API's answers.

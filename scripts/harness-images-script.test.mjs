@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
+import { antigravity } from "../cli/src/harness/antigravity.mjs";
 import { codex } from "../cli/src/harness/codex.mjs";
 import { gemini } from "../cli/src/harness/gemini.mjs";
 import { opencode } from "../cli/src/harness/opencode.mjs";
@@ -38,7 +39,11 @@ describe("the Harness images the script knows", () => {
     const files = readdirSync(new URL("docker/harness-images/", REPO))
       .filter((f) => f.endsWith(".Dockerfile"))
       .map((f) => f.replace(".Dockerfile", ""));
-    assert.deepEqual(Object.keys(HARNESSES), files);
+    assert.deepEqual(Object.keys(HARNESSES).sort(), files.sort());
+    assert.equal(
+      antigravity().installLayer.image.split("@")[0],
+      "ghcr.io/mnaimfaizy/agent-kit-sandbox-antigravity",
+    );
     assert.equal(claudeCode().installLayer.image.split("@")[0], IMAGE);
     assert.equal(
       codex().installLayer.image.split("@")[0],
@@ -52,6 +57,43 @@ describe("the Harness images the script knows", () => {
       opencode().installLayer.image.split("@")[0],
       "ghcr.io/mnaimfaizy/agent-kit-sandbox-opencode",
     );
+  });
+});
+
+describe("the Dockerfile of the Antigravity CLI image", () => {
+  const text = read("docker/harness-images/antigravity.Dockerfile").replace(/\r\n?/g, "\n");
+
+  it("downloads the pinned version's archive and checks its SHA-512 for each platform", () => {
+    assert.match(text, /antigravity-cli\/\$CLI_VERSION-\$CLI_BUILD\/\$archive/);
+    for (const platform of ["AMD64", "ARM64"]) {
+      assert.match(text, new RegExp(`^ARG CLI_SHA512_${platform}=[0-9a-f]{128}$`, "m"));
+    }
+    assert.match(text, /sha512sum --check --strict/);
+  });
+
+  it("fails unless the pinned version runs, with nothing on the path too", () => {
+    assert.match(text, /^RUN agy --version \| grep -F "\$CLI_VERSION"$/m);
+    assert.match(
+      text,
+      /^RUN env -i PATH=\/nonexistent HOME=\/tmp \/opt\/agent-kit\/bin\/agy --version \| grep -F "\$CLI_VERSION"$/m,
+    );
+  });
+
+  it("has the Claude Code image's base, so one refresh moves both alike", () => {
+    const from = (dockerfile) => [...dockerfile.matchAll(/^FROM .*$/gm)].map((m) => m[0]);
+    assert.deepEqual(from(text), from(DOCKERFILE));
+    const base = (dockerfile) =>
+      dockerfile.slice(
+        dockerfile.indexOf("ARG REFRESHED="),
+        dockerfile.indexOf("# The sandbox is one run's own"),
+      );
+    assert.equal(base(text), base(DOCKERFILE));
+  });
+
+  it("applies the adapter's install layer, with the updater off", () => {
+    const { env, run } = antigravity().installLayer;
+    for (const line of env) assert.ok(text.includes(`ENV ${line}\n`), line);
+    assert.ok(text.includes(`RUN ${run.join("\n")}\n`));
   });
 });
 
@@ -297,6 +339,9 @@ function script(
       : ADAPTER,
     "docker/harness-images/codex.Dockerfile": read("docker/harness-images/codex.Dockerfile"),
     "docker/harness-images/gemini.Dockerfile": read("docker/harness-images/gemini.Dockerfile"),
+    "docker/harness-images/antigravity.Dockerfile": read(
+      "docker/harness-images/antigravity.Dockerfile",
+    ),
     "docker/harness-images/opencode.Dockerfile": read("docker/harness-images/opencode.Dockerfile"),
   };
   const held = { ...tags };

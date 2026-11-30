@@ -252,6 +252,19 @@ const geminiEnv = (extra = {}) => ({ PATH: "/usr/bin", GEMINI_API_KEY: GEMINI_KE
 const geminiScan = (args = [], opts = {}) =>
   run(recipeRepo(VALID), ["--harness", "gemini", ...args], { env: geminiEnv(), ...opts });
 
+describe("a Deep scan on Antigravity CLI", () => {
+  const scan = (args = []) =>
+    run(recipeRepo(VALID), ["--harness", "antigravity", ...args], { env: geminiEnv() });
+
+  it("refuses --credential subscription with the reason, before anything runs", async () => {
+    const res = await scan(["--credential", "subscription"]);
+    assert.equal(res.code, 2, res.text);
+    assert.match(res.err, /--credential subscription is not one Antigravity CLI takes/);
+    assert.match(res.err, /Google sign-in cannot stay outside the sandbox.*terms bar access/);
+    assert.deepEqual(res.shims, []);
+  });
+});
+
 describe("a Deep scan on Gemini CLI", () => {
   it("runs the pinned Gemini image, with a placeholder key in the sandbox", async () => {
     const res = await run(recipeRepo(recipe({ drop: ["image"] })), ["--harness", "gemini"], {

@@ -14,6 +14,7 @@ export const HARNESS_NAMES = Object.freeze([
   "claude-code",
   "codex",
   "gemini",
+  "antigravity",
   "opencode",
   "cursor",
 ]);

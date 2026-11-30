@@ -56,6 +56,7 @@ describe("what it holds for each built-in harness", () => {
       "claude-code",
       "codex",
       "gemini",
+      "antigravity",
       "opencode",
     ]);
   });

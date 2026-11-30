@@ -15,10 +15,10 @@ name: deep-scan-reusable
 # environment alone, where the launcher keeps it in its proxy process. On
 # claude-code: an Anthropic API key (anthropic_api_key), or, opted into at the
 # Caller's own risk, a Claude subscription token (claude_code_oauth_token),
-# never both. On codex: an OpenAI API key (openai_api_key). On gemini: a
-# Gemini API key (gemini_api_key). On opencode: the API key of the model's
-# provider, anthropic_api_key, openai_api_key or gemini_api_key. The launcher
-# step keeps only the one the run reads.
+# never both. On codex: an OpenAI API key (openai_api_key). On gemini and on
+# antigravity: a Gemini API key (gemini_api_key). On opencode: the API key of
+# the model's provider, anthropic_api_key, openai_api_key or gemini_api_key.
+# The launcher step keeps only the one the run reads.
 # The first step sees only whether each is set, never its value. The job
 # token and the advisory token never reach that step. The delivery scripts are
 # staged from the trusted commit before the scan and digest-checked before
@@ -37,17 +37,17 @@ on:
         type: boolean
         default: false
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini` and `opencode` (2.x) run this Stage; any other value fails the run before the agent starts. A Deep scan is refused on a harness whose Support Level for it is below `tried`."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `opencode` (2.x) run this Stage; any other value fails the run before the agent starts. A Deep scan is refused on a harness whose Support Level for it is below `tried`."
         required: false
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the scan starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`; `gemini`: `auto`; `opencode`: `anthropic/claude-opus-5-5`). On `opencode` it is `provider/model`, with the provider `anthropic`, `openai` or `google`, and the provider picks the secret the run reads; a model of any other form fails the run before the scan starts, unless it is inherited from `AGENT_KIT_MODEL`. Another provider's model (a Claude one on `codex` or `gemini`, a GPT one on `claude-code` or `gemini`, a Gemini one, `auto` included, on either of the others) fails the run before the scan starts, unless it is inherited from `AGENT_KIT_MODEL` (the Stage's own variable unset): that one is dropped for the harness's default, with a log line."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the scan starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`; `gemini`: `auto`; `antigravity`: `gemini-3.1-pro`; `opencode`: `anthropic/claude-opus-5-5`). On `opencode` it is `provider/model`, with the provider `anthropic`, `openai` or `google`, and the provider picks the secret the run reads; a model of any other form fails the run before the scan starts, unless it is inherited from `AGENT_KIT_MODEL`. Another provider's model (a Claude one on `codex`, `gemini` or `antigravity`, a GPT one on `claude-code`, `gemini` or `antigravity`, a Gemini one on `claude-code` or `codex`, `auto` on any harness but `gemini`) fails the run before the scan starts, unless it is inherited from `AGENT_KIT_MODEL` (the Stage's own variable unset): that one is dropped for the harness's default, with a log line."
         required: false
         type: string
         default: ""
       effort:
-        description: "The harness's effort level: `low`, `medium`, `high`, `xhigh` or `max`, and on `codex` also `ultra`; `gemini` and `opencode` have no effort setting. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
+        description: "The harness's effort level: `low`, `medium`, `high`, `xhigh` or `max`, and on `codex` also `ultra`; `gemini` and `opencode` have no effort setting, and on `antigravity` each model takes only some of them. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
         required: false
         type: string
         default: ""
@@ -62,7 +62,7 @@ on:
         type: number
         default: 60
       max_turns:
-        description: "Claude Code's or Gemini CLI's turn limit (deep-scan --max-turns). Codex CLI and opencode have none, and ignore it."
+        description: "Claude Code's or Gemini CLI's turn limit (deep-scan --max-turns). Codex CLI, Antigravity CLI and opencode have none, and ignore it."
         required: false
         type: number
         default: 200
@@ -82,7 +82,7 @@ on:
         description: "OpenAI API key for deep scans on `codex`, or on `opencode` with an `openai/` model, from a project with its own budget. Only the launcher step sees it, and it never enters the sandbox."
         required: false
       gemini_api_key:
-        description: "Gemini API key for deep scans on `gemini`, or on `opencode` with a `google/` model, from a project with its own budget. Only the launcher step sees it, and it never enters the sandbox."
+        description: "Gemini API key for deep scans on `gemini` or `antigravity`, or on `opencode` with a `google/` model, from a project with its own budget. Only the launcher step sees it, and it never enters the sandbox."
         required: false
       cursor_api_key:
         description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
@@ -157,7 +157,7 @@ jobs:
           # a harness not wired for this Stage yet, costs nothing.
           harness="${HARNESS:-claude-code}"
           unknown() {
-            echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, opencode, cursor, custom:<name>."
+            echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, antigravity, opencode, cursor, custom:<name>."
             exit 1
           }
           case "$harness" in
@@ -167,7 +167,7 @@ jobs:
               ;;
           esac
           case "$harness" in
-            claude-code | codex | gemini | opencode | cursor) ;;
+            claude-code | codex | gemini | antigravity | opencode | cursor) ;;
             custom:*)
               [[ "$harness" =~ ^custom:[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || unknown
               ;;
@@ -190,15 +190,15 @@ jobs:
                 exit 1
               fi
               ;;
-            gemini)
+            gemini | antigravity)
               if [ "$HAS_GEMINI_KEY" != true ]; then
-                echo "::error title=No model credential::The gemini harness needs the gemini_api_key secret."
+                echo "::error title=No model credential::The $harness harness needs the gemini_api_key secret."
                 exit 1
               fi
               ;;
             opencode) ;; # Its secret follows its model's provider, checked below.
             *)
-              echo "::error title=Harness not wired::The $harness harness is not yet wired for the Deep scan Stage. claude-code, codex, gemini and opencode run it: set one of them (AGENT_KIT_DEEP_SCAN_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
+              echo "::error title=Harness not wired::The $harness harness is not yet wired for the Deep scan Stage. claude-code, codex, gemini, antigravity and opencode run it: set one of them (AGENT_KIT_DEEP_SCAN_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
               exit 1
               ;;
           esac
@@ -206,6 +206,7 @@ jobs:
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
           if [ "$harness" = gemini ]; then model="${MODEL:-auto}"; fi
+          if [ "$harness" = antigravity ]; then model="${MODEL:-gemini-3.1-pro}"; fi
           if [ "$harness" = opencode ]; then model="${MODEL:-anthropic/claude-opus-5-5}"; fi
           model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'
           if ! [[ "$model" =~ $model_pattern ]]; then
@@ -219,7 +220,8 @@ jobs:
           case "$harness:$model" in
             codex:claude* | codex:anthropic.* | codex:opus* | codex:sonnet* | codex:haiku* | codex:fable* | claude-code:gpt-* | claude-code:o[0-9]* | claude-code:codex-* | \
               codex:gemini-* | codex:auto | claude-code:gemini-* | claude-code:auto | \
-              gemini:claude* | gemini:anthropic.* | gemini:opus* | gemini:sonnet* | gemini:haiku* | gemini:fable* | gemini:gpt-* | gemini:o[0-9]* | gemini:codex-*)
+              gemini:claude* | gemini:anthropic.* | gemini:opus* | gemini:sonnet* | gemini:haiku* | gemini:fable* | gemini:gpt-* | gemini:o[0-9]* | gemini:codex-* | \
+              antigravity:claude* | antigravity:anthropic.* | antigravity:opus* | antigravity:sonnet* | antigravity:haiku* | antigravity:fable* | antigravity:gpt-* | antigravity:o[0-9]* | antigravity:codex-* | antigravity:auto)
               if [ "${MODEL_INHERITED:-}" != true ]; then
                 echo "::error title=Invalid model input::The model input names another provider's model, which the $harness harness cannot use."
                 exit 1
@@ -227,6 +229,7 @@ jobs:
               model=claude-opus-5-5
               if [ "$harness" = codex ]; then model=gpt-6.2-sol; fi
               if [ "$harness" = gemini ]; then model=auto; fi
+              if [ "$harness" = antigravity ]; then model=gemini-3.1-pro; fi
               echo "::notice title=Model dropped::AGENT_KIT_MODEL is not a model $harness can use, so this Stage runs on its default, $model."
               ;;
           esac
@@ -521,13 +524,13 @@ jobs:
             unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
             harness=(--harness codex)
             credential=api-key
-          elif [ "$HARNESS" = gemini ]; then
+          elif [ "$HARNESS" = gemini ] || [ "$HARNESS" = antigravity ]; then
             if [ -z "${GEMINI_API_KEY:-}" ]; then
               echo "::error title=No model credential::Set the gemini_api_key secret."
               exit 1
             fi
             unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
-            harness=(--harness gemini)
+            harness=(--harness "$HARNESS")
             credential=api-key
           elif [ "$HARNESS" = opencode ]; then
             case "${MODEL%%/*}" in
@@ -563,7 +566,7 @@ jobs:
           if [ "$HARNESS" != codex ] && [ "$HARNESS" != opencode ]; then
             unset OPENAI_API_KEY
           fi
-          if [ "$HARNESS" != gemini ] && [ "$HARNESS" != opencode ]; then
+          if [ "$HARNESS" != gemini ] && [ "$HARNESS" != antigravity ] && [ "$HARNESS" != opencode ]; then
             unset GEMINI_API_KEY
           fi
           # An empty effort leaves --effort off, so the harness's default applies.

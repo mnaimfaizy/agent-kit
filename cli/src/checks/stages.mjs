@@ -35,7 +35,7 @@ const STAGE_OF = {
 };
 
 // The accepted names, as every reusable workflow's first step checks them.
-const HARNESS_NAMES = ["claude-code", "codex", "gemini", "opencode", "cursor"];
+const HARNESS_NAMES = ["claude-code", "codex", "gemini", "antigravity", "opencode", "cursor"];
 const CUSTOM_NAME = /^custom:[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const DEFAULT_HARNESS = "claude-code";
 /** Cursor CLI's weaker form is offered on these Stages only (ADR 0025). */

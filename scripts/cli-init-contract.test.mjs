@@ -1004,7 +1004,7 @@ describe("init: the harness", () => {
       assert.equal(res.code, 1, res.text);
       has(
         res.text,
-        `${HARNESSES} has no harness "${name}"; it has: claude-code, codex, gemini, opencode, cursor.`,
+        `${HARNESSES} has no harness "${name}"; it has: claude-code, codex, gemini, antigravity, opencode, cursor.`,
       );
       assert.deepEqual(snapshot(dir), before);
     }

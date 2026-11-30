@@ -1,6 +1,7 @@
 // The Harness adapters the kit ships (ADR 0027), by harness name: each takes a
 // Stage request and returns its launch plan.
 
+import { antigravity } from "./antigravity.mjs";
 import { claudeCode } from "./claude-code.mjs";
 import { codex } from "./codex.mjs";
 import { gemini } from "./gemini.mjs";
@@ -11,6 +12,7 @@ export const ADAPTERS = Object.freeze({
   "claude-code": claudeCode,
   codex,
   gemini,
+  antigravity,
   opencode,
 });
 

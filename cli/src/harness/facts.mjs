@@ -8,6 +8,7 @@
 // older CLI reads a newer tag's file and a newer CLI an older one.
 
 import { readFileSync } from "node:fs";
+import { FACTS as antigravityFacts } from "./antigravity.mjs";
 import { FACTS as claudeCodeFacts } from "./claude-code.mjs";
 import { FACTS as codexFacts } from "./codex.mjs";
 import { FACTS as geminiFacts } from "./gemini.mjs";
@@ -21,6 +22,7 @@ const ADAPTERS = {
   "claude-code": claudeCodeFacts,
   codex: codexFacts,
   gemini: geminiFacts,
+  antigravity: antigravityFacts,
   opencode: opencodeFacts,
 };
 

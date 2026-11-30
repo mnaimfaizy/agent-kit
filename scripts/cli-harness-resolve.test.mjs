@@ -42,7 +42,7 @@ describe("which harness a Stage runs on", () => {
       assert.equal(unknown, true);
       assert.equal(
         refused,
-        `${from} names no known harness: it is one of claude-code, codex, gemini, opencode, cursor or custom:<name>.`,
+        `${from} names no known harness: it is one of claude-code, codex, gemini, antigravity, opencode, cursor or custom:<name>.`,
       );
     }
   });
@@ -57,13 +57,26 @@ describe("which harness a Stage runs on", () => {
     it(`refuses ${name}, which has no adapter in this version`, () => {
       const { refused } = resolve(name);
       assert.match(refused, /no adapter in this version/);
-      assert.match(refused, /claude-code and codex and gemini and opencode/);
+      assert.match(refused, /claude-code and codex and gemini and antigravity and opencode/);
     });
   }
 
   it("knows every harness the kit names, and has facts for each adapter", () => {
-    assert.deepEqual(HARNESS_NAMES, ["claude-code", "codex", "gemini", "opencode", "cursor"]);
-    assert.deepEqual(Object.keys(ADAPTERS), ["claude-code", "codex", "gemini", "opencode"]);
+    assert.deepEqual(HARNESS_NAMES, [
+      "claude-code",
+      "codex",
+      "gemini",
+      "antigravity",
+      "opencode",
+      "cursor",
+    ]);
+    assert.deepEqual(Object.keys(ADAPTERS), [
+      "claude-code",
+      "codex",
+      "gemini",
+      "antigravity",
+      "opencode",
+    ]);
     assert.deepEqual(Object.keys(readHarnesses().harnesses), Object.keys(ADAPTERS));
     for (const [name, adapter] of Object.entries(ADAPTERS)) {
       assert.equal(adapter().identity.name, name);

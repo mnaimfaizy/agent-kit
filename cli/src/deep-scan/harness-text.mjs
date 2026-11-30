@@ -12,12 +12,15 @@ import { PROVIDERS, providerOf } from "../harness/opencode.mjs";
  *   needsKey: string,
  *   keyRefused: string,
  *   refusedAs?: string,
+ *   noSubscription?: string,
  * }} HarnessText  `webOff` says that what of the harness's own reaches the web
  *   is off. `agentStep` is what the agent step's line says the harness runs
  *   with. `turnLimit` is whether it takes a turn limit. `needsKey` is what a
  *   run with no API key is told it needs, and `keyRefused` what to check when
  *   the model API refuses the key. `refusedAs` names the statuses its API
- *   refuses one with, where they are not 401 and 403.
+ *   refuses one with, where they are not 401 and 403. `noSubscription` says why
+ *   `--credential subscription` is refused, where there is more to say than
+ *   that the harness takes none.
  */
 
 /** @type {Readonly<Record<string, Readonly<HarnessText>>>} */
@@ -43,6 +46,17 @@ export const HARNESS_TEXT = Object.freeze({
     agentStep: () => "a placeholder key, web tools off, the checkout's Gemini config removed",
     turnLimit: true,
     needsKey: "deep-scan on Gemini CLI needs a Gemini API key",
+    keyRefused: "Check that the key is current and its Google Cloud project is active",
+    refusedAs: "401, 403 or, for a key it does not know, 400",
+  }),
+  antigravity: Object.freeze({
+    webOff: "Antigravity CLI's web search tool is off",
+    agentStep: () =>
+      "a placeholder key, an agent with local tools alone, the checkout's Antigravity config removed",
+    turnLimit: false,
+    needsKey: "deep-scan on Antigravity CLI needs a Gemini API key",
+    noSubscription:
+      "A Google sign-in cannot stay outside the sandbox: signed in, Antigravity CLI calls a Google host the model proxy cannot front, and Google's Antigravity terms bar access through third-party software.",
     keyRefused: "Check that the key is current and its Google Cloud project is active",
     refusedAs: "401, 403 or, for a key it does not know, 400",
   }),
