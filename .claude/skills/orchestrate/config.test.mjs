@@ -170,7 +170,7 @@ test("each key's default, with an empty config", () => {
     models: { analysis: null, build: null, review: null, qa: null },
     efforts: { analysis: null, build: null, review: null, qa: null },
     harness: null,
-    executors: { build: null, analysis: null, qa: null },
+    executors: { build: null, analysis: null, qa: null, review: null },
     limits: { building: 3, shared: [] },
     decisions: { to: "pull-request", marker: null },
     ready_to_merge: { review: "settled", qa: "none", qa_labels: [], review_workflow: "detect" },
@@ -1464,7 +1464,12 @@ test("a known `harness` and `executors` read the same in YAML and JSON", () => {
     assert.deepEqual(read.problems, []);
     const effective = effectiveConfig(read.config);
     assert.equal(effective.harness, "cursor");
-    assert.deepEqual(effective.executors, { build: "claude-code-cli", analysis: null, qa: null });
+    assert.deepEqual(effective.executors, {
+      build: "claude-code-cli",
+      analysis: null,
+      qa: null,
+      review: null,
+    });
   }
 });
 
@@ -1820,7 +1825,7 @@ test("CONFIG.md lists every entry key, spread and unavailable cause the reader k
   const section = CONFIG_MD.split("\n### `executors`")[1].split("\n### `")[0];
   const rows = [...section.matchAll(/^\| `([a-z_]+)` +\|/gm)].map((m) => m[1]);
   assert.deepEqual(
-    rows.filter((row) => !["build", "analysis", "qa"].includes(row)),
+    rows.filter((row) => !["build", "analysis", "qa", "review"].includes(row)),
     [...ENTRY_KEYS],
   );
   for (const word of [...SPREADS, ...UNAVAILABLE_CAUSES])
@@ -2391,6 +2396,7 @@ const LIST_EFFECTIVE = {
   },
   analysis: { spread: "first", entries: [{ ...blank, harness: "copilot-cli", effort: "low" }] },
   qa: null,
+  review: null,
 };
 
 test("a bare list and `{ spread, entries }` read the same in YAML and JSON, normalised", () => {
@@ -2593,7 +2599,7 @@ test("choosing: no available or matching entry, or no step-1 result, is a proble
       .problems[0],
     /`executors\.build`: `codex-cli` is missing/,
   );
-  assert.match(pick({}, [{ id: "d1", kind: "review" }]).problems[0], /unknown kind/);
+  assert.match(pick({}, [{ id: "d1", kind: "unknown" }]).problems[0], /unknown kind/);
 });
 
 test("choosing: a list entry uses only its own model and effort; a single id uses `models`", () => {
@@ -2719,4 +2725,45 @@ test("readiness notes an `efforts` value the pinned harness cannot use", () => {
     [],
   );
   assert.deepEqual(notes("efforts: { build: high }"), []);
+});
+
+test("review executors accept each form and require a headless run, not headless QA", () => {
+  for (const review of [
+    "gemini-cli",
+    [{ harness: "gemini-cli" }],
+    { spread: "first", entries: [{ harness: "gemini-cli" }] },
+  ]) {
+    assert.deepEqual(json(JSON.stringify({ executors: { review } })).problems, []);
+  }
+  assert.match(
+    json(JSON.stringify({ executors: { review: "claude-code-desktop" } })).problems.join("\n"),
+    /no headless run/,
+  );
+  assert.match(
+    json(
+      JSON.stringify({
+        harness: "claude-code-desktop",
+        executors: { review: "claude-code-desktop" },
+      }),
+    ).problems.join("\n"),
+    /no headless run/,
+  );
+});
+
+test("choosing review uses the building issue labels and entry settings", () => {
+  const review = {
+    spread: "first",
+    entries: [
+      entry("codex-cli", { when_label: "backend", model: "review-model", effort: "high" }),
+      entry("cursor"),
+    ],
+  };
+  const result = pick({ review }, [{ id: "d1-review1", kind: "review", labels: ["backend"] }], OK, {
+    models: { review: "other" },
+    efforts: { review: "other" },
+  });
+  assert.equal(result.choices[0].harness, "codex-cli");
+  assert.equal(result.choices[0].model, "review-model");
+  assert.equal(result.choices[0].effort, "high");
+  assert.deepEqual(result.choices[0].reason, { by: "label", label: "backend" });
 });

@@ -64,6 +64,7 @@ executors: # not the default: each kind of Delegation runs on `harness` unless o
   build: claude-code-desktop # building; from Cursor, `claude-code-cli` would build with `claude -p`
   analysis: claude-code-desktop # analysis
   qa: claude-code-desktop # QA
+  review: codex-cli # separate read-only review on this harness
 
 # Or give a kind of work an ordered list of entries, in place of its line above.
 # Each Delegation gets the first matching, available entry when the Dispatch

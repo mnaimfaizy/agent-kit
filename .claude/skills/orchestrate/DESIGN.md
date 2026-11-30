@@ -8,7 +8,7 @@ These are word for word the definitions in Agent-kit's root glossary, where a co
 
 **Chief of Staff**: The session that runs `orchestrate`: it analyses the work, proposes the Dispatch Plan, hands out each Delegation, relays every Decision Request (or, in an autonomous run, makes a Ruling on those it may) and verifies every report, and never does a Delegation's work or merges.
 
-**Delegation**: One piece of a run, an issue to build, an issue to analyse, or a pull request head to QA, handed to one Executor with one brief.
+**Delegation**: One piece of a run, an issue to build, an issue to analyse, a pull request head to review, or a pull request head to QA, handed to one Executor with one brief.
 
 **Executor**: What carries out a Delegation: a Live Session, a headless run, or a sub-agent in the Chief of Staff's own session.
 

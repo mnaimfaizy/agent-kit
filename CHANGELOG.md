@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- `orchestrate` supports a separate head-pinned, read-only review Delegation via `executors.review` (minor).
+
 ### Added
 
 - `agent-kit deep-scan` runs on **Antigravity CLI** (`agy`), Gemini CLI's successor: choose it with `--harness antigravity`, `AGENT_KIT_DEEP_SCAN_HARNESS` or `AGENT_KIT_HARNESS` (the Deep scan reusable workflow passes it through, with the `gemini_api_key` secret). It comes with an Antigravity Harness adapter and a Harness image pinned by digest (`ghcr.io/mnaimfaizy/agent-kit-sandbox-antigravity`), and Antigravity CLI in `cli/harnesses.json`, every pair at `documented`, so an Antigravity Deep scan is refused without `--proving-run`. It takes a Gemini API key alone (no Google sign-in), has no turn limit, and the checkout's `.agents`, `.agent`, `_agents`, `_agent` and `.gemini` are removed from the copy it scans ([#578](https://github.com/mnaimfaizy/agent-kit/issues/578), part of [#454](https://github.com/mnaimfaizy/agent-kit/issues/454), [Antigravity CLI](docs/security-audit.md#antigravity-cli)). **Consumer action:** none required.

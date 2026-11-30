@@ -95,7 +95,7 @@ const SUPPORT = ["verified", "tried", "documented"];
 const AUTHORITY = ["relay", "autonomous"];
 const LANDINGS = ["integration-branch", "per-ticket"];
 const RUN_OUTCOMES = ["merged", "partly-merged", "abandoned"];
-const DELEGATION_KINDS = ["building", "fix", "qa", "analysis"];
+const DELEGATION_KINDS = ["building", "fix", "qa", "analysis", "review"];
 const EXECUTORS = ["live-session", "sub-agent", "headless", "human-started"];
 const ROUTES = ["direct", "card"];
 const DELEGATION_OUTCOMES = [
@@ -104,6 +104,7 @@ const DELEGATION_OUTCOMES = [
   "sent-back",
   "abandoned",
   "analysis-delivered",
+  "review-delivered",
   "qa-pass",
   "qa-fail",
 ];
