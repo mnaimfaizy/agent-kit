@@ -65,10 +65,10 @@ Team Run: <tracker>, as <login>, on <remote>. Support Level: <level>.
 
 Shared Board labels: not held, <why>.
 
-| Delegation | Issue | Kind     | Executor     | Handle   | Model | Wave      | Branch | Pull request | State    | Decision Requests |
-| ---------- | ----- | -------- | ------------ | -------- | ----- | --------- | ------ | ------------ | -------- | ----------------- |
-| d12        | #12   | building | Live Session | <handle> | <m>   | 1         | <b>    | <URL>        | verified | R1 unreviewed     |
-| d12-qa     | #12   | qa       | Live Session | <handle> | <m>   | after d12 | <SHA>  | <URL>        | running  | none              |
+| Delegation | Issue | Kind     | Executor     | Handle   | Model | Wave      | Branch | Pull request | State    | Verification                                                                | Decision Requests |
+| ---------- | ----- | -------- | ------------ | -------- | ----- | --------- | ------ | ------------ | -------- | --------------------------------------------------------------------------- | ----------------- |
+| d12        | #12   | building | Live Session | <handle> | <m>   | 1         | <b>    | <URL>        | verified | CI: passed; re-gate: passed; review: settled; QA: pending; merge: unchecked | R1 unreviewed     |
+| d12-qa     | #12   | qa       | Live Session | <handle> | <m>   | after d12 | <SHA>  | <URL>        | running  | QA: running                                                                 | none              |
 
 ## Not delegated
 
@@ -88,6 +88,8 @@ The `Spec` line is there only in a spec run, and its integration branch only wit
 The `Team Run:` line is there only in a Team Run ([TEAM.md](TEAM.md#find-the-tracker)): the tracker the run reads and writes through, this teammate's login, the remote the run fetches and pushes on (`<remote>`, the one `check` reported or the human named), and the tracker file's Support Level. `--resume` and `--status` load TEAM.md when a board has it. The `Shared Board labels:` line under it is there only once a state label write did not hold ([TEAM.md](TEAM.md#states-and-labels)). A Team Run's board also records, under the table, the plan's three lists (Teammates' tickets, `unassigned`, needs one assignee), and, beside each of this teammate's tickets, the row comment that is its Shared Board row, once written: `Shared Board row: #<n> comment <id>` ([TEAM.md](TEAM.md#when-a-row-is-written)). A re-created row's new id replaces the old.
 
 The **Decision Requests** cell lists each open question by its heading, and in an autonomous run each Ruling for the Delegation by its id and verdict (`R1 unreviewed`, `R3 needs re-review`), so the board shows what still waits on the human: a queued question, or a Ruling not yet upheld.
+
+The **Verification** cell separates CI, independent re-gate, review, QA and the default-branch merge check, with the head or tip when it changes. Use `pending`, `running`, `passed`, `failed`, `stopped by human`, `not required` or the precise unsettled result; never infer an independent pass from CI. Update it as checks start, finish or become void. The live board displays this cell. Before a PR is Ready to Merge, tell the human which checks remain, including a running merge-result re-gate or `BEHIND`; never call it ready based on CI alone. If the human directs a check to stop, record that it was stopped and its consequences; do not silently substitute another result.
 
 A review Delegation has its own row and state on the board and `--status`; its **Branch** cell is its pinned head. Its completed review remains valid for that head after a later push.
 
@@ -279,6 +281,8 @@ It writes nothing: no row, no label, no file. It never says whether a run is ali
 Every step of a run is written as a **Run Event**, as it happens, to an events file in the run folder: `events.jsonl` for the Chief of Staff and one `delegations/<id>/events.jsonl` for each Delegation. At close-out the Chief of Staff derives one **Run Record** from them. The Activity Log stays as it is: it is the readable prose, and the events are the structured account beside it. Why: [DESIGN.md](DESIGN.md#run-events-and-the-run-record).
 
 Both are written only with the records script, never by hand. It takes the time from the clock, so an event is never given a time and never back-dated, and it refuses a field outside its schema:
+
+For a brief's start command, append `--check true` to validate its fields without writing. A Decision Request or Ruling may name a planned Delegation before it starts: the record counts it for that Delegation if it later starts, and keeps a never-started Delegation out of the started list. Its real start time is never moved.
 
 ```bash
 node "<skill>/records.mjs" event --file <run folder>/events.jsonl --kind <kind> --actor <human|chief-of-staff|delegation> [--<field> <value>]...

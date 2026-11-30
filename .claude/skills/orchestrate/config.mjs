@@ -2029,14 +2029,57 @@ function judge(command, code, output, allowedTests) {
   return { allowed, unallowed: [...unallowed, ...other] };
 }
 
-/**
- * `regate <sha> --out <file>`: null on bad arguments. The commands come from
- * this repository's own config, never from the commit under test, so a ticket
- * cannot change what checks it.
- */
+function validPreflightTools(value) {
+  const names = value.split(",");
+  return (
+    names.every((name) => /^[a-zA-Z0-9_-]+$/.test(name)) && new Set(names).size === names.length
+  );
+}
+
+function preflightCommand(rest, io) {
+  const parsed = gateArgs(rest, 0, ["--repo", "--tools"]);
+  if (!parsed) return null;
+  const repo = resolve(io.cwd ?? process.cwd(), parsed.options["--repo"] ?? ".");
+  const tools = (parsed.options["--tools"] ?? "node").split(",");
+  if (!validPreflightTools(tools.join(","))) return null;
+  const probe =
+    io.probe ?? ((command, args) => spawnSync(command, args, { cwd: repo, encoding: "utf8" }));
+  const problems = [];
+  const git = probe("git", ["rev-parse", "--show-toplevel"], repo);
+  const root = String(git.stdout ?? "").trim();
+  const canonical = (path) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return resolve(path);
+    }
+  };
+  if (git.status !== 0 || !root || canonical(root) !== canonical(repo))
+    problems.push("checkout: Git cannot resolve this checkout root in the current environment");
+  const versions = {};
+  for (const tool of tools) {
+    const result = probe(tool, ["--version"], repo);
+    if (result.status !== 0) problems.push(`${tool}: unavailable or cannot run`);
+    else versions[tool] = String(result.stdout ?? "").trim();
+  }
+  const pin = (io.read ?? repoReader(repo))(".nvmrc");
+  if (pin && tools.includes("node") && versions.node) {
+    const required = /^v?(\d+)(?:\.[\d.x*]+)?\s*$/.exec(pin);
+    const actual = /^v?(\d+)\./.exec(versions.node);
+    if (!required || !actual || required[1] !== actual[1])
+      problems.push(`node: .nvmrc requires ${pin.trim()}, found ${versions.node}`);
+  }
+  return {
+    code: problems.length ? 1 : 0,
+    out: `${JSON.stringify({ checkout: repo, tools: versions, problems }, null, 2)}\n`,
+  };
+}
+
 function regateCommand(rest, io) {
-  const parsed = gateArgs(rest, 1, ["--out", "--repo"]);
+  const parsed = gateArgs(rest, 1, ["--out", "--repo", "--tools"]);
   if (!parsed || parsed.options["--out"] === undefined) return null;
+  if (parsed.options["--tools"] !== undefined && !validPreflightTools(parsed.options["--tools"]))
+    return null;
   const refuse = (message) => ({ code: 2, out: `${message}\n` });
   const repo = resolve(io.cwd ?? process.cwd(), parsed.options["--repo"] ?? ".");
   const loaded = readConfig(io.read ?? repoReader(repo), {
@@ -2065,6 +2108,12 @@ function regateCommand(rest, io) {
     return refuse(`cannot make the worktree: ${String(error.stderr ?? error).trim()}`);
   }
   try {
+    if (parsed.options["--tools"] !== undefined) {
+      const check = preflightCommand(["--repo", worktree, "--tools", parsed.options["--tools"]], {
+        cwd: repo,
+      });
+      if (check.code !== 0) return { code: 1, out: `re-gate preflight failed:\n${check.out}` };
+    }
     for (const command of effective.regate) {
       const done = spawnSync(command, {
         cwd: worktree,
@@ -2297,6 +2346,7 @@ const USAGE =
   "usage: node config.mjs check [--answers <file.json>] [--repo <dir>] | where <skill> [--repo <dir>]\n" +
   "       node config.mjs choose --harness <id> --delegations <file.json> --available <file.json> [--answers <file.json>] [--repo <dir>]\n" +
   "       node config.mjs regate <sha> --out <file> [--repo <dir>]\n" +
+  "       node config.mjs preflight [--repo <checkout>] [--tools node,uv,jq]\n" +
   "       node config.mjs land <branch> --cut <sha> --onto <integration> --fence <glob>... [--repo <dir>]\n";
 
 /**
@@ -2309,6 +2359,7 @@ export function main(argv, io = {}) {
   const [command, ...rest] = argv;
   if (command === "where") return whichCopyCommand(argv, io) ?? usage;
   if (command === "regate") return regateCommand(rest, io) ?? usage;
+  if (command === "preflight") return preflightCommand(rest, io) ?? usage;
   if (command === "land") return landCommand(rest, io) ?? usage;
   if (command === "choose") return chooseCommand(rest, io) ?? usage;
   if (command !== "check") return usage;

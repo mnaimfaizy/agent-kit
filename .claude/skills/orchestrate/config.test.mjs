@@ -53,6 +53,39 @@ const yaml = (...lines) => parseConfig("orchestrate.config.yml", lines.join("\n"
 const json = (text) => parseConfig("orchestrate.config.json", text);
 const reader = (files) => (path) => (Object.hasOwn(files, path) ? files[path] : null);
 
+test("re-gate preflight checks the checkout, pinned Node major and requested tools", () => {
+  const cwd = process.cwd();
+  const good = (command, args) => {
+    if (command === "git") return { status: 0, stdout: cwd };
+    if (command === "node") return { status: 0, stdout: "v24.13.0" };
+    return { status: 0, stdout: "1.0" };
+  };
+  const args = ["preflight", "--tools", "node,uv,jq"];
+  const io = { cwd, read: reader({ ".nvmrc": "24\n" }), probe: good };
+  assert.equal(main(args, io).code, 0);
+  const missing = main(args, {
+    ...io,
+    probe: (c, a) => (c === "jq" ? { status: 1, stderr: "not found" } : good(c, a)),
+  });
+  assert.equal(missing.code, 1);
+  assert.match(missing.out, /jq/);
+  const old = main(args, {
+    ...io,
+    probe: (c, a) => (c === "node" ? { status: 0, stdout: "v22.1.0" } : good(c, a)),
+  });
+  assert.equal(old.code, 1);
+  assert.match(old.out, /24/);
+  const badGit = main(args, {
+    ...io,
+    probe: (c, a) => (c === "git" ? { status: 128, stderr: "not a repository" } : good(c, a)),
+  });
+  assert.equal(badGit.code, 1);
+  assert.match(badGit.out, /checkout/);
+  assert.equal(main(["preflight", "--tools", "node,node"], io).code, 2);
+  assert.equal(main(["preflight", "--tools", "node;echo"], io).code, 2);
+  assert.equal(main(args, { ...io, read: reader({ ".nvmrc": "lts/*" }) }).code, 1);
+});
+
 /** A fenced block of CONFIG.md, which ships beside this suite: the examples a reader copies. */
 const CONFIG_MD = readFileSync(new URL("./CONFIG.md", import.meta.url), "utf8");
 const configBlock = (lang, n = 0) => {
@@ -1442,6 +1475,10 @@ test("each harness file names its Support Level, and Claude Code desktop and Ant
   const verified = Object.entries(HARNESSES).filter(([, h]) => h.level === "verified");
   assert.deepEqual(verified.map(([id]) => id).sort(), ["antigravity", "claude-code-desktop"]);
   assert.equal(HARNESSES.cursor.level, "tried");
+  assert.equal(HARNESSES["codex-desktop"].level, "tried");
+  assert.equal(HARNESSES["codex-desktop"].headless, false);
+  assert.equal(HARNESSES["codex-desktop"].effort, "thinking=<effort>");
+  assert.equal(HARNESSES["codex-cli"].level, "documented");
   assert.equal(HARNESSES["claude-code-desktop"].headless, false);
   assert.equal(HARNESSES["claude-code-cli"].headless, true);
   for (const id of Object.keys(HARNESSES)) {

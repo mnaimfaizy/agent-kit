@@ -126,6 +126,16 @@ regate:
 
 `node "<skill>/config.mjs" regate <sha> --out <file>` runs the commands and compares what failed to this list ([SKILL.md](SKILL.md#7-verify-each-report)). A failure that is not listed fails the re-gate, and is named. An entry only excuses named test failures: a command that exits with anything but 1 (pytest's 2 to 5 are not test failures), that prints a failure no test name accounts for (a coverage threshold, `--cov-fail-under`), or that counts more failures than it names, fails the re-gate even when every named test is listed. Give each command one test runner, since `cmd1; cmd2` hides a failure of `cmd2` behind the exit and names of `cmd1`; chain with `&&`. An entry is for a test that fails on the default branch as well: it stops a known failure from being read by eye each time, and a fix removes its entry. `check` prints the commands as `regate` and the list as `regate_allowed_failures`, `[]` when there is none.
 
+#### Re-gate preflight
+
+Before a full re-gate, in the same OS, checkout and PATH that will run it, check the checkout and the tools the repository's setup instructions and configured commands need:
+
+```bash
+node "<skill>/config.mjs" preflight --repo <checkout> --tools node,uv,jq
+```
+
+`--tools` is a comma-separated list of executable names, with `node` as the default; choose the list from the repository, not the example. The read-only check runs each tool with `--version`, verifies that Git resolves the checkout root, and compares Node's major version with `.nvmrc` when one exists and `node` is listed. It prints JSON and exits 1 with each missing tool, mismatch or inaccessible Git checkout. An `.nvmrc` the checker cannot interpret is a problem, not a guessed version. It does not install anything, check network connectivity, or prove a gate will pass. On Windows, a Linux process may not understand a Windows-created worktree's Git metadata: use a Linux-created scratch checkout when needed and preserve the Delegation's checkout. Resolve prerequisites using the permissions available, and run the preflight again before the gate. For the detached checkout created by the re-gate itself, pass the same list as `regate <sha> --out <file> --tools node,uv,jq`; it checks that checkout before any gate command and removes it if the check fails. Without `--tools`, re-gate retains its existing behavior.
+
 #### The commands
 
 Both run from the repository root, or with `--repo <dir>`, and print what they did.
