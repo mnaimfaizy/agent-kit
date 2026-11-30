@@ -40,11 +40,17 @@
 //       CONFIG.md ("executors"). Prints JSON; exits 1 when a Delegation has a
 //       problem; 2, with text, on bad usage, an unreadable input file or a
 //       config with problems.
+//   node config.mjs preflight [--repo <checkout>] [--tools <a,b>]
+//       checks the Git checkout root, probes each tool with --version, and
+//       compares Node's major version with .nvmrc. Prints JSON; exits 1 on a
+//       problem, 2 on bad usage. A tool may run without supporting --version.
 //   node config.mjs regate <sha> --out <file> [--repo <dir>] [--tools <a,b>]
 //       runs the config's `regate` commands in a detached worktree at <sha>
 //       (made beside <file>, which must be inside the run folder, and removed
 //       after), writes each command's result to <file>, and exits 1 when any
 //       failure is not on `regate.allowed_failures`, naming it.
+//       With --tools, preflight runs in that worktree first; on failure it
+//       exits 1 before running commands or writing <file>.
 //   node config.mjs land <branch> --cut <sha> --onto <integration>
 //       --fence <glob>... [--repo <dir>]
 //       the checks before a ticket lands on a spec's integration branch, then
