@@ -84,7 +84,7 @@ Options for init (each one is asked for when missing, on a terminal):
 
 Options for deep-scan:
   --harness <name>        The harness that scans: claude-code, codex, gemini,
-                          antigravity or opencode
+                          antigravity, opencode or custom:<name>
                           (default: AGENT_KIT_DEEP_SCAN_HARNESS, then
                           AGENT_KIT_HARNESS, then claude-code). The run
                           names it and its Support Level.

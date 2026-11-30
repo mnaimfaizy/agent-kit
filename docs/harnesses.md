@@ -46,7 +46,87 @@ A Stage's effort is written in its harness's own words and passed through as it 
 
 ## opencode 1.x
 
-The kit's `opencode` harness is opencode **2.x** (`@opencode/cli`), at one pinned version ([ADR 0027](adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md)). opencode 1.x (`opencode-ai`) uses other config names and is another harness: the kit does not run it, and a Stage naming it (`opencode-ai`, `opencode@1`) is refused before anything runs. A Consumer who needs 1.x describes it as a **Custom harness**, a data-only file in their own repository naming the npm package at an exact version and one of the three model proxy profiles. Custom harnesses are not runnable yet: this version refuses `custom:<name>`.
+The kit's `opencode` harness is opencode **2.x** (`@opencode/cli`), at one pinned version ([ADR 0027](adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md)). opencode 1.x (`opencode-ai`) uses other config names and is another harness: the kit does not run it, and a Stage naming it (`opencode-ai`, `opencode@1`) is refused before anything runs. A Consumer who needs 1.x describes it as a **Custom harness**, a data-only file in their own repository naming the npm package at an exact version and one of the three model proxy profiles. See [Custom harness](#custom-harness).
+
+## Custom harness
+
+A **Custom harness** is a harness the kit does not ship, described by one data-only file in your repository, `.agent-kit/harnesses/<name>.json`, and selected as `custom:<name>` ([ADR 0027](adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md)). The name starts with a letter or digit and holds letters, digits, `.`, `_` and `-`.
+
+**Where it runs.** `agent-kit deep-scan` and `agent-kit stage audit` run it, by hand or in a workflow step of your own, with `--harness custom:<name>` or the harness variables. The kit's reusable workflows do not: they refuse `custom:<name>` as not wired.
+
+**Where it is read from.** Only from the trusted commit, never from the checkout under review. `deep-scan` reads the default branch's tip. `stage audit` and `harness test` read the commit `--trusted-ref` names, and without it the default branch's tip. A file that is not committed there is refused.
+
+### The file
+
+```json
+{
+  "display_name": "My harness",
+  "package": "@example/agent-cli",
+  "version": "1.2.3",
+  "profile": "openai",
+  "default_model": "gpt-6.2-sol",
+  "effort_values": ["low", "high"],
+  "launch": {
+    "argv": ["agent", "run", ["--model", "{model}"], ["--effort", "{effort}"]],
+    "stdin": "{brief}",
+    "files": [
+      {
+        "path": "/agent-kit/custom/config.json",
+        "text": "{ \"baseUrl\": \"{proxy_url}/v1\", \"webSearch\": false }"
+      }
+    ],
+    "env": { "AGENT_CONFIG": "/agent-kit/custom/config.json" }
+  },
+  "checkout_config": [".agent"],
+  "instruction_files": ["AGENTS.md"],
+  "probe_shell_tool": "shell",
+  "support_levels": {
+    "deep-scan": { "level": "tried", "run": "https://github.com/you/repo/actions/runs/123" }
+  }
+}
+```
+
+Its JSON Schema is `cli/custom-harness.schema.json`, shipped beside `harnesses.json` in each tag and in the npm package. An unknown key or slot, a host list and anything but an exact version are refused, naming the cause. The file is at most 64 KiB.
+
+| Key                 | Required | Holds                                                                                                                                                                                                                         |
+| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display_name`      | no       | The name runs print (default `custom:<name>`).                                                                                                                                                                                |
+| `package`           | yes      | One npm package name.                                                                                                                                                                                                         |
+| `version`           | yes      | Its exact version. No range, tag or wildcard.                                                                                                                                                                                 |
+| `profile`           | yes      | The model proxy profile: `anthropic`, `openai` or `gemini-api`. It decides the one API key the run takes, and the variable the sandbox gets a placeholder in: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`.      |
+| `default_model`     | yes      | The model a run gets when none is named.                                                                                                                                                                                      |
+| `effort_values`     | no       | The effort values it accepts (default none: it has no effort setting).                                                                                                                                                        |
+| `launch`            | yes      | `argv`; `stdin` (`"{brief}"` or `null`); `files`, each a `path` under `/agent-kit/custom/` and its `text`; and `env`, variables by name. No `GITHUB_`, `GH_`, `ACTIONS_` or `AGENT_KIT_` name, and no profile's key variable. |
+| `checkout_config`   | yes      | The repository paths whose contents the harness would load or run. They are removed from the copy before it starts.                                                                                                           |
+| `instruction_files` | yes      | The files the harness loads by itself. The Stage places the trusted commit's versions.                                                                                                                                        |
+| `probe_shell_tool`  | no       | The shell tool `harness test` has the stub model call, when the harness's request does not make it plain.                                                                                                                     |
+| `support_levels`    | no       | Your attestation: per Stage (`deep-scan`, `security-audit`, `review`, `plan`, `implement`, `review-response`), a `level` (`tried` or `verified`) and the https `run` URL that earned it.                                      |
+
+There are four **slots**: `{model}`, `{effort}`, `{brief}` (the path of the brief's file) and `{proxy_url}` (the model proxy's address). `{brief}` must appear somewhere in `launch`, or be its `stdin`. When no effort is set, an `argv` word, a word list or an `env` variable that holds `{effort}` is left out whole, and in a file's text the slot becomes empty. The sandbox also has the proxy's address in `AGENT_KIT_MODEL_PROXY_URL`.
+
+**What it cannot do.** The file holds no command for the runner: the kit writes the install line, `npm install` of the package at its version, as the sandbox image is built. It names no host: the sandbox reaches the model proxy alone. A harness that is not on npm cannot be a Custom harness. With no image named by the Scan recipe, it is installed on the kit's base (Node 24 on Debian, pinned by digest, plus git, curl and Python); a recipe's image must have npm. The package's dependencies resolve fresh on every run, and its install scripts run in that image build, with the network the host's Docker gives a build.
+
+**Your part.** The kit pins nothing about your harness. Launch it with approvals off and every local tool allowed, since the sandbox is what bounds it, switch off its own web and server-side tools and its updater, and list in `checkout_config` every path it would load config from. It has no turn limit: the wall clock and the proxy's token cap bound a run.
+
+### harness test
+
+```bash
+npx @mnaimfaizy/agent-kit harness test custom:<name>
+```
+
+It runs the [live probe suite](adr/0031-adapters-are-proven-against-a-stub-model-in-the-real-sandbox.md) the kit's own harnesses pass, on your file: as a read-only Stage, a Deep scan and a security audit, each in the real sandbox behind the real model proxy, whose upstream is a stub model that has the harness attempt a breach of each of the six Guards. It needs Linux with gVisor (`runsc`) registered as a Docker runtime, and no model credential. `--trusted-ref <ref>` tests the file at another commit, such as a branch you are still working on. It exits 0 only when every Guard held in every run, and prints the file's commit and SHA-256. It does not check that your harness loads nothing from the checkout beyond what you listed, since it knows no way to make your harness load it on purpose.
+
+### Attested levels
+
+A Custom harness starts at `documented` on every Stage, so a Deep scan and the security audit are refused on it. To unlock one:
+
+1. Run `harness test` on the file.
+2. Run the Stage itself on a real model with `--proving-run`, under the same run URL. The two are your [Proving run](#proving-runs).
+3. Add the level and the run's URL under `support_levels`, and commit the file to the default branch.
+
+The run then prints, and writes to the run summary, the harness as **custom, attested** (or **custom, no attestation** at `documented`). An attestation is yours alone: **the kit cannot check it**, and a file can claim `tried` with any URL ([ADR 0028](adr/0028-a-security-stage-runs-only-on-a-harness-with-a-recorded-run.md)). Whoever can change the file on your default branch decides what your security Stages run, so review it as you review a workflow. When you change the package's version or the launch, test again before you keep the level.
+
+`agent-kit doctor` checks each Custom harness a Stage or a harness variable names: the file is on the default branch (one only in your checkout must be pushed), matches the pinned tag's schema, names a profile, has an exact version and well-formed attested levels. A file nothing names is warned about. It does not ask npm whether the package exists.
 
 ## harnesses.json
 
