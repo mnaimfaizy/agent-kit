@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        harness: [claude-code, codex, gemini]
+        harness: [claude-code, codex, gemini, antigravity, opencode]
     env:
       HARNESS: ${{ matrix.harness }}
       OWN_BRANCH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}

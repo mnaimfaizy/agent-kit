@@ -8,7 +8,7 @@ These are word for word the definitions in Agent-kit's root glossary, where a co
 
 **Chief of Staff**: The session that runs `orchestrate`: it analyses the work, proposes the Dispatch Plan, hands out each Delegation, relays every Decision Request (or, in an autonomous run, makes a Ruling on those it may) and verifies every report, and never does a Delegation's work or merges.
 
-**Delegation**: One piece of a run, an issue to build, an issue to analyse, or a pull request head to QA, handed to one Executor with one brief.
+**Delegation**: One piece of a run, an issue to build, an issue to analyse, a pull request head to review, or a pull request head to QA, handed to one Executor with one brief.
 
 **Executor**: What carries out a Delegation: a Live Session, a headless run, or a sub-agent in the Chief of Staff's own session.
 
@@ -222,6 +222,8 @@ A run used to leave only a gitignored folder and a prose Activity Log with dates
 
 A human step is one touch, listing the Decision Requests it covered, because a count of questions measures how many the Chief of Staff batched, not how often the human was needed. A wait is an open and a close sharing one id, so the time spent waiting is measured and a wait still open is visible. Every write carries an `actor`, since `gh` shows the same login for the human and for the Chief of Staff writing as the human, and a record that blurs them would call the Chief of Staff's writes the human's steps. The "why" is a `cause` from a curated list, each avoidable or by design, because prose cannot be counted, and a team improves the skill only on what it can count. Expected steps (the plan's approval, the merge, the close-out) are by design so that they never read as waste.
 
+A planned Delegation can need a decision or Ruling before it starts, such as a refused launch. Those events count against it if it later starts, but do not invent a start or a row for a Delegation never started. Actual timestamps stay unchanged. The start command in a brief is checked against the event schema without writing, so an invalid route is caught before the Executor's first act.
+
 The Run Record holds only counts, ids, SHAs, issue and pull request numbers, times, durations, enum values and outcomes, so that it is safe to keep and to share. The rule is enforced by a check, not by care: every value has a type that cannot hold a sentence, and a field outside the schema is an error that names it, never silently stripped, because a stripped field is a record that quietly differs from the events it came from. The record is written to `<run_dir>/records/`, beside the run folders and not in one, so that pruning or deleting a run folder never deletes it. The Activity Log stays as the readable prose, and Run Events never leave the run folder on their own. `run-record/1` covers `orchestrate` runs (`run.kind` `tickets`, `spec` or `team`); a Stage's record is a later schema.
 
 The records script is Portable, on Node built-ins and the tracker CLI, like the config reader, and has one CLI and one `main(argv, io)` seam. `io` injects the clock, the files root and a transport, so every later part of this work (a sink, pruning, the dashboard, the live board) extends one script and is tested the same way, with no network. The operator is read from the tracker CLI and overridden only by `ORCHESTRATE_OPERATOR`, so a committed config never names a person. Records start with the first run that writes events: a backfill would be built on guesses.
@@ -245,6 +247,8 @@ People are shown by login, sorted by login, with no ranking, score or total, and
 ### The live board is a file the page reloads, never hosted
 
 The live board is `board.html`, written beside `board.md` each time the Chief of Staff rewrites it, instead of a server, because a file works in every harness, needs no port and no process that outlives a turn, and holds nothing the run folder does not. The cost is that it moves only as fast as the board is written, so the page reloads itself every 15 seconds and the Chief of Staff rewrites it with the board. A server on 127.0.0.1 is the optional second way: it pushes Run Events to the second, but it needs a process that harnesses do not all allow, so nothing depends on it.
+
+The board's Verification cell keeps CI, the independent re-gate, review, QA and the default-branch check separate: a green check on one is not evidence for the others. A stopped check stays stopped, including when the human merges before verification finishes.
 
 The server uses Node built-ins alone. It reads the events files on a short timer rather than trusting file-system notifications, which differ between platforms, and sends events one way over Server-Sent Events, since the board is read-only. It listens on the loopback address, refuses a request made to any other name (so a web page cannot reach it through a DNS name it controls) and sends no CORS header. A page served over HTTP cannot send the browser to a file, so when the server stops the page says so and gives the file board's address, and reloads only while the server answers, so it never leaves the reader on an error page. `/dashboard` reads no sink and no tracker: a page request should not spend the human's credentials or wait on the network, so it shows what this machine already holds.
 

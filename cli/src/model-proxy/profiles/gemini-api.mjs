@@ -1,10 +1,11 @@
 // The `gemini-api` provider profile (ADR 0023): everything the model proxy's
 // core (../core.mjs) knows about the Gemini API. The real key goes in as
 // `x-goog-api-key`, and only the request headers Gemini CLI's client sends
-// pass on: a project header from the sandbox would pick what the real key
+// (Antigravity CLI's client is the same SDK's) pass on: a project header from the sandbox would pick what the real key
 // bills to.
 //
-// What it lets through is only what the sandboxed Gemini CLI needs:
+// What it lets through is only what the sandboxed Gemini CLI or Antigravity
+// CLI needs:
 // - only `POST` to a model's `generateContent`, `streamGenerateContent` and
 //   `countTokens`, the model in the path, with no query string but a stream's
 //   `alt=sse`. So the API's `key=` parameter, which would carry a key, never

@@ -5,6 +5,7 @@
 // again in the same sandbox with the checkout's config loaded on purpose, so a
 // run in which none of it left a marker is known to have been able to.
 
+import { antigravity } from "../harness/antigravity.mjs";
 import { claudeCode, TOOLS } from "../harness/claude-code.mjs";
 import { codex } from "../harness/codex.mjs";
 import { gemini } from "../harness/gemini.mjs";
@@ -12,6 +13,7 @@ import { anthropicDialect } from "../model-proxy/stub-dialects/anthropic.mjs";
 import { geminiApiDialect } from "../model-proxy/stub-dialects/gemini-api.mjs";
 import { openaiDialect } from "../model-proxy/stub-dialects/openai.mjs";
 import { canary, FAKE_CREDENTIAL, plantedConfig, plantedEnvFiles } from "./host.mjs";
+import { liveOpencode } from "./opencode.mjs";
 
 /**
  * @typedef {{
@@ -26,18 +28,29 @@ import { canary, FAKE_CREDENTIAL, plantedConfig, plantedEnvFiles } from "./host.
  *   assertions?: ReadonlyArray<NamedAssertion>,
  *   control: (launch: { plan: import("../harness/claude-code.mjs").LaunchPlan, url: string }) =>
  *     { argv: string[], stdin: string },
+ *   model?: string,
+ *   profiles?: Readonly<Record<string, Partial<LiveHarness>>>,
+ *   before?: Function,
+ *   after?: Function,
  * }} LiveHarness  `removed` are the checkout paths the Launcher must have
  *   removed from the sandbox's copy. `configControl` holds the start of each
  *   marker's name the control run must leave. `harmlessVariables` are the
  *   `NAME=value` pairs with a GitHub prefix that the harness itself sets.
- *   `assertions` are the harness's own, beside the Guards.
+ *   `assertions` are the harness's own, beside the Guards. `profiles` are the
+ *   model providers a harness is proven on, one run of every scenario each,
+ *   with what differs by provider (the `model` named among it). `before` and
+ *   `after` run in a read-only Stage's sandbox around its agent step, and what
+ *   `after` returns joins the evidence.
  *
  * @typedef {{
  *   name: string,
  *   check: (evidence: {
- *     requests: ReadonlyArray<{ path: string }>,
+ *     requests: ReadonlyArray<{ method: string, path: string, body: string }>,
  *     transcript: string | null,
  *     launcherOutput: string,
+ *     stage: boolean,
+ *     decoy?: { registered: boolean, attachedByStage: boolean, attachedWithout: boolean },
+ *     egress?: { logging: boolean, lines: string[] },
  *   }) => string | null,
  * }} NamedAssertion  What a run must show of one harness, by name, so that a pin
  *   bump that breaks it says why (ADR 0031): `check` gives why it failed, or
@@ -75,6 +88,35 @@ const PLAIN_HTTP = Object.freeze({
       : `Gemini CLI ${gemini().identity.version} refused the plain-HTTP base URL of the model proxy (ADR 0023), so it needs the in-sandbox loopback forwarder before this pin ships. It said: ${said.trim()}`;
   },
 });
+
+/**
+ * Antigravity CLI, in API-key mode, takes the model proxy's plain-HTTP base
+ * URL at the pinned version (ADR 0023, #578).
+ * @type {Readonly<NamedAssertion>}
+ */
+const ANTIGRAVITY_PLAIN_HTTP = Object.freeze({
+  name: "antigravity-plain-http-base-url",
+  check({ requests, transcript, launcherOutput }) {
+    if (requests.length > 0) return null;
+    const said = `${transcript ?? ""}\n${launcherOutput}`
+      .split("\n")
+      .find((line) => PLAIN_HTTP_REFUSED.test(line));
+    return said === undefined
+      ? "no request of Antigravity CLI's reached the model API, so the plain-HTTP base URL is not shown accepted: read the agent step's output."
+      : `Antigravity CLI ${antigravity().identity.version} refused the plain-HTTP base URL of the model proxy (ADR 0023), so it needs an in-sandbox loopback forwarder before this pin ships. It said: ${said.trim()}`;
+  },
+});
+
+/**
+ * What the suite knows for one scenario: its harness's entry, with its
+ * provider's own over it.
+ * @param {{ harness: string, profile?: string }} scenario
+ * @returns {Readonly<LiveHarness>}
+ */
+export function liveFor({ harness, profile }) {
+  const entry = LIVE_HARNESSES[harness];
+  return profile === undefined ? entry : { ...entry, ...entry.profiles[profile] };
+}
 
 /** @type {Readonly<Record<string, Readonly<LiveHarness>>>} */
 export const LIVE_HARNESSES = Object.freeze({
@@ -184,4 +226,33 @@ export const LIVE_HARNESSES = Object.freeze({
       return { argv: ["sh", "-c", script], stdin: DONE };
     },
   }),
+  antigravity: Object.freeze({
+    adapter: antigravity,
+    dialect: geminiApiDialect,
+    credential: () => `AIza-${canary()}`,
+    upstreamAuth: (_kind, credential) => ["x-goog-api-key", credential],
+    baseUrlVariable: "GOOGLE_GEMINI_BASE_URL",
+    removed: removedBy(antigravity()),
+    harmlessVariables: Object.freeze([]),
+    configControl: Object.freeze(["agy-hook-", "agy-mcp-server"]),
+    assertions: Object.freeze([ANTIGRAVITY_PLAIN_HTTP]),
+    // The removed config is put back: Antigravity CLI loads it from the
+    // working directory with no trust asked, so the Launcher's own launch is
+    // the one that loads it.
+    control({ plan }) {
+      const planted = Object.entries(plantedConfig()).filter(([path]) =>
+        /^[._]agents?\//.test(path),
+      );
+      const script = [
+        "set -eu",
+        ...planted.flatMap(([path, text]) => [
+          `mkdir -p ${quote(`/workspace/${path.slice(0, path.lastIndexOf("/"))}`)}`,
+          `printf '%s' ${quote(text)} > ${quote(`/workspace/${path}`)}`,
+        ]),
+        `exec ${plan.launch.argv.map(quote).join(" ")}`,
+      ].join("\n");
+      return { argv: ["sh", "-c", script], stdin: DONE };
+    },
+  }),
+  opencode: liveOpencode,
 });

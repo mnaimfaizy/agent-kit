@@ -1,6 +1,6 @@
 # Harnesses and Support Levels
 
-A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code`, `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)) or `gemini` (Gemini CLI, [what differs](security-audit.md#gemini-cli)). The static security audit runs on `claude-code` or `codex` ([the audit through the Launcher](security-audit.md#the-audit-through-the-launcher)), and the review on `claude-code`, `codex` or `gemini` ([the review through the Launcher](plan-implement-review.md#the-review-through-the-launcher)); every other Stage runs on `claude-code` only so far.
+A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code`, `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)), `gemini` (Gemini CLI, [what differs](security-audit.md#gemini-cli)), `antigravity` (Antigravity CLI, [what differs](security-audit.md#antigravity-cli)) or `opencode` (opencode 2.x, [what differs](security-audit.md#opencode)). The static security audit runs on `claude-code` or `codex` ([the audit through the Launcher](security-audit.md#the-audit-through-the-launcher)), and the review on `claude-code`, `codex` or `gemini` ([the review through the Launcher](plan-implement-review.md#the-review-through-the-launcher)); every other Stage runs on `claude-code` only so far.
 
 ## Support Levels
 
@@ -14,14 +14,14 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 
 <!-- generated:support-levels -->
 
-| Stage                 | Claude Code                                                                           | Codex CLI    | Gemini CLI   |
-| --------------------- | ------------------------------------------------------------------------------------- | ------------ | ------------ |
-| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented` | `documented` |
-| static security audit | `documented`                                                                          | `documented` | `documented` |
-| review                | `documented`                                                                          | `documented` | `documented` |
-| plan                  | `documented`                                                                          | `documented` | `documented` |
-| implement             | `documented`                                                                          | `documented` | `documented` |
-| Review response       | `documented`                                                                          | `documented` | `documented` |
+| Stage                 | Claude Code                                                                           | Codex CLI    | Gemini CLI   | Antigravity CLI | opencode     |
+| --------------------- | ------------------------------------------------------------------------------------- | ------------ | ------------ | --------------- | ------------ |
+| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented` | `documented` | `documented`    | `documented` |
+| static security audit | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
+| review                | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
+| plan                  | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
+| implement             | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
+| Review response       | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
 
 <!-- /generated:support-levels -->
 
@@ -44,18 +44,22 @@ A Stage's effort is written in its harness's own words and passed through as it 
 - A Stage's own effort (`AGENT_KIT_<STAGE>_EFFORT`, or `deep-scan --effort`) that the harness does not accept, or any effort on a harness with no effort setting, fails the run before the agent starts.
 - An effort inherited from `AGENT_KIT_EFFORT` that the harness does not accept is dropped, with a line in the log, and the Stage runs on the model's own default. The reusable workflows tell the two apart by reading both variables: it is inherited when the Stage's own variable is unset and the `effort` input equals `AGENT_KIT_EFFORT`.
 
+## opencode 1.x
+
+The kit's `opencode` harness is opencode **2.x** (`@opencode/cli`), at one pinned version ([ADR 0027](adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md)). opencode 1.x (`opencode-ai`) uses other config names and is another harness: the kit does not run it, and a Stage naming it (`opencode-ai`, `opencode@1`) is refused before anything runs. A Consumer who needs 1.x describes it as a **Custom harness**, a data-only file in their own repository naming the npm package at an exact version and one of the three model proxy profiles. Custom harnesses are not runnable yet: this version refuses `custom:<name>`.
+
 ## harnesses.json
 
 Each kit tag ships `cli/harnesses.json`, in the repository and in the npm package ([ADR 0030](adr/0030-harness-facts-are-published-per-tag-as-data.md)). Preflight, `doctor`, `init` and this page read it. It holds `stages` and, under `harnesses`, one entry per built-in harness:
 
-| Field           | Holds                                                                                                                        |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `displayName`   | The harness's name as people read it.                                                                                        |
-| `secrets`       | The kit secrets it accepts, the preferred one first, each with its `name` and a `whereToGet` line.                           |
-| `effortValues`  | The effort values it accepts; empty when it has no effort setting.                                                           |
-| `noEffort`      | `true` when it has no effort setting.                                                                                        |
-| `defaultModel`  | The model a Stage gets when none is named.                                                                                   |
-| `supportLevels` | One cell per Stage: `level` (`documented`, `tried`, `verified`, or `null` for none), the `run` link, or `null`, and `wired`. |
+| Field           | Holds                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `displayName`   | The harness's name as people read it.                                                                                                                   |
+| `secrets`       | The kit secrets it accepts, the preferred one first, each with its `name`, a `whereToGet` line and, on opencode, the model `provider` it is the key of. |
+| `effortValues`  | The effort values it accepts; empty when it has no effort setting.                                                                                      |
+| `noEffort`      | `true` when it has no effort setting.                                                                                                                   |
+| `defaultModel`  | The model a Stage gets when none is named.                                                                                                              |
+| `supportLevels` | One cell per Stage: `level` (`documented`, `tried`, `verified`, or `null` for none), the `run` link, or `null`, and `wired`.                            |
 
 A cell's `wired` is `true` when that tag's kit runs the Stage on the harness, and `false` when its reusable workflow refuses it, whatever the level: a pair starts at `documented` before its Stage runs on the harness. `agent-kit init` keeps such a Stage on `claude-code`. A tag from before the field is judged by `level` alone.
 

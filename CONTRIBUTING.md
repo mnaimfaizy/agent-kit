@@ -159,13 +159,13 @@ gh variable set AGENT_KIT_REVIEW_RESPONSE_ENABLED --body true
 
 # Optional: harness, model and effort for every dogfood run, from
 # AGENT_KIT_HARNESS, AGENT_KIT_MODEL and AGENT_KIT_EFFORT (unset: claude-code,
-# the only harness that runs every Stage so far; claude-opus-5-5, which the
+# the only harness that runs every Stage so far, though a Deep scan also runs
+# on codex, gemini, antigravity and opencode; claude-opus-5-5, which the
 # reusable workflow fills in; no --effort). A per-Stage override is
 # AGENT_KIT_<STAGE>_HARNESS, _MODEL or _EFFORT, with PLAN, IMPLEMENT, REVIEW,
 # REVIEW_RESPONSE or SECURITY_AUDIT.
 # AGENT_KIT_<STAGE>_ENABLED=false turns one Agent flow Stage off.
-# Beside claude-code, a Deep scan also runs on codex and gemini, and the
-# security audit on codex
+# Beside claude-code, the security audit runs on codex
 # (AGENT_KIT_SECURITY_AUDIT_HARNESS=codex, with OPENAI_API_KEY, and no Claude
 # model in AGENT_KIT_SECURITY_AUDIT_MODEL, such as the one set below). In this
 # repository it runs through the Launcher on either harness, as a Proving run:

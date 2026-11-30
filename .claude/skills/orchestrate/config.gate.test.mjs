@@ -81,6 +81,26 @@ describe("regate", () => {
       .split("\n")
       .filter((l) => l.startsWith("worktree "));
 
+  test("preflights the detached checkout before running commands and cleans up on failure", () => {
+    const dir = repo({ [CONFIG]: configText(["exit 3"]) });
+    const failed = run(
+      dir,
+      "regate",
+      "HEAD",
+      "--out",
+      OUT,
+      "--tools",
+      "missing_orchestrate_tool_72439",
+    );
+    assert.equal(failed.code, 1);
+    assert.match(failed.out, /missing_orchestrate_tool_72439: unavailable/);
+    assert.equal(worktrees(dir).length, 1);
+    assert.equal(existsSync(join(dir, OUT)), false);
+    const passed = run(dir, "regate", "HEAD", "--out", OUT, "--tools", "git");
+    assert.match(passed.out, /`exit 3`/);
+    assert.equal(worktrees(dir).length, 1);
+  });
+
   test("runs each command in a detached worktree at the sha, writes the results, and removes the worktree", () => {
     const dir = repo({ [CONFIG]: configText(["cat marker.txt", "git rev-parse HEAD"]) });
     const first = commit(dir, { "marker.txt": "one\n" });

@@ -109,7 +109,7 @@ describe("which harness a Deep scan runs on", () => {
   for (const [what, value, line] of [
     ["an unknown harness", "codx", /names no known harness/],
     ["Cursor CLI, which the proxy cannot front", "cursor", /model proxy cannot front/],
-    ["a harness with no adapter yet", "opencode", /no adapter in this version/],
+    ["a harness with no adapter yet", "custom:mine", /no adapter in this version/],
   ]) {
     it(`refuses ${what}, set in a variable, before anything runs`, async () => {
       const res = await run(recipeRepo(VALID), [], {
@@ -251,6 +251,19 @@ const geminiEnv = (extra = {}) => ({ PATH: "/usr/bin", GEMINI_API_KEY: GEMINI_KE
 /** A run on Gemini CLI, a Proving run unless a test says otherwise. */
 const geminiScan = (args = [], opts = {}) =>
   run(recipeRepo(VALID), ["--harness", "gemini", ...args], { env: geminiEnv(), ...opts });
+
+describe("a Deep scan on Antigravity CLI", () => {
+  const scan = (args = []) =>
+    run(recipeRepo(VALID), ["--harness", "antigravity", ...args], { env: geminiEnv() });
+
+  it("refuses --credential subscription with the reason, before anything runs", async () => {
+    const res = await scan(["--credential", "subscription"]);
+    assert.equal(res.code, 2, res.text);
+    assert.match(res.err, /--credential subscription is not one Antigravity CLI takes/);
+    assert.match(res.err, /Google sign-in cannot stay outside the sandbox.*terms bar access/);
+    assert.deepEqual(res.shims, []);
+  });
+});
 
 describe("a Deep scan on Gemini CLI", () => {
   it("runs the pinned Gemini image, with a placeholder key in the sandbox", async () => {

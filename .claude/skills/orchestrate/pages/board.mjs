@@ -47,6 +47,7 @@ const COLUMN_OF = Object.freeze({
   "ready to merge": "Checking",
   landed: "Landed",
   analysed: "Landed",
+  reviewed: "Landed",
   dropped: "Landed",
   merged: "Merged",
 });
@@ -57,6 +58,7 @@ const ENDED = Object.freeze({
   "sent-back": "sent back",
   abandoned: "dropped",
   "analysis-delivered": "analysed",
+  "review-delivered": "reviewed",
   "qa-pass": "passed",
   "qa-fail": "failed",
 });
@@ -124,12 +126,20 @@ export function parseLedger(text) {
 // --- The model.
 
 /**
- * @param {{events: object[], now: number, states?: Record<string, string>, ledger?: object[] | null, heartbeatMinutes?: number | null}} input
+ * @param {{events: object[], now: number, states?: Record<string, string>, verification?: Record<string, string>, ledger?: object[] | null, heartbeatMinutes?: number | null}} input
  *   `events` are checked and sorted. `states` is the State column of `board.md`, by Delegation id:
  *   it holds states no Run Event carries (`reported`, `verified`, `ready to merge`), so it wins
- *   where it has the row. `heartbeatMinutes` null means no heartbeat is armed, so nothing is stale.
+ *   where it has the row. `verification` is the board's Verification column by Delegation id.
+ *   `heartbeatMinutes` null means no heartbeat is armed, so nothing is stale.
  */
-export function boardModel({ events, now, states = {}, ledger = null, heartbeatMinutes = null }) {
+export function boardModel({
+  events,
+  now,
+  states = {},
+  verification = {},
+  ledger = null,
+  heartbeatMinutes = null,
+}) {
   const run = {
     id: null,
     repo: null,
@@ -302,6 +312,7 @@ export function boardModel({ events, now, states = {}, ledger = null, heartbeatM
 
   // The board's own State column, where it has the row, is the exact state; the events give the rest.
   for (const d of delegations.values()) {
+    d.verification = verification[d.id] ?? null;
     const given = states[d.id]?.toLowerCase();
     if (given && given !== d.state)
       track(d, given, d.events.at(-1)?.at ?? run.openedAt ?? events[0]?.at);
@@ -459,6 +470,7 @@ function card(d, now) {
   return `<div class="card" data-delegation="${esc(d.id)}" data-state="${esc(d.state)}">
   <a class="card-head" href="#open=d:${esc(d.id)}"><b>${esc(d.id)}</b>${d.issue ? ` <span class="muted">#${d.issue}</span>` : ""}</a>
   <div>${stateTag(d.state)} <span class="muted small">for ${since(d.sinceAt, now)}</span></div>
+  ${d.verification ? `<div class="small">${esc(d.verification)}</div>` : ""}
   ${waits}${parked}${badges ? `<div class="badges">${badges}</div>` : ""}
 </div>`;
 }

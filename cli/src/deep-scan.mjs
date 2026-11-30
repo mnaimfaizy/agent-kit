@@ -1,6 +1,7 @@
 // `agent-kit deep-scan`: the host-side launcher for a Deep scan (ADR 0019).
 // Its harness is `--harness`'s, else the Stage setting's
-// (harness/resolve.mjs): Claude Code, Codex CLI or Gemini CLI, each by its adapter.
+// (harness/resolve.mjs): Claude Code, Codex CLI, Gemini CLI, Antigravity CLI
+// or opencode, each by its adapter.
 // It first refuses a harness whose Support Level for the Deep scan is below
 // `tried`, unless the run is a Proving run (`--proving-run`, ADR 0028).
 // Its first stage finds the Consumer's Scan recipe at the trusted ref (the
@@ -54,7 +55,7 @@ import {
 } from "./deep-scan/preflight.mjs";
 import { ADAPTERS } from "./harness/adapters.mjs";
 import { effortFor, readHarnesses } from "./harness/facts.mjs";
-import { resolveHarness } from "./harness/resolve.mjs";
+import { modelRefusal, resolveHarness } from "./harness/resolve.mjs";
 import { RUNTIMES_DOCS_URL, selectRuntime } from "./deep-scan/runtime.mjs";
 import {
   readFindingFile,
@@ -207,6 +208,10 @@ export async function runDeepScan({
   const facts = HARNESSES[harness];
   const text = HARNESS_TEXT[harness];
 
+  // On opencode the model picks the provider, which needs a proxy profile.
+  const unrouted = modelRefusal(harness, model);
+  if (unrouted !== null) return refuse([unrouted], HARNESS_DOCS_URL);
+
   // The Stage's own effort: one its harness does not accept is refused.
   if (effort !== undefined && (effort === "" || "refused" in effortFor(facts, { effort }))) {
     err(
@@ -247,13 +252,14 @@ export async function runDeepScan({
     return 2;
   }
   const subscription = chosen.kind === SUBSCRIPTION;
-  if (!Object.hasOwn(ADAPTERS[harness]().credentials.accepted, chosen.kind)) {
+  if (!Object.hasOwn(ADAPTERS[harness]({ model }).credentials.accepted, chosen.kind)) {
+    const why = HARNESS_TEXT[harness].noSubscription;
     err(
-      `--credential ${chosen.kind} is not one ${facts.displayName} takes: leave it out for its API key.`,
+      `--credential ${chosen.kind} is not one ${facts.displayName} takes: leave it out for its API key.${why === undefined ? "" : ` ${why}`}`,
     );
     return 2;
   }
-  const source = credentialSource(credentialFrom, chosen.kind, harness);
+  const source = credentialSource(credentialFrom, chosen.kind, harness, model);
   if ("error" in source) {
     err(source.error);
     return 2;
@@ -473,7 +479,14 @@ export async function runDeepScan({
   }
 
   // The model credential: read once, and kept only in this process.
-  const key = readCredential({ source, env, runner, kind: chosen.kind, harness });
+  const key = readCredential({
+    source,
+    env,
+    runner,
+    kind: chosen.kind,
+    harness,
+    model,
+  });
   if ("refused" in key) return refuse(key.refused, CREDENTIALS_DOCS_URL);
   out(
     subscription

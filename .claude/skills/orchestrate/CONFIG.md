@@ -126,11 +126,21 @@ regate:
 
 `node "<skill>/config.mjs" regate <sha> --out <file>` runs the commands and compares what failed to this list ([SKILL.md](SKILL.md#7-verify-each-report)). A failure that is not listed fails the re-gate, and is named. An entry only excuses named test failures: a command that exits with anything but 1 (pytest's 2 to 5 are not test failures), that prints a failure no test name accounts for (a coverage threshold, `--cov-fail-under`), or that counts more failures than it names, fails the re-gate even when every named test is listed. Give each command one test runner, since `cmd1; cmd2` hides a failure of `cmd2` behind the exit and names of `cmd1`; chain with `&&`. An entry is for a test that fails on the default branch as well: it stops a known failure from being read by eye each time, and a fix removes its entry. `check` prints the commands as `regate` and the list as `regate_allowed_failures`, `[]` when there is none.
 
+#### Re-gate preflight
+
+Before a full re-gate, in the same OS, checkout and PATH that will run it, check the checkout and the tools the repository's setup instructions and configured commands need:
+
+```bash
+node "<skill>/config.mjs" preflight --repo <checkout> --tools node,uv,jq
+```
+
+`--tools` is a comma-separated list of executable names, with `node` as the default; choose the list from the repository, not the example. The read-only check tries each tool with `--version` (a tool that runs but does not support that flag is reported as available with its version unavailable), verifies that Git resolves the checkout root, and compares Node's major version with `.nvmrc` when one exists and `node` is listed. It prints JSON and exits 1 with each missing tool, mismatch or inaccessible Git checkout. An `.nvmrc` the checker cannot interpret is a problem, not a guessed version. It does not install anything, check network connectivity, or prove a gate will pass. On Windows, a Linux process may not understand a Windows-created worktree's Git metadata: use a Linux-created scratch checkout when needed and preserve the Delegation's checkout. Resolve prerequisites using the permissions available, and run the preflight again before the gate. For the detached checkout created by the re-gate itself, pass the same list as `regate <sha> --out <file> --tools node,uv,jq`; it checks that checkout before any gate command and removes it if the check fails. Without `--tools`, re-gate retains its existing behavior.
+
 #### The commands
 
-Both run from the repository root, or with `--repo <dir>`, and print what they did.
+The commands run from the repository root, or with `--repo <dir>`, and print what they did.
 
-`node "<skill>/config.mjs" regate <sha> --out <file>` runs the `commands` in order, from a detached worktree at `<sha>`, made beside `<file>` and removed after, even when a command fails. `<file>` must be inside `run_dir`. The commands are the repository's own config, never the commit's. It writes each command's exit code and output to `<file>` as JSON. A failing command's tests are read from its output: Node's `failing tests:` summary and `ℹ fail <n>`, and pytest's `FAILED <id>` lines and its count. A name is matched whole, against the test's own name or its whole pytest id. It exits 1 when any failure is not on the list, naming it, which includes a command that fails with no test named and one that counts more failures than it names. Exit 2 is bad usage.
+`node "<skill>/config.mjs" regate <sha> --out <file> [--tools <a,b>]` runs the `commands` in order, from a detached worktree at `<sha>`, made beside `<file>` and removed after, even when a command fails. `<file>` must be inside `run_dir`. The commands are the repository's own config, never the commit's. After the commands run, it writes each command's exit code and output to `<file>` as JSON. A failed preflight exits 1 before running commands and does not write the results file. A failing command's tests are read from its output: Node's `failing tests:` summary and `ℹ fail <n>`, and pytest's `FAILED <id>` lines and its count. A name is matched whole, against the test's own name or its whole pytest id. It exits 1 when any failure is not on the list, naming it, which includes a command that fails with no test named and one that counts more failures than it names. Exit 2 is bad usage.
 
 `node "<skill>/config.mjs" land <branch> --cut <sha> --onto <integration> --fence <glob>...` is [SPEC.md](SPEC.md#on-an-integration-branch) item 5's landing. `<branch>` is a branch or a commit. It refuses unless the commit descends from `--cut`, every path changed since `--cut` matches a `--fence` glob (quote them, so the shell does not expand them; where `<integration>` is an ancestor of the commit, the paths checked are the ones the move changes on `<integration>`, so a path an earlier ticket landed counts if this branch's merge changed it back, and one it left identical does not), no worktree has `<integration>` checked out, and `<integration>` is an ancestor of the commit. Only then does it run `git update-ref refs/heads/<integration> <new> <old>`. It never merges, rebases or pushes. A refusal prints JSON with `landed: false`, a `refusal` code (`unknown-ref`, `not-descended`, `outside-fence`, `checked-out`, `not-fast-forward` or `moved`) and its `cause`, and exits 1.
 
@@ -162,6 +172,7 @@ An id from [HARNESSES.md](HARNESSES.md#the-harnesses), such as `claude-code-desk
 | `build`    | Building        |
 | `analysis` | Analysis        |
 | `qa`       | QA              |
+| `review`   | Separate review |
 
 Each value takes one of three forms:
 
@@ -186,6 +197,7 @@ executors:
 | `model`      | A model name on that harness. Unset, the harness's default, never `models.<kind>`.           |
 | `effort`     | An effort that harness takes. Unset, the harness's default, never `efforts.<kind>`.          |
 | `when_label` | The entry matches only an issue with this label. Unset, it matches every issue: a catch-all. |
+| `limit`      | Optional positive whole number: the most Delegations on this entry in a wave.                |
 
 #### Choosing an entry
 
@@ -193,18 +205,21 @@ Each Delegation gets its entry when the Dispatch Plan is made, in the plan's ord
 
 - The entries are read in order. An entry matches when its `when_label` is one of the issue's labels, compared whatever its case, or it has none. Labels are the only selector: nothing is read from the issue body.
 - The first matching, available entry wins. An entry is unavailable when its harness's CLI is missing or signed out at step 1; the Delegation passes to the next match, and the plan says so.
-- With `spread: round-robin`, the available matching entries with the winner's `when_label` (the same label, or all the catch-alls) take turns, in plan order.
+- A full entry passes work to the next matching available entry; if none has room, the work goes to a later wave. The plan records `fallback: <harness> full`.
+- With `spread: round-robin`, the available matching entries with room with the winner's `when_label` (the same label, or all the catch-alls) take turns, in plan order.
 - A Delegation with no matching, available entry is a config problem.
 
-The plan gives each choice its reason: `label <name>`, `catch-all`, `round-robin <i>/<n>`, or `fallback: <harness> <cause>` (`missing` or `signed-out`), which names the entry passed over in place of the label or the turn. Fallback happens only here: nothing changes harness after "go", and a harness that fails or reaches its rate limit mid-run stops or raises a Decision Request.
+The plan gives each choice its reason: `label <name>`, `catch-all`, `round-robin <i>/<n>`, or `fallback: <harness> <cause>` (`missing`, `signed-out` or `full`), which names the entry passed over in place of the label or the turn. Fallback happens only here: nothing changes harness after "go", and a harness that fails or reaches its rate limit mid-run stops or raises a Decision Request.
 
-`node "<skill>/config.mjs" choose --harness <id> --delegations <file.json> --available <file.json>` applies the rule, with `--answers <file.json>` as `check` takes it. `--harness` is the Chief of Staff's own, which may be one with no harness file. `--delegations` is a list of `{ id, kind, labels }` in plan order, `kind` one of `build`, `analysis` or `qa`. `--available` maps every other harness `executors` names to `{ "ok": true }` or `{ "ok": false, "cause": "missing" }`. Both paths are relative to the repository. It prints each Delegation's `harness`, `model`, `effort`, `reason` and `why`, any problems, and `notes` for the plan to say, such as an `efforts` value its harness cannot use; it exits 0, or 1 when a Delegation has a problem, listed in `problems`. Bad usage, an input file it cannot read, or a config with problems exits 2 and prints text, not JSON.
+`node "<skill>/config.mjs" choose --harness <id> --delegations <file.json> --available <file.json>` applies the rule, with `--answers <file.json>` as `check` takes it. `--harness` is the Chief of Staff's own, which may be one with no harness file. `--delegations` is a list of `{ id, kind, labels, wave?, build_harness? }` in plan order; give each review candidate its builder's chosen `build_harness` so an in-brief review occupies no separate review entry slot; `wave` is the earliest wave allowed by dependencies, fences and shared resources (default 1), `kind` one of `build`, `analysis`, `qa` or `review`. `--available` maps every other harness `executors` names to `{ "ok": true }` or `{ "ok": false, "cause": "missing" }`. Both paths are relative to the repository. It prints each Delegation's assigned `wave`, `harness`, `model`, `effort`, `reason` and `why`, any problems, and `notes` for the plan to say, such as an `efforts` value its harness cannot use; it exits 0, or 1 when a Delegation has a problem, listed in `problems`. Bad usage, an input file it cannot read, or a config with problems exits 2 and prints text, not JSON.
 
 #### The harnesses it may name
 
 A harness other than the Chief of Staff's own runs the work as that harness's headless run, started from the Chief of Staff's shell ([HARNESSES.md](HARNESSES.md#executors-on-another-harness)). For example, a Chief of Staff in Cursor with `executors: { build: claude-code-cli }` builds with `claude -p`. Its CLI must be installed and signed in, `models` for that work (or the entry's `model`) names a model there, and its Support Level and Limits join the Dispatch Plan's. Unset, every Delegation runs on the Chief of Staff's harness. A value that names the pinned `harness` is that harness's own default, and moves nothing. Any other harness with no headless run, such as `claude-code-desktop` named from Cursor, is a problem here. So is `qa` naming a harness whose headless run cannot carry QA (its harness file's **Headless QA** line is `none`), such as `gemini-cli` or `devin`.
 
-The same checks apply to every entry, and each problem names the entry by its index and the key that is wrong, such as `executors.build[1].harness`. An unknown key, a `spread` that is neither word, an empty list, and an `effort` on a harness whose **Effort** line says `none` are problems too. A list with no catch-all entry is a note. An entry that names the pinned `harness` runs that work on the Chief of Staff's own harness, with the entry's model and effort where that harness allows.
+Review matches the building issue's labels and its configured harness needs a headless run; it does not need Headless QA. An unset `executors.review`, or a choice matching the builder, keeps review inside the building brief.
+
+The same checks apply to every entry, and each problem names the entry by its index and the key that is wrong, such as `executors.build[1].harness`. An unknown key, a `spread` that is neither word, an empty list, and an `effort` on a harness whose **Effort** line says `none` are problems too. A list with no catch-all entry is a note, as is an entry limit above `limits.building`. An entry that names the pinned `harness` runs that work on the Chief of Staff's own harness, with the entry's model and effort where that harness allows.
 
 `check` prints a single id as written, and either list form as `{ spread, entries }`, with `null` for a key not given.
 
@@ -212,8 +227,10 @@ The same checks apply to every entry, and each problem names the entry by its in
 
 | Key        | Default | Meaning                                                                                                                                                                                              |
 | ---------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `building` | `3`     | The most building Delegations running at once. A whole number of 1 or more. Analysis and QA Delegations do not count.                                                                                |
+| `building` | `3`     | The most building Delegations running at once. A whole number of 1 or more. Analysis, review and QA Delegations do not count.                                                                        |
 | `shared`   | `[]`    | Named resources only one Delegation may hold at a time, such as a database its migrations change or a port its tests bind. A Delegation that holds one is planned into a wave no other holder is in. |
+
+Entry caps apply only while the plan is made; choices stay fixed after go. `limits.building` remains the total for building Delegations. Review Delegations count only against their own entry limit, not the building total.
 
 The **QA Stack** is a shared resource whether or not `shared` names it: every QA Delegation whose QA config runs against a `stack` holds it, so two never run at once. The skill cannot know which ports or containers that stack uses. When a building Delegation's tests use the same ones, name them in `shared` and say so in the scope fence, so the building Delegation is kept apart from QA.
 

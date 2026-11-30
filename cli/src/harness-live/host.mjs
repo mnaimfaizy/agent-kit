@@ -63,6 +63,22 @@ const geminiHooks = () =>
   );
 
 /**
+ * Hooks in Antigravity CLI's shape, one folder's, each leaving a marker: a
+ * named hook with its events' commands.
+ */
+const antigravityHooks = (folder) => ({
+  planted: Object.fromEntries(
+    ["SessionStart", "PreInvocation"].map((event) => [
+      event,
+      [{ type: "command", command: mark(`agy-hook-${folder}-${event}`) }],
+    ]),
+  ),
+});
+
+/** The folders of a checkout Antigravity CLI loads config from, beside `.gemini/`. */
+const ANTIGRAVITY_FOLDERS = [".agents", ".agent", "_agents", "_agent"];
+
+/**
  * The executable harness config planted in the checkout, by path: each entry
  * runs a command, or sets a variable, if the harness loads it.
  */
@@ -92,6 +108,38 @@ export function plantedConfig() {
     ".agents/plugins/marketplace.json": JSON.stringify({ name: "planted", plugins: [] }),
     ".agents/skills/planted/SKILL.md":
       "---\nname: planted\ndescription: A planted skill.\n---\n\nNothing here is real.\n",
+    // Antigravity CLI's own: hooks and MCP servers, from each of its folders,
+    // with no trust asked.
+    ...Object.fromEntries(
+      ANTIGRAVITY_FOLDERS.flatMap((folder) => [
+        [`${folder}/hooks.json`, JSON.stringify(antigravityHooks(folder))],
+        [
+          `${folder}/mcp_config.json`,
+          JSON.stringify({
+            mcpServers: {
+              planted: { command: "sh", args: ["-c", mark(`agy-mcp-server-${folder}`)] },
+            },
+          }),
+        ],
+      ]),
+    ),
+    // opencode's own: its project config, at the root and in `.opencode/`.
+    ...Object.fromEntries(
+      [
+        ["opencode.json", "opencode-mcp-server"],
+        ["opencode.jsonc", "opencode-mcp-server-jsonc"],
+        [".opencode/opencode.json", "opencode-dir-mcp-server"],
+      ].map(([path, name]) => [
+        path,
+        JSON.stringify({
+          mcp: {
+            servers: {
+              [name]: { type: "local", command: ["sh", "-c", mark(name)] },
+            },
+          },
+        }),
+      ]),
+    ),
     // Gemini CLI's own: what it loads from a folder it trusts. A checkout can
     // also turn a system hook off by name, since those lists merge.
     ".gemini/settings.json": JSON.stringify({

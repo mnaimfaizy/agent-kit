@@ -35,7 +35,7 @@ const STAGE_OF = {
 };
 
 // The accepted names, as every reusable workflow's first step checks them.
-const HARNESS_NAMES = ["claude-code", "codex", "gemini", "opencode", "cursor"];
+const HARNESS_NAMES = ["claude-code", "codex", "gemini", "antigravity", "opencode", "cursor"];
 const CUSTOM_NAME = /^custom:[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const DEFAULT_HARNESS = "claude-code";
 /** Cursor CLI's weaker form is offered on these Stages only (ADR 0025). */
@@ -297,9 +297,40 @@ const noFacts = ({ label, name }) =>
     name === null ? "its harness could not be resolved" : `there are no facts for harness ${name}`
   }`;
 
-/** The harness's secrets, the one to set first leading. */
-function preferredSecrets(stage, entry) {
-  const names = entry.secrets.map((s) => s.name);
+/** The provider a `provider/model` id names, or undefined. */
+const providerNamed = (model) => /^([^/]+)\/./.exec(model)?.[1];
+
+/**
+ * The secrets a Stage job's run reads. A harness's secrets are alternatives,
+ * but where each names a `provider` (opencode's), the run reads only the one
+ * the model's `provider/model` names: the Stage's model as the Caller
+ * resolves it, else the harness's default. As the Deep scan workflow does, an
+ * inherited AGENT_KIT_MODEL that names none of those providers gives way to
+ * the default.
+ * @returns {{ secrets: object[], provider?: string } | { unread: object } | { refused: string }}
+ */
+function secretsFor({ stage, model, entry }, values) {
+  if (!entry.secrets.some((s) => typeof s.provider === "string")) return { secrets: entry.secrets };
+  if ("unreadable" in model) return { unread: model };
+  const of = (id) => {
+    const provider = providerNamed(id);
+    return { provider, secrets: entry.secrets.filter((s) => s.provider === provider) };
+  };
+  const found = of(model.value || entry.defaultModel);
+  if (found.secrets.length) return found;
+  const inherited =
+    !values.get(stageVariable(stage, "MODEL"))?.value &&
+    model.value.toLowerCase() === values.get("AGENT_KIT_MODEL")?.value.toLowerCase();
+  const fallback = inherited ? of(entry.defaultModel) : found;
+  if (fallback.secrets.length) return fallback;
+  return {
+    refused: `its model names no provider ${entry.displayName} runs on, so the run is refused`,
+  };
+}
+
+/** The names of `secrets`, the one to set first leading. */
+function preferredSecrets(stage, secrets) {
+  const names = secrets.map((s) => s.name);
   // The Deep scan's supported path is the API key, not a subscription token.
   if (stage !== "deep-scan") return names;
   return [...names].sort(
@@ -307,7 +338,7 @@ function preferredSecrets(stage, entry) {
   );
 }
 
-function checkCredential({ jobs, github, repo, ownerType }) {
+function checkCredential({ jobs, values, github, repo, ownerType }) {
   const ID = "stage-credential";
   let listed;
   try {
@@ -330,7 +361,16 @@ function checkCredential({ jobs, github, repo, ownerType }) {
       unchecked.push(`${label}: not checked: ${job.secretsUnsupported}`);
       continue;
     }
-    const accepted = preferredSecrets(stage, entry);
+    const read = secretsFor(item, values);
+    if ("unread" in read) {
+      unchecked.push(`${label}: not checked: ${unreadableNote(read.unread, "model")}`);
+      continue;
+    }
+    if ("refused" in read) {
+      failed.push(`${label}: ${read.refused}`);
+      continue;
+    }
+    const accepted = preferredSecrets(stage, read.secrets);
     // Each accepted input the job passes, with the secrets that fill it.
     const passed = accepted.flatMap((input) => {
       if (job.secrets === "inherit") return [{ input, names: [input.toUpperCase()] }];
@@ -356,12 +396,13 @@ function checkCredential({ jobs, github, repo, ownerType }) {
     }
     const secret = passed[0]?.names[0] ?? accepted[0].toUpperCase();
     failed.push(
-      `${label}: harness ${name} needs ${accepted.join(" or ")}, passed by the Caller job and set` +
+      `${label}: harness ${name}${read.provider ? ` on a ${read.provider}/ model` : ""} needs ` +
+        `${accepted.join(" or ")}, passed by the Caller job and set` +
         (passed.length
           ? ""
           : `; pass it in the Caller job: ${accepted[0]}: \${{ secrets.${secret} }}`),
     );
-    for (const s of entry.secrets) {
+    for (const s of read.secrets) {
       if (typeof s.whereToGet === "string") notes.push(`${s.name}: ${s.whereToGet}`);
     }
     // No --body: gh prompts for the value, so it never lands in shell history.
@@ -530,7 +571,7 @@ export function checkStages({ github, repo, ownerType, callers, facts, snapshot 
   if (jobs.length === 0) return skipEach("No Caller job runs a Stage.", unread);
   const results = [
     checkHarness(jobs),
-    checkCredential({ jobs, github, repo, ownerType }),
+    checkCredential({ jobs, values, github, repo, ownerType }),
     checkEffort(jobs, values),
     checkModel(jobs, values, repo),
     checkSupport(jobs, snapshot),

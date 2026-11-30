@@ -15,7 +15,7 @@ set -euo pipefail
 MODE="${1:?start or finish}"
 
 case "${HARNESS:-}" in
-  claude-code | codex | gemini | opencode | cursor) ;;
+  claude-code | codex | gemini | antigravity | opencode | cursor) ;;
   *)
     echo "Status comment: the harness is not a known one." >&2
     exit 1

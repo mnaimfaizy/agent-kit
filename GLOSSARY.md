@@ -284,7 +284,7 @@ The session that runs `orchestrate`: it analyses the work, proposes the Dispatch
 _Avoid_: orchestrator, coordinator, lead agent
 
 **Delegation**:
-One piece of a run, an issue to build, an issue to analyse, or a pull request head to QA, handed to one Executor with one brief.
+One piece of a run, an issue to build, an issue to analyse, a pull request head to review, or a pull request head to QA, handed to one Executor with one brief.
 _Avoid_: task, job, ticket (for the piece handed out)
 
 **Executor**:

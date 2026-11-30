@@ -140,6 +140,10 @@ const HARNESS_FACTS = (() => {
       "review-response": null,
     }),
   });
+  // opencode as a tag that runs it on init's Stages would list it, on an
+  // OpenAI model: a secret per provider, of which a run reads one.
+  facts.harnesses.opencode.supportLevels = harness("opencode", []).supportLevels;
+  facts.harnesses.opencode.defaultModel = "openai/a-model";
   // The shape is grow-only: a field this CLI does not know is ignored.
   facts.harnesses.codex.addedLater = true;
   return facts;
@@ -940,6 +944,19 @@ describe("init: the harness", () => {
     ]);
   });
 
+  it("asks opencode for its default model's provider's secret alone, offering no other", async () => {
+    const args = ALL.map((a) => (a === "pipeline,audit,review-response" ? "pipeline" : a));
+    const res = await withHarness("opencode", args);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, SECRETS), ["gh secret set OPENAI_API_KEY"]);
+    assert.doesNotMatch(res.text, /or set [A-Z_]+_API_KEY instead/);
+    assert.doesNotMatch(res.text, /(ANTHROPIC|GEMINI)_API_KEY:/);
+    has(
+      res.text,
+      "Its default model is openai/a-model. For another provider's model, set AGENT_KIT_MODEL to it, as provider/model, and set that provider's secret instead.",
+    );
+  });
+
   it("pins only the chosen flows' Stages, and asks for no secret of a harness no Stage runs on", async () => {
     const flows = (f) => ALL.map((a) => (a === "pipeline,audit,review-response" ? f : a));
     const pipeline = await withHarness("cursor", flows("pipeline"));
@@ -988,7 +1005,7 @@ describe("init: the harness", () => {
       assert.equal(res.code, 1, res.text);
       has(
         res.text,
-        `${HARNESSES} has no harness "${name}"; it has: claude-code, codex, gemini, cursor.`,
+        `${HARNESSES} has no harness "${name}"; it has: claude-code, codex, gemini, antigravity, opencode, cursor.`,
       );
       assert.deepEqual(snapshot(dir), before);
     }

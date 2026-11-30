@@ -40,11 +40,17 @@
 //       CONFIG.md ("executors"). Prints JSON; exits 1 when a Delegation has a
 //       problem; 2, with text, on bad usage, an unreadable input file or a
 //       config with problems.
-//   node config.mjs regate <sha> --out <file> [--repo <dir>]
+//   node config.mjs preflight [--repo <checkout>] [--tools <a,b>]
+//       checks the Git checkout root, probes each tool with --version, and
+//       compares Node's major version with .nvmrc. Prints JSON; exits 1 on a
+//       problem, 2 on bad usage. A tool may run without supporting --version.
+//   node config.mjs regate <sha> --out <file> [--repo <dir>] [--tools <a,b>]
 //       runs the config's `regate` commands in a detached worktree at <sha>
 //       (made beside <file>, which must be inside the run folder, and removed
 //       after), writes each command's result to <file>, and exits 1 when any
 //       failure is not on `regate.allowed_failures`, naming it.
+//       With --tools, preflight runs in that worktree first; on failure it
+//       exits 1 before running commands or writing <file>.
 //   node config.mjs land <branch> --cut <sha> --onto <integration>
 //       --fence <glob>... [--repo <dir>]
 //       the checks before a ticket lands on a spec's integration branch, then
@@ -109,9 +115,15 @@ export const QA_CONFIG_FILES = /** @type {const} */ ([
   "qa.config.yaml",
   "qa.config.json",
 ]);
-export const EXECUTOR_KEYS = /** @type {const} */ (["build", "analysis", "qa"]);
+export const EXECUTOR_KEYS = /** @type {const} */ (["build", "analysis", "qa", "review"]);
 /** The keys of one entry in a list of harnesses for a kind of work. */
-export const ENTRY_KEYS = /** @type {const} */ (["harness", "model", "effort", "when_label"]);
+export const ENTRY_KEYS = /** @type {const} */ ([
+  "harness",
+  "model",
+  "effort",
+  "when_label",
+  "limit",
+]);
 /** The keys of the object form of `executors.<kind>`, and the ways its entries are spread. */
 export const EXECUTOR_LIST_KEYS = /** @type {const} */ (["spread", "entries"]);
 export const SPREADS = /** @type {const} */ (["first", "round-robin"]);
@@ -928,7 +940,7 @@ const noEffort = (id) => `\`${id}\` takes no effort (its harness file's Effort l
 function checkExecutor(sink, path, id, kind, config) {
   if (!Object.hasOwn(HARNESSES, id))
     sink.add(path, `\`${id}\` has no harness file; known: ${Object.keys(HARNESSES).join(", ")}`);
-  else if (id !== config.harness && !HARNESSES[id].headless)
+  else if ((kind === "review" || id !== config.harness) && !HARNESSES[id].headless)
     sink.add(path, `\`${id}\` has no headless run another harness can start`);
   else if (id !== config.harness && kind === "qa" && !HARNESSES[id].headlessQa)
     sink.add(
@@ -948,6 +960,8 @@ function checkEntries(sink, list, path, kind, config) {
     for (const key of ["model", "effort", "when_label"])
       if (given(sink, entry, key, `${at}.${key}`) && !nonEmpty(entry[key]))
         sink.add(`${at}.${key}`, "expected a non-empty string");
+    if (given(sink, entry, "limit", `${at}.limit`) && !isCount(entry.limit))
+      sink.add(`${at}.limit`, "expected a whole number of 1 or more");
     if (!nonEmpty(entry.harness)) return sink.add(`${at}.harness`, "expected a harness id");
     checkExecutor(sink, `${at}.harness`, entry.harness, kind, config);
     if (nonEmpty(entry.effort) && HARNESSES[entry.harness]?.effort === null)
@@ -1493,7 +1507,12 @@ function normaliseExecutor(value) {
   return {
     spread: (!Array.isArray(value) && value.spread) || SPREADS[0],
     entries: list.map((entry) =>
-      Object.fromEntries(ENTRY_KEYS.map((key) => [key, entry[key] ?? null])),
+      Object.fromEntries(
+        ENTRY_KEYS.map((key) => [
+          key,
+          key === "limit" && entry[key] != null ? Number(entry[key]) : (entry[key] ?? null),
+        ]),
+      ),
     ),
   };
 }
@@ -1568,6 +1587,12 @@ export function readiness({ path, config, problems, qaConfig = null }) {
         );
       continue;
     }
+    named.entries.forEach((entry, index) => {
+      if (entry.limit !== null && entry.limit > effective.limits.building)
+        notes.push(
+          `executors.${key}${Array.isArray(config.executors[key]) ? "" : ".entries"}[${index}].limit exceeds limits.building (${effective.limits.building})`,
+        );
+    });
     for (const id of new Set(named.entries.map((entry) => entry.harness)))
       if (id !== effective.harness)
         notes.push(
@@ -1629,17 +1654,16 @@ export function reasonText(reason) {
  * is made (CONFIG.md, "executors"). Pure: nothing here changes a choice later.
  *
  * An entry matches when its `when_label` is one of the issue's labels, whatever
- * its case or surrounding space, or it has none. The first matching, available entry wins. With `round-robin`, the
- * available matching entries with the winner's `when_label` take turns, in the
- * order the Delegations are given. A choice that passed over an unavailable
- * entry says so, in place of the label or the turn.
+ * its case or surrounding space, or it has none. The first matching, available
+ * entry with room wins. Tied entries take turns under `round-robin`. A full
+ * entry falls back or moves work to a later wave, and the plan records why.
  *
- * @param {{executors?: Record<string, any>, models?: Record<string, any>, efforts?: Record<string, any>, harness: string}} settings
+ * @param {{executors?: Record<string, any>, models?: Record<string, any>, efforts?: Record<string, any>, limits?: {building: number}, harness: string}} settings
  *   `effectiveConfig`'s values, with `harness` the Chief of Staff's own.
- * @param {{id: string, kind: string, labels?: string[]}[]} delegations in Dispatch Plan order
+ * @param {{id: string, kind: string, labels?: string[], wave?: number, build_harness?: string}[]} delegations in Dispatch Plan order
  * @param {Record<string, {ok: boolean, cause?: string}>} available each other
  *   harness's step-1 result. The Chief of Staff's own harness needs none.
- * @returns {{choices: {id: string, harness: string, model: string | null, effort: string | null, reason: Record<string, any> | null}[], problems: string[], notes: string[]}} `notes` are for the Dispatch Plan to say
+ * @returns {{choices: {id: string, wave?: number, harness: string, model: string | null, effort: string | null, reason: Record<string, any> | null}[], problems: string[], notes: string[]}} `notes` are for the Dispatch Plan to say
  */
 export function chooseExecutors(settings, delegations, available = {}) {
   const { executors = {}, models = {}, efforts = {}, harness: own } = settings;
@@ -1647,6 +1671,17 @@ export function chooseExecutors(settings, delegations, available = {}) {
   const problems = [];
   const notes = new Set();
   const turns = new Map();
+  const waves = new Map();
+  const planWaves =
+    settings.limits !== undefined ||
+    Object.values(executors).some(
+      (value) =>
+        value && typeof value === "object" && value.entries.some((entry) => entry.limit != null),
+    );
+  const waveState = (wave) => {
+    if (!waves.has(wave)) waves.set(wave, { building: 0, entries: new Map() });
+    return waves.get(wave);
+  };
   const state = (id) =>
     id === own ? { ok: true } : Object.hasOwn(available, id) ? available[id] : null;
   // A harness with no usable result is neither chosen nor passed over in silence.
@@ -1659,7 +1694,10 @@ export function chooseExecutors(settings, delegations, available = {}) {
   };
   const isOpen = (id) => state(id).ok === true;
 
-  for (const { id, kind, labels = [] } of delegations) {
+  for (const { id, kind, labels = [], wave: earliest = 1, build_harness } of delegations) {
+    let wave = earliest;
+    while (kind === "build" && waveState(wave).building >= (settings.limits?.building ?? Infinity))
+      wave++;
     const problem = (message) => problems.push(`\`${id}\` (${kind}): ${message}`);
     if (!EXECUTOR_KEYS.includes(kind)) {
       problem(`unknown kind; expected one of: ${EXECUTOR_KEYS.join(", ")}`);
@@ -1677,7 +1715,9 @@ export function chooseExecutors(settings, delegations, available = {}) {
         const takes = Boolean(HARNESSES[harness]?.effort);
         const effort = efforts[kind] ?? null;
         if (effort !== null && !takes) notes.add(unusedEffort(kind, harness));
+        if (kind === "build") waveState(wave).building++;
         choices.push({
+          ...(planWaves ? { wave } : {}),
           id,
           harness,
           model: models[kind] ?? null,
@@ -1697,8 +1737,8 @@ export function chooseExecutors(settings, delegations, available = {}) {
       problem(bad);
       continue;
     }
-    const open = matching.filter((entry) => isOpen(entry.harness));
-    if (!open.length) {
+    const availableEntries = matching.filter((entry) => isOpen(entry.harness));
+    if (!availableEntries.length) {
       problem(
         matching.length
           ? `no entry of \`executors.${kind}\` is available: ` +
@@ -1708,6 +1748,18 @@ export function chooseExecutors(settings, delegations, available = {}) {
       continue;
     }
 
+    const inBrief = (entry) => kind === "review" && entry.harness === build_harness;
+    const hasRoom = (entry) =>
+      inBrief(entry) || (waveState(wave).entries.get(entry) ?? 0) < (entry.limit ?? Infinity);
+    while (!availableEntries.some(hasRoom)) {
+      wave++;
+      while (
+        kind === "build" &&
+        waveState(wave).building >= (settings.limits?.building ?? Infinity)
+      )
+        wave++;
+    }
+    const open = availableEntries.filter(hasRoom);
     const first = open[0];
     const rotates = named.spread === "round-robin";
     const sameGroup = (entry) => labelKey(entry.when_label) === labelKey(first.when_label);
@@ -1726,11 +1778,26 @@ export function chooseExecutors(settings, delegations, available = {}) {
     // would have taken turns with it.
     const passed = matching.find(
       (other, n) =>
-        !isOpen(other.harness) && (n < matching.indexOf(first) || (rotates && sameGroup(other))),
+        (!isOpen(other.harness) || !hasRoom(other)) &&
+        (n < matching.indexOf(first) || (rotates && sameGroup(other))),
     );
     if (passed)
-      reason = { by: "fallback", harness: passed.harness, cause: state(passed.harness).cause };
-    choices.push({ id, harness: entry.harness, model: entry.model, effort: entry.effort, reason });
+      reason = {
+        by: "fallback",
+        harness: passed.harness,
+        cause: isOpen(passed.harness) ? "full" : state(passed.harness).cause,
+      };
+    if (!inBrief(entry))
+      waveState(wave).entries.set(entry, (waveState(wave).entries.get(entry) ?? 0) + 1);
+    if (kind === "build") waveState(wave).building++;
+    choices.push({
+      ...(planWaves ? { wave } : {}),
+      id,
+      harness: entry.harness,
+      model: entry.model,
+      effort: entry.effort,
+      reason,
+    });
   }
   return { choices, problems, notes: [...notes] };
 }
@@ -1968,14 +2035,78 @@ function judge(command, code, output, allowedTests) {
   return { allowed, unallowed: [...unallowed, ...other] };
 }
 
+function validPreflightTools(value) {
+  const names = value.split(",");
+  return (
+    names.every((name) => /^[a-zA-Z0-9_-]+$/.test(name)) && new Set(names).size === names.length
+  );
+}
+
+/** Check a checkout and requested tools; null on bad arguments. */
+function preflightCommand(rest, io) {
+  const parsed = gateArgs(rest, 0, ["--repo", "--tools"]);
+  if (!parsed) return null;
+  const repo = resolve(io.cwd ?? process.cwd(), parsed.options["--repo"] ?? ".");
+  const tools = (parsed.options["--tools"] ?? "node").split(",");
+  if (!validPreflightTools(tools.join(","))) return null;
+  const probe =
+    io.probe ??
+    ((command, args) => {
+      const options = { cwd: repo, encoding: "utf8" };
+      if (process.platform === "win32" && args[0] === "--version") {
+        const found = spawnSync("where.exe", [command], options);
+        if (found.status !== 0)
+          return { status: null, error: found.error ?? new Error("not found") };
+        // Both the executable name and the sole argument are constrained above.
+        return spawnSync(`${command} --version`, { ...options, shell: true });
+      }
+      return spawnSync(command, args, options);
+    });
+  const problems = [];
+  const git = probe("git", ["rev-parse", "--show-toplevel"], repo);
+  const root = String(git.stdout ?? "").trim();
+  const canonical = (path) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return resolve(path);
+    }
+  };
+  if (git.status !== 0 || !root || canonical(root) !== canonical(repo))
+    problems.push("checkout: Git cannot resolve this checkout root in the current environment");
+  const versions = {};
+  for (const tool of tools) {
+    const result = probe(tool, ["--version"], repo);
+    if (result.status === null || result.error) problems.push(`${tool}: unavailable or cannot run`);
+    else if (result.status !== 0 && tool === "node")
+      problems.push("node: cannot determine version");
+    else
+      versions[tool] =
+        result.status === 0 ? String(result.stdout ?? "").trim() : "available; version unavailable";
+  }
+  const pin = (io.read ?? repoReader(repo))(".nvmrc");
+  if (pin && tools.includes("node") && versions.node) {
+    const required = /^v?(\d+)(?:\.[\d.x*]+)?\s*$/.exec(pin);
+    const actual = /^v?(\d+)\./.exec(versions.node);
+    if (!required || !actual || required[1] !== actual[1])
+      problems.push(`node: .nvmrc requires ${pin.trim()}, found ${versions.node}`);
+  }
+  return {
+    code: problems.length ? 1 : 0,
+    out: `${JSON.stringify({ checkout: repo, tools: versions, problems }, null, 2)}\n`,
+  };
+}
+
 /**
- * `regate <sha> --out <file>`: null on bad arguments. The commands come from
- * this repository's own config, never from the commit under test, so a ticket
- * cannot change what checks it.
+ * `regate <sha> --out <file>`: null on bad arguments. Commands come from the
+ * repository's config, never the commit under test. Preflight reads that
+ * commit's .nvmrc only to check its required Node version.
  */
 function regateCommand(rest, io) {
-  const parsed = gateArgs(rest, 1, ["--out", "--repo"]);
+  const parsed = gateArgs(rest, 1, ["--out", "--repo", "--tools"]);
   if (!parsed || parsed.options["--out"] === undefined) return null;
+  if (parsed.options["--tools"] !== undefined && !validPreflightTools(parsed.options["--tools"]))
+    return null;
   const refuse = (message) => ({ code: 2, out: `${message}\n` });
   const repo = resolve(io.cwd ?? process.cwd(), parsed.options["--repo"] ?? ".");
   const loaded = readConfig(io.read ?? repoReader(repo), {
@@ -2004,6 +2135,12 @@ function regateCommand(rest, io) {
     return refuse(`cannot make the worktree: ${String(error.stderr ?? error).trim()}`);
   }
   try {
+    if (parsed.options["--tools"] !== undefined) {
+      const check = preflightCommand(["--repo", worktree, "--tools", parsed.options["--tools"]], {
+        cwd: repo,
+      });
+      if (check.code !== 0) return { code: 1, out: `re-gate preflight failed:\n${check.out}` };
+    }
     for (const command of effective.regate) {
       const done = spawnSync(command, {
         cwd: worktree,
@@ -2079,11 +2216,13 @@ function chooseCommand(rest, io) {
     isMapping(d) &&
     nonEmpty(d.id) &&
     nonEmpty(d.kind) &&
+    (d.wave === undefined || (Number.isSafeInteger(d.wave) && d.wave > 0)) &&
+    (d.build_harness === undefined || (d.kind === "review" && nonEmpty(d.build_harness))) &&
     (d.labels === undefined ||
       (Array.isArray(d.labels) && d.labels.every((label) => typeof label === "string")));
   if (!Array.isArray(delegations) || !delegations.every(isDelegation))
     return refuse(
-      "`--delegations`: expected a list of `{ id, kind, labels }`, `labels` a list of label names",
+      "`--delegations`: expected `{ id, kind, labels?, wave?, build_harness? }` rows; wave is a positive integer and build_harness is a review builder harness",
     );
   if (!isMapping(available) || !Object.values(available).every(isMapping))
     return refuse("`--available`: expected a mapping of harness ids to `{ ok, cause }`");
@@ -2233,7 +2372,8 @@ const inside = (dir, path) => {
 const USAGE =
   "usage: node config.mjs check [--answers <file.json>] [--repo <dir>] | where <skill> [--repo <dir>]\n" +
   "       node config.mjs choose --harness <id> --delegations <file.json> --available <file.json> [--answers <file.json>] [--repo <dir>]\n" +
-  "       node config.mjs regate <sha> --out <file> [--repo <dir>]\n" +
+  "       node config.mjs regate <sha> --out <file> [--repo <dir>] [--tools <a,b>]\n" +
+  "       node config.mjs preflight [--repo <checkout>] [--tools node,uv,jq]\n" +
   "       node config.mjs land <branch> --cut <sha> --onto <integration> --fence <glob>... [--repo <dir>]\n";
 
 /**
@@ -2246,6 +2386,7 @@ export function main(argv, io = {}) {
   const [command, ...rest] = argv;
   if (command === "where") return whichCopyCommand(argv, io) ?? usage;
   if (command === "regate") return regateCommand(rest, io) ?? usage;
+  if (command === "preflight") return preflightCommand(rest, io) ?? usage;
   if (command === "land") return landCommand(rest, io) ?? usage;
   if (command === "choose") return chooseCommand(rest, io) ?? usage;
   if (command !== "check") return usage;
