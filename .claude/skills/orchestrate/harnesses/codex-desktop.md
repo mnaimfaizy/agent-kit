@@ -17,6 +17,8 @@
 - `await`: use `wait_threads` with the saved host id and cursor. It wakes for completion or attention, not every progress message. Use a bounded wait no longer than the active session permits, as the foreground heartbeat; on each timeout inspect every running or waiting row, its files and CI, then re-arm. A timeout with no change is logged once, not narrated as progress. The human can steer or stop the active turn.
 - `report`: read the report and decisions files in the run folder; a chat that cannot write them returns them as its final message for the Chief of Staff to save.
 
+- A QA Delegation: with `go`, that is the typed route: the human starts the explicitly requested QA chat and types `/qa-plan` and `/manual-qa` there. With `go autonomous`, the approved chat follows its brief on a `stack` or `url` target, including any host relayed through the brief. QA on Desktop was not exercised in the cited run; check the browser and host handling before use.
+
 ## Limits
 
 - A Desktop chat is user-owned and visible in the sidebar. Creation and follow-up messaging require the app tool's explicit user authorization. A change from a planned executor needs a revised Dispatch Plan.
@@ -27,5 +29,5 @@
 ## Check before use
 
 - Whether a message reaches an active Desktop chat before the active turn ends.
-- Whether a Desktop QA chat can use a relayed hosted address and the required browser; no QA ran in the cited run.
+- Whether a QA session accepts a host relayed through its brief: check it again with `adapter.mjs host` before sign-in and hold scenarios if it refuses; also check the required browser. No Desktop QA ran in the cited run.
 - Whether the app exposes a notification mechanism for a queued question.

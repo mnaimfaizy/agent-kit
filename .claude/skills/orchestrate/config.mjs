@@ -40,7 +40,7 @@
 //       CONFIG.md ("executors"). Prints JSON; exits 1 when a Delegation has a
 //       problem; 2, with text, on bad usage, an unreadable input file or a
 //       config with problems.
-//   node config.mjs regate <sha> --out <file> [--repo <dir>]
+//   node config.mjs regate <sha> --out <file> [--repo <dir>] [--tools <a,b>]
 //       runs the config's `regate` commands in a detached worktree at <sha>
 //       (made beside <file>, which must be inside the run folder, and removed
 //       after), writes each command's result to <file>, and exits 1 when any
@@ -2036,6 +2036,7 @@ function validPreflightTools(value) {
   );
 }
 
+/** Check a checkout and requested tools; null on bad arguments. */
 function preflightCommand(rest, io) {
   const parsed = gateArgs(rest, 0, ["--repo", "--tools"]);
   if (!parsed) return null;
@@ -2043,7 +2044,18 @@ function preflightCommand(rest, io) {
   const tools = (parsed.options["--tools"] ?? "node").split(",");
   if (!validPreflightTools(tools.join(","))) return null;
   const probe =
-    io.probe ?? ((command, args) => spawnSync(command, args, { cwd: repo, encoding: "utf8" }));
+    io.probe ??
+    ((command, args) => {
+      const options = { cwd: repo, encoding: "utf8" };
+      if (process.platform === "win32" && args[0] === "--version") {
+        const found = spawnSync("where.exe", [command], options);
+        if (found.status !== 0)
+          return { status: null, error: found.error ?? new Error("not found") };
+        // Both the executable name and the sole argument are constrained above.
+        return spawnSync(`${command} --version`, { ...options, shell: true });
+      }
+      return spawnSync(command, args, options);
+    });
   const problems = [];
   const git = probe("git", ["rev-parse", "--show-toplevel"], repo);
   const root = String(git.stdout ?? "").trim();
@@ -2059,8 +2071,12 @@ function preflightCommand(rest, io) {
   const versions = {};
   for (const tool of tools) {
     const result = probe(tool, ["--version"], repo);
-    if (result.status !== 0) problems.push(`${tool}: unavailable or cannot run`);
-    else versions[tool] = String(result.stdout ?? "").trim();
+    if (result.status === null || result.error) problems.push(`${tool}: unavailable or cannot run`);
+    else if (result.status !== 0 && tool === "node")
+      problems.push("node: cannot determine version");
+    else
+      versions[tool] =
+        result.status === 0 ? String(result.stdout ?? "").trim() : "available; version unavailable";
   }
   const pin = (io.read ?? repoReader(repo))(".nvmrc");
   if (pin && tools.includes("node") && versions.node) {
@@ -2075,6 +2091,11 @@ function preflightCommand(rest, io) {
   };
 }
 
+/**
+ * `regate <sha> --out <file>`: null on bad arguments. Commands come from the
+ * repository's config, never the commit under test. Preflight reads that
+ * commit's .nvmrc only to check its required Node version.
+ */
 function regateCommand(rest, io) {
   const parsed = gateArgs(rest, 1, ["--out", "--repo", "--tools"]);
   if (!parsed || parsed.options["--out"] === undefined) return null;
@@ -2345,7 +2366,7 @@ const inside = (dir, path) => {
 const USAGE =
   "usage: node config.mjs check [--answers <file.json>] [--repo <dir>] | where <skill> [--repo <dir>]\n" +
   "       node config.mjs choose --harness <id> --delegations <file.json> --available <file.json> [--answers <file.json>] [--repo <dir>]\n" +
-  "       node config.mjs regate <sha> --out <file> [--repo <dir>]\n" +
+  "       node config.mjs regate <sha> --out <file> [--repo <dir>] [--tools <a,b>]\n" +
   "       node config.mjs preflight [--repo <checkout>] [--tools node,uv,jq]\n" +
   "       node config.mjs land <branch> --cut <sha> --onto <integration> --fence <glob>... [--repo <dir>]\n";
 

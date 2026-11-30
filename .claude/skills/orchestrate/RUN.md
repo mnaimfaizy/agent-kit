@@ -282,12 +282,12 @@ Every step of a run is written as a **Run Event**, as it happens, to an events f
 
 Both are written only with the records script, never by hand. It takes the time from the clock, so an event is never given a time and never back-dated, and it refuses a field outside its schema:
 
-For a brief's start command, append `--check true` to validate its fields without writing. A Decision Request or Ruling may name a planned Delegation before it starts: the record counts it for that Delegation if it later starts, and keeps a never-started Delegation out of the started list. Its real start time is never moved.
-
 ```bash
 node "<skill>/records.mjs" event --file <run folder>/events.jsonl --kind <kind> --actor <human|chief-of-staff|delegation> [--<field> <value>]...
 node "<skill>/records.mjs" derive <run folder>
 ```
+
+For a brief's start command, append `--check true` to validate its fields without writing. A Decision Request or Ruling may name a planned Delegation before it starts: the record counts it for that Delegation if it later starts, and keeps a never-started Delegation out of the started list. Its real start time is never moved. Derive reports never-started IDs for the Chief of Staff to check.
 
 `--file` is an absolute path for a Delegation, because its working copy is not the Chief of Staff's. Fields are written with a hyphen (`--wait-id`), lists are comma-separated (`--covers dr1,dr2`). The table's Flags column names each kind's fields as `event` takes them, a flag in `[]` optional, and `event`'s usage line lists them too: a `write` is `--write-kind`, never a second `--kind`. A value is an enum, a number, a SHA or an id: never a sentence. A reason in words belongs in the Activity Log.
 

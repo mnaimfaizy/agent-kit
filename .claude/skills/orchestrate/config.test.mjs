@@ -65,10 +65,16 @@ test("re-gate preflight checks the checkout, pinned Node major and requested too
   assert.equal(main(args, io).code, 0);
   const missing = main(args, {
     ...io,
-    probe: (c, a) => (c === "jq" ? { status: 1, stderr: "not found" } : good(c, a)),
+    probe: (c, a) => (c === "jq" ? { status: null, error: new Error("not found") } : good(c, a)),
   });
   assert.equal(missing.code, 1);
   assert.match(missing.out, /jq/);
+  const unusualVersion = main(args, {
+    ...io,
+    probe: (c, a) => (c === "jq" ? { status: 2 } : good(c, a)),
+  });
+  assert.equal(unusualVersion.code, 0);
+  assert.match(unusualVersion.out, /version unavailable/);
   const old = main(args, {
     ...io,
     probe: (c, a) => (c === "node" ? { status: 0, stdout: "v22.1.0" } : good(c, a)),

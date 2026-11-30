@@ -875,7 +875,8 @@ function build(events, runId, operator) {
       human_wait_seconds: human.reduce((sum, s) => sum + (s.waited_seconds ?? 0), 0),
     },
   };
-  return { record, problems, open: [...open.values()] };
+  const unstarted = [...beforeStart.keys()].filter((id) => !delegations.has(id));
+  return { record, problems, open: [...open.values()], unstarted };
 }
 
 /** One human step: the touch that closed a wait, or a touch with no wait. */
@@ -919,6 +920,10 @@ function derive(args, io) {
       "run.operator is null: no tracker login (set ORCHESTRATE_OPERATOR); nothing can be uploaded",
     );
   const built = build(events, runId, operator);
+  if (built.unstarted?.length)
+    notes.push(
+      `pre-start decisions name never-started Delegations: ${built.unstarted.join(", ")}; check these IDs`,
+    );
   const refused = [...built.problems, ...(built.record ? checkRecord(built.record) : [])];
   if (refused.length) return { code: 1, out: `${[...new Set(refused)].join("\n")}\n` };
 
@@ -2349,7 +2354,7 @@ async function dashboard(args, io) {
 /** The Activity Log's tail: a long log would make the page slow, and the drawer shows what is recent. */
 const LOG_CHARS = 60_000;
 
-/** The State column of `board.md`, by Delegation id. */
+/** A named column of `board.md`, by Delegation id. */
 export function boardColumn(text, column) {
   const states = {};
   let columns = null;

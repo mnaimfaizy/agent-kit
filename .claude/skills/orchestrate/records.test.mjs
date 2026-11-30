@@ -1052,7 +1052,11 @@ describe("derive: ordering, summary and by-design steps", () => {
       join(folder, "events.jsonl"),
       `${JSON.stringify({ at: "2026-11-19T02:00:00Z", kind: "delegation-started", actor: "delegation", delegation: "d777", delegation_kind: "building", executor: "live-session", model: "default", start_route: "direct" })}\n`,
     );
-    const record = await derived(dir);
+    const result = await derive(dir);
+    assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /never-started Delegations: d778/);
+    assert.doesNotMatch(result.out, /never-started Delegations: d777/);
+    const record = JSON.parse(readFileSync(recordPath(dir), "utf8"));
     const d = record.delegations.find((item) => item.id === "d777");
     assert.equal(d.started_at, "2026-11-19T02:00:00Z");
     assert.equal(d.decision_requests, 1);

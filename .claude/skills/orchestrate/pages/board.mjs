@@ -126,10 +126,11 @@ export function parseLedger(text) {
 // --- The model.
 
 /**
- * @param {{events: object[], now: number, states?: Record<string, string>, ledger?: object[] | null, heartbeatMinutes?: number | null}} input
+ * @param {{events: object[], now: number, states?: Record<string, string>, verification?: Record<string, string>, ledger?: object[] | null, heartbeatMinutes?: number | null}} input
  *   `events` are checked and sorted. `states` is the State column of `board.md`, by Delegation id:
  *   it holds states no Run Event carries (`reported`, `verified`, `ready to merge`), so it wins
- *   where it has the row. `heartbeatMinutes` null means no heartbeat is armed, so nothing is stale.
+ *   where it has the row. `verification` is the board's Verification column by Delegation id.
+ *   `heartbeatMinutes` null means no heartbeat is armed, so nothing is stale.
  */
 export function boardModel({
   events,
