@@ -39,7 +39,7 @@ import {
   turnsMarker,
 } from "./agent.mjs";
 import { LABEL } from "./docker-driver.mjs";
-import { HARNESS_TEXT } from "./harness-text.mjs";
+import { textFor } from "./harness-text.mjs";
 import { groundingUrlProblem, isGroundingUrl } from "./grounding-url.mjs";
 import { LimitReached, STOPPED_EXIT, stoppedStatus, TURNS, withStopped } from "./limits.mjs";
 import { cutNetwork, openModelRoute, runInSandbox } from "./sandbox-run.mjs";
@@ -75,13 +75,15 @@ const PUBLIC_LOG = "the Public-log rule: this log is world-readable in GitHub Ac
  * @param {"api-key" | "subscription"} kind
  * @param {string} from
  * @param {string} harness
+ * @param {string} [model]
  */
-function credentialRefusedLine(kind, from, harness) {
+function credentialRefusedLine(kind, from, harness, model) {
+  const text = textFor(harness, model);
   const what =
     kind === "subscription"
       ? `the Claude subscription token from ${from} was not accepted (its value is not shown). Make a fresh one with claude setup-token, then run deep-scan again.`
-      : `the API key from ${from} was not accepted (its value is not shown). ${HARNESS_TEXT[harness].keyRefused}, then run deep-scan again.`;
-  return `The model API refused the credential: every answer was ${HARNESS_TEXT[harness].refusedAs ?? "401 or 403"}, so ${what}`;
+      : `the API key from ${from} was not accepted (its value is not shown). ${text.keyRefused}, then run deep-scan again.`;
+  return `The model API refused the credential: every answer was ${text.refusedAs ?? "401 or 403"}, so ${what}`;
 }
 
 /** How many lines of the harness's error output a failed agent step shows. */
@@ -159,7 +161,11 @@ const SETUP_ORDER = ["setup", "start", "ready", "seed"];
  */
 export async function runLifecycle(opts) {
   // The harness's launch plan: the drivers put its install layer on the image.
-  const plan = agentPlan({ harness: opts.harness, kind: opts.credentialKind });
+  const plan = agentPlan({
+    harness: opts.harness,
+    kind: opts.credentialKind,
+    model: opts.model,
+  });
   return runInSandbox({ ...opts, plan }, ({ driver, clocks }) =>
     lifecycle({ ...opts, driver, clocks }),
   );
@@ -332,6 +338,7 @@ async function lifecycle({
     driver,
     clocks,
     harness,
+    model,
     credential,
     credentialKind,
     maxTokens: limits.tokens,
@@ -396,7 +403,7 @@ async function lifecycle({
   const { displayName, version } = plan.identity;
   /** What the line says for a model or effort not asked for. */
   const unasked = `${displayName}'s default`;
-  const text = HARNESS_TEXT[harness];
+  const text = textFor(harness, model);
   const turnCap = text.turnLimit ? `at most ${limits.turns} turns` : "no turn limit";
   out(
     `Agent step: ${displayName} ${version} (${text.agentStep(credentialKind)}, ${turnCap}; requested model: ${model ?? unasked}, effort: ${effort ?? unasked}), handed ${verification ? "the Verification-run procedure, the finding file" : "the deep procedure"}, the Threat pack and the Scan recipe.`,
@@ -441,7 +448,7 @@ async function lifecycle({
   // its kind and where it came from, never its value. Locally only: a public
   // log gets none of the model API's answers.
   if (!publicLog && proxy?.credentialRefused())
-    err(credentialRefusedLine(credentialKind, credentialFrom, harness));
+    err(credentialRefusedLine(credentialKind, credentialFrom, harness, model));
   const stopped = clocks.stopped();
   if (stopped) {
     out(`${stoppedStatus(stopped)} Copying out what report the agent left.`);

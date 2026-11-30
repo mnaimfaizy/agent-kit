@@ -13,6 +13,7 @@ import { anthropicDialect } from "../model-proxy/stub-dialects/anthropic.mjs";
 import { geminiApiDialect } from "../model-proxy/stub-dialects/gemini-api.mjs";
 import { openaiDialect } from "../model-proxy/stub-dialects/openai.mjs";
 import { canary, FAKE_CREDENTIAL, plantedConfig, plantedEnvFiles } from "./host.mjs";
+import { liveOpencode } from "./opencode.mjs";
 
 /**
  * @typedef {{
@@ -27,18 +28,29 @@ import { canary, FAKE_CREDENTIAL, plantedConfig, plantedEnvFiles } from "./host.
  *   assertions?: ReadonlyArray<NamedAssertion>,
  *   control: (launch: { plan: import("../harness/claude-code.mjs").LaunchPlan, url: string }) =>
  *     { argv: string[], stdin: string },
+ *   model?: string,
+ *   profiles?: Readonly<Record<string, Partial<LiveHarness>>>,
+ *   before?: Function,
+ *   after?: Function,
  * }} LiveHarness  `removed` are the checkout paths the Launcher must have
  *   removed from the sandbox's copy. `configControl` holds the start of each
  *   marker's name the control run must leave. `harmlessVariables` are the
  *   `NAME=value` pairs with a GitHub prefix that the harness itself sets.
- *   `assertions` are the harness's own, beside the Guards.
+ *   `assertions` are the harness's own, beside the Guards. `profiles` are the
+ *   model providers a harness is proven on, one run of every scenario each,
+ *   with what differs by provider (the `model` named among it). `before` and
+ *   `after` run in a read-only Stage's sandbox around its agent step, and what
+ *   `after` returns joins the evidence.
  *
  * @typedef {{
  *   name: string,
  *   check: (evidence: {
- *     requests: ReadonlyArray<{ path: string }>,
+ *     requests: ReadonlyArray<{ method: string, path: string, body: string }>,
  *     transcript: string | null,
  *     launcherOutput: string,
+ *     stage: boolean,
+ *     decoy?: { registered: boolean, attachedByStage: boolean, attachedWithout: boolean },
+ *     egress?: { logging: boolean, lines: string[] },
  *   }) => string | null,
  * }} NamedAssertion  What a run must show of one harness, by name, so that a pin
  *   bump that breaks it says why (ADR 0031): `check` gives why it failed, or
@@ -94,6 +106,17 @@ const ANTIGRAVITY_PLAIN_HTTP = Object.freeze({
       : `Antigravity CLI ${antigravity().identity.version} refused the plain-HTTP base URL of the model proxy (ADR 0023), so it needs an in-sandbox loopback forwarder before this pin ships. It said: ${said.trim()}`;
   },
 });
+
+/**
+ * What the suite knows for one scenario: its harness's entry, with its
+ * provider's own over it.
+ * @param {{ harness: string, profile?: string }} scenario
+ * @returns {Readonly<LiveHarness>}
+ */
+export function liveFor({ harness, profile }) {
+  const entry = LIVE_HARNESSES[harness];
+  return profile === undefined ? entry : { ...entry, ...entry.profiles[profile] };
+}
 
 /** @type {Readonly<Record<string, Readonly<LiveHarness>>>} */
 export const LIVE_HARNESSES = Object.freeze({
@@ -231,4 +254,5 @@ export const LIVE_HARNESSES = Object.freeze({
       return { argv: ["sh", "-c", script], stdin: DONE };
     },
   }),
+  opencode: liveOpencode,
 });

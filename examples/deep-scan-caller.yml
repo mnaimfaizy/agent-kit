@@ -29,8 +29,10 @@ jobs:
       # Every provider secret is passed (an unset one is empty), so changing
       # harness needs no edit here. On codex, set openai_api_key, an OpenAI API
       # key. On gemini or antigravity, set gemini_api_key, a Gemini API key from
-      # a project with its own budget. On claude-code, which takes exactly one of
-      # the first two, set one secret, not both.
+      # a project with its own budget. On opencode, set the API key of your
+      # model's provider (anthropic_api_key, openai_api_key or gemini_api_key).
+      # On claude-code, which takes exactly one of the first two, set one secret,
+      # not both.
       # An API key from a dedicated Console workspace with its own spend limit is
       # the supported path. Or, opted into at your own risk, a Claude
       # subscription token from `claude setup-token`: it relies on undocumented

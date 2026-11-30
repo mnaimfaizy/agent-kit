@@ -421,6 +421,68 @@ describe("stage-credential with the shipped facts", () => {
   });
 });
 
+// opencode's secrets each name a provider, and a run reads only the one its
+// model's provider names, so they are no alternatives of each other.
+describe("stage-credential on opencode", () => {
+  const SECRETS = {
+    anthropic: "AGENT_KIT_DEEP_SCAN_ANTHROPIC_API_KEY",
+    openai: "AGENT_KIT_DEEP_SCAN_OPENAI_API_KEY",
+    google: "AGENT_KIT_DEEP_SCAN_GEMINI_API_KEY",
+  };
+  const deep = ({ secrets, ...variables }) =>
+    doctor({
+      callers: { "deep.yml": example("deep-scan-caller.yml") },
+      variables: { AGENT_KIT_DEEP_SCAN_HARNESS: "opencode", ...variables },
+      secrets,
+      openTag: shippedFacts,
+    }).check("stage-credential");
+  /** Every provider's secret but `provider`'s. */
+  const allBut = (provider) =>
+    Object.entries(SECRETS)
+      .filter(([name]) => name !== provider)
+      .map(([, secret]) => secret);
+
+  for (const [why, variables, provider, input] of [
+    ["the default model, with none set", {}, "anthropic", "anthropic_api_key"],
+    [
+      "the Stage's own model",
+      { AGENT_KIT_DEEP_SCAN_MODEL: "openai/gpt-x", AGENT_KIT_MODEL: "google/gemini-x" },
+      "openai",
+      "openai_api_key",
+    ],
+    ["AGENT_KIT_MODEL", { AGENT_KIT_MODEL: "google/gemini-x" }, "google", "gemini_api_key"],
+    [
+      "the default model, when the inherited one is not opencode's",
+      { AGENT_KIT_MODEL: "claude-opus-5-5" },
+      "anthropic",
+      "anthropic_api_key",
+    ],
+  ]) {
+    it(`accepts and names only the secret of ${why}`, () => {
+      const passed = deep({ ...variables, secrets: [SECRETS[provider]] });
+      assert.equal(passed.status, "pass", JSON.stringify(passed));
+      const r = deep({ ...variables, secrets: allBut(provider) });
+      assert.equal(r.status, "fail", JSON.stringify(r));
+      const line = about(r, "deep-scan");
+      assert.match(line, new RegExp(`harness opencode on a ${provider}/ model needs ${input},`));
+      for (const other of ["anthropic_api_key", "openai_api_key", "gemini_api_key"]) {
+        if (other !== input) assert.doesNotMatch(lines(r), new RegExp(other));
+      }
+      assert.deepEqual(r.fix, [`gh secret set ${SECRETS[provider]} --repo acme/app`]);
+    });
+  }
+
+  it("fails a Stage's own model that names no provider it runs on, with every secret set", () => {
+    const r = deep({
+      AGENT_KIT_DEEP_SCAN_MODEL: "openrouter/some-model",
+      secrets: Object.values(SECRETS),
+    });
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(about(r, "deep-scan"), /model names no provider opencode runs on/);
+    assert.deepEqual(r.fix, []);
+  });
+});
+
 describe("stage-effort", () => {
   const effort = (variables) => doctor({ variables }).check("stage-effort");
 

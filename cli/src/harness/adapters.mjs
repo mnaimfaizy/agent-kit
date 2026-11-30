@@ -5,9 +5,16 @@ import { antigravity } from "./antigravity.mjs";
 import { claudeCode } from "./claude-code.mjs";
 import { codex } from "./codex.mjs";
 import { gemini } from "./gemini.mjs";
+import { opencode } from "./opencode.mjs";
 
 /** @type {Readonly<Record<string, (request?: object) => import("./claude-code.mjs").LaunchPlan>>} */
-export const ADAPTERS = Object.freeze({ "claude-code": claudeCode, codex, gemini, antigravity });
+export const ADAPTERS = Object.freeze({
+  "claude-code": claudeCode,
+  codex,
+  gemini,
+  antigravity,
+  opencode,
+});
 
 /** The harness a Stage runs on when no setting names one (ADR 0022). */
 export const DEFAULT_HARNESS = "claude-code";

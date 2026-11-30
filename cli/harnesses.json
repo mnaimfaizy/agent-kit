@@ -181,6 +181,61 @@
           "wired": false
         }
       }
+    },
+    "opencode": {
+      "displayName": "opencode",
+      "secrets": [
+        {
+          "name": "anthropic_api_key",
+          "provider": "anthropic",
+          "whereToGet": "For an anthropic/ model: create an API key in a dedicated Anthropic Console workspace with its own spend limit: https://console.anthropic.com/settings/keys."
+        },
+        {
+          "name": "openai_api_key",
+          "provider": "openai",
+          "whereToGet": "For an openai/ model: create an API key in the OpenAI platform, in a project with its own budget: https://platform.openai.com/api-keys."
+        },
+        {
+          "name": "gemini_api_key",
+          "provider": "google",
+          "whereToGet": "For a google/ model: create an API key in Google AI Studio, in a project with its own budget: https://aistudio.google.com/apikey."
+        }
+      ],
+      "effortValues": [],
+      "noEffort": true,
+      "defaultModel": "anthropic/claude-opus-5-5",
+      "supportLevels": {
+        "deep-scan": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "security-audit": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "review": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "plan": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "implement": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "review-response": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        }
+      }
     }
   }
 }

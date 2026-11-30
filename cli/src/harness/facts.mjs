@@ -12,6 +12,7 @@ import { FACTS as antigravityFacts } from "./antigravity.mjs";
 import { FACTS as claudeCodeFacts } from "./claude-code.mjs";
 import { FACTS as codexFacts } from "./codex.mjs";
 import { FACTS as geminiFacts } from "./gemini.mjs";
+import { FACTS as opencodeFacts } from "./opencode.mjs";
 import { SECURITY_STAGES, STAGES, SUPPORT_LEVELS, SUPPORT_TABLE } from "./support-levels.mjs";
 
 export { SECURITY_STAGES, STAGES, SUPPORT_LEVELS };
@@ -22,6 +23,7 @@ const ADAPTERS = {
   codex: codexFacts,
   gemini: geminiFacts,
   antigravity: antigravityFacts,
+  opencode: opencodeFacts,
 };
 
 const COMMENT =
@@ -31,7 +33,7 @@ const COMMENT =
  * @typedef {{ level: string | null, run: string | null, wired: boolean }} Cell
  * @typedef {{
  *   displayName: string,
- *   secrets: Array<{ name: string, whereToGet: string }>,
+ *   secrets: Array<{ name: string, whereToGet: string, provider?: string }>,
  *   effortValues: string[],
  *   noEffort: boolean,
  *   defaultModel: string,

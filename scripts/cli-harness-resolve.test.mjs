@@ -53,11 +53,11 @@ describe("which harness a Stage runs on", () => {
     assert.match(refused, /Cursor CLI, which the model proxy cannot front/);
   });
 
-  for (const name of ["opencode", "custom:mine"]) {
+  for (const name of ["custom:mine"]) {
     it(`refuses ${name}, which has no adapter in this version`, () => {
       const { refused } = resolve(name);
       assert.match(refused, /no adapter in this version/);
-      assert.match(refused, /claude-code and codex and gemini and antigravity/);
+      assert.match(refused, /claude-code and codex and gemini and antigravity and opencode/);
     });
   }
 
@@ -70,7 +70,13 @@ describe("which harness a Stage runs on", () => {
       "opencode",
       "cursor",
     ]);
-    assert.deepEqual(Object.keys(ADAPTERS), ["claude-code", "codex", "gemini", "antigravity"]);
+    assert.deepEqual(Object.keys(ADAPTERS), [
+      "claude-code",
+      "codex",
+      "gemini",
+      "antigravity",
+      "opencode",
+    ]);
     assert.deepEqual(Object.keys(readHarnesses().harnesses), Object.keys(ADAPTERS));
     for (const [name, adapter] of Object.entries(ADAPTERS)) {
       assert.equal(adapter().identity.name, name);

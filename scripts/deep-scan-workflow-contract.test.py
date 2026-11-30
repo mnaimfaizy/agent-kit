@@ -421,8 +421,8 @@ def test_the_check_refuses_a_bad_model_or_limit_and_a_sum_past_the_timeout() -> 
     assert "m --x" not in run_check(model="m --x").stdout
 
 
-def test_the_check_refuses_every_harness_but_the_four_that_run_the_scan() -> None:
-    for harness in ("opencode", "cursor", "custom:mine"):
+def test_the_check_refuses_every_harness_that_does_not_run_this_stage() -> None:
+    for harness in ("cursor", "custom:mine"):
         result = run_check(harness=harness)
         assert result.returncode == 1, harness
         assert f"The {harness} harness is not yet wired for the Deep scan Stage" in result.stdout, result.stdout
@@ -609,6 +609,57 @@ def test_the_check_takes_exactly_one_model_credential() -> None:
     assert "claude_code_oauth_token" in neither.stdout and "anthropic_api_key" in neither.stdout
 
 
+OPENCODE = {"harness": "opencode", "model": "", "has_openai_key": "false", "has_gemini_key": "false"}
+# Each provider of opencode's, with a model, the check's flag and the secret's variable.
+OPENCODE_PROVIDERS = (
+    ("anthropic/claude-x", "has_api_key", "anthropic_api_key", "ANTHROPIC_API_KEY"),
+    ("openai/gpt-x", "has_openai_key", "openai_api_key", "OPENAI_API_KEY"),
+    ("google/gemini-x", "has_gemini_key", "gemini_api_key", "GEMINI_API_KEY"),
+)
+
+
+def test_the_check_runs_opencode_on_the_key_of_its_models_provider() -> None:
+    default = json.loads((ROOT / "cli" / "harnesses.json").read_text(encoding="utf-8"))["harnesses"]["opencode"]
+    result, outputs = check_output(**{**OPENCODE, "has_api_key": "true"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert outputs == {"harness": "opencode", "model": default["defaultModel"], "effort": ""}
+    for model, flag, secret, _ in OPENCODE_PROVIDERS:
+        only = {**OPENCODE, "has_api_key": "false", "model": model}
+        result, outputs = check_output(**{**only, flag: "true"})
+        assert result.returncode == 0 and outputs["model"] == model, (model, result.stdout)
+        # A subscription token is no provider's key.
+        none = run_check(**only, has_oauth_token="true")
+        assert none.returncode == 1, model
+        assert f"The opencode harness needs the {secret} secret" in none.stdout, none.stdout
+
+
+def test_the_check_refuses_an_opencode_model_with_no_profile_unless_inherited() -> None:
+    for model in ("claude-opus-5-5", "openrouter/x", "gemini-api/x", "anthropic/"):
+        refused = run_check(**{**OPENCODE, "model": model})
+        assert refused.returncode == 1, model
+        assert "::error title=Invalid model input::" in refused.stdout
+        assert "anthropic, openai or google" in refused.stdout
+        result, outputs = check_output(**{**OPENCODE, "model": model}, model_inherited="true")
+        assert result.returncode == 0, (model, result.stdout)
+        assert outputs["model"] == "anthropic/claude-opus-5-5"
+        assert "::notice title=Model dropped::AGENT_KIT_MODEL is not a model opencode can use" in result.stdout
+
+
+def test_the_check_takes_no_effort_on_opencode() -> None:
+    refused = run_check(**OPENCODE, effort="high")
+    assert refused.returncode == 1 and "opencode has no effort setting" in refused.stdout
+    result, outputs = check_output(**OPENCODE, effort="high", effort_inherited="true")
+    assert result.returncode == 0 and outputs["effort"] == "", result.stdout
+
+
+def test_the_check_refuses_opencode_1x_with_a_pointer_to_the_custom_harness_docs() -> None:
+    for harness in ("opencode-ai", "opencode-ai@1.19.6", "opencode@1", "opencode-v1"):
+        result = run_check(harness=harness)
+        assert result.returncode == 1, harness
+        assert "::error title=opencode 1.x::" in result.stdout, result.stdout
+        assert "Custom harness" in result.stdout and "docs/harnesses.md#opencode-1x" in result.stdout
+
+
 # --- the launcher step, run under bash with a fake agent-kit ---------------------
 
 FAKE_KEY = "sk-ant-api03-fake-ci-key"
@@ -792,6 +843,31 @@ def test_the_launcher_names_antigravity_and_keeps_the_gemini_key_alone() -> None
     none, args, _ = run_launcher(harness="antigravity", openai_api_key=FAKE_OPENAI_KEY)
     assert none.returncode == 1 and args == [], "deep-scan never ran"
     assert "::error title=No model credential::" in none.stdout
+
+
+def test_the_launcher_names_opencode_and_keeps_its_providers_key_alone() -> None:
+    every = {
+        "anthropic_api_key": FAKE_KEY,
+        "openai_api_key": FAKE_OPENAI_KEY,
+        "gemini_api_key": FAKE_GEMINI_KEY,
+    }
+    for model, _, secret, variable in OPENCODE_PROVIDERS:
+        result, args, seen = run_launcher(
+            harness="opencode",
+            runner_env={"MODEL": model},
+            claude_code_oauth_token=FAKE_TOKEN,
+            **every,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert args[args.index("--harness") + 1] == "opencode"
+        assert args[args.index("--credential") + 1] == "api-key"
+        assert args[args.index("--model") + 1] == model
+        kept = {name for name, value in seen.items() if name.endswith(("_KEY", "_TOKEN")) and value != "<unset>"}
+        assert kept == {variable}, (model, seen)
+        others = {name: value for name, value in every.items() if name != secret}
+        none, args, _ = run_launcher(harness="opencode", runner_env={"MODEL": model}, **others)
+        assert none.returncode == 1 and args == [], "deep-scan never ran"
+        assert "::error title=No model credential::" in none.stdout
 
 
 def test_the_launcher_passes_the_effort_as_a_flag_only_when_it_is_set() -> None:

@@ -161,27 +161,30 @@ export async function cutNetwork(driver, out) {
  *   driver: import("./lifecycle.mjs").Driver,
  *   clocks: Clocks,
  *   harness: string,
+ *   model?: string,
  *   credential: string,
  *   credentialKind: "api-key" | "subscription",
  *   maxTokens: number,
  *   modelApi?: string,
- * }} opts  `modelApi` is the proxy's upstream; only tests pass another.
+ * }} opts  `modelApi` is the proxy's upstream; only tests pass another. On
+ *   opencode, `model` picks the provider, so the profile.
  * @returns the caller key, the route, and the proxy.
  */
 export async function openModelRoute({
   driver,
   clocks,
   harness,
+  model,
   credential,
   credentialKind,
   maxTokens,
   modelApi,
 }) {
-  const callerKey = callerKeyFor(credentialKind, harness);
+  const callerKey = callerKeyFor(credentialKind, harness, model);
   let proxy = null;
   const route = await driver.openModelRoute(async (bind) => {
     proxy = await startModelProxy({
-      profile: ADAPTERS[harness]().modelRoute.profile,
+      profile: ADAPTERS[harness]({ model }).modelRoute.profile,
       credential,
       kind: credentialKind,
       bind,
