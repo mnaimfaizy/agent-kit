@@ -36,7 +36,7 @@
  * repository.
  *
  * Environment (set by the workflow): GITHUB_REPOSITORY, GITHUB_SERVER_URL,
- * and for `status start` GITHUB_OUTPUT.
+ * and for `publish` and `status start` GITHUB_OUTPUT.
  */
 
 import { execFileSync } from "node:child_process";
@@ -332,6 +332,8 @@ export const CAPS = Object.freeze({
   notes: 50,
   summary: 500,
   note: 500,
+  /** A finding's path, which a moved finding's comment quotes. */
+  path: 1000,
   body: 10_000,
   reply: MAX_REPLY_CHARS,
   /** The report's own comment, which GitHub caps at 65536 characters. */
@@ -392,7 +394,10 @@ export function parseResult(data) {
       `entry ${at} is neither a new finding nor an existing one`,
     );
     within(entry.summary.length, CAPS.summary, "characters in a summary");
-    if (fresh) within(entry.body.length, CAPS.body, "characters in a body");
+    if (fresh) {
+      within(entry.path.length, CAPS.path, "characters in a path");
+      within(entry.body.length, CAPS.body, "characters in a body");
+    }
   }
   for (const key of ["fixed", "checked"]) {
     const notes = value[key];
@@ -671,6 +676,9 @@ function publish(args) {
     throw new Unpublishable(`the Review report would be over the cap of ${CAPS.report} characters`);
   }
 
+  // From here on a failure may leave part of the review posted, which the
+  // status comment says; every refusal above has written nothing.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "wrote=true\n");
   const posted = plan.comments.length ? postReview(pr, head, marker, plan.comments) : new Map();
   const written = (c) => c.user?.login === REVIEWER_REST_LOGIN && c.body?.includes(marker);
   if (fetchList(`repos/${slug}/issues/${pr}/comments`).some(written)) {
@@ -753,10 +761,12 @@ const given = (args, name) =>
   args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? "";
 
 /** What the status comment says at the end. */
-function outcome({ published, code }) {
+function outcome({ published, code, wrote }) {
   if (published === "success") return "completed. See the Review report.";
   if (published === "failure") {
-    return "failed while publishing the review; part of it may be posted. See the run.";
+    return wrote === "true"
+      ? "failed while publishing the review; part of it may be posted. See the run."
+      : "failed: the review could not be published, and nothing was posted. See the run.";
   }
   if (code === "3") {
     return "stopped at a limit before it completed; nothing was published. See the run.";
@@ -789,6 +799,7 @@ function status([step, ...args]) {
     const state = outcome({
       published: given(args, "published"),
       code: given(args, "stage-code"),
+      wrote: given(args, "wrote"),
     });
     try {
       post(`repos/${slug}/issues/comments/${id}`, { body: body(state) }, "PATCH");

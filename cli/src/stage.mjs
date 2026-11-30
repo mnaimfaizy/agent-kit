@@ -204,6 +204,9 @@ export async function runStage({
   if (inputPaths.length && !definition.TAKES_INPUTS) {
     return usage(`stage ${stage} takes no --input.`);
   }
+  if (untracked && !definition.TAKES_UNTRACKED) {
+    return usage(`stage ${stage} takes no --untracked.`);
+  }
   const inputs = readInputs(cwd, inputPaths);
   if ("error" in inputs) return usage(inputs.error);
   /** The files the run writes: each new, its own, in a folder that exists. */

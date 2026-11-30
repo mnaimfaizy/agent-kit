@@ -21,6 +21,8 @@ export const PROMPT_PATH = `${IN_DIR}/prompt.md`;
 export const RESULT_PATH = "/agent-kit/out/report.md";
 /** What the file is called when no flag names it. */
 export const RESULT_NAME = "result.md";
+/** A full audit also reads the untracked files (`--untracked`). */
+export const TAKES_UNTRACKED = true;
 /** The page that describes this Stage on the Launcher. */
 export const DOCS_PAGE = "security-audit.md#the-audit-through-the-launcher";
 /** The most of a result that is read out of the sandbox. */

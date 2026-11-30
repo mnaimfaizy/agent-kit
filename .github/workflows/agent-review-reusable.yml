@@ -1288,6 +1288,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # A force push or a deleted branch during the run leaves a reviewed
+          # commit on no branch this checkout fetched, and GitHub serves no
+          # fetch of it without a credential in git: stop, with the cause.
+          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+            if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
+              echo "::error title=Review not published::The reviewed commit $sha is on no branch of the repository: a force push or a deleted branch during the run. Nothing was published. Add the review label again to review the new head."
+              exit 1
+            fi
+          done
           OUT="$RUNNER_TEMP/review-publish"
           mkdir -p "$OUT"
           printf '%s' "$RESULT_0" "$RESULT_1" "$RESULT_2" "$RESULT_3" | base64 -d > "$OUT/review.json"
@@ -1308,12 +1317,13 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STAGE_CODE: ${{ needs.review.outputs.stage_code }}
           PUBLISHED: ${{ steps.publish.outcome }}
+          WROTE: ${{ steps.publish.outputs.wrote }}
         shell: bash
         run: |
           set -euo pipefail
           node .github/agent-runtime/review-threads.mjs status finish --comment "$COMMENT_ID" \
             --harness "$HARNESS" --run-url "$RUN_URL" \
-            "--published=$PUBLISHED" "--stage-code=$STAGE_CODE"
+            "--published=$PUBLISHED" "--stage-code=$STAGE_CODE" "--wrote=$WROTE"
 
   # Auto mode (the Handoff): a finished review that left findings starts one
   # Review response round. Off unless the Caller passes `response_mode: auto`.

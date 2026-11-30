@@ -479,6 +479,8 @@ describe("publish: nothing is published", () => {
     ["a summary", { ...empty, entries: [finding("a", 1, { summary: "s".repeat(501) })] }],
     ["a body", { ...empty, entries: [finding("a", 1, { body: "b".repeat(10_001) })] }],
     ["a note", { ...empty, fixed: { spec: ["n".repeat(501)] } }],
+    // Copied into the move note, a long path would pass GitHub's comment limit.
+    ["a path", { ...empty, entries: [finding("p".repeat(1001), 1, { summary: "s", body: "b" })] }],
     ["a reply", { ...empty, replies: [{ thread: threadUrl(11), reply: "r".repeat(4001) }] }],
     ["the file", `${JSON.stringify(empty)}${" ".repeat(256 * 1024)}`],
     [
@@ -500,6 +502,15 @@ describe("publish: nothing is published", () => {
     it(`for ${name}`, () => nothing(publish(result)));
   }
 
+  it("moves a finding whose path is at its cap, the comment within GitHub's limit", () => {
+    const res = publish({
+      ...empty,
+      entries: [finding("@".repeat(1000), 1, { summary: "s", body: "@a".repeat(5000) })],
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.ok(review(res).comments[0].body.length < 65536);
+  });
+
   it("takes the shapes the Launcher takes, and no others", () => {
     for (const { result, name } of FIXTURES.valid) {
       assert.equal(invalidInLauncher(Buffer.from(JSON.stringify(result))), null, name);
@@ -514,6 +525,30 @@ describe("publish: nothing is published", () => {
     const res = publish('{"entries": "::stop-commands::AGENT-TEXT"}');
     nothing(res);
     assert.doesNotMatch(res.text, /AGENT-TEXT/);
+  });
+});
+
+describe("publish: whether it began to write", () => {
+  const one = { ...empty, entries: [finding("src/app.js", 2)] };
+
+  it("says so before its first write, even one GitHub refuses", () => {
+    for (const options of [{}, { fail: "/reviews" }, { fail: "/issues/7/comments" }]) {
+      const res = publish(one, options);
+      assert.match(res.output, /^wrote=true$/m, res.text);
+    }
+    assert.match(publish(empty).output, /^wrote=true$/m);
+  });
+
+  it("says nothing of it when it refuses before writing", () => {
+    for (const result of [
+      "no JSON",
+      { ...empty, replies: [{ thread: threadUrl(13), reply: "r" }] },
+    ]) {
+      const res = publish(result);
+      assert.equal(res.code, 1, res.text);
+      assert.deepEqual(res.writes, []);
+      assert.equal(res.output, "");
+    }
   });
 });
 
@@ -541,14 +576,15 @@ describe("status: the one kit-written comment of a run", () => {
     );
   });
 
-  for (const [published, code, outcome] of [
-    ["success", "0", /completed\. See the Review report/],
-    ["failure", "0", /failed while publishing the review; part of it may be posted/],
+  for (const [published, code, outcome, wrote = ""] of [
+    ["success", "0", /completed\. See the Review report/, "true"],
+    ["failure", "0", /failed while publishing the review; part of it may be posted/, "true"],
+    ["failure", "0", /failed: the review could not be published, and nothing was posted/],
     ["", "3", /stopped at a limit .* nothing was published/],
     ["", "1", /failed: nothing was published/],
     ["", "", /failed: nothing was published/],
   ]) {
-    it(`is edited to the outcome (publish ${published || "skipped"}, exit ${code || "none"})`, () => {
+    it(`is edited to the outcome (publish ${published || "skipped"}, exit ${code || "none"}, ${wrote ? "writes begun" : "no write"})`, () => {
       const res = run(() => [
         "status",
         "finish",
@@ -557,6 +593,7 @@ describe("status: the one kit-written comment of a run", () => {
         ...shared,
         `--published=${published}`,
         `--stage-code=${code}`,
+        `--wrote=${wrote}`,
       ]);
       assert.equal(res.code, 0, res.text);
       assert.equal(res.writes[0].method, "PATCH");

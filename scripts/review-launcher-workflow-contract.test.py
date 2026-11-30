@@ -132,6 +132,8 @@ def test_publish_runs_only_for_a_completed_review_with_the_job_token() -> None:
     finish = step("Edit the status comment to the outcome", "publish")
     assert finish["if"] == "${{ always() && needs.review.outputs.status_comment != '' }}"
     assert finish["env"]["PUBLISHED"] == "${{ steps.publish.outcome }}"
+    assert finish["env"]["WROTE"] == "${{ steps.publish.outputs.wrote }}"
+    assert '"--wrote=$WROTE"' in finish["run"]
 
 
 def test_a_result_at_its_cap_crosses_in_parts_a_variable_can_hold() -> None:
@@ -153,6 +155,45 @@ def test_the_examples_grant_what_the_jobs_request() -> None:
     for job in workflow()["jobs"].values():
         for scope, level in job["permissions"].items():
             assert granted[scope] in (level, "write"), scope
+
+
+def run_publish(have: bool) -> subprocess.CompletedProcess:
+    """The publish step's script, with the reviewed commits in the checkout or not."""
+    bash = shutil.which("bash")
+    assert bash, "bash is required to run step scripts"
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "step.sh"
+        found = "return 0" if have else 'if [ "$1" = cat-file ]; then return 1; fi; return 0'
+        fakes = f"git() {{ {found}; }}\nnode() {{ echo NODE-RAN; }}\n"
+        script.write_text(fakes + step("Publish the review", "publish")["run"], encoding="utf-8", newline="\n")
+        env = {
+            **os.environ,
+            "RUNNER_TEMP": Path(tmp).as_posix(),
+            "PR": "7",
+            "BASE_SHA": "b" * 40,
+            "HEAD_SHA": "a" * 40,
+            "HARNESS": "codex",
+            "RUN_URL": "https://github.com/o/r/actions/runs/1",
+            "RESULT_0": "",
+            "RESULT_1": "",
+            "RESULT_2": "",
+            "RESULT_3": "",
+            "LISTED": "",
+        }
+        return subprocess.run([bash, script.as_posix()], env=env, capture_output=True, text=True, check=False)
+
+
+def test_publish_names_the_cause_when_the_reviewed_head_is_gone() -> None:
+    # A force push or a deleted branch during the run leaves the head on no
+    # branch the checkout fetched: nothing is posted, and the run says why.
+    gone = run_publish(have=False)
+    assert gone.returncode == 1, gone.stdout + gone.stderr
+    assert "::error title=Review not published::" in gone.stdout
+    assert "force push" in gone.stdout and "Nothing was published" in gone.stdout
+    assert "NODE-RAN" not in gone.stdout
+    there = run_publish(have=True)
+    assert there.returncode == 0, there.stdout + there.stderr
+    assert "NODE-RAN" in there.stdout
 
 
 def run_choice(harness: str, has_stage: bool, launcher: str = "true") -> str:

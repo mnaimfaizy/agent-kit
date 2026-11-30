@@ -220,6 +220,13 @@ describe("agent-kit stage review: the brief and its files", () => {
     assert.match(res.err, /same\.txt/);
   });
 
+  it("takes no --untracked: the review sees the checked-out commit alone", async () => {
+    const res = await review(["--untracked"]);
+    assert.equal(res.code, 2, res.text);
+    assert.match(res.err, /stage review takes no --untracked/);
+    assert.equal(lifecycle(res).length, 0);
+  });
+
   it("is a flag of the review alone", async () => {
     const [a] = inputs({ "a.txt": "a" });
     const res = await review(["--input", a], { command: ["stage", "audit"] });
