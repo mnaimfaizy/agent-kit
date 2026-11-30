@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent-kit Custom harness",
+  "description": "A Custom harness (ADR 0027): .agent-kit/harnesses/<name>.json, selected as custom:<name> and read only from the trusted commit. It holds data, never commands.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "package",
+    "version",
+    "profile",
+    "default_model",
+    "launch",
+    "checkout_config",
+    "instruction_files"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "display_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,59}$",
+      "errorMessage": "must be a short plain name: letters, digits, spaces and . _ ( ) + -"
+    },
+    "package": {
+      "type": "string",
+      "maxLength": 214,
+      "pattern": "^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$",
+      "errorMessage": "must be one npm package name, with no version, URL or path"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",
+      "errorMessage": "must be an exact version, such as 1.2.3: no range, tag or wildcard"
+    },
+    "profile": {
+      "enum": ["anthropic", "openai", "gemini-api"],
+      "errorMessage": "must name a model proxy profile: anthropic, openai or gemini-api"
+    },
+    "hosts": {
+      "not": {},
+      "errorMessage": "a Custom harness names no hosts: its sandbox reaches only the model proxy, through its profile"
+    },
+    "default_model": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/\\[\\]-]*$",
+      "errorMessage": "must be a plain model id"
+    },
+    "effort_values": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "errorMessage": "must be a plain effort name"
+      }
+    },
+    "launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["argv"],
+      "properties": {
+        "argv": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?![\\s\\S]*(?<!\\$)\\{(?!(?:model|effort|brief|proxy_url)\\})[A-Za-z_][A-Za-z0-9_-]*\\})[^\\u0000]*$"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?![\\s\\S]*(?<!\\$)\\{(?!(?:model|effort|brief|proxy_url)\\})[A-Za-z_][A-Za-z0-9_-]*\\})[^\\u0000]*$"
+                }
+              }
+            ],
+            "errorMessage": "must be a word, or a list of words left out together when a slot in them is empty; the only slots are {model}, {effort}, {brief} and {proxy_url}"
+          }
+        },
+        "stdin": {
+          "enum": ["{brief}", null],
+          "errorMessage": "must be \"{brief}\", to pass the brief on stdin, or null"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "text"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/agent-kit/custom/(?!(?:.*/)?\\.{1,2}(?:/|$))[A-Za-z0-9._][A-Za-z0-9._/-]*(?<!/)$",
+                "errorMessage": "must be a file under /agent-kit/custom/, with no . or .. part"
+              },
+              "text": {
+                "type": "string",
+                "pattern": "^(?![\\s\\S]*(?<!\\$)\\{(?!(?:model|effort|brief|proxy_url)\\})[A-Za-z_][A-Za-z0-9_-]*\\})[^\\u0000]*$",
+                "errorMessage": "must be text whose only slots are {model}, {effort}, {brief} and {proxy_url}"
+              }
+            }
+          }
+        },
+        "env": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(?!(?:GITHUB_|GH_|ACTIONS_|AGENT_KIT_|(?:ANTHROPIC|OPENAI|GEMINI)_API_KEY$))[A-Za-z_][A-Za-z0-9_]*$",
+            "errorMessage": "must be a variable name; the kit sets the credential variable and the AGENT_KIT_ ones, and no GitHub variable enters the sandbox"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(?![\\s\\S]*(?<!\\$)\\{(?!(?:model|effort|brief|proxy_url)\\})[A-Za-z_][A-Za-z0-9_-]*\\})[^\\u0000]*$",
+            "errorMessage": "must be text whose only slots are {model}, {effort}, {brief} and {proxy_url}"
+          }
+        }
+      }
+    },
+    "checkout_config": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!\\.git(?:/|$))[A-Za-z0-9._@][A-Za-z0-9._@/-]*(?<!/)$",
+        "errorMessage": "must be a path in the repository: relative, with no . or .. part, and not .git"
+      }
+    },
+    "instruction_files": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!\\.git(?:/|$))[A-Za-z0-9._@][A-Za-z0-9._@/-]*(?<!/)$",
+        "errorMessage": "must be a path in the repository: relative, with no . or .. part, and not .git"
+      }
+    },
+    "probe_shell_tool": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]+$",
+      "errorMessage": "must be the name of one tool the harness declares"
+    },
+    "support_levels": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deep-scan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "run"],
+          "properties": {
+            "level": {
+              "enum": ["tried", "verified"],
+              "errorMessage": "must be tried or verified: leave a Stage with no recorded run out"
+            },
+            "run": {
+              "type": "string",
+              "pattern": "^https://[^\\s]+$",
+              "errorMessage": "must be the https URL of the run"
+            }
+          }
+        },
+        "security-audit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "run"],
+          "properties": {
+            "level": {
+              "enum": ["tried", "verified"],
+              "errorMessage": "must be tried or verified: leave a Stage with no recorded run out"
+            },
+            "run": {
+              "type": "string",
+              "pattern": "^https://[^\\s]+$",
+              "errorMessage": "must be the https URL of the run"
+            }
+          }
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "run"],
+          "properties": {
+            "level": {
+              "enum": ["tried", "verified"],
+              "errorMessage": "must be tried or verified: leave a Stage with no recorded run out"
+            },
+            "run": {
+              "type": "string",
+              "pattern": "^https://[^\\s]+$",
+              "errorMessage": "must be the https URL of the run"
+            }
+          }
+        },
+        "plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "run"],
+          "properties": {
+            "level": {
+              "enum": ["tried", "verified"],
+              "errorMessage": "must be tried or verified: leave a Stage with no recorded run out"
+            },
+            "run": {
+              "type": "string",
+              "pattern": "^https://[^\\s]+$",
+              "errorMessage": "must be the https URL of the run"
+            }
+          }
+        },
+        "implement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "run"],
+          "properties": {
+            "level": {
+              "enum": ["tried", "verified"],
+              "errorMessage": "must be tried or verified: leave a Stage with no recorded run out"
+            },
+            "run": {
+              "type": "string",
+              "pattern": "^https://[^\\s]+$",
+              "errorMessage": "must be the https URL of the run"
+            }
+          }
+        },
+        "review-response": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "run"],
+          "properties": {
+            "level": {
+              "enum": ["tried", "verified"],
+              "errorMessage": "must be tried or verified: leave a Stage with no recorded run out"
+            },
+            "run": {
+              "type": "string",
+              "pattern": "^https://[^\\s]+$",
+              "errorMessage": "must be the https URL of the run"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -10,10 +10,10 @@
 // that plan.
 
 import { firstLine } from "../exec.mjs";
-import { ADAPTERS, DEFAULT_HARNESS } from "../harness/adapters.mjs";
+import { adapterFor, DEFAULT_HARNESS } from "../harness/adapters.mjs";
 import { checkSafePath, UnsafePathError } from "../safe-paths.mjs";
 import { isMapping, parseYamlSubset, stripBom } from "../yaml-subset.mjs";
-import { HARNESS_TEXT } from "./harness-text.mjs";
+import { textFor } from "./harness-text.mjs";
 
 /** Where a Consumer's security-audit skill lives, as Agent-kit installs it. */
 export const SKILL_DIR = ".claude/skills/security-audit";
@@ -58,7 +58,7 @@ export function agentPlan({
   kind,
   callerKey,
 } = {}) {
-  return ADAPTERS[harness]({
+  return adapterFor(harness)({
     stage: "deep-scan",
     proxyUrl: baseUrl,
     briefPath: BRIEF_PATH,
@@ -267,7 +267,7 @@ export function agentBrief({
   return [
     "# Deep scan brief, from the agent-kit deep-scan launcher",
     "",
-    `This is the launcher's brief. You are running inside the closed, disposable sandbox that \`agent-kit deep-scan\` started for a Deep scan: run the security-audit skill in \`deep\` mode, by the procedure below. Your only network route is the launcher's model proxy, and ${HARNESS_TEXT[harness].webOff}.`,
+    `This is the launcher's brief. You are running inside the closed, disposable sandbox that \`agent-kit deep-scan\` started for a Deep scan: run the security-audit skill in \`deep\` mode, by the procedure below. Your only network route is the launcher's model proxy, and ${textFor(harness).webOff}.`,
     "",
     "## Where things are",
     "",
@@ -304,7 +304,7 @@ export function agentBrief({
  * @returns {string[]}
  */
 export function removedLines(harness, paths) {
-  const { launch, checkoutConfig } = ADAPTERS[harness]();
+  const { launch, checkoutConfig } = adapterFor(harness)();
   if (!launch.removeCheckoutConfig) return [];
   const removed = checkoutConfig.map((path) => `\`${path}\``).join(", ");
   return [

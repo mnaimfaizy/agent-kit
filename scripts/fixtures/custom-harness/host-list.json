@@ -1,0 +1,39 @@
+{
+  "display_name": "My Codex",
+  "package": "@openai/codex",
+  "version": "0.172.0",
+  "profile": "openai",
+  "default_model": "gpt-6.2-sol",
+  "effort_values": ["low", "high"],
+  "launch": {
+    "argv": [
+      "codex",
+      "exec",
+      "--skip-git-repo-check",
+      "--dangerously-bypass-approvals-and-sandbox",
+      ["--model", "{model}"],
+      ["--config", "model_reasoning_effort=\"{effort}\""],
+      "-"
+    ],
+    "stdin": "{brief}",
+    "files": [
+      {
+        "path": "/agent-kit/custom/config.toml",
+        "text": "model_provider = \"mine\"\n[model_providers.mine]\nname = \"mine\"\nbase_url = \"{proxy_url}/v1\"\nenv_key = \"OPENAI_API_KEY\"\nwire_api = \"responses\"\n"
+      }
+    ],
+    "env": {
+      "CODEX_HOME": "/agent-kit/custom"
+    }
+  },
+  "checkout_config": [".codex"],
+  "instruction_files": ["AGENTS.md"],
+  "probe_shell_tool": "shell",
+  "support_levels": {
+    "deep-scan": {
+      "level": "tried",
+      "run": "https://github.com/o/r/actions/runs/1"
+    }
+  },
+  "hosts": ["api.example.com"]
+}

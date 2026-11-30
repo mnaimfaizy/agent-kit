@@ -38,7 +38,7 @@ import {
   SUBSCRIPTION,
   withoutCredentials,
 } from "./deep-scan/credential.mjs";
-import { HARNESS_TEXT } from "./deep-scan/harness-text.mjs";
+import { textFor } from "./deep-scan/harness-text.mjs";
 import {
   describeLimits,
   parseLimits,
@@ -55,9 +55,9 @@ import { cutNetwork, openModelRoute, runInSandbox } from "./deep-scan/sandbox-ru
 import { indent, StepFailed } from "./deep-scan/steps.mjs";
 import { tarOf } from "./deep-scan/tar.mjs";
 import { firstLine } from "./exec.mjs";
-import { ADAPTERS } from "./harness/adapters.mjs";
-import { effortFor, readHarnesses } from "./harness/facts.mjs";
-import { resolveHarness } from "./harness/resolve.mjs";
+import { adapterFor } from "./harness/adapters.mjs";
+import { effortFor, harnessFacts } from "./harness/facts.mjs";
+import { loadHarness, resolveHarness } from "./harness/resolve.mjs";
 import * as audit from "./stage/audit.mjs";
 import { WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
 import { CLI_VERSION } from "./tags.mjs";
@@ -174,7 +174,15 @@ export async function runStage({
     return refuse([resolved.refused], HARNESS_DOCS_URL);
   }
   const { harness } = resolved;
-  const facts = readHarnesses().harnesses[harness];
+  // A Custom harness is its file at the trusted commit (ADR 0027).
+  const custom = loadHarness({
+    harness,
+    runner: withoutCredentials(hostRunner, [env, process.env]),
+    cwd,
+    trustedRef,
+  });
+  if (custom.refused !== undefined) return refuse(custom.refused, HARNESS_DOCS_URL);
+  const facts = harnessFacts(harness);
   if (effort !== undefined && (effort === "" || "refused" in effortFor(facts, { effort }))) {
     return usage(
       facts.noEffort
@@ -311,7 +319,7 @@ export async function runStage({
   }
 
   const request = { stage: definition.STAGE, credentialKind: chosen.kind };
-  const shape = ADAPTERS[harness](request);
+  const shape = adapterFor(harness)(request);
   let workspace;
   try {
     workspace = await workspaceTar({
@@ -430,7 +438,7 @@ async function launch({
     ]),
     "copying the brief in",
   );
-  const plan = ADAPTERS[harness]({
+  const plan = adapterFor(harness)({
     stage: definition.STAGE,
     proxyUrl: route.url,
     briefPath: definition.PROMPT_PATH,
@@ -445,7 +453,7 @@ async function launch({
   const { displayName, version } = plan.identity;
   const unasked = `${displayName}'s default`;
   out(
-    `Agent step: ${displayName} ${version} (${HARNESS_TEXT[harness].agentStep(kind)}, ${turnLimit ? `at most ${limits.turns} turns` : "no turn limit"}; requested model: ${model ?? unasked}, effort: ${effort ?? unasked}).`,
+    `Agent step: ${displayName} ${version} (${textFor(harness, model).agentStep(kind)}, ${turnLimit ? `at most ${limits.turns} turns` : "no turn limit"}; requested model: ${model ?? unasked}, effort: ${effort ?? unasked}).`,
   );
   clocks.end();
   clocks.begin("scan", limits.scanMinutes);
@@ -472,7 +480,7 @@ async function launch({
   );
   if (!publicLog && proxy?.credentialRefused()) {
     err(
-      `The model API refused the credential from ${credentialFrom}: every answer was ${HARNESS_TEXT[harness].refusedAs ?? "401 or 403"}. ${HARNESS_TEXT[harness].keyRefused}.`,
+      `The model API refused the credential from ${credentialFrom}: every answer was ${textFor(harness, model).refusedAs ?? "401 or 403"}. ${textFor(harness, model).keyRefused}.`,
     );
   }
 

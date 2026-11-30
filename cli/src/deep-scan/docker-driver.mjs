@@ -101,10 +101,14 @@ export function dockerDriver({ runtime, id, call, plan }) {
     container: name,
 
     async prepare(steps, { archive, out, branch, short, why = "the recipe names no image" }) {
-      const harness = pinnedHarnessImage(plan.installLayer);
+      // A Custom harness has no Harness image: its npm package is layered on
+      // the recipe's image, or on the kit's base.
+      const { npm } = plan.installLayer;
+      const harness = npm === undefined ? pinnedHarnessImage(plan.installLayer) : null;
+      const named = steps.dockerfile !== undefined || steps.image !== undefined;
       // No image of the recipe's: the sandbox runs the Harness image, which
       // is not this run's to remove.
-      if (steps.dockerfile === undefined && steps.image === undefined) {
+      if (!named && harness !== null) {
         out(
           `Image: pulling the Harness image ${harness}, which holds the pinned ${displayName}; ${why}.`,
         );
@@ -128,7 +132,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
           `building ${steps.dockerfile}`,
           { showOutput: true },
         );
-      } else {
+      } else if (steps.image !== undefined) {
         base = steps.image;
         out(`Image: pulling ${base}.`);
         const note = imageDigestNote(base);
@@ -136,14 +140,18 @@ export function dockerDriver({ runtime, id, call, plan }) {
         must(await docker(["pull", base]), `pulling ${base}`, { showOutput: true });
       }
       out(
-        `Image: layering the pinned ${displayName}, auto-updater off, from the Harness image ${harness}.`,
+        npm === undefined
+          ? `Image: layering the pinned ${displayName}, auto-updater off, from the Harness image ${harness}.`
+          : `Image: installing ${npm} from npm for ${displayName}, on ${named ? "that image" : `the kit's base image; ${why}`}.`,
       );
       resources.push(["image", name]);
       const layered = await docker(["build", "--label", label, "--tag", name, "-"], {
         stdin: layerDockerfile(base, plan.installLayer),
       });
       refuseMusl(layered, steps);
-      must(layered, `layering ${displayName} on ${base}`, { showOutput: true });
+      must(layered, `layering ${displayName} on ${base ?? "the kit's base image"}`, {
+        showOutput: true,
+      });
       sandboxImage = name;
     },
 

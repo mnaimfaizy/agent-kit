@@ -295,7 +295,12 @@ describe("agent-kit stage audit: refusals before anything runs", () => {
   for (const [why, args, code, message] of [
     ["an unknown harness", ["--harness", "claude"], 2, /no known harness/],
     ["Cursor CLI", ["--harness", "cursor"], 1, /model proxy cannot front/],
-    ["a harness with no adapter", ["--harness", "custom:mine"], 1, /no adapter in this version/],
+    [
+      "a Custom harness the trusted commit lacks",
+      ["--harness", "custom:mine"],
+      1,
+      /mine\.json is not in main/,
+    ],
     [
       "an effort on a harness that has none",
       ["--harness", "gemini", "--effort", "high"],
