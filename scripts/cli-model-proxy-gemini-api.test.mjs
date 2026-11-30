@@ -154,7 +154,6 @@ describe("the gemini-api profile's upstream, credential and routes", () => {
         `${WHOLE}?key=${CALLER}`,
         `${WHOLE}?key=AIza-another`,
         `${WHOLE}?alt=sse`,
-        `${WHOLE}?`,
         `${STREAM}&key=${CALLER}`,
         `${STREAM}&key=x`,
         `/v1beta/models/${MODEL}:streamGenerateContent`,
@@ -164,6 +163,11 @@ describe("the gemini-api profile's upstream, credential and routes", () => {
       ]) {
         assert.equal((await send({ path, headers })).status, 403, path);
       }
+      // fetch can strip a trailing ?, so send the empty query as a raw request target.
+      assert.equal(
+        (await post(proxy.port, `${WHOLE}?`, JSON.stringify(TURN), headers)).status,
+        403,
+      );
       assert.equal(seen.length, 0);
       assert.doesNotMatch(proxy.summary(), new RegExp(CALLER), "no query is repeated");
     }));

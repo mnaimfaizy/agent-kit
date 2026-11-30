@@ -130,9 +130,14 @@ describe("the openai profile's upstream, credential and route", () => {
 
   it("refuses a query string, which Codex never sends", () =>
     withProxy({}, async ({ seen, send, proxy }) => {
-      for (const path of ["/v1/responses?beta=true", "/v1/responses?", "/v1/responses?key=x"]) {
+      for (const path of ["/v1/responses?beta=true", "/v1/responses?key=x"]) {
         assert.equal((await send({ path })).status, 403, path);
       }
+      // fetch can strip a trailing ?, so send the empty query as a raw request target.
+      assert.equal(
+        (await post(proxy.port, "/v1/responses?", JSON.stringify(TURN), {})).status,
+        403,
+      );
       assert.equal(seen.length, 0);
       assert.match(proxy.summary(), /refused 3/);
     }));
