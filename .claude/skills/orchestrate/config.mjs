@@ -1648,17 +1648,16 @@ export function reasonText(reason) {
  * is made (CONFIG.md, "executors"). Pure: nothing here changes a choice later.
  *
  * An entry matches when its `when_label` is one of the issue's labels, whatever
- * its case or surrounding space, or it has none. The first matching, available entry wins. With `round-robin`, the
- * available matching entries with the winner's `when_label` take turns, in the
- * order the Delegations are given. A choice that passed over an unavailable
- * entry says so, in place of the label or the turn.
+ * its case or surrounding space, or it has none. The first matching, available
+ * entry with room wins. Tied entries take turns under `round-robin`. A full
+ * entry falls back or moves work to a later wave, and the plan records why.
  *
- * @param {{executors?: Record<string, any>, models?: Record<string, any>, efforts?: Record<string, any>, harness: string}} settings
+ * @param {{executors?: Record<string, any>, models?: Record<string, any>, efforts?: Record<string, any>, limits?: {building: number}, harness: string}} settings
  *   `effectiveConfig`'s values, with `harness` the Chief of Staff's own.
- * @param {{id: string, kind: string, labels?: string[]}[]} delegations in Dispatch Plan order
+ * @param {{id: string, kind: string, labels?: string[], wave?: number}[]} delegations in Dispatch Plan order
  * @param {Record<string, {ok: boolean, cause?: string}>} available each other
  *   harness's step-1 result. The Chief of Staff's own harness needs none.
- * @returns {{choices: {id: string, harness: string, model: string | null, effort: string | null, reason: Record<string, any> | null}[], problems: string[], notes: string[]}} `notes` are for the Dispatch Plan to say
+ * @returns {{choices: {id: string, wave?: number, harness: string, model: string | null, effort: string | null, reason: Record<string, any> | null}[], problems: string[], notes: string[]}} `notes` are for the Dispatch Plan to say
  */
 export function chooseExecutors(settings, delegations, available = {}) {
   const { executors = {}, models = {}, efforts = {}, harness: own } = settings;
@@ -1667,7 +1666,12 @@ export function chooseExecutors(settings, delegations, available = {}) {
   const notes = new Set();
   const turns = new Map();
   const waves = new Map();
-  const planWaves = settings.limits !== undefined;
+  const planWaves =
+    settings.limits !== undefined ||
+    Object.values(executors).some(
+      (value) =>
+        value && typeof value === "object" && value.entries.some((entry) => entry.limit != null),
+    );
   const waveState = (wave) => {
     if (!waves.has(wave)) waves.set(wave, { building: 0, entries: new Map() });
     return waves.get(wave);
@@ -2139,7 +2143,7 @@ function chooseCommand(rest, io) {
       (Array.isArray(d.labels) && d.labels.every((label) => typeof label === "string")));
   if (!Array.isArray(delegations) || !delegations.every(isDelegation))
     return refuse(
-      "`--delegations`: expected a list of `{ id, kind, labels }`, `labels` a list of label names",
+      "`--delegations`: expected `{ id, kind, labels?, wave? }` rows; labels are names and wave is a positive integer",
     );
   if (!isMapping(available) || !Object.values(available).every(isMapping))
     return refuse("`--available`: expected a mapping of harness ids to `{ ok, cause }`");

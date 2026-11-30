@@ -2823,3 +2823,20 @@ test("choosing: round robin skips a full entry and review does not consume build
     ],
   );
 });
+
+test("choosing: a sole full entry and the building total each advance waves", () => {
+  const one = { spread: "first", entries: [entry("codex-cli", { limit: 1 })] };
+  assert.deepEqual(
+    pick({ build: one }, builds([], []), OK, { limits: { building: 3 } }).choices.map(
+      (c) => c.wave,
+    ),
+    [1, 2],
+  );
+  const two = { spread: "first", entries: [entry("codex-cli", { limit: 3 })] };
+  assert.deepEqual(
+    pick({ build: two }, builds([], [], []), OK, { limits: { building: 2 } }).choices.map(
+      (c) => c.wave,
+    ),
+    [1, 1, 2],
+  );
+});
