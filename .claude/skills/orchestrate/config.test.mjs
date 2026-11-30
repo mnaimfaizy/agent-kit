@@ -2840,3 +2840,21 @@ test("choosing: a sole full entry and the building total each advance waves", ()
     [1, 1, 2],
   );
 });
+
+test("choosing: in-brief reviews do not fill a review entry", () => {
+  const review = { spread: "first", entries: [entry("codex-cli", { limit: 1 })] };
+  const result = pick(
+    { review },
+    [
+      { id: "in-brief", kind: "review", build_harness: "codex-cli" },
+      { id: "separate", kind: "review", build_harness: "cursor" },
+      { id: "separate-2", kind: "review", build_harness: "cursor" },
+    ],
+    OK,
+    { limits: { building: 1 } },
+  );
+  assert.deepEqual(
+    result.choices.map((c) => c.wave),
+    [1, 1, 2],
+  );
+});

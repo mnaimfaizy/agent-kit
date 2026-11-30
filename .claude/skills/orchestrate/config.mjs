@@ -1654,7 +1654,7 @@ export function reasonText(reason) {
  *
  * @param {{executors?: Record<string, any>, models?: Record<string, any>, efforts?: Record<string, any>, limits?: {building: number}, harness: string}} settings
  *   `effectiveConfig`'s values, with `harness` the Chief of Staff's own.
- * @param {{id: string, kind: string, labels?: string[], wave?: number}[]} delegations in Dispatch Plan order
+ * @param {{id: string, kind: string, labels?: string[], wave?: number, build_harness?: string}[]} delegations in Dispatch Plan order
  * @param {Record<string, {ok: boolean, cause?: string}>} available each other
  *   harness's step-1 result. The Chief of Staff's own harness needs none.
  * @returns {{choices: {id: string, wave?: number, harness: string, model: string | null, effort: string | null, reason: Record<string, any> | null}[], problems: string[], notes: string[]}} `notes` are for the Dispatch Plan to say
@@ -1688,7 +1688,7 @@ export function chooseExecutors(settings, delegations, available = {}) {
   };
   const isOpen = (id) => state(id).ok === true;
 
-  for (const { id, kind, labels = [], wave: earliest = 1 } of delegations) {
+  for (const { id, kind, labels = [], wave: earliest = 1, build_harness } of delegations) {
     let wave = earliest;
     while (kind === "build" && waveState(wave).building >= (settings.limits?.building ?? Infinity))
       wave++;
@@ -1742,8 +1742,9 @@ export function chooseExecutors(settings, delegations, available = {}) {
       continue;
     }
 
+    const inBrief = (entry) => kind === "review" && entry.harness === build_harness;
     const hasRoom = (entry) =>
-      (waveState(wave).entries.get(entry) ?? 0) < (entry.limit ?? Infinity);
+      inBrief(entry) || (waveState(wave).entries.get(entry) ?? 0) < (entry.limit ?? Infinity);
     while (!availableEntries.some(hasRoom)) {
       wave++;
       while (
@@ -1780,7 +1781,8 @@ export function chooseExecutors(settings, delegations, available = {}) {
         harness: passed.harness,
         cause: isOpen(passed.harness) ? "full" : state(passed.harness).cause,
       };
-    waveState(wave).entries.set(entry, (waveState(wave).entries.get(entry) ?? 0) + 1);
+    if (!inBrief(entry))
+      waveState(wave).entries.set(entry, (waveState(wave).entries.get(entry) ?? 0) + 1);
     if (kind === "build") waveState(wave).building++;
     choices.push({
       ...(planWaves ? { wave } : {}),
@@ -2139,11 +2141,12 @@ function chooseCommand(rest, io) {
     nonEmpty(d.id) &&
     nonEmpty(d.kind) &&
     (d.wave === undefined || (Number.isSafeInteger(d.wave) && d.wave > 0)) &&
+    (d.build_harness === undefined || (d.kind === "review" && nonEmpty(d.build_harness))) &&
     (d.labels === undefined ||
       (Array.isArray(d.labels) && d.labels.every((label) => typeof label === "string")));
   if (!Array.isArray(delegations) || !delegations.every(isDelegation))
     return refuse(
-      "`--delegations`: expected `{ id, kind, labels?, wave? }` rows; labels are names and wave is a positive integer",
+      "`--delegations`: expected `{ id, kind, labels?, wave?, build_harness? }` rows; wave is a positive integer and build_harness is a review builder harness",
     );
   if (!isMapping(available) || !Object.values(available).every(isMapping))
     return refuse("`--available`: expected a mapping of harness ids to `{ ok, cause }`");
