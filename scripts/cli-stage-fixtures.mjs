@@ -15,7 +15,6 @@ import {
   makeRepo,
   NO_REGISTRIES,
   REAL_KEY,
-  reportTar,
   spawnAsyncFor,
   spawnFor,
   shimCalls,
@@ -54,13 +53,13 @@ export const COPY_TRANSCRIPT = "~tar -c -f - -C /agent-kit/logs agent.log";
 export const COPY_ERRORS = "~tar -c -f - -C /agent-kit/logs agent.err";
 
 /** A gVisor host whose agent leaves `report` (null: none), its stream and its error output. */
-export function stageHost({ report = AUDIT_REPORT, extra = {} } = {}) {
+export function stageHost({ report = AUDIT_REPORT, resultName = "report.md", extra = {} } = {}) {
   return gvisorWith({
     ...NO_REGISTRIES,
-    [COPY_OUT]:
+    [COPY_OUT.replace("report.md", resultName)]:
       report === null
-        ? { status: 3, stderr: "no file at /agent-kit/out/report.md" }
-        : { status: 0, base64: reportTar(report) },
+        ? { status: 3, stderr: `no file at /agent-kit/out/${resultName}` }
+        : { status: 0, base64: fileTar(resultName, report) },
     [COPY_TRANSCRIPT]: { status: 0, base64: fileTar("agent.log", TRANSCRIPT) },
     [COPY_ERRORS]: { status: 0, base64: fileTar("agent.err", ERROR_OUTPUT) },
     ...extra,
@@ -72,7 +71,7 @@ export const auditRepo = (files = {}) =>
   makeRepo({ committed: { "src/app.js": "app code\n", ...files }, adopted: false });
 
 /**
- * Run `agent-kit stage audit` on `dir` (default: a Claude Code Proving run on
+ * Run `agent-kit stage audit` (or `command`'s Stage) on `dir` (default: a Claude Code Proving run on
  * gVisor with an API key), writing into a new private folder.
  */
 export async function runStage(

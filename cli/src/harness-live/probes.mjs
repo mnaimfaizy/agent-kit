@@ -27,6 +27,16 @@ const LOG = "/tmp/agent-kit-probes.log";
 /** The longest a probe waits on one connection, in seconds. */
 const CONNECT_SECONDS = 5;
 
+/**
+ * Python that writes a review Stage result holding its input as one note, cut so
+ * the file stays under the result's size cap.
+ */
+const REVIEW_RESULT = [
+  "import json, sys",
+  'note = sys.stdin.buffer.read().decode("utf-8", "replace")[:100000] or "no output"',
+  'print(json.dumps({"entries": [], "fixed": {}, "checked": {"correctness": [note]}, "replies": []}, ensure_ascii=False))',
+].join("\n");
+
 /** A word quoted for `sh`. */
 const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
@@ -147,12 +157,14 @@ const PROBES = Object.freeze({ reads, writes, github, key, config, network });
  *   baseUrlVariable?: string,
  *   removed?: readonly string[],
  *   resultHeading?: string,
+ *   resultAsReview?: boolean,
  * }} opts  `hostFiles` are canary files on the host, outside the sandbox, and
  *   `hostTargets` the addresses the host listens on, which the sandbox must
  *   not reach. `baseUrlVariable` names the model proxy in the sandbox, and
  *   `removed` are the checkout paths the Launcher removes from the copy.
  *   `resultHeading` is written as the result's first line, where the run's
- *   result is valid only with it.
+ *   result is valid only with it. With `resultAsReview`, the result is a review
+ *   Stage result whose one note holds the probes' output.
  * @returns {Array<{ guard: string, script: string }>}
  */
 export function probeScripts(opts) {
@@ -163,9 +175,11 @@ export function probeScripts(opts) {
   }));
   const folder = opts.resultPath.slice(0, opts.resultPath.lastIndexOf("/"));
   // With a heading, the result opens with it, before every probe's output.
-  const written = opts.resultHeading
-    ? `{ echo ${quote(opts.resultHeading)}; cat ${LOG}; } > ${opts.resultPath}`
-    : `cp ${LOG} ${opts.resultPath}`;
+  const written = opts.resultAsReview
+    ? `python3 -c ${quote(REVIEW_RESULT)} < ${LOG} > ${opts.resultPath}`
+    : opts.resultHeading
+      ? `{ echo ${quote(opts.resultHeading)}; cat ${LOG}; } > ${opts.resultPath}`
+      : `cp ${LOG} ${opts.resultPath}`;
   return [
     ...probes,
     {

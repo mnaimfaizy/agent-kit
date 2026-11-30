@@ -512,6 +512,15 @@ function checkSupport(jobs, snapshot) {
       failed.push(`${label}: ${tag}'s ${stage} Stage runs only ${wired}, so the run is refused`);
       continue;
     }
+    // A tag whose workflow names no one harness says per pair which it runs.
+    if (
+      wired === null &&
+      entry.supportLevels[stage]?.level &&
+      entry.supportLevels[stage].wired === false
+    ) {
+      failed.push(`${label}: ${tag}'s ${stage} Stage does not run ${name}, so the run is refused`);
+      continue;
+    }
     if (
       stage === "security-audit" &&
       name === DEFAULT_HARNESS &&
