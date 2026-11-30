@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Minor:** Orchestrate executor entries can cap their share of a Dispatch Plan wave with `limit`.
+
 - `orchestrate` supports a separate head-pinned, read-only review Delegation via `executors.review` (minor).
 
 ### Added

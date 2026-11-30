@@ -2384,12 +2384,12 @@ const LIST_YAML = [
   "  analysis:",
   "    - { harness: copilot-cli, effort: low }",
 ];
-const blank = { model: null, effort: null, when_label: null };
+const blank = { model: null, effort: null, when_label: null, limit: null };
 const LIST_EFFECTIVE = {
   build: {
     spread: "round-robin",
     entries: [
-      { harness: "codex-cli", model: "m1", effort: "high", when_label: "backend" },
+      { harness: "codex-cli", model: "m1", effort: "high", when_label: "backend", limit: null },
       { ...blank, harness: "claude-code-cli", model: "claude-sonnet-5-5" },
       { ...blank, harness: "cursor" },
     ],
@@ -2428,7 +2428,6 @@ test("each unusable entry is one problem naming its index and key", () => {
       "executors.build[1].harness",
       /has no headless run/,
     ],
-    [[{ harness: "cursor", limit: "2" }], "executors.build[0].limit", /unknown key/],
     [[{ model: "m" }], "executors.build[0].harness", /expected a harness id/],
     [[{ harness: "cursor", model: " " }], "executors.build[0].model", /non-empty string/],
     [[{ harness: "codex-cli", effort: "" }], "executors.build[0].effort", /non-empty string/],
@@ -2766,4 +2765,61 @@ test("choosing review uses the building issue labels and entry settings", () => 
   assert.equal(result.choices[0].model, "review-model");
   assert.equal(result.choices[0].effort, "high");
   assert.deepEqual(result.choices[0].reason, { by: "label", label: "backend" });
+});
+
+test("choosing: a full entry falls back within a wave and then starts a later wave", () => {
+  const list = {
+    spread: "first",
+    entries: [entry("codex-cli", { limit: 1 }), entry("cursor", { limit: 1 })],
+  };
+  const result = pick({ build: list }, builds([], [], []), OK, { limits: { building: 3 } });
+  assert.deepEqual(
+    result.choices.map((c) => [c.harness, c.wave, reasonText(c.reason)]),
+    [
+      ["codex-cli", 1, "catch-all"],
+      ["cursor", 1, "fallback: codex-cli full"],
+      ["codex-cli", 2, "catch-all"],
+    ],
+  );
+});
+
+test("entry limits validate and report an indexed note above the total", () => {
+  for (const value of ["0", "-1", "1.5", "no"]) {
+    const read = readConfig(
+      reader({
+        "orchestrate.config.yml": `executors:\n  build:\n    - { harness: codex-cli, limit: ${value} }`,
+      }),
+    );
+    assert.match(read.problems.join(" "), /executors\.build\[0\]\.limit.*whole number/);
+  }
+  const read = readConfig(
+    reader({
+      "orchestrate.config.yml":
+        "limits: { building: 2 }\nexecutors:\n  build:\n    - { harness: codex-cli, limit: 3 }",
+    }),
+  );
+  assert.deepEqual(read.problems, []);
+  assert.match(readiness(read).notes.join(" "), /executors\.build\[0\]\.limit.*limits\.building/);
+});
+
+test("choosing: round robin skips a full entry and review does not consume building slots", () => {
+  const entries = [entry("codex-cli", { limit: 1 }), entry("cursor", { limit: 3 })];
+  const result = pick(
+    {
+      build: { spread: "round-robin", entries },
+      review: { spread: "first", entries: [entry("cursor", { limit: 1 })] },
+    },
+    [...builds([], [], []), { id: "r", kind: "review" }],
+    OK,
+    { limits: { building: 3 } },
+  );
+  assert.deepEqual(
+    result.choices.map((c) => [c.harness, c.wave]),
+    [
+      ["codex-cli", 1],
+      ["cursor", 1],
+      ["cursor", 1],
+      ["cursor", 1],
+    ],
+  );
 });

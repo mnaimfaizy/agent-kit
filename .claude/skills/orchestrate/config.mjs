@@ -111,7 +111,13 @@ export const QA_CONFIG_FILES = /** @type {const} */ ([
 ]);
 export const EXECUTOR_KEYS = /** @type {const} */ (["build", "analysis", "qa", "review"]);
 /** The keys of one entry in a list of harnesses for a kind of work. */
-export const ENTRY_KEYS = /** @type {const} */ (["harness", "model", "effort", "when_label"]);
+export const ENTRY_KEYS = /** @type {const} */ ([
+  "harness",
+  "model",
+  "effort",
+  "when_label",
+  "limit",
+]);
 /** The keys of the object form of `executors.<kind>`, and the ways its entries are spread. */
 export const EXECUTOR_LIST_KEYS = /** @type {const} */ (["spread", "entries"]);
 export const SPREADS = /** @type {const} */ (["first", "round-robin"]);
@@ -948,6 +954,8 @@ function checkEntries(sink, list, path, kind, config) {
     for (const key of ["model", "effort", "when_label"])
       if (given(sink, entry, key, `${at}.${key}`) && !nonEmpty(entry[key]))
         sink.add(`${at}.${key}`, "expected a non-empty string");
+    if (given(sink, entry, "limit", `${at}.limit`) && !isCount(entry.limit))
+      sink.add(`${at}.limit`, "expected a whole number of 1 or more");
     if (!nonEmpty(entry.harness)) return sink.add(`${at}.harness`, "expected a harness id");
     checkExecutor(sink, `${at}.harness`, entry.harness, kind, config);
     if (nonEmpty(entry.effort) && HARNESSES[entry.harness]?.effort === null)
@@ -1493,7 +1501,12 @@ function normaliseExecutor(value) {
   return {
     spread: (!Array.isArray(value) && value.spread) || SPREADS[0],
     entries: list.map((entry) =>
-      Object.fromEntries(ENTRY_KEYS.map((key) => [key, entry[key] ?? null])),
+      Object.fromEntries(
+        ENTRY_KEYS.map((key) => [
+          key,
+          key === "limit" && entry[key] != null ? Number(entry[key]) : (entry[key] ?? null),
+        ]),
+      ),
     ),
   };
 }
@@ -1568,6 +1581,12 @@ export function readiness({ path, config, problems, qaConfig = null }) {
         );
       continue;
     }
+    named.entries.forEach((entry, index) => {
+      if (entry.limit !== null && entry.limit > effective.limits.building)
+        notes.push(
+          `executors.${key}${Array.isArray(config.executors[key]) ? "" : ".entries"}[${index}].limit exceeds limits.building (${effective.limits.building})`,
+        );
+    });
     for (const id of new Set(named.entries.map((entry) => entry.harness)))
       if (id !== effective.harness)
         notes.push(
@@ -1647,6 +1666,12 @@ export function chooseExecutors(settings, delegations, available = {}) {
   const problems = [];
   const notes = new Set();
   const turns = new Map();
+  const waves = new Map();
+  const planWaves = settings.limits !== undefined;
+  const waveState = (wave) => {
+    if (!waves.has(wave)) waves.set(wave, { building: 0, entries: new Map() });
+    return waves.get(wave);
+  };
   const state = (id) =>
     id === own ? { ok: true } : Object.hasOwn(available, id) ? available[id] : null;
   // A harness with no usable result is neither chosen nor passed over in silence.
@@ -1659,7 +1684,10 @@ export function chooseExecutors(settings, delegations, available = {}) {
   };
   const isOpen = (id) => state(id).ok === true;
 
-  for (const { id, kind, labels = [] } of delegations) {
+  for (const { id, kind, labels = [], wave: earliest = 1 } of delegations) {
+    let wave = earliest;
+    while (kind === "build" && waveState(wave).building >= (settings.limits?.building ?? Infinity))
+      wave++;
     const problem = (message) => problems.push(`\`${id}\` (${kind}): ${message}`);
     if (!EXECUTOR_KEYS.includes(kind)) {
       problem(`unknown kind; expected one of: ${EXECUTOR_KEYS.join(", ")}`);
@@ -1677,7 +1705,9 @@ export function chooseExecutors(settings, delegations, available = {}) {
         const takes = Boolean(HARNESSES[harness]?.effort);
         const effort = efforts[kind] ?? null;
         if (effort !== null && !takes) notes.add(unusedEffort(kind, harness));
+        if (kind === "build") waveState(wave).building++;
         choices.push({
+          ...(planWaves ? { wave } : {}),
           id,
           harness,
           model: models[kind] ?? null,
@@ -1697,8 +1727,8 @@ export function chooseExecutors(settings, delegations, available = {}) {
       problem(bad);
       continue;
     }
-    const open = matching.filter((entry) => isOpen(entry.harness));
-    if (!open.length) {
+    const availableEntries = matching.filter((entry) => isOpen(entry.harness));
+    if (!availableEntries.length) {
       problem(
         matching.length
           ? `no entry of \`executors.${kind}\` is available: ` +
@@ -1708,6 +1738,17 @@ export function chooseExecutors(settings, delegations, available = {}) {
       continue;
     }
 
+    const hasRoom = (entry) =>
+      (waveState(wave).entries.get(entry) ?? 0) < (entry.limit ?? Infinity);
+    while (!availableEntries.some(hasRoom)) {
+      wave++;
+      while (
+        kind === "build" &&
+        waveState(wave).building >= (settings.limits?.building ?? Infinity)
+      )
+        wave++;
+    }
+    const open = availableEntries.filter(hasRoom);
     const first = open[0];
     const rotates = named.spread === "round-robin";
     const sameGroup = (entry) => labelKey(entry.when_label) === labelKey(first.when_label);
@@ -1726,11 +1767,25 @@ export function chooseExecutors(settings, delegations, available = {}) {
     // would have taken turns with it.
     const passed = matching.find(
       (other, n) =>
-        !isOpen(other.harness) && (n < matching.indexOf(first) || (rotates && sameGroup(other))),
+        (!isOpen(other.harness) || !hasRoom(other)) &&
+        (n < matching.indexOf(first) || (rotates && sameGroup(other))),
     );
     if (passed)
-      reason = { by: "fallback", harness: passed.harness, cause: state(passed.harness).cause };
-    choices.push({ id, harness: entry.harness, model: entry.model, effort: entry.effort, reason });
+      reason = {
+        by: "fallback",
+        harness: passed.harness,
+        cause: isOpen(passed.harness) ? "full" : state(passed.harness).cause,
+      };
+    waveState(wave).entries.set(entry, (waveState(wave).entries.get(entry) ?? 0) + 1);
+    if (kind === "build") waveState(wave).building++;
+    choices.push({
+      ...(planWaves ? { wave } : {}),
+      id,
+      harness: entry.harness,
+      model: entry.model,
+      effort: entry.effort,
+      reason,
+    });
   }
   return { choices, problems, notes: [...notes] };
 }
@@ -2079,6 +2134,7 @@ function chooseCommand(rest, io) {
     isMapping(d) &&
     nonEmpty(d.id) &&
     nonEmpty(d.kind) &&
+    (d.wave === undefined || (Number.isSafeInteger(d.wave) && d.wave > 0)) &&
     (d.labels === undefined ||
       (Array.isArray(d.labels) && d.labels.every((label) => typeof label === "string")));
   if (!Array.isArray(delegations) || !delegations.every(isDelegation))
