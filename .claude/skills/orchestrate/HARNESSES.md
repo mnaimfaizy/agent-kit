@@ -117,7 +117,7 @@ Most harnesses run a building or QA Delegation as a headless run of their CLI. W
 
 ## Executors on another harness
 
-By default every Executor runs on the Chief of Staff's own harness. The config's `executors` may name another harness for one kind of Delegation (`build`, `analysis` or `qa`), for example a Cursor Chief of Staff whose building Delegations run as Claude Code CLI headless runs, or an ordered list of harness entries, from which each Delegation gets one ([CONFIG.md](CONFIG.md#choosing-an-entry)). Then:
+By default every Executor runs on the Chief of Staff's own harness. The config's `executors` may name another harness for one kind of Delegation (`build`, `analysis`, `review` or `qa`), for example a Cursor Chief of Staff whose building Delegations run as Claude Code CLI headless runs, or an ordered list of harness entries, from which each Delegation gets one ([CONFIG.md](CONFIG.md#choosing-an-entry)). Then:
 
 - The Delegation uses that harness's headless run, from that harness's file, started from the Chief of Staff's shell. Only a harness with a headless run can be named: a sub-agent or a Live Session belongs to the session that starts it.
 - That harness's CLI must be installed and signed in: check it (`<cli> --version`, and its sign-in status where the CLI reports one) at step 1, for every entry's harness. A single id that fails is a config problem. A list entry that fails is unavailable: its Delegation passes to the next match when the Dispatch Plan is made, which says so, and it is a config problem only when no entry is left. Nothing changes harness after "go".

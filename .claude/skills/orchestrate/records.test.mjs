@@ -28,7 +28,7 @@ import { dirname, join } from "node:path";
 import { after, afterEach, describe, it } from "node:test";
 import { request } from "node:http";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { HEARTBEAT_MINUTES } from "./pages/board.mjs";
+import { HEARTBEAT_MINUTES, boardModel } from "./pages/board.mjs";
 import { routeOf, switcherFor } from "./pages/shell.mjs";
 
 import {
@@ -5992,4 +5992,71 @@ describe("serve: /dashboard", () => {
     assert.doesNotMatch(html, /could not be read/);
     assert.equal(readFileSync(join(dir, "tmp", "orchestrate", "dashboard.html"), "utf8"), built);
   });
+});
+
+it("records a separate review Delegation", () => {
+  assert.deepEqual(
+    checkEvent({
+      at: "2026-11-25T10:00:00Z",
+      kind: "delegation-started",
+      actor: "delegation",
+      delegation: "d12-review1",
+      delegation_kind: "review",
+      executor: "headless",
+      model: "default",
+      start_route: "direct",
+    }),
+    [],
+  );
+});
+
+it("records completion of a review Delegation", () => {
+  assert.deepEqual(
+    checkEvent({
+      at: "2026-11-25T10:00:00Z",
+      kind: "delegation-ended",
+      actor: "chief-of-staff",
+      delegation: "d12-review1",
+      outcome: "review-delivered",
+    }),
+    [],
+  );
+});
+
+it("shows a completed review Delegation on the live board", () => {
+  const at = "2026-11-25T10:00:00Z";
+  const events = [
+    {
+      at,
+      kind: "delegation-started",
+      delegation: "d12-review1",
+      delegation_kind: "review",
+      executor: "headless",
+      model: "default",
+      start_route: "direct",
+    },
+    { at, kind: "delegation-ended", delegation: "d12-review1", outcome: "review-delivered" },
+  ];
+  const row = boardModel({ events, now: Date.parse(at) }).delegations[0];
+  assert.equal(row.facts.kind, "review");
+  assert.equal(row.state, "reviewed");
+  assert.equal(row.column, "Landed");
+});
+
+it("derives the review Delegation and its completion into the Run Record", async () => {
+  const dir = root();
+  const stamp = "2026-11-19T06:20:00Z";
+  const file = join(runFolder(dir), "events.jsonl");
+  appendFileSync(
+    file,
+    `${JSON.stringify({ at: stamp, kind: "delegation-started", actor: "chief-of-staff", delegation: "d777-review1", delegation_kind: "review", executor: "headless", model: "default", start_route: "direct" })}\n`,
+  );
+  appendFileSync(
+    file,
+    `${JSON.stringify({ at: "2026-11-19T06:21:00Z", kind: "delegation-ended", actor: "chief-of-staff", delegation: "d777-review1", outcome: "review-delivered" })}\n`,
+  );
+  const record = await derived(dir);
+  const review = record.delegations.find((d) => d.id === "d777-review1");
+  assert.equal(review.kind, "review");
+  assert.equal(review.outcome, "review-delivered");
 });

@@ -162,6 +162,7 @@ An id from [HARNESSES.md](HARNESSES.md#the-harnesses), such as `claude-code-desk
 | `build`    | Building        |
 | `analysis` | Analysis        |
 | `qa`       | QA              |
+| `review`   | Separate review |
 
 Each value takes one of three forms:
 
@@ -198,11 +199,13 @@ Each Delegation gets its entry when the Dispatch Plan is made, in the plan's ord
 
 The plan gives each choice its reason: `label <name>`, `catch-all`, `round-robin <i>/<n>`, or `fallback: <harness> <cause>` (`missing` or `signed-out`), which names the entry passed over in place of the label or the turn. Fallback happens only here: nothing changes harness after "go", and a harness that fails or reaches its rate limit mid-run stops or raises a Decision Request.
 
-`node "<skill>/config.mjs" choose --harness <id> --delegations <file.json> --available <file.json>` applies the rule, with `--answers <file.json>` as `check` takes it. `--harness` is the Chief of Staff's own, which may be one with no harness file. `--delegations` is a list of `{ id, kind, labels }` in plan order, `kind` one of `build`, `analysis` or `qa`. `--available` maps every other harness `executors` names to `{ "ok": true }` or `{ "ok": false, "cause": "missing" }`. Both paths are relative to the repository. It prints each Delegation's `harness`, `model`, `effort`, `reason` and `why`, any problems, and `notes` for the plan to say, such as an `efforts` value its harness cannot use; it exits 0, or 1 when a Delegation has a problem, listed in `problems`. Bad usage, an input file it cannot read, or a config with problems exits 2 and prints text, not JSON.
+`node "<skill>/config.mjs" choose --harness <id> --delegations <file.json> --available <file.json>` applies the rule, with `--answers <file.json>` as `check` takes it. `--harness` is the Chief of Staff's own, which may be one with no harness file. `--delegations` is a list of `{ id, kind, labels }` in plan order, `kind` one of `build`, `analysis`, `qa` or `review`. `--available` maps every other harness `executors` names to `{ "ok": true }` or `{ "ok": false, "cause": "missing" }`. Both paths are relative to the repository. It prints each Delegation's `harness`, `model`, `effort`, `reason` and `why`, any problems, and `notes` for the plan to say, such as an `efforts` value its harness cannot use; it exits 0, or 1 when a Delegation has a problem, listed in `problems`. Bad usage, an input file it cannot read, or a config with problems exits 2 and prints text, not JSON.
 
 #### The harnesses it may name
 
 A harness other than the Chief of Staff's own runs the work as that harness's headless run, started from the Chief of Staff's shell ([HARNESSES.md](HARNESSES.md#executors-on-another-harness)). For example, a Chief of Staff in Cursor with `executors: { build: claude-code-cli }` builds with `claude -p`. Its CLI must be installed and signed in, `models` for that work (or the entry's `model`) names a model there, and its Support Level and Limits join the Dispatch Plan's. Unset, every Delegation runs on the Chief of Staff's harness. A value that names the pinned `harness` is that harness's own default, and moves nothing. Any other harness with no headless run, such as `claude-code-desktop` named from Cursor, is a problem here. So is `qa` naming a harness whose headless run cannot carry QA (its harness file's **Headless QA** line is `none`), such as `gemini-cli` or `devin`.
+
+Review matches the building issue's labels and its configured harness needs a headless run; it does not need Headless QA. An unset `executors.review`, or a choice matching the builder, keeps review inside the building brief.
 
 The same checks apply to every entry, and each problem names the entry by its index and the key that is wrong, such as `executors.build[1].harness`. An unknown key, a `spread` that is neither word, an empty list, and an `effort` on a harness whose **Effort** line says `none` are problems too. A list with no catch-all entry is a note. An entry that names the pinned `harness` runs that work on the Chief of Staff's own harness, with the entry's model and effort where that harness allows.
 
@@ -212,7 +215,7 @@ The same checks apply to every entry, and each problem names the entry by its in
 
 | Key        | Default | Meaning                                                                                                                                                                                              |
 | ---------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `building` | `3`     | The most building Delegations running at once. A whole number of 1 or more. Analysis and QA Delegations do not count.                                                                                |
+| `building` | `3`     | The most building Delegations running at once. A whole number of 1 or more. Analysis, review and QA Delegations do not count.                                                                        |
 | `shared`   | `[]`    | Named resources only one Delegation may hold at a time, such as a database its migrations change or a port its tests bind. A Delegation that holds one is planned into a wave no other holder is in. |
 
 The **QA Stack** is a shared resource whether or not `shared` names it: every QA Delegation whose QA config runs against a `stack` holds it, so two never run at once. The skill cannot know which ports or containers that stack uses. When a building Delegation's tests use the same ones, name them in `shared` and say so in the scope fence, so the building Delegation is kept apart from QA.

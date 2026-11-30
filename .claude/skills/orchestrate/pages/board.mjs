@@ -47,6 +47,7 @@ const COLUMN_OF = Object.freeze({
   "ready to merge": "Checking",
   landed: "Landed",
   analysed: "Landed",
+  reviewed: "Landed",
   dropped: "Landed",
   merged: "Merged",
 });
@@ -57,6 +58,7 @@ const ENDED = Object.freeze({
   "sent-back": "sent back",
   abandoned: "dropped",
   "analysis-delivered": "analysed",
+  "review-delivered": "reviewed",
   "qa-pass": "passed",
   "qa-fail": "failed",
 });

@@ -109,7 +109,7 @@ export const QA_CONFIG_FILES = /** @type {const} */ ([
   "qa.config.yaml",
   "qa.config.json",
 ]);
-export const EXECUTOR_KEYS = /** @type {const} */ (["build", "analysis", "qa"]);
+export const EXECUTOR_KEYS = /** @type {const} */ (["build", "analysis", "qa", "review"]);
 /** The keys of one entry in a list of harnesses for a kind of work. */
 export const ENTRY_KEYS = /** @type {const} */ (["harness", "model", "effort", "when_label"]);
 /** The keys of the object form of `executors.<kind>`, and the ways its entries are spread. */
@@ -928,7 +928,7 @@ const noEffort = (id) => `\`${id}\` takes no effort (its harness file's Effort l
 function checkExecutor(sink, path, id, kind, config) {
   if (!Object.hasOwn(HARNESSES, id))
     sink.add(path, `\`${id}\` has no harness file; known: ${Object.keys(HARNESSES).join(", ")}`);
-  else if (id !== config.harness && !HARNESSES[id].headless)
+  else if ((kind === "review" || id !== config.harness) && !HARNESSES[id].headless)
     sink.add(path, `\`${id}\` has no headless run another harness can start`);
   else if (id !== config.harness && kind === "qa" && !HARNESSES[id].headlessQa)
     sink.add(
