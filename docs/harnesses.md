@@ -31,7 +31,7 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 
 - **The Deep scan** is refused on a pair below `tried`, before anything runs, unless the run is a Proving run. Every run prints the harness, its Support Level and whether it is a Proving run, and in GitHub Actions writes that line to the run summary. The [Deep scan workflow](security-audit.md#deep-scan-in-ci) never makes a Proving run, so while its pair is below `tried` its scan is refused.
 - **The static security audit** is a security Stage too. On `codex` it runs through the [Launcher](security-audit.md#the-audit-through-the-launcher), which refuses a pair below `tried`, before any sandbox starts, unless the run is a Proving run. On `claude-code` it still runs on `claude-code-action`, which is not refused at any level: its run summary names the level, with a warning at `documented`.
-- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher.
+- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher. Each runs on `codex` and `gemini` through the Launcher; the [Review response](review-response.md#the-responder-through-the-launcher) does too.
 
 ### Proving runs
 
