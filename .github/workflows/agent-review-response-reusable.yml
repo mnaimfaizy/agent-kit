@@ -384,46 +384,8 @@ jobs:
           fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
 
-      # One digest for the whole run: the implementer and verify_commands run in
-      # the same image, even if the tag moves meanwhile. This step alone, and
-      # the two pull steps, hand the job token to Docker (ADR 0029).
-      - name: Resolve the Sandbox image
-        id: image
-        if: ${{ steps.path.outputs.launcher == 'true' && inputs.sandbox_image != '' }}
-        env:
-          IMAGE: ${{ inputs.sandbox_image }}
-          GH_TOKEN: ${{ github.token }}
-          ACTOR: ${{ github.actor }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ ! "$IMAGE" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]]; then
-            echo "::error title=Bad sandbox_image::sandbox_image must be one image reference, such as node:22-bookworm."
-            exit 1
-          fi
-          if [[ "$IMAGE" == ghcr.io/* ]]; then
-            DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
-            export DOCKER_CONFIG
-            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-            printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
-          fi
-          resolved="$IMAGE"
-          if [[ "$IMAGE" != *@sha256:* ]]; then
-            digest="$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' | jq -r .digest)"
-            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-              echo "::error title=Sandbox image not resolved::No digest came back for $IMAGE."
-              exit 1
-            fi
-            # The name without its tag; a registry's port is not one.
-            name="$IMAGE"
-            if [[ "${name##*/}" == *:* ]]; then name="${name%:*}"; fi
-            resolved="$name@$digest"
-          fi
-          echo "Sandbox image: $IMAGE resolved to $resolved."
-          echo "image=$resolved" >> "$GITHUB_OUTPUT"
-
-      # One digest for the whole run, even if the tag moves meanwhile. This step alone, and
-      # the two pull steps, hand the job token to Docker (ADR 0029).
+      # One digest for the whole run, even if the tag moves meanwhile. This step
+      # alone, and the pull step, hand the job token to Docker (ADR 0029).
       - name: Resolve the Sandbox image
         id: image
         if: ${{ steps.path.outputs.launcher == 'true' && inputs.sandbox_image != '' }}
