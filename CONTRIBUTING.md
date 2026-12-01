@@ -127,8 +127,8 @@ One-time setup:
 gh secret set CLAUDE_CODE_OAUTH_TOKEN              # from `claude setup-token`; or ANTHROPIC_API_KEY
 gh secret set AGENT_KIT_ADVISORIES_TOKEN           # fine-grained PAT: Repository security advisories RW
 gh secret set AGENT_KIT_DEPENDABOT_ALERTS_TOKEN    # optional; fine-grained PAT: Dependabot alerts R
-gh secret set OPENAI_API_KEY                       # only for a security audit or a review on codex
-gh secret set GEMINI_API_KEY                       # only for a review on gemini
+gh secret set OPENAI_API_KEY                       # only for a security audit, a plan or a review on codex
+gh secret set GEMINI_API_KEY                       # only for a plan or a review on gemini
 ```
 
 The Trigger labels, the same ones `agent-kit init` prints for a Consumer:
@@ -170,9 +170,10 @@ gh variable set AGENT_KIT_REVIEW_RESPONSE_ENABLED --body true
 # model in AGENT_KIT_SECURITY_AUDIT_MODEL, such as the one set below). In this
 # repository it runs through the Launcher on either harness, as a Proving run:
 # under gVisor, with the CLI from the trusted commit.
-# The review runs on codex or gemini too (AGENT_KIT_REVIEW_HARNESS, with that
-# provider's key). In this repository its claude-code run also goes through the
-# Launcher, as a Proving run, once the trusted commit holds the review Stage.
+# The plan and the review run on codex or gemini too (AGENT_KIT_PLAN_HARNESS,
+# AGENT_KIT_REVIEW_HARNESS, with that provider's key). In this repository their
+# claude-code runs also go through the Launcher, as Proving runs, once the
+# trusted commit holds the Stage.
 gh variable set AGENT_KIT_MODEL --body claude-opus-5-5
 gh variable set AGENT_KIT_SECURITY_AUDIT_MODEL --body claude-fable-5-2
 gh variable set AGENT_KIT_PLAN_EFFORT --body low
