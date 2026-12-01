@@ -8,13 +8,13 @@
 // the kit's own suite on a fixture file that installs the pinned Codex CLI
 // from npm.
 
-import { readFileSync } from "node:fs";
 import { adapterFor } from "../harness/adapters.mjs";
 import { customPath, useCustomText } from "../harness/custom.mjs";
 import { STAGES } from "../harness/support-levels.mjs";
 import { anthropicDialect } from "../model-proxy/stub-dialects/anthropic.mjs";
 import { geminiApiDialect } from "../model-proxy/stub-dialects/gemini-api.mjs";
 import { openaiDialect } from "../model-proxy/stub-dialects/openai.mjs";
+import fixture from "./fixture-harness.mjs";
 import { canary, FAKE_CREDENTIAL } from "./host.mjs";
 
 /** What the suite knows of each provider profile. */
@@ -78,5 +78,6 @@ export const FIXTURE_HARNESS = "custom:live-fixture";
 export const fixtureScenarios = () =>
   customScenarios({
     harness: FIXTURE_HARNESS,
-    text: readFileSync(new URL("./fixture-harness.json", import.meta.url), "utf8"),
+    text: `${JSON.stringify(fixture, null, 2)}
+`,
   });
