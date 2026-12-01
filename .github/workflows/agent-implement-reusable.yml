@@ -393,6 +393,18 @@ jobs:
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
+      - name: Check the Launcher path's kit files
+        if: steps.path.outputs.launcher == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in implement-branch.mjs implement-publish.mjs; do
+            if [ ! -f ".github/agent-runtime/$file" ]; then
+              echo "::error title=Missing kit files::.github/agent-runtime/$file is missing; copy .github/agent-runtime/ from the same tag as the workflow pin."
+              exit 1
+            fi
+          done
+
       - name: Name the branch
         id: name
         if: steps.path.outputs.launcher == 'true'

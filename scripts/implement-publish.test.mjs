@@ -198,6 +198,9 @@ describe("implement publish: push", () => {
     ["a nested instruction file", edit("src/AGENTS.md")],
     ["a skill folder", edit(".claude/skills/x/SKILL.md")],
     ["an MCP config", edit(".mcp.json")],
+    ["another harness's instruction file", edit("docs/GEMINI.md")],
+    ["another harness's config", edit(".codex/config.toml")],
+    ["a nested harness config a checkout folds onto one", edit("app/.Gemini/settings.json")],
     ["a path a case-insensitive checkout folds onto one", edit(".GitHub/Workflows/x.yml")],
     [
       "a path unsafe on Windows",
@@ -409,5 +412,23 @@ describe("implement publish: the draft pull request", () => {
       result: { title: "\u0000\u0001", body: "b" },
     });
     assert.equal(title, "Implement the verified plan for #7");
+  });
+});
+
+describe("implement publish: harness paths", () => {
+  it("refuses every built-in adapter's instruction files and config, at any depth", async () => {
+    const { ADAPTERS } = await import("../cli/src/harness/adapters.mjs");
+    const { isHarnessPath } = await import("../.github/agent-runtime/implement-publish.mjs");
+    const { isProtectedPath } =
+      await import("../.github/agent-review-response/review-response.mjs");
+    for (const [name, adapter] of Object.entries(ADAPTERS)) {
+      const plan = adapter({ kitDir: "/agent-kit" });
+      for (const path of [...plan.instructionFiles, ...plan.checkoutConfig]) {
+        for (const at of [path, `nested/${path}`]) {
+          // Claude Code's `.mcp.json` and `.claude/` are ADR 0005's own.
+          assert.ok(isHarnessPath(at) || isProtectedPath(at), `${name}: ${at}`);
+        }
+      }
+    }
   });
 });

@@ -7,8 +7,8 @@
 //            objects only, fsck'd, a straight line of at most twenty ordinary
 //            commits on the base, no symlink or submodule, no workflow file,
 //            no protected path, no path unsafe to check out), with local
-//            actions added to the protected paths. Anything else pushes
-//            nothing.
+//            actions and every harness's instruction files and config added
+//            to the protected paths. Anything else pushes nothing.
 //   open-pr  opens the draft pull request: the kit writes `Closes #<issue>`
 //            and the contract notes, and the agent's title and body follow as
 //            untrusted text, capped and with mentions and references broken.
@@ -28,6 +28,31 @@ export const MAX_TITLE_CHARS = 200;
 export const MAX_BODY_CHARS = 20_000;
 /** Refused beside ADR 0005's protected and workflow paths. */
 export const LOCAL_ACTIONS = ".github/actions";
+/**
+ * What the other harnesses load from a checkout (each adapter's
+ * `instructionFiles` and `checkoutConfig` beside ADR 0005's paths), refused at
+ * any depth. A contract test holds this list to the adapters.
+ */
+const HARNESS_NAMES = new Set(
+  [
+    "AGENTS.override.md",
+    "GEMINI.md",
+    ".agent",
+    ".agents",
+    "_agent",
+    "_agents",
+    ".codex",
+    ".env",
+    ".gemini",
+    ".opencode",
+    "opencode.json",
+    "opencode.jsonc",
+  ].map((name) => name.toLowerCase()),
+);
+
+/** Does any segment of `path` name one, as a case-insensitive checkout sees it? */
+export const isHarnessPath = (path) =>
+  path.split("/").some((segment) => HARNESS_NAMES.has(segment.toLowerCase().replace(/[. ]+$/, "")));
 
 /** Why `data` is no implement result, or null when it is one. */
 export function invalidResult(data) {
@@ -164,6 +189,9 @@ function push({ bundle, result, baseSha, branch, baseBranch }) {
       start: baseSha,
       extraProtected: [LOCAL_ACTIONS],
     });
+    if (round.commits.some((c) => c.paths.some(isHarnessPath))) {
+      throw new Error("the round touches a protected path");
+    }
   } catch (e) {
     // git's own error output can quote the bundle; the script's reasons do not.
     const why = e.stderr === undefined ? e.message : "git refused the bundle";
