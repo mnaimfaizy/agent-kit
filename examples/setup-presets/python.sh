@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Agent-kit setup preset: Python.
 # A preset is three Caller inputs, which `agent-kit init --preset python`
-# writes: the two named below, and this script as `setup_commands`. Your copy is
-# yours to edit; the Kit never overwrites it.
+# writes: sandbox_image, setup_registries and this script as `setup_commands`.
+# Your copy is yours to edit; the Kit never overwrites it.
 # sandbox_image: python:3.12-bookworm
 # setup_registries: pypi.org files.pythonhosted.org
 #

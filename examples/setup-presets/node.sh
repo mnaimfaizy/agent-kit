@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Agent-kit setup preset: Node.js.
 # A preset is three Caller inputs, which `agent-kit init --preset node` writes:
-# the two named below, and this script as `setup_commands`. Your copy is yours
-# to edit; the Kit never overwrites it.
+# sandbox_image, setup_registries and this script as `setup_commands`. Your
+# copy is yours to edit; the Kit never overwrites it.
 # sandbox_image: node:22-bookworm
 # setup_registries: registry.npmjs.org
 #
