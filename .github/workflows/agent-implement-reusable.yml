@@ -466,7 +466,7 @@ jobs:
             add | [ .[]
               | select(.user.login == $author)
               | select(.body | startswith($marker))
-            ] | last | .body // empty
+            ] | last | .body // empty | gsub("@\u200b"; "@") | gsub("&lt;!--"; "<!--")
           ')"
           if [ -z "$PLAN" ]; then
             echo "No verified plan found from trusted author with required marker."
@@ -877,7 +877,7 @@ jobs:
             add | [ .[]
               | select(.user.login == $author)
               | select(.body | startswith($marker))
-            ] | last | .body // empty
+            ] | last | .body // empty | gsub("@\u200b"; "@") | gsub("&lt;!--"; "<!--")
           ')"
           if [ -z "$PLAN" ]; then
             echo "No verified plan found from trusted author with required marker."

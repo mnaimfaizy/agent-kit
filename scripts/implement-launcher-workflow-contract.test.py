@@ -3,7 +3,9 @@ to 0026): which jobs hold which credential, what each one needs before it runs,
 and that a draft pull request opens only through the trusted opener.
 """
 
+import json
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -164,3 +166,30 @@ def test_the_brief_cannot_be_closed_early_by_issue_text() -> None:
     brief = step(jobs()["launch"], "Build the implement brief")["run"]
     assert 'sed "$UNTAG"' in brief
     assert brief.count('sed "$UNTAG"') == 2
+
+
+def test_every_plan_extraction_undoes_the_publish_steps_escapes() -> None:
+    extracts = [
+        s
+        for job in jobs().values()
+        for s in job["steps"]
+        if s.get("name") == "Extract verified plan only from trusted marker + author"
+    ]
+    assert len(extracts) == 2
+    marker = "<!-- marker -->"
+    text = "```js\nimport x from '@scope/pkg'; // <!-- note -->\n```"
+    # The comment as the trusted plan publish posts it: the marker is its own, the
+    # agent's text has every mention and comment opener escaped.
+    posted = text.replace("@", "@​").replace("<!--", "&lt;!--")
+    comments = [{"user": {"login": "bot"}, "body": f"{marker}\n{posted}"}]
+    for extract in extracts:
+        program = re.search(r"""--arg marker "\$MARKER" '(.*?)'\)\"""", extract["run"], re.DOTALL)
+        assert program
+        out = subprocess.run(
+            ["jq", "-s", "-r", "--arg", "author", "bot", "--arg", "marker", marker, program[1]],
+            input=json.dumps(comments),
+            capture_output=True,
+            encoding="utf-8",
+            check=True,
+        ).stdout
+        assert out == f"{marker}\n{text}\n"
