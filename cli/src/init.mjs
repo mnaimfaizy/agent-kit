@@ -738,8 +738,21 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
   if (pipeline) {
     step("Install the Claude GitHub App on this repository: https://github.com/apps/claude");
   }
+  // Offered only where a Caller names it: an older tag's workflows take none.
+  if ((pipeline || response) && /\bAGENT_KIT_APP_ID\b/.test(callers)) {
+    step(
+      "Optional, your own GitHub App, so CI starts on agent pushes with no approval (skip it " +
+        "to use the job token and ci_workflow): create an App with Contents and Pull requests: " +
+        "read and write (https://github.com/settings/apps/new), install it on this repository, " +
+        "uncomment app_id and app_private_key in the Callers, then set both (one without the " +
+        "other fails the run):",
+      command("gh", "variable", "set", "AGENT_KIT_APP_ID"),
+      command("gh", "secret", "set", "AGENT_KIT_APP_PRIVATE_KEY"),
+      { note: "The secret is a file: append < path/to/your-app.private-key.pem to that command." },
+    );
+  }
   step(
-    "Rulesets the Claude GitHub App cannot bypass: list yours, then follow " +
+    "Rulesets no GitHub App can bypass: list yours, then follow " +
       `${serverUrl}/${kitRepo}/blob/${tag}/docs/repository-hardening.md`,
     command("gh", "api", "repos/{owner}/{repo}/rulesets"),
   );

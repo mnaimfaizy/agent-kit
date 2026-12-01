@@ -1,6 +1,6 @@
 # Repository hardening
 
-The implementer acts with the Claude GitHub App token, and an `extra_allowed_tools` entry that runs repository code hands that token to code the agent can change (see [security-model.md](security-model.md#workflow-controls)). The workflows cannot stop that code from pushing with the token. Your repository settings can: protect the default branch, release branches and release tags with rulesets that the App is not on the bypass list of.
+The implementer acts with the Claude GitHub App token, and an `extra_allowed_tools` entry that runs repository code hands that token to code the agent can change (see [security-model.md](security-model.md#workflow-controls)). The workflows cannot stop that code from pushing with the token. Your repository settings can: protect the default branch, release branches and release tags with rulesets that the App is not on the bypass list of. Your own GitHub App ([optional](plan-implement-review.md#your-own-github-app-optional)), if you set one up, belongs off those lists too.
 
 Set these up in the Consumer before you grant an `extra_allowed_tools` entry that runs repository code. Each command below is ready to run from a clone of the Consumer with an admin `gh` login: `gh api` fills in `{owner}` and `{repo}` from the current repository. Agent-kit never changes these settings for you.
 
@@ -14,11 +14,11 @@ gh api repos/{owner}/{repo}/rulesets --jq '.[] | "\(.id)  \(.target)  \(.name)"'
 
 To change an existing ruleset, send the same body with `gh api -X PUT repos/{owner}/{repo}/rulesets/<id> --input -`; a `PUT` replaces the whole ruleset.
 
-The bypass lists below use the base repository roles: `actor_id` `5` is Admin and `2` is Maintain. A user-owned repository has no Maintain role (its owner is the admin, collaborators get write), so there you can drop the Maintain entry. Never add the Claude GitHub App (an `Integration` actor), a team it acts through, or the Write role.
+The bypass lists below use the base repository roles: `actor_id` `5` is Admin and `2` is Maintain. A user-owned repository has no Maintain role (its owner is the admin, collaborators get write), so there you can drop the Maintain entry. Never add the Claude GitHub App or your own (each an `Integration` actor), a team either acts through, or the Write role.
 
 ## 1. Default branch: an `update` rule
 
-A required pull request is not enough. With zero required approvals, the App can open a pull request and merge it itself, because the merge satisfies the `pull_request` rule. Only an `update` rule stops it: it lets no one but the bypass list change the branch, merges included.
+A required pull request is not enough. With zero required approvals, such an App can open a pull request and merge it itself, because the merge satisfies the `pull_request` rule. Only an `update` rule stops it: it lets no one but the bypass list change the branch, merges included.
 
 ```bash
 gh api -X POST repos/{owner}/{repo}/rulesets --input - <<'EOF'
@@ -49,7 +49,7 @@ Agent-kit's own `main` ruleset is a working example of this recipe, with its req
 
 ### Merge policy
 
-Once the `update` rule exists, only the bypass list can merge, through the bypass. Everyone else, the App included, can open pull requests but not merge them.
+Once the `update` rule exists, only the bypass list can merge, through the bypass. Everyone else, those Apps included, can open pull requests but not merge them.
 
 - Merge after CI is green. The bypass skips every rule in the ruleset, required status checks included, so GitHub will not hold the merge for you.
 - Keep required approvals at zero if one maintainer owns the repository. GitHub never counts a pull request's author as its reviewer, so a required review would block that maintainer's own pull requests. With more maintainers, a required approval adds a second pair of eyes; the `update` rule is what keeps the App out either way.

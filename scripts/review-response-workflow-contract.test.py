@@ -140,6 +140,7 @@ def test_the_caller_contract() -> None:
         "harness",
         "model",
         "effort",
+        "app_id",
     }
     assert contract["inputs"]["pr_number"]["required"] is True
     assert contract["inputs"]["trigger_label"]["default"] == "agent:address-review"
@@ -148,14 +149,15 @@ def test_the_caller_contract() -> None:
     assert contract["inputs"]["response_mode"]["default"] == ""
     for name in ("allowlist_actors", "reviewer_logins"):
         assert contract["inputs"][name]["default"] == "[]"
-    # GitHub access is the job token throughout: the only secrets are the model
-    # providers' credentials.
+    # GitHub access is the job token, except the push with the Caller's optional
+    # GitHub App (github-app-workflow-contract.test.py holds where its key goes).
     assert set(contract["secrets"]) == {
         "claude_code_oauth_token",
         "anthropic_api_key",
         "openai_api_key",
         "gemini_api_key",
         "cursor_api_key",
+        "app_private_key",
     }
     assert set(workflow()["on"]) == {"workflow_call"}
 
@@ -462,7 +464,10 @@ def test_the_round_leaves_as_size_capped_data() -> None:
 def test_publish_runs_trusted_code_on_a_fresh_runner() -> None:
     publish = jobs()["publish"]
     assert publish["needs"] == ["gate", "respond"]
-    assert [s["uses"].split("@")[0] for s in publish["steps"] if "uses" in s] == ["actions/checkout"]
+    assert [s["uses"].split("@")[0] for s in publish["steps"] if "uses" in s] == [
+        "actions/checkout",
+        "actions/create-github-app-token",
+    ]
     checkout = publish["steps"][0]
     assert checkout["with"]["ref"] == "${{ needs.gate.outputs.trusted_sha }}"
     body = "\n".join(code(s.get("run", "")) for s in publish["steps"])

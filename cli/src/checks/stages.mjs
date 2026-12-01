@@ -181,7 +181,7 @@ const from = (setting) =>
  * Why a job's `with:`, as written, hides what it passes from doctor's reader,
  * or null. Read as "no inputs", it would check the job against claude-code.
  */
-function hiddenInputs(written) {
+export function hiddenInputs(written) {
   const block = written?.with;
   if (block === undefined || block === null || block === "") {
     return written && "<<" in written
@@ -554,6 +554,40 @@ function checkSupport(jobs, snapshot) {
       skip: (n) => `${n} Stage job(s) were not checked.`,
     },
   );
+}
+
+/**
+ * Which Stage jobs run on claude-code-action, by `<path>:<job>`: those on
+ * claude-code, or on a harness doctor cannot resolve, whose workflow at the
+ * pinned tag has an action step. What cannot be read is assumed to.
+ * @returns {Map<string, boolean | "unknown">} "unknown" (truthy) where the harness
+ *   could not be read
+ */
+export function actionJobs({ github, repo, ownerType, callers, snapshot }) {
+  let values = null;
+  try {
+    values = listValues(github, repo, ownerType).values;
+  } catch {
+    // Every harness stays unresolved.
+  }
+  const found = new Map();
+  for (const caller of callers) {
+    const written = parseYamlSubset(caller.text).jobs;
+    for (const job of caller.jobs) {
+      if (!STAGE_OF[job.uses.file]) continue;
+      const harness =
+        values === null || hiddenInputs(written?.[job.name])
+          ? { unreadable: "harness" }
+          : evaluate(job.with.harness, values);
+      const claude = "unreadable" in harness || [DEFAULT_HARNESS, ""].includes(harness.value);
+      const text = snapshot?.readFile(`.github/workflows/${job.uses.file}`) ?? null;
+      const action = claude && (text === null || ACTION_STEP.test(text));
+      // "unknown": the harness could not be read, so the job may be on either path.
+      const unread = "unreadable" in harness;
+      found.set(`${caller.path}:${job.name}`, action && unread ? "unknown" : action);
+    }
+  }
+  return found;
 }
 
 /**

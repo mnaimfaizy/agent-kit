@@ -88,6 +88,8 @@ jobs:
       # On the Launcher's path the draft pull request is opened with the job
       # token: start the held run of this workflow for the pushed commit.
       ci_workflow: .github/workflows/ci.yml
+      # Unset here. Set with the secret, the App pushes and ci_workflow is ignored.
+      app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}
       extra_allowed_tools: "Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(npm test:*),Bash(npx prettier:*)"
     secrets:
       claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -95,6 +97,7 @@ jobs:
       openai_api_key: ${{ secrets.OPENAI_API_KEY }}
       gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
       cursor_api_key: ${{ secrets.CURSOR_API_KEY }}
+      app_private_key: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}
 
   review:
     if: ${{ github.event_name == 'pull_request' && github.event.label.name == 'agent:review' }}
