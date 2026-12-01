@@ -254,7 +254,7 @@ test("step 2 asks the surface question as the need words it (#223, #378)", () =>
   const step = /### 2\. Read the config\n([\s\S]*?)\n### 3\./.exec(skill)?.[1] ?? "";
   assert.match(
     step,
-    /A `run\.surface:` need, raised when the config's `run\.surface` does not include the plan's Run brief's surface, offers the Run brief's surface and each configured one \(only those two when each names one\)/,
+    /A `run\.surface:` need, raised when the config's `run\.surface` does not include the plan's Run brief's surface and at least one scenario moves, offers the Run brief's surface and each configured one \(only those two when each names one\)/,
   );
   assert.match(
     step,
