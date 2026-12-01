@@ -92,7 +92,8 @@ jobs:
       # DATABASE_PASSWORD, even with a throwaway test value, sets off
       # secret scanners. Export non-secret settings only.
       # setup_commands installs the Consumer toolchain before the agent and again
-      # before verify_commands. It is one plain bash step, so actions such as
+      # before verify_commands (on codex and gemini, before verify_commands
+      # alone). It is one plain bash step, so actions such as
       # actions/setup-python can't run in it; put a version from the runner tool
       # cache (/opt/hostedtoolcache) on $GITHUB_PATH instead. Copy a preset from
       # examples/setup-presets/ (python.sh, node.sh, mixed.sh, redis-service.sh)

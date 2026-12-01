@@ -16,7 +16,7 @@ import {
   bundleScript,
   invalid,
   MAX_RESULT_BYTES,
-  PACK_PATH,
+  seedFiles,
   seedScript,
   WORKSPACE,
 } from "../cli/src/stage/implement.mjs";
@@ -187,20 +187,22 @@ describe("the one-commit repository the sandbox gets", () => {
       if (path.startsWith(".claude/")) continue;
       writeFileSync(`${box}/workspace/${path}`, text);
     }
-    writeFileSync(`${box}/base.pack`, seed.pack);
+    for (const file of seedFiles(seed)) {
+      writeFileSync(`${box}/${file.path.split("/").at(-1)}`, file.data);
+    }
     const sh = (script) =>
       execFileSync(
         "bash",
         [
           "-c",
           script
-            .replaceAll(PACK_PATH, `${box}/base.pack`)
+            .replaceAll("/agent-kit/git/", `${box}/`)
             .replaceAll(BUNDLE_PATH, `${box}/branch.bundle`)
             .replaceAll(`cd ${WORKSPACE}`, `cd '${box}/workspace'`),
         ],
         { stdio: ["ignore", "pipe", "pipe"] },
       );
-    sh(seedScript({ commit, ...seed }));
+    sh(seedScript(commit));
     const work = `${box}/workspace`;
     assert.equal(git(work, "rev-list", "--count", "HEAD"), "1");
     assert.equal(git(work, "status", "--porcelain"), "");

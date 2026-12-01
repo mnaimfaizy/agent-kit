@@ -599,11 +599,11 @@ async function seedRepository({ driver, definition, commit, seed, out }) {
     tarOf([
       { path: "agent-kit", dir: true },
       { path: posix.dirname(definition.PACK_PATH).slice(1), dir: true },
-      { path: definition.PACK_PATH.slice(1), data: seed.pack },
+      ...definition.seedFiles(seed),
     ]),
     "copying the base commit in",
   );
-  const made = await driver.exec(definition.seedScript({ commit, ...seed }), { workdir: null });
+  const made = await driver.exec(definition.seedScript(commit), { workdir: null });
   if (made.status !== 0) {
     throw new StepFailed(["FAILED  the sandbox's git repository could not be made."]);
   }

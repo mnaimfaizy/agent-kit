@@ -27,6 +27,10 @@ export const RESULT_PATH = "/agent-kit/out/implement.json";
 export const BUNDLE_PATH = "/agent-kit/out/branch.bundle";
 /** Where the base commit's objects are copied in. */
 export const PACK_PATH = "/agent-kit/git/base.pack";
+/** The tracked paths the copy leaves out or changes, NUL-ended. */
+export const SKIP_PATH = "/agent-kit/git/skip";
+/** The files the copy adds, as lines for git's exclude file. */
+export const EXCLUDE_PATH = "/agent-kit/git/exclude";
 
 /** The most the result holds: past it, nothing is published. */
 export const MAX_RESULT_BYTES = 64 * 1024;
@@ -71,34 +75,43 @@ const IDENTITY = Object.freeze({
 /** The local branch the agent commits on. The pushed branch is the trusted job's. */
 const LOCAL_BRANCH = "agent-kit/implement";
 
-const quoted = (text) => `'${String(text).replace(/'/g, "'\\''")}'`;
+/**
+ * The files the seed script reads, as tar entries without the leading slash.
+ * Paths travel in files, never on a command line, so none is too many.
+ * @param {{ pack: Buffer, skip: readonly string[], added: readonly string[] }} seed
+ */
+export function seedFiles({ pack, skip, added }) {
+  const exclude = added.map((p) => `/${p.replace(/[*?[\]\\!#]/g, "\\$&")}\n`).join("");
+  return [
+    { path: PACK_PATH.slice(1), data: pack },
+    { path: SKIP_PATH.slice(1), data: Buffer.from(skip.map((p) => `${p}\0`).join(""), "utf8") },
+    { path: EXCLUDE_PATH.slice(1), data: Buffer.from(exclude, "utf8") },
+  ];
+}
 
 /**
  * The script that makes the copied checkout a repository holding the base
  * commit alone. Paths the copy leaves out, or holds with the trusted commit's
  * text, are marked skip-worktree, so committing changes nothing of them; a
  * trusted instruction file the head lacks is excluded.
- * @param {{ commit: string, skip: readonly string[], added: readonly string[] }} seed
+ * @param {string} commit
  */
-export function seedScript({ commit, skip, added }) {
-  const nul = (paths) => paths.map((p) => `printf '%s\\0' ${quoted(p)}`).join("; ");
-  const exclude = added.map(
-    (p) => `printf '%s\\n' ${quoted(`/${p.replace(/[*?[\]\\!#]/g, "\\$&")}`)}`,
-  );
+export function seedScript(commit) {
   return [
     "set -e",
     `cd ${WORKSPACE}`,
     "git init -q",
-    `git config user.name ${quoted(IDENTITY.name)}`,
-    `git config user.email ${quoted(IDENTITY.email)}`,
+    `git config user.name '${IDENTITY.name}'`,
+    `git config user.email '${IDENTITY.email}'`,
     "git config core.autocrlf false",
     `git index-pack --stdin < ${PACK_PATH} > /dev/null`,
     `printf '%s\\n' ${commit} > .git/shallow`,
     `git update-ref refs/heads/${LOCAL_BRANCH} ${commit}`,
     `git symbolic-ref HEAD refs/heads/${LOCAL_BRANCH}`,
     "git read-tree HEAD",
-    ...(skip.length ? [`{ ${nul(skip)}; } | git update-index -z --skip-worktree --stdin`] : []),
-    ...(exclude.length ? [`{ ${exclude.join("; ")}; } >> .git/info/exclude`] : []),
+    `git update-index -z --skip-worktree --stdin < ${SKIP_PATH}`,
+    "mkdir -p .git/info",
+    `cat ${EXCLUDE_PATH} >> .git/info/exclude`,
   ].join("\n");
 }
 

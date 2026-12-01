@@ -61,7 +61,7 @@ The steps below are the same adoption by hand.
 - A GitHub repository where you are an admin (you will add secrets, variables, and labels).
 - A Claude subscription that works with Claude Code, and the `claude` CLI installed locally (for `claude setup-token`); or an Anthropic API key.
 - `gh` CLI, authenticated (`gh auth status`), for the label and settings commands below. The web UI works too.
-- For **plan → implement → review**: the [Claude GitHub App](https://github.com/apps/claude) installed on the repository. The implementer opens its draft PR as the App, because GitHub does not start CI for PRs opened with the job token.
+- For **plan → implement → review**: the [Claude GitHub App](https://github.com/apps/claude) installed on the repository. The implementer opens its draft PR as the App, because GitHub does not start CI for PRs opened with the job token. On `codex` and `gemini` it needs no App: [a trusted job opens the pull request](plan-implement-review.md#the-implementer-through-the-launcher) and starts your `ci_workflow` run.
 
 ## 2. Pick a tag
 

@@ -58,7 +58,7 @@ on:
         type: string
         default: "claude/"
       branch_name_template:
-        description: "claude-code-action branch name template, for example `fix/{{entityNumber}}-{{description}}`. Must contain `{{entityNumber}}`. Empty uses the default naming (`<prefix>issue-<N>-<timestamp>`), which is also the fallback when the template's name already exists. On the Launcher's path a trusted step names the branch by the same rules."
+        description: "Branch name template, for example `fix/{{entityNumber}}-{{description}}`. Must contain `{{entityNumber}}`. Empty uses the default naming (`<prefix>issue-<N>-<timestamp>`), which is also the fallback when the template's name already exists. On the Launcher's path a trusted step names the branch by the same rules."
         required: false
         type: string
         default: ""
@@ -1056,6 +1056,8 @@ jobs:
             ${{ runner.temp }}/implement-stage/implement.json
             ${{ runner.temp }}/implement-stage/branch.bundle
           if-no-files-found: error
+          # A re-run of this job replaces the earlier attempt's files.
+          overwrite: true
           retention-days: 3
 
   # The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted
