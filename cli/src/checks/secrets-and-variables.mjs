@@ -26,6 +26,9 @@ const MODEL_INPUTS = new Set([
   "cursor_api_key",
 ]);
 
+/** The Consumer's own GitHub App's key: optional, and the `github-app` check judges it. */
+const APP_INPUT = "app_private_key";
+
 /** GitHub provides `secrets.GITHUB_TOKEN`; no `GITHUB_*` secret can be set by hand. */
 const isProvided = (name) => /^github_/i.test(name);
 
@@ -274,7 +277,11 @@ export function checkSecrets({
   const isSet = (x) => x.names.some((n) => listed.names.has(n.toUpperCase()));
   const missingRequired = requirements.secrets.filter((x) => x.required && !isSet(x));
   const missingOptional = requirements.secrets.filter(
-    (x) => !x.required && !isModelCredential(x) && !isSet(x),
+    (x) =>
+      !x.required &&
+      !isModelCredential(x) &&
+      !x.uses.every(({ input }) => input === APP_INPUT) &&
+      !isSet(x),
   );
   const claudeCode = claudeCodeJobs(requirements.secrets);
   const uncredentialed = perStageCredential ? [] : jobsWithoutCredential(claudeCode, isSet);

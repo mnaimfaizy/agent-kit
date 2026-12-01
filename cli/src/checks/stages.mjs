@@ -557,6 +557,36 @@ function checkSupport(jobs, snapshot) {
 }
 
 /**
+ * Which Stage jobs run on claude-code-action, by `<path>:<job>`: those on
+ * claude-code, or on a harness doctor cannot resolve, whose workflow at the
+ * pinned tag has an action step. What cannot be read is assumed to.
+ * @returns {Map<string, boolean>}
+ */
+export function actionJobs({ github, repo, ownerType, callers, snapshot }) {
+  let values = null;
+  try {
+    values = listValues(github, repo, ownerType).values;
+  } catch {
+    // Every harness stays unresolved.
+  }
+  const found = new Map();
+  for (const caller of callers) {
+    const written = parseYamlSubset(caller.text).jobs;
+    for (const job of caller.jobs) {
+      if (!STAGE_OF[job.uses.file]) continue;
+      const harness =
+        values === null || hiddenInputs(written?.[job.name])
+          ? { unreadable: "harness" }
+          : evaluate(job.with.harness, values);
+      const claude = "unreadable" in harness || [DEFAULT_HARNESS, ""].includes(harness.value);
+      const text = snapshot?.readFile(`.github/workflows/${job.uses.file}`) ?? null;
+      found.set(`${caller.path}:${job.name}`, claude && (text === null || ACTION_STEP.test(text)));
+    }
+  }
+  return found;
+}
+
+/**
  * The five harness checks against the pinned tag's facts, and the Custom
  * harness check where the repository names or holds one.
  * @param {{ github: object, repo: string, ownerType: string, callers: object[], facts: object,

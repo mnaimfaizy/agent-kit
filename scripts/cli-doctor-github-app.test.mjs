@@ -1,0 +1,430 @@
+// Contract for `agent-kit doctor` and the Consumer's optional GitHub App (ADR
+// 0026): the variable and the secret both set and passed, the App installed,
+// the rulesets closed to any GitHub App; without it, a `ci_workflow` that can
+// start CI; and the Claude App asked for only while a Stage runs on
+// claude-code-action. git runs for real against a local fixture repository (no
+// network); gh is always a fake, so no test reaches GitHub.
+
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { formatReport, LOCAL_ONLY_CHECKS, runDoctor } from "../cli/src/doctor.mjs";
+import { systemRunner } from "../cli/src/exec.mjs";
+import { openKitTag } from "../cli/src/kit-tag.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const readRepo = (...p) => readFileSync(join(root, ...p), "utf8");
+const KIT = "mnaimfaizy/agent-kit";
+/** A tag whose workflows take neither app_id nor the implement ci_workflow. */
+const OLD_TAG = "v1.0.0-beta.14";
+/** A tag with this repository's workflows. */
+const TAG = "v1.0.0-beta.15";
+const GIT_ID = [
+  ["user.name", "t"],
+  ["user.email", "t@example.com"],
+  ["commit.gpgsign", "false"],
+  ["tag.gpgsign", "false"],
+  ["maintenance.auto", "false"],
+  ["gc.auto", "0"],
+].flatMap(([k, v]) => ["-c", `${k}=${v}`]);
+
+function git(cwd, ...args) {
+  const r = systemRunner("git", ["-C", cwd, ...GIT_ID, ...args]);
+  assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+function writeTree(dir, files) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+}
+
+const REUSABLES = [
+  "agent-plan-reusable.yml",
+  "agent-implement-reusable.yml",
+  "agent-review-reusable.yml",
+  "agent-review-response-reusable.yml",
+  "security-audit-reusable.yml",
+  "deep-scan-reusable.yml",
+];
+
+let tmp;
+let kitUrl;
+let consumers = 0;
+const openTag = (opts) => openKitTag({ ...opts, remoteUrl: kitUrl });
+
+before(() => {
+  tmp = mkdtempSync(join(tmpdir(), "agent-kit-doctor-app-"));
+  const kit = join(tmp, "kit");
+  mkdirSync(kit);
+  git(kit, "init", "-q");
+  const workflows = (edit) =>
+    Object.fromEntries(
+      REUSABLES.map((f) => [`.github/workflows/${f}`, edit(readRepo(".github/workflows", f))]),
+    );
+  writeTree(kit, {
+    "kit-owned-paths.txt": ".github/agent-runtime/\n",
+    ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
+    "cli/harnesses.json": readRepo("cli/harnesses.json"),
+    // As released before: no app_id and no ci_workflow input.
+    ...workflows((text) => text.replace(/^ {6}(app_id|ci_workflow):$/gm, "      old_$1:")),
+  });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "before the App");
+  git(kit, "tag", "-a", OLD_TAG, "-m", OLD_TAG);
+  writeTree(
+    kit,
+    workflows((text) => text),
+  );
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "the App");
+  git(kit, "tag", "-a", TAG, "-m", TAG);
+  kitUrl = pathToFileURL(kit).href;
+});
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+const APP_ID = "app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}";
+const APP_KEY = "app_private_key: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}";
+const CI = "ci_workflow: .github/workflows/ci.yml";
+const CI_FILE = { "ci.yml": "on:\n  pull_request:\njobs: {}\n" };
+
+/** A Caller with one job per name in `jobs`, each with the given extra lines. */
+function caller({ jobs = ["implement", "review-response"], inputs = [], secrets = [], tag = TAG }) {
+  return [
+    "on:",
+    "  pull_request:",
+    "    types: [labeled]",
+    "jobs:",
+    ...jobs.flatMap((job) => [
+      `  ${job}:`,
+      `    uses: ${KIT}/.github/workflows/agent-${job}-reusable.yml@${tag}`,
+      "    with:",
+      `      harness: \${{ vars.AGENT_KIT_HARNESS || 'claude-code' }}`,
+      ...inputs.map((line) => `      ${line}`),
+      "    secrets:",
+      "      claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+      ...secrets.map((line) => `      ${line}`),
+    ]),
+    "",
+  ].join("\n");
+}
+
+const ok = (stdout) => ({ status: 0, stdout, stderr: "" });
+const notFound = (what) => ({ status: 1, stdout: "", stderr: `gh: Not Found (HTTP 404) ${what}` });
+
+/** A fake gh over the repository's variables, secrets, installations and rulesets. */
+function fakeGh({
+  variables = {},
+  secrets = [],
+  installations = [],
+  organization = true,
+  rulesets = [],
+}) {
+  return (cmd, args, opts) => {
+    if (cmd === "git") return systemRunner(cmd, args, opts);
+    assert.equal(cmd, "gh");
+    if (args[0] === "repo") {
+      return ok(
+        JSON.stringify({
+          nameWithOwner: "acme/app",
+          isInOrganization: organization,
+          viewerPermission: "ADMIN",
+          defaultBranchRef: { name: "main" },
+        }),
+      );
+    }
+    assert.deepEqual(args.slice(0, 3), ["api", "--method", "GET"], "gh api calls must be GETs");
+    const endpoint = args.find((a) => a.startsWith("repos/") || a.startsWith("orgs/"));
+    const jq = args[args.indexOf("--jq") + 1] ?? "";
+    if (endpoint === "repos/acme/app/actions/secrets") return ok(secrets.join("\n"));
+    if (/organization-(secrets|variables)$/.test(endpoint)) return ok("");
+    if (endpoint === "repos/acme/app/actions/variables") {
+      return ok(
+        Object.entries(variables)
+          .map(([k, v]) => (jq.includes("@json") ? JSON.stringify([k, v]) : k))
+          .join("\n"),
+      );
+    }
+    const name = /actions\/variables\/(\w+)$/.exec(endpoint)?.[1];
+    if (name) {
+      return name in variables
+        ? ok(JSON.stringify({ name, value: variables[name] }))
+        : notFound(endpoint);
+    }
+    if (endpoint === "orgs/acme/installations") {
+      return ok(
+        installations
+          .map((i) =>
+            jq.includes("app_slug")
+              ? `${i.slug} ${i.selection}`
+              : `${i.id} ${i.clientId ?? ""} ${i.selection}`,
+          )
+          .join("\n"),
+      );
+    }
+    if (endpoint.startsWith("repos/acme/app/rulesets?")) {
+      return ok(rulesets.map((_, i) => String(i + 1)).join("\n"));
+    }
+    const ruleset = /rulesets\/(\d+)$/.exec(endpoint)?.[1];
+    if (ruleset) return ok(JSON.stringify(rulesets[ruleset - 1]));
+    if (endpoint === "repos/acme/app/labels") return ok("");
+    return notFound(endpoint);
+  };
+}
+
+function doctor({ callers = { "agent.yml": caller({}) }, workflows = CI_FILE, ...github } = {}) {
+  const dir = join(tmp, `consumer-${++consumers}`);
+  mkdirSync(dir);
+  git(dir, "init", "-q");
+  writeTree(dir, {
+    ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
+    ...Object.fromEntries(
+      Object.entries({ ...workflows, ...callers }).map(([f, text]) => [
+        `.github/workflows/${f}`,
+        text,
+      ]),
+    ),
+  });
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "adopt");
+  const report = runDoctor({ cwd: dir, runner: fakeGh(github), openTag });
+  const find = (id) => report.results.find((r) => r.id === id);
+  const check = (id) => {
+    assert.ok(find(id), `no ${id} check in:\n${formatReport(report)}`);
+    return find(id);
+  };
+  return { report, find, check };
+}
+
+const text = (r) => [r.summary, ...r.details, ...r.fix].join("\n");
+
+const APP = {
+  variables: { AGENT_KIT_APP_ID: "12345" },
+  secrets: ["CLAUDE_CODE_OAUTH_TOKEN", "AGENT_KIT_APP_PRIVATE_KEY"],
+  installations: [{ slug: "acme-pusher", id: 12345, selection: "all" }],
+};
+const WIRED = { "agent.yml": caller({ inputs: [APP_ID], secrets: [APP_KEY] }) };
+
+describe("github-app", () => {
+  it("is a local-only check", () => {
+    for (const id of ["github-app", "ci-workflow"]) {
+      assert.ok(
+        LOCAL_ONLY_CHECKS.some(([known]) => known === id),
+        id,
+      );
+    }
+  });
+
+  it("passes with no App, and asks about no installation", () => {
+    const { check, find } = doctor();
+    assert.equal(check("github-app").status, "pass");
+    assert.match(check("github-app").summary, /optional/i);
+    assert.equal(find("github-app-installed"), undefined);
+  });
+
+  it("passes with the variable and the secret set and passed, and the App installed", () => {
+    const { check } = doctor({ ...APP, callers: WIRED });
+    assert.equal(check("github-app").status, "pass", text(check("github-app")));
+    assert.equal(check("github-app-installed").status, "pass");
+  });
+
+  it("fails on the variable without the secret, and on the secret without the variable", () => {
+    for (const [half, missing, kind] of [
+      [{ variables: APP.variables }, "AGENT_KIT_APP_PRIVATE_KEY", "secret"],
+      [{ secrets: APP.secrets }, "AGENT_KIT_APP_ID", "variable"],
+    ]) {
+      const { check, find } = doctor({ ...half, callers: WIRED });
+      const r = check("github-app");
+      assert.equal(r.status, "fail", text(r));
+      assert.match(r.summary, new RegExp(`${missing} is not`));
+      assert.ok(r.fix.includes(`gh ${kind} set ${missing} --repo acme/app`), r.fix.join("\n"));
+      assert.equal(find("github-app-installed"), undefined);
+    }
+  });
+
+  it("warns when the App is set and no Caller job passes it", () => {
+    const { check } = doctor(APP);
+    const r = check("github-app");
+    assert.equal(r.status, "warn", text(r));
+    assert.match(text(r), /agent\.yml:implement.*app_id/);
+    assert.match(text(r), /agent\.yml:review-response/);
+  });
+
+  it("fails when a job passes one half, so its runs would fail", () => {
+    for (const half of [{ inputs: [APP_ID] }, { secrets: [APP_KEY] }]) {
+      const { check } = doctor({ ...APP, callers: { "agent.yml": caller(half) } });
+      assert.equal(check("github-app").status, "fail", text(check("github-app")));
+    }
+  });
+
+  it("warns when the pinned tag's workflows take no App", () => {
+    const { check } = doctor({ ...APP, callers: { "agent.yml": caller({ tag: OLD_TAG }) } });
+    const r = check("github-app");
+    assert.equal(r.status, "warn", text(r));
+    assert.match(text(r), new RegExp(`${OLD_TAG}.*takes no GitHub App`));
+  });
+
+  it("fails when the App is not installed on the organization", () => {
+    const { check } = doctor({
+      ...APP,
+      installations: [{ slug: "claude", id: 1, selection: "all" }],
+      callers: WIRED,
+    });
+    assert.equal(check("github-app-installed").status, "fail");
+  });
+
+  it("takes a client ID, and skips an installation on selected repositories", () => {
+    const { check } = doctor({
+      ...APP,
+      variables: { AGENT_KIT_APP_ID: "Iv23abc" },
+      installations: [{ slug: "p", id: 7, clientId: "Iv23abc", selection: "selected" }],
+      callers: WIRED,
+    });
+    assert.equal(check("github-app-installed").status, "skip");
+  });
+
+  it("skips the installation check on a personal account", () => {
+    const { check } = doctor({ ...APP, organization: false, callers: WIRED });
+    const r = check("github-app-installed");
+    assert.equal(r.status, "skip");
+    assert.match(text(r), /personal account/);
+  });
+});
+
+describe("rulesets and any GitHub App", () => {
+  const update = (bypass) => ({
+    enforcement: "active",
+    target: "branch",
+    conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
+    rules: [{ type: "update" }],
+    bypass_actors: bypass,
+  });
+
+  it("warns when the Consumer's App is on a bypass list", () => {
+    const { check } = doctor({
+      ...APP,
+      callers: WIRED,
+      rulesets: [update([{ actor_type: "Integration", actor_id: 12345 }])],
+    });
+    const r = check("ruleset-update");
+    assert.equal(r.status, "warn");
+    assert.match(text(r), /a GitHub App \(Integration 12345\)/);
+  });
+
+  it("names any GitHub App, not the Claude App alone, when there is no rule", () => {
+    const { check } = doctor();
+    assert.match(text(check("ruleset-update")), /any GitHub App/);
+  });
+});
+
+describe("ci-workflow", () => {
+  const withCi = (line, extra = {}) => ({
+    "agent.yml": caller({ inputs: [line], ...extra }),
+  });
+  const codex = { variables: { AGENT_KIT_HARNESS: "codex" } };
+
+  it("passes when both Callers name a workflow with a pull_request trigger", () => {
+    for (const on of [
+      "on:\n  pull_request:\n",
+      "on: [push, pull_request]\n",
+      "on: pull_request\n",
+      "on:\n  - pull_request\n",
+    ]) {
+      const { check } = doctor({
+        ...codex,
+        callers: withCi(CI),
+        workflows: { "ci.yml": `${on}jobs: {}\n` },
+      });
+      assert.equal(check("ci-workflow").status, "pass", `${on}${text(check("ci-workflow"))}`);
+    }
+  });
+
+  it("warns that CI needs a manual approval when ci_workflow is empty", () => {
+    const { check } = doctor(codex);
+    const r = check("ci-workflow");
+    assert.equal(r.status, "warn", text(r));
+    assert.match(r.summary, /manual approval/);
+    assert.match(text(r), /agent\.yml:implement/);
+    assert.match(text(r), /agent\.yml:review-response/);
+  });
+
+  for (const [what, line, workflows, pattern] of [
+    ["a file that is not there", "ci_workflow: .github/workflows/none.yml", CI_FILE, /no such/],
+    ["a path outside .github/workflows", "ci_workflow: ci.yml", CI_FILE, /directly under/],
+    [
+      "a workflow with no pull_request trigger",
+      CI,
+      { "ci.yml": "on:\n  push:\n  pull_request_target:\njobs: {}\n" },
+      /no pull_request trigger/,
+    ],
+  ]) {
+    it(`fails on ${what}`, () => {
+      const { check } = doctor({ ...codex, callers: withCi(line), workflows });
+      const r = check("ci-workflow");
+      assert.equal(r.status, "fail", text(r));
+      assert.match(text(r), pattern);
+    });
+  }
+
+  it("skips an expression it cannot read", () => {
+    const { check } = doctor({ ...codex, callers: withCi("ci_workflow: ${{ vars.CI }}") });
+    assert.equal(check("ci-workflow").status, "skip");
+  });
+
+  it("asks nothing of an implement job on claude-code-action", () => {
+    const { check } = doctor({ callers: { "agent.yml": caller({ jobs: ["implement"] }) } });
+    const r = check("ci-workflow");
+    assert.equal(r.status, "pass", text(r));
+    assert.match(text(r), /Claude/);
+  });
+
+  it("is not read where the job passes the App", () => {
+    const { check } = doctor({ ...APP, ...{ callers: WIRED } });
+    const r = check("ci-workflow");
+    assert.equal(r.status, "pass", text(r));
+    assert.match(text(r), /ignored/);
+  });
+
+  it("asks nothing of a tag without the input", () => {
+    const { check } = doctor({
+      ...codex,
+      callers: { "agent.yml": caller({ jobs: ["implement"], tag: OLD_TAG }) },
+    });
+    assert.equal(check("ci-workflow").status, "pass", text(check("ci-workflow")));
+  });
+
+  it("passes with no job that pushes", () => {
+    const { check } = doctor({ callers: { "agent.yml": caller({ jobs: ["plan"] }) } });
+    assert.equal(check("ci-workflow").status, "pass");
+  });
+});
+
+describe("claude-app", () => {
+  const claude = { slug: "claude", id: 1, selection: "all" };
+
+  it("runs while a Stage runs on claude-code-action", () => {
+    assert.equal(doctor({ installations: [claude] }).check("claude-app").status, "pass");
+    assert.equal(doctor({}).check("claude-app").status, "fail");
+  });
+
+  it("is not needed once every Stage is on another harness", () => {
+    const r = doctor({ variables: { AGENT_KIT_HARNESS: "codex" } }).check("claude-app");
+    assert.equal(r.status, "skip", text(r));
+    assert.match(r.summary, /No Stage runs on claude-code-action/);
+  });
+
+  it("runs when a Stage's harness cannot be read", () => {
+    const callers = {
+      "agent.yml": caller({ jobs: ["plan"] }).replace(
+        /harness: .*/,
+        "harness: ${{ inputs.harness }}",
+      ),
+    };
+    assert.equal(doctor({ callers }).check("claude-app").status, "fail");
+  });
+});

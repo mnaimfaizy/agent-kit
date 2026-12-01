@@ -1,8 +1,9 @@
-// The rulesets docs/repository-hardening.md sets up, which keep the Claude
-// GitHub App token away from the default branch, release branches and
-// release tags. Each gap is a warning: the flows still run without them.
+// The rulesets docs/repository-hardening.md sets up, which keep a GitHub App's
+// token (the Claude App's, or the Consumer's own) away from the default
+// branch, release branches and release tags. Each gap is a warning: the flows
+// still run without them.
 //
-// A rule only counts when no one the App can act as is on the ruleset's
+// A rule only counts when no one an App can act as is on the ruleset's
 // bypass list: rulesets stack, so an actor on one ruleset's bypass list is
 // still held by any other ruleset with the same rule that does not list it.
 
@@ -125,8 +126,8 @@ const MAINTAIN_ROLE = 2;
 const ROLE_NAMES = { 1: "Read", 2: "Maintain", 3: "Triage", 4: "Write", 5: "Admin" };
 
 /**
- * Bypass actors that undo the ruleset's protection against the Claude App:
- * any GitHub App (the Claude App is an `Integration`), any repository role
+ * Bypass actors that undo the ruleset's protection against an agent's token:
+ * any GitHub App (each is an `Integration`), any repository role
  * below Maintain (the Write role, or a custom role), and, on a branch
  * ruleset, deploy keys. Admin, Maintain, teams and organization admins are
  * the intended bypass list; a DeployKey bypass on a tag ruleset is the
@@ -168,7 +169,7 @@ function ruleStatus(covering, type) {
 }
 
 const BYPASS_ADVICE =
-  "Keep the bypass list to Admin and Maintain: never a GitHub App, the Write role, or a team the App acts through.";
+  "Keep the bypass list to Admin and Maintain: never any GitHub App, the Write role, or a team an App acts through.";
 
 function updateRule(rulesets, { defaultBranch }) {
   const ID = "ruleset-update";
@@ -187,7 +188,7 @@ function updateRule(rulesets, { defaultBranch }) {
   }
   return result(ID, TITLE, "warn", `No active update rule on ${defaultBranch}.`, {
     details: [
-      "A required pull request with zero approvals does not stop the Claude App merging its own pull request; an update rule does.",
+      "A required pull request with zero approvals does not stop any GitHub App (the Claude App, or yours) merging its own pull request; an update rule does.",
       recipe,
     ],
   });
