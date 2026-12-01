@@ -657,9 +657,13 @@ const SAFE_HEAD_REF = /^[A-Za-z0-9._/-]+$/;
  * whole, then the Work list fenced as data. `skill` is SKILL.md's text, staged
  * from the trusted commit like this script.
  */
-export function renderBrief(workList, { pr, headRef, skill, extraProtected = [] }) {
+export function renderBrief(
+  workList,
+  { pr, headRef, skill, extraProtected = [], responseFile = "review-response.json" },
+) {
   if (!SAFE_HEAD_REF.test(headRef ?? "")) throw new Error("the head ref has unsafe characters");
   if (typeof skill !== "string" || !skill.trim()) throw new Error("the skill text is empty");
+  if (!/^[A-Za-z0-9._/-]+$/.test(responseFile)) throw new Error("the response file path is unsafe");
   const protectedList = [
     ".github/workflows/",
     ...PROTECTED_FILES,
@@ -686,7 +690,7 @@ Rules this host adds:
 8. Stay inside the finding. A finding is resolved only when your commit changes the file it is on; a fix made elsewhere is left for a maintainer to confirm.
 9. If a command is denied, do not retry it; note the limitation and move on.
 
-When you are done, write \`review-response.json\` in the repository root, as the skill's RESPONSE.md defines it, one entry per finding on the Work list. Do not commit it. It is the only thing you report with: replies are posted for you, and the script that posts them treats every entry as an unverified claim.
+When you are done, write \`${responseFile}\`${responseFile === "review-response.json" ? " in the repository root" : ""}, as the skill's RESPONSE.md defines it, one entry per finding on the Work list. Do not commit it. It is the only thing you report with: replies are posted for you, and the script that posts them treats every entry as an unverified claim.
 
 {
   "findings": [
@@ -1036,6 +1040,10 @@ function option(args, name, { optional = false } = {}) {
   return value || null;
 }
 
+function optionalOption(args, name) {
+  return option(args, name, { optional: true });
+}
+
 function prNumber(args) {
   const pr = option(args, "pr");
   if (!/^[1-9][0-9]*$/.test(pr)) throw new Error("--pr must be a number");
@@ -1061,6 +1069,9 @@ function main([command, ...args]) {
           headRef: option(args, "head-ref"),
           skill: readFileSync(option(args, "skill"), "utf8").replace(/\r\n/g, "\n"),
           extraProtected: extraProtectedFromEnv(),
+          ...(optionalOption(args, "response-file")
+            ? { responseFile: optionalOption(args, "response-file") }
+            : {}),
         }),
       );
       break;

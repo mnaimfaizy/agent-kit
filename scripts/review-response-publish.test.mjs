@@ -1,0 +1,352 @@
+// Contract for the trusted push of the Review response Stage on the Launcher
+// (.github/agent-runtime/review-response-publish.mjs, ADR 0026): the Stage
+// result is checked against the Work list the brief was built from, the bundle
+// is validated under ADR 0005's rules plus local actions and every harness's
+// files, and the tip is pushed to the pull request's branch only when all of it
+// passes. A failure fails the run with nothing pushed. The bundles are real git
+// bundles against a local origin; the posting of replies and Verdicts is
+// review-response-contract.test.mjs's.
+
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { checkResult, openThreads } from "../.github/agent-runtime/review-response-publish.mjs";
+
+const SCRIPT = fileURLToPath(
+  new URL("../.github/agent-runtime/review-response-publish.mjs", import.meta.url),
+);
+const HEAD_REF = "feature/x";
+const WORK_LIST = JSON.stringify({ items: [{ thread_id: "T1" }, { thread_id: "T2" }] });
+
+const tmp = mkdtempSync(join(tmpdir(), "agent-kit-review-response-publish-"));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+let n = 0;
+const folder = () => {
+  const dir = join(tmp, `d${n++}`);
+  mkdirSync(dir);
+  return dir;
+};
+
+const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@example.invalid",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@example.invalid",
+};
+const git = (cwd, ...args) =>
+  execFileSync("git", ["-C", cwd, "-c", "core.autocrlf=false", ...args], {
+    encoding: "utf8",
+    env: GIT_ENV,
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+
+const write = (dir, path, text) => {
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  writeFileSync(join(dir, path), text);
+};
+const commit = (dir) => {
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "fix: change");
+};
+const edit =
+  (path, text = "changed\n") =>
+  (dir) => {
+    write(dir, path, text);
+    commit(dir);
+  };
+
+/**
+ * An origin whose `feature/x` is the pull request's head, a trusted checkout of
+ * it, and a bundle of the commits `change` makes in the agent's clone.
+ */
+function fixture(change) {
+  const origin = folder();
+  git(origin, "init", "-q", "--bare", "-b", "main");
+  const seed = folder();
+  git(seed, "init", "-q", "-b", HEAD_REF);
+  write(seed, "src/app.js", "app\n");
+  write(seed, "CLAUDE.md", "rules\n");
+  git(seed, "add", "-A");
+  git(seed, "commit", "-qm", "init");
+  git(seed, "push", "-q", origin, HEAD_REF);
+  const start = git(seed, "rev-parse", "HEAD");
+  const trusted = folder();
+  git(trusted, "clone", "-q", origin, ".");
+  let bundle = null;
+  if (change) {
+    change(seed);
+    bundle = join(folder(), "round.bundle");
+    git(seed, "bundle", "create", "-q", bundle, `^${start}`, "HEAD");
+  }
+  return { origin, trusted, start, bundle, agent: seed };
+}
+
+const sha = (dir) => git(dir, "rev-parse", "HEAD");
+const response = (agent, extra = []) =>
+  JSON.stringify({
+    findings: [
+      { thread_id: "T1", verdict: "fixed", commit: sha(agent), reply: "Fixed." },
+      { thread_id: "T2", verdict: "declined", reply: "No." },
+      ...extra,
+    ],
+  });
+const file = (text, name = "f.json") => {
+  const path = join(folder(), name);
+  writeFileSync(path, text);
+  return path;
+};
+
+function run(f, { result, workList = WORK_LIST, bundle = f.bundle, env = {}, start = f.start }) {
+  const dir = folder();
+  const output = join(dir, "output");
+  writeFileSync(output, "");
+  const notes = join(dir, "notes.txt");
+  const out = join(dir, "round.json");
+  const args = [
+    SCRIPT,
+    "push",
+    ...(bundle ? ["--bundle", bundle] : []),
+    "--result",
+    typeof result === "string" && existsSync(result) ? result : file(result),
+    "--work-list",
+    file(workList, "work-list.json"),
+    "--start",
+    start,
+    "--head-ref",
+    HEAD_REF,
+    "--out",
+    out,
+    "--notes",
+    notes,
+  ];
+  const r = spawnSync(process.execPath, args, {
+    cwd: f.trusted,
+    encoding: "utf8",
+    env: {
+      ...GIT_ENV,
+      GITHUB_OUTPUT: output,
+      GITHUB_SERVER_URL: "https://github.com",
+      GH_TOKEN: "",
+      ...env,
+    },
+  });
+  return {
+    code: r.status,
+    text: `${r.stdout}${r.stderr}`,
+    output: readFileSync(output, "utf8"),
+    notes: existsSync(notes) ? readFileSync(notes, "utf8") : "",
+    round: existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : null,
+  };
+}
+
+const branch = (origin) => git(origin, "rev-parse", HEAD_REF);
+
+describe("Review response publish: push", () => {
+  it("pushes the bundle's tip to the pull request's branch", () => {
+    const f = fixture(edit("src/app.js"));
+    const r = run(f, { result: response(f.agent) });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(branch(f.origin), sha(f.agent));
+    assert.match(r.output, new RegExp(`^tip=${sha(f.agent)}$`, "m"));
+    assert.equal(r.round.commits.length, 1);
+    assert.equal(r.notes, "");
+  });
+
+  it("passes a round of replies alone: no bundle, nothing pushed", () => {
+    const f = fixture(null);
+    const r = run(f, {
+      result: JSON.stringify({
+        findings: [{ thread_id: "T1", verdict: "declined", reply: "No." }],
+      }),
+    });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(branch(f.origin), f.start);
+    assert.equal(r.round, null);
+    assert.equal(r.output, "");
+  });
+
+  it("sends the token in one git command's environment, never in a log or a file", () => {
+    const f = fixture(edit("src/app.js"));
+    const r = run(f, { result: response(f.agent), env: { GH_TOKEN: "ghs_TOKEN-MARKER" } });
+    // The local origin ignores the header; the token must be nowhere it can leak.
+    assert.doesNotMatch(r.text + r.output + r.notes, /TOKEN-MARKER/);
+    assert.doesNotMatch(readFileSync(join(f.trusted, ".git", "config"), "utf8"), /TOKEN-MARKER/);
+  });
+
+  describe("fails the run, with nothing pushed, on a result that", () => {
+    const bad = [
+      ["is not JSON", () => "done\n", /does not match the schema/],
+      ["has another key", () => '{"findings":[],"x":1}', /schema/],
+      [
+        "names a thread that is not an open one beside an open one",
+        () =>
+          JSON.stringify({
+            findings: [
+              { thread_id: "T1", verdict: "declined", reply: "No." },
+              { thread_id: "T9", verdict: "declined", reply: "Elsewhere." },
+            ],
+          }),
+        /not an open thread/,
+      ],
+      [
+        "replaces an open thread with an unknown one",
+        () =>
+          JSON.stringify({ findings: [{ thread_id: "T9", verdict: "declined", reply: "r" }] }),
+        /not an open thread/,
+      ],
+      [
+        "is over the size cap",
+        () => JSON.stringify({ findings: [], pad: "x".repeat(150_001) }),
+        /over the size cap/,
+      ],
+    ];
+    for (const [why, make, message] of bad) {
+      it(why, () => {
+        const f = fixture(edit("src/app.js"));
+        const r = run(f, { result: make(f.agent) });
+        assert.equal(r.code, 1, r.text);
+        assert.match(r.text, message);
+        assert.match(r.text, /Nothing was pushed or posted/);
+        assert.equal(branch(f.origin), f.start);
+      });
+    }
+
+    it("is missing", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = run(f, { result: folder() });
+      assert.equal(r.code, 1, r.text);
+      assert.match(r.text, /no result file/);
+      assert.equal(branch(f.origin), f.start);
+    });
+  });
+
+  describe("fails the run, with nothing pushed, on a bundle that", () => {
+    const refused = [
+      ["touches a workflow file", edit(".github/workflows/x.yml")],
+      ["touches a local action", edit(".github/actions/x/action.yml")],
+      ["touches a kit-owned path", edit(".github/agent-runtime/x.mjs")],
+      ["touches an instruction file", edit("CLAUDE.md")],
+      ["touches a nested instruction file", edit("src/AGENTS.md")],
+      ["touches another harness's instruction file", edit("docs/GEMINI.md")],
+      ["touches another harness's config", edit(".codex/config.toml")],
+      ["touches a path a case-insensitive checkout folds onto a harness's", edit("a/.Gemini/s.json")],
+      [
+        "adds a merge",
+        (dir) => {
+          git(dir, "checkout", "-q", "-b", "side");
+          write(dir, "side.txt", "s\n");
+          commit(dir);
+          git(dir, "checkout", "-q", HEAD_REF);
+          write(dir, "main.txt", "m\n");
+          commit(dir);
+          git(dir, "merge", "-q", "--no-ff", "-m", "merge", "side");
+        },
+      ],
+    ];
+    for (const [why, change] of refused) {
+      it(why, () => {
+        const f = fixture(change);
+        const r = run(f, { result: response(f.agent) });
+        assert.equal(r.code, 1, r.text);
+        assert.match(r.text, /bundle failed validation/);
+        assert.equal(branch(f.origin), f.start);
+      });
+    }
+
+    it("is no git bundle", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = run(f, { result: response(f.agent), bundle: file("not a bundle\n") });
+      assert.equal(r.code, 1, r.text);
+      assert.equal(branch(f.origin), f.start);
+    });
+  });
+
+  it("pushes nothing, and notes it, when the branch moved while the round ran", () => {
+    const f = fixture(edit("src/app.js"));
+    const other = folder();
+    git(other, "clone", "-q", "-b", HEAD_REF, f.origin, ".");
+    write(other, "other.txt", "o\n");
+    commit(other);
+    git(other, "push", "-q", "origin", HEAD_REF);
+    const moved = branch(f.origin);
+    const r = run(f, { result: response(f.agent) });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(branch(f.origin), moved);
+    assert.match(r.notes, /branch moved while the round ran/);
+    assert.equal(r.round, null);
+  });
+
+  it("notes a push GitHub rejects, and posts on", () => {
+    const f = fixture(edit("src/app.js"));
+    const hook = join(f.origin, "hooks", "pre-receive");
+    writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+    chmodSync(hook, 0o755);
+    const r = run(f, { result: response(f.agent) });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(branch(f.origin), f.start);
+    assert.match(r.notes, /GitHub rejected the push/);
+    assert.equal(r.round, null);
+  });
+});
+
+describe("Review response publish: the checks as functions", () => {
+  const threads = openThreads(WORK_LIST);
+
+  it("names the open threads of a Work list, and refuses one that is no list", () => {
+    assert.deepEqual([...threads], ["T1", "T2"]);
+    assert.throws(() => openThreads("nope"), /not JSON/);
+    assert.throws(() => openThreads("{}"), /no items/);
+    assert.throws(() => openThreads('{"items":[{}]}'), /no thread_id/);
+  });
+
+  it("names none of the agent's text in what it refuses", () => {
+    const text = '{"findings":[{"thread_id":"AGENT-TEXT","verdict":"declined","reply":"r"}]}';
+    assert.throws(
+      () => checkResult(Buffer.from(text), threads),
+      (e) => !/AGENT-TEXT/.test(e.message),
+    );
+  });
+
+  it("accepts a result naming some of the open threads", () => {
+    const entries = checkResult(
+      Buffer.from('{"findings":[{"thread_id":"T2","verdict":"declined","reply":"r"}]}'),
+      threads,
+    );
+    assert.equal(entries.length, 1);
+  });
+});
+
+describe("Review response publish: the brief on the Launcher", () => {
+  const skill = "SKILL TEXT";
+  const list = { items: [], not_attempted: [], answered: [] };
+  it("names the Stage result's path in place of the repository root", async () => {
+    const { renderBrief } = await import("../.github/agent-review-response/review-response.mjs");
+    const own = renderBrief(list, {
+      pr: 7,
+      headRef: "feature/x",
+      skill,
+      responseFile: "/agent-kit/out/review-response.json",
+    });
+    assert.match(own, /write `\/agent-kit\/out\/review-response\.json`, as the skill/);
+    assert.doesNotMatch(own, /in the repository root, as/);
+    const root = renderBrief(list, { pr: 7, headRef: "feature/x", skill });
+    assert.match(root, /write `review-response\.json` in the repository root/);
+    assert.throws(
+      () => renderBrief(list, { pr: 7, headRef: "feature/x", skill, responseFile: "a b`" }),
+      /unsafe/,
+    );
+  });
+});
