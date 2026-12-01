@@ -18,6 +18,7 @@ CALLERS = (
 )
 LAUNCH_STEP = "Run the implementer (agent-kit stage implement)"
 PATH = "needs.prepare.outputs.launcher"
+VERIFY_STEP = "Verify in the Sandbox image (agent-kit stage implement)"
 
 
 def jobs() -> dict:
@@ -46,7 +47,7 @@ def test_the_two_paths_exclude_each_other() -> None:
 
 def test_the_job_that_runs_the_agent_holds_no_write_credential() -> None:
     launch = jobs()["launch"]
-    assert launch["permissions"] == {"contents": "read", "issues": "read"}
+    assert launch["permissions"] == {"contents": "read", "issues": "read", "packages": "read"}
     run = script(launch)
     for write in ("git push", "gh pr create", "implement-publish.mjs", "gh api -X"):
         assert write not in run, write
@@ -94,8 +95,8 @@ def test_the_publish_job_runs_trusted_code_alone_and_only_after_a_result() -> No
 
 def test_verify_runs_the_pushed_commit_with_no_write_credential() -> None:
     verify = jobs()["verify"]
-    assert verify["permissions"] == {"contents": "read"}
-    assert verify["needs"] == ["implement", "publish"]
+    assert verify["permissions"] == {"contents": "read", "packages": "read"}
+    assert verify["needs"] == ["prepare", "implement", "publish"]
     assert "needs.publish.result == 'success'" in verify["if"]
     ref = verify["steps"][0]["with"]["ref"]
     assert ref == "${{ needs.publish.outputs.sha || needs.implement.outputs.branch }}"
@@ -140,8 +141,12 @@ def test_the_status_comment_carries_no_agent_text() -> None:
 
 
 def test_no_launcher_run_script_interpolates_an_expression() -> None:
-    for name in ("prepare", "launch", "publish", "draft-pr", "report"):
+    for name in ("prepare", "launch", "publish", "verify", "draft-pr", "report"):
         for s in jobs()[name]["steps"]:
+            # The claude-code-action path's setup step runs the Caller's block.
+            if s.get("run") == "${{ inputs.setup_commands }}":
+                assert "launcher != 'true'" in s["if"], name
+                continue
             assert "${{" not in s.get("run", ""), (name, s.get("name"))
 
 
@@ -196,3 +201,77 @@ def test_every_plan_extraction_undoes_the_publish_steps_escapes() -> None:
             check=True,
         ).stdout
         assert out == f"{marker}\n{text}\n"
+
+
+def inputs() -> dict:
+    data = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    # YAML reads the `on` key as true.
+    return data[True]["workflow_call"]["inputs"]
+
+
+def test_the_sandbox_inputs_default_to_the_kit_image_and_no_network() -> None:
+    for name in ("sandbox_image", "setup_registries"):
+        declared = inputs()[name]
+        assert (declared["type"], declared["default"], declared["required"]) == ("string", "", False), name
+
+
+def test_a_tag_is_resolved_once_to_a_digest_that_is_logged() -> None:
+    prepare = jobs()["prepare"]
+    resolve = step(prepare, "Resolve the Sandbox image")
+    assert resolve["env"]["IMAGE"] == "${{ inputs.sandbox_image }}"
+    assert "imagetools inspect" in resolve["run"]
+    assert 'echo "Sandbox image: $IMAGE resolved to $resolved."' in resolve["run"]
+    assert prepare["outputs"]["sandbox_image"] == "${{ steps.image.outputs.image }}"
+    for name in ("launch", "verify"):
+        assert "inputs.sandbox_image" not in str(jobs()[name]), name
+
+
+def test_a_private_image_is_pulled_by_a_trusted_step_alone() -> None:
+    for name in ("launch", "verify"):
+        job = jobs()[name]
+        assert job["permissions"]["packages"] == "read", name
+        pull = step(job, "Pull the Sandbox image")
+        assert pull["env"]["IMAGE"] == "${{ needs.prepare.outputs.sandbox_image }}"
+        # GHCR only, with a login that is gone when the step ends.
+        assert '[[ "$IMAGE" == ghcr.io/* ]]' in pull["run"]
+        assert "docker login ghcr.io" in pull["run"] and 'rm -rf "$DOCKER_CONFIG"' in pull["run"]
+    runs = (step(jobs()["launch"], LAUNCH_STEP), step(jobs()["verify"], VERIFY_STEP))
+    for run in runs:
+        assert "token" not in str(run.get("env")).lower().replace("oauth_token", ""), run["name"]
+        assert "docker login" not in run["run"]
+    names = [s.get("name") for s in jobs()["launch"]["steps"]]
+    assert names.index("Pull the Sandbox image") < names.index(LAUNCH_STEP)
+
+
+def test_setup_reaches_the_launcher_as_files_and_hosts() -> None:
+    for job, name in (("launch", LAUNCH_STEP), ("verify", VERIFY_STEP)):
+        s = step(jobs()[job], name)
+        assert s["env"]["SETUP_COMMANDS"] == "${{ inputs.setup_commands }}"
+        assert s["env"]["SETUP_REGISTRIES"] == "${{ inputs.setup_registries }}"
+        assert s["env"]["SANDBOX_IMAGE"] == "${{ needs.prepare.outputs.sandbox_image }}"
+        for flag in ("--setup-commands", "--setup-registries", "--sandbox-image"):
+            assert flag in s["run"], (job, flag)
+
+
+def test_verify_runs_in_the_sandbox_with_no_agent() -> None:
+    verify = jobs()["verify"]
+    run = step(verify, VERIFY_STEP)
+    assert "--verify-commands" in run["run"] and "--brief" not in run["run"]
+    assert "secrets." not in str(verify)
+    assert "anthropics/claude-code-action" not in uses(verify)
+    # On the Launcher's path nothing of the Caller's runs on the runner.
+    for s in verify["steps"]:
+        if s.get("name", "").startswith("Run caller-owned"):
+            assert "needs.prepare.outputs.launcher != 'true'" in s["if"], s["name"]
+        elif "uses" not in s or "setup-node" in s["uses"]:
+            assert "needs.prepare.outputs.launcher == 'true'" in s["if"], s["name"]
+    # The same pinned runtime and CLI as the implementer's job.
+    for name in (
+        "Install gVisor (pinned, checksum-verified)",
+        "Set up Node",
+        "Install the agent-kit CLI (pinned)",
+        "Pull the Sandbox image",
+    ):
+        mine = step(verify, name)
+        theirs = step(jobs()["launch"], name)
+        assert mine.get("run") == theirs.get("run") and mine.get("uses") == theirs.get("uses"), name

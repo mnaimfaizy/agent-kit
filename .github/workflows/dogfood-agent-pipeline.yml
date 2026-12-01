@@ -44,13 +44,15 @@ jobs:
     if: ${{ github.event_name == 'issues' && github.event.label.name == 'agent:implement' }}
     # What agent-implement-reusable.yml's jobs request, and GitHub refuses the
     # run if the Caller grants less: its draft-pr job needs actions: write to
-    # start the held ci_workflow run.
+    # start the held ci_workflow run, and packages: read pulls a private
+    # sandbox_image from GHCR.
     permissions:
       contents: write
       issues: write
       pull-requests: write
       id-token: write
       actions: write
+      packages: read
     uses: ./.github/workflows/agent-implement-reusable.yml
     with:
       kill_switch: ${{ vars.AGENT_KIT_AGENT_FLOW_ENABLED != 'true' || vars.AGENT_KIT_IMPLEMENT_ENABLED == 'false' }}
