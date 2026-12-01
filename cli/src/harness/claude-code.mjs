@@ -36,7 +36,7 @@ const VERSION = "2.1.328";
  * (`node docker/harness-images/image.mjs record claude-code`).
  */
 const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-claude-code";
-const IMAGE_DIGEST = "sha256:076c453ea2c86191e20e0c66d717c886dffda18549f1df2e6fdc0630d48e9a5f"; // inputs-bbd92fca1095d0aa25d8c7b8d963b90d
+const IMAGE_DIGEST = "sha256:7ba4e6819a9e0e8c9cf821337b62e6083d05116383ed5c00cc3f50e90ed5e9de"; // inputs-4a0daa4bbd72d89ffa8081e8e59e0328
 
 /** The environment that keeps the auto-updater off. */
 const AUTO_UPDATER_OFF = "DISABLE_AUTOUPDATER=1";
