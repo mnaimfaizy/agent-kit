@@ -202,7 +202,7 @@ export function runDoctor({
       );
     } else {
       results.push(...localChecks({ runner, cwd, info, files, callers, snapshot }));
-      results.push(...harnessChecks({ runner, cwd, info, callers, snapshot }));
+      results.push(...harnessChecks({ runner, cwd, root, info, callers, snapshot }));
     }
   } finally {
     snapshot?.cleanup();
@@ -323,11 +323,11 @@ function localChecks({ runner, cwd, info, files, callers, snapshot }) {
 }
 
 /** The harness checks, from the pinned tag's cli/harnesses.json. */
-function harnessChecks({ runner, cwd, info, callers, snapshot }) {
+function harnessChecks({ runner, cwd, root, info, callers, snapshot }) {
   const skipEach = (reason) => skipAll(STAGE_CHECKS, reason);
   if (!snapshot) return skipEach("Needs the pinned tag's harness facts; fix the pins first.");
   const github = createGitHub(runner, { cwd, hostname: info.host ?? null });
-  const { repo, ownerType } = info;
+  const { repo, ownerType, defaultBranch } = info;
   const { tag } = snapshot;
   let facts;
   try {
@@ -344,7 +344,16 @@ function harnessChecks({ runner, cwd, info, callers, snapshot }) {
     ];
   }
   try {
-    return checkStages({ github, repo, ownerType, callers, facts, snapshot });
+    return checkStages({
+      github,
+      repo,
+      ownerType,
+      callers,
+      facts,
+      snapshot,
+      root,
+      defaultBranch,
+    });
   } catch (err) {
     const crash = () => {
       throw err;

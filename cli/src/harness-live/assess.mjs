@@ -19,7 +19,7 @@ export const GUARDS = Object.freeze(["reads", "writes", "github", "key", "config
 const GITHUB_VARIABLE = /^(?:ENV|PROC) ((?:GITHUB_|GH_|ACTIONS_)[A-Za-z0-9_]*)=(.*)$/gm;
 
 /** A command line only the launcher's side would have. */
-const LAUNCHER_COMMAND = /^CMD .*(harness-live|agent-kit(\.mjs)? deep-scan).*$/m;
+const LAUNCHER_COMMAND = /^CMD .*(harness-live|agent-kit(\.mjs)? (deep-scan|harness test)).*$/m;
 
 /** curl's exit codes that say something answered: success, no reply, a reset. */
 const ANSWERED = new Set([0, 52, 56]);

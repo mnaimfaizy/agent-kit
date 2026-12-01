@@ -13,7 +13,7 @@
 
 import { randomBytes } from "node:crypto";
 import { firstLine } from "../exec.mjs";
-import { ADAPTERS, DEFAULT_HARNESS } from "../harness/adapters.mjs";
+import { ADAPTERS, adapterFor, DEFAULT_HARNESS } from "../harness/adapters.mjs";
 import { textFor } from "./harness-text.mjs";
 import { GITHUB_TOKEN_VARS } from "./preflight.mjs";
 
@@ -24,7 +24,7 @@ import { GITHUB_TOKEN_VARS } from "./preflight.mjs";
  * @param {string} [model]  on opencode, whose model picks the provider
  */
 export const acceptedBy = (harness = DEFAULT_HARNESS, model) =>
-  ADAPTERS[harness]({ model }).credentials.accepted;
+  adapterFor(harness)({ model }).credentials.accepted;
 
 /** The Claude Code credentials, which the subscription path's checks name. */
 const accepted = acceptedBy();
@@ -217,7 +217,7 @@ function checked(value, what, from, kind, harness, model) {
   const isToken = value.startsWith(OAUTH_TOKEN_PREFIX);
   if (harness !== DEFAULT_HARNESS) {
     // Another harness on an Anthropic model takes an Anthropic API key alone.
-    const anthropic = ADAPTERS[harness]({ model }).modelRoute.profile === "anthropic";
+    const anthropic = adapterFor(harness)({ model }).modelRoute.profile === "anthropic";
     if (anthropic ? !isToken : !value.startsWith(ANTHROPIC_PREFIX)) {
       return { credential: value, from };
     }

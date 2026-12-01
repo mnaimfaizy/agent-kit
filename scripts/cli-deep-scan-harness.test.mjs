@@ -109,7 +109,6 @@ describe("which harness a Deep scan runs on", () => {
   for (const [what, value, line] of [
     ["an unknown harness", "codx", /names no known harness/],
     ["Cursor CLI, which the proxy cannot front", "cursor", /model proxy cannot front/],
-    ["a harness with no adapter yet", "custom:mine", /no adapter in this version/],
   ]) {
     it(`refuses ${what}, set in a variable, before anything runs`, async () => {
       const res = await run(recipeRepo(VALID), [], {

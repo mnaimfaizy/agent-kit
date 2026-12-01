@@ -47,7 +47,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on eve
 | `docker/harness-images/`                     | The Harness images' Dockerfiles, and the script both workflows run.                                                                                     |
 | `.github/workflows/harness-live.yml`         | Prove each pinned harness against the stub model in the real sandbox, and report a failed weekly run.                                                   |
 | `.github/harness-live/`                      | The scripts that workflow runs: which changes need the suite, and the weekly failure's issue.                                                           |
-| `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them.                                                                      |
+| `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them, on each adapter and on a fixture Custom harness (`harness test`'s).  |
 | `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy.                                                                                                                           |
 | `.github/CODEOWNERS`                         | Review owners for kit-critical paths.                                                                                                                   |
 | `.claude/skills/`                            | Portable skills Consumers copy; a skill may carry its own `*.test.mjs` suites, which CI runs.                                                           |

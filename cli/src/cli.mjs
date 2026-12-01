@@ -9,6 +9,7 @@
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
+import { runHarnessTest } from "./harness-test.mjs";
 import { REPO_PATTERN, sanitizeLine } from "./checks/result.mjs";
 import { runnerFor } from "./exec.mjs";
 import { askYesNo } from "./prompt.mjs";
@@ -51,6 +52,10 @@ Commands:
              checked-out commit in, hands the harness the brief it is
              given, and writes the Stage result and the raw transcript to
              private files. Writes nothing to GitHub.
+  harness    harness test custom:<name>: run the live probe suite on your
+             own Custom harness file, against a stub model, in the real
+             sandbox under gVisor. The first half of a Proving run. It needs
+             no model credential.
 
 Options for doctor:
   --ci            Check only Kit-owned paths and uses: pins (no gh needed).
@@ -80,7 +85,7 @@ Options for init (each one is asked for when missing, on a terminal):
 
 Options for deep-scan:
   --harness <name>        The harness that scans: claude-code, codex, gemini,
-                          antigravity or opencode
+                          antigravity, opencode or custom:<name>
                           (default: AGENT_KIT_DEEP_SCAN_HARNESS, then
                           AGENT_KIT_HARNESS, then claude-code). The run
                           names it and its Support Level.
@@ -180,7 +185,9 @@ min, scan 30 min, 100 turns, 5000000 tokens):
                           (default: a new private folder). Never read.
   --error-log <file>      Write the harness's error output here.
   --trusted-ref <ref>     The commit the harness's instruction files come
-                          from (default: the checked-out one).
+                          from (default: the checked-out one). A Custom
+                          harness's file is read from it too (without it,
+                          from the default branch).
   --untracked             Copy untracked files in too, such as a
                           scanner's output.
 Exit codes: 0 the harness exited cleanly and left a valid result, 1
@@ -194,6 +201,15 @@ limit stopped leaves nothing to publish. Defaults: setup 10 min, scan
   --input <file>          A file the trusted step prepared, such as the
                           diff, copied in beside the brief. Repeat it for
                           each.
+
+Options for harness test:
+  --trusted-ref <ref>     The commit to read the Custom harness file from
+                          (default: the default branch's tip, as this
+                          checkout has it).
+  --default-branch <name> The default branch, where origin's HEAD does not
+                          name it.
+Exit codes: 0 every Guard held in every scenario, 1 refused or failed, 2
+usage error.
 
 Options for upgrade:
   --tag <vY>      The Agent-kit tag to move to (asked for when missing).
@@ -209,6 +225,7 @@ Options for upgrade:
 
 const COMMAND_OPTIONS = {
   doctor: ["ci", "strict", "repo"],
+  harness: ["trusted-ref", "default-branch"],
   init: [
     "tag",
     "flows",
@@ -366,6 +383,11 @@ export async function main(argv, io) {
       stderr(`stage takes one Stage, got: ${rest.join(" ")}`);
       return 2;
     }
+  } else if (command === "harness") {
+    if (rest.length !== 2 || rest[0] !== "test") {
+      stderr("harness takes `test custom:<name>`, as in: agent-kit harness test custom:mine");
+      return 2;
+    }
   } else if (rest.length) {
     stderr(`${command} takes no arguments, got: ${rest.join(" ")}`);
     return 2;
@@ -379,8 +401,9 @@ export async function main(argv, io) {
   }
   const runner =
     io.runner ??
-    // `stage` runs a Stage in the Deep scan's sandbox, on the same commands.
-    runnerFor(command === "stage" ? "deep-scan" : command, {
+    // `stage` and `harness test` run in the Deep scan's sandbox, on the same
+    // commands.
+    runnerFor(command === "stage" || command === "harness" ? "deep-scan" : command, {
       ...(io.spawn ? { spawn: io.spawn } : {}),
       ...(io.spawnAsync ? { spawnAsync: io.spawnAsync } : {}),
     });
@@ -454,6 +477,20 @@ export async function main(argv, io) {
       provingRun: Boolean(values["proving-run"]),
       limitFlags: limitFlagsOf(values),
       ...hostOf(io),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "harness") {
+    stdout(`agent-kit harness test ${VERSION}`);
+    return runHarnessTest({
+      cwd,
+      runner,
+      harness: rest[1],
+      trustedRef: values["trusted-ref"],
+      defaultBranch: values["default-branch"],
+      ...hostOf(io),
+      ...(io.scenarioRunner !== undefined ? { scenarioRunner: io.scenarioRunner } : {}),
       out: stdout,
       err: stderr,
     });

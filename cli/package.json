@@ -10,7 +10,8 @@
   "files": [
     "bin/agent-kit.mjs",
     "src/",
-    "harnesses.json"
+    "harnesses.json",
+    "custom-harness.schema.json"
   ],
   "engines": {
     "node": ">=22"

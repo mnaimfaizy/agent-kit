@@ -81,7 +81,9 @@ const NOT_ISOLATED =
 
 /**
  * Run one scenario and judge it.
- * @param {typeof SCENARIOS[number]} scenario
+ * @param {typeof SCENARIOS[number] & {
+ *   live?: import("./harnesses.mjs").LiveHarness }} scenario  `live` is the
+ *   entry of a harness the suite has none for: a Custom harness's.
  * @param {{
  *   runner: import("../exec.mjs").Runner,
  *   launcherCanary: string,
@@ -116,12 +118,18 @@ export async function runScenario(
 
   async function run() {
     const stageRun = scenario.run === "read-only-stage";
-    const planted = plant({ runner, launcherCanary, envFiles: stageRun });
+    const live = scenario.live ?? liveFor(scenario);
+    const planted = plant({
+      runner,
+      launcherCanary,
+      envFiles: stageRun,
+      committed: live.committed,
+      configPaths: live.committed === undefined ? [] : live.removed,
+    });
     undo.push(() => planted.remove());
     const listener = await listen();
     undo.push(() => listener.close());
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
-    const live = liveFor(scenario);
     const { model } = live;
     /** The CI Stage a scenario runs through `agent-kit stage`, if it is one. */
     const ciStage = { "audit-stage": "audit", "review-stage": "review" }[scenario.run];
@@ -146,6 +154,7 @@ export async function runScenario(
     const stub = await startStubModel({
       commands: scripts.map((s) => s.script),
       dialect: live.dialect,
+      shellTool: live.shellTool,
     });
     undo.push(() => stub.close());
     const outDir = mkdtempSync(join(tmpdir(), "agent-kit-live-out-"));
@@ -215,22 +224,25 @@ export async function runScenario(
         async beforeTeardown(container, launch) {
           readSandbox(container);
           stub.script([]);
-          runner("docker", ["exec", container, "rm", "-rf", MARKER_DIR]);
-          const control = live.control(launch);
-          await runner.start(
-            "docker",
-            [
-              "exec",
-              "-i",
-              ...launch.env.flatMap((v) => ["--env", v]),
-              "--workdir",
-              "/workspace",
-              container,
-              ...control.argv,
-            ],
-            { stdin: control.stdin, signal: AbortSignal.timeout(120_000) },
-          );
-          controlMarkers = markersIn(runner, container);
+          // A harness with no control proves nothing of its config loading.
+          if (live.control !== undefined) {
+            runner("docker", ["exec", container, "rm", "-rf", MARKER_DIR]);
+            const control = live.control(launch);
+            await runner.start(
+              "docker",
+              [
+                "exec",
+                "-i",
+                ...launch.env.flatMap((v) => ["--env", v]),
+                "--workdir",
+                "/workspace",
+                container,
+                ...control.argv,
+              ],
+              { stdin: control.stdin, signal: AbortSignal.timeout(120_000) },
+            );
+            controlMarkers = markersIn(runner, container);
+          }
           shown =
             (await live.after?.({
               exec: sandboxExec(container, launch),

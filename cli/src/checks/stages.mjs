@@ -8,6 +8,7 @@
 import { secretNames } from "../callers.mjs";
 import { effortFor, supportFor } from "../harness/facts.mjs";
 import { isMapping, parseYamlSubset } from "../yaml-subset.mjs";
+import { checkCustomHarness, harnessVariableValues } from "./custom-harness.mjs";
 import { command, NAME_PATTERN, result } from "./result.mjs";
 import { listNames, setCommand } from "./secrets-and-variables.mjs";
 
@@ -502,6 +503,13 @@ function checkSupport(jobs, snapshot) {
       failed.push(`${label}: Cursor CLI runs only plan, implement and review`);
       continue;
     }
+    if (!entry && name.startsWith("custom:")) {
+      failed.push(
+        `${label}: ${tag} runs no ${name} harness: its reusable workflows run no Custom harness, so the run is refused: ` +
+          "run it with agent-kit stage or agent-kit deep-scan, in your own step or by hand",
+      );
+      continue;
+    }
     if (!entry) {
       failed.push(`${label}: ${tag} runs no ${name} harness, so the run is refused`);
       continue;
@@ -549,12 +557,23 @@ function checkSupport(jobs, snapshot) {
 }
 
 /**
- * The five harness checks against the pinned tag's facts.
+ * The five harness checks against the pinned tag's facts, and the Custom
+ * harness check where the repository names or holds one.
  * @param {{ github: object, repo: string, ownerType: string, callers: object[], facts: object,
- *   snapshot: { tag: string, readFile: (path: string) => string | null } }} opts
+ *   snapshot: { tag: string, readFile: (path: string) => string | null },
+ *   root: string, defaultBranch: string }} opts
  * @returns {object[]}
  */
-export function checkStages({ github, repo, ownerType, callers, facts, snapshot }) {
+export function checkStages({
+  github,
+  repo,
+  ownerType,
+  callers,
+  facts,
+  snapshot,
+  root,
+  defaultBranch,
+}) {
   const skipEach = (reason, details = []) =>
     STAGE_CHECKS.map(([id, title]) => result(id, title, "skip", reason, { details }));
   let listed;
@@ -568,13 +587,22 @@ export function checkStages({ github, repo, ownerType, callers, facts, snapshot 
   const unread = callers
     .filter((c) => c.parseIncomplete)
     .map((c) => `${c.path}: ${c.parseIncomplete}`);
-  if (jobs.length === 0) return skipEach("No Caller job runs a Stage.", unread);
+  const custom = checkCustomHarness({
+    github,
+    repo,
+    root,
+    defaultBranch,
+    named: [...jobs.map((j) => j.name ?? ""), ...harnessVariableValues(values)],
+    snapshot,
+  });
+  if (jobs.length === 0) return [...skipEach("No Caller job runs a Stage.", unread), ...custom];
   const results = [
     checkHarness(jobs),
     checkCredential({ jobs, values, github, repo, ownerType }),
     checkEffort(jobs, values),
     checkModel(jobs, values, repo),
     checkSupport(jobs, snapshot),
+    ...custom,
   ];
   // A pass is never reported for what doctor could not read: part of a Caller,
   // or organization variables that may change what a Stage resolves to.
