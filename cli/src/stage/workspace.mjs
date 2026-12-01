@@ -73,40 +73,12 @@ export async function workspaceTar({
   instructionFiles,
   untracked = false,
 }) {
-  const withheld = [...checkoutConfig, ...instructionFiles];
-  const keeps = (path, link) =>
-    !underListed(path, withheld) && !(link && standsFor(path, withheld));
-
-  const head = treeOf(runner, root, commit);
-  const wanted = head.filter((e) => keeps(e.path, e.mode === LINK));
-  const base = trusted === commit ? head : treeOf(runner, root, trusted);
-  const instructions = base.filter(
-    (e) => underListed(e.path, instructionFiles) && !underListed(e.path, checkoutConfig),
-  );
-
-  // A trusted instruction file that is a link is placed as the trusted file it
-  // names, so the checkout under audit does not decide its text.
-  const byPath = new Map(base.map((e) => [e.path, e]));
-  const links = await blobs(
-    runner,
-    root,
-    base.filter((e) => e.mode === LINK),
-  );
-  const resolve = (entry) => {
-    let current = entry;
-    for (let hop = 0; current && current.mode === LINK && hop < LINK_HOPS; hop++) {
-      const target = links.get(current.oid).toString("utf8");
-      if (posix.isAbsolute(target)) return null;
-      current = byPath.get(posix.normalize(posix.join(posix.dirname(current.path), target)));
-    }
-    return current && current.mode !== LINK ? { ...current, path: entry.path } : null;
-  };
-  const placed = instructions.map(resolve).filter(Boolean);
-  // A file or link of the checkout's where a trusted instruction file needs a
-  // folder would send it elsewhere, or stop the unpacking: it is left out.
-  const shadows = (e) => placed.some((p) => p.path.startsWith(`${e.path}/`));
-
-  const all = [...wanted.filter((e) => !shadows(e)), ...placed];
+  const {
+    entries: all,
+    head,
+    wanted,
+    keeps,
+  } = await copied({ runner, root, commit, trusted, checkoutConfig, instructionFiles });
   const size = all.reduce((n, e) => n + e.size, 0);
   if (size > MAX_WORKSPACE_BYTES) {
     throw new WorkspaceError(
@@ -147,6 +119,97 @@ export async function workspaceTar({
 
   const tar = tarOf([{ path: PREFIX, dir: true }, ...entries.values()]);
   return { tar, files: entries.size, left: head.length - wanted.length, skipped };
+}
+
+/**
+ * What a writing Stage needs to make the sandbox's copy a git repository: a
+ * pack of `commit`, its trees and its files (no history), the tracked paths the
+ * copy leaves out or holds with other text (`skip`), and the files the copy
+ * adds that `commit` does not track (`added`).
+ * @param {Parameters<typeof workspaceTar>[0]} opts  as the copy's own
+ */
+export async function seedPack({
+  runner,
+  root,
+  commit,
+  trusted,
+  checkoutConfig,
+  instructionFiles,
+}) {
+  const r = runner("git", ["-C", root, "ls-tree", "-r", "-t", "-z", "--full-tree", commit], {
+    maxBuffer: MAX_WORKSPACE_BYTES,
+  });
+  if (r.status !== 0) throw new WorkspaceError(firstLine(r.stderr) || "git ls-tree failed");
+  const tracked = r.stdout
+    .split("\0")
+    .filter(Boolean)
+    .map((line) => {
+      const tab = line.indexOf("\t");
+      const [mode, type, oid] = line.slice(0, tab).split(" ");
+      return { mode, type, oid, path: line.slice(tab + 1) };
+    });
+  const copy = await copied({ runner, root, commit, trusted, checkoutConfig, instructionFiles });
+  const placed = new Map(copy.entries.map((e) => [e.path, e.oid]));
+  const skip = tracked
+    .filter((e) => e.type !== "tree" && placed.get(e.path) !== e.oid)
+    .map((e) => e.path);
+  const known = new Set(tracked.map((e) => e.path));
+  const added = [...placed.keys()].filter((path) => !known.has(path));
+  const tree = runner("git", ["-C", root, "rev-parse", `${commit}^{tree}`]);
+  if (tree.status !== 0) throw new WorkspaceError(firstLine(tree.stderr) || "git rev-parse failed");
+  // A submodule's commit is not one of this repository's objects.
+  const objects = [
+    commit,
+    tree.stdout.trim(),
+    ...tracked.filter((e) => e.type !== "commit").map((e) => e.oid),
+  ];
+  const packed = await runner.start("git", ["-C", root, "pack-objects", "-q", "--stdout"], {
+    stdin: `${[...new Set(objects)].join("\n")}\n`,
+    maxOutput: MAX_WORKSPACE_BYTES,
+  });
+  if (packed.truncated || packed.status !== 0) {
+    throw new WorkspaceError(firstLine(packed.stderr) || "git pack-objects failed");
+  }
+  return { pack: packed.stdout, skip, added };
+}
+
+/** The tracked entries the copy holds, from `commit` and the trusted commit. */
+async function copied({ runner, root, commit, trusted, checkoutConfig, instructionFiles }) {
+  const withheld = [...checkoutConfig, ...instructionFiles];
+  const keeps = (path, link) =>
+    !underListed(path, withheld) && !(link && standsFor(path, withheld));
+
+  const head = treeOf(runner, root, commit);
+  const wanted = head.filter((e) => keeps(e.path, e.mode === LINK));
+  const base = trusted === commit ? head : treeOf(runner, root, trusted);
+  const instructions = base.filter(
+    (e) => underListed(e.path, instructionFiles) && !underListed(e.path, checkoutConfig),
+  );
+
+  // A trusted instruction file that is a link is placed as the trusted file it
+  // names, so the checkout under audit does not decide its text.
+  const byPath = new Map(base.map((e) => [e.path, e]));
+  const links = await blobs(
+    runner,
+    root,
+    base.filter((e) => e.mode === LINK),
+  );
+  const resolve = (entry) => {
+    let current = entry;
+    for (let hop = 0; current && current.mode === LINK && hop < LINK_HOPS; hop++) {
+      const target = links.get(current.oid).toString("utf8");
+      if (posix.isAbsolute(target)) return null;
+      current = byPath.get(posix.normalize(posix.join(posix.dirname(current.path), target)));
+    }
+    return current && current.mode !== LINK ? { ...current, path: entry.path } : null;
+  };
+  const placed = instructions.map(resolve).filter(Boolean);
+  // A file or link of the checkout's where a trusted instruction file needs a
+  // folder would send it elsewhere, or stop the unpacking: it is left out.
+  const shadows = (e) => placed.some((p) => p.path.startsWith(`${e.path}/`));
+
+  const all = [...wanted.filter((e) => !shadows(e)), ...placed];
+  return { entries: all, head, wanted, keeps };
 }
 
 /** Whether any folder on the way to `path` is a symbolic link. */

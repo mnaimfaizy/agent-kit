@@ -34,7 +34,7 @@ def implement_inputs() -> dict:
 
 
 def step(name: str) -> dict:
-    return next(s for s in implement_steps() if s.get("name") == name)
+    return next(s for job in workflow()["jobs"].values() for s in job["steps"] if s.get("name") == name)
 
 
 def test_caller_can_set_branch_prefix_defaulting_to_claude() -> None:
@@ -58,9 +58,11 @@ def test_agent_step_takes_branch_naming_from_caller_inputs() -> None:
 
 
 def test_guardrail_runs_before_the_agent() -> None:
-    names = [s.get("name") for s in implement_steps()]
-    assert GUARD_STEP in names
-    assert names.index(GUARD_STEP) < names.index(AGENT_STEP)
+    # In the prepare job, which both paths' agent jobs need.
+    jobs = workflow()["jobs"]
+    assert GUARD_STEP in [s.get("name") for s in jobs["prepare"]["steps"]]
+    assert jobs["implement"]["needs"] == "prepare"
+    assert jobs["launch"]["needs"] == "prepare"
 
 
 def test_guardrail_reads_inputs_only_through_env() -> None:

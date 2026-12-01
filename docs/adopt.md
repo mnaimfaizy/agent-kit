@@ -49,6 +49,7 @@ Don't install a Kit-owned skill with `npx skills` in a Consumer: [Install indivi
   - `implementer.settings.json`: settings that run the read hook, write hook, and push guard. Implement.
   - `confine-writes-to-worktree.mjs`: PreToolUse hook that keeps writes in the worktree and out of `.git/`, judged on the path with symlinks resolved. Implement, audit.
   - `guard-implementer-push.mjs`: PreToolUse hook that refuses any push except the expected one. Implement.
+  - `implement-branch.mjs` and `implement-publish.mjs`: the trusted scripts of the [implementer's Launcher path](plan-implement-review.md#the-implementer-through-the-launcher), which name the branch, validate the bundle, push it and open the draft pull request. The second imports the Review response script under `.github/agent-review-response/`. Implement.
   - `review-threads.mjs`: the review's trusted thread script: lists the reviewer's open threads with their Verdicts for its brief, checks that every Review report entry links a thread, and posts the reviewer's replies; on the review's Launcher path (`codex`, `gemini`) it posts the review and the Review report from the Stage result, and the status comment. Review.
   - `check-git-config.mjs`: allowlist check of the checkout's git config and hooks, run before and after the agent. Implement.
 - `.github/security-audit/` (prompt, and the publish, email and `codex` status comment scripts the audit stages from a trusted commit)
