@@ -181,7 +181,7 @@ const from = (setting) =>
  * Why a job's `with:`, as written, hides what it passes from doctor's reader,
  * or null. Read as "no inputs", it would check the job against claude-code.
  */
-function hiddenInputs(written) {
+export function hiddenInputs(written) {
   const block = written?.with;
   if (block === undefined || block === null || block === "") {
     return written && "<<" in written

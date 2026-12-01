@@ -11,6 +11,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { workflowPath } from "../.github/agent-review-response/review-response.mjs";
+import { WORKFLOW_PATH } from "../cli/src/checks/ci-workflow.mjs";
 import { formatReport, LOCAL_ONLY_CHECKS, runDoctor } from "../cli/src/doctor.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
@@ -124,6 +126,7 @@ function fakeGh({
   installations = [],
   organization = true,
   rulesets = [],
+  hiddenOrganization = false,
 }) {
   return (cmd, args, opts) => {
     if (cmd === "git") return systemRunner(cmd, args, opts);
@@ -142,7 +145,9 @@ function fakeGh({
     const endpoint = args.find((a) => a.startsWith("repos/") || a.startsWith("orgs/"));
     const jq = args[args.indexOf("--jq") + 1] ?? "";
     if (endpoint === "repos/acme/app/actions/secrets") return ok(secrets.join("\n"));
-    if (/organization-(secrets|variables)$/.test(endpoint)) return ok("");
+    if (/organization-(secrets|variables)$/.test(endpoint)) {
+      return hiddenOrganization ? notFound(endpoint) : ok("");
+    }
     if (endpoint === "repos/acme/app/actions/variables") {
       return ok(
         Object.entries(variables)
@@ -269,6 +274,25 @@ describe("github-app", () => {
     assert.match(text(r), new RegExp(`${OLD_TAG}.*takes no GitHub App`));
   });
 
+  it("skips when an unreadable organization may hold the settings", () => {
+    const { check } = doctor({ hiddenOrganization: true });
+    assert.equal(check("github-app").status, "skip", text(check("github-app")));
+  });
+
+  it("skips a job whose with: or secrets: it cannot read, never calling it half set", () => {
+    for (const hidden of [
+      caller({ inputs: [APP_ID] }).replace(
+        /    secrets:\n(?: {6}.*\n)+/g,
+        `    secrets: { app_private_key: "\${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}" }\n`,
+      ),
+      caller({}).replace(/    with:\n(?: {6}.*\n)+/g, "    with: *shared\n"),
+    ]) {
+      const { check } = doctor({ ...APP, callers: { "agent.yml": hidden } });
+      assert.equal(check("github-app").status, "skip", text(check("github-app")));
+      assert.notEqual(check("ci-workflow").status, "warn", text(check("ci-workflow")));
+    }
+  });
+
   it("fails when the App is not installed on the organization", () => {
     const { check } = doctor({
       ...APP,
@@ -388,6 +412,32 @@ describe("ci-workflow", () => {
     const r = check("ci-workflow");
     assert.equal(r.status, "pass", text(r));
     assert.match(text(r), /ignored/);
+  });
+
+  it("names the Claude App, not yours, for an implement job on claude-code-action", () => {
+    const callers = {
+      "agent.yml": caller({ jobs: ["implement"], inputs: [APP_ID], secrets: [APP_KEY] }),
+    };
+    const r = doctor({ ...APP, callers }).check("ci-workflow");
+    assert.match(text(r), /pushes as the Claude GitHub App/);
+  });
+
+  it("accepts the paths the release step accepts", () => {
+    for (const path of [
+      ".github/workflows/ci.yml",
+      ".github/workflows/_a.b.yaml",
+      ".github/workflows/.hidden.yml",
+      ".github/workflows/a/b.yml",
+      "ci.yml",
+    ]) {
+      let released = true;
+      try {
+        workflowPath(path);
+      } catch {
+        released = false;
+      }
+      assert.equal(WORKFLOW_PATH.test(path), released, path);
+    }
   });
 
   it("asks nothing of a tag without the input", () => {

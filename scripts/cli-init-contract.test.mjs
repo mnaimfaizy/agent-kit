@@ -183,7 +183,9 @@ before(() => {
   git(kit, "rm", "-q", "examples/review-response-caller.yml");
   git(kit, "commit", "-qm", "no review-response example");
   git(kit, "tag", "-a", NO_RESPONSE, "-m", NO_RESPONSE);
-  writeTree(kit, Object.fromEntries(Object.entries(examples).map(([p, t]) => [p, older(t)])));
+  // Those tags knew no GitHub App of the Consumer's own either.
+  const beforeApp = (text) => older(text).replace(/^.*AGENT_KIT_APP.*\n/gm, "");
+  writeTree(kit, Object.fromEntries(Object.entries(examples).map(([p, t]) => [p, beforeApp(t)])));
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "older variable names");
   git(kit, "tag", "-a", OLD_NAMES, "-m", OLD_NAMES);
@@ -823,7 +825,8 @@ describe("init: the harness", () => {
       .map((l) => l.slice(4))
       .filter((c) => pattern.test(c));
   const HARNESS_COMMANDS = /_HARNESS/;
-  const SECRETS = /^gh secret set/;
+  // The model secrets and the audit's: not the optional GitHub App's own step.
+  const SECRETS = /^gh secret set(?! AGENT_KIT_APP_)/;
   const CLAUDE = HARNESS_FACTS.harnesses["claude-code"].secrets;
   const has = (text, part) => assert.ok(text.includes(part), `${part}\n${text}`);
 
@@ -964,7 +967,7 @@ describe("init: the harness", () => {
     const flows = (f) => ALL.map((a) => (a === "pipeline,audit,review-response" ? f : a));
     const pipeline = await withHarness("cursor", flows("pipeline"));
     assert.equal(pipeline.code, 0, pipeline.text);
-    assert.deepEqual(matching(pipeline.text, /_HARNESS|^gh secret set/), [
+    assert.deepEqual(matching(pipeline.text, /_HARNESS|^gh secret set(?! AGENT_KIT_APP_)/), [
       "gh variable set AGENT_KIT_HARNESS --body cursor",
       "gh secret set CURSOR_API_KEY",
     ]);

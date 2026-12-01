@@ -11,6 +11,7 @@ import {
   checkGitHubAppInstalled,
   pushingJobs,
   readAppSettings,
+  unreadCallers,
 } from "./checks/github-app.mjs";
 import { checkKitOwnedTrees } from "./checks/kit-owned-trees.mjs";
 import { checkLabels } from "./checks/labels.mjs";
@@ -349,11 +350,12 @@ function appChecks({ github, root, info, callers, snapshot, actions }) {
   const readReusable = snapshot ? (file) => snapshot.readFile(`.github/workflows/${file}`) : null;
   let settings = null;
   let jobs = [];
+  const unread = unreadCallers(callers);
   const results = [
     guarded("github-app", () => {
       jobs = pushingJobs(callers, readReusable);
       settings = readAppSettings({ github, repo, ownerType });
-      return checkGitHubApp({ repo, settings, jobs, tag: snapshot?.tag });
+      return checkGitHubApp({ repo, settings, jobs, unread, tag: snapshot?.tag });
     }),
   ];
   const appSet = Boolean(settings?.idSet && settings.keySet);
@@ -362,7 +364,8 @@ function appChecks({ github, root, info, callers, snapshot, actions }) {
     results.push(guarded("github-app-installed", installed, "Your GitHub App is installed"));
   }
   const onAction = (where) => actions().get(where) === true;
-  results.push(guarded("ci-workflow", () => checkCiWorkflow({ root, jobs, appSet, onAction })));
+  const ciWorkflow = () => checkCiWorkflow({ root, jobs, unread, appSet, onAction });
+  results.push(guarded("ci-workflow", ciWorkflow));
   return results;
 }
 

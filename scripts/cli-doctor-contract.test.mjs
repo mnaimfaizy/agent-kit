@@ -727,7 +727,7 @@ describe("fail / warn / skip exit codes", () => {
     assert.match(text, /SKIP {2}Claude GitHub App installed/);
     assert.match(
       text,
-      /Skipped checks did not run and are not passes: secrets, claude-app, stage-credential\./,
+      /Skipped checks did not run and are not passes: secrets, claude-app, github-app, stage-credential\./,
     );
   });
 

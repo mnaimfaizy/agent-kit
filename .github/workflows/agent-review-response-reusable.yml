@@ -7,7 +7,7 @@ name: agent-review-response-reusable
 # holds no credential that can write to GitHub. A separate job, on a fresh
 # runner with only trusted code, checks those commits, pushes them with the job
 # token, starts the Caller's held CI run, and replies on and resolves the
-# threads. With the Caller's own GitHub App (app_id, ADR 0026) the push alone
+# threads. With the Consumer's own GitHub App (app_id, ADR 0026) the push alone
 # takes its token, and no held run needs starting.
 # Design: docs/adr/0005-review-responder-holds-no-write-credential.md.
 #
@@ -974,7 +974,7 @@ jobs:
               ;;
           esac
 
-      # The Caller's own GitHub App (ADR 0026): a token for this repository
+      # The Consumer's own GitHub App (ADR 0026): a token for this repository
       # alone, revoked when the job ends.
       - name: Mint the GitHub App token
         id: app-token
@@ -1056,6 +1056,15 @@ jobs:
           echo "Pushed $TIP"
           echo "round=$ROUND" >> "$GITHUB_OUTPUT"
           echo "tip=$TIP" >> "$GITHUB_OUTPUT"
+
+      - name: Note a token that could not be minted
+        # The push step above was skipped; the summary says why.
+        if: failure() && steps.app-token.outcome == 'failure'
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' "The round's commits were not pushed: no token could be minted for your GitHub App (see the run log)." \
+            >> "$RUNNER_TEMP/round-notes.txt"
 
       - name: Start CI for the pushed commit
         if: steps.push.outputs.tip != ''

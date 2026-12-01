@@ -8,7 +8,7 @@ name: agent-implement-reusable
 # publish job validates the bundle and pushes the branch; the verify job runs the
 # Caller's commands with no write credential; the draft-pr job opens the draft
 # pull request and starts the ci_workflow run. No agent holds a GitHub token.
-# With the Caller's own GitHub App (app_id), the publish and draft-pr jobs
+# With the Consumer's own GitHub App (app_id), the publish and draft-pr jobs
 # push and open the pull request with its token, and no run needs starting.
 #
 # The claude-code-action path (`claude-code` elsewhere): the implement job holds
@@ -1104,7 +1104,7 @@ jobs:
 
   # The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted
   # commit's script validates the bundle and the result as data, and pushes with
-  # the job token. Anything it refuses leaves nothing pushed.
+  # the job token or the App's. Anything it refuses leaves nothing pushed.
   publish:
     needs: [prepare, launch]
     if: ${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' && needs.launch.result == 'success' }}
@@ -1130,7 +1130,7 @@ jobs:
           name: agent-kit-implement-stage
           path: ${{ runner.temp }}/implement-stage
 
-      # The Caller's own GitHub App (ADR 0026): a token for this repository
+      # The Consumer's own GitHub App (ADR 0026): a token for this repository
       # alone, revoked when the job ends.
       - name: Mint the GitHub App token
         id: app-token
@@ -1255,7 +1255,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The Caller's own GitHub App (ADR 0026): a token for this repository
+      # The Consumer's own GitHub App (ADR 0026): a token for this repository
       # alone, revoked when the job ends.
       - name: Mint the GitHub App token
         id: app-token

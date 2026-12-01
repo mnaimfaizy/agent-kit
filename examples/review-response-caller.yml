@@ -83,7 +83,7 @@ jobs:
       # run for the pushed commit the round may start; unset, approve it from
       # the pull request's checks.
       # ci_workflow: .github/workflows/ci.yml
-      # Optional: your own GitHub App pushes (and opens the pull request), so CI
+      # Optional: your own GitHub App makes the round's push, so CI
       # starts on its own and ci_workflow is ignored. Set the variable
       # AGENT_KIT_APP_ID and the secret AGENT_KIT_APP_PRIVATE_KEY, then uncomment
       # this line and app_private_key under secrets: one without the other fails.

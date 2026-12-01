@@ -149,6 +149,17 @@ def test_the_review_response_app_token_pushes_alone() -> None:
     ]
 
 
+def test_a_review_response_mint_that_fails_says_so_on_the_pull_request() -> None:
+    publish = load(RESPONSE)["jobs"]["publish"]
+    names = [s.get("name") for s in publish["steps"]]
+    note = step(publish, "Note a token that could not be minted")
+    assert names.index(note["name"]) > names.index(PUSH[RESPONSE]), "the push step empties the notes file"
+    assert note["if"] == "failure() && steps.app-token.outcome == 'failure'"
+    done = run_script(f"RUNNER_TEMP=.\n{note['run']}\ncat round-notes.txt", {})
+    assert done.returncode == 0, done.stderr
+    assert "were not pushed" in done.stdout and "GitHub App" in done.stdout
+
+
 @pytest.mark.parametrize(
     ("name", "job_name", "step_name"),
     [

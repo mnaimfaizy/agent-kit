@@ -148,7 +148,7 @@ The **protected paths** are fixed by the kit:
 
 They are the files that steer the agent itself, so a round would otherwise take its instructions from the change under review. Comparisons ignore case and trailing dots and spaces, as a case-insensitive checkout sees the path. `extra_protected_paths` adds plain paths from the repository root (one per line or comma-separated; no globs, `!`, `.` or `..`). Nothing can remove a path from the list.
 
-A round never commits to a protected path or to `.github/workflows/` either: the job token cannot push a workflow change. A finding that needs one is declined. One commit that breaks this rule fails validation, and none of the round's commits are pushed.
+A round never commits to a protected path or to `.github/workflows/` either: neither the job token nor your App's (granted no Workflows permission) can push a workflow change. A finding that needs one is declined. One commit that breaks this rule fails validation, and none of the round's commits are pushed.
 
 The implementer's list differs from this one: see [Agent limits](plan-implement-review.md#agent-limits).
 

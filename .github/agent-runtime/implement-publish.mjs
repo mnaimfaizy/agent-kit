@@ -12,7 +12,7 @@
 //   open-pr  opens the draft pull request: the kit writes `Closes #<issue>`
 //            and the contract notes, and the agent's title and body follow as
 //            untrusted text, capped and with mentions and references broken.
-//            APP_TOKEN, the Caller's own GitHub App's, creates it when set;
+//            APP_TOKEN, the Consumer's own GitHub App's, creates it when set;
 //            every other call stays on GH_TOKEN, the job token.
 //
 // The result and the bundle are the agent's: both are read as data, and none of
@@ -149,7 +149,7 @@ function git(args, env) {
   }).trim();
 }
 
-/** The job token, for one git command's environment alone. */
+/** GH_TOKEN (the job token, or the App's), for one git command's environment alone. */
 function tokenEnv() {
   const token = process.env.GH_TOKEN;
   if (!token) return {};
@@ -249,7 +249,7 @@ function openPr({ issue, baseBranch, branch, sha, result, verified }) {
     pr = api(`repos/${slug}/pulls`, {
       method: "POST",
       input: { ...text, head: branch, base: baseBranch, draft: true },
-      // The Caller's own GitHub App, when it has one: this call alone.
+      // The Consumer's own GitHub App, when it has one: this call alone.
       token: process.env.APP_TOKEN,
     });
   } catch (e) {
