@@ -652,7 +652,7 @@ jobs:
               add | [ .[]
                 | select(.user.login == $author)
                 | select(.body | startswith($marker))
-              ] | last | .body // empty
+              ] | last | .body // empty | gsub("@\u200b"; "@") | gsub("&lt;!--"; "<!--")
             ')
             if [ -n "$SPEC" ]; then
               SPEC_SOURCE="verified plan"

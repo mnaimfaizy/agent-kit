@@ -173,7 +173,12 @@ def test_each_cells_wired_says_whether_the_stages_check_runs_the_harness() -> No
 PROVING_LINE = 'if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi'
 OWN_REPOSITORY = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
 # The Stages Agent-kit's own repository makes Proving runs of.
-PROVING_WORKFLOWS = ("agent-plan-reusable.yml", "agent-review-reusable.yml", "security-audit-reusable.yml")
+PROVING_WORKFLOWS = (
+    "agent-implement-reusable.yml",
+    "agent-plan-reusable.yml",
+    "agent-review-reusable.yml",
+    "security-audit-reusable.yml",
+)
 
 
 def test_no_reusable_workflow_exposes_the_proving_run_flag() -> None:

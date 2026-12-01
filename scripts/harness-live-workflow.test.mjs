@@ -186,6 +186,8 @@ describe("what the suite reports", () => {
         ["review-stage", "subscription"],
         ["plan-stage", "api-key"],
         ["plan-stage", "subscription"],
+        ["implement-stage", "api-key"],
+        ["implement-stage", "subscription"],
       ],
     );
   });

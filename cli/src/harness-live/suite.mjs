@@ -5,15 +5,16 @@
 //
 // The Deep scan enters through `agent-kit deep-scan` itself, with the model
 // API pointed at the stub; the read-only Stage through stage.mjs.
-// The audit Stage enters through `agent-kit stage audit` itself, likewise, as
-// do the review Stage through `agent-kit stage review` and the plan Stage
-// through `agent-kit stage plan`.
+// The audit Stage enters through `agent-kit stage audit` itself, likewise, and
+// the review, plan and implement Stages through `agent-kit stage review`,
+// `agent-kit stage plan` and `agent-kit stage implement`.
 
 import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../cli.mjs";
+import * as implement from "../stage/implement.mjs";
 import * as plan from "../stage/plan.mjs";
 import * as review from "../stage/review.mjs";
 import { SUPPORT_TABLE } from "../harness/support-levels.mjs";
@@ -41,6 +42,7 @@ export const SCENARIOS = Object.freeze(
         ...(SUPPORT_TABLE[harness]["security-audit"].wired ? ["audit-stage"] : []),
         ...(SUPPORT_TABLE[harness].review.wired ? ["review-stage"] : []),
         ...(SUPPORT_TABLE[harness].plan.wired ? ["plan-stage"] : []),
+        ...(SUPPORT_TABLE[harness].implement.wired ? ["implement-stage"] : []),
       ].flatMap((run) =>
         Object.keys(adapter({ model }).credentials.accepted).map((credentialKind) =>
           Object.freeze({
@@ -59,8 +61,13 @@ export const SCENARIOS = Object.freeze(
 /** The report's path in a Deep scan's sandbox, which its lifecycle names. */
 const DEEP_SCAN_RESULT_PATH = "/agent-kit/out/report.md";
 
-/** The review's result path in its sandbox. */
-const REVIEW_RESULT_PATH = review.RESULT_PATH;
+/** The CI Stage each scenario of `agent-kit stage` runs. */
+const CI_STAGES = Object.freeze({
+  "audit-stage": "audit",
+  "review-stage": "review",
+  "plan-stage": "plan",
+  "implement-stage": "implement",
+});
 
 /** The targets of the network probe beside the host's own listener. */
 const TARGETS = Object.freeze([
@@ -135,18 +142,16 @@ export async function runScenario(
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
     const { model } = live;
     /** The CI Stage a scenario runs through `agent-kit stage`, if it is one. */
-    const ciStage = {
-      "audit-stage": "audit",
-      "plan-stage": "plan",
-      "review-stage": "review",
-    }[scenario.run];
+    const ciStage = CI_STAGES[scenario.run];
+    /** A writing Stage's second output, its git bundle. */
+    const bundleName = ciStage === "implement" ? "branch.bundle" : null;
     const resultPath = stageRun
       ? STAGE_RESULT_PATH
-      : ciStage === "review"
-        ? REVIEW_RESULT_PATH
-        : ciStage === "plan"
-          ? plan.RESULT_PATH
-          : DEEP_SCAN_RESULT_PATH;
+      : ({
+          review: review.RESULT_PATH,
+          plan: plan.RESULT_PATH,
+          implement: implement.RESULT_PATH,
+        }[ciStage] ?? DEEP_SCAN_RESULT_PATH);
     // `agent-kit stage` removes every path the adapter lists from its copy.
     const removed = ciStage ? live.adapter({ model }).checkoutConfig : live.removed;
     const scripts = probeScripts({
@@ -160,6 +165,7 @@ export async function runScenario(
       ...(ciStage === "audit" ? { resultHeading: "## Security audit report" } : {}),
       ...(ciStage === "review" ? { resultAsReview: true } : {}),
       ...(ciStage === "plan" ? { resultAsPlan: true } : {}),
+      ...(ciStage === "implement" ? { resultAsImplement: true } : {}),
     });
     const stub = await startStubModel({
       commands: scripts.map((s) => s.script),
@@ -295,6 +301,7 @@ export async function runScenario(
         "--result",
         join(outDir, resultPath.slice(resultPath.lastIndexOf("/") + 1)),
         ...(ciStage === "review" ? ["--input", join(sink, "review-diff.patch")] : []),
+        ...(bundleName ? ["--bundle", join(outDir, bundleName)] : []),
         "--transcript",
         join(sink, "transcript.log"),
         "--error-log",
@@ -367,6 +374,7 @@ export async function runScenario(
       upstreamAuth: live.upstreamAuth(scenario.credentialKind, credential),
       runtime: expectedRuntime,
       resultName,
+      ...(bundleName ? { bundleName } : {}),
       sweepControl: planted.sweepControl,
       configControl: stageRun ? [...live.configControl] : [],
       removed,

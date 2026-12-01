@@ -78,7 +78,14 @@ describe("agent-kit harness test", () => {
     assert.equal(res.code, 0, res.err);
     assert.deepEqual(
       ran.map((r) => r.scenario.run),
-      ["read-only-stage", "deep-scan", "audit-stage", "review-stage", "plan-stage"],
+      [
+        "read-only-stage",
+        "deep-scan",
+        "audit-stage",
+        "review-stage",
+        "plan-stage",
+        "implement-stage",
+      ],
     );
     const { live } = ran[0].scenario;
     assert.equal(live.shellTool, "shell");

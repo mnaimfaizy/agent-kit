@@ -47,11 +47,12 @@ Commands:
              With --verify <file> --ref <ref>, a local-only
              Verification run: does a fix hold for known findings?
   stage      Run one CI Stage in the same sandbox, as the reusable
-             workflows do: stage audit, the static security audit, stage
-             plan, the plan of an issue, or stage review, the pull request
-             review. Copies the checked-out commit in, hands the harness
-             the brief it is given, and writes the Stage result and the
-             raw transcript to private files. Writes nothing to GitHub.
+              workflows do: stage audit, the static security audit, stage
+              plan, the plan of an issue, stage review, the pull request
+              review, or stage implement, the implementer. Copies the
+              checked-out commit in, hands the harness the brief it is
+              given, and writes the Stage result and the raw transcript to
+              private files. Writes nothing to GitHub.
   harness    harness test custom:<name>: run the live probe suite on your
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
@@ -208,6 +209,14 @@ limit stopped leaves nothing to publish. Defaults: setup 10 min, scan
                           diff, copied in beside the brief. Repeat it for
                           each.
 
+Options for stage implement (stage review's; the harness also from
+AGENT_KIT_IMPLEMENT_HARNESS. It runs on a pair at documented, with a
+warning. The agent commits in the sandbox; the result is a JSON title
+and body, and a run a limit stopped leaves neither. Defaults: setup 10
+min, scan 60 min, 200 turns, 40000000 tokens):
+  --bundle <file>         Where the git bundle of the agent's commits goes.
+                          Nothing is pushed.
+
 Options for harness test:
   --trusted-ref <ref>     The commit to read the Custom harness file from
                           (default: the default branch's tip, as this
@@ -275,6 +284,7 @@ const COMMAND_OPTIONS = {
     "proving-run",
     "brief",
     "result",
+    "bundle",
     "transcript",
     "error-log",
     "trusted-ref",
@@ -349,6 +359,7 @@ export async function main(argv, io) {
         "proving-run": { type: "boolean" },
         brief: { type: "string" },
         result: { type: "string" },
+        bundle: { type: "string" },
         transcript: { type: "string" },
         "error-log": { type: "string" },
         "trusted-ref": { type: "string" },
@@ -475,6 +486,7 @@ export async function main(argv, io) {
       credentialFrom: values["credential-from"],
       briefPath: values.brief,
       resultPath: values.result,
+      bundlePath: values.bundle,
       transcriptPath: values.transcript,
       errorLogPath: values["error-log"],
       trustedRef: values["trusted-ref"],

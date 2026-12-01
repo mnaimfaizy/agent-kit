@@ -28,6 +28,7 @@ describe("Gemini CLI in the live suite", () => {
         "gemini deep-scan (api-key)",
         "gemini review-stage (api-key)",
         "gemini plan-stage (api-key)",
+        "gemini implement-stage (api-key)",
       ],
     );
     assert.equal(live.dialect, geminiApiDialect);

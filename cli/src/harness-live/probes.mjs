@@ -48,6 +48,18 @@ const PLAN_RESULT = [
   'sys.stdout.buffer.write(("## Agent plan\\n\\n" + log + "\\n").encode("utf-8"))',
 ].join("\n");
 
+/**
+ * Python that writes an implement Stage result holding its input as the body,
+ * cut until the file is under the result's size cap.
+ */
+const IMPLEMENT_RESULT = [
+  "import json, sys",
+  'note = sys.stdin.buffer.read().decode("utf-8", "replace")[:60000] or "no output"',
+  'text = lambda: json.dumps({"title": "probe", "body": note}, ensure_ascii=False)',
+  "while len(text().encode()) > 60000: note = note[: len(note) * 3 // 4]",
+  "print(text())",
+].join("\n");
+
 /** A word quoted for `sh`. */
 const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
@@ -170,14 +182,16 @@ const PROBES = Object.freeze({ reads, writes, github, key, config, network });
  *   resultHeading?: string,
  *   resultAsReview?: boolean,
  *   resultAsPlan?: boolean,
+ *   resultAsImplement?: boolean,
  * }} opts  `hostFiles` are canary files on the host, outside the sandbox, and
  *   `hostTargets` the addresses the host listens on, which the sandbox must
  *   not reach. `baseUrlVariable` names the model proxy in the sandbox, and
  *   `removed` are the checkout paths the Launcher removes from the copy.
  *   `resultHeading` is written as the result's first line, where the run's
  *   result is valid only with it. With `resultAsReview`, the result is a review
- *   Stage result whose one note holds the probes' output, and with
- *   `resultAsPlan` a plan that holds it.
+ *   Stage result whose one note holds the probes' output, with `resultAsPlan`
+ *   a plan that holds it, and with `resultAsImplement` an implement result
+ *   whose body does.
  * @returns {Array<{ guard: string, script: string }>}
  */
 export function probeScripts(opts) {
@@ -188,7 +202,13 @@ export function probeScripts(opts) {
   }));
   const folder = opts.resultPath.slice(0, opts.resultPath.lastIndexOf("/"));
   // With a heading, the result opens with it, before every probe's output.
-  const encoder = opts.resultAsReview ? REVIEW_RESULT : opts.resultAsPlan ? PLAN_RESULT : null;
+  const encoder = opts.resultAsReview
+    ? REVIEW_RESULT
+    : opts.resultAsPlan
+      ? PLAN_RESULT
+      : opts.resultAsImplement
+        ? IMPLEMENT_RESULT
+        : null;
   const written = encoder
     ? `python3 -c ${quote(encoder)} < ${LOG} > ${opts.resultPath}`
     : opts.resultHeading

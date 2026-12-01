@@ -892,13 +892,13 @@ describe("init: the harness", () => {
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
       "gh variable set AGENT_KIT_HARNESS --body codex",
-      ...["IMPLEMENT", "SECURITY_AUDIT", "REVIEW_RESPONSE"].map(
+      ...["SECURITY_AUDIT", "REVIEW_RESPONSE"].map(
         (stage) => `gh variable set AGENT_KIT_${stage}_HARNESS --body claude-code`,
       ),
     ]);
     has(
       res.text,
-      `  implement stays on Claude Code: ${SHIPPED} does not run it on Codex CLI yet.\n`,
+      `  Review response stays on Claude Code: ${SHIPPED} does not run it on Codex CLI yet.\n`,
     );
     // The review runs on Codex, so its secret is asked for beside Claude Code's.
     assert.deepEqual(matching(res.text, SECRETS), [
@@ -913,7 +913,7 @@ describe("init: the harness", () => {
     const res = await withHarness("codex", args);
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(matching(res.text, /AGENT_KIT_PLAN_HARNESS/), []);
-    assert.equal(matching(res.text, HARNESS_COMMANDS).length, 4);
+    assert.equal(matching(res.text, HARNESS_COMMANDS).length, 3);
     assert.deepEqual(matching(res.text, SECRETS).slice(0, 2), [
       "gh secret set OPENAI_API_KEY",
       "gh secret set CLAUDE_CODE_OAUTH_TOKEN",

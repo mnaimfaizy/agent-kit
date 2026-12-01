@@ -43,6 +43,7 @@ const RUNS = Object.freeze([
   "audit-stage",
   "review-stage",
   "plan-stage",
+  "implement-stage",
 ]);
 
 /**

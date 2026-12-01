@@ -85,7 +85,7 @@
         "implement": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "review-response": {
           "level": "documented",
@@ -129,7 +129,7 @@
         "implement": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "review-response": {
           "level": "documented",

@@ -42,6 +42,15 @@ jobs:
 
   implement:
     if: ${{ github.event_name == 'issues' && github.event.label.name == 'agent:implement' }}
+    # What agent-implement-reusable.yml's jobs request, and GitHub refuses the
+    # run if the Caller grants less: its draft-pr job needs actions: write to
+    # start the held ci_workflow run.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+      actions: write
     uses: ./.github/workflows/agent-implement-reusable.yml
     with:
       kill_switch: ${{ vars.AGENT_KIT_AGENT_FLOW_ENABLED != 'true' || vars.AGENT_KIT_IMPLEMENT_ENABLED == 'false' }}
@@ -63,6 +72,9 @@ jobs:
         uv run ruff check .
         uv run ruff format --check .
         npx prettier --check .
+      # On the Launcher's path the draft pull request is opened with the job
+      # token: start the held run of this workflow for the pushed commit.
+      ci_workflow: .github/workflows/ci.yml
       extra_allowed_tools: "Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(npm test:*),Bash(npx prettier:*)"
     secrets:
       claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
