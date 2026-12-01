@@ -93,13 +93,22 @@ jobs:
       # Don't copy CI test env into verify_commands: a password variable such as
       # DATABASE_PASSWORD, even with a throwaway test value, sets off
       # secret scanners. Export non-secret settings only.
-      # setup_commands installs the Consumer toolchain before the agent and again
-      # before verify_commands (on codex and gemini, before verify_commands
-      # alone). It is one plain bash step, so actions such as
-      # actions/setup-python can't run in it; put a version from the runner tool
-      # cache (/opt/hostedtoolcache) on $GITHUB_PATH instead. Copy a preset from
-      # examples/setup-presets/ (python.sh, node.sh, mixed.sh, redis-service.sh)
+      # setup_commands installs the Consumer toolchain and dependencies. On
+      # codex and gemini (the Launcher's path) it runs in the sandbox before
+      # the network cut, for the implementer and again before verify_commands,
+      # and reaches only the hosts setup_registries names, one per line (none:
+      # no network). sandbox_image is the image it all runs in: glibc Linux with
+      # git and bash, a digest recommended, private ones from GHCR alone; empty
+      # is the kit's image, with Node.js and Python 3. A service goes into that
+      # image: the sandbox has no Docker. On the claude-code-action path
+      # setup_commands runs on the runner and the other two are not used. It is
+      # one plain bash step, so actions such as actions/setup-python can't run
+      # in it. Copy a preset from examples/setup-presets/ (python.sh, node.sh,
+      # mixed.sh; redis-service.sh is for the claude-code-action path alone)
       # into the block and edit it:
+      # sandbox_image: "node:22-bookworm"
+      # setup_registries: |
+      #   registry.npmjs.org
       # setup_commands: |
       #   set -euo pipefail
       #   ...

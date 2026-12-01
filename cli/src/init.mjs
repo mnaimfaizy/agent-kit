@@ -294,6 +294,50 @@ function tagText(snap, path) {
   return text;
 }
 
+/**
+ * A preset's three Caller inputs (ADR 0029): its script as `setup_commands`,
+ * and the `sandbox_image` and `setup_registries` its header names, which are
+ * taken out of the script. An older tag's preset names neither: null.
+ * @returns {{ script: string, sandbox: { image: string, registries: string[] } | null }}
+ */
+function presetParts(text) {
+  const named = (input) => new RegExp(`^# ${input}:(.*)\n`, "m");
+  const image = named("sandbox_image").exec(text);
+  const registries = named("setup_registries").exec(text);
+  if (!image || !registries) return { script: text, sandbox: null };
+  return {
+    script: text.replace(named("sandbox_image"), "").replace(named("setup_registries"), ""),
+    sandbox: {
+      image: image[1].trim(),
+      registries: registries[1].split(/\s+/).filter(Boolean),
+    },
+  };
+}
+
+/**
+ * The pipeline Caller with the preset's `sandbox_image` and `setup_registries`
+ * before its `setup_commands`. The Review response takes neither input.
+ */
+function withSandbox(text, sandbox, { preset, tag }) {
+  const { image, registries } = sandbox;
+  // The two values go into YAML as written, so their shape is checked.
+  const plain = /^[A-Za-z0-9._/:@-]*$/;
+  if (![image, ...registries].every((value) => plain.test(value))) {
+    throw new Refusal(
+      `examples/setup-presets/${preset}.sh at ${tag} names a sandbox_image or setup_registries that cannot be written into the Caller.`,
+    );
+  }
+  return text.replace(/^( *)setup_commands: \|$/m, (line, indent) =>
+    [
+      `${indent}sandbox_image: "${image}"`,
+      ...(registries.length
+        ? [`${indent}setup_registries: |`, ...registries.map((host) => `${indent}  ${host}`)]
+        : [`${indent}setup_registries: ""`]),
+      line,
+    ].join("\n"),
+  );
+}
+
 function presetText(snap, name) {
   const path = `examples/setup-presets/${name}.sh`;
   const text = tagText(snap, path);
@@ -529,12 +573,13 @@ export function planInit({ runner, root, snap, answers, force }) {
 
   const harness = planHarness(snap, answers);
 
+  const preset = answers.preset ? presetParts(presetText(snap, answers.preset)) : null;
   const values = {
     actors: answers.actors,
     tag,
     defaultBranch: answers.defaultBranch,
     verify: answers.verify ?? "",
-    preset: answers.preset ? presetText(snap, answers.preset) : null,
+    preset: preset?.script ?? null,
     threatPackDir: dir,
   };
   for (const flow of answers.flows) {
@@ -547,6 +592,9 @@ export function planInit({ runner, root, snap, answers, force }) {
     } catch (err) {
       if (err instanceof TemplateError) throw new Refusal(err.message);
       throw err;
+    }
+    if (flow === "pipeline" && preset?.sandbox) {
+      rendered = withSandbox(rendered, preset.sandbox, { preset: answers.preset, tag });
     }
     if (fileTarget(caller, "Caller")) {
       conflicts.push(`${caller} (Caller)`);

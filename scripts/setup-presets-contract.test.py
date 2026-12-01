@@ -5,6 +5,9 @@ docs link it, and `init --preset` inlines it verbatim into a Caller's
 `setup_commands: |` block. That block runs as one `shell: bash` step, so a preset
 must be plain bash: no `uses:` (an action cannot run inside a shell step) and no
 `${{ }}` (it would be evaluated in the Caller's workflow, not left as shell).
+
+A toolchain preset is three Caller inputs (ADR 0029): the script, and the
+`sandbox_image` and `setup_registries` its header names, which `init` writes.
 """
 
 import re
@@ -16,7 +19,17 @@ GETTING_STARTED = ROOT / "docs" / "getting-started.md"
 CALLER_EXAMPLE = ROOT / "examples" / "plan-implement-review-caller.yml"
 MANIFEST = ROOT / "scripts" / "release-snapshot-manifest.txt"
 
-REQUIRED_PRESETS = {"python.sh", "node.sh", "mixed.sh"}
+# ADR 0029's table: sandbox_image, setup_registries, and the installers run.
+TOOLCHAINS = {
+    "node.sh": ("node:22-bookworm", ["registry.npmjs.org"], ["npm ci"]),
+    "python.sh": ("python:3.12-bookworm", ["pypi.org", "files.pythonhosted.org"], ["pip install"]),
+    "mixed.sh": (
+        "",
+        ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"],
+        ["npm ci", "pip install"],
+    ),
+}
+REQUIRED_PRESETS = set(TOOLCHAINS)
 USES_LINE = re.compile(r"^\s*(?:-\s*)?uses\s*:", re.MULTILINE)
 
 
@@ -45,13 +58,35 @@ def test_every_preset_is_plain_bash() -> None:
 
 
 def test_presets_never_download_a_toolchain() -> None:
-    # Versions come from the runner tool cache, not a download or a setup action.
+    # A toolchain comes from the image, never a download or a setup action.
     # Comment lines may name the setup actions to explain why they aren't used.
     for path in presets():
         lines = path.read_text(encoding="utf-8").splitlines()
         text = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
         for banned in ("curl ", "wget ", "setup-python", "setup-node", "pyenv install", "nvm install"):
-            assert banned not in text, f"{path.name}: uses `{banned.strip()}`; pick a version from the tool cache"
+            assert banned not in text, f"{path.name}: uses `{banned.strip()}`; name a sandbox_image that has it"
+
+
+def test_every_toolchain_preset_carries_its_three_values() -> None:
+    for name, (image, registries, installers) in TOOLCHAINS.items():
+        text = (PRESETS_DIR / name).read_text(encoding="utf-8")
+        images = re.findall(r"^# sandbox_image:(.*)$", text, re.MULTILINE)
+        assert [value.strip() for value in images] == [image], name
+        listed = re.findall(r"^# setup_registries:(.*)$", text, re.MULTILINE)
+        assert [value.split() for value in listed] == [registries], name
+        commands = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        for installer in installers:
+            assert installer in commands, f"{name}: setup_commands runs no {installer}"
+        # The sandbox has no runner tool cache, step output files or Docker.
+        for gone in ("hostedtoolcache", "RUNNER_TOOL_CACHE", "GITHUB_PATH", "GITHUB_ENV", "docker "):
+            assert gone not in commands, f"{name}: uses {gone}, which the sandbox lacks"
+
+
+def test_the_service_preset_says_it_is_not_for_the_launcher_path() -> None:
+    for path in presets():
+        text = path.read_text(encoding="utf-8")
+        if "docker run" in text:
+            assert "Not for the Launcher's path" in text, path.name
 
 
 def test_presets_are_safe_to_inline_into_a_yaml_block() -> None:
@@ -70,13 +105,14 @@ def test_docs_list_every_preset() -> None:
         assert path.name in caller, f"{CALLER_EXAMPLE.name} comments do not list {path.name}"
 
 
-def test_docs_explain_shell_step_tool_cache_and_scanners() -> None:
+def test_docs_explain_shell_step_sandbox_and_scanners() -> None:
     getting_started = GETTING_STARTED.read_text(encoding="utf-8")
     caller = CALLER_EXAMPLE.read_text(encoding="utf-8")
     for doc_name, text in (("getting-started.md", getting_started), (CALLER_EXAMPLE.name, caller)):
         assert "setup-python" in text, f"{doc_name}: must say setup actions can't run in setup_commands"
-        assert "/opt/hostedtoolcache" in text, f"{doc_name}: must give the tool-cache recipe"
-        assert "$GITHUB_PATH" in text, f"{doc_name}: must give the $GITHUB_PATH recipe"
+        for name in ("sandbox_image", "setup_registries"):
+            assert name in text, f"{doc_name}: must name {name}"
+        assert "no Docker" in text, f"{doc_name}: must say the sandbox has none"
         # The note names the variable but never assigns it a value: a literal
         # password assignment here would itself set off the scanner it warns about.
         assert "DATABASE_PASSWORD" in text, f"{doc_name}: must carry the secret-scanner note"
@@ -95,8 +131,10 @@ if __name__ == "__main__":
     test_required_presets_exist()
     test_every_preset_is_plain_bash()
     test_presets_never_download_a_toolchain()
+    test_every_toolchain_preset_carries_its_three_values()
+    test_the_service_preset_says_it_is_not_for_the_launcher_path()
     test_presets_are_safe_to_inline_into_a_yaml_block()
     test_docs_list_every_preset()
-    test_docs_explain_shell_step_tool_cache_and_scanners()
+    test_docs_explain_shell_step_sandbox_and_scanners()
     test_manifest_lists_every_preset()
     print("setup-presets contract: OK")

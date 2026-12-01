@@ -76,7 +76,9 @@ Options for init (each one is asked for when missing, on a terminal):
                           prompt, \\n separates commands.
   --preset <name|none>    Inline examples/setup-presets/<name>.sh as
                           setup_commands (pipeline, review-response;
-                          default none).
+                          default none), and the sandbox_image and
+                          setup_registries its header names into the
+                          implement job.
   --harness <name>        The harness for every Stage (default claude-code);
                           it changes only the printed steps.
   --threat-pack-dir <d>   Where the Threat pack goes (audit; default .security).
