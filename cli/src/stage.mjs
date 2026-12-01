@@ -31,7 +31,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { agentScript, turnsMarker } from "./deep-scan/agent.mjs";
 import {
   acceptedBy,
@@ -61,12 +61,13 @@ import { adapterFor } from "./harness/adapters.mjs";
 import { effortFor, harnessFacts } from "./harness/facts.mjs";
 import { loadHarness, resolveHarness } from "./harness/resolve.mjs";
 import * as audit from "./stage/audit.mjs";
+import * as implement from "./stage/implement.mjs";
 import * as review from "./stage/review.mjs";
-import { WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
+import { seedPack, WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
 import { CLI_VERSION } from "./tags.mjs";
 
 /** Each Stage the command runs, by the name it takes. */
-export const STAGE_COMMANDS = Object.freeze({ audit, review });
+export const STAGE_COMMANDS = Object.freeze({ audit, review, implement });
 
 const DOCS = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs`;
 const HARNESS_DOCS_URL = `${DOCS}/harnesses.md`;
@@ -102,6 +103,7 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   credentialFrom?: string,
  *   briefPath?: string,
  *   resultPath?: string,
+ *   bundlePath?: string,
  *   transcriptPath?: string,
  *   errorLogPath?: string,
  *   trustedRef?: string,
@@ -119,7 +121,8 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  * }} opts  `stage` is a name in STAGE_COMMANDS. `trustedRef` is the commit the
  *   instruction files come from (default: the checked-out one). `untracked`
  *   copies untracked files in too. `inputPaths` are files to copy in beside
- *   the brief, on a Stage that takes them. `platform`, `env`, `signals`, `timers` are
+ *   the brief, on a Stage that takes them. `bundlePath` is where a writing
+ *   Stage's git bundle goes. `platform`, `env`, `signals`, `timers` are
  *   the host's and `modelApi` the real model API; only tests pass others.
  * @returns {Promise<number>} exit code: 0 the Stage completed with a valid
  *   result, 1 refused or failed, 2 usage error, 3 a limit stopped the run,
@@ -136,6 +139,7 @@ export async function runStage({
   credentialFrom,
   briefPath,
   resultPath,
+  bundlePath,
   transcriptPath,
   errorLogPath,
   trustedRef,
@@ -216,6 +220,12 @@ export async function runStage({
   if (untracked && !definition.TAKES_UNTRACKED) {
     return usage(`stage ${stage} takes no --untracked.`);
   }
+  if (definition.WRITES_BUNDLE && bundlePath === undefined) {
+    return usage(`stage ${stage} needs --bundle <file>, where its git bundle goes.`);
+  }
+  if (!definition.WRITES_BUNDLE && bundlePath !== undefined) {
+    return usage(`stage ${stage} takes no --bundle.`);
+  }
   const inputs = readInputs(cwd, inputPaths);
   if ("error" in inputs) return usage(inputs.error);
   /** The files the run writes: each new, its own, in a folder that exists. */
@@ -225,6 +235,7 @@ export async function runStage({
   let privateDir = null;
   for (const [flag, given, name] of [
     ["--result", resultPath, definition.RESULT_NAME],
+    ...(definition.WRITES_BUNDLE ? [["--bundle", bundlePath, "branch.bundle"]] : []),
     ["--transcript", transcriptPath, "transcript.log"],
     ["--error-log", errorLogPath, "errors.log"],
   ]) {
@@ -338,17 +349,20 @@ export async function runStage({
 
   const request = { stage: definition.STAGE, credentialKind: chosen.kind };
   const shape = adapterFor(harness)(request);
+  const copy = {
+    runner,
+    root,
+    commit,
+    trusted,
+    checkoutConfig: shape.checkoutConfig,
+    instructionFiles: shape.instructionFiles,
+  };
   let workspace;
+  let seed = null;
   try {
-    workspace = await workspaceTar({
-      runner,
-      root,
-      commit,
-      trusted,
-      checkoutConfig: shape.checkoutConfig,
-      instructionFiles: shape.instructionFiles,
-      untracked,
-    });
+    workspace = await workspaceTar({ ...copy, untracked });
+    // A writing Stage's agent commits, so its copy is made a git repository.
+    if (definition.WRITES_BUNDLE) seed = await seedPack(copy);
   } catch (e) {
     if (!(e instanceof WorkspaceError)) throw e;
     return refuse([`Cannot copy the checkout: ${e.message}.`]);
@@ -389,6 +403,7 @@ export async function runStage({
         inputs: inputs.files,
         shape,
         workspace,
+        seed,
         files,
         publicLog,
         out,
@@ -417,6 +432,7 @@ async function launch({
   inputs,
   shape,
   workspace,
+  seed,
   files,
   publicLog,
   out,
@@ -433,6 +449,7 @@ async function launch({
   out(
     `Copied in: ${workspace.files} files of ${short} to ${definition.WORKSPACE}; ${workspace.left} left out as the checkout's harness config or untrusted instructions${workspace.skipped ? `, ${workspace.skipped} untracked entries skipped` : ""}.`,
   );
+  if (seed) await seedRepository({ driver, definition, commit, seed, out });
   await driver.installAgent(out);
   await driver.openSetupEgress(steps.registries);
   await cutNetwork(driver, out);
@@ -548,6 +565,11 @@ async function launch({
           ? `it was not copied out (why stays out of the log: ${PUBLIC_LOG})`
           : `it was not copied out: ${file.error}`
         : definition.invalid(file.data);
+  // A stopped writing Stage may have left half its work: nothing is taken.
+  if (stopped && definition.WRITES_BUNDLE) {
+    out(`${stoppedStatus(stopped)} Nothing is taken from a stopped ${definition.STAGE} run.`);
+    return STOPPED_EXIT;
+  }
   if (why !== null) {
     if (stopped) {
       out(`${stoppedStatus(stopped)} No Stage result came out.`);
@@ -555,6 +577,10 @@ async function launch({
     }
     throw new StepFailed([`FAILED  no valid Stage result: ${why}.`]);
   }
+  const bundle = definition.WRITES_BUNDLE
+    ? await copyBundle({ driver, definition, commit, publicLog })
+    : null;
+  if (bundle) writeFileSync(files["--bundle"], bundle, { mode: 0o600, flag: "wx" });
   writeFileSync(files["--result"], definition.markStopped(file.data, stopped?.limit ?? null), {
     mode: 0o600,
     flag: "wx",
@@ -562,8 +588,51 @@ async function launch({
   out(
     `Stage result: ${files["--result"]}${stopped ? `, ${definition.stoppedNote(stopped.limit)}` : ""}. Nothing was filed or posted.`,
   );
+  if (bundle) out(`Git bundle: ${files["--bundle"]}. Nothing was pushed.`);
   if (stopped) return STOPPED_EXIT;
   return failed ? 1 : 0;
+}
+
+/** Make the copy in the sandbox a git repository holding `commit` alone. */
+async function seedRepository({ driver, definition, commit, seed, out }) {
+  await driver.copyIn(
+    tarOf([
+      { path: "agent-kit", dir: true },
+      { path: posix.dirname(definition.PACK_PATH).slice(1), dir: true },
+      { path: definition.PACK_PATH.slice(1), data: seed.pack },
+    ]),
+    "copying the base commit in",
+  );
+  const made = await driver.exec(definition.seedScript({ commit, ...seed }), { workdir: null });
+  if (made.status !== 0) {
+    throw new StepFailed(["FAILED  the sandbox's git repository could not be made."]);
+  }
+  out(`The copy is a git repository holding ${commit.slice(0, 12)} alone.`);
+}
+
+/**
+ * The git bundle of the agent's commits, made in the sandbox. It is data: the
+ * trusted step that pushes it validates those commits.
+ */
+async function copyBundle({ driver, definition, commit, publicLog }) {
+  const fail = (why) => new StepFailed([`FAILED  no git bundle: ${why}.`]);
+  const made = await driver.exec(definition.bundleScript(commit), { workdir: null });
+  if (made.status === 4) throw fail("the agent made no commit");
+  if (made.status !== 0) throw fail("git could not bundle the agent's commits");
+  const file = await driver.copyOut(definition.BUNDLE_PATH, {
+    maxBytes: definition.MAX_BUNDLE_BYTES,
+  });
+  if ("missing" in file) throw fail(`no bundle at ${definition.BUNDLE_PATH}`);
+  if ("error" in file) {
+    throw fail(
+      publicLog
+        ? `it was not copied out (why stays out of the log: ${PUBLIC_LOG})`
+        : `it was not copied out: ${file.error}`,
+    );
+  }
+  const why = definition.invalidBundle(file.data);
+  if (why !== null) throw fail(why);
+  return file.data;
 }
 
 /**
