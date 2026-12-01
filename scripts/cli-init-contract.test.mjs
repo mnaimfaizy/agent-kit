@@ -303,6 +303,16 @@ describe("init: both flows from flags", () => {
     assert.equal(parseCaller(text).jobs.length, 3);
   });
 
+  it("writes the preset's sandbox_image and setup_registries beside its setup_commands", () => {
+    const text = read(dir, ".github/workflows/agent-pipeline.yml");
+    assert.match(
+      text,
+      /\n {6}sandbox_image: "node:22-bookworm"\n {6}setup_registries: \|\n {8}registry\.npmjs\.org\n {6}setup_commands: \|\n/,
+    );
+    // Each is an input of its own, not a line of the script.
+    assert.doesNotMatch(text, /^ {8}# (sandbox_image|setup_registries):/m);
+  });
+
   it("writes the audit Caller pointing at the Threat pack", () => {
     const text = read(dir, ".github/workflows/security-audit.yml");
     assert.match(text, /^name: security-audit$/m);
@@ -471,7 +481,10 @@ describe("init: choices", () => {
     assert.match(asked[3], /Default branch \[main\]/);
     assert.match(asked[6], /Harness for every Stage \[claude-code\]/);
     assert.match(read(dir, ".github/workflows/agent-pipeline.yml"), /base_branch: "main"/);
-    assert.match(read(dir, ".github/workflows/agent-pipeline.yml"), /PYTHON_VERSION=/);
+    assert.match(
+      read(dir, ".github/workflows/agent-pipeline.yml"),
+      /sandbox_image: "python:3.12-bookworm"/,
+    );
   });
 
   it("takes the default branch from origin's HEAD, and says which it used", async () => {

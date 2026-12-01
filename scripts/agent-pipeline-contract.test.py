@@ -274,14 +274,21 @@ def test_agent_authored_code_never_runs_beside_write_or_oidc_credentials() -> No
     assert not any('bash -c "$VERIFY"' in s.get("run", "") for s in implement["steps"])
 
     verify = jobs["verify"]
-    assert verify["permissions"] == {"contents": "read"}
-    assert verify["needs"] == ["implement", "publish"]
+    assert verify["permissions"] == {"contents": "read", "packages": "read"}
+    assert verify["needs"] == ["prepare", "implement", "publish"]
     checkout = verify["steps"][0]
     assert checkout["with"]["ref"] == "${{ needs.publish.outputs.sha || needs.implement.outputs.branch }}"
     assert checkout["with"]["persist-credentials"] is False
     assert [s.get("name") for s in verify["steps"][1:]] == [
+        # The claude-code-action path runs the commands on the runner.
         "Run caller-owned setup commands",
         "Run caller-owned verify commands",
+        # The Launcher's path runs them in the sandbox.
+        "Install gVisor (pinned, checksum-verified)",
+        "Set up Node",
+        "Install the agent-kit CLI (pinned)",
+        "Pull the Sandbox image",
+        "Verify in the Sandbox image (agent-kit stage implement)",
     ]
 
     open_pr = jobs["open-pr"]

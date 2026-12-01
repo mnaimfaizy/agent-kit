@@ -102,7 +102,8 @@ describe("agent-kit harness test", () => {
   });
 
   it("covers the runs the suite makes of each adapter", () => {
-    const runs = new Set(SCENARIOS.map((s) => s.run));
+    // The setup scenario is the Launcher's own, run on one built-in adapter.
+    const runs = new Set(SCENARIOS.map((s) => s.run).filter((run) => run !== "setup-stage"));
     assert.deepEqual(new Set(fixtureScenarios().map((s) => s.run)), runs);
   });
 

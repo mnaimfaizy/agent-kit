@@ -4,6 +4,11 @@
 # toolchain preset if you need one. Your copy is yours to edit; the Kit never
 # overwrites it.
 #
+# Not for the Launcher's path (codex, gemini): its sandbox has no Docker. There,
+# put the service in your sandbox_image and start it in setup_commands. This
+# preset is for the claude-code-action path alone, and is removed when the
+# Review response leaves it.
+#
 # The reusable workflow cannot take a `services:` block from a Caller, so start
 # the container here. It keeps running for the rest of the job: the agent and
 # verify_commands can reach it on localhost. setup_commands run once in the

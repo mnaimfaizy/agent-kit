@@ -10,6 +10,9 @@ name: agent-implement-reusable
 # pull request and starts the ci_workflow run. No agent holds a GitHub token.
 # With the Consumer's own GitHub App (app_id), the publish and draft-pr jobs
 # push and open the pull request with its token, and no run needs starting.
+# The launch and verify jobs run in one Sandbox image (sandbox_image, or the
+# kit's Harness image; ADR 0029): setup_commands run in the sandbox before the
+# network cut, with egress to setup_registries alone.
 #
 # The claude-code-action path (`claude-code` elsewhere): the implement job holds
 # the Claude App token, since a pull request opened with the job token does not
@@ -70,7 +73,17 @@ on:
         type: string
         default: ""
       setup_commands:
-        description: "Caller-owned setup run before the agent (toolchain, dependencies). Code the job runs: never build it from issue or PR text. On the Launcher's path it runs in the verify job alone: nothing of it reaches the sandbox."
+        description: "Caller-owned setup (toolchain, dependencies). Code the job runs: never build it from issue or PR text. On the Launcher's path it runs in the sandbox, in `sandbox_image`, before the network cut, with egress to `setup_registries` alone, and again before verify_commands; files it leaves stay, environment variables it sets do not. On the claude-code-action path it runs on the runner."
+        required: false
+        type: string
+        default: ""
+      sandbox_image:
+        description: "One image reference for the sandbox of the Launcher's path, such as `node:22-bookworm`: glibc Linux with git and bash. A digest is recommended; a tag is resolved once and the digest logged, and the implementer and verify_commands run in that digest. A private image is pulled from GHCR only, with the job token and `packages: read`. Empty means the kit's Harness image (git, bash, curl, Node 24 and Python 3). Not used on the claude-code-action path."
+        required: false
+        type: string
+        default: ""
+      setup_registries:
+        description: "Host names, one per line, that setup_commands may reach on the Launcher's path, such as `registry.npmjs.org`. Empty means setup has no network. Not used on the claude-code-action path."
         required: false
         type: string
         default: ""
@@ -139,10 +152,13 @@ jobs:
       contents: read
       # The status comment on the Launcher's path.
       issues: write
+      # A private sandbox_image on GHCR.
+      packages: read
     outputs:
       harness: ${{ steps.settings.outputs.harness }}
       model: ${{ steps.settings.outputs.model }}
       effort: ${{ steps.settings.outputs.effort }}
+      sandbox_image: ${{ steps.image.outputs.image }}
       launcher: ${{ steps.path.outputs.launcher }}
       base_sha: ${{ steps.base.outputs.sha }}
       branch: ${{ steps.name.outputs.branch }}
@@ -344,6 +360,44 @@ jobs:
             echo "Harness: \`$HARNESS\` · Support Level: \`documented\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
+
+      # One digest for the whole run: the implementer and verify_commands run in
+      # the same image, even if the tag moves meanwhile. This step alone, and
+      # the two pull steps, hand the job token to Docker (ADR 0029).
+      - name: Resolve the Sandbox image
+        id: image
+        if: ${{ steps.path.outputs.launcher == 'true' && inputs.sandbox_image != '' }}
+        env:
+          IMAGE: ${{ inputs.sandbox_image }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$IMAGE" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]]; then
+            echo "::error title=Bad sandbox_image::sandbox_image must be one image reference, such as node:22-bookworm."
+            exit 1
+          fi
+          if [[ "$IMAGE" == ghcr.io/* ]]; then
+            DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
+            export DOCKER_CONFIG
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
+          fi
+          resolved="$IMAGE"
+          if [[ "$IMAGE" != *@sha256:* ]]; then
+            digest="$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' | jq -r .digest)"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error title=Sandbox image not resolved::No digest came back for $IMAGE."
+              exit 1
+            fi
+            # The name without its tag; a registry's port is not one.
+            name="$IMAGE"
+            if [[ "${name##*/}" == *:* ]]; then name="${name%:*}"; fi
+            resolved="$name@$digest"
+          fi
+          echo "Sandbox image: $IMAGE resolved to $resolved."
+          echo "image=$resolved" >> "$GITHUB_OUTPUT"
 
       # Fail before any agent starts if the Caller's branch naming
       # could produce an invalid name, or one shared across issues (even the
@@ -905,6 +959,7 @@ jobs:
     permissions:
       contents: read
       issues: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1045,6 +1100,25 @@ jobs:
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 
+      - name: Pull the Sandbox image
+        if: ${{ needs.prepare.outputs.sandbox_image != '' }}
+        env:
+          IMAGE: ${{ needs.prepare.outputs.sandbox_image }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The login lives in a folder of this step's own, gone when it ends:
+          # the Launcher holds no GitHub token (ADR 0029).
+          if [[ "$IMAGE" == ghcr.io/* ]]; then
+            DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
+            export DOCKER_CONFIG
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
+          fi
+          docker pull --quiet "$IMAGE"
+
       - name: Run the implementer (agent-kit stage implement)
         env:
           # The model credential: this step alone. The Launcher keeps it in its
@@ -1059,16 +1133,15 @@ jobs:
           EFFORT: ${{ needs.prepare.outputs.effort }}
           AGENT_KIT: ${{ steps.cli.outputs.bin }}
           BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
-          SETUP: ${{ inputs.setup_commands != '' }}
+          SETUP_COMMANDS: ${{ inputs.setup_commands }}
+          SETUP_REGISTRIES: ${{ inputs.setup_registries }}
+          SANDBOX_IMAGE: ${{ needs.prepare.outputs.sandbox_image }}
           # Agent-kit's own repository alone makes a Proving run (ADR 0028).
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |
           set -euo pipefail
           echo "No tool list applies on the Launcher path (extra_allowed_tools included): the sandbox bounds what the implementer can do."
-          if [ "$SETUP" = true ]; then
-            echo "::notice title=Setup runs in verify only::setup_commands do not reach the implementer's sandbox; they run in the verify job."
-          fi
           case "$HARNESS" in
             codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY ;;
             gemini) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY ;;
@@ -1091,6 +1164,12 @@ jobs:
             --input "$RUNNER_TEMP/implement-in/verified-plan.md"
             --result "$OUT/implement.json" --bundle "$OUT/branch.bundle"
             --transcript "$PRIVATE/session.log" --error-log "$PRIVATE/cli.log")
+          # Caller code, as files: never on a command line or in this script.
+          if [ -n "${SETUP_COMMANDS//[[:space:]]/}" ]; then
+            printf '%s\n' "$SETUP_COMMANDS" > "$RUNNER_TEMP/setup-commands.sh"
+            args+=(--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES")
+          fi
+          if [ -n "$SANDBOX_IMAGE" ]; then args+=(--sandbox-image "$SANDBOX_IMAGE"); fi
           # An empty effort leaves --effort off, so the harness's default applies.
           if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
@@ -1172,29 +1251,37 @@ jobs:
           # change what the pull request says.
           echo "result=$(base64 -w0 "$IN/implement.json")" >> "$GITHUB_OUTPUT"
 
+  # The Caller's verify commands on the branch. On the Launcher's path they run
+  # in the sandbox, in the implementer's Sandbox image, with the same setup,
+  # registries and network cut, and no agent.
   verify:
-    needs: [implement, publish]
+    needs: [prepare, implement, publish]
     if: ${{ !cancelled() && !inputs.kill_switch && inputs.verify_commands != '' && (needs.implement.result == 'success' || needs.publish.result == 'success') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Over setup's 20 minutes and --scan-minutes 35, with the steps before them.
+    timeout-minutes: 75
     # The Caller's verify commands run code the agent wrote (tests, package
     # scripts, linter plugins). This job holds no write or OIDC credential,
     # and no later step in it uses one.
     permissions:
       contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # On the Launcher's path, exactly the commit the publish job pushed.
           ref: ${{ needs.publish.outputs.sha || needs.implement.outputs.branch }}
           persist-credentials: false
+          # Agent-kit's own repository runs the CLI of the trusted commit.
+          fetch-depth: 0
 
       - name: Run caller-owned setup commands
-        if: ${{ success() && inputs.setup_commands != '' }}
+        if: ${{ success() && needs.prepare.outputs.launcher != 'true' && inputs.setup_commands != '' }}
         shell: bash
         run: ${{ inputs.setup_commands }}
 
       - name: Run caller-owned verify commands
+        if: ${{ success() && needs.prepare.outputs.launcher != 'true' }}
         env:
           # Through env, not `${{ }}` in the script: a quote in the commands
           # would otherwise end the string and splice into this shell.
@@ -1204,6 +1291,124 @@ jobs:
           # Not a login shell: nothing from the runner user's profile runs
           # before the Caller's commands.
           bash -c "$VERIFY"
+
+      - name: Install gVisor (pinned, checksum-verified)
+        if: ${{ needs.prepare.outputs.launcher == 'true' }}
+        # The runtime the launcher accepts on a Linux runner: runsc, registered
+        # as a Docker runtime. A dated release, checked against its published
+        # SHA-512 (pinned here) before anything in it runs.
+        shell: bash
+        run: |
+          set -euo pipefail
+          GVISOR_RELEASE="20261102"
+          GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
+          if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
+            echo "::error title=gVisor install failed::The pinned gVisor is x86_64 Linux; this runner is $(uname -s)/$(uname -m)."
+            exit 1
+          fi
+          work="$RUNNER_TEMP/gvisor-download"
+          rm -rf "$work"
+          mkdir -p "$work"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 10 \
+            --connect-timeout 20 --max-time 300 --output "$work/gvisor.tar.bz2" \
+            "https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $work/gvisor.tar.bz2" | sha512sum --check --strict -
+          tar -xjf "$work/gvisor.tar.bz2" -C "$work" runsc
+          sudo install -m 755 "$work/runsc" /usr/local/bin/runsc
+          rm -rf "$work"
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          if ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+            echo "::error title=gVisor install failed::Docker does not list runsc as a runtime."
+            exit 1
+          fi
+          runsc --version | head -n 1
+
+      - name: Set up Node
+        if: ${{ needs.prepare.outputs.launcher == 'true' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          # No cache: setup-node turns one on by itself when package.json
+          # names a packageManager, and a cache outlives the job.
+          package-manager-cache: false
+
+      - name: Install the agent-kit CLI (pinned)
+        if: ${{ needs.prepare.outputs.launcher == 'true' }}
+        id: cli
+        env:
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          # The commit this run started on, the default branch's.
+          TRUSTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This tag's CLI, installed without the model secret in reach, with
+          # install scripts off, and from outside the checkout, so no .npmrc of
+          # the checkout's is read.
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then
+            # Agent-kit's own dogfood implement runs the CLI it is proving: the
+            # trusted commit's cli/, read from git and unpacked outside the
+            # checkout. Never the working tree: only committed, trusted code runs
+            # beside the model key. The CLI has no
+            # dependencies to install.
+            mkdir -p "$prefix/src" "$prefix/bin"
+            git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix/src"
+            printf '#!/usr/bin/env bash\nexec node %q "$@"\n' "$prefix/src/cli/bin/agent-kit.mjs" > "$prefix/bin/agent-kit"
+            chmod 755 "$prefix/bin/agent-kit"
+            echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+            "$prefix/bin/agent-kit" --version
+            exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+            "@mnaimfaizy/agent-kit@1.0.0-beta.14"
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version
+
+      - name: Pull the Sandbox image
+        if: ${{ needs.prepare.outputs.launcher == 'true' && needs.prepare.outputs.sandbox_image != '' }}
+        env:
+          IMAGE: ${{ needs.prepare.outputs.sandbox_image }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The login lives in a folder of this step's own, gone when it ends:
+          # the Launcher holds no GitHub token (ADR 0029).
+          if [[ "$IMAGE" == ghcr.io/* ]]; then
+            DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
+            export DOCKER_CONFIG
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
+          fi
+          docker pull --quiet "$IMAGE"
+
+      - name: Verify in the Sandbox image (agent-kit stage implement)
+        if: ${{ needs.prepare.outputs.launcher == 'true' }}
+        # No model secret and no GitHub token: no agent runs here.
+        env:
+          HARNESS: ${{ needs.prepare.outputs.harness }}
+          AGENT_KIT: ${{ steps.cli.outputs.bin }}
+          SETUP_COMMANDS: ${{ inputs.setup_commands }}
+          SETUP_REGISTRIES: ${{ inputs.setup_registries }}
+          SANDBOX_IMAGE: ${{ needs.prepare.outputs.sandbox_image }}
+          VERIFY: ${{ inputs.verify_commands }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$VERIFY" > "$RUNNER_TEMP/verify-commands.sh"
+          args=(--harness "$HARNESS"
+            --verify-commands "$RUNNER_TEMP/verify-commands.sh"
+            --scan-minutes 35)
+          if [ -n "${SETUP_COMMANDS//[[:space:]]/}" ]; then
+            printf '%s\n' "$SETUP_COMMANDS" > "$RUNNER_TEMP/setup-commands.sh"
+            args+=(--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES")
+          fi
+          if [ -n "$SANDBOX_IMAGE" ]; then args+=(--sandbox-image "$SANDBOX_IMAGE"); fi
+          "$AGENT_KIT" stage implement "${args[@]}"
 
   open-pr:
     needs: [implement, verify]

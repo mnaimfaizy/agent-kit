@@ -76,7 +76,9 @@ Options for init (each one is asked for when missing, on a terminal):
                           prompt, \\n separates commands.
   --preset <name|none>    Inline examples/setup-presets/<name>.sh as
                           setup_commands (pipeline, review-response;
-                          default none).
+                          default none), and the sandbox_image and
+                          setup_registries its header names into the
+                          implement job.
   --harness <name>        The harness for every Stage (default claude-code);
                           it changes only the printed steps.
   --threat-pack-dir <d>   Where the Threat pack goes (audit; default .security).
@@ -212,10 +214,26 @@ limit stopped leaves nothing to publish. Defaults: setup 10 min, scan
 Options for stage implement (stage review's; the harness also from
 AGENT_KIT_IMPLEMENT_HARNESS. It runs on a pair at documented, with a
 warning. The agent commits in the sandbox; the result is a JSON title
-and body, and a run a limit stopped leaves neither. Defaults: setup 10
+and body, and a run a limit stopped leaves neither. Defaults: setup 20
 min, scan 60 min, 200 turns, 40000000 tokens):
   --bundle <file>         Where the git bundle of the agent's commits goes.
                           Nothing is pushed.
+  --sandbox-image <ref>   The image the harness is layered on (default: the
+                          kit's Harness image). A tag is accepted and the
+                          digest it resolves to printed. It needs glibc
+                          Linux, git and bash.
+  --setup-commands <file> Commands run in the sandbox before the network cut.
+  --setup-registries <hosts>
+                          The hosts those commands may reach, separated by
+                          spaces, commas or lines (default: none, so no
+                          network).
+  --verify-commands <file>
+                          The verify run, with no agent: it runs the setup
+                          commands, cuts the network, then runs these on the
+                          checked-out commit. It takes --harness, the sandbox
+                          and setup flags, --setup-minutes (default 20) and
+                          --scan-minutes (default 30, the commands' limit)
+                          alone. Exit 0 when they pass.
 
 Options for harness test:
   --trusted-ref <ref>     The commit to read the Custom harness file from
@@ -290,6 +308,10 @@ const COMMAND_OPTIONS = {
     "trusted-ref",
     "untracked",
     "input",
+    "sandbox-image",
+    "setup-registries",
+    "setup-commands",
+    "verify-commands",
   ],
 };
 
@@ -365,6 +387,10 @@ export async function main(argv, io) {
         "trusted-ref": { type: "string" },
         untracked: { type: "boolean" },
         input: { type: "string", multiple: true },
+        "sandbox-image": { type: "string" },
+        "setup-registries": { type: "string" },
+        "setup-commands": { type: "string" },
+        "verify-commands": { type: "string" },
         yes: { type: "boolean", short: "y" },
         force: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -492,6 +518,10 @@ export async function main(argv, io) {
       trustedRef: values["trusted-ref"],
       untracked: Boolean(values.untracked),
       inputPaths: values.input,
+      sandboxImage: values["sandbox-image"],
+      setupRegistries: values["setup-registries"],
+      setupPath: values["setup-commands"],
+      verifyPath: values["verify-commands"],
       provingRun: Boolean(values["proving-run"]),
       limitFlags: limitFlagsOf(values),
       ...hostOf(io),
