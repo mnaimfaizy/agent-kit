@@ -11,8 +11,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def git_env():
+    return {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
 def git(cwd, *args):
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(
+        ["git", *args], cwd=cwd, env=git_env(), check=True, capture_output=True, text=True
+    ).stdout.strip()
 
 
 def gate(tmp_path, state):
@@ -28,7 +34,7 @@ def gate(tmp_path, state):
     git(work, "commit", "-m", "base")
     git(work, "push", "origin", "main")
     git(work, "checkout", "-b", "feature")
-    if state in ("no-work", "stale", "pushed"):
+    if state in ("no-work", "stale", "pushed", "invalid-base", "base-missing"):
         git(work, "push", "origin", "feature")
     if state in ("absent", "stale", "pushed"):
         (work / "file").write_text("work")
@@ -49,8 +55,8 @@ def gate(tmp_path, state):
         ],
         cwd=work,
         env={
-            **os.environ,
-            "BASE": "main",
+            **git_env(),
+            "BASE": "-bad" if state == "invalid-base" else "missing" if state == "base-missing" else "main",
             "GITHUB_OUTPUT": output.as_posix(),
             "GH_TOKEN": "test",
             "REMOTE_URL": remote.as_uri(),
@@ -71,6 +77,8 @@ def test_remote_branch_gate(tmp_path):
         ("no-work", "no commits"),
         ("stale", "no commits"),
         ("lookup-error", "lookup"),
+        ("invalid-base", "invalid base"),
+        ("base-missing", "lookup"),
     ]:
         case = tmp_path / state
         case.mkdir()
