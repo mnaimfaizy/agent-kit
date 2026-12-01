@@ -62,6 +62,16 @@ import { effortFor, harnessFacts } from "./harness/facts.mjs";
 import { loadHarness, resolveHarness } from "./harness/resolve.mjs";
 import * as audit from "./stage/audit.mjs";
 import * as implement from "./stage/implement.mjs";
+import {
+  commandsError,
+  readCommands,
+  resolveImage,
+  restoreCheckout,
+  runCommands,
+  sandboxFlags,
+  withResolvedImages,
+} from "./stage/implement/sandbox.mjs";
+import { AGENT_FLAGS, VERIFY_LIMITS, verifyInSandbox } from "./stage/implement/verify.mjs";
 import * as plan from "./stage/plan.mjs";
 import * as review from "./stage/review.mjs";
 import { seedPack, WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
@@ -112,6 +122,10 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   inputPaths?: string[],
  *   provingRun?: boolean,
  *   limitFlags?: Record<string, string | undefined>,
+ *   sandboxImage?: string,
+ *   setupRegistries?: string,
+ *   setupPath?: string,
+ *   verifyPath?: string,
  *   platform?: string,
  *   env?: Record<string, string | undefined>,
  *   signals?: { on: Function, off: Function },
@@ -123,7 +137,10 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   instruction files come from (default: the checked-out one). `untracked`
  *   copies untracked files in too. `inputPaths` are files to copy in beside
  *   the brief, on a Stage that takes them. `bundlePath` is where a writing
- *   Stage's git bundle goes. `platform`, `env`, `signals`, `timers` are
+ *   Stage's git bundle goes. `sandboxImage`, `setupRegistries` and
+ *   `setupPath` (a file of commands) shape the sandbox of a Stage that takes
+ *   them, and `verifyPath` (a file of commands) makes the run the verify run,
+ *   with no agent. `platform`, `env`, `signals`, `timers` are
  *   the host's and `modelApi` the real model API; only tests pass others.
  * @returns {Promise<number>} exit code: 0 the Stage completed with a valid
  *   result, 1 refused or failed, 2 usage error, 3 a limit stopped the run,
@@ -148,6 +165,10 @@ export async function runStage({
   inputPaths = [],
   provingRun = false,
   limitFlags = {},
+  sandboxImage,
+  setupRegistries,
+  setupPath,
+  verifyPath,
   platform = process.platform,
   env = process.env,
   signals = process,
@@ -173,7 +194,37 @@ export async function runStage({
   }
   const definition = STAGE_COMMANDS[stage];
   stageDocs = `${DOCS}/${definition.DOCS_PAGE}`;
-  if (briefPath === undefined || resultPath === undefined) {
+  const sandboxGiven = [
+    ["--sandbox-image", sandboxImage],
+    ["--setup-registries", setupRegistries],
+    ["--setup-commands", setupPath],
+    ["--verify-commands", verifyPath],
+  ].find(([, value]) => value !== undefined);
+  if (sandboxGiven && !definition.TAKES_SANDBOX) {
+    return usage(`stage ${stage} takes no ${sandboxGiven[0]}.`);
+  }
+  if (verifyPath !== undefined) {
+    // In AGENT_FLAGS' order.
+    const given = [
+      briefPath,
+      resultPath,
+      bundlePath,
+      transcriptPath,
+      errorLogPath,
+      inputPaths.length || undefined,
+      untracked || undefined,
+      model,
+      effort,
+      credential,
+      credentialFrom,
+      limitFlags["max-turns"],
+      limitFlags["max-tokens"],
+      provingRun || undefined,
+      trustedRef,
+    ];
+    const foreign = AGENT_FLAGS.find((_, i) => given[i] !== undefined);
+    if (foreign) return usage(`The verify run starts no agent, so it takes no ${foreign}.`);
+  } else if (briefPath === undefined || resultPath === undefined) {
     return usage(`stage ${stage} needs --brief <file> and --result <file>.`);
   }
   if (model !== undefined && !MODEL_ID.test(model)) {
@@ -205,9 +256,38 @@ export async function runStage({
         : `--effort must be one of ${either(facts.effortValues)}, got: ${JSON.stringify(effort)}`,
     );
   }
-  const bounds = parseLimits(limitFlags, definition.LIMITS);
+  const bounds = parseLimits(
+    limitFlags,
+    verifyPath === undefined ? definition.LIMITS : VERIFY_LIMITS,
+  );
   if ("error" in bounds) return usage(bounds.error);
   const { limits } = bounds;
+  const sandbox = sandboxFlags({
+    image: sandboxImage,
+    registries: setupRegistries,
+    setupPath: setupPath === undefined ? undefined : resolve(cwd, setupPath),
+  });
+  if ("error" in sandbox) return usage(sandbox.error);
+  if (verifyPath !== undefined) {
+    const commands = readCommands(resolve(cwd, verifyPath));
+    if (commands === null) return usage(commandsError("--verify-commands", verifyPath));
+    return runVerify({
+      cwd,
+      runner: withoutCredentials(hostRunner, [env, process.env]),
+      env,
+      definition,
+      harness,
+      limits,
+      sandbox,
+      commands,
+      platform,
+      signals,
+      timers,
+      out,
+      err,
+      refuse,
+    });
+  }
 
   const brief = readBrief(resolve(cwd, briefPath));
   if (brief === null) {
@@ -290,13 +370,8 @@ export async function runStage({
   if (support.refused !== undefined) return refuse([support.refused], PROVING_DOCS_URL);
   if (support.warning !== undefined) err(`Warning: ${support.warning}`);
 
-  const tokens = strayTokens(env);
-  if (tokens.length) {
-    return refuse([
-      `${tokens.join(" and ")} ${tokens.length > 1 ? "are" : "is"} set in stage's environment, and a GitHub token must never reach the sandbox.`,
-      "Run it in a step whose environment holds no GitHub token.",
-    ]);
-  }
+  const stray = strayTokenRefusal(env);
+  if (stray) return refuse(stray);
 
   // A missing credential fails the run before the agent starts.
   if (source.kind === "env" && !env[source.name]) {
@@ -322,25 +397,9 @@ export async function runStage({
   });
   if ("refused" in key) return refuse(key.refused);
 
-  const top = runner("git", ["-C", cwd, "rev-parse", "--show-toplevel"]);
-  if (top.status !== 0) {
-    return refuse([`${cwd} is not a git repository; stage copies the checked-out commit.`]);
-  }
-  const root = top.stdout.trim();
-  const commitOf = (ref) => {
-    const r = runner("git", [
-      "-C",
-      root,
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      "--end-of-options",
-      `${ref}^{commit}`,
-    ]);
-    return r.status === 0 ? r.stdout.trim() : null;
-  };
-  const commit = commitOf("HEAD");
-  if (commit === null) return refuse([`${root} has no commit checked out.`]);
+  const repository = openRepository({ runner, cwd });
+  if ("refused" in repository) return refuse(repository.refused);
+  const { root, commit, commitOf } = repository;
   const trusted = trustedRef === undefined ? commit : commitOf(trustedRef);
   if (trusted === null) {
     return refuse([
@@ -382,12 +441,25 @@ export async function runStage({
   );
 
   const publicLog = env.GITHUB_ACTIONS === "true";
+  /** The images the Launcher has pulled, which the driver need not pull. */
+  const resolvedImages = new Set();
   return runInSandbox(
-    { runner, runtime: choice.runtime, plan: shape, signals, timers, out, err },
+    {
+      runner: withResolvedImages(runner, resolvedImages),
+      runtime: choice.runtime,
+      plan: shape,
+      signals,
+      timers,
+      out,
+      err,
+    },
     ({ driver, clocks }) =>
       launch({
         driver,
         clocks,
+        runner,
+        sandbox,
+        resolvedImages,
         definition,
         harness,
         facts,
@@ -413,10 +485,204 @@ export async function runStage({
   );
 }
 
+/** Why a run with a GitHub token in `env` is refused, or null. */
+function strayTokenRefusal(env) {
+  const tokens = strayTokens(env);
+  return tokens.length
+    ? [
+        `${tokens.join(" and ")} ${tokens.length > 1 ? "are" : "is"} set in stage's environment, and a GitHub token must never reach the sandbox.`,
+        "Run it in a step whose environment holds no GitHub token.",
+      ]
+    : null;
+}
+
+/** The repository at `cwd` and its checked-out commit, or why there is none. */
+function openRepository({ runner, cwd }) {
+  const top = runner("git", ["-C", cwd, "rev-parse", "--show-toplevel"]);
+  if (top.status !== 0) {
+    return { refused: [`${cwd} is not a git repository; stage copies the checked-out commit.`] };
+  }
+  const root = top.stdout.trim();
+  const commitOf = (ref) => {
+    const r = runner("git", [
+      "-C",
+      root,
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "--end-of-options",
+      `${ref}^{commit}`,
+    ]);
+    return r.status === 0 ? r.stdout.trim() : null;
+  };
+  const commit = commitOf("HEAD");
+  if (commit === null) return { refused: [`${root} has no commit checked out.`] };
+  return { root, commit, commitOf };
+}
+
+/**
+ * The verify run (ADR 0029): the whole checked-out commit in the same sandbox,
+ * with the setup's registries and the same cut, and no agent.
+ */
+async function runVerify({
+  cwd,
+  runner,
+  env,
+  definition,
+  harness,
+  limits,
+  sandbox,
+  commands,
+  platform,
+  signals,
+  timers,
+  out,
+  err,
+  refuse,
+}) {
+  const stray = strayTokenRefusal(env);
+  if (stray) return refuse(stray);
+  const repository = openRepository({ runner, cwd });
+  if ("refused" in repository) return refuse(repository.refused);
+  const { root, commit } = repository;
+  // The image alone is taken from the plan: nothing of the harness runs.
+  const shape = adapterFor(harness)({ stage: definition.STAGE, credentialKind: "api-key" });
+  // No agent reads this copy, so it leaves nothing of the commit out.
+  const copy = { runner, root, commit, trusted: commit, checkoutConfig: [], instructionFiles: [] };
+  let workspace;
+  let seed;
+  try {
+    workspace = await workspaceTar(copy);
+    seed = await seedPack(copy);
+  } catch (e) {
+    if (!(e instanceof WorkspaceError)) throw e;
+    return refuse([`Cannot copy the checkout: ${e.message}.`]);
+  }
+  const choice = selectRuntime({ runner, platform });
+  if ("refused" in choice) return refuse(choice.refused, RUNTIMES_DOCS_URL);
+  out(`Sandbox runtime: ${choice.runtime.name}.`);
+  out(
+    `Verify: no agent runs. Limits: setup ${limits.setupMinutes} min, verify ${limits.scanMinutes} min.`,
+  );
+  const resolvedImages = new Set();
+  return runInSandbox(
+    {
+      runner: withResolvedImages(runner, resolvedImages),
+      runtime: choice.runtime,
+      plan: shape,
+      signals,
+      timers,
+      out,
+      err,
+    },
+    async ({ driver, clocks }) => {
+      clocks.begin("setup", limits.setupMinutes);
+      await buildSandbox({
+        driver,
+        clocks,
+        runner,
+        definition,
+        commit,
+        workspace,
+        seed,
+        sandbox,
+        resolvedImages,
+        installAgent: false,
+        out,
+      });
+      return verifyInSandbox({
+        driver,
+        clocks,
+        commands,
+        minutes: limits.scanMinutes,
+        out,
+      });
+    },
+  );
+}
+
+/**
+ * The sandbox of a run, from its image to the end of the Caller's setup, with
+ * the setup's network still open.
+ */
+async function buildSandbox({
+  driver,
+  clocks,
+  runner,
+  definition,
+  commit,
+  workspace,
+  seed,
+  sandbox,
+  resolvedImages,
+  installAgent = true,
+  out,
+}) {
+  const short = commit.slice(0, 12);
+  // A registry is opened only for setup commands that can use it.
+  const registries = sandbox.setup === null ? [] : sandbox.registries;
+  const steps = { setup: [], start: [], ready: [], seed: [], registries, grounding: [] };
+  if (sandbox.image !== null) {
+    steps.image = await resolveImage({
+      docker: async (args) => {
+        const signal = clocks.signal();
+        if (signal.aborted) throw clocks.reason();
+        const r = await runner.start("docker", args, { signal });
+        if (r.aborted || signal.aborted) throw clocks.reason();
+        return r;
+      },
+      image: sandbox.image,
+      out,
+    });
+    resolvedImages.add(steps.image);
+  }
+  try {
+    await driver.prepare(steps, {
+      out,
+      branch: "HEAD",
+      short,
+      why: definition.TAKES_SANDBOX ? "no sandbox_image is named" : "a CI Stage names no image",
+    });
+  } catch (e) {
+    if (!(e instanceof StepFailed)) throw e;
+    // The driver's words are the Scan recipe's; here a Caller named the image.
+    throw new StepFailed(
+      e.lines.map((line) =>
+        line
+          .replace("The recipe's image", "The sandbox_image")
+          .replace("leave image and dockerfile out", "leave sandbox_image empty"),
+      ),
+    );
+  }
+  out(`Sandbox: starting ${driver.container}.`);
+  const started = await driver.start(steps);
+  if (started?.isolation) out(started.isolation);
+  await driver.copyIn(workspace.tar, "copying the repository in");
+  out(
+    `Copied in: ${workspace.files} files of ${short} to ${definition.WORKSPACE}; ${workspace.left} left out as the checkout's harness config or untrusted instructions${workspace.skipped ? `, ${workspace.skipped} untracked entries skipped` : ""}.`,
+  );
+  if (seed) await seedRepository({ driver, definition, commit, seed, sandbox, out });
+  if (installAgent) await driver.installAgent(out);
+  const egress = await driver.openSetupEgress(steps.registries);
+  if (sandbox.setup !== null) {
+    out(`Setup: running setup_commands in the sandbox; ${egress.note}.`);
+    await runCommands({
+      driver,
+      name: "setup",
+      commands: sandbox.setup,
+      env: [...egress.env, "CI=true"],
+      out,
+    });
+  }
+}
+
 /** The Stage in the sandbox, from the image to what comes out. */
 async function launch({
   driver,
   clocks,
+  runner,
+  sandbox,
+  resolvedImages,
   definition,
   harness,
   facts,
@@ -439,20 +705,22 @@ async function launch({
   out,
   err,
 }) {
-  const short = commit.slice(0, 12);
-  const steps = { setup: [], start: [], ready: [], seed: [], registries: [], grounding: [] };
   clocks.begin("setup", limits.setupMinutes);
-  await driver.prepare(steps, { out, branch: "HEAD", short, why: "a CI Stage names no image" });
-  out(`Sandbox: starting ${driver.container}.`);
-  const started = await driver.start(steps);
-  if (started?.isolation) out(started.isolation);
-  await driver.copyIn(workspace.tar, "copying the repository in");
-  out(
-    `Copied in: ${workspace.files} files of ${short} to ${definition.WORKSPACE}; ${workspace.left} left out as the checkout's harness config or untrusted instructions${workspace.skipped ? `, ${workspace.skipped} untracked entries skipped` : ""}.`,
-  );
-  if (seed) await seedRepository({ driver, definition, commit, seed, out });
-  await driver.installAgent(out);
-  await driver.openSetupEgress(steps.registries);
+  await buildSandbox({
+    driver,
+    clocks,
+    runner,
+    definition,
+    commit,
+    workspace,
+    seed,
+    sandbox,
+    resolvedImages,
+    out,
+  });
+  if (sandbox.setup !== null) {
+    await restoreCheckout({ driver, shape, workspace, root: definition.WORKSPACE });
+  }
   await cutNetwork(driver, out);
   const { callerKey, route, proxy } = await openModelRoute({
     driver,
@@ -467,7 +735,8 @@ async function launch({
   out(`Model route: only the model proxy (${route.note}), which forwards to the model API alone.`);
 
   const names = inputs.map((input) => input.name);
-  const text = `${definition.briefPreamble(shape, names)}${brief}`;
+  const preamble = definition.briefPreamble(shape, names, { setup: sandbox.setup !== null });
+  const text = `${preamble}${brief}`;
   await driver.copyIn(
     tarOf([
       { path: "agent-kit", dir: true },
@@ -595,7 +864,7 @@ async function launch({
 }
 
 /** Make the copy in the sandbox a git repository holding `commit` alone. */
-async function seedRepository({ driver, definition, commit, seed, out }) {
+async function seedRepository({ driver, definition, commit, seed, sandbox, out }) {
   await driver.copyIn(
     tarOf([
       { path: "agent-kit", dir: true },
@@ -606,7 +875,14 @@ async function seedRepository({ driver, definition, commit, seed, out }) {
   );
   const made = await driver.exec(definition.seedScript(commit), { workdir: null });
   if (made.status !== 0) {
-    throw new StepFailed(["FAILED  the sandbox's git repository could not be made."]);
+    throw new StepFailed([
+      "FAILED  the sandbox's git repository could not be made.",
+      ...(sandbox.image === null
+        ? []
+        : [
+            "A sandbox_image needs git and bash, and its user must be able to write the workspace.",
+          ]),
+    ]);
   }
   out(`The copy is a git repository holding ${commit.slice(0, 12)} alone.`);
 }
