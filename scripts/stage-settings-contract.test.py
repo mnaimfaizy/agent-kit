@@ -44,17 +44,20 @@ PROVIDER_SECRETS = (
 # The static security audit, whose check also wires codex, through the Launcher.
 AUDIT = "security-audit-reusable.yml"
 AUDIT_LAUNCH_STEP = "Run security audit (agent-kit stage audit)"
+# The plan, whose check also wires codex and gemini, through the Launcher.
+PLAN = "agent-plan-reusable.yml"
+PLAN_LAUNCH_STEP = "Run planner (agent-kit stage plan)"
 # The review, whose check also wires codex and gemini, through the Launcher.
 REVIEW = "agent-review-reusable.yml"
 REVIEW_LAUNCH_STEP = "Run code review (agent-kit stage review)"
-# The secrets the review's and the implement Stage's check and Launcher step
-# read beside Claude Code's.
+# The secrets a Launched Stage's check and Launcher step read beside Claude
+# Code's.
 REVIEW_SECRETS = ("openai_api_key", "gemini_api_key")
 # The implement Stage, wired like the review, with a job of its own for the Launcher.
 IMPLEMENT = "agent-implement-reusable.yml"
 IMPLEMENT_LAUNCH_STEP = "Run the implementer (agent-kit stage implement)"
 # The Stages that run codex and gemini through the Launcher.
-LAUNCHED = (REVIEW, IMPLEMENT)
+LAUNCHED = (PLAN, REVIEW, IMPLEMENT)
 # The harnesses of ADR 0022 that no Stage runs yet (the audit runs codex too).
 UNWIRED = ("codex", "gemini", "antigravity", "opencode", "cursor", "custom:my-harness")
 # The variable token of each workflow's Stage, as in AGENT_KIT_<STAGE>_EFFORT.
@@ -195,6 +198,8 @@ def test_each_model_secret_value_reaches_the_agent_step_alone() -> None:
                     continue
                 if name == REVIEW and step.get("name") == REVIEW_LAUNCH_STEP:
                     continue
+                if name == PLAN and step.get("name") == PLAN_LAUNCH_STEP:
+                    continue
                 if name == IMPLEMENT and step.get("name") == IMPLEMENT_LAUNCH_STEP:
                     continue
                 for secret in PROVIDER_SECRETS:
@@ -208,6 +213,13 @@ def test_each_model_secret_value_reaches_the_agent_step_alone() -> None:
 def test_the_audit_launcher_step_holds_the_model_secrets_it_reads() -> None:
     step = next(s for s in workflow(AUDIT)["jobs"]["security_audit"]["steps"] if s.get("name") == AUDIT_LAUNCH_STEP)
     for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"):
+        assert step["env"][var] == "${{ secrets." + var.lower() + " }}", var
+    assert not [k for k in step["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")], "no GitHub token (ADR 0026)"
+
+
+def test_the_plan_launcher_step_holds_the_model_secrets_it_reads() -> None:
+    step = next(s for s in workflow(PLAN)["jobs"]["plan"]["steps"] if s.get("name") == PLAN_LAUNCH_STEP)
+    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY"):
         assert step["env"][var] == "${{ secrets." + var.lower() + " }}", var
     assert not [k for k in step["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")], "no GitHub token (ADR 0026)"
 
@@ -358,7 +370,7 @@ def test_the_audit_refuses_another_providers_model_unless_it_is_inherited() -> N
         assert output == outputs(AUDIT, default, "", harness), output
 
 
-def test_the_review_and_implement_run_codex_and_gemini_through_the_launcher() -> None:
+def test_the_launched_stages_run_codex_and_gemini_through_the_launcher() -> None:
     for name, (harness, default, efforts) in itertools.product(
         LAUNCHED,
         (
@@ -381,14 +393,14 @@ def test_the_review_and_implement_run_codex_and_gemini_through_the_launcher() ->
             assert r.returncode == 0, r.stdout
 
 
-def test_gemini_has_no_effort_setting_on_the_review_or_implement() -> None:
+def test_gemini_has_no_effort_setting_on_a_launched_stage() -> None:
     for name in LAUNCHED:
         r, output = run_check(name, "", "high", harness="gemini", gemini=True)
         assert r.returncode == 1 and output == "", r.stdout
         assert "gemini has no effort setting" in r.stdout
 
 
-def test_the_review_and_implement_refuse_another_providers_model_unless_it_is_inherited() -> None:
+def test_the_launched_stages_refuse_another_providers_model_unless_it_is_inherited() -> None:
     for name, (harness, model, default) in itertools.product(
         LAUNCHED,
         (

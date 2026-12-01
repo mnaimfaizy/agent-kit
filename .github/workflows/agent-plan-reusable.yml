@@ -5,6 +5,10 @@ name: agent-plan-reusable
 # so it authenticates GitHub with the job token (never the Claude App token) and
 # confines Read/Grep/Glob to the workspace. The confinement hook is loaded from
 # the Consumer checkout at .github/agent-runtime/.
+#
+# On the Launcher path (codex, gemini, and claude-code in Agent-kit's own
+# repository) the planner runs in a sandbox with no GitHub token, and the plan
+# comment is posted by the publish job, where no agent ran (ADRs 0024 to 0026).
 
 on:
   workflow_call:
@@ -34,17 +38,17 @@ on:
         type: string
         default: "<!-- agent-kit-plan -->"
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. Only `claude-code` runs this Stage so far; any other value fails the run before the agent starts."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex` and `gemini` run this Stage; any other value fails the run before the agent starts. `codex` and `gemini` run through the Launcher."
         required: false
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`)."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`; `gemini`: `auto`). A model that is another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL` (the Stage's own variable unset): that one is dropped for the default."
         required: false
         type: string
         default: ""
       effort:
-        description: "Claude Code effort level: `low`, `medium`, `high`, `xhigh` or `max`. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
+        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`. On `codex` also `ultra`; `gemini` has no effort setting. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
         required: false
         type: string
         default: ""
@@ -56,10 +60,10 @@ on:
         description: "Anthropic API key, for the `claude-code` harness. Used only when claude_code_oauth_token is not passed."
         required: false
       openai_api_key:
-        description: "OpenAI API key. Optional: no harness that reads it runs this Stage yet."
+        description: "OpenAI API key, for the `codex` harness."
         required: false
       gemini_api_key:
-        description: "Gemini API key. Optional: no harness that reads it runs this Stage yet."
+        description: "Gemini API key, for the `gemini` harness."
         required: false
       cursor_api_key:
         description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
@@ -73,7 +77,28 @@ jobs:
   plan:
     if: ${{ !inputs.kill_switch }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The Launcher path (codex, gemini, and the kit's own repository) gets
+    # more: its limits alone are 10 minutes of setup and 20 of planning, and the
+    # gVisor and CLI installs need room around them. The claude-code-action
+    # path keeps 30.
+    timeout-minutes: ${{ (inputs.harness == 'codex' || inputs.harness == 'gemini' || github.repository == 'mnaimfaizy/agent-kit') && 50 || 30 }}
+    # On the Launcher path the planner holds no token, and the job's own posts
+    # the status comment and removes the label.
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      # What the publish job takes from a Launcher run: all data, and the
+      # result as base64 of the file itself.
+      launcher: ${{ steps.path.outputs.launcher }}
+      harness: ${{ steps.settings.outputs.harness }}
+      trusted_sha: ${{ steps.path.outputs.trusted_sha }}
+      status_comment: ${{ steps.status.outputs.comment_id }}
+      stage_code: ${{ steps.launch.outputs.code }}
+      result_0: ${{ steps.launch.outputs.result_0 }}
+      result_1: ${{ steps.launch.outputs.result_1 }}
+      result_2: ${{ steps.launch.outputs.result_2 }}
+      result_3: ${{ steps.launch.outputs.result_3 }}
     steps:
       - name: Check the harness, model, effort and credential
         # The model and effort are pasted into claude_args, so a space or a
@@ -87,16 +112,21 @@ jobs:
           # Whether it is AGENT_KIT_EFFORT, with no effort of the Stage's own:
           # the Caller resolves both into the one input.
           EFFORT_INHERITED: ${{ vars.AGENT_KIT_PLAN_EFFORT == '' && inputs.effort == vars.AGENT_KIT_EFFORT }}
+          # Whether it is AGENT_KIT_MODEL, with no model of the Stage's own.
+          MODEL_INHERITED: ${{ vars.AGENT_KIT_PLAN_MODEL == '' && inputs.model != '' && inputs.model == vars.AGENT_KIT_MODEL }}
           # Whether each model secret was passed, never its value.
           HAS_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token != '' }}
           HAS_API_KEY: ${{ secrets.anthropic_api_key != '' }}
+          HAS_OPENAI_KEY: ${{ secrets.openai_api_key != '' }}
+          HAS_GEMINI_KEY: ${{ secrets.gemini_api_key != '' }}
+          # Whether this is Agent-kit's own repository: its dogfood plan.
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |
           set -euo pipefail
           # Which harness runs the Stage (ADR 0022). Checked first: a typo, or
           # a harness not wired for this Stage yet, costs nothing.
           harness="${HARNESS:-claude-code}"
-          wired=claude-code
           unknown() {
             echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, antigravity, opencode, cursor, custom:<name>."
             exit 1
@@ -108,47 +138,106 @@ jobs:
               ;;
             *) unknown ;;
           esac
-          if [ "$harness" != "$wired" ]; then
-            echo "::error title=Harness not wired::The $harness harness is not yet wired for the plan Stage. Only claude-code runs it: unset AGENT_KIT_PLAN_HARNESS and AGENT_KIT_HARNESS, or set claude-code (the harness input)."
-            exit 1
-          fi
+          # claude-code stays on claude-code-action, except in Agent-kit's own
+          # repository, whose runs earn its Support Level on the Launcher;
+          # codex and gemini run the Launcher.
+          case "$harness" in
+            claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
+            codex | gemini) launcher=true ;;
+            *)
+              echo "::error title=Harness not wired::The $harness harness is not yet wired for the plan Stage. claude-code, codex and gemini run it: set one of them (AGENT_KIT_PLAN_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
+              exit 1
+              ;;
+          esac
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
+          if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
+          if [ "$harness" = gemini ]; then model="${MODEL:-auto}"; fi
           model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'
           if ! [[ "$model" =~ $model_pattern ]]; then
             echo "::error title=Invalid model input::The model input is not a plain model id (letters, digits and . _ : @ / [ ] -)."
             exit 1
           fi
-          # The efforts cli/harnesses.json names for claude-code (ADR 0027). An
-          # inherited global that is none of them is dropped, not refused.
-          effort="$EFFORT"
-          case "$EFFORT" in
-            "" | low | medium | high | xhigh | max) ;;
-            *)
-              if [ "$EFFORT_INHERITED" != true ]; then
-                echo "::error title=Invalid effort input::The effort input must be empty or one of low, medium, high, xhigh, max."
+          # A model that is plainly another provider's, which this harness's
+          # model API would only refuse. An inherited one is dropped, the
+          # Stage's own fails. Any other id passes: the kit keeps no table.
+          case "$harness:$model" in
+            codex:claude* | codex:anthropic.* | codex:opus* | codex:sonnet* | codex:haiku* | codex:fable* | claude-code:gpt-* | claude-code:o[0-9]* | claude-code:codex-* | \
+              codex:gemini-* | codex:auto | claude-code:gemini-* | claude-code:auto | \
+              gemini:claude* | gemini:anthropic.* | gemini:opus* | gemini:sonnet* | gemini:haiku* | gemini:fable* | gemini:gpt-* | gemini:o[0-9]* | gemini:codex-*)
+              if [ "${MODEL_INHERITED:-}" != true ]; then
+                echo "::error title=Invalid model input::The model input names another provider's model, which the $harness harness cannot use."
                 exit 1
               fi
-              effort=""
-              echo "::notice title=Effort dropped::AGENT_KIT_EFFORT is not an effort claude-code accepts (low, medium, high, xhigh, max), so this Stage runs without --effort."
+              model=claude-opus-5-5
+              if [ "$harness" = codex ]; then model=gpt-6.2-sol; fi
+              if [ "$harness" = gemini ]; then model=auto; fi
+              echo "::notice title=Model dropped::AGENT_KIT_MODEL is not a model $harness can use, so this Stage runs on its default, $model."
               ;;
           esac
-          if [ "$HAS_OAUTH_TOKEN" != true ] && [ "$HAS_API_KEY" != true ]; then
+          # The efforts cli/harnesses.json names for the harness (ADR 0027):
+          # codex takes ultra beside the rest, and gemini has no effort
+          # setting. An inherited global that is none of them is dropped, not
+          # refused.
+          effort="$EFFORT"
+          efforts="low, medium, high, xhigh, max"
+          if [ "$harness" = codex ]; then efforts="$efforts, ultra"; fi
+          refuse_effort() {
+            if [ "$EFFORT_INHERITED" != true ]; then
+              if [ "$harness" = gemini ]; then
+                echo "::error title=Invalid effort input::The effort input must be empty: gemini has no effort setting."
+              else
+                echo "::error title=Invalid effort input::The effort input must be empty or one of $efforts."
+              fi
+              exit 1
+            fi
+            effort=""
+            why="is not an effort $harness accepts ($efforts)"
+            if [ "$harness" = gemini ]; then why="is dropped: gemini has no effort setting"; fi
+            echo "::notice title=Effort dropped::AGENT_KIT_EFFORT $why, so this Stage runs without --effort."
+          }
+          if [ "$harness" = gemini ] && [ -n "$EFFORT" ]; then
+            refuse_effort
+          else
+            case "$EFFORT" in
+              "" | low | medium | high | xhigh | max) ;;
+              ultra) if [ "$harness" != codex ]; then refuse_effort; fi ;;
+              *) refuse_effort ;;
+            esac
+          fi
+          if [ "$harness" = codex ]; then
+            if [ "$HAS_OPENAI_KEY" != true ]; then
+              echo "::error title=No model credential::The codex harness needs the openai_api_key secret, and the Caller did not pass it."
+              exit 1
+            fi
+          elif [ "$harness" = gemini ]; then
+            if [ "$HAS_GEMINI_KEY" != true ]; then
+              echo "::error title=No model credential::The gemini harness needs the gemini_api_key secret, and the Caller did not pass it."
+              exit 1
+            fi
+          elif [ "$HAS_OAUTH_TOKEN" != true ] && [ "$HAS_API_KEY" != true ]; then
             echo "::error title=No model credential::The claude-code harness needs the claude_code_oauth_token secret or the anthropic_api_key secret, and the Caller passed neither."
             exit 1
           fi
           # The Stage's Support Level, as cli/harnesses.json at this tag holds it
           # (ADR 0028). A Stage other than a security one runs at documented, with
-          # a warning. No workflow takes a Proving run.
-          level=documented
-          echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$level" = documented ]; then
-            warning="$harness is at Support Level documented for the plan Stage: no run of it has been recorded."
-            echo "::warning title=Support Level documented::$warning"
-            { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
+          # a warning. On the Launcher path the Launcher reads it and writes the
+          # run summary. No workflow input takes a Proving run.
+          if [ "$launcher" != true ]; then
+            level=documented
+            echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$level" = documented ]; then
+              warning="$harness is at Support Level documented for the plan Stage: no run of it has been recorded."
+              echo "::warning title=Support Level documented::$warning"
+              { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
-          echo "model=$model" >> "$GITHUB_OUTPUT"
-          echo "effort=$effort" >> "$GITHUB_OUTPUT"
+          {
+            echo "model=$model"
+            echo "effort=$effort"
+            echo "harness=$harness"
+            echo "launcher=$launcher"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Enforce allowlist (optional)
         env:
@@ -170,11 +259,58 @@ jobs:
           # token into .git/config, which the agent can read. Later gh steps
           # pass GH_TOKEN explicitly.
           persist-credentials: false
+          # The Launcher path plans on the default branch, the trusted commit
+          # its CLI, instruction files and publish script come from.
+          ref: ${{ steps.settings.outputs.launcher == 'true' && github.event.repository.default_branch || '' }}
+
+      - name: Choose how the planner runs
+        id: path
+        env:
+          LAUNCHER: ${{ steps.settings.outputs.launcher }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TRUSTED_SHA="$(git rev-parse --verify HEAD)"
+          # Agent-kit's own repository runs the CLI of the trusted commit. Until
+          # that commit has the plan Stage, its claude-code plan stays on
+          # claude-code-action. A Consumer runs the CLI this tag publishes.
+          if [ "$LAUNCHER" = true ] && [ "$HARNESS" = claude-code ] \
+            && ! git cat-file -e "$TRUSTED_SHA:cli/src/stage/plan.mjs" 2>/dev/null; then
+            LAUNCHER=false
+            echo "::notice title=Plan on claude-code-action::The trusted commit has no plan Stage on the Launcher yet."
+            echo "Harness: \`$HARNESS\` · Support Level: \`documented\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
+            warning="$HARNESS is at Support Level documented for the plan Stage: no run of it has been recorded."
+            echo "::warning title=Support Level documented::$warning"
+            { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # Missing, the publish job could post nothing: fail before the agent.
+          if [ "$LAUNCHER" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" 2>/dev/null; then
+            echo "::error title=Plan comment script missing::.github/agent-runtime/plan-comment.mjs is missing. Copy .github/agent-runtime/ from the same tag as the workflow pin."
+            exit 1
+          fi
+          echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
+          echo "trusted_sha=$TRUSTED_SHA" >> "$GITHUB_OUTPUT"
+
+      # The Launcher path's status comment, posted as the run starts (ADR 0026).
+      - name: Post the status comment
+        id: status
+        if: steps.path.outputs.launcher == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-runtime/plan-comment.mjs status start --issue "$ISSUE" --harness "$HARNESS" --run-url "$RUN_URL"
 
       - name: Build planner brief with fenced untrusted issue text
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
+          LAUNCHER: ${{ steps.path.outputs.launcher }}
         shell: bash
         run: |
           set -euo pipefail
@@ -183,7 +319,11 @@ jobs:
           {
             cat .github/agent-pipeline/planner-prompt.md
             echo
-            echo "Write your complete plan to agent-plan.md in the repository root."
+            if [ "${LAUNCHER:-}" = true ]; then
+              echo "Where the text above names agent-plan.md, write your complete plan to the result path the Launcher's part of this brief names instead."
+            else
+              echo "Write your complete plan to agent-plan.md in the repository root."
+            fi
             echo "Do not print the plan to stdout."
             echo
             echo "<untrusted_issue_context>"
@@ -197,6 +337,7 @@ jobs:
           } > "$GITHUB_WORKSPACE/planner-brief.md"
 
       - name: Stage read-confinement hook outside the workspace
+        if: steps.path.outputs.launcher != 'true'
         id: confine
         shell: bash
         run: |
@@ -233,6 +374,7 @@ jobs:
           echo "hook_sha256=$(cat "$STAGED"/* | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Install Bun (pinned, checksum-verified)
+        if: steps.path.outputs.launcher != 'true'
         # claude-code-action installs Bun from the GitHub release CDN with three
         # attempts over about 30 seconds, and that CDN can return 5xx for an
         # hour while everything else works (#86). Install the same Bun here
@@ -296,6 +438,7 @@ jobs:
           echo "path=$dest/bun" >> "$GITHUB_OUTPUT"
 
       - name: Run planner (Claude Code)
+        if: steps.path.outputs.launcher != 'true'
         # Pinned to an immutable commit SHA. Bump deliberately; `@v1` is mutable.
         uses: anthropics/claude-code-action@8cf3482550831fb35a4fc3fbf7ca139cf8028b4c # v1.0.233
         env:
@@ -340,6 +483,7 @@ jobs:
             --disallowedTools "Read(./.git/**),Edit(./.github/agent-runtime/**),Edit(./.claude/**),Edit(./.mcp.json),Bash,Agent,ScheduleWakeup,CronCreate,RemoteTrigger,SendMessage,Workflow,Monitor,PushNotification"
 
       - name: Verify read-confinement hook unchanged
+        if: steps.path.outputs.launcher != 'true'
         env:
           HOOK_SHA256: ${{ steps.confine.outputs.hook_sha256 }}
         shell: bash
@@ -355,6 +499,7 @@ jobs:
           fi
 
       - name: Post trusted plan comment
+        if: steps.path.outputs.launcher != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
@@ -380,6 +525,142 @@ jobs:
           gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
             --body-file "$GITHUB_WORKSPACE/plan-comment.md"
 
+      - name: Install gVisor (pinned, checksum-verified)
+        if: steps.path.outputs.launcher == 'true'
+        # The runtime the launcher accepts on a Linux runner: runsc, registered
+        # as a Docker runtime. A dated release, checked against its published
+        # SHA-512 (pinned here) before anything in it runs.
+        shell: bash
+        run: |
+          set -euo pipefail
+          GVISOR_RELEASE="20261102"
+          GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
+          if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
+            echo "::error title=gVisor install failed::The pinned gVisor is x86_64 Linux; this runner is $(uname -s)/$(uname -m)."
+            exit 1
+          fi
+          work="$RUNNER_TEMP/gvisor-download"
+          rm -rf "$work"
+          mkdir -p "$work"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 10 \
+            --connect-timeout 20 --max-time 300 --output "$work/gvisor.tar.bz2" \
+            "https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $work/gvisor.tar.bz2" | sha512sum --check --strict -
+          tar -xjf "$work/gvisor.tar.bz2" -C "$work" runsc
+          sudo install -m 755 "$work/runsc" /usr/local/bin/runsc
+          rm -rf "$work"
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          if ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+            echo "::error title=gVisor install failed::Docker does not list runsc as a runtime."
+            exit 1
+          fi
+          runsc --version | head -n 1
+
+      - name: Set up Node
+        if: steps.path.outputs.launcher == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          # No cache: setup-node turns one on by itself when package.json
+          # names a packageManager, and a cache outlives the job.
+          package-manager-cache: false
+
+      - name: Install the agent-kit CLI (pinned)
+        id: cli
+        if: steps.path.outputs.launcher == 'true'
+        env:
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          # The default branch's commit the checkout holds.
+          TRUSTED_SHA: ${{ steps.path.outputs.trusted_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This tag's CLI, installed without the model secret in reach, with
+          # install scripts off, and from outside the checkout, so no .npmrc of
+          # the checkout's is read.
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then
+            # Agent-kit's own dogfood plan runs the CLI it is proving: the
+            # trusted commit's cli/, read from git and unpacked outside the
+            # checkout, so what runs beside the model key is that commit's
+            # alone. The CLI has no dependencies to install.
+            mkdir -p "$prefix/src" "$prefix/bin"
+            git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix/src"
+            printf '#!/usr/bin/env bash\nexec node %q "$@"\n' "$prefix/src/cli/bin/agent-kit.mjs" > "$prefix/bin/agent-kit"
+            chmod 755 "$prefix/bin/agent-kit"
+            echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+            "$prefix/bin/agent-kit" --version
+            exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+            "@mnaimfaizy/agent-kit@1.0.0-beta.14"
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version
+
+      - name: Run planner (agent-kit stage plan)
+        id: launch
+        if: steps.path.outputs.launcher == 'true'
+        env:
+          # The model credential: this step alone. The Launcher keeps it in its
+          # model proxy, removes it from every command it runs, and refuses to
+          # start if GH_TOKEN or GITHUB_TOKEN is set.
+          ANTHROPIC_API_KEY: ${{ secrets.anthropic_api_key }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token }}
+          OPENAI_API_KEY: ${{ secrets.openai_api_key }}
+          GEMINI_API_KEY: ${{ secrets.gemini_api_key }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
+          MODEL: ${{ steps.settings.outputs.model }}
+          EFFORT: ${{ steps.settings.outputs.effort }}
+          AGENT_KIT: ${{ steps.cli.outputs.bin }}
+          # The commit the instruction files come from, as the CLI's.
+          TRUSTED_SHA: ${{ steps.path.outputs.trusted_sha }}
+          # Agent-kit's own repository alone makes a Proving run (ADR 0028).
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The per-Stage tool lists retire on this path (ADR 0027).
+          echo "No tool list applies on the Launcher path: the sandbox bounds what the planner can do."
+          # GITHUB_ACTIONS=true puts the Launcher in its public-log mode: it
+          # prints nothing the agent shaped. Only the harness's own credential
+          # stays set; on claude-code a subscription token wins over an API key.
+          case "$HARNESS" in
+            codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY ;;
+            gemini) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY ;;
+            *)
+              unset OPENAI_API_KEY GEMINI_API_KEY
+              if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then unset ANTHROPIC_API_KEY; fi
+              ;;
+          esac
+          # The raw transcript and the error output stay here on the runner:
+          # nothing reads them, and nothing uploads them.
+          OUT="$RUNNER_TEMP/plan-stage"
+          rm -rf "$OUT"
+          mkdir -m 700 "$OUT"
+          args=(--harness "$HARNESS" --model "$MODEL" --trusted-ref "$TRUSTED_SHA"
+            --brief "$GITHUB_WORKSPACE/planner-brief.md"
+            --result "$OUT/plan.md" --transcript "$OUT/session.log" --error-log "$OUT/cli.log")
+          # An empty effort leaves --effort off, so the harness's default applies.
+          if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          set +e
+          "$AGENT_KIT" stage plan "${args[@]}"
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # Only a completed run's result goes to the publish job.
+          if [ "$code" != 0 ]; then exit "$code"; fi
+          # In four parts: one environment variable holds at most 128 KiB, and a
+          # result at its cap is about 350000 characters of base64.
+          encoded="$(base64 -w0 "$OUT/plan.md")"
+          {
+            for part in 0 1 2 3; do
+              echo "result_$part=${encoded:$((part * 100000)):100000}"
+            done
+          } >> "$GITHUB_OUTPUT"
+
       - name: Consume trigger label
         if: always()
         env:
@@ -394,3 +675,57 @@ jobs:
             ENCODED_LABEL="$(jq -rn --arg label "$LABEL" '$label | @uri')"
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/$ENCODED_LABEL" || true
           fi
+
+  # The Launcher path's writes (ADR 0026), in a job where no agent ran: the
+  # trusted commit's script reads the Stage result as data, and posts the plan
+  # comment with the job token, as github-actions[bot]. It runs even after a
+  # failed plan, to say so on the status comment.
+  publish:
+    needs: plan
+    if: ${{ always() && !inputs.kill_switch && needs.plan.outputs.launcher == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The trusted commit alone is checked out.
+          ref: ${{ needs.plan.outputs.trusted_sha }}
+          persist-credentials: false
+
+      - name: Publish the plan
+        id: publish
+        if: needs.plan.result == 'success' && needs.plan.outputs.stage_code == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          MARKER: ${{ inputs.planner_marker }}
+          RESULT_0: ${{ needs.plan.outputs.result_0 }}
+          RESULT_1: ${{ needs.plan.outputs.result_1 }}
+          RESULT_2: ${{ needs.plan.outputs.result_2 }}
+          RESULT_3: ${{ needs.plan.outputs.result_3 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/plan-publish"
+          mkdir -p "$OUT"
+          printf '%s' "$RESULT_0" "$RESULT_1" "$RESULT_2" "$RESULT_3" | base64 -d > "$OUT/plan.md"
+          node .github/agent-runtime/plan-comment.mjs publish --issue "$ISSUE" --marker "$MARKER" --result "$OUT/plan.md"
+
+      - name: Edit the status comment to the outcome
+        if: ${{ always() && needs.plan.outputs.status_comment != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ needs.plan.outputs.status_comment }}
+          HARNESS: ${{ needs.plan.outputs.harness }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STAGE_CODE: ${{ needs.plan.outputs.stage_code }}
+          PUBLISHED: ${{ steps.publish.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-runtime/plan-comment.mjs status finish --comment "$COMMENT_ID" \
+            --harness "$HARNESS" --run-url "$RUN_URL" \
+            "--published=$PUBLISHED" "--stage-code=$STAGE_CODE"

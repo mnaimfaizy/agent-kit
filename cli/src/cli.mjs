@@ -47,12 +47,12 @@ Commands:
              With --verify <file> --ref <ref>, a local-only
              Verification run: does a fix hold for known findings?
   stage      Run one CI Stage in the same sandbox, as the reusable
-             workflows do: stage audit, the static security audit,
-             stage review, the pull request review, or stage
-             implement, the implementer. Copies the
-             checked-out commit in, hands the harness the brief it is
-             given, and writes the Stage result and the raw transcript to
-             private files. Writes nothing to GitHub.
+              workflows do: stage audit, the static security audit, stage
+              plan, the plan of an issue, stage review, the pull request
+              review, or stage implement, the implementer. Copies the
+              checked-out commit in, hands the harness the brief it is
+              given, and writes the Stage result and the raw transcript to
+              private files. Writes nothing to GitHub.
   harness    harness test custom:<name>: run the live probe suite on your
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
@@ -193,6 +193,12 @@ min, scan 30 min, 100 turns, 5000000 tokens):
                           scanner's output.
 Exit codes: 0 the harness exited cleanly and left a valid result, 1
 refused or failed, 2 usage error, 3 a limit stopped the run.
+
+Options for stage plan (stage audit's, without --untracked; the harness
+also from AGENT_KIT_PLAN_HARNESS. It runs on a pair at documented, with
+a warning. Its result is one Markdown file that opens with "## Agent
+plan", and a run a limit stopped leaves nothing to publish. Defaults:
+setup 10 min, scan 20 min, 60 turns, 5000000 tokens).
 
 Options for stage review (stage audit's, without --untracked; the
 harness also from AGENT_KIT_REVIEW_HARNESS. It runs on a pair at

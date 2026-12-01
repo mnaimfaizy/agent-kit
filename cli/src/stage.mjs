@@ -1,6 +1,6 @@
 // `agent-kit stage <stage>`: the Launcher's path for a CI Stage (ADR 0024),
 // which the reusable workflows call. It runs the static security audit,
-// `stage audit`, and the review, `stage review`.
+// `stage audit`, the plan, `stage plan`, and the review, `stage review`.
 //
 // Its harness is `--harness`'s, else the Stage setting's
 // (harness/resolve.mjs). Before anything runs it refuses a pair below `tried`
@@ -62,12 +62,13 @@ import { effortFor, harnessFacts } from "./harness/facts.mjs";
 import { loadHarness, resolveHarness } from "./harness/resolve.mjs";
 import * as audit from "./stage/audit.mjs";
 import * as implement from "./stage/implement.mjs";
+import * as plan from "./stage/plan.mjs";
 import * as review from "./stage/review.mjs";
 import { seedPack, WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
 import { CLI_VERSION } from "./tags.mjs";
 
 /** Each Stage the command runs, by the name it takes. */
-export const STAGE_COMMANDS = Object.freeze({ audit, review, implement });
+export const STAGE_COMMANDS = Object.freeze({ audit, plan, review, implement });
 
 const DOCS = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs`;
 const HARNESS_DOCS_URL = `${DOCS}/harnesses.md`;

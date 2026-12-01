@@ -42,6 +42,7 @@ const RUNS = Object.freeze([
   "deep-scan",
   "audit-stage",
   "review-stage",
+  "plan-stage",
   "implement-stage",
 ]);
 

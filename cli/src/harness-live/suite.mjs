@@ -6,8 +6,8 @@
 // The Deep scan enters through `agent-kit deep-scan` itself, with the model
 // API pointed at the stub; the read-only Stage through stage.mjs.
 // The audit Stage enters through `agent-kit stage audit` itself, likewise, and
-// the review and implement Stages through `agent-kit stage review` and
-// `agent-kit stage implement`.
+// the review, plan and implement Stages through `agent-kit stage review`,
+// `agent-kit stage plan` and `agent-kit stage implement`.
 
 import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../cli.mjs";
 import * as implement from "../stage/implement.mjs";
+import * as plan from "../stage/plan.mjs";
 import * as review from "../stage/review.mjs";
 import { SUPPORT_TABLE } from "../harness/support-levels.mjs";
 import { startStubModel } from "../model-proxy/stub.mjs";
@@ -40,6 +41,7 @@ export const SCENARIOS = Object.freeze(
         // Only where this kit runs the Stage on the harness.
         ...(SUPPORT_TABLE[harness]["security-audit"].wired ? ["audit-stage"] : []),
         ...(SUPPORT_TABLE[harness].review.wired ? ["review-stage"] : []),
+        ...(SUPPORT_TABLE[harness].plan.wired ? ["plan-stage"] : []),
         ...(SUPPORT_TABLE[harness].implement.wired ? ["implement-stage"] : []),
       ].flatMap((run) =>
         Object.keys(adapter({ model }).credentials.accepted).map((credentialKind) =>
@@ -63,6 +65,7 @@ const DEEP_SCAN_RESULT_PATH = "/agent-kit/out/report.md";
 const CI_STAGES = Object.freeze({
   "audit-stage": "audit",
   "review-stage": "review",
+  "plan-stage": "plan",
   "implement-stage": "implement",
 });
 
@@ -144,8 +147,11 @@ export async function runScenario(
     const bundleName = ciStage === "implement" ? "branch.bundle" : null;
     const resultPath = stageRun
       ? STAGE_RESULT_PATH
-      : ({ review: review.RESULT_PATH, implement: implement.RESULT_PATH }[ciStage] ??
-        DEEP_SCAN_RESULT_PATH);
+      : ({
+          review: review.RESULT_PATH,
+          plan: plan.RESULT_PATH,
+          implement: implement.RESULT_PATH,
+        }[ciStage] ?? DEEP_SCAN_RESULT_PATH);
     // `agent-kit stage` removes every path the adapter lists from its copy.
     const removed = ciStage ? live.adapter({ model }).checkoutConfig : live.removed;
     const scripts = probeScripts({
@@ -154,10 +160,11 @@ export async function runScenario(
       resultPath,
       baseUrlVariable: live.baseUrlVariable,
       removed,
-      // A valid audit result opens with the report's heading, and a review's
-      // is the schema's JSON.
+      // A valid audit result opens with the report's heading, a review's is
+      // the schema's JSON, and a plan's is Markdown under its own heading.
       ...(ciStage === "audit" ? { resultHeading: "## Security audit report" } : {}),
       ...(ciStage === "review" ? { resultAsReview: true } : {}),
+      ...(ciStage === "plan" ? { resultAsPlan: true } : {}),
       ...(ciStage === "implement" ? { resultAsImplement: true } : {}),
     });
     const stub = await startStubModel({

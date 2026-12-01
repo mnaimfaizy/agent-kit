@@ -175,6 +175,7 @@ OWN_REPOSITORY = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
 # The Stages Agent-kit's own repository makes Proving runs of.
 PROVING_WORKFLOWS = (
     "agent-implement-reusable.yml",
+    "agent-plan-reusable.yml",
     "agent-review-reusable.yml",
     "security-audit-reusable.yml",
 )

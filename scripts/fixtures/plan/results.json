@@ -1,0 +1,25 @@
+{
+  "valid": [
+    {
+      "name": "a plan of the prompt's shape",
+      "result": "## Agent plan\n\n### Goals\n\n- Add `value2`.\n\n### Verify\n\n```bash\nnpm test\n```\n"
+    },
+    {
+      "name": "blank lines and a byte order mark before the heading, with Windows line ends",
+      "result": "﻿\r\n\r\n## Agent plan  \r\n\r\nGoals:\tone.\r\n"
+    },
+    {
+      "name": "mentions and an HTML comment",
+      "result": "## Agent plan\n\nAsk @octocat and @org/team.\n<!-- agent-kit-plan -->\n"
+    }
+  ],
+  "invalid": [
+    { "name": "an empty file", "result": "" },
+    { "name": "no heading", "result": "Here is my plan: do it.\n" },
+    { "name": "text before the heading", "result": "Sure!\n\n## Agent plan\n\nDo it.\n" },
+    { "name": "a heading and nothing under it", "result": "## Agent plan\n\n   \n" },
+    { "name": "another heading's name", "result": "## Agent planning\n\nDo it.\n" },
+    { "name": "a control character", "result": "## Agent plan\n\nDo \u0000 it.\n" },
+    { "name": "an escape character", "result": "## Agent plan\n\n\u001b[31mred\n" }
+  ]
+}
