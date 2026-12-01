@@ -1276,10 +1276,21 @@ export function runReadiness(
   const surfaceConflict = Boolean(
     brief?.surface && configured.length && !configured.includes(brief.surface),
   );
+  let surfaceDispute;
+  if (surfaceConflict && Array.isArray(plan?.scenarios)) {
+    const moving = plan.scenarios.filter((s) => s.surface === brief.surface).map((s) => s.id);
+    const unaffected = plan.scenarios.filter((s) => s.surface !== brief.surface).map((s) => s.id);
+    const question = surfaceQuestion(configured, brief.surface, plan.scenarios);
+    if (moving.length)
+      surfaceDispute = { question, choices: [...configured, brief.surface], moving, unaffected };
+    else
+      notes.push(
+        `run.surface: the config and Run brief disagree, but neither answer moves one scenario; no Surface question is needed`,
+      );
+  }
   if (!effective.surface)
     needs.push("run.surface: what the scenarios drive: `web`, `desktop`, `mobile` or `api`");
-  else if (surfaceConflict)
-    needs.push(surfaceQuestion(configured, brief.surface, plan?.scenarios ?? []));
+  else if (surfaceDispute) needs.push(surfaceDispute.question);
 
   if (!declared.length)
     needs.push("run.accounts.roles: each role a scenario signs in as, by `id` and `purpose`");
@@ -1375,7 +1386,14 @@ export function runReadiness(
       found.ffmpeg ? WEB_NOTES.ffmpeg : WEB_NOTES.noFfmpeg,
     );
   }
-  return { ready: needs.length === 0, needs, notes, run: effective, ...hostsOut };
+  return {
+    ready: needs.length === 0,
+    needs,
+    notes,
+    run: effective,
+    ...(surfaceDispute ? { surfaceQuestion: surfaceDispute } : {}),
+    ...hostsOut,
+  };
 }
 
 // ── Hazard packs ────────────────────────────────────────────────────────────

@@ -1051,3 +1051,12 @@ describe("Chief of Staff never runs scenarios left for a person (#536)", () => {
     assert.match(QA_BRIEF, /never posts a second/i);
   });
 });
+
+it("held Surface choices precede completion and reach the scoped brief (#530)", () => {
+  const held = bullet(STEP10, "**QA held for you.**");
+  assert.match(held, /Surface choice before asking which completion route/);
+  assert.match(held, /exact affected scenario IDs/);
+  assert.match(held, /without changing the committed config or delivered plan/);
+  assert.match(BRIEF, /human-selected Surface and exact affected IDs as a run-only answer/);
+  assert.match(BRIEF, /Apply it only to those IDs/);
+});
