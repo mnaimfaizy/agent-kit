@@ -8,6 +8,8 @@ name: agent-implement-reusable
 # publish job validates the bundle and pushes the branch; the verify job runs the
 # Caller's commands with no write credential; the draft-pr job opens the draft
 # pull request and starts the ci_workflow run. No agent holds a GitHub token.
+# With the Caller's own GitHub App (app_id), the publish and draft-pr jobs
+# push and open the pull request with its token, and no run needs starting.
 #
 # The claude-code-action path (`claude-code` elsewhere): the implement job holds
 # the Claude App token, since a pull request opened with the job token does not
@@ -78,7 +80,7 @@ on:
         type: string
         default: ""
       ci_workflow:
-        description: "Workflow file, such as `.github/workflows/ci.yml`, whose held `pull_request` run is started once the draft pull request is open on the Launcher's path. Empty leaves CI waiting for a manual approval."
+        description: "Workflow file, such as `.github/workflows/ci.yml`, whose held `pull_request` run is started once the draft pull request is open on the Launcher's path. Empty leaves CI waiting for a manual approval. Ignored with a GitHub App (app_id)."
         required: false
         type: string
         default: ""
@@ -97,6 +99,11 @@ on:
         required: false
         type: string
         default: ""
+      app_id:
+        description: "Your own GitHub App's id. Callers pass `vars.AGENT_KIT_APP_ID`, with the app_private_key secret; one without the other fails the run. On the Launcher's path its token pushes the branch and opens the draft pull request, and ci_workflow is ignored. Empty uses the job token."
+        required: false
+        type: string
+        default: ""
     secrets:
       claude_code_oauth_token:
         description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
@@ -112,6 +119,9 @@ on:
         required: false
       cursor_api_key:
         description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
+        required: false
+      app_private_key:
+        description: "Private key of the GitHub App in app_id. Callers pass their AGENT_KIT_APP_PRIVATE_KEY secret."
         required: false
 
 # Read-only by default. No job that runs an agent on the Launcher's path, and
@@ -276,6 +286,26 @@ jobs:
             echo "harness=$harness"
             echo "launcher=$launcher"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Check the GitHub App settings
+        # Set together or not at all: half of one is never silently ignored.
+        env:
+          APP_ID: ${{ inputs.app_id }}
+          # Whether the secret was passed, never its value.
+          HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          half() {
+            echo "::error title=GitHub App half set::$1 is missing: AGENT_KIT_APP_ID and AGENT_KIT_APP_PRIVATE_KEY are set together, or neither."
+            exit 1
+          }
+          if [ -n "$APP_ID" ] && [ "$HAS_APP_KEY" != true ]; then
+            half AGENT_KIT_APP_PRIVATE_KEY
+          fi
+          if [ -z "$APP_ID" ] && [ "$HAS_APP_KEY" = true ]; then
+            half AGENT_KIT_APP_ID
+          fi
 
       - name: Enforce allowlist (optional)
         env:
@@ -1100,10 +1130,23 @@ jobs:
           name: agent-kit-implement-stage
           path: ${{ runner.temp }}/implement-stage
 
+      # The Caller's own GitHub App (ADR 0026): a token for this repository
+      # alone, revoked when the job ends.
+      - name: Mint the GitHub App token
+        id: app-token
+        if: inputs.app_id != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.app_private_key }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Validate the bundle and push the branch
         id: push
         env:
-          GH_TOKEN: ${{ github.token }}
+          # The App's token when the Caller has one; else the job token.
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
           BRANCH: ${{ needs.prepare.outputs.branch }}
           BASE: ${{ inputs.base_branch }}
@@ -1212,10 +1255,24 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Caller's own GitHub App (ADR 0026): a token for this repository
+      # alone, revoked when the job ends.
+      - name: Mint the GitHub App token
+        id: app-token
+        if: inputs.app_id != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.app_private_key }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Open the draft pull request
         id: open
         env:
           GH_TOKEN: ${{ github.token }}
+          # Opens the pull request, and nothing else; empty without an App.
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
           ISSUE: ${{ inputs.issue_number }}
           BASE: ${{ inputs.base_branch }}
           BRANCH: ${{ needs.publish.outputs.branch }}
@@ -1235,9 +1292,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.publish.outputs.sha }}
           CI_WORKFLOW: ${{ inputs.ci_workflow }}
+          APP_ID: ${{ inputs.app_id }}
         shell: bash
         run: |
           set -euo pipefail
+          if [ -n "$APP_ID" ]; then
+            echo "ci_workflow is ignored: the GitHub App's token pushed, so CI starts on its own."
+            exit 0
+          fi
           # GitHub holds the pull_request runs of a job-token pull request for
           # approval. Only the Caller's ci_workflow run for exactly this commit
           # is started.

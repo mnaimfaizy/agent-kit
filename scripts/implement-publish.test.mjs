@@ -112,7 +112,8 @@ child.execFileSync = (command, args, options = {}) => {
   const input = options.input ? JSON.parse(options.input) : null;
   const method = args.includes("-X") ? args[args.indexOf("-X") + 1] : input ? "POST" : "GET";
   const path = args.find((a) => a.startsWith("repos/"));
-  appendFileSync(dir + "/calls.jsonl", JSON.stringify({ method, path, input }) + "\\n");
+  const token = (options.env ?? process.env).GH_TOKEN;
+  appendFileSync(dir + "/calls.jsonl", JSON.stringify({ method, path, input, token }) + "\\n");
   if (method === "POST" && path.endsWith("/pulls")) {
     if (s.refusePull) { const e = new Error("gh"); e.stderr = "HTTP 403: not permitted"; throw e; }
     return JSON.stringify({ number: 12, html_url: "https://github.com/${REPO}/pull/12" });
@@ -125,7 +126,7 @@ syncBuiltinESMExports();
 `,
 );
 
-function run(args, { cwd = folder(), state = {} } = {}) {
+function run(args, { cwd = folder(), state = {}, env = {} } = {}) {
   const dir = folder();
   writeFileSync(join(dir, "state.json"), JSON.stringify(state));
   const output = join(dir, "output");
@@ -140,6 +141,7 @@ function run(args, { cwd = folder(), state = {} } = {}) {
       GITHUB_SERVER_URL: "https://github.com",
       GITHUB_OUTPUT: output,
       GH_TOKEN: "",
+      ...env,
     },
   });
   const log = join(dir, "calls.jsonl");
@@ -317,7 +319,7 @@ describe("implement publish: push", () => {
 
 describe("implement publish: the draft pull request", () => {
   const SHA = "a".repeat(40);
-  const open = (result = RESULT, { state = { head: SHA }, verified = "passed" } = {}) =>
+  const open = (result = RESULT, { state = { head: SHA }, verified = "passed", env } = {}) =>
     run(
       [
         "open-pr",
@@ -334,7 +336,7 @@ describe("implement publish: the draft pull request", () => {
         "--verified",
         verified,
       ],
-      { state },
+      { state, env },
     );
   const created = (r) => r.calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls"));
 
@@ -375,6 +377,27 @@ describe("implement publish: the draft pull request", () => {
     const comment = r.calls.find((c) => c.path.endsWith("/issues/7/comments"));
     assert.match(comment.input.body, /HTTP 403/);
     assert.match(comment.input.body, /compare\/main\.\.\./);
+  });
+
+  it("creates the pull request with the App's token, and does the rest with the job token", () => {
+    const env = { GH_TOKEN: "job-token", APP_TOKEN: "app-token" };
+    const r = open(RESULT, { state: { head: SHA, refusePull: true }, env });
+    // The two reads, the creation GitHub refused, and the comment saying so.
+    assert.deepEqual(
+      r.calls.map((c) => [c.method, c.token]),
+      [
+        ["GET", "job-token"],
+        ["GET", "job-token"],
+        ["POST", "app-token"],
+        ["POST", "job-token"],
+      ],
+    );
+    assert.match(r.calls[2].path, /\/pulls$/);
+  });
+
+  it("creates it with the job token when there is no App", () => {
+    const r = open(RESULT, { env: { GH_TOKEN: "job-token", APP_TOKEN: "" } });
+    assert.equal(created(r).token, "job-token");
   });
 
   it("opens nothing for an invalid result", () => {

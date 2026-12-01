@@ -83,6 +83,11 @@ jobs:
       # run for the pushed commit the round may start; unset, approve it from
       # the pull request's checks.
       # ci_workflow: .github/workflows/ci.yml
+      # Optional: your own GitHub App pushes (and opens the pull request), so CI
+      # starts on its own and ci_workflow is ignored. Set the variable
+      # AGENT_KIT_APP_ID and the secret AGENT_KIT_APP_PRIVATE_KEY, then uncomment
+      # this line and app_private_key under secrets: one without the other fails.
+      # app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}
       # Paths added to the kit-fixed protected list, one per line: a pull
       # request that changes one is refused, and a round never commits to one.
       # extra_protected_paths: |
@@ -94,3 +99,4 @@ jobs:
       openai_api_key: ${{ secrets.OPENAI_API_KEY }}
       gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
       cursor_api_key: ${{ secrets.CURSOR_API_KEY }}
+      # app_private_key: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}

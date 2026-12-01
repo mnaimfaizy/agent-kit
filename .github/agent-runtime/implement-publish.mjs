@@ -12,6 +12,8 @@
 //   open-pr  opens the draft pull request: the kit writes `Closes #<issue>`
 //            and the contract notes, and the agent's title and body follow as
 //            untrusted text, capped and with mentions and references broken.
+//            APP_TOKEN, the Caller's own GitHub App's, creates it when set;
+//            every other call stays on GH_TOKEN, the job token.
 //
 // The result and the bundle are the agent's: both are read as data, and none of
 // their text reaches a shell or the log.
@@ -212,10 +214,11 @@ function push({ bundle, result, baseSha, branch, baseBranch }) {
   output({ branch, sha: round.tip });
 }
 
-/** `gh api`, with a JSON request body on stdin. */
-function api(path, { method, input } = {}) {
+/** `gh api`, with a JSON request body on stdin; `token` replaces the job token. */
+function api(path, { method, input, token } = {}) {
   const args = ["api", ...(method ? ["-X", method] : []), path];
   const options = { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 };
+  if (token) options.env = { ...process.env, GH_TOKEN: token };
   if (input) {
     args.push("--input", "-");
     options.input = JSON.stringify(input);
@@ -246,6 +249,8 @@ function openPr({ issue, baseBranch, branch, sha, result, verified }) {
     pr = api(`repos/${slug}/pulls`, {
       method: "POST",
       input: { ...text, head: branch, base: baseBranch, draft: true },
+      // The Caller's own GitHub App, when it has one: this call alone.
+      token: process.env.APP_TOKEN,
     });
   } catch (e) {
     const compare = `${process.env.GITHUB_SERVER_URL}/${slug}/compare/${encodeURIComponent(baseBranch)}...${encoded}?expand=1`;
