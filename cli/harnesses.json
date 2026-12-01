@@ -80,7 +80,7 @@
         "plan": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "implement": {
           "level": "documented",
@@ -124,7 +124,7 @@
         "plan": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "implement": {
           "level": "documented",

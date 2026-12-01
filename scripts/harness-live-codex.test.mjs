@@ -27,6 +27,7 @@ describe("the harnesses the live suite proves", () => {
         "codex deep-scan (api-key)",
         "codex audit-stage (api-key)",
         "codex review-stage (api-key)",
+        "codex plan-stage (api-key)",
       ],
     );
   });

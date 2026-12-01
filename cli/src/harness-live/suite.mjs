@@ -5,14 +5,16 @@
 //
 // The Deep scan enters through `agent-kit deep-scan` itself, with the model
 // API pointed at the stub; the read-only Stage through stage.mjs.
-// The audit Stage enters through `agent-kit stage audit` itself, likewise, and
-// the review Stage through `agent-kit stage review`.
+// The audit Stage enters through `agent-kit stage audit` itself, likewise, as
+// do the review Stage through `agent-kit stage review` and the plan Stage
+// through `agent-kit stage plan`.
 
 import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../cli.mjs";
+import * as plan from "../stage/plan.mjs";
 import * as review from "../stage/review.mjs";
 import { SUPPORT_TABLE } from "../harness/support-levels.mjs";
 import { startStubModel } from "../model-proxy/stub.mjs";
@@ -38,6 +40,7 @@ export const SCENARIOS = Object.freeze(
         // Only where this kit runs the Stage on the harness.
         ...(SUPPORT_TABLE[harness]["security-audit"].wired ? ["audit-stage"] : []),
         ...(SUPPORT_TABLE[harness].review.wired ? ["review-stage"] : []),
+        ...(SUPPORT_TABLE[harness].plan.wired ? ["plan-stage"] : []),
       ].flatMap((run) =>
         Object.keys(adapter({ model }).credentials.accepted).map((credentialKind) =>
           Object.freeze({
@@ -132,12 +135,18 @@ export async function runScenario(
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
     const { model } = live;
     /** The CI Stage a scenario runs through `agent-kit stage`, if it is one. */
-    const ciStage = { "audit-stage": "audit", "review-stage": "review" }[scenario.run];
+    const ciStage = {
+      "audit-stage": "audit",
+      "plan-stage": "plan",
+      "review-stage": "review",
+    }[scenario.run];
     const resultPath = stageRun
       ? STAGE_RESULT_PATH
       : ciStage === "review"
         ? REVIEW_RESULT_PATH
-        : DEEP_SCAN_RESULT_PATH;
+        : ciStage === "plan"
+          ? plan.RESULT_PATH
+          : DEEP_SCAN_RESULT_PATH;
     // `agent-kit stage` removes every path the adapter lists from its copy.
     const removed = ciStage ? live.adapter({ model }).checkoutConfig : live.removed;
     const scripts = probeScripts({
@@ -146,10 +155,11 @@ export async function runScenario(
       resultPath,
       baseUrlVariable: live.baseUrlVariable,
       removed,
-      // A valid audit result opens with the report's heading, and a review's
-      // is the schema's JSON.
+      // A valid audit result opens with the report's heading, a review's is
+      // the schema's JSON, and a plan's is Markdown under its own heading.
       ...(ciStage === "audit" ? { resultHeading: "## Security audit report" } : {}),
       ...(ciStage === "review" ? { resultAsReview: true } : {}),
+      ...(ciStage === "plan" ? { resultAsPlan: true } : {}),
     });
     const stub = await startStubModel({
       commands: scripts.map((s) => s.script),
