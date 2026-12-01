@@ -57,7 +57,8 @@ export function parsePlan(data) {
     bad("it is not UTF-8");
   }
   if (CONTROL.test(text)) bad("it holds a control character");
-  const all = text.split(/\r?\n/);
+  // A lone carriage return is a line end to GitHub, so it counts as one.
+  const all = text.split(/\r\n|\r|\n/);
   const first = all.findIndex((line) => line.trim() !== "");
   if (first === -1 || !HEADING.test(all[first])) bad("its first line is not `## Agent plan`");
   const lines = all.slice(first);
@@ -66,8 +67,7 @@ export function parsePlan(data) {
   if (lines.length > CAPS.lines) {
     throw new Unpublishable(`the plan is over the cap of ${CAPS.lines} lines`);
   }
-  // A lone carriage return is a line end to GitHub.
-  const plan = `${lines.join("\n").replace(/\r/g, "\n")}\n`;
+  const plan = `${lines.join("\n")}\n`;
   if (plan.length > CAPS.characters) {
     throw new Unpublishable(`the plan is over the cap of ${CAPS.characters} characters`);
   }

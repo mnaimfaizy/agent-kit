@@ -152,6 +152,11 @@ describe("publish: what publishes nothing and fails", () => {
     ["one over the character cap", long(60_000), /cap of 60000 characters/],
     ["one over the line cap", tall(2001), /cap of 2000 lines/],
     [
+      "one over the cap of lines ended by a lone carriage return",
+      tall(2001).replace(/\n/g, "\r"),
+      /cap of 2000 lines/,
+    ],
+    [
       "one whose comment GitHub would not take",
       `## Agent plan\n\n${"@a".repeat(29_000)}\n<!--${"<!--".repeat(400)}\n`,
       /comment would be over/,

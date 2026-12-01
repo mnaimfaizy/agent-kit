@@ -98,7 +98,7 @@ export function invalid(data) {
     return bad("it is not UTF-8");
   }
   if (CONTROL.test(text)) return bad("it holds a control character");
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(/\r\n|\r|\n/);
   const first = lines.findIndex((line) => line.trim() !== "");
   if (first === -1 || !HEADING.test(lines[first])) {
     return bad("its first line is not `## Agent plan`");
