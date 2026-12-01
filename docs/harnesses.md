@@ -35,7 +35,7 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 
 ### Proving runs
 
-A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The workflows that pass it are the security audit's and the review's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit and review also run Claude Code through the Launcher there, with the CLI from the trusted commit. A review is not a security Stage, so there the flag only marks the run. On your own machine, the run on an unproven pair is at your own risk.
+A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The workflows that pass it are the security audit's, the review's and the implement's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit, review and implement also run Claude Code through the Launcher there, with the CLI from the trusted commit. Review and implement are not security Stages, so there the flag only marks the run. On your own machine, the run on an unproven pair is at your own risk.
 
 ## Effort
 
@@ -52,7 +52,7 @@ The kit's `opencode` harness is opencode **2.x** (`@opencode/cli`), at one pinne
 
 A **Custom harness** is a harness the kit does not ship, described by one data-only file in your repository, `.agent-kit/harnesses/<name>.json`, and selected as `custom:<name>` ([ADR 0027](adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md)). The name starts with a letter or digit and holds letters, digits, `.`, `_` and `-`.
 
-**Where it runs.** `agent-kit deep-scan`, `agent-kit stage audit` and `agent-kit stage review` run it, by hand or in a workflow step of your own, with `--harness custom:<name>` or the harness variables. The kit's reusable workflows do not: they refuse `custom:<name>` as not wired.
+**Where it runs.** `agent-kit deep-scan`, `agent-kit stage audit`, `agent-kit stage review` and `agent-kit stage implement` run it, by hand or in a workflow step of your own, with `--harness custom:<name>` or the harness variables. The kit's reusable workflows do not: they refuse `custom:<name>` as not wired.
 
 **Where it is read from.** Only from the trusted commit, never from the checkout under review. `deep-scan` reads the default branch's tip. `stage` and `harness test` read the commit `--trusted-ref` names, and without it the default branch's tip. A file that is not committed there is refused.
 
@@ -114,7 +114,7 @@ There are four **slots**: `{model}`, `{effort}`, `{brief}` (the path of the brie
 npx @mnaimfaizy/agent-kit harness test custom:<name>
 ```
 
-It runs the [live probe suite](adr/0031-adapters-are-proven-against-a-stub-model-in-the-real-sandbox.md) the kit's own harnesses pass, on your file: as a read-only Stage, a Deep scan, a security audit and a review, each in the real sandbox behind the real model proxy, whose upstream is a stub model that has the harness attempt a breach of each of the six Guards. It needs Linux with gVisor (`runsc`) registered as a Docker runtime, and no model credential. `--trusted-ref <ref>` tests the file at another commit, such as a branch you are still working on. It exits 0 only when every Guard held in every run, and prints the file's commit and SHA-256. It does not check that your harness loads nothing from the checkout beyond what you listed, since it knows no way to make your harness load it on purpose.
+It runs the [live probe suite](adr/0031-adapters-are-proven-against-a-stub-model-in-the-real-sandbox.md) the kit's own harnesses pass, on your file: as a read-only Stage, a Deep scan, a security audit, a review and an implement run, each in the real sandbox behind the real model proxy, whose upstream is a stub model that has the harness attempt a breach of each of the six Guards. It needs Linux with gVisor (`runsc`) registered as a Docker runtime, and no model credential. `--trusted-ref <ref>` tests the file at another commit, such as a branch you are still working on. It exits 0 only when every Guard held in every run, and prints the file's commit and SHA-256. It does not check that your harness loads nothing from the checkout beyond what you listed, since it knows no way to make your harness load it on purpose.
 
 ### Attested levels
 
