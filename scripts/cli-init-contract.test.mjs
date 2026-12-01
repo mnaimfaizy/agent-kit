@@ -1116,6 +1116,32 @@ describe("init: answers and flags", () => {
     assert.ok(lines.some((l) => l.includes("--description 'Agent-kit: review this PR'")));
     assert.ok(!lines.some((l) => /AGENT_KIT_ADVISORIES_TOKEN|SECURITY_AUDIT/.test(l)));
   });
+
+  it("prints your own GitHub App's steps as optional, where a Caller offers it", () => {
+    const steps = (flows, callers) =>
+      manualSteps({
+        flows,
+        tag: TAG,
+        kitRepo: KIT,
+        serverUrl: "https://github.com",
+        callers,
+      }).join("\n");
+    const offered = readRepo("examples/plan-implement-review-caller.yml");
+    const text = steps(["pipeline"], offered);
+    assert.match(text, /\d\. Optional, your own GitHub App/);
+    assert.match(text, /Contents and Pull requests: read and write/);
+    assert.match(text, /uncomment app_id and app_private_key/);
+    assert.match(text, /\$ gh variable set AGENT_KIT_APP_ID\n/);
+    assert.match(text, /\$ gh secret set AGENT_KIT_APP_PRIVATE_KEY\n/);
+    assert.match(text, /< path\/to\/your-app\.private-key\.pem/);
+    assert.match(
+      steps(["review-response"], readRepo("examples/review-response-caller.yml")),
+      /Optional, your own GitHub App/,
+    );
+    // A tag whose Callers do not know it, and a flow that pushes nothing.
+    assert.doesNotMatch(steps(["pipeline"], "on: issues"), /AGENT_KIT_APP/);
+    assert.doesNotMatch(steps(["audit"], offered), /AGENT_KIT_APP/);
+  });
 });
 
 describe("the process allowlist (ADR 0019)", () => {
