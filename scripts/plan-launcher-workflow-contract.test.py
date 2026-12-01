@@ -196,6 +196,8 @@ def run_choice(
         result = subprocess.run(
             [bash(), script.as_posix()], env=env, capture_output=True, text=True, encoding="utf-8", check=False
         )
+        summary = Path(tmp) / "summary"
+        result.summary = summary.read_text(encoding="utf-8") if summary.exists() else ""
         return result, dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
 
 
@@ -207,6 +209,16 @@ def test_the_kits_claude_code_plan_waits_for_the_trusted_commit_to_hold_the_stag
     # A Consumer on claude-code stays on the action, whatever the commit holds.
     r, out = run_choice("claude-code", launcher="false", has_script=False)
     assert r.returncode == 0 and out["launcher"] == "false", r.stdout
+
+
+def test_the_fallback_to_the_action_warns_of_the_documented_level() -> None:
+    r, _ = run_choice("claude-code", has_stage=False, has_script=False)
+    warning = "claude-code is at Support Level documented for the plan Stage: no run of it has been recorded."
+    assert f"::warning title=Support Level documented::{warning}" in r.stdout
+    assert "Harness: `claude-code` · Support Level: `documented` · Proving run: no" in r.summary
+    assert f"> [!WARNING]\n> {warning}" in r.summary
+    r, _ = run_choice("claude-code")
+    assert "Support Level" not in r.stdout + r.summary
 
 
 def test_a_launcher_run_without_the_publish_script_fails_before_the_agent() -> None:

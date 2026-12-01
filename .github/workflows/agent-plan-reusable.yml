@@ -280,6 +280,9 @@ jobs:
             LAUNCHER=false
             echo "::notice title=Plan on claude-code-action::The trusted commit has no plan Stage on the Launcher yet."
             echo "Harness: \`$HARNESS\` · Support Level: \`documented\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
+            warning="$HARNESS is at Support Level documented for the plan Stage: no run of it has been recorded."
+            echo "::warning title=Support Level documented::$warning"
+            { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
           fi
           # Missing, the publish job could post nothing: fail before the agent.
           if [ "$LAUNCHER" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" 2>/dev/null; then
