@@ -5,7 +5,8 @@
 // image, the Docker Sandboxes driver as the template it loads into sbx
 // (#375). Nothing is installed from a registry at run time, except a Custom
 // harness (ADR 0029), which has no Harness image: its npm package is installed
-// at its exact version as the image is built.
+// at its exact version as the image is built, by the Docker driver alone:
+// Docker Sandboxes refuses it.
 
 /** An image reference that ends in a sha256 digest, with nothing else on the line. */
 const BY_DIGEST = /^[^\s@]+@sha256:[0-9a-f]{64}$/;

@@ -16,6 +16,8 @@ import {
   makeRepo,
   recipeRepo,
   run,
+  sbxCalls,
+  sbxHost,
   stdinOf,
   tmp,
   VALID,
@@ -128,6 +130,14 @@ describe("agent-kit deep-scan on a Custom harness", () => {
     });
     assert.equal(res.code, 1, res.text);
     assert.match(res.err, /support_levels/);
+  });
+
+  it("refuses it on Docker Sandboxes, before anything is built there", async () => {
+    const res = await run(repo(attesting("deep-scan")), HARNESS, { env: ENV, host: sbxHost() });
+    assert.equal(res.code, 1, res.text);
+    assert.match(res.err, /REFUSED {2}A Custom harness .*outside the sandbox/);
+    assert.deepEqual(dockerCalls(res), []);
+    assert.ok(!sbxCalls(res).some((a) => a[0] === "create" || a[0] === "template"));
   });
 
   it("refuses an invalid file, naming why", async () => {

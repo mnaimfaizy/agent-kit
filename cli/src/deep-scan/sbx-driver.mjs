@@ -22,7 +22,8 @@
 //   loads it, and `sbx create --pull never -t <it>` uses it. Teardown removes
 //   the template and the layered image. Only the pull and that fixed layer run
 //   on the host's Docker (Docker Desktop, the WSL 2 boundary a scan refuses),
-//   never a Consumer's own build steps, so a `dockerfile` recipe is refused.
+//   never a Consumer's own build steps, so a `dockerfile` recipe is refused,
+//   nor npm packages' install scripts, so a Custom harness is refused.
 // - Setup egress: `sbx policy allow network --sandbox` for each registry
 //   (986-987), removed with `sbx policy rm network --sandbox --resource` for
 //   the cut (1148, 1179-1180); `sbx policy ls <sandbox> --json` (812, 822)
@@ -43,7 +44,7 @@ import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firstLine } from "../exec.mjs";
-import { CUSTOM_BASE, layerDockerfile, pinnedHarnessImage } from "../harness/install-layer.mjs";
+import { layerDockerfile, pinnedHarnessImage } from "../harness/install-layer.mjs";
 import { LABEL } from "./docker-driver.mjs";
 import { allowlistOf } from "./egress.mjs";
 import { refuseMusl } from "./preflight.mjs";
@@ -181,10 +182,15 @@ export function sbxDriver({ id, call, plan }) {
     container: name,
 
     async prepare(steps, { out, why = "the recipe names no image" }) {
-      // A Custom harness has no Harness image: its npm package is layered on
-      // the recipe's image, or on the kit's base.
-      const { npm } = plan.installLayer;
-      const harness = npm === undefined ? pinnedHarnessImage(plan.installLayer) : null;
+      // A Custom harness is installed from npm as its image is built, and its
+      // packages' install scripts would run there.
+      if (plan.installLayer.npm !== undefined) {
+        throw new StepFailed([
+          "REFUSED  A Custom harness is installed from npm as its image is built, and on Docker Sandboxes that build, with its packages' install scripts, would run on this machine's Docker (Docker Desktop's WSL 2 VM on Windows), outside the sandbox.",
+          "Run a Custom harness on Linux with gVisor, Kata Containers or Firecracker as a Docker runtime, on a host where sbx does not answer.",
+        ]);
+      }
+      const harness = pinnedHarnessImage(plan.installLayer);
       if (steps.dockerfile !== undefined) {
         throw new StepFailed([
           `REFUSED  The recipe builds ${steps.dockerfile}, and on Docker Sandboxes its build steps would run on this machine's Docker (Docker Desktop's WSL 2 VM on Windows), outside the sandbox.`,
@@ -195,13 +201,11 @@ export function sbxDriver({ id, call, plan }) {
       if (problem) throw new StepFailed(problem);
       out("Network policy: Docker Sandboxes' global policy is deny-all (checked read-only).");
       const own = steps.image !== undefined;
-      const base = own ? steps.image : (harness ?? CUSTOM_BASE);
+      const base = own ? steps.image : harness;
       out(
-        npm !== undefined
-          ? `Image: installing ${npm} from npm for ${displayName} with Docker on this machine, on ${own ? base : `the kit's base image; ${why}`}, as the sandbox's template.`
-          : own
-            ? `Image: layering the pinned ${displayName} on ${base} with Docker on this machine, auto-updater off, as the sandbox's template; ${displayName} comes from the Harness image ${harness}.`
-            : `Image: the Harness image ${harness}, which holds the pinned ${displayName}, as the sandbox's template, built with Docker on this machine; ${why}.`,
+        own
+          ? `Image: layering the pinned ${displayName} on ${base} with Docker on this machine, auto-updater off, as the sandbox's template; ${displayName} comes from the Harness image ${harness}.`
+          : `Image: the Harness image ${harness}, which holds the pinned ${displayName}, as the sandbox's template, built with Docker on this machine; ${why}.`,
       );
       const note = own ? imageDigestNote(base) : null;
       if (note) out(note);
@@ -216,10 +220,7 @@ export function sbxDriver({ id, call, plan }) {
       }
       must(pulled, `pulling ${base}`, { showOutput: true });
       imageBuilt = true;
-      const layer =
-        own || npm !== undefined
-          ? layerDockerfile(own ? base : undefined, plan.installLayer)
-          : `FROM ${base}\n`;
+      const layer = own ? layerDockerfile(base, plan.installLayer) : `FROM ${base}\n`;
       const built = await docker(["build", "--label", `${LABEL}=${id}`, "--tag", template, "-"], {
         stdin: `${layer}${TEMPLATE_LAYER}`,
       });
