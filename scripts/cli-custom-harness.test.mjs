@@ -13,6 +13,8 @@ import { textFor } from "../cli/src/deep-scan/harness-text.mjs";
 import { stageSupport } from "../cli/src/deep-scan/preflight.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { adapterFor } from "../cli/src/harness/adapters.mjs";
+import { codex } from "../cli/src/harness/codex.mjs";
+import fixtureHarness from "../cli/src/harness-live/fixture-harness.mjs";
 import { parseCustomHarness } from "../cli/src/harness/custom.mjs";
 import { harnessFacts } from "../cli/src/harness/facts.mjs";
 import { layerDockerfile } from "../cli/src/harness/install-layer.mjs";
@@ -227,6 +229,17 @@ describe("custom:<name> loaded from the trusted commit", () => {
     assert.match(refused.join("\n"), /version: must be an exact version/);
   });
 
+  it("advises only the flags the caller takes for a missing default branch", () => {
+    const said = (flags) =>
+      load("custom:mine", { defaultBranch: "trunk", flags }).refused[0].split(": ").at(-1);
+    assert.equal(said([]), "create or fetch it.");
+    assert.equal(said(["--trusted-ref"]), "create or fetch it, or pass --trusted-ref.");
+    assert.equal(
+      said(["--default-branch", "--trusted-ref"]),
+      "create or fetch it, or pass --default-branch or --trusted-ref.",
+    );
+  });
+
   it("refuses a default branch or trusted ref this checkout does not have", () => {
     assert.match(load("custom:mine", { defaultBranch: "trunk" }).refused[0], /trunk/);
     assert.match(load("custom:mine", { trustedRef: "nope" }).refused[0], /nope/);
@@ -274,6 +287,15 @@ describe("a Custom harness's attested Support Levels", () => {
     });
     assert.equal(found.refused, undefined);
     assert.match(found.warning, /documented/);
+  });
+});
+
+describe("the live suite's fixture Custom harness", () => {
+  it("takes the Codex adapter's pin and config, and passes the file's checks", () => {
+    const plan = codex({ proxyUrl: "{proxy_url}" });
+    assert.equal(fixtureHarness.version, plan.identity.version);
+    assert.equal(fixtureHarness.launch.files[0].text, plan.launch.files[0].text);
+    assert.deepEqual(parseCustomHarness(JSON.stringify(fixtureHarness)).problems ?? [], []);
   });
 });
 
