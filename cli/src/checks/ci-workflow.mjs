@@ -43,11 +43,12 @@ function problem(root, path) {
  *   appSet: boolean,
  *   appUnknown?: boolean,
  *   onAction: (where: string) => boolean,
+ *   unreadHarness?: (where: string) => boolean,
  * }} opts appUnknown: whether the App is set could not be told. onAction: the
  *   job's Stage runs on claude-code-action.
  */
 export function checkCiWorkflow(opts) {
-  const { root, jobs, unread = [], appSet, appUnknown = false, onAction } = opts;
+  const { root, jobs, unread = [], appSet, appUnknown = false, onAction, unreadHarness } = opts;
   const failed = [];
   const empty = [];
   const unchecked = [...unread];
@@ -70,6 +71,12 @@ export function checkCiWorkflow(opts) {
     }
     if (appUnknown && passesApp) {
       unchecked.push(`${where}: not checked: whether your GitHub App is set could not be read.`);
+      continue;
+    }
+    if (stage === "implement" && unreadHarness?.(where)) {
+      unchecked.push(
+        `${where}: not checked: its harness could not be read, so doctor cannot tell whether ci_workflow is used.`,
+      );
       continue;
     }
     if (!takes("ci_workflow")) {

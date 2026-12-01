@@ -446,6 +446,20 @@ describe("ci-workflow", () => {
     }
   });
 
+  it("skips an implement job whose harness it cannot read, never passing it", () => {
+    const callers = {
+      "agent.yml": caller({ jobs: ["implement"] }).replace(
+        /    with:\n(?: {6}.*\n)+/,
+        "    with: *shared\n",
+      ),
+    };
+    const { check } = doctor({ callers });
+    assert.equal(check("ci-workflow").status, "skip", text(check("ci-workflow")));
+    assert.match(text(check("ci-workflow")), /not checked/);
+    const { check: unlisted } = doctor({ ...APP, callers });
+    assert.notEqual(unlisted("github-app").status, "warn", text(unlisted("github-app")));
+  });
+
   it("asks nothing of an implement job on claude-code-action", () => {
     const { check } = doctor({ callers: { "agent.yml": caller({ jobs: ["implement"] }) } });
     const r = check("ci-workflow");

@@ -352,12 +352,13 @@ function appChecks({ github, root, info, callers, snapshot, actions }) {
   let jobs = [];
   const unread = unreadCallers(callers);
   const onAction = (where) => actions().get(where) === true;
+  const unreadHarness = (where) => actions().get(where) === "unknown";
   const results = [
     guarded("github-app", () => {
       jobs = pushingJobs(callers, readReusable);
       settings = readAppSettings({ github, repo, ownerType });
       const tag = snapshot?.tag;
-      return checkGitHubApp({ repo, settings, jobs, unread, tag, onAction });
+      return checkGitHubApp({ repo, settings, jobs, unread, tag, onAction, unreadHarness });
     }),
   ];
   const appSet = Boolean(settings?.idSet && settings.keySet);
@@ -367,7 +368,8 @@ function appChecks({ github, root, info, callers, snapshot, actions }) {
   }
   // Not read: a half doctor cannot see may be set.
   const appUnknown = !settings || Boolean(settings.unknown);
-  const ciWorkflow = () => checkCiWorkflow({ root, jobs, unread, appSet, appUnknown, onAction });
+  const ciWorkflow = () =>
+    checkCiWorkflow({ root, jobs, unread, appSet, appUnknown, onAction, unreadHarness });
   results.push(guarded("ci-workflow", ciWorkflow));
   return results;
 }

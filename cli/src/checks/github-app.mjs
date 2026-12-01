@@ -85,11 +85,11 @@ export function readAppSettings({ github, repo, ownerType }) {
 /**
  * @param {{ repo: string, settings: ReturnType<typeof readAppSettings>,
  *   jobs: ReturnType<typeof pushingJobs>, unread?: string[], tag?: string,
- *   onAction?: (where: string) => boolean }} opts onAction: the job's Stage runs
+ *   onAction?: (where: string) => boolean, unreadHarness?: (where: string) => boolean }} opts onAction: the job's Stage runs
  *   on claude-code-action.
  */
 export function checkGitHubApp(opts) {
-  const { repo, settings, jobs, unread = [], tag, onAction = () => false } = opts;
+  const { repo, settings, jobs, unread = [], tag, onAction = () => false, unreadHarness } = opts;
   const { idSet, keySet, unknown } = settings;
   if (unknown) return result(ID, TITLE, "skip", unknown);
   if (!idSet && !keySet) {
@@ -119,6 +119,8 @@ export function checkGitHubApp(opts) {
     const { stage, where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } = item;
     if (hiddenWith || hiddenSecrets) {
       unchecked.push(`${where}: not checked: ${hiddenWith ?? hiddenSecrets}.`);
+    } else if (stage === "implement" && passesId === passesKey && unreadHarness?.(where)) {
+      unchecked.push(`${where}: not checked: its harness could not be read.`);
     } else if (stage === "implement" && passesId === passesKey && onAction(where)) {
       // Half a pair still fails such a run, so that is left to the checks below.
       notes.push(

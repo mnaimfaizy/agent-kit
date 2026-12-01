@@ -560,7 +560,8 @@ function checkSupport(jobs, snapshot) {
  * Which Stage jobs run on claude-code-action, by `<path>:<job>`: those on
  * claude-code, or on a harness doctor cannot resolve, whose workflow at the
  * pinned tag has an action step. What cannot be read is assumed to.
- * @returns {Map<string, boolean>}
+ * @returns {Map<string, boolean | "unknown">} "unknown" (truthy) where the harness
+ *   could not be read
  */
 export function actionJobs({ github, repo, ownerType, callers, snapshot }) {
   let values = null;
@@ -580,7 +581,10 @@ export function actionJobs({ github, repo, ownerType, callers, snapshot }) {
           : evaluate(job.with.harness, values);
       const claude = "unreadable" in harness || [DEFAULT_HARNESS, ""].includes(harness.value);
       const text = snapshot?.readFile(`.github/workflows/${job.uses.file}`) ?? null;
-      found.set(`${caller.path}:${job.name}`, claude && (text === null || ACTION_STEP.test(text)));
+      const action = claude && (text === null || ACTION_STEP.test(text));
+      // "unknown": the harness could not be read, so the job may be on either path.
+      const unread = "unreadable" in harness;
+      found.set(`${caller.path}:${job.name}`, action && unread ? "unknown" : action);
     }
   }
   return found;
