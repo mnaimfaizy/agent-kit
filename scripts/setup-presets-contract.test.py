@@ -41,8 +41,11 @@ def test_required_presets_exist() -> None:
     names = {path.name for path in presets()}
     missing = REQUIRED_PRESETS - names
     assert not missing, f"missing presets in examples/setup-presets/: {sorted(missing)}"
-    services = [path for path in presets() if "docker run" in path.read_text(encoding="utf-8")]
-    assert services, "no service-container preset (one that starts a container with `docker run`)"
+    # No preset starts a container: the sandbox has no Docker, so a service goes
+    # into the sandbox_image. The service preset (redis-service.sh) is deleted.
+    assert "redis-service.sh" not in names, "the service preset is deleted"
+    services = [path.name for path in presets() if "docker run" in path.read_text(encoding="utf-8")]
+    assert not services, f"{services}: the sandbox has no Docker; put the service in sandbox_image"
 
 
 def test_every_preset_is_plain_bash() -> None:
@@ -80,13 +83,6 @@ def test_every_toolchain_preset_carries_its_three_values() -> None:
         # The sandbox has no runner tool cache, step output files or Docker.
         for gone in ("hostedtoolcache", "RUNNER_TOOL_CACHE", "GITHUB_PATH", "GITHUB_ENV", "docker "):
             assert gone not in commands, f"{name}: uses {gone}, which the sandbox lacks"
-
-
-def test_the_service_preset_says_it_is_not_for_the_launcher_path() -> None:
-    for path in presets():
-        text = path.read_text(encoding="utf-8")
-        if "docker run" in text:
-            assert "Not for the Launcher's path" in text, path.name
 
 
 def test_presets_are_safe_to_inline_into_a_yaml_block() -> None:
@@ -132,7 +128,6 @@ if __name__ == "__main__":
     test_every_preset_is_plain_bash()
     test_presets_never_download_a_toolchain()
     test_every_toolchain_preset_carries_its_three_values()
-    test_the_service_preset_says_it_is_not_for_the_launcher_path()
     test_presets_are_safe_to_inline_into_a_yaml_block()
     test_docs_list_every_preset()
     test_docs_explain_shell_step_sandbox_and_scanners()

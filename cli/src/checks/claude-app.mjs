@@ -1,5 +1,5 @@
 // The Claude GitHub App must be installed on the repository while a Stage runs
-// on claude-code-action, and only then. GitHub only shows
+// on claude-code-action without a job token of its own, and only then. GitHub only shows
 // app installations to an organization admin (`orgs/<org>/installations`) or
 // to a GitHub App user token; a `gh` login on a personal account cannot see
 // them, so there the check is skipped rather than guessed.
@@ -17,7 +17,7 @@ export function checkClaudeApp({ github, repo, owner, ownerType, needed = true }
       ID,
       TITLE,
       "skip",
-      "No Stage runs on claude-code-action, so the Claude GitHub App is not needed.",
+      "No Stage runs on claude-code-action with the Claude GitHub App's token, so the App is not needed.",
     );
   }
   if (ownerType !== "Organization") {

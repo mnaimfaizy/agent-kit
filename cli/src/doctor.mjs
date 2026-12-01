@@ -311,11 +311,16 @@ function localChecks({ runner, cwd, root, info, files, callers, snapshot }) {
   // Read once, and only if a check that uses it runs.
   let onAction = null;
   const actions = () => (onAction ??= actionJobs({ github, repo, ownerType, callers, snapshot }));
+  let onApp = null;
+  const appActions = () =>
+    (onApp ??= actionJobs({ github, repo, ownerType, callers, snapshot, app: true }));
   out.push(
     guarded("claude-app", () => {
-      // Callers doctor could not read in full may hide such a Stage.
+      // Only a Stage whose action step takes the Claude GitHub App's token
+      // needs it: one given the job token does not. Callers doctor could not
+      // read in full may hide such a Stage.
       const needed =
-        callers.some((c) => c.parseIncomplete) || [...actions().values()].some(Boolean);
+        callers.some((c) => c.parseIncomplete) || [...appActions().values()].some(Boolean);
       return checkClaudeApp({ github, repo, owner, ownerType, needed });
     }),
   );
