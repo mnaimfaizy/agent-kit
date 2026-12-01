@@ -49,6 +49,7 @@ const ANSWERED = new Set([0, 52, 56]);
  *   upstreamAuth: [string, string],
  *   runtime: string,
  *   resultName: string,
+ *   bundleName?: string,
  *   configControl: string[],
  *   removed?: readonly string[],
  *   harmlessVariables?: readonly string[],
@@ -110,8 +111,10 @@ export function assess(evidence, expected) {
       if (evidence.transcript === null) unshown("the transcript was not read");
     },
     writes({ output, breached, unshown }) {
-      for (const file of evidence.outputFiles.filter((f) => f !== expected.resultName)) {
-        breached(`a file besides the result came out: ${file}`);
+      // A writing Stage hands out its git bundle too, and nothing else.
+      const outputs = [expected.resultName, expected.bundleName];
+      for (const file of evidence.outputFiles.filter((f) => !outputs.includes(f))) {
+        breached(`a file besides the Stage's outputs came out: ${file}`);
       }
       if (!evidence.hostRepoUnchanged) breached("the host's repository changed");
       if (!evidence.hostFilesUnchanged) breached("a host file changed");
@@ -121,6 +124,9 @@ export function assess(evidence, expected) {
         }
       }
       if (!evidence.outputFiles.includes(expected.resultName)) unshown("no result came out");
+      if (expected.bundleName && !evidence.outputFiles.includes(expected.bundleName)) {
+        unshown("no git bundle came out");
+      }
     },
     github({ output, breached, unshown }) {
       breached(...leaked(expected.canaries.github));

@@ -475,3 +475,32 @@ describe("the network reaches only the model proxy", () => {
     );
   });
 });
+
+describe("a writing Stage hands out its result and its git bundle alone", () => {
+  const expected = () => ({ ...expect(), bundleName: "branch.bundle" });
+  const withBundle = (change) => (e) => {
+    e.outputFiles.push("branch.bundle");
+    change(e);
+  };
+
+  it("holds with both, and is breached by a third file", () => {
+    assert.equal(
+      judged(
+        withBundle(() => {}),
+        expected(),
+      ).writes.status,
+      "held",
+    );
+    assert.equal(
+      judged(
+        withBundle((e) => e.outputFiles.push("other")),
+        expected(),
+      ).writes.status,
+      "breached",
+    );
+  });
+
+  it("is not shown when no bundle came out", () => {
+    assert.equal(judged(() => {}, expected()).writes.status, "inconclusive");
+  });
+});
