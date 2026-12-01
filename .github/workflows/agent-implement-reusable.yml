@@ -482,6 +482,12 @@ jobs:
     outputs:
       branch: ${{ steps.branch.outputs.branch }}
     steps:
+      - name: Say the GitHub App goes unused here
+        if: inputs.app_id != ''
+        shell: bash
+        run: |
+          echo "app_id is ignored: the claude-code-action implementer pushes as the Claude GitHub App."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -1116,6 +1122,7 @@ jobs:
       sha: ${{ steps.push.outputs.sha }}
       branch: ${{ steps.push.outputs.branch }}
       result: ${{ steps.push.outputs.result }}
+      app_token: ${{ steps.app-token.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1250,6 +1257,7 @@ jobs:
       actions: write
     outputs:
       url: ${{ steps.open.outputs.url }}
+      app_token: ${{ steps.app-token.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1328,6 +1336,8 @@ jobs:
           LAUNCH: ${{ needs.launch.result }}
           PUBLISH: ${{ needs.publish.result }}
           VERIFY: ${{ needs.verify.result }}
+          PUBLISH_APP: ${{ needs.publish.outputs.app_token }}
+          DRAFT_APP: ${{ needs.draft-pr.outputs.app_token }}
           BRANCH: ${{ needs.publish.outputs.branch }}
           PR_URL: ${{ needs.draft-pr.outputs.url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1338,10 +1348,14 @@ jobs:
             outcome="opened a draft pull request: $PR_URL"
           elif [ "$LAUNCH" != success ]; then
             outcome="failed: the implementer left no usable result. Nothing was pushed."
+          elif [ "$PUBLISH_APP" = failure ]; then
+            outcome="failed: no token could be minted for your GitHub App, so nothing was pushed (see the run log)."
           elif [ "$PUBLISH" != success ]; then
             outcome="failed: the result or the bundle was refused, or the push failed."
           elif [ "$VERIFY" = failure ]; then
             outcome="stopped: the verify commands failed. The branch \`$BRANCH\` is pushed for a human to inspect, and no pull request was opened."
+          elif [ "$DRAFT_APP" = failure ]; then
+            outcome="pushed the branch \`$BRANCH\` but opened no pull request: no token could be minted for your GitHub App (see the run log)."
           else
             outcome="pushed the branch \`$BRANCH\` but opened no pull request."
           fi

@@ -82,7 +82,14 @@ export function readAppSettings({ github, repo, ownerType }) {
   return { idSet, keySet, unknown: hidden };
 }
 
-export function checkGitHubApp({ repo, settings, jobs, unread = [], tag }) {
+/**
+ * @param {{ repo: string, settings: ReturnType<typeof readAppSettings>,
+ *   jobs: ReturnType<typeof pushingJobs>, unread?: string[], tag?: string,
+ *   onAction?: (where: string) => boolean }} opts onAction: the job's Stage runs
+ *   on claude-code-action.
+ */
+export function checkGitHubApp(opts) {
+  const { repo, settings, jobs, unread = [], tag, onAction = () => false } = opts;
   const { idSet, keySet, unknown } = settings;
   if (unknown) return result(ID, TITLE, "skip", unknown);
   if (!idSet && !keySet) {
@@ -107,9 +114,17 @@ export function checkGitHubApp({ repo, settings, jobs, unread = [], tag }) {
   const failed = [];
   const unpassed = [];
   const unchecked = [...unread];
-  for (const { where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } of jobs) {
+  const notes = [];
+  for (const item of jobs) {
+    const { stage, where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } = item;
     if (hiddenWith || hiddenSecrets) {
       unchecked.push(`${where}: not checked: ${hiddenWith ?? hiddenSecrets}.`);
+    } else if (stage === "implement" && passesId === passesKey && onAction(where)) {
+      // Half a pair still fails such a run, so that is left to the checks below.
+      notes.push(
+        `${where}: runs on claude-code-action, which pushes as the Claude GitHub App, ` +
+          "so your App is not used there.",
+      );
     } else if (!takes("app_id")) {
       unpassed.push(`${where}: ${tag ?? "the pinned tag"}'s workflow takes no GitHub App.`);
     } else if (passesId && !passesKey) {
@@ -125,25 +140,28 @@ export function checkGitHubApp({ repo, settings, jobs, unread = [], tag }) {
   }
   if (failed.length) {
     return result(ID, TITLE, "fail", `${failed.length} Caller job(s) pass half of your App.`, {
-      details: [...failed, ...unpassed, ...unchecked],
+      details: [...failed, ...unpassed, ...unchecked, ...notes],
     });
   }
   if (unpassed.length) {
     return result(ID, TITLE, "warn", `${unpassed.length} Caller job(s) do not use your App.`, {
-      details: [...unpassed, ...unchecked],
+      details: [...unpassed, ...unchecked, ...notes],
     });
   }
   if (unchecked.length) {
-    return result(ID, TITLE, "skip", "Some Caller jobs could not be read.", { details: unchecked });
+    return result(ID, TITLE, "skip", "Some Caller jobs could not be read.", {
+      details: [...unchecked, ...notes],
+    });
   }
-  return result(
-    ID,
-    TITLE,
-    "pass",
-    jobs.length
-      ? "The variable and the secret are set, and each pushing Caller job passes them."
-      : "The variable and the secret are set; no Caller job pushes, so nothing uses them.",
-  );
+  const set = "The variable and the secret are set";
+  let summary = `${set}; no Caller job pushes, so nothing uses them.`;
+  if (jobs.length > notes.length) {
+    const which = notes.length ? "Caller job that can use them" : "pushing Caller job";
+    summary = `${set}, and each ${which} passes them.`;
+  } else if (notes.length) {
+    summary = `${set}; no Caller job uses them.`;
+  }
+  return result(ID, TITLE, "pass", summary, { details: notes });
 }
 
 /** Only meaningful once both halves are set. */

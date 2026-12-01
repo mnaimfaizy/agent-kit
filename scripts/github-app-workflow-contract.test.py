@@ -161,6 +161,41 @@ def test_a_review_response_mint_that_fails_says_so_on_the_pull_request() -> None
 
 
 @pytest.mark.parametrize(
+    ("results", "outcome"),
+    [
+        (
+            {"PUBLISH": "failure", "PUBLISH_APP": "failure"},
+            "no token could be minted for your GitHub App, so nothing was pushed",
+        ),
+        ({"PUBLISH": "failure", "PUBLISH_APP": "success"}, "the result or the bundle was refused"),
+        ({"DRAFT_APP": "failure"}, "opened no pull request: no token could be minted for your GitHub App"),
+        ({"DRAFT_APP": "skipped"}, "but opened no pull request."),
+    ],
+)
+def test_an_implement_mint_that_fails_is_named_in_the_report(results: dict, outcome: str) -> None:
+    jobs = load(IMPLEMENT)["jobs"]
+    for job_name in MINTING[IMPLEMENT]:
+        assert jobs[job_name]["outputs"]["app_token"] == "${{ steps.app-token.outcome }}"
+    report = step(jobs["report"], "Edit the status comment to the outcome")
+    assert report["env"]["PUBLISH_APP"] == "${{ needs.publish.outputs.app_token }}"
+    assert report["env"]["DRAFT_APP"] == "${{ needs.draft-pr.outputs.app_token }}"
+    env = {"LAUNCH": "success", "PUBLISH": "success", "VERIFY": "success", "PUBLISH_APP": "", "DRAFT_APP": ""}
+    env |= {"PR_URL": "", "BRANCH": "agent/1", "RUN_URL": "u", "COMMENT": "1", "GITHUB_REPOSITORY": "a/b"}
+    # The step silences gh's stdout, so the stand-in prints what it was given to stderr.
+    done = run_script('gh() { echo "$@" >&2; }\n' + report["run"], env | results)
+    assert done.returncode == 0, done.stderr
+    assert outcome in done.stderr
+
+
+def test_the_action_implementer_says_app_id_is_ignored() -> None:
+    note = step(load(IMPLEMENT)["jobs"]["implement"], "Say the GitHub App goes unused here")
+    assert note["if"] == "inputs.app_id != ''"
+    done = run_script(note["run"], {})
+    assert done.returncode == 0, done.stderr
+    assert "app_id is ignored" in done.stdout and "claude-code-action" in done.stdout
+
+
+@pytest.mark.parametrize(
     ("name", "job_name", "step_name"),
     [
         (IMPLEMENT, "prepare", "Post the status comment"),

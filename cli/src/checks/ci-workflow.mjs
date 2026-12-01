@@ -41,10 +41,13 @@ function problem(root, path) {
  *   root: string,
  *   jobs: ReturnType<import("./github-app.mjs").pushingJobs>,
  *   appSet: boolean,
+ *   appUnknown?: boolean,
  *   onAction: (where: string) => boolean,
- * }} opts onAction: the job's Stage runs on claude-code-action.
+ * }} opts appUnknown: whether the App is set could not be told. onAction: the
+ *   job's Stage runs on claude-code-action.
  */
-export function checkCiWorkflow({ root, jobs, unread = [], appSet, onAction }) {
+export function checkCiWorkflow(opts) {
+  const { root, jobs, unread = [], appSet, appUnknown = false, onAction } = opts;
   const failed = [];
   const empty = [];
   const unchecked = [...unread];
@@ -56,12 +59,17 @@ export function checkCiWorkflow({ root, jobs, unread = [], appSet, onAction }) {
       notes.push(`${where}: pushes as the Claude GitHub App, so ci_workflow is not used.`);
       continue;
     }
-    if (hiddenWith || (appSet && hiddenSecrets)) {
+    if (hiddenWith || ((appSet || appUnknown) && hiddenSecrets)) {
       unchecked.push(`${where}: not checked: ${hiddenWith ?? hiddenSecrets}.`);
       continue;
     }
-    if (appSet && passesId && passesKey && takes("app_id")) {
+    const passesApp = passesId && passesKey && takes("app_id");
+    if (appSet && passesApp) {
       notes.push(`${where}: ci_workflow is ignored, as your GitHub App pushes.`);
+      continue;
+    }
+    if (appUnknown && passesApp) {
+      unchecked.push(`${where}: not checked: whether your GitHub App is set could not be read.`);
       continue;
     }
     if (!takes("ci_workflow")) {

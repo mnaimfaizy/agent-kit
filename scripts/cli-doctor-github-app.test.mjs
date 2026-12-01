@@ -208,6 +208,12 @@ function doctor({ callers = { "agent.yml": caller({}) }, workflows = CI_FILE, ..
 
 const text = (r) => [r.summary, ...r.details, ...r.fix].join("\n");
 
+/** The same repository with its Stages on the Launcher, so implement pushes with the App. */
+const onCodex = (opts) => ({
+  ...opts,
+  variables: { ...opts.variables, AGENT_KIT_HARNESS: "codex" },
+});
+
 const APP = {
   variables: { AGENT_KIT_APP_ID: "12345" },
   secrets: ["CLAUDE_CODE_OAUTH_TOKEN", "AGENT_KIT_APP_PRIVATE_KEY"],
@@ -253,7 +259,7 @@ describe("github-app", () => {
   });
 
   it("warns when the App is set and no Caller job passes it", () => {
-    const { check } = doctor(APP);
+    const { check } = doctor(onCodex(APP));
     const r = check("github-app");
     assert.equal(r.status, "warn", text(r));
     assert.match(text(r), /agent\.yml:implement.*app_id/);
@@ -268,10 +274,38 @@ describe("github-app", () => {
   });
 
   it("warns when the pinned tag's workflows take no App", () => {
-    const { check } = doctor({ ...APP, callers: { "agent.yml": caller({ tag: OLD_TAG }) } });
+    const callers = { "agent.yml": caller({ tag: OLD_TAG }) };
+    const { check } = doctor(onCodex({ ...APP, callers }));
     const r = check("github-app");
     assert.equal(r.status, "warn", text(r));
     assert.match(text(r), new RegExp(`${OLD_TAG}.*takes no GitHub App`));
+  });
+
+  it("asks no App of an implement job on claude-code-action", () => {
+    const callers = {
+      "implement.yml": caller({ jobs: ["implement"] }),
+      "respond.yml": caller({ jobs: ["review-response"], inputs: [APP_ID], secrets: [APP_KEY] }),
+    };
+    const r = doctor({ ...APP, callers }).check("github-app");
+    assert.equal(r.status, "pass", text(r));
+    assert.match(text(r), /implement\.yml:implement.*claude-code-action.*not used/);
+  });
+
+  it("says nothing uses the App when only claude-code-action implementers push", () => {
+    const callers = { "agent.yml": caller({ jobs: ["implement"] }) };
+    const r = doctor({ ...APP, callers }).check("github-app");
+    assert.equal(r.status, "pass", text(r));
+    assert.match(r.summary, /no Caller job uses them/);
+  });
+
+  it("is documented in docs/adopt.md under the titles it prints", () => {
+    const adopt = readFileSync(new URL("../docs/adopt.md", import.meta.url), "utf8");
+    const rows = adopt.split(/\n/).map((line) => line.split("|")[1]?.trim());
+    const { report } = doctor({ ...APP, callers: WIRED });
+    for (const id of ["github-app", "github-app-installed", "ci-workflow"]) {
+      const { title } = report.results.find((r) => r.id === id);
+      assert.ok(rows.includes(title), `docs/adopt.md has no "${title}" row`);
+    }
   });
 
   it("skips when an unreadable organization may hold the settings", () => {
@@ -398,6 +432,18 @@ describe("ci-workflow", () => {
   it("skips an expression it cannot read", () => {
     const { check } = doctor({ ...codex, callers: withCi("ci_workflow: ${{ vars.CI }}") });
     assert.equal(check("ci-workflow").status, "skip");
+  });
+
+  it("skips a job passing the App when doctor cannot tell whether it is set", () => {
+    for (const line of [[], [CI.replace("ci.yml", "none.yml")]]) {
+      const callers = {
+        "agent.yml": caller({ inputs: [APP_ID, ...line], secrets: [APP_KEY] }),
+      };
+      const { check } = doctor({ hiddenOrganization: true, callers });
+      const r = check("ci-workflow");
+      assert.equal(r.status, "skip", text(r));
+      assert.match(text(r), /whether your GitHub App is set/);
+    }
   });
 
   it("asks nothing of an implement job on claude-code-action", () => {
