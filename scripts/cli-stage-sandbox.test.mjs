@@ -221,7 +221,10 @@ describe("setup inside the sandbox", () => {
   it("tells the agent the setup has run", async () => {
     const res = await implement(["--setup-commands", file("x\n")]);
     const brief = copiedIn(res).find((e) => e.name === "agent-kit/in/brief.md");
-    assert.match(brief.data.toString("utf8"), /setup commands have run/);
+    const text = brief.data.toString("utf8");
+    assert.match(text, /setup commands have run/);
+    // Only the copy of the repository is put back: the brief claims no more.
+    assert.match(text, /only the repository's copy was put back/);
   });
 
   for (const bad of ["https://evil.example/x", "-h", "a b/c"]) {

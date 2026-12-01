@@ -181,9 +181,11 @@ export async function runCommands({ driver, name, commands, env, out }) {
 }
 
 /**
- * Put the copy back as it was made: setup ran dependency code in it, and the
- * harness must load no config the copy left out and no instructions but the
- * trusted commit's. What setup installed beside them stays.
+ * Put the repository's copy back as it was made: setup ran dependency code in
+ * it, so the copy holds no config it left out and no instructions but the
+ * trusted commit's. What setup installed beside them stays. This covers the
+ * copy alone: that code ran as the image's user, so `.git/`, the home folders,
+ * the system config, the harness's files and its processes are as it left them.
  * @param {{
  *   driver: import("../../deep-scan/lifecycle.mjs").Driver,
  *   shape: { checkoutConfig: readonly string[], instructionFiles: readonly string[] },
