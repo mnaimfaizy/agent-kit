@@ -63,6 +63,15 @@ jobs:
     if: |
       (github.event_name == 'issues' && github.event.label.name == 'agent:implement') ||
       (github.event_name == 'workflow_dispatch' && inputs.mode == 'implement')
+    # What agent-implement-reusable.yml's jobs request, and GitHub refuses the
+    # run if the Caller grants less: its draft-pr job needs actions: write to
+    # start the held ci_workflow run.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+      actions: write
     uses: mnaimfaizy/agent-kit/.github/workflows/agent-implement-reusable.yml@v1.0.0-beta.14
     with:
       kill_switch: ${{ vars.AGENT_KIT_AGENT_FLOW_ENABLED != 'true' || vars.AGENT_KIT_IMPLEMENT_ENABLED == 'false' }}
@@ -91,6 +100,11 @@ jobs:
       # setup_commands: |
       #   set -euo pipefail
       #   ...
+      # On the Launcher's path (codex, gemini) the draft pull request is opened
+      # with the job token, and GitHub holds its CI runs for approval. Name the
+      # one workflow, with a pull_request trigger, whose held run for the pushed
+      # commit this flow may start; unset, approve it from the pull request.
+      # ci_workflow: .github/workflows/ci.yml
       # extra_allowed_tools appends reviewed Bash rules, for example Bash(npm:*).
       # Branch naming defaults to claude/issue-<N>-<timestamp>. To match a branch
       # policy, set a prefix and/or a template that keeps {{entityNumber}}:
