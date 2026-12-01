@@ -63,6 +63,17 @@ jobs:
     if: |
       (github.event_name == 'issues' && github.event.label.name == 'agent:implement') ||
       (github.event_name == 'workflow_dispatch' && inputs.mode == 'implement')
+    # What agent-implement-reusable.yml's jobs request, and GitHub refuses the
+    # run if the Caller grants less: its draft-pr job needs actions: write to
+    # start the held ci_workflow run, and packages: read pulls a private
+    # sandbox_image from GHCR.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+      actions: write
+      packages: read
     uses: mnaimfaizy/agent-kit/.github/workflows/agent-implement-reusable.yml@v1.0.0-beta.14
     with:
       kill_switch: ${{ vars.AGENT_KIT_AGENT_FLOW_ENABLED != 'true' || vars.AGENT_KIT_IMPLEMENT_ENABLED == 'false' }}
@@ -82,15 +93,35 @@ jobs:
       # Don't copy CI test env into verify_commands: a password variable such as
       # DATABASE_PASSWORD, even with a throwaway test value, sets off
       # secret scanners. Export non-secret settings only.
-      # setup_commands installs the Consumer toolchain before the agent and again
-      # before verify_commands. It is one plain bash step, so actions such as
-      # actions/setup-python can't run in it; put a version from the runner tool
-      # cache (/opt/hostedtoolcache) on $GITHUB_PATH instead. Copy a preset from
-      # examples/setup-presets/ (python.sh, node.sh, mixed.sh, redis-service.sh)
+      # setup_commands installs the Consumer toolchain and dependencies. On
+      # codex and gemini (the Launcher's path) it runs in the sandbox before
+      # the network cut, for the implementer and again before verify_commands,
+      # and reaches only the hosts setup_registries names, one per line (none:
+      # no network). sandbox_image is the image it all runs in: glibc Linux with
+      # git and bash, a digest recommended, private ones from GHCR alone; empty
+      # is the kit's image, with Node.js and Python 3. A service goes into that
+      # image: the sandbox has no Docker. On the claude-code-action path
+      # setup_commands runs on the runner and the other two are not used. It is
+      # one plain bash step, so actions such as actions/setup-python can't run
+      # in it. Copy a preset from examples/setup-presets/ (python.sh, node.sh,
+      # mixed.sh; redis-service.sh is for the claude-code-action path alone)
       # into the block and edit it:
+      # sandbox_image: "node:22-bookworm"
+      # setup_registries: |
+      #   registry.npmjs.org
       # setup_commands: |
       #   set -euo pipefail
       #   ...
+      # On the Launcher's path (codex, gemini) the draft pull request is opened
+      # with the job token, and GitHub holds its CI runs for approval. Name the
+      # one workflow, with a pull_request trigger, whose held run for the pushed
+      # commit this flow may start; unset, approve it from the pull request.
+      # ci_workflow: .github/workflows/ci.yml
+      # Optional: your own GitHub App pushes (and opens the pull request), so CI
+      # starts on its own and ci_workflow is ignored. Set the variable
+      # AGENT_KIT_APP_ID and the secret AGENT_KIT_APP_PRIVATE_KEY, then uncomment
+      # this line and app_private_key under secrets: one without the other fails.
+      # app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}
       # extra_allowed_tools appends reviewed Bash rules, for example Bash(npm:*).
       # Branch naming defaults to claude/issue-<N>-<timestamp>. To match a branch
       # policy, set a prefix and/or a template that keeps {{entityNumber}}:
@@ -102,6 +133,7 @@ jobs:
       openai_api_key: ${{ secrets.OPENAI_API_KEY }}
       gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
       cursor_api_key: ${{ secrets.CURSOR_API_KEY }}
+      # app_private_key: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}
 
   review:
     if: |

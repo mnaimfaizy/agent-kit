@@ -5,7 +5,7 @@
 
 import { randomBytes } from "node:crypto";
 import { firstLine } from "../exec.mjs";
-import { ADAPTERS } from "../harness/adapters.mjs";
+import { adapterFor } from "../harness/adapters.mjs";
 import { callerKeyFor } from "./credential.mjs";
 import { dockerDriver, LABEL } from "./docker-driver.mjs";
 import { LimitReached, STOPPED_EXIT, stoppedStatus, TOKENS, WALL_CLOCK } from "./limits.mjs";
@@ -184,7 +184,7 @@ export async function openModelRoute({
   let proxy = null;
   const route = await driver.openModelRoute(async (bind) => {
     proxy = await startModelProxy({
-      profile: ADAPTERS[harness]({ model }).modelRoute.profile,
+      profile: adapterFor(harness)({ model }).modelRoute.profile,
       credential,
       kind: credentialKind,
       bind,

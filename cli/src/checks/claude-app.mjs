@@ -1,4 +1,5 @@
-// The Claude GitHub App must be installed on the repository. GitHub only shows
+// The Claude GitHub App must be installed on the repository while a Stage runs
+// on claude-code-action, and only then. GitHub only shows
 // app installations to an organization admin (`orgs/<org>/installations`) or
 // to a GitHub App user token; a `gh` login on a personal account cannot see
 // them, so there the check is skipped rather than guessed.
@@ -10,7 +11,15 @@ const TITLE = "Claude GitHub App installed";
 const APP_SLUG = "claude";
 const APP_URL = "https://github.com/apps/claude";
 
-export function checkClaudeApp({ github, repo, owner, ownerType }) {
+export function checkClaudeApp({ github, repo, owner, ownerType, needed = true }) {
+  if (!needed) {
+    return result(
+      ID,
+      TITLE,
+      "skip",
+      "No Stage runs on claude-code-action, so the Claude GitHub App is not needed.",
+    );
+  }
   if (ownerType !== "Organization") {
     return result(
       ID,

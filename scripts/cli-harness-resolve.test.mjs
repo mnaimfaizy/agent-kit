@@ -53,13 +53,15 @@ describe("which harness a Stage runs on", () => {
     assert.match(refused, /Cursor CLI, which the model proxy cannot front/);
   });
 
-  for (const name of ["custom:mine"]) {
-    it(`refuses ${name}, which has no adapter in this version`, () => {
-      const { refused } = resolve(name);
-      assert.match(refused, /no adapter in this version/);
-      assert.match(refused, /claude-code and codex and gemini and antigravity and opencode/);
-    });
-  }
+  it("refuses a harness with no adapter in this version", () => {
+    const { refused } = resolveHarness({ stage: "review", flag: "cursor" });
+    assert.match(refused, /no adapter in this version/);
+    assert.match(refused, /claude-code and codex and gemini and antigravity and opencode/);
+  });
+
+  it("takes a Custom harness, whose file the Launcher then loads", () => {
+    assert.deepEqual(resolve("custom:mine"), { harness: "custom:mine", from: "--harness" });
+  });
 
   it("knows every harness the kit names, and has facts for each adapter", () => {
     assert.deepEqual(HARNESS_NAMES, [

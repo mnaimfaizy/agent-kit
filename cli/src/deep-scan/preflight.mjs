@@ -9,7 +9,7 @@
 
 import { appendFileSync } from "node:fs";
 import { firstLine } from "../exec.mjs";
-import { readHarnesses, supportFor } from "../harness/facts.mjs";
+import { harnessFacts, supportFor } from "../harness/facts.mjs";
 import { MUSL_MARKER } from "../harness/install-layer.mjs";
 import { ENDS_HERE, outputLines, StepFailed } from "./steps.mjs";
 
@@ -49,17 +49,21 @@ export function deepScanSupport({ harness = "claude-code", provingRun = false })
 
 /**
  * The same for any Stage the Launcher runs (`security-audit`, `deep-scan`).
+ * A Custom harness is marked "custom, attested" where its file attests the
+ * pair's level, which the kit cannot check (ADR 0028).
  * @param {{ harness: string, stage: string, provingRun?: boolean }} run
  * @returns {{ line: string, summary: string, refused?: string, warning?: string }}
  */
 export function stageSupport({ harness, stage, provingRun = false }) {
-  const facts = readHarnesses().harnesses[harness];
+  const facts = harnessFacts(harness);
   const found = supportFor(facts, { stage, provingRun });
   const level = facts.supportLevels[stage]?.level ?? "none";
   const proving = provingRun ? "yes" : "no";
+  const attested = level === "documented" ? "no attestation" : "attested";
+  const custom = facts.custom ? ` (custom, ${attested})` : "";
   return {
-    line: `Harness: ${harness}; Support Level: ${level}; Proving run: ${proving}`,
-    summary: `Harness: \`${harness}\` · Support Level: \`${level}\` · Proving run: ${proving}`,
+    line: `Harness: ${harness}${custom}; Support Level: ${level}; Proving run: ${proving}`,
+    summary: `Harness: \`${harness}\`${custom} · Support Level: \`${level}\` · Proving run: ${proving}`,
     ...(found.refused !== undefined ? { refused: found.refused } : {}),
     ...(found.warning !== undefined ? { warning: found.warning } : {}),
   };

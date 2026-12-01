@@ -7,7 +7,9 @@ name: agent-review-response-reusable
 # holds no credential that can write to GitHub. A separate job, on a fresh
 # runner with only trusted code, checks those commits, pushes them with the job
 # token, starts the Caller's held CI run, and replies on and resolves the
-# threads. Design: docs/adr/0005-review-responder-holds-no-write-credential.md.
+# threads. With the Consumer's own GitHub App (app_id, ADR 0026) the push alone
+# takes its token, and no held run needs starting.
+# Design: docs/adr/0005-review-responder-holds-no-write-credential.md.
 #
 # Three jobs, each holding only what it needs:
 #   gate     reads the pull request live and refuses what no round may run on.
@@ -108,6 +110,11 @@ on:
         required: false
         type: string
         default: ""
+      app_id:
+        description: "Your own GitHub App's id. Callers pass `vars.AGENT_KIT_APP_ID`, with the app_private_key secret; one without the other fails the run. Its token pushes the round's commits, and ci_workflow is ignored. Empty uses the job token."
+        required: false
+        type: string
+        default: ""
     secrets:
       claude_code_oauth_token:
         description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
@@ -123,6 +130,9 @@ on:
         required: false
       cursor_api_key:
         description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
+        required: false
+      app_private_key:
+        description: "Private key of the GitHub App in app_id. Callers pass their AGENT_KIT_APP_PRIVATE_KEY secret."
         required: false
 
 # What a Caller must grant. No job runs with this block: each names its own,
@@ -236,6 +246,26 @@ jobs:
           fi
           echo "model=$model" >> "$GITHUB_OUTPUT"
           echo "effort=$effort" >> "$GITHUB_OUTPUT"
+
+      - name: Check the GitHub App settings
+        # Set together or not at all: half of one is never silently ignored.
+        env:
+          APP_ID: ${{ inputs.app_id }}
+          # Whether the secret was passed, never its value.
+          HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          half() {
+            echo "::error title=GitHub App half set::$1 is missing: AGENT_KIT_APP_ID and AGENT_KIT_APP_PRIVATE_KEY are set together, or neither."
+            exit 1
+          }
+          if [ -n "$APP_ID" ] && [ "$HAS_APP_KEY" != true ]; then
+            half AGENT_KIT_APP_PRIVATE_KEY
+          fi
+          if [ -z "$APP_ID" ] && [ "$HAS_APP_KEY" = true ]; then
+            half AGENT_KIT_APP_ID
+          fi
 
       - name: Gate
         id: check
@@ -944,11 +974,25 @@ jobs:
               ;;
           esac
 
+      # The Consumer's own GitHub App (ADR 0026): a token for this repository
+      # alone, revoked when the job ends.
+      - name: Mint the GitHub App token
+        id: app-token
+        if: steps.state.outputs.publish == 'true' && needs.respond.outputs.bundle != '' && inputs.app_id != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.app_private_key }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Validate and push the round's commits
         id: push
         if: steps.state.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          # The push alone: the App's token when the Caller has one.
+          PUSH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           BUNDLE: ${{ needs.respond.outputs.bundle }}
           BUNDLE_STATUS: ${{ needs.respond.outputs.bundle_status }}
           EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
@@ -961,8 +1005,9 @@ jobs:
           : > "$RUNNER_TEMP/round-notes.txt"
           # The token reaches git through the environment of one command at a
           # time: never the remote URL, .git/config or a command line.
-          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           with_token() {
+            local AUTH
+            AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
             GIT_CONFIG_COUNT=1 \
               GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" \
               GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH" \
@@ -1003,7 +1048,7 @@ jobs:
           fi
           TIP="$(jq -r .tip "$ROUND")"
 
-          if ! with_token push --quiet origin "$TIP:refs/heads/$HEAD_REF"; then
+          if ! GH_TOKEN="$PUSH_TOKEN" with_token push --quiet origin "$TIP:refs/heads/$HEAD_REF"; then
             rm -f "$ROUND"
             note "The round's commits were not pushed: GitHub rejected the push."
             exit 0
@@ -1012,15 +1057,29 @@ jobs:
           echo "round=$ROUND" >> "$GITHUB_OUTPUT"
           echo "tip=$TIP" >> "$GITHUB_OUTPUT"
 
+      - name: Note a token that could not be minted
+        # The push step above was skipped; the summary says why.
+        if: failure() && steps.app-token.outcome == 'failure'
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' "The round's commits were not pushed: no token could be minted for your GitHub App (see the run log)." \
+            >> "$RUNNER_TEMP/round-notes.txt"
+
       - name: Start CI for the pushed commit
         if: steps.push.outputs.tip != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TIP: ${{ steps.push.outputs.tip }}
           CI_WORKFLOW: ${{ inputs.ci_workflow }}
+          APP_ID: ${{ inputs.app_id }}
         shell: bash
         run: |
           set -euo pipefail
+          if [ -n "$APP_ID" ]; then
+            echo "ci_workflow is ignored: the GitHub App's token pushed, so CI starts on its own."
+            exit 0
+          fi
           # GitHub holds the pull_request runs of a job-token push for
           # approval. Only the Caller's ci_workflow run for exactly this commit
           # is started, by the trusted script.

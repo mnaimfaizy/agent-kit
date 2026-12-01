@@ -606,13 +606,32 @@ describe("stage-support", () => {
 
   it("fails a Stage on a harness its workflow does not run yet, whatever the facts say", () => {
     const r = support({
-      variables: { AGENT_KIT_PLAN_HARNESS: "codex" },
+      variables: { AGENT_KIT_REVIEW_RESPONSE_HARNESS: "codex" },
+      callers: {
+        "agent.yml": example("plan-implement-review-caller.yml"),
+        "response.yml": example("review-response-caller.yml"),
+      },
       openTag: shippedFacts,
     });
     assert.equal(r.status, "fail", JSON.stringify(r));
-    assert.match(about(r, "plan"), /plan Stage runs only claude-code, so the run is refused/);
-    assert.equal(about(r, "review").includes("refused"), false);
+    assert.match(
+      about(r, "respond"),
+      /review-response Stage runs only claude-code, so the run is refused/,
+    );
+    assert.equal(about(r, "plan").includes("refused"), false);
   });
+
+  // The plan's workflow names no one harness either.
+  for (const harness of ["codex", "gemini"]) {
+    it(`passes a plan on ${harness}, which the tag's kit runs`, () => {
+      const r = support({
+        variables: { AGENT_KIT_PLAN_HARNESS: harness },
+        openTag: shippedFacts,
+      });
+      assert.equal(r.status, "pass", JSON.stringify(r));
+      assert.match(about(r, "plan"), /Support Level documented/);
+    });
+  }
 
   // The review's workflow names no one harness, so the tag's cells decide.
   for (const harness of ["codex", "gemini"]) {

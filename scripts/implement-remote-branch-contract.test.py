@@ -97,9 +97,12 @@ def test_downstream_jobs_require_success():
     jobs = yaml.safe_load((ROOT / ".github/workflows/agent-implement-reusable.yml").read_text(encoding="utf-8"))["jobs"]
     branch = next(s for s in jobs["implement"]["steps"] if s.get("id") == "branch")
     assert branch["env"]["REMOTE_URL"] == "${{ github.server_url }}/${{ github.repository }}.git"
-    assert jobs["verify"]["needs"] == "implement"
-    assert "always()" not in jobs["verify"]["if"]
+    assert "needs.prepare.outputs.launcher != 'true'" in jobs["implement"]["if"]
+    assert "needs.prepare.outputs.launcher == 'true'" in jobs["publish"]["if"]
+    assert set(jobs["verify"]["needs"]) == {"prepare", "implement", "publish"}
+    assert "(needs.implement.result == 'success' || needs.publish.result == 'success')" in jobs["verify"]["if"]
     assert "needs.implement.result == 'success'" in jobs["open-pr"]["if"]
+    assert "needs.publish.result == 'success'" in jobs["draft-pr"]["if"]
 
 
 if __name__ == "__main__":

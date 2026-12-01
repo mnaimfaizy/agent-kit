@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { FACTS as antigravityFacts } from "./antigravity.mjs";
 import { FACTS as claudeCodeFacts } from "./claude-code.mjs";
 import { FACTS as codexFacts } from "./codex.mjs";
+import { loadedCustom } from "./custom/registry.mjs";
 import { FACTS as geminiFacts } from "./gemini.mjs";
 import { FACTS as opencodeFacts } from "./opencode.mjs";
 import { SECURITY_STAGES, STAGES, SUPPORT_LEVELS, SUPPORT_TABLE } from "./support-levels.mjs";
@@ -73,6 +74,15 @@ export function readHarnesses() {
   return JSON.parse(readFileSync(new URL("../../harnesses.json", import.meta.url), "utf8"));
 }
 
+/**
+ * `harness`'s facts: its entry in `harnesses.json`, or a loaded Custom
+ * harness's, from its file, with `custom: true`.
+ * @param {string} harness
+ * @returns {Harness & { custom?: true }}
+ */
+export const harnessFacts = (harness) =>
+  loadedCustom(harness)?.facts ?? readHarnesses().harnesses[harness];
+
 /** `a, b or c`. */
 const either = (words) =>
   words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words.join("");
@@ -102,7 +112,8 @@ export function effortFor(harness, { effort = "", inherited = false }) {
  * and what the run summary says about it. A security Stage below `tried` runs
  * only as a Proving run; any other Stage runs at `documented` with a warning;
  * a pair with no level is refused.
- * @param {Pick<Harness, "displayName" | "supportLevels">} harness
+ * @param {Pick<Harness, "displayName" | "supportLevels"> & { custom?: boolean }} harness
+ *   `custom` marks a Custom harness, whose levels are its file's attestation.
  * @param {{ stage: string, provingRun?: boolean }} run
  * @returns {{ level?: string, summary?: string, warning?: string, refused?: string }}
  */
@@ -117,14 +128,20 @@ export function supportFor(harness, { stage, provingRun = false }) {
   const below = level === "documented";
   if (below && SECURITY_STAGES.includes(stage) && !provingRun) {
     return {
-      refused: `${pair} is at Support Level documented, below tried, and a security Stage runs there only as a Proving run (--proving-run).`,
+      refused: `${pair} is at Support Level documented, below tried, and a security Stage runs there only as a Proving run (--proving-run)${
+        harness.custom
+          ? ", or once the trusted commit's file attests tried under support_levels, citing your own Proving run"
+          : ""
+      }.`,
     };
   }
   return {
     level,
     summary: `Support Level: ${level}; Proving run: ${provingRun ? "yes" : "no"}`,
     ...(below
-      ? { warning: `${pair} is at Support Level documented: no run of it has been recorded.` }
+      ? {
+          warning: `${pair} is at Support Level documented: no run of it has been ${harness.custom ? "attested in its file" : "recorded"}.`,
+        }
       : {}),
   };
 }

@@ -295,7 +295,12 @@ describe("agent-kit stage audit: refusals before anything runs", () => {
   for (const [why, args, code, message] of [
     ["an unknown harness", ["--harness", "claude"], 2, /no known harness/],
     ["Cursor CLI", ["--harness", "cursor"], 1, /model proxy cannot front/],
-    ["a harness with no adapter", ["--harness", "custom:mine"], 1, /no adapter in this version/],
+    [
+      "a Custom harness the trusted commit lacks",
+      ["--harness", "custom:mine"],
+      1,
+      /mine\.json is not in main/,
+    ],
     [
       "an effort on a harness that has none",
       ["--harness", "gemini", "--effort", "high"],
@@ -324,8 +329,8 @@ describe("agent-kit stage audit: refusals before anything runs", () => {
 
   it("takes only the Stages it runs, and needs its brief and result paths", async () => {
     for (const [command, message] of [
-      [["stage"], /stage needs a Stage name: audit, review/],
-      [["stage", "plan"], /only audit, review/],
+      [["stage"], /stage needs a Stage name: audit, plan, review/],
+      [["stage", "review-response"], /only audit, plan, review/],
       [["stage", "audit", "more"], /takes one Stage/],
     ]) {
       const res = await runStage(auditRepo(), [], { command });

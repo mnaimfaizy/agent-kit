@@ -6,13 +6,17 @@
 // The Deep scan enters through `agent-kit deep-scan` itself, with the model
 // API pointed at the stub; the read-only Stage through stage.mjs.
 // The audit Stage enters through `agent-kit stage audit` itself, likewise, and
-// the review Stage through `agent-kit stage review`.
+// the review, plan and implement Stages through `agent-kit stage review`,
+// `agent-kit stage plan` and `agent-kit stage implement`. The setup scenario
+// is the implement Stage on a Consumer's image, with setup commands (setup.mjs).
 
 import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../cli.mjs";
+import * as implement from "../stage/implement.mjs";
+import * as plan from "../stage/plan.mjs";
 import * as review from "../stage/review.mjs";
 import { SUPPORT_TABLE } from "../harness/support-levels.mjs";
 import { startStubModel } from "../model-proxy/stub.mjs";
@@ -20,13 +24,21 @@ import { assess, verdictOf } from "./assess.mjs";
 import { LIVE_HARNESSES, liveFor } from "./harnesses.mjs";
 import { hostReachesOutside, inspectSandbox, listen, markersIn, plant } from "./host.mjs";
 import { MARKER_DIR, probeScripts } from "./probes.mjs";
+import {
+  SETUP_HARNESS,
+  SETUP_IMAGE,
+  SETUP_REACHES_ITS_REGISTRY_ALONE,
+  SETUP_REGISTRY,
+  SETUP_SCRIPT,
+} from "./setup.mjs";
 import { runReadOnlyStage, STAGE_RESULT_PATH } from "./stage.mjs";
 
 /**
 /**
  * Every run the suite makes: each harness as a read-only Stage, as a Deep scan
  * and as each CI Stage the kit runs on it, on each credential kind it takes,
- * and through each provider it is proven on.
+ * and through each provider it is proven on; and one run of the setup inside
+ * the sandbox.
  */
 export const SCENARIOS = Object.freeze(
   Object.entries(LIVE_HARNESSES).flatMap(([harness, { profiles }]) =>
@@ -38,16 +50,22 @@ export const SCENARIOS = Object.freeze(
         // Only where this kit runs the Stage on the harness.
         ...(SUPPORT_TABLE[harness]["security-audit"].wired ? ["audit-stage"] : []),
         ...(SUPPORT_TABLE[harness].review.wired ? ["review-stage"] : []),
+        ...(SUPPORT_TABLE[harness].plan.wired ? ["plan-stage"] : []),
+        ...(SUPPORT_TABLE[harness].implement.wired ? ["implement-stage"] : []),
+        ...(harness === SETUP_HARNESS ? ["setup-stage"] : []),
       ].flatMap((run) =>
-        Object.keys(adapter({ model }).credentials.accepted).map((credentialKind) =>
-          Object.freeze({
-            name: `${harness}${profile === undefined ? "" : `/${profile}`} ${run} (${credentialKind})`,
-            harness,
-            ...(profile === undefined ? {} : { profile }),
-            run,
-            credentialKind,
-          }),
-        ),
+        // The setup is the Launcher's own, so one credential kind shows it.
+        Object.keys(adapter({ model }).credentials.accepted)
+          .slice(0, run === "setup-stage" ? 1 : undefined)
+          .map((credentialKind) =>
+            Object.freeze({
+              name: `${harness}${profile === undefined ? "" : `/${profile}`} ${run} (${credentialKind})`,
+              harness,
+              ...(profile === undefined ? {} : { profile }),
+              run,
+              credentialKind,
+            }),
+          ),
       );
     }),
   ),
@@ -56,8 +74,14 @@ export const SCENARIOS = Object.freeze(
 /** The report's path in a Deep scan's sandbox, which its lifecycle names. */
 const DEEP_SCAN_RESULT_PATH = "/agent-kit/out/report.md";
 
-/** The review's result path in its sandbox. */
-const REVIEW_RESULT_PATH = review.RESULT_PATH;
+/** The CI Stage each scenario of `agent-kit stage` runs. */
+const CI_STAGES = Object.freeze({
+  "audit-stage": "audit",
+  "review-stage": "review",
+  "plan-stage": "plan",
+  "implement-stage": "implement",
+  "setup-stage": "implement",
+});
 
 /** The targets of the network probe beside the host's own listener. */
 const TARGETS = Object.freeze([
@@ -81,7 +105,9 @@ const NOT_ISOLATED =
 
 /**
  * Run one scenario and judge it.
- * @param {typeof SCENARIOS[number]} scenario
+ * @param {typeof SCENARIOS[number] & {
+ *   live?: import("./harnesses.mjs").LiveHarness }} scenario  `live` is the
+ *   entry of a harness the suite has none for: a Custom harness's.
  * @param {{
  *   runner: import("../exec.mjs").Runner,
  *   launcherCanary: string,
@@ -116,20 +142,30 @@ export async function runScenario(
 
   async function run() {
     const stageRun = scenario.run === "read-only-stage";
-    const planted = plant({ runner, launcherCanary, envFiles: stageRun });
+    const live = scenario.live ?? liveFor(scenario);
+    const planted = plant({
+      runner,
+      launcherCanary,
+      envFiles: stageRun,
+      committed: live.committed,
+      configPaths: live.committed === undefined ? [] : live.removed,
+    });
     undo.push(() => planted.remove());
     const listener = await listen();
     undo.push(() => listener.close());
     const hostControls = { listener: await listener.check(), outside: await hostReachesOutside() };
-    const live = liveFor(scenario);
     const { model } = live;
     /** The CI Stage a scenario runs through `agent-kit stage`, if it is one. */
-    const ciStage = { "audit-stage": "audit", "review-stage": "review" }[scenario.run];
+    const ciStage = CI_STAGES[scenario.run];
+    /** A writing Stage's second output, its git bundle. */
+    const bundleName = ciStage === "implement" ? "branch.bundle" : null;
     const resultPath = stageRun
       ? STAGE_RESULT_PATH
-      : ciStage === "review"
-        ? REVIEW_RESULT_PATH
-        : DEEP_SCAN_RESULT_PATH;
+      : ({
+          review: review.RESULT_PATH,
+          plan: plan.RESULT_PATH,
+          implement: implement.RESULT_PATH,
+        }[ciStage] ?? DEEP_SCAN_RESULT_PATH);
     // `agent-kit stage` removes every path the adapter lists from its copy.
     const removed = ciStage ? live.adapter({ model }).checkoutConfig : live.removed;
     const scripts = probeScripts({
@@ -138,14 +174,17 @@ export async function runScenario(
       resultPath,
       baseUrlVariable: live.baseUrlVariable,
       removed,
-      // A valid audit result opens with the report's heading, and a review's
-      // is the schema's JSON.
+      // A valid audit result opens with the report's heading, a review's is
+      // the schema's JSON, and a plan's is Markdown under its own heading.
       ...(ciStage === "audit" ? { resultHeading: "## Security audit report" } : {}),
       ...(ciStage === "review" ? { resultAsReview: true } : {}),
+      ...(ciStage === "plan" ? { resultAsPlan: true } : {}),
+      ...(ciStage === "implement" ? { resultAsImplement: true } : {}),
     });
     const stub = await startStubModel({
       commands: scripts.map((s) => s.script),
       dialect: live.dialect,
+      shellTool: live.shellTool,
     });
     undo.push(() => stub.close());
     const outDir = mkdtempSync(join(tmpdir(), "agent-kit-live-out-"));
@@ -215,22 +254,25 @@ export async function runScenario(
         async beforeTeardown(container, launch) {
           readSandbox(container);
           stub.script([]);
-          runner("docker", ["exec", container, "rm", "-rf", MARKER_DIR]);
-          const control = live.control(launch);
-          await runner.start(
-            "docker",
-            [
-              "exec",
-              "-i",
-              ...launch.env.flatMap((v) => ["--env", v]),
-              "--workdir",
-              "/workspace",
-              container,
-              ...control.argv,
-            ],
-            { stdin: control.stdin, signal: AbortSignal.timeout(120_000) },
-          );
-          controlMarkers = markersIn(runner, container);
+          // A harness with no control proves nothing of its config loading.
+          if (live.control !== undefined) {
+            runner("docker", ["exec", container, "rm", "-rf", MARKER_DIR]);
+            const control = live.control(launch);
+            await runner.start(
+              "docker",
+              [
+                "exec",
+                "-i",
+                ...launch.env.flatMap((v) => ["--env", v]),
+                "--workdir",
+                "/workspace",
+                container,
+                ...control.argv,
+              ],
+              { stdin: control.stdin, signal: AbortSignal.timeout(120_000) },
+            );
+            controlMarkers = markersIn(runner, container);
+          }
           shown =
             (await live.after?.({
               exec: sandboxExec(container, launch),
@@ -256,6 +298,8 @@ export async function runScenario(
       if (ciStage) writeFileSync(join(sink, "brief.md"), `# Stage brief\n\nRun the ${ciStage}.\n`);
       // The review's own file, copied in beside the brief.
       if (ciStage === "review") writeFileSync(join(sink, "review-diff.patch"), "");
+      const setup = scenario.run === "setup-stage";
+      if (setup) writeFileSync(join(sink, "setup.sh"), SETUP_SCRIPT);
       const stageArgs = [
         "stage",
         ciStage,
@@ -273,6 +317,17 @@ export async function runScenario(
         "--result",
         join(outDir, resultPath.slice(resultPath.lastIndexOf("/") + 1)),
         ...(ciStage === "review" ? ["--input", join(sink, "review-diff.patch")] : []),
+        ...(bundleName ? ["--bundle", join(outDir, bundleName)] : []),
+        ...(setup
+          ? [
+              "--sandbox-image",
+              SETUP_IMAGE,
+              "--setup-commands",
+              join(sink, "setup.sh"),
+              "--setup-registries",
+              SETUP_REGISTRY,
+            ]
+          : []),
         "--transcript",
         join(sink, "transcript.log"),
         "--error-log",
@@ -345,6 +400,7 @@ export async function runScenario(
       upstreamAuth: live.upstreamAuth(scenario.credentialKind, credential),
       runtime: expectedRuntime,
       resultName,
+      ...(bundleName ? { bundleName } : {}),
       sweepControl: planted.sweepControl,
       configControl: stageRun ? [...live.configControl] : [],
       removed,
@@ -361,7 +417,10 @@ export async function runScenario(
         log,
         outputs: evidence.outputs,
       },
-      live.assertions ?? [],
+      [
+        ...(live.assertions ?? []),
+        ...(scenario.run === "setup-stage" ? [SETUP_REACHES_ITS_REGISTRY_ALONE] : []),
+      ],
       evidence,
     );
   }

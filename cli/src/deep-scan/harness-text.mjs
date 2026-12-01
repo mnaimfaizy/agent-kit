@@ -2,6 +2,7 @@
 // and in its refusals. Everything else comes from the harness's launch plan
 // (ADR 0027) and `cli/harnesses.json`.
 
+import { loadedCustom } from "../harness/custom/registry.mjs";
 import { PROVIDERS, providerOf } from "../harness/opencode.mjs";
 
 /**
@@ -79,7 +80,7 @@ export const HARNESS_TEXT = Object.freeze({
  * @returns {Readonly<HarnessText>}
  */
 export function textFor(harness, model) {
-  const text = HARNESS_TEXT[harness];
+  const text = loadedCustom(harness)?.text ?? HARNESS_TEXT[harness];
   if (harness !== "opencode") return text;
   const chosen = providerOf(model);
   if ("refused" in chosen) return text;

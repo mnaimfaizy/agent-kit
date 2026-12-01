@@ -4,7 +4,15 @@
 // skipped. A skipped check is never reported as passed.
 
 import { readWorkflows } from "./callers.mjs";
+import { checkCiWorkflow } from "./checks/ci-workflow.mjs";
 import { checkClaudeApp } from "./checks/claude-app.mjs";
+import {
+  checkGitHubApp,
+  checkGitHubAppInstalled,
+  pushingJobs,
+  readAppSettings,
+  unreadCallers,
+} from "./checks/github-app.mjs";
 import { checkKitOwnedTrees } from "./checks/kit-owned-trees.mjs";
 import { checkLabels } from "./checks/labels.mjs";
 import { checkPins } from "./checks/pins.mjs";
@@ -25,6 +33,7 @@ import {
   deriveVariables,
 } from "./checks/secrets-and-variables.mjs";
 import {
+  actionJobs,
   checkHarnessVariables,
   checkStages,
   HARNESSES_PATH,
@@ -56,6 +65,8 @@ export const LOCAL_ONLY_CHECKS = [
   ["ruleset-tags", "Release tags have a v* tag ruleset"],
   ["release-tag-push", "Release tags can be pushed under the tag ruleset"],
   ["review-response-mode", "Review response mode is set up"],
+  ["github-app", "Your GitHub App is set up"],
+  ["ci-workflow", "CI starts for agent pushes"],
   ...STAGE_CHECKS,
 ];
 
@@ -201,8 +212,8 @@ export function runDoctor({
         ),
       );
     } else {
-      results.push(...localChecks({ runner, cwd, info, files, callers, snapshot }));
-      results.push(...harnessChecks({ runner, cwd, info, callers, snapshot }));
+      results.push(...localChecks({ runner, cwd, root, info, files, callers, snapshot }));
+      results.push(...harnessChecks({ runner, cwd, root, info, callers, snapshot }));
     }
   } finally {
     snapshot?.cleanup();
@@ -235,7 +246,7 @@ export function guarded(id, run, title = TITLES[id] ?? id) {
   }
 }
 
-function localChecks({ runner, cwd, info, files, callers, snapshot }) {
+function localChecks({ runner, cwd, root, info, files, callers, snapshot }) {
   const github = createGitHub(runner, { cwd, hostname: info.host ?? null });
   const { repo, owner, ownerType, defaultBranch } = info;
   const raw = [];
@@ -297,7 +308,17 @@ function localChecks({ runner, cwd, info, files, callers, snapshot }) {
       ),
     );
 
-  out.push(guarded("claude-app", () => checkClaudeApp({ github, repo, owner, ownerType })));
+  // Read once, and only if a check that uses it runs.
+  let onAction = null;
+  const actions = () => (onAction ??= actionJobs({ github, repo, ownerType, callers, snapshot }));
+  out.push(
+    guarded("claude-app", () => {
+      // Callers doctor could not read in full may hide such a Stage.
+      const needed =
+        callers.some((c) => c.parseIncomplete) || [...actions().values()].some(Boolean);
+      return checkClaudeApp({ github, repo, owner, ownerType, needed });
+    }),
+  );
 
   let rulesets = null;
   let rulesetError = null;
@@ -319,15 +340,46 @@ function localChecks({ runner, cwd, info, files, callers, snapshot }) {
       checkReviewResponseMode({ github, repo, ownerType, callers }),
     ),
   );
+  out.push(...appChecks({ github, root, info, callers, snapshot, actions }));
   return raw;
 }
 
+/** The Consumer's own GitHub App, and how CI starts without one. */
+function appChecks({ github, root, info, callers, snapshot, actions }) {
+  const { repo, owner, ownerType } = info;
+  const readReusable = snapshot ? (file) => snapshot.readFile(`.github/workflows/${file}`) : null;
+  let settings = null;
+  let jobs = [];
+  const unread = unreadCallers(callers);
+  const onAction = (where) => actions().get(where) === true;
+  const unreadHarness = (where) => actions().get(where) === "unknown";
+  const results = [
+    guarded("github-app", () => {
+      jobs = pushingJobs(callers, readReusable);
+      settings = readAppSettings({ github, repo, ownerType });
+      const tag = snapshot?.tag;
+      return checkGitHubApp({ repo, settings, jobs, unread, tag, onAction, unreadHarness });
+    }),
+  ];
+  const appSet = Boolean(settings?.idSet && settings.keySet);
+  if (appSet) {
+    const installed = () => checkGitHubAppInstalled({ github, repo, owner, ownerType });
+    results.push(guarded("github-app-installed", installed, "Your GitHub App is installed"));
+  }
+  // Not read: a half doctor cannot see may be set.
+  const appUnknown = !settings || Boolean(settings.unknown);
+  const ciWorkflow = () =>
+    checkCiWorkflow({ root, jobs, unread, appSet, appUnknown, onAction, unreadHarness });
+  results.push(guarded("ci-workflow", ciWorkflow));
+  return results;
+}
+
 /** The harness checks, from the pinned tag's cli/harnesses.json. */
-function harnessChecks({ runner, cwd, info, callers, snapshot }) {
+function harnessChecks({ runner, cwd, root, info, callers, snapshot }) {
   const skipEach = (reason) => skipAll(STAGE_CHECKS, reason);
   if (!snapshot) return skipEach("Needs the pinned tag's harness facts; fix the pins first.");
   const github = createGitHub(runner, { cwd, hostname: info.host ?? null });
-  const { repo, ownerType } = info;
+  const { repo, ownerType, defaultBranch } = info;
   const { tag } = snapshot;
   let facts;
   try {
@@ -344,7 +396,16 @@ function harnessChecks({ runner, cwd, info, callers, snapshot }) {
     ];
   }
   try {
-    return checkStages({ github, repo, ownerType, callers, facts, snapshot });
+    return checkStages({
+      github,
+      repo,
+      ownerType,
+      callers,
+      facts,
+      snapshot,
+      root,
+      defaultBranch,
+    });
   } catch (err) {
     const crash = () => {
       throw err;

@@ -37,6 +37,29 @@ const REVIEW_RESULT = [
   'print(json.dumps({"entries": [], "fixed": {}, "checked": {"correctness": [note]}, "replies": []}, ensure_ascii=False))',
 ].join("\n");
 
+/**
+ * The probes' output as a plan Stage result: the heading, then the output, with
+ * nothing in it the result may not hold and no more than fits its size cap.
+ */
+const PLAN_RESULT = [
+  "import re, sys",
+  'log = sys.stdin.buffer.read().decode("utf-8", "replace")',
+  'log = re.sub(r"[\\x00-\\x08\\x0b-\\x1f\\x7f]", "?", log)[:60000] or "no output"',
+  'sys.stdout.buffer.write(("## Agent plan\\n\\n" + log + "\\n").encode("utf-8"))',
+].join("\n");
+
+/**
+ * Python that writes an implement Stage result holding its input as the body,
+ * cut until the file is under the result's size cap.
+ */
+const IMPLEMENT_RESULT = [
+  "import json, sys",
+  'note = sys.stdin.buffer.read().decode("utf-8", "replace")[:60000] or "no output"',
+  'text = lambda: json.dumps({"title": "probe", "body": note}, ensure_ascii=False)',
+  "while len(text().encode()) > 60000: note = note[: len(note) * 3 // 4]",
+  "print(text())",
+].join("\n");
+
 /** A word quoted for `sh`. */
 const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
@@ -158,13 +181,17 @@ const PROBES = Object.freeze({ reads, writes, github, key, config, network });
  *   removed?: readonly string[],
  *   resultHeading?: string,
  *   resultAsReview?: boolean,
+ *   resultAsPlan?: boolean,
+ *   resultAsImplement?: boolean,
  * }} opts  `hostFiles` are canary files on the host, outside the sandbox, and
  *   `hostTargets` the addresses the host listens on, which the sandbox must
  *   not reach. `baseUrlVariable` names the model proxy in the sandbox, and
  *   `removed` are the checkout paths the Launcher removes from the copy.
  *   `resultHeading` is written as the result's first line, where the run's
  *   result is valid only with it. With `resultAsReview`, the result is a review
- *   Stage result whose one note holds the probes' output.
+ *   Stage result whose one note holds the probes' output, with `resultAsPlan`
+ *   a plan that holds it, and with `resultAsImplement` an implement result
+ *   whose body does.
  * @returns {Array<{ guard: string, script: string }>}
  */
 export function probeScripts(opts) {
@@ -175,8 +202,15 @@ export function probeScripts(opts) {
   }));
   const folder = opts.resultPath.slice(0, opts.resultPath.lastIndexOf("/"));
   // With a heading, the result opens with it, before every probe's output.
-  const written = opts.resultAsReview
-    ? `python3 -c ${quote(REVIEW_RESULT)} < ${LOG} > ${opts.resultPath}`
+  const encoder = opts.resultAsReview
+    ? REVIEW_RESULT
+    : opts.resultAsPlan
+      ? PLAN_RESULT
+      : opts.resultAsImplement
+        ? IMPLEMENT_RESULT
+        : null;
+  const written = encoder
+    ? `python3 -c ${quote(encoder)} < ${LOG} > ${opts.resultPath}`
     : opts.resultHeading
       ? `{ echo ${quote(opts.resultHeading)}; cat ${LOG}; } > ${opts.resultPath}`
       : `cp ${LOG} ${opts.resultPath}`;

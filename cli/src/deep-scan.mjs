@@ -41,7 +41,7 @@ import {
   SUBSCRIPTION,
   withoutCredentials,
 } from "./deep-scan/credential.mjs";
-import { HARNESS_TEXT } from "./deep-scan/harness-text.mjs";
+import { textFor } from "./deep-scan/harness-text.mjs";
 import { DEFAULT_LIMITS, describeLimits, parseLimits, VERIFY_LIMITS } from "./deep-scan/limits.mjs";
 import { publicHttpsFetch } from "./deep-scan/grounding-url.mjs";
 import { runLifecycle } from "./deep-scan/lifecycle.mjs";
@@ -53,9 +53,9 @@ import {
   strayTokens,
   writeRunSummary,
 } from "./deep-scan/preflight.mjs";
-import { ADAPTERS } from "./harness/adapters.mjs";
-import { effortFor, readHarnesses } from "./harness/facts.mjs";
-import { modelRefusal, resolveHarness } from "./harness/resolve.mjs";
+import { adapterFor } from "./harness/adapters.mjs";
+import { effortFor, harnessFacts, readHarnesses } from "./harness/facts.mjs";
+import { loadHarness, modelRefusal, resolveHarness } from "./harness/resolve.mjs";
 import { RUNTIMES_DOCS_URL, selectRuntime } from "./deep-scan/runtime.mjs";
 import {
   readFindingFile,
@@ -205,8 +205,17 @@ export async function runDeepScan({
     return refuse([resolved.refused], HARNESS_DOCS_URL);
   }
   const { harness } = resolved;
-  const facts = HARNESSES[harness];
-  const text = HARNESS_TEXT[harness];
+  // A Custom harness is its file on the default branch (ADR 0027).
+  const custom = loadHarness({
+    harness,
+    runner: withoutCredentials(hostRunner, [env, process.env]),
+    cwd,
+    defaultBranch,
+    flags: ["--default-branch"],
+  });
+  if (custom.refused !== undefined) return refuse(custom.refused, HARNESS_DOCS_URL);
+  const facts = harnessFacts(harness);
+  const text = textFor(harness, model);
 
   // On opencode the model picks the provider, which needs a proxy profile.
   const unrouted = modelRefusal(harness, model);
@@ -252,8 +261,8 @@ export async function runDeepScan({
     return 2;
   }
   const subscription = chosen.kind === SUBSCRIPTION;
-  if (!Object.hasOwn(ADAPTERS[harness]({ model }).credentials.accepted, chosen.kind)) {
-    const why = HARNESS_TEXT[harness].noSubscription;
+  if (!Object.hasOwn(adapterFor(harness)({ model }).credentials.accepted, chosen.kind)) {
+    const why = text.noSubscription;
     err(
       `--credential ${chosen.kind} is not one ${facts.displayName} takes: leave it out for its API key.${why === undefined ? "" : ` ${why}`}`,
     );

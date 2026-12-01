@@ -47,7 +47,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on eve
 | `docker/harness-images/`                     | The Harness images' Dockerfiles, and the script both workflows run.                                                                                     |
 | `.github/workflows/harness-live.yml`         | Prove each pinned harness against the stub model in the real sandbox, and report a failed weekly run.                                                   |
 | `.github/harness-live/`                      | The scripts that workflow runs: which changes need the suite, and the weekly failure's issue.                                                           |
-| `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them.                                                                      |
+| `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them, on each adapter and on a fixture Custom harness (`harness test`'s).  |
 | `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy.                                                                                                                           |
 | `.github/CODEOWNERS`                         | Review owners for kit-critical paths.                                                                                                                   |
 | `.claude/skills/`                            | Portable skills Consumers copy; a skill may carry its own `*.test.mjs` suites, which CI runs.                                                           |
@@ -109,7 +109,7 @@ The check also fails, naming the page, on an unknown fact name, a mistyped marke
 ## Action and dependency pins
 
 - Every `uses:` in `.github/workflows/` is pinned to a full commit SHA with a `# vX.Y.Z` comment. Dependabot bumps them weekly.
-- `anthropics/claude-code-action` is excluded from Dependabot and asserted by the contract tests. To bump it: read its release notes, update the SHA in all five reusable workflows and in `CLAUDE_ACTION_SHA` in the tests, and note it in the CHANGELOG. Also re-check the implement workflow's "Check branch naming inputs" step against the new version's branch naming (`validateBranchName`'s pattern, the default name and its 50-character cut, the fallback to default naming when a template's branch exists, and empty path-segment collapsing), and update the step and its tests if any of these changed. Then add the new SHA to `BUN_FOR_ACTION` in `scripts/bun-install-contract.test.py`, with the `bun-version` from that commit's `action.yml`. If the Bun version changed, update `BUN_VERSION`, `NPM_SHA256`, `RELEASE_SHA256` and the release asset id in the "Install Bun" step of all five reusable workflows. The npm registry publishes no SHA-256 (`dist.shasum` is SHA-1 and `dist.integrity` is base64 SHA-512). So download the tarball given as `dist.tarball` at `registry.npmjs.org/@oven/bun-linux-x64/<version>`, check it against `dist.integrity` (`openssl dgst -sha512 -binary <file> | openssl base64 -A` must print the text after its `sha512-` prefix), and record its `sha256sum` as `NPM_SHA256`. Take `RELEASE_SHA256` from that release's `SHASUMS256.txt`, and the asset id of `bun-linux-x64.zip` from `gh api repos/oven-sh/bun/releases/tags/bun-v<version>`.
+- `anthropics/claude-code-action` is excluded from Dependabot and asserted by the contract tests. To bump it: read its release notes, update the SHA in all five reusable workflows and in `CLAUDE_ACTION_SHA` in the tests, and note it in the CHANGELOG. Also re-check the implement workflow's "Check branch naming inputs" step against the new version's branch naming (`validateBranchName`'s pattern, the default name and its 50-character cut, the fallback to default naming when a template's branch exists, and empty path-segment collapsing), and update the step, `.github/agent-runtime/implement-branch.mjs` (the same naming on the Launcher's path) and their tests if any of these changed. Then add the new SHA to `BUN_FOR_ACTION` in `scripts/bun-install-contract.test.py`, with the `bun-version` from that commit's `action.yml`. If the Bun version changed, update `BUN_VERSION`, `NPM_SHA256`, `RELEASE_SHA256` and the release asset id in the "Install Bun" step of all five reusable workflows. The npm registry publishes no SHA-256 (`dist.shasum` is SHA-1 and `dist.integrity` is base64 SHA-512). So download the tarball given as `dist.tarball` at `registry.npmjs.org/@oven/bun-linux-x64/<version>`, check it against `dist.integrity` (`openssl dgst -sha512 -binary <file> | openssl base64 -A` must print the text after its `sha512-` prefix), and record its `sha256sum` as `NPM_SHA256`. Take `RELEASE_SHA256` from that release's `SHASUMS256.txt`, and the asset id of `bun-linux-x64.zip` from `gh api repos/oven-sh/bun/releases/tags/bun-v<version>`.
 - The actionlint image in `ci.yml` is pinned by digest; update the tag and digest together.
 - Each Harness image ([ADR 0029](docs/adr/0029-the-kit-publishes-one-image-per-harness-pinned-by-digest.md)) is pinned by digest in its adapter (`cli/src/harness/`), with the hash of its inputs beside it. To bump the CLI version or change the Dockerfile: push the change on a branch of this repository, let [harness-images.yml](.github/workflows/harness-images.yml) build and push the image (its check fails and prints the digest), write the `IMAGE_DIGEST` line it prints into the adapter, and push again. The `Tests` check fails until the recorded inputs match the Dockerfile and version. A fork's pull request cannot push, so a maintainer does the bump.
 - [harness-images-refresh.yml](.github/workflows/harness-images-refresh.yml) moves the base digests monthly and opens the pull request itself. That needs the repository setting **Allow GitHub Actions to create and approve pull requests**; without it the run fails after pushing its branch.
@@ -127,8 +127,8 @@ One-time setup:
 gh secret set CLAUDE_CODE_OAUTH_TOKEN              # from `claude setup-token`; or ANTHROPIC_API_KEY
 gh secret set AGENT_KIT_ADVISORIES_TOKEN           # fine-grained PAT: Repository security advisories RW
 gh secret set AGENT_KIT_DEPENDABOT_ALERTS_TOKEN    # optional; fine-grained PAT: Dependabot alerts R
-gh secret set OPENAI_API_KEY                       # only for a security audit or a review on codex
-gh secret set GEMINI_API_KEY                       # only for a review on gemini
+gh secret set OPENAI_API_KEY                       # only for a security audit, a plan or a review on codex
+gh secret set GEMINI_API_KEY                       # only for a plan or a review on gemini
 ```
 
 The Trigger labels, the same ones `agent-kit init` prints for a Consumer:
@@ -170,9 +170,10 @@ gh variable set AGENT_KIT_REVIEW_RESPONSE_ENABLED --body true
 # model in AGENT_KIT_SECURITY_AUDIT_MODEL, such as the one set below). In this
 # repository it runs through the Launcher on either harness, as a Proving run:
 # under gVisor, with the CLI from the trusted commit.
-# The review runs on codex or gemini too (AGENT_KIT_REVIEW_HARNESS, with that
-# provider's key). In this repository its claude-code run also goes through the
-# Launcher, as a Proving run, once the trusted commit holds the review Stage.
+# The plan and the review run on codex or gemini too (AGENT_KIT_PLAN_HARNESS,
+# AGENT_KIT_REVIEW_HARNESS, with that provider's key). In this repository their
+# claude-code runs also go through the Launcher, as Proving runs, once the
+# trusted commit holds the Stage.
 gh variable set AGENT_KIT_MODEL --body claude-opus-5-5
 gh variable set AGENT_KIT_SECURITY_AUDIT_MODEL --body claude-fable-5-2
 gh variable set AGENT_KIT_PLAN_EFFORT --body low
@@ -186,6 +187,8 @@ gh variable set AGENT_KIT_REVIEW_RESPONSE_MODE --body auto
 ```
 
 Also: install the [Claude GitHub App](https://github.com/apps/claude) on the repository (implementer) (see [getting-started §7](docs/getting-started.md#7-prepare-the-security-audit) for the audit). Review [security/threat-model.md](security/threat-model.md) before the first audit; it is a draft.
+
+The dogfood implement and Review response Callers also pass [your own GitHub App's](docs/plan-implement-review.md#your-own-github-app-optional) settings (`AGENT_KIT_APP_ID`, `AGENT_KIT_APP_PRIVATE_KEY`). Unset, the job token makes their pushes; set both or neither.
 
 A dogfood Deep scan runs on your machine, not in CI: `npx @mnaimfaizy/agent-kit deep-scan` from a checkout of `main` reads [.security/scan-recipe.yml](.security/scan-recipe.yml) and the Threat pack in `security/` (see [Running a deep scan](docs/security-audit.md#running-a-deep-scan)). Its entry points use the test-only shims and fixtures in [security/deep-scan/](security/deep-scan/README.md); run one with `node security/deep-scan/drive.mjs <fixture>`. When you change a guard, a delivery script or the CLI, update its fixture cases.
 

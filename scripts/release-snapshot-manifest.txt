@@ -96,3 +96,4 @@ cli/README.md
 cli/bin/agent-kit.mjs
 cli/src/
 cli/harnesses.json
+cli/custom-harness.schema.json

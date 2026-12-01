@@ -2,12 +2,17 @@
 // `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else Claude Code. An
 // unknown name is refused before anything runs, with the names there are; so
 // is a harness this version has no adapter for, and, on a security Stage, one
-// the model proxy cannot front (ADR 0023).
+// the model proxy cannot front (ADR 0023). A Custom harness, `custom:<name>`,
+// is then loaded from the trusted commit (ADR 0027).
 
+import { firstLine } from "../exec.mjs";
+import { detectDefaultBranch } from "../init.mjs";
 import { CLI_VERSION } from "../tags.mjs";
 import { ADAPTERS, DEFAULT_HARNESS } from "./adapters.mjs";
+import { isCustom } from "./custom/registry.mjs";
+import { loadCustomFile } from "./custom.mjs";
 import { providerOf } from "./opencode.mjs";
-import { SECURITY_STAGES } from "./support-levels.mjs";
+import { SECURITY_STAGES, STAGES } from "./support-levels.mjs";
 
 /** Every harness the kit names; `custom:<name>` names a Custom harness beside them. */
 export const HARNESS_NAMES = Object.freeze([
@@ -66,7 +71,7 @@ export function resolveHarness({ stage, flag, env = {} }) {
       refused: `${from} names opencode, which this version runs on the Deep scan alone.`,
     };
   }
-  if (!Object.hasOwn(ADAPTERS, harness)) {
+  if (!isCustom(harness) && !Object.hasOwn(ADAPTERS, harness)) {
     return {
       refused: `${from} names a harness with no adapter in this version: the Stage runs on ${Object.keys(ADAPTERS).join(" and ")}.`,
     };
@@ -86,4 +91,61 @@ export function modelRefusal(harness, model) {
   if (harness !== "opencode") return null;
   const chosen = providerOf(model);
   return "refused" in chosen ? chosen.refused : null;
+}
+
+/**
+ * Make `harness` ready to run: a Custom harness's file is read from the
+ * trusted commit, the one `trustedRef` names, else the default branch's tip as
+ * this checkout has it, and never from the checkout under review. A built-in
+ * harness needs nothing.
+ * @param {{
+ *   harness: string,
+ *   runner: import("../exec.mjs").Runner,
+ *   cwd: string,
+ *   trustedRef?: string,
+ *   defaultBranch?: string,
+ *   flags?: string[],
+ * }} opts `flags` are the caller's own options that name where to read from,
+ *   for a refusal to advise.
+ * @returns {{ refused?: string[] } | { text: string, commit: string, at: string }}
+ *   For a Custom harness that loaded, the file's text and the commit it is
+ *   from; for a built-in one, nothing.
+ */
+export function loadHarness({ harness, runner, cwd, trustedRef, defaultBranch, flags = [] }) {
+  if (!isCustom(harness)) return {};
+  const top = runner("git", ["-C", cwd, "rev-parse", "--show-toplevel"]);
+  if (top.status !== 0) {
+    return {
+      refused: [
+        top.status === null
+          ? `Could not run git: ${firstLine(top.stderr)}`
+          : `${cwd} is not a git repository; ${harness} is read from its trusted commit.`,
+      ],
+    };
+  }
+  const root = top.stdout.trim();
+  const branch = trustedRef ?? defaultBranch ?? detectDefaultBranch(runner, root);
+  const ref = trustedRef === undefined ? `refs/heads/${branch}` : trustedRef;
+  const found = runner("git", [
+    "-C",
+    root,
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "--end-of-options",
+    `${ref}^{commit}`,
+  ]);
+  if (found.status !== 0) {
+    return {
+      refused: [
+        trustedRef === undefined
+          ? `No local branch ${branch} (the default branch) to read ${harness} from: create or fetch it${flags.length ? `, or pass ${flags.join(" or ")}` : ""}.`
+          : `The trusted ref ${trustedRef} is not a commit this checkout has: fetch it, or leave it out.`,
+      ],
+    };
+  }
+  const commit = found.stdout.trim();
+  const at = `${branch} (${commit.slice(0, 12)})`;
+  const loaded = loadCustomFile({ harness, runner, root, commit, at, stages: STAGES });
+  return "refused" in loaded ? { refused: loaded.refused } : { text: loaded.text, commit, at };
 }

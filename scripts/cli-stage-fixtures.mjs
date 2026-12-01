@@ -53,7 +53,12 @@ export const COPY_TRANSCRIPT = "~tar -c -f - -C /agent-kit/logs agent.log";
 export const COPY_ERRORS = "~tar -c -f - -C /agent-kit/logs agent.err";
 
 /** A gVisor host whose agent leaves `report` (null: none), its stream and its error output. */
-export function stageHost({ report = AUDIT_REPORT, resultName = "report.md", extra = {} } = {}) {
+export function stageHost({
+  report = AUDIT_REPORT,
+  resultName = "report.md",
+  bundle,
+  extra = {},
+} = {}) {
   return gvisorWith({
     ...NO_REGISTRIES,
     [COPY_OUT.replace("report.md", resultName)]:
@@ -62,6 +67,15 @@ export function stageHost({ report = AUDIT_REPORT, resultName = "report.md", ext
         : { status: 0, base64: fileTar(resultName, report) },
     [COPY_TRANSCRIPT]: { status: 0, base64: fileTar("agent.log", TRANSCRIPT) },
     [COPY_ERRORS]: { status: 0, base64: fileTar("agent.err", ERROR_OUTPUT) },
+    // The writing Stage's git bundle (null: none).
+    ...(bundle === undefined
+      ? {}
+      : {
+          [COPY_OUT.replace("report.md", "branch.bundle")]:
+            bundle === null
+              ? { status: 3, stderr: "no file at /agent-kit/out/branch.bundle" }
+              : { status: 0, base64: fileTar("branch.bundle", bundle) },
+        }),
     ...extra,
   });
 }
@@ -88,12 +102,14 @@ export async function runStage(
     brief = BRIEF,
     command = ["stage", "audit"],
     paths = true,
+    bundle = false,
   } = {},
 ) {
   const outDir = mkdtempSync(join(tmp, "stage-"));
   const briefFile = join(outDir, "brief.md");
   writeFileSync(briefFile, brief);
   const result = join(outDir, "result.md");
+  const bundleFile = join(outDir, "branch.bundle");
   const transcript = join(outDir, "transcript.log");
   const errorLog = join(outDir, "errors.log");
   const out = [];
@@ -115,6 +131,7 @@ export async function runStage(
             errorLog,
           ]
         : []),
+      ...(bundle ? ["--bundle", bundleFile] : []),
       ...(provingRun ? ["--proving-run"] : []),
       ...args,
     ],
@@ -144,6 +161,7 @@ export async function runStage(
     outDir,
     timers,
     result: read(result),
+    bundle: read(bundleFile),
     transcript: read(transcript),
     errorLog: read(errorLog),
   };

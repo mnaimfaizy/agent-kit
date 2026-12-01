@@ -17,7 +17,7 @@ import { callerKeyFor, withoutCredentials } from "../deep-scan/credential.mjs";
 import { dockerDriver } from "../deep-scan/docker-driver.mjs";
 import { StepFailed } from "../deep-scan/steps.mjs";
 import { tarOf } from "../deep-scan/tar.mjs";
-import { ADAPTERS } from "../harness/adapters.mjs";
+import { adapterFor } from "../harness/adapters.mjs";
 import { startModelProxy } from "../deep-scan/model-proxy.mjs";
 
 /** Where the Stage's result goes in the sandbox. */
@@ -76,7 +76,7 @@ export async function runReadOnlyStage({
   const call = (cmd, args, opts = {}) => runner.start(cmd, args, { ...opts, signal });
   const id = randomBytes(6).toString("hex");
   const request = { stage: "review", credentialKind, model };
-  const adapter = ADAPTERS[harness];
+  const adapter = adapterFor(harness);
   const driver = dockerDriver({ runtime, id, call, plan: adapter(request) });
   const steps = { setup: [], start: [], ready: [], seed: [], registries: [], grounding: [] };
   const must = (condition, why) => {

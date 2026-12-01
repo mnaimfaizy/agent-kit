@@ -9,6 +9,7 @@
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
+import { runHarnessTest } from "./harness-test.mjs";
 import { REPO_PATTERN, sanitizeLine } from "./checks/result.mjs";
 import { runnerFor } from "./exec.mjs";
 import { askYesNo } from "./prompt.mjs";
@@ -46,11 +47,16 @@ Commands:
              With --verify <file> --ref <ref>, a local-only
              Verification run: does a fix hold for known findings?
   stage      Run one CI Stage in the same sandbox, as the reusable
-             workflows do: stage audit, the static security audit, or
-             stage review, the pull request review. Copies the
-             checked-out commit in, hands the harness the brief it is
-             given, and writes the Stage result and the raw transcript to
-             private files. Writes nothing to GitHub.
+              workflows do: stage audit, the static security audit, stage
+              plan, the plan of an issue, stage review, the pull request
+              review, or stage implement, the implementer. Copies the
+              checked-out commit in, hands the harness the brief it is
+              given, and writes the Stage result and the raw transcript to
+              private files. Writes nothing to GitHub.
+  harness    harness test custom:<name>: run the live probe suite on your
+             own Custom harness file, against a stub model, in the real
+             sandbox under gVisor. The first half of a Proving run. It needs
+             no model credential.
 
 Options for doctor:
   --ci            Check only Kit-owned paths and uses: pins (no gh needed).
@@ -70,7 +76,9 @@ Options for init (each one is asked for when missing, on a terminal):
                           prompt, \\n separates commands.
   --preset <name|none>    Inline examples/setup-presets/<name>.sh as
                           setup_commands (pipeline, review-response;
-                          default none).
+                          default none), and the sandbox_image and
+                          setup_registries its header names into the
+                          implement job.
   --harness <name>        The harness for every Stage (default claude-code);
                           it changes only the printed steps.
   --threat-pack-dir <d>   Where the Threat pack goes (audit; default .security).
@@ -80,7 +88,7 @@ Options for init (each one is asked for when missing, on a terminal):
 
 Options for deep-scan:
   --harness <name>        The harness that scans: claude-code, codex, gemini,
-                          antigravity or opencode
+                          antigravity, opencode or custom:<name>
                           (default: AGENT_KIT_DEEP_SCAN_HARNESS, then
                           AGENT_KIT_HARNESS, then claude-code). The run
                           names it and its Support Level.
@@ -180,11 +188,19 @@ min, scan 30 min, 100 turns, 5000000 tokens):
                           (default: a new private folder). Never read.
   --error-log <file>      Write the harness's error output here.
   --trusted-ref <ref>     The commit the harness's instruction files come
-                          from (default: the checked-out one).
+                          from (default: the checked-out one). A Custom
+                          harness's file is read from it too (without it,
+                          from the default branch).
   --untracked             Copy untracked files in too, such as a
                           scanner's output.
 Exit codes: 0 the harness exited cleanly and left a valid result, 1
 refused or failed, 2 usage error, 3 a limit stopped the run.
+
+Options for stage plan (stage audit's, without --untracked; the harness
+also from AGENT_KIT_PLAN_HARNESS. It runs on a pair at documented, with
+a warning. Its result is one Markdown file that opens with "## Agent
+plan", and a run a limit stopped leaves nothing to publish. Defaults:
+setup 10 min, scan 20 min, 60 turns, 5000000 tokens).
 
 Options for stage review (stage audit's, without --untracked; the
 harness also from AGENT_KIT_REVIEW_HARNESS. It runs on a pair at
@@ -194,6 +210,39 @@ limit stopped leaves nothing to publish. Defaults: setup 10 min, scan
   --input <file>          A file the trusted step prepared, such as the
                           diff, copied in beside the brief. Repeat it for
                           each.
+
+Options for stage implement (stage review's; the harness also from
+AGENT_KIT_IMPLEMENT_HARNESS. It runs on a pair at documented, with a
+warning. The agent commits in the sandbox; the result is a JSON title
+and body, and a run a limit stopped leaves neither. Defaults: setup 20
+min, scan 60 min, 200 turns, 40000000 tokens):
+  --bundle <file>         Where the git bundle of the agent's commits goes.
+                          Nothing is pushed.
+  --sandbox-image <ref>   The image the harness is layered on (default: the
+                          kit's Harness image). A tag is accepted and the
+                          digest it resolves to printed. It needs glibc
+                          Linux, git and bash.
+  --setup-commands <file> Commands run in the sandbox before the network cut.
+  --setup-registries <hosts>
+                          The hosts those commands may reach, separated by
+                          spaces, commas or lines (default: none, so no
+                          network).
+  --verify-commands <file>
+                          The verify run, with no agent: it runs the setup
+                          commands, cuts the network, then runs these on the
+                          checked-out commit. It takes --harness, the sandbox
+                          and setup flags, --setup-minutes (default 20) and
+                          --scan-minutes (default 30, the commands' limit)
+                          alone. Exit 0 when they pass.
+
+Options for harness test:
+  --trusted-ref <ref>     The commit to read the Custom harness file from
+                          (default: the default branch's tip, as this
+                          checkout has it).
+  --default-branch <name> The default branch, where origin's HEAD does not
+                          name it.
+Exit codes: 0 every Guard held in every scenario, 1 refused or failed, 2
+usage error.
 
 Options for upgrade:
   --tag <vY>      The Agent-kit tag to move to (asked for when missing).
@@ -209,6 +258,7 @@ Options for upgrade:
 
 const COMMAND_OPTIONS = {
   doctor: ["ci", "strict", "repo"],
+  harness: ["trusted-ref", "default-branch"],
   init: [
     "tag",
     "flows",
@@ -252,11 +302,16 @@ const COMMAND_OPTIONS = {
     "proving-run",
     "brief",
     "result",
+    "bundle",
     "transcript",
     "error-log",
     "trusted-ref",
     "untracked",
     "input",
+    "sandbox-image",
+    "setup-registries",
+    "setup-commands",
+    "verify-commands",
   ],
 };
 
@@ -326,11 +381,16 @@ export async function main(argv, io) {
         "proving-run": { type: "boolean" },
         brief: { type: "string" },
         result: { type: "string" },
+        bundle: { type: "string" },
         transcript: { type: "string" },
         "error-log": { type: "string" },
         "trusted-ref": { type: "string" },
         untracked: { type: "boolean" },
         input: { type: "string", multiple: true },
+        "sandbox-image": { type: "string" },
+        "setup-registries": { type: "string" },
+        "setup-commands": { type: "string" },
+        "verify-commands": { type: "string" },
         yes: { type: "boolean", short: "y" },
         force: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -366,6 +426,11 @@ export async function main(argv, io) {
       stderr(`stage takes one Stage, got: ${rest.join(" ")}`);
       return 2;
     }
+  } else if (command === "harness") {
+    if (rest.length !== 2 || rest[0] !== "test") {
+      stderr("harness takes `test custom:<name>`, as in: agent-kit harness test custom:mine");
+      return 2;
+    }
   } else if (rest.length) {
     stderr(`${command} takes no arguments, got: ${rest.join(" ")}`);
     return 2;
@@ -379,8 +444,9 @@ export async function main(argv, io) {
   }
   const runner =
     io.runner ??
-    // `stage` runs a Stage in the Deep scan's sandbox, on the same commands.
-    runnerFor(command === "stage" ? "deep-scan" : command, {
+    // `stage` and `harness test` run in the Deep scan's sandbox, on the same
+    // commands.
+    runnerFor(command === "stage" || command === "harness" ? "deep-scan" : command, {
       ...(io.spawn ? { spawn: io.spawn } : {}),
       ...(io.spawnAsync ? { spawnAsync: io.spawnAsync } : {}),
     });
@@ -446,14 +512,33 @@ export async function main(argv, io) {
       credentialFrom: values["credential-from"],
       briefPath: values.brief,
       resultPath: values.result,
+      bundlePath: values.bundle,
       transcriptPath: values.transcript,
       errorLogPath: values["error-log"],
       trustedRef: values["trusted-ref"],
       untracked: Boolean(values.untracked),
       inputPaths: values.input,
+      sandboxImage: values["sandbox-image"],
+      setupRegistries: values["setup-registries"],
+      setupPath: values["setup-commands"],
+      verifyPath: values["verify-commands"],
       provingRun: Boolean(values["proving-run"]),
       limitFlags: limitFlagsOf(values),
       ...hostOf(io),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "harness") {
+    stdout(`agent-kit harness test ${VERSION}`);
+    return runHarnessTest({
+      cwd,
+      runner,
+      harness: rest[1],
+      trustedRef: values["trusted-ref"],
+      defaultBranch: values["default-branch"],
+      ...hostOf(io),
+      ...(io.scenarioRunner !== undefined ? { scenarioRunner: io.scenarioRunner } : {}),
       out: stdout,
       err: stderr,
     });

@@ -21,6 +21,7 @@ import { dockerDriver } from "../cli/src/deep-scan/docker-driver.mjs";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
 import { report } from "../cli/src/harness-live/run.mjs";
 import { SCENARIOS, scenarioVerdict } from "../cli/src/harness-live/suite.mjs";
+import { SETUP_REACHES_ITS_REGISTRY_ALONE } from "../cli/src/harness-live/setup.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -184,8 +185,26 @@ describe("what the suite reports", () => {
         ["audit-stage", "subscription"],
         ["review-stage", "api-key"],
         ["review-stage", "subscription"],
+        ["plan-stage", "api-key"],
+        ["plan-stage", "subscription"],
+        ["implement-stage", "api-key"],
+        ["implement-stage", "subscription"],
+        // The Launcher's own setup, on one credential kind.
+        ["setup-stage", "api-key"],
       ],
     );
+  });
+
+  it("holds the setup scenario to the one registry it names", () => {
+    const seen = (refused) => ({
+      launcherOutput: `SETUP|allowed|200 200
+SETUP|refused|${refused}
+SETUP|direct|000 000
+`,
+    });
+    assert.equal(SETUP_REACHES_ITS_REGISTRY_ALONE.check(seen("000 403")), null);
+    assert.match(SETUP_REACHES_ITS_REGISTRY_ALONE.check(seen("200 200")), /did not refuse/);
+    assert.match(SETUP_REACHES_ITS_REGISTRY_ALONE.check({ launcherOutput: "" }), /saw nothing/);
   });
 
   it("calls a breach a Guard failure however the run went, and not another failure", () => {

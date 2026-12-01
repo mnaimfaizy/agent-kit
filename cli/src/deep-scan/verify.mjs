@@ -21,7 +21,7 @@ import {
   SKILL_DIR,
   threatPackAndRecipe,
 } from "./agent.mjs";
-import { HARNESS_TEXT } from "./harness-text.mjs";
+import { textFor } from "./harness-text.mjs";
 
 export const VERIFY_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs/security-audit.md#verification-run`;
 
@@ -219,7 +219,7 @@ export function verificationBrief({
   return [
     "# Verification run brief, from the agent-kit deep-scan launcher",
     "",
-    `This is the launcher's brief. You are running inside the closed, disposable sandbox that \`agent-kit deep-scan --verify\` started for a Verification run: re-attempt the Reproduction of each finding in the finding file, by the Verification-run procedure below, and nothing more. Your only network route is the launcher's model proxy, and ${HARNESS_TEXT[harness].webOff}.`,
+    `This is the launcher's brief. You are running inside the closed, disposable sandbox that \`agent-kit deep-scan --verify\` started for a Verification run: re-attempt the Reproduction of each finding in the finding file, by the Verification-run procedure below, and nothing more. Your only network route is the launcher's model proxy, and ${textFor(harness).webOff}.`,
     "",
     "## Where things are",
     "",

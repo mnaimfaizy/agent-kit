@@ -81,7 +81,13 @@ describe("what it holds for each built-in harness", () => {
     const wired = (name) =>
       STAGES.filter((stage) => shipped().harnesses[name].supportLevels[stage].wired);
     assert.deepEqual(wired("claude-code"), STAGES);
-    assert.deepEqual(wired("codex"), ["deep-scan", "security-audit", "review"]);
+    assert.deepEqual(wired("codex"), [
+      "deep-scan",
+      "security-audit",
+      "review",
+      "plan",
+      "implement",
+    ]);
   });
 
   it("holds opencode's secret per provider, no effort setting, every pair at documented", () => {

@@ -80,12 +80,12 @@
         "plan": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "implement": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "review-response": {
           "level": "documented",
@@ -124,12 +124,12 @@
         "plan": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "implement": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "review-response": {
           "level": "documented",

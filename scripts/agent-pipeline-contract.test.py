@@ -245,7 +245,19 @@ def test_agent_authored_code_never_runs_beside_write_or_oidc_credentials() -> No
     wf = yaml.safe_load(read(IMPLEMENT_WORKFLOW))
     jobs = wf["jobs"]
     assert wf["permissions"] == {"contents": "read"}
-    assert set(jobs) == {"implement", "verify", "open-pr", "keep-draft", "consume-label"}
+    # The Launcher path's jobs are held by implement-launcher-workflow-contract.
+    assert set(jobs) == {
+        "prepare",
+        "implement",
+        "launch",
+        "publish",
+        "verify",
+        "open-pr",
+        "draft-pr",
+        "report",
+        "keep-draft",
+        "consume-label",
+    }
 
     implement = jobs["implement"]
     assert implement["permissions"]["id-token"] == "write"
@@ -262,14 +274,21 @@ def test_agent_authored_code_never_runs_beside_write_or_oidc_credentials() -> No
     assert not any('bash -c "$VERIFY"' in s.get("run", "") for s in implement["steps"])
 
     verify = jobs["verify"]
-    assert verify["permissions"] == {"contents": "read"}
-    assert verify["needs"] == "implement"
+    assert verify["permissions"] == {"contents": "read", "packages": "read"}
+    assert verify["needs"] == ["prepare", "implement", "publish"]
     checkout = verify["steps"][0]
-    assert checkout["with"]["ref"] == "${{ needs.implement.outputs.branch }}"
+    assert checkout["with"]["ref"] == "${{ needs.publish.outputs.sha || needs.implement.outputs.branch }}"
     assert checkout["with"]["persist-credentials"] is False
     assert [s.get("name") for s in verify["steps"][1:]] == [
+        # The claude-code-action path runs the commands on the runner.
         "Run caller-owned setup commands",
         "Run caller-owned verify commands",
+        # The Launcher's path runs them in the sandbox.
+        "Install gVisor (pinned, checksum-verified)",
+        "Set up Node",
+        "Install the agent-kit CLI (pinned)",
+        "Pull the Sandbox image",
+        "Verify in the Sandbox image (agent-kit stage implement)",
     ]
 
     open_pr = jobs["open-pr"]
@@ -283,7 +302,9 @@ def test_agent_authored_code_never_runs_beside_write_or_oidc_credentials() -> No
     for name, job in jobs.items():
         if name != "implement":
             assert "id-token" not in job.get("permissions", {}), name
-            assert job.get("permissions", {}).get("contents", "read") == "read", name
+            # The Launcher path's push, in a job no agent and no branch code runs in.
+            expected = "write" if name == "publish" else "read"
+            assert job.get("permissions", {}).get("contents", "read") == expected, name
 
 
 def test_open_pr_job_detects_an_existing_pr_and_runs_the_helper_through_bash() -> None:

@@ -183,7 +183,9 @@ before(() => {
   git(kit, "rm", "-q", "examples/review-response-caller.yml");
   git(kit, "commit", "-qm", "no review-response example");
   git(kit, "tag", "-a", NO_RESPONSE, "-m", NO_RESPONSE);
-  writeTree(kit, Object.fromEntries(Object.entries(examples).map(([p, t]) => [p, older(t)])));
+  // Those tags knew no GitHub App of the Consumer's own either.
+  const beforeApp = (text) => older(text).replace(/^.*AGENT_KIT_APP.*\n/gm, "");
+  writeTree(kit, Object.fromEntries(Object.entries(examples).map(([p, t]) => [p, beforeApp(t)])));
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "older variable names");
   git(kit, "tag", "-a", OLD_NAMES, "-m", OLD_NAMES);
@@ -299,6 +301,16 @@ describe("init: both flows from flags", () => {
     assert.match(text, /\n {6}setup_commands: \|\n {8}#!\/usr\/bin\/env bash\n/);
     assert.ok(text.includes(examples["examples/setup-presets/node.sh"].split("\n")[1]));
     assert.equal(parseCaller(text).jobs.length, 3);
+  });
+
+  it("writes the preset's sandbox_image and setup_registries beside its setup_commands", () => {
+    const text = read(dir, ".github/workflows/agent-pipeline.yml");
+    assert.match(
+      text,
+      /\n {6}sandbox_image: "node:22-bookworm"\n {6}setup_registries: \|\n {8}registry\.npmjs\.org\n {6}setup_commands: \|\n/,
+    );
+    // Each is an input of its own, not a line of the script.
+    assert.doesNotMatch(text, /^ {8}# (sandbox_image|setup_registries):/m);
   });
 
   it("writes the audit Caller pointing at the Threat pack", () => {
@@ -469,7 +481,10 @@ describe("init: choices", () => {
     assert.match(asked[3], /Default branch \[main\]/);
     assert.match(asked[6], /Harness for every Stage \[claude-code\]/);
     assert.match(read(dir, ".github/workflows/agent-pipeline.yml"), /base_branch: "main"/);
-    assert.match(read(dir, ".github/workflows/agent-pipeline.yml"), /PYTHON_VERSION=/);
+    assert.match(
+      read(dir, ".github/workflows/agent-pipeline.yml"),
+      /sandbox_image: "python:3.12-bookworm"/,
+    );
   });
 
   it("takes the default branch from origin's HEAD, and says which it used", async () => {
@@ -823,7 +838,8 @@ describe("init: the harness", () => {
       .map((l) => l.slice(4))
       .filter((c) => pattern.test(c));
   const HARNESS_COMMANDS = /_HARNESS/;
-  const SECRETS = /^gh secret set/;
+  // The model secrets and the audit's: not the optional GitHub App's own step.
+  const SECRETS = /^gh secret set(?! AGENT_KIT_APP_)/;
   const CLAUDE = HARNESS_FACTS.harnesses["claude-code"].secrets;
   const has = (text, part) => assert.ok(text.includes(part), `${part}\n${text}`);
 
@@ -892,11 +908,14 @@ describe("init: the harness", () => {
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
       "gh variable set AGENT_KIT_HARNESS --body codex",
-      ...["PLAN", "IMPLEMENT", "SECURITY_AUDIT", "REVIEW_RESPONSE"].map(
+      ...["SECURITY_AUDIT", "REVIEW_RESPONSE"].map(
         (stage) => `gh variable set AGENT_KIT_${stage}_HARNESS --body claude-code`,
       ),
     ]);
-    has(res.text, `  plan stays on Claude Code: ${SHIPPED} does not run it on Codex CLI yet.\n`);
+    has(
+      res.text,
+      `  Review response stays on Claude Code: ${SHIPPED} does not run it on Codex CLI yet.\n`,
+    );
     // The review runs on Codex, so its secret is asked for beside Claude Code's.
     assert.deepEqual(matching(res.text, SECRETS), [
       "gh secret set OPENAI_API_KEY",
@@ -910,7 +929,7 @@ describe("init: the harness", () => {
     const res = await withHarness("codex", args);
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(matching(res.text, /AGENT_KIT_PLAN_HARNESS/), []);
-    assert.equal(matching(res.text, HARNESS_COMMANDS).length, 4);
+    assert.equal(matching(res.text, HARNESS_COMMANDS).length, 3);
     assert.deepEqual(matching(res.text, SECRETS).slice(0, 2), [
       "gh secret set OPENAI_API_KEY",
       "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
@@ -961,7 +980,7 @@ describe("init: the harness", () => {
     const flows = (f) => ALL.map((a) => (a === "pipeline,audit,review-response" ? f : a));
     const pipeline = await withHarness("cursor", flows("pipeline"));
     assert.equal(pipeline.code, 0, pipeline.text);
-    assert.deepEqual(matching(pipeline.text, /_HARNESS|^gh secret set/), [
+    assert.deepEqual(matching(pipeline.text, /_HARNESS|^gh secret set(?! AGENT_KIT_APP_)/), [
       "gh variable set AGENT_KIT_HARNESS --body cursor",
       "gh secret set CURSOR_API_KEY",
     ]);
@@ -1112,6 +1131,32 @@ describe("init: answers and flags", () => {
     });
     assert.ok(lines.some((l) => l.includes("--description 'Agent-kit: review this PR'")));
     assert.ok(!lines.some((l) => /AGENT_KIT_ADVISORIES_TOKEN|SECURITY_AUDIT/.test(l)));
+  });
+
+  it("prints your own GitHub App's steps as optional, where a Caller offers it", () => {
+    const steps = (flows, callers) =>
+      manualSteps({
+        flows,
+        tag: TAG,
+        kitRepo: KIT,
+        serverUrl: "https://github.com",
+        callers,
+      }).join("\n");
+    const offered = readRepo("examples/plan-implement-review-caller.yml");
+    const text = steps(["pipeline"], offered);
+    assert.match(text, /\d\. Optional, your own GitHub App/);
+    assert.match(text, /Contents and Pull requests: read and write/);
+    assert.match(text, /uncomment app_id and app_private_key/);
+    assert.match(text, /\$ gh variable set AGENT_KIT_APP_ID\n/);
+    assert.match(text, /\$ gh secret set AGENT_KIT_APP_PRIVATE_KEY\n/);
+    assert.match(text, /< path\/to\/your-app\.private-key\.pem/);
+    assert.match(
+      steps(["review-response"], readRepo("examples/review-response-caller.yml")),
+      /Optional, your own GitHub App/,
+    );
+    // A tag whose Callers do not know it, and a flow that pushes nothing.
+    assert.doesNotMatch(steps(["pipeline"], "on: issues"), /AGENT_KIT_APP/);
+    assert.doesNotMatch(steps(["audit"], offered), /AGENT_KIT_APP/);
   });
 });
 
