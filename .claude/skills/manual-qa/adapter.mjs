@@ -1368,10 +1368,7 @@ export function runReadiness(
   // With a plan, the scenarios' surfaces, and the config's when the surface question
   // could move scenarios onto it; with none, the configured list (or effective surface).
   const surfaces = plan?.scenarios?.length
-    ? [
-        ...plan.scenarios.map((scenario) => scenario.surface),
-        ...(surfaceConflict ? configured : []),
-      ]
+    ? [...plan.scenarios.map((scenario) => scenario.surface), ...(surfaceDispute ? configured : [])]
     : configured.length
       ? configured
       : [effective.surface];

@@ -453,6 +453,16 @@ test("the surface question names a scenario that keeps its own Surface", () => {
   );
   assert.ok(readiness.notes.some((note) => note.includes("neither answer moves one")));
   assert.equal(readiness.ready, true);
+  let toolsChecked = false;
+  runReadiness(
+    readQaConfig(reader({ "qa.config.yml": STACK_RUN.join("\n") })),
+    validatePlan(allOwn).plan,
+    () => {
+      toolsChecked = true;
+      return { chromium: false, ffmpeg: false };
+    },
+  );
+  assert.equal(toolsChecked, false);
 });
 
 test("no surface question when the config agrees with the plan or gives no surface", () => {
