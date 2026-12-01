@@ -14,6 +14,7 @@ import {
   dockerCalls,
   lifecycle,
   makeRepo,
+  recipe,
   recipeRepo,
   run,
   sbxCalls,
@@ -132,18 +133,74 @@ describe("agent-kit deep-scan on a Custom harness", () => {
     assert.match(res.err, /support_levels/);
   });
 
-  it("refuses it on Docker Sandboxes, before anything is built there", async () => {
-    const res = await run(repo(attesting("deep-scan")), HARNESS, { env: ENV, host: sbxHost() });
-    assert.equal(res.code, 1, res.text);
-    assert.match(res.err, /REFUSED {2}A Custom harness .*outside the sandbox/);
-    assert.deepEqual(dockerCalls(res), []);
-    assert.ok(!sbxCalls(res).some((a) => a[0] === "create" || a[0] === "template"));
-  });
-
   it("refuses an invalid file, naming why", async () => {
     const bad = JSON.stringify({ ...JSON.parse(FILE), version: "latest" });
     const res = await run(repo(bad), HARNESS, { env: ENV });
     assert.equal(res.code, 1, res.text);
     assert.match(res.err, /version: must be an exact version/);
+  });
+});
+
+describe("agent-kit deep-scan on a Custom harness on Docker Sandboxes", () => {
+  const onSbx = (text, extra = {}) =>
+    run(
+      makeRepo({
+        committed: { ".security/scan-recipe.yml": text, [PATH]: attesting("deep-scan") },
+      }),
+      HARNESS,
+      { env: ENV, host: sbxHost(extra) },
+    );
+  const installs = (a) => a[0] === "exec" && a.at(-1).includes("npm install");
+
+  for (const [name, text, base] of [
+    ["the recipe's image", VALID, /^FROM node:22-bookworm$/m],
+    ["the kit's base", recipe({ drop: ["image"] }), /^FROM node:24-trixie@sha256:[0-9a-f]{64}$/m],
+  ]) {
+    it(`builds nothing of the file's on the host, on ${name}`, async () => {
+      const res = await onSbx(text);
+      assert.equal(res.code, 0, res.text);
+      const built = dockerfile(res);
+      assert.match(built, base);
+      assert.doesNotMatch(built, /npm|apt-get|@openai\/codex/);
+      assert.match(built, /^ENV PATH="\/opt\/agent-kit\/custom\/bin:\$\{PATH\}"$/m);
+      assert.equal(dockerCalls(res).filter((a) => a[0] === "build").length, 1);
+      assert.ok(!dockerCalls(res).some((a) => a[0] === "run" || a[0] === "exec"));
+    });
+  }
+
+  it("installs it inside the empty sandbox, with the npm registry alone reachable", async () => {
+    const res = await onSbx(VALID);
+    assert.equal(res.code, 0, res.text);
+    const calls = sbxCalls(res);
+    const at = (predicate) => calls.findIndex(predicate);
+    const rule = (verb) => (a) =>
+      a[0] === "policy" && a[1] === verb && a.includes("registry.npmjs.org:443");
+    const order = [
+      at((a) => a[0] === "create"),
+      at(rule("allow")),
+      at(installs),
+      at(rule("rm")),
+      at((a) => a[0] === "cp"),
+    ];
+    assert.ok(
+      order.every((i) => i >= 0),
+      String(order),
+    );
+    assert.deepEqual(
+      order,
+      [...order].sort((a, b) => a - b),
+    );
+    assert.match(
+      calls[order[2]].at(-1),
+      /npm install --global --prefix \/opt\/agent-kit\/custom .*'@openai\/codex@0\.172\.0'/,
+    );
+  });
+
+  it("ends before anything is copied in when the install fails", async () => {
+    const res = await onSbx(VALID, { "~npm install": { status: 1, stderr: "E404" } });
+    assert.equal(res.code, 1, res.text);
+    assert.match(res.err, /FAILED {2}installing @openai\/codex@0\.172\.0 in the sandbox/);
+    assert.ok(!sbxCalls(res).some((a) => a[0] === "cp"));
+    assert.ok(sbxCalls(res).some((a) => a[0] === "rm"));
   });
 });
