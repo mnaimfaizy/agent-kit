@@ -67,7 +67,6 @@ examples/explainer-config.md
 examples/setup-presets/python.sh
 examples/setup-presets/node.sh
 examples/setup-presets/mixed.sh
-examples/setup-presets/redis-service.sh
 examples/threat-pack/threat-model.md
 examples/threat-pack/findings-ledger.md
 examples/qa.config.yml

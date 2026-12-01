@@ -31,6 +31,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
+  parseProtectedPaths,
   parseResponse,
   receiveRound,
 } from "../agent-review-response/review-response.mjs";
@@ -96,7 +97,12 @@ export function validateBundle({ cwd, bundle, start }) {
     throw new Error("there is no bundle file within the size cap");
   }
   try {
-    const round = receiveRound({ cwd, bundle, start, extraProtected: [LOCAL_ACTIONS] });
+    const extraProtected = [
+      LOCAL_ACTIONS,
+      // The Caller's own paths (extra_protected_paths), as the claude-code-action path holds.
+      ...parseProtectedPaths(process.env.EXTRA_PROTECTED_PATHS ?? ""),
+    ];
+    const round = receiveRound({ cwd, bundle, start, extraProtected });
     if (round.commits.some((c) => c.paths.some(isHarnessPath))) {
       throw new Error("the round touches a protected path");
     }
@@ -146,8 +152,6 @@ function push({ bundle, result, workList, start, headRef, out, notes }) {
     console.log("The round handed over no commits.");
     return;
   }
-  const round = validateBundle({ cwd: process.cwd(), bundle, start });
-
   // The branch as it is now. If anyone pushed since the round began, its
   // commits no longer sit on the tip and are left unpushed.
   git(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", `refs/heads/${headRef}`], tokenEnv());
@@ -155,6 +159,7 @@ function push({ bundle, result, workList, start, headRef, out, notes }) {
     note("The round's commits were not pushed: the branch moved while the round ran.");
     return;
   }
+  const round = validateBundle({ cwd: process.cwd(), bundle, start });
   try {
     git(
       [

@@ -31,6 +31,7 @@
  *   EXTRA_PROTECTED_PATHS  paths the Caller adds to the protected list, one per
  *                          line or comma-separated, from the repository root
  *   RESPONSE               publish: the agent's review-response.json, as text
+ *   RESPONSE_FILE          publish: the same, as a file (the Launcher path)
  *   ROUND_NOTES            publish: trusted notes for the summary, one per line
  */
 
@@ -990,7 +991,10 @@ function publish({ pr, startHead, roundFile, runUrl, notes }) {
 
   let response;
   try {
-    const text = process.env.RESPONSE ?? "";
+    // The Launcher path hands the result over as a file the job fetched; the
+    // claude-code-action path, as a job output.
+    const file = process.env.RESPONSE_FILE ?? "";
+    const text = file === "" ? (process.env.RESPONSE ?? "") : readFileSync(file, "utf8");
     if (text.trim() === "") throw new Error("the agent wrote no response file");
     response = parseResponse(text);
   } catch (error) {
