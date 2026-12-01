@@ -154,7 +154,10 @@ function push({ bundle, result, workList, start, headRef, out, notes }) {
   }
   // The branch as it is now. If anyone pushed since the round began, its
   // commits no longer sit on the tip and are left unpushed.
-  git(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", `refs/heads/${headRef}`], tokenEnv());
+  git(
+    ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", `refs/heads/${headRef}`],
+    tokenEnv(),
+  );
   if (git(["rev-parse", "FETCH_HEAD"]) !== start) {
     note("The round's commits were not pushed: the branch moved while the round ran.");
     return;

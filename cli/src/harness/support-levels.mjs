@@ -42,8 +42,8 @@ const documented = () => ({ level: "documented", run: null });
  */
 const WIRED = Object.freeze({
   "claude-code": STAGES,
-  codex: ["deep-scan", "security-audit", "review", "plan", "implement"],
-  gemini: ["deep-scan", "review", "plan", "implement"],
+  codex: ["deep-scan", "security-audit", "review", "plan", "implement", "review-response"],
+  gemini: ["deep-scan", "review", "plan", "implement", "review-response"],
   antigravity: ["deep-scan"],
   opencode: ["deep-scan"],
 });

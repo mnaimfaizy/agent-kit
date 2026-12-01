@@ -69,7 +69,11 @@ describe("agent-kit stage review-response: completion", () => {
 
   it("takes AGENT_KIT_REVIEW_RESPONSE_HARNESS for the harness", async () => {
     const res = await respond([], {
-      env: { PATH: "/usr/bin", OPENAI_API_KEY: OPENAI_KEY, AGENT_KIT_REVIEW_RESPONSE_HARNESS: "codex" },
+      env: {
+        PATH: "/usr/bin",
+        OPENAI_API_KEY: OPENAI_KEY,
+        AGENT_KIT_REVIEW_RESPONSE_HARNESS: "codex",
+      },
     });
     assert.equal(res.code, 0, res.text);
     assert.match(res.err, /Codex CLI/);

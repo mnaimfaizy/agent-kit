@@ -203,8 +203,7 @@ describe("Review response publish: push", () => {
       ],
       [
         "replaces an open thread with an unknown one",
-        () =>
-          JSON.stringify({ findings: [{ thread_id: "T9", verdict: "declined", reply: "r" }] }),
+        () => JSON.stringify({ findings: [{ thread_id: "T9", verdict: "declined", reply: "r" }] }),
         /not an open thread/,
       ],
       [
@@ -242,7 +241,10 @@ describe("Review response publish: push", () => {
       ["touches a nested instruction file", edit("src/AGENTS.md")],
       ["touches another harness's instruction file", edit("docs/GEMINI.md")],
       ["touches another harness's config", edit(".codex/config.toml")],
-      ["touches a path a case-insensitive checkout folds onto a harness's", edit("a/.Gemini/s.json")],
+      [
+        "touches a path a case-insensitive checkout folds onto a harness's",
+        edit("a/.Gemini/s.json"),
+      ],
       [
         "adds a merge",
         (dir) => {
