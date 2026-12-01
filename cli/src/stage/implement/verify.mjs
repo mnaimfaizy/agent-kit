@@ -30,6 +30,7 @@ export const AGENT_FLAGS = Object.freeze([
   "--max-turns",
   "--max-tokens",
   "--proving-run",
+  "--trusted-ref",
 ]);
 
 /**

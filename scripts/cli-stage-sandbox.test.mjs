@@ -298,7 +298,7 @@ describe("the verify run", () => {
     assert.match(res.err, /GH_TOKEN/);
   });
 
-  for (const flag of ["--brief", "--result", "--bundle", "--model"]) {
+  for (const flag of ["--brief", "--result", "--bundle", "--model", "--trusted-ref"]) {
     it(`takes no ${flag}`, async () => {
       const res = await verify([...args(), flag, "x"]);
       assert.equal(res.code, 2, res.text);

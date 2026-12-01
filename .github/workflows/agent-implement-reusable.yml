@@ -1208,7 +1208,8 @@ jobs:
     needs: [prepare, implement, publish]
     if: ${{ !cancelled() && !inputs.kill_switch && inputs.verify_commands != '' && (needs.implement.result == 'success' || needs.publish.result == 'success') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Over setup's 20 minutes and --scan-minutes 35, with the steps before them.
+    timeout-minutes: 75
     # The Caller's verify commands run code the agent wrote (tests, package
     # scripts, linter plugins). This job holds no write or OIDC credential,
     # and no later step in it uses one.
@@ -1349,7 +1350,7 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s\n' "$VERIFY" > "$RUNNER_TEMP/verify-commands.sh"
-          args=(--harness "$HARNESS" --trusted-ref "$GITHUB_SHA"
+          args=(--harness "$HARNESS"
             --verify-commands "$RUNNER_TEMP/verify-commands.sh"
             --scan-minutes 35)
           if [ -n "${SETUP_COMMANDS//[[:space:]]/}" ]; then

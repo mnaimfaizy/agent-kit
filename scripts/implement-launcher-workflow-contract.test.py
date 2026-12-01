@@ -102,6 +102,17 @@ def test_verify_runs_the_pushed_commit_with_no_write_credential() -> None:
     assert ref == "${{ needs.publish.outputs.sha || needs.implement.outputs.branch }}"
 
 
+def test_the_verify_job_outlasts_the_limits_of_its_run() -> None:
+    verify = jobs()["verify"]
+    run = step(verify, "Verify in the Sandbox image (agent-kit stage implement)")["run"]
+    # No agent reads anything of a trusted commit, and the CLI refuses the flag.
+    assert "--trusted-ref" not in run
+    scan = int(re.search(r"--scan-minutes (\d+)", run).group(1))
+    # Setup's default 20 minutes, the commands' limit, and the steps before them,
+    # so the CLI ends a slow run with its own message.
+    assert verify["timeout-minutes"] >= 20 + scan + 20
+
+
 def test_a_failed_verify_opens_no_pull_request() -> None:
     draft = jobs()["draft-pr"]
     assert draft["needs"] == ["prepare", "publish", "verify"]

@@ -220,6 +220,7 @@ export async function runStage({
       limitFlags["max-turns"],
       limitFlags["max-tokens"],
       provingRun || undefined,
+      trustedRef,
     ];
     const foreign = AGENT_FLAGS.find((_, i) => given[i] !== undefined);
     if (foreign) return usage(`The verify run starts no agent, so it takes no ${foreign}.`);
