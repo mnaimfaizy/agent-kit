@@ -7,7 +7,9 @@ name: agent-review-response-reusable
 # holds no credential that can write to GitHub. A separate job, on a fresh
 # runner with only trusted code, checks those commits, pushes them with the job
 # token, starts the Caller's held CI run, and replies on and resolves the
-# threads. Design: docs/adr/0005-review-responder-holds-no-write-credential.md.
+# threads. With the Caller's own GitHub App (app_id, ADR 0026) the push alone
+# takes its token, and no held run needs starting.
+# Design: docs/adr/0005-review-responder-holds-no-write-credential.md.
 #
 # Three jobs, each holding only what it needs:
 #   gate     reads the pull request live and refuses what no round may run on.
