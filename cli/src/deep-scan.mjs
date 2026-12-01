@@ -211,6 +211,7 @@ export async function runDeepScan({
     runner: withoutCredentials(hostRunner, [env, process.env]),
     cwd,
     defaultBranch,
+    flags: ["--default-branch"],
   });
   if (custom.refused !== undefined) return refuse(custom.refused, HARNESS_DOCS_URL);
   const facts = harnessFacts(harness);

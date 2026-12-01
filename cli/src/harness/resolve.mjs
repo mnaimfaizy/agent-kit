@@ -104,12 +104,14 @@ export function modelRefusal(harness, model) {
  *   cwd: string,
  *   trustedRef?: string,
  *   defaultBranch?: string,
- * }} opts
+ *   flags?: string[],
+ * }} opts `flags` are the caller's own options that name where to read from,
+ *   for a refusal to advise.
  * @returns {{ refused?: string[] } | { text: string, commit: string, at: string }}
  *   For a Custom harness that loaded, the file's text and the commit it is
  *   from; for a built-in one, nothing.
  */
-export function loadHarness({ harness, runner, cwd, trustedRef, defaultBranch }) {
+export function loadHarness({ harness, runner, cwd, trustedRef, defaultBranch, flags = [] }) {
   if (!isCustom(harness)) return {};
   const top = runner("git", ["-C", cwd, "rev-parse", "--show-toplevel"]);
   if (top.status !== 0) {
@@ -137,7 +139,7 @@ export function loadHarness({ harness, runner, cwd, trustedRef, defaultBranch })
     return {
       refused: [
         trustedRef === undefined
-          ? `No local branch ${branch} (the default branch) to read ${harness} from: create or fetch it, or name the default branch or the trusted ref.`
+          ? `No local branch ${branch} (the default branch) to read ${harness} from: create or fetch it${flags.length ? `, or pass ${flags.join(" or ")}` : ""}.`
           : `The trusted ref ${trustedRef} is not a commit this checkout has: fetch it, or leave it out.`,
       ],
     };

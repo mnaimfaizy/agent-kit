@@ -54,7 +54,14 @@ export async function runHarnessTest({
     err("harness test runs a Custom harness: name it custom:<name>.");
     return 2;
   }
-  const loaded = loadHarness({ harness, runner, cwd, trustedRef, defaultBranch });
+  const loaded = loadHarness({
+    harness,
+    runner,
+    cwd,
+    trustedRef,
+    defaultBranch,
+    flags: ["--default-branch", "--trusted-ref"],
+  });
   if (loaded.refused !== undefined) return refuse(loaded.refused);
 
   const choice = selectRuntime({ runner, platform });

@@ -189,6 +189,7 @@ export async function runStage({
     runner: withoutCredentials(hostRunner, [env, process.env]),
     cwd,
     trustedRef,
+    flags: ["--trusted-ref"],
   });
   if (custom.refused !== undefined) return refuse(custom.refused, HARNESS_DOCS_URL);
   const facts = harnessFacts(harness);
