@@ -176,6 +176,9 @@ def test_every_plan_extraction_undoes_the_publish_steps_escapes() -> None:
         if s.get("name") == "Extract verified plan only from trusted marker + author"
     ]
     assert len(extracts) == 2
+    # The review reads the same comment for its Spec source.
+    review = yaml.safe_load((WORKFLOW.parent / "agent-review-reusable.yml").read_text("utf-8"))
+    extracts.append(step(review["jobs"]["review"], "Build review brief"))
     marker = "<!-- marker -->"
     text = "```js\nimport x from '@scope/pkg'; // <!-- note -->\n```"
     # The comment as the trusted plan publish posts it: the marker is its own, the
@@ -183,7 +186,7 @@ def test_every_plan_extraction_undoes_the_publish_steps_escapes() -> None:
     posted = text.replace("@", "@​").replace("<!--", "&lt;!--")
     comments = [{"user": {"login": "bot"}, "body": f"{marker}\n{posted}"}]
     for extract in extracts:
-        program = re.search(r"""--arg marker "\$MARKER" '(.*?)'\)\"""", extract["run"], re.DOTALL)
+        program = re.search(r"""--arg marker "\$MARKER" '(.*?)'\)""", extract["run"], re.DOTALL)
         assert program
         out = subprocess.run(
             ["jq", "-s", "-r", "--arg", "author", "bot", "--arg", "marker", marker, program[1]],
