@@ -85,6 +85,7 @@ describe("agent-kit harness test", () => {
         "review-stage",
         "plan-stage",
         "implement-stage",
+        "review-response-stage",
       ],
     );
     const { live } = ran[0].scenario;
