@@ -661,6 +661,8 @@ jobs:
         id: branch
         env:
           BASE: ${{ inputs.base_branch }}
+          GH_TOKEN: ${{ github.token }}
+          REMOTE_URL: ${{ github.server_url }}/${{ github.repository }}.git
           GIT_CONFIG_COUNT: "2"
           GIT_CONFIG_KEY_0: core.fsmonitor
           GIT_CONFIG_VALUE_0: "false"
@@ -675,6 +677,40 @@ jobs:
           BRANCH="$(git rev-parse --abbrev-ref HEAD)"
           if [ "$BRANCH" = "HEAD" ] || ! git check-ref-format --branch "$BRANCH" >/dev/null 2>&1; then
             echo "The implementer did not leave a branch checked out."
+            exit 1
+          fi
+          if ! git check-ref-format --branch "$BASE" >/dev/null 2>&1; then
+            echo "::error title=Invalid base::The intended base branch is invalid. Check base_branch."
+            exit 1
+          fi
+          # Use the trusted repository URL, not the agent checkout's remote URL.
+          # Supply the job token through git's environment, not the URL or logs.
+          export GIT_CONFIG_COUNT=3
+          export GIT_CONFIG_KEY_2=http.extraheader
+          export GIT_CONFIG_VALUE_2="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          set +e
+          git ls-remote --exit-code --heads "$REMOTE_URL" "refs/heads/$BRANCH" >/dev/null 2>&1
+          lookup=$?
+          set -e
+          if [ "$lookup" -eq 2 ]; then
+            echo "::error title=Remote branch absent::The implementer did not push its branch. Inspect the implementer log and push the work before retrying."
+            exit 1
+          elif [ "$lookup" -ne 0 ]; then
+            echo "::error title=Remote lookup failed::Could not look up the branch on origin. Check repository access and authentication, then retry."
+            exit 1
+          fi
+          # Compare fetched remote objects, never the agent's local HEAD or a
+          # remote-tracking ref left over from the initial checkout.
+          if ! git fetch --no-tags "$REMOTE_URL" "+refs/heads/$BRANCH:refs/agent-kit/implement-head" "+refs/heads/$BASE:refs/agent-kit/implement-base" >/dev/null 2>&1; then
+            echo "::error title=Remote lookup failed::Could not fetch the branch and intended base from origin. Check access and whether both branches still exist, then retry."
+            exit 1
+          fi
+          if ! count="$(git rev-list --count refs/agent-kit/implement-base..refs/agent-kit/implement-head)"; then
+            echo "::error title=Comparison failed::Could not compare the remote branch with its base. Retry the run."
+            exit 1
+          fi
+          if [ "$count" = 0 ]; then
+            echo "::error title=No work pushed::The remote branch has no commits beyond the intended base. Commit and push the intended work, then retry. Inspect the implementer log for context."
             exit 1
           fi
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"

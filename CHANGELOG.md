@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** Implement now fails before verify when its remote branch is missing or has no commits beyond its base, and distinguishes remote lookup errors. **Consumer action:** inspect the implementer log and push the intended work before retrying.
+
 - **Minor:** Orchestrate distinguishes the tried Codex Desktop harness from the documented CLI route, validates start-event commands before dispatch, derives records with pre-start decisions, checks re-gate prerequisites, and shows verification checks separately on the live board. **Consumer action:** use `codex-desktop` for the Desktop app when pinning `harness`.
 
 - **Minor:** Orchestrate executor entries can cap their share of a Dispatch Plan wave with `limit`.
