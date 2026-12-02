@@ -6,7 +6,7 @@ name: agent-plan-reusable
 # confines Read/Grep/Glob to the workspace. The confinement hook is loaded from
 # the Consumer checkout at .github/agent-runtime/.
 #
-# On the Launcher path (codex, gemini, and claude-code in Agent-kit's own
+# On the Launcher path (codex, gemini, cursor, and claude-code in Agent-kit's own
 # repository) the planner runs in a sandbox with no GitHub token, and the plan
 # comment is posted by the publish job, where no agent ran (ADRs 0024 to 0026).
 

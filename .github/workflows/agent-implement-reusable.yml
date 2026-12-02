@@ -2,7 +2,7 @@ name: agent-implement-reusable
 
 # Label-triggered implementer, on one of two paths the prepare job chooses.
 #
-# The Launcher's path (`codex`, `gemini`, and `claude-code` in Agent-kit's own
+# The Launcher's path (`codex`, `gemini`, `cursor`, and `claude-code` in Agent-kit's own
 # repository; ADRs 0024 to 0026): the launch job runs the harness in a sandbox
 # with a read-only job token and hands out a Stage result and a git bundle; the
 # publish job validates the bundle and pushes the branch; the verify job runs the

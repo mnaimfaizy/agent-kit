@@ -11,9 +11,11 @@ name: agent-review-reusable
 # package-manager Bash. It authenticates GitHub with the job token, refuses
 # reads of `.git`, and confines Read/Grep/Glob to the workspace; it posts its
 # own threads and writes the Review report, which a trusted step then checks.
-# `codex` and `gemini` run on Agent-kit's Launcher (`agent-kit stage review`,
+# `codex`, `gemini` and `cursor` run on Agent-kit's Launcher (`agent-kit stage review`,
 # ADR 0024): a gVisor sandbox with the checkout copied in and no network but
-# the model proxy, which holds the key (ADR 0025). The reviewer holds no GitHub
+# the model proxy, which holds the key (ADR 0025); `cursor` is the exception,
+# in the weaker form: the key sits in the sandbox, which reaches Cursor's hosts
+# alone through the allowlist proxy (docs/harnesses.md#cursor-cli). The reviewer holds no GitHub
 # credential: it hands back a Stage result, and the `publish` job, where no
 # agent runs, posts every new finding as one pull request review, writes the
 # Review report from the threads it posted, and posts the replies (ADR 0026).

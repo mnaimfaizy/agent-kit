@@ -15,6 +15,7 @@ import { dockerDriver } from "../cli/src/deep-scan/docker-driver.mjs";
 import { sbxDriver } from "../cli/src/deep-scan/sbx-driver.mjs";
 import { ADAPTERS } from "../cli/src/harness/adapters.mjs";
 import { cursor, FACTS, HOSTS } from "../cli/src/harness/cursor.mjs";
+import { withoutCredentials } from "../cli/src/deep-scan/credential.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { buildHarnesses, readHarnesses } from "../cli/src/harness/facts.mjs";
 import { resolveHarness } from "../cli/src/harness/resolve.mjs";
@@ -201,6 +202,51 @@ describe("the egress route", () => {
       /more than the allowlist route is open/,
     );
     await started.close(); // the proxy the failed route left, which a driver closes
+  });
+});
+
+describe("the host scan's environment", () => {
+  it("is git's variables alone: no credential from the process reaches the git processes", async () => {
+    const seen = [];
+    const base = systemRunner;
+    const runner = withoutCredentials(
+      Object.assign((cmd, args, opts) => base(cmd, args, opts), {
+        start: (cmd, args, opts) => {
+          seen.push(opts.env);
+          return base.start(cmd, args, opts);
+        },
+      }),
+      [process.env],
+      ["MY_OTHER_SECRET"],
+    );
+    const had = [process.env.CURSOR_API_KEY, process.env.MY_OTHER_SECRET];
+    process.env.CURSOR_API_KEY = KEY;
+    process.env.MY_OTHER_SECRET = "s3cret-value";
+    try {
+      await assert.rejects(
+        scanBundleForKey({
+          runner,
+          bundle: Buffer.from("garbage"),
+          root: ".",
+          commit: "abc",
+          credential: KEY,
+        }),
+      );
+    } finally {
+      for (const [name, v] of [
+        ["CURSOR_API_KEY", had[0]],
+        ["MY_OTHER_SECRET", had[1]],
+      ]) {
+        if (v === undefined) delete process.env[name];
+        else process.env[name] = v;
+      }
+    }
+    assert.ok(seen.length > 0);
+    for (const env of seen) {
+      for (const name of ["CURSOR_API_KEY", "MY_OTHER_SECRET"]) assert.equal(env[name], undefined);
+      assert.ok(Object.values(env).every((v) => v === undefined || !String(v).includes(KEY)));
+      assert.equal(env.GIT_NO_REPLACE_OBJECTS, "1");
+    }
   });
 });
 

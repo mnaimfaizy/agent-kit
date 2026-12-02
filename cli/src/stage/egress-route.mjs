@@ -89,9 +89,13 @@ export function holdsKey(data, key) {
   return keyForms(key).some((form) => text.includes(Buffer.from(form, "utf8").toString("latin1")));
 }
 
-/** Git's environment for the host scan: no system or user config, no replace objects, no hooks. */
+/**
+ * Git's variables for the host scan: no system or user config, no replace
+ * objects, no hooks. Never the process environment: the runner supplies what
+ * git needs (the scrubbed names, the model credential among them, stay out),
+ * and what these git processes read is the agent's untrusted bundle.
+ */
 const SCAN_ENV = (empty) => ({
-  ...process.env,
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: empty,
   GIT_NO_REPLACE_OBJECTS: "1",
