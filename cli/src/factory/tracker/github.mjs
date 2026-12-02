@@ -121,8 +121,13 @@ export function createGithubTracker({ gh, repo }) {
       for (const sha of [...new Set(shas)]) {
         if (!/^[0-9a-f]{40}$/.test(sha))
           throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
-        const body = json(["api", `repos/${repo}/commits/${sha}/statuses?per_page=100`]);
-        out[sha] = (Array.isArray(body) ? body : []).map((s) => ({
+        const pages = json([
+          "api",
+          `repos/${repo}/commits/${sha}/statuses?per_page=100`,
+          "--paginate",
+          "--slurp",
+        ]);
+        out[sha] = (Array.isArray(pages) ? pages.flat() : []).map((s) => ({
           context: s.context,
           state: s.state,
           description: s.description ?? "",

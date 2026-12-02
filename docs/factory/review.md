@@ -60,6 +60,7 @@ With `factory: true` the publish job runs `review-threads.mjs publish --factory`
 - Only the Launcher path runs: with `factory: true` the reusable refuses a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) before the agent starts. Set `AGENT_KIT_REVIEW_HARNESS` to `codex`, `gemini` or `cursor`.
 - An `error` check waits for the Claim's expiry (the review job's timeout plus 15 minutes) before another review starts: a stale `error` stays on the head until the next run writes `pending`, so it is not read as an answer.
 - The findings reach the next build Attempt as the open review threads on the old pull request, which stays open: closing it, and its branch, is for a person, as for a red CI. The next build Attempt's brief does not read them yet; that and the Decision Request form are later tickets.
+- A head that comes back to `reviewing` with an old `failure` on it would be failed again at once. It cannot happen in the normal flow: each build Attempt pushes its own branch and opens its own pull request, so its head is a new commit with no Stage check.
 - The status description is not a place for findings, and carries none: they are the threads.
 - `blocking` is read when the report is posted. A thread resolved after that changes nothing until the next head; a later ticket's gate reads the status, never the threads.
 - The `factory-review` Caller has not run on GitHub: the Callers' contract suite and the bundle test hold its shape, and a real task reaching `checking` is checked live once the integration branch merges.

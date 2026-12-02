@@ -22,12 +22,10 @@
 // `statuses: write`, so the creator is the Workflow engine's identity.
 
 import { reviewStageCheck } from "../checks/review.mjs";
-import { writeStageCheck } from "../checks/stage-check.mjs";
+import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 
-const REVIEW_REPO_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const REVIEW_FULL_SHA = /^[0-9a-f]{40}$/;
 const REVIEW_REPORT_TITLE = "**Agent-kit review report**";
 
 const reviewBare = (login) =>
@@ -43,7 +41,7 @@ const reviewOptionReader = (args) => (name) => {
 function reviewContext({ env, args, need }) {
   const option = reviewOptionReader(args);
   const repo = env.GITHUB_REPOSITORY ?? "";
-  if (!REVIEW_REPO_SLUG.test(repo)) return { usage: "GITHUB_REPOSITORY is not set" };
+  if (!STAGE_REPO.test(repo)) return { usage: "GITHUB_REPOSITORY is not set" };
   for (const name of need) {
     if (!option(name)) return { usage: `--${name} is missing` };
   }
@@ -93,11 +91,7 @@ export function runReviewTarget({ gh, env, args, out, err, appendOutput }) {
     ]);
     if (result.status !== 0) throw new Error(String(result.stderr).trim().slice(0, 300));
     const pull = newestBuildPull(JSON.parse(result.stdout || "[]").flat(), { repo: c.repo, issue });
-    if (
-      !pull ||
-      !REVIEW_FULL_SHA.test(pull.head?.sha ?? "") ||
-      !REVIEW_FULL_SHA.test(pull.base?.sha ?? "")
-    ) {
+    if (!pull || !STAGE_SHA.test(pull.head?.sha ?? "") || !STAGE_SHA.test(pull.base?.sha ?? "")) {
       err(
         "::error title=No pull request::The task has no open pull request on a build Attempt's branch to review.",
       );
@@ -124,7 +118,7 @@ export function runReviewStart({ gh, env, args, out, err }) {
     return 2;
   }
   const sha = c.option("sha");
-  if (!REVIEW_FULL_SHA.test(sha)) {
+  if (!STAGE_SHA.test(sha)) {
     err("review-start: --sha is not a commit sha");
     return 2;
   }
@@ -153,12 +147,7 @@ export function runReviewCheck({ gh, env, args, out, err, appendOutput, tracker 
   const pr = Number(c.option("pr"));
   const sha = c.option("sha");
   const runId = c.option("run-id");
-  if (
-    !Number.isInteger(pr) ||
-    pr < 1 ||
-    !REVIEW_FULL_SHA.test(sha) ||
-    !/^[1-9][0-9]*$/.test(runId)
-  ) {
+  if (!Number.isInteger(pr) || pr < 1 || !STAGE_SHA.test(sha) || !/^[1-9][0-9]*$/.test(runId)) {
     err("review-check: --pr, --sha or --run-id is malformed");
     return 2;
   }

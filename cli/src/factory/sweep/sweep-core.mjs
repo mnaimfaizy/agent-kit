@@ -64,7 +64,9 @@ const bare = (login) =>
     .replace(/\[bot\]$/, "")
     .toLowerCase();
 
-const BUILD_BRANCH = /^factory\/[1-9][0-9]*\/attempt-([1-9][0-9]*)$/;
+/** The highest Attempt number among the Claims of one Stage, or 0. */
+const lastAttempt = (claims, stage) =>
+  Math.max(0, ...claims.filter((c) => c.stage === stage).map((c) => c.attempt));
 
 const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
 
@@ -310,10 +312,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // A review that asked for changes is a failed Attempt too, and every
       // build Attempt has its own branch, so the next number follows the last.
       const failedBuilds = failedOf("build") + failedOf("review");
-      const lastBuild = Math.max(
-        0,
-        ...claims.filter((c) => c.stage === "build").map((c) => c.attempt),
-      );
+      const lastBuild = lastAttempt(claims, "build");
       if (failedBuilds >= cfg.max_attempts) {
         actions.push({
           type: "comment",
@@ -501,8 +500,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           running -= 1;
           continue;
         }
-        const attempt =
-          Math.max(0, ...claims.filter((c) => c.stage === "build").map((c) => c.attempt)) + 1;
+        const attempt = lastAttempt(claims, "build") + 1;
         const claim = newClaim("build", issue.number, attempt);
         actions.push({
           type: "claim",
@@ -559,8 +557,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
-      const attempt =
-        Math.max(0, ...claims.filter((c) => c.stage === "review").map((c) => c.attempt)) + 1;
+      const attempt = lastAttempt(claims, "review") + 1;
       const claim = newClaim("review", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
       actions.push({

@@ -1069,8 +1069,13 @@ function createGithubTracker({ gh, repo }) {
       for (const sha of [...new Set(shas)]) {
         if (!/^[0-9a-f]{40}$/.test(sha))
           throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
-        const body = json(["api", `repos/${repo}/commits/${sha}/statuses?per_page=100`]);
-        out[sha] = (Array.isArray(body) ? body : []).map((s) => ({
+        const pages = json([
+          "api",
+          `repos/${repo}/commits/${sha}/statuses?per_page=100`,
+          "--paginate",
+          "--slurp",
+        ]);
+        out[sha] = (Array.isArray(pages) ? pages.flat() : []).map((s) => ({
           context: s.context,
           state: s.state,
           description: s.description ?? "",
@@ -2072,8 +2077,6 @@ function reviewStageCheck({ started = false, report = null, head = "" } = {}) {
 // Exit 2 is a usage error. The write token is the job's GITHUB_TOKEN, with
 // `statuses: write`, so the creator is the Workflow engine's identity.
 
-const REVIEW_REPO_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const REVIEW_FULL_SHA = /^[0-9a-f]{40}$/;
 const REVIEW_REPORT_TITLE = "**Agent-kit review report**";
 
 const reviewBare = (login) =>
@@ -2089,7 +2092,7 @@ const reviewOptionReader = (args) => (name) => {
 function reviewContext({ env, args, need }) {
   const option = reviewOptionReader(args);
   const repo = env.GITHUB_REPOSITORY ?? "";
-  if (!REVIEW_REPO_SLUG.test(repo)) return { usage: "GITHUB_REPOSITORY is not set" };
+  if (!STAGE_REPO.test(repo)) return { usage: "GITHUB_REPOSITORY is not set" };
   for (const name of need) {
     if (!option(name)) return { usage: `--${name} is missing` };
   }
@@ -2139,11 +2142,7 @@ function runReviewTarget({ gh, env, args, out, err, appendOutput }) {
     ]);
     if (result.status !== 0) throw new Error(String(result.stderr).trim().slice(0, 300));
     const pull = newestBuildPull(JSON.parse(result.stdout || "[]").flat(), { repo: c.repo, issue });
-    if (
-      !pull ||
-      !REVIEW_FULL_SHA.test(pull.head?.sha ?? "") ||
-      !REVIEW_FULL_SHA.test(pull.base?.sha ?? "")
-    ) {
+    if (!pull || !STAGE_SHA.test(pull.head?.sha ?? "") || !STAGE_SHA.test(pull.base?.sha ?? "")) {
       err(
         "::error title=No pull request::The task has no open pull request on a build Attempt's branch to review.",
       );
@@ -2170,7 +2169,7 @@ function runReviewStart({ gh, env, args, out, err }) {
     return 2;
   }
   const sha = c.option("sha");
-  if (!REVIEW_FULL_SHA.test(sha)) {
+  if (!STAGE_SHA.test(sha)) {
     err("review-start: --sha is not a commit sha");
     return 2;
   }
@@ -2199,12 +2198,7 @@ function runReviewCheck({ gh, env, args, out, err, appendOutput, tracker }) {
   const pr = Number(c.option("pr"));
   const sha = c.option("sha");
   const runId = c.option("run-id");
-  if (
-    !Number.isInteger(pr) ||
-    pr < 1 ||
-    !REVIEW_FULL_SHA.test(sha) ||
-    !/^[1-9][0-9]*$/.test(runId)
-  ) {
+  if (!Number.isInteger(pr) || pr < 1 || !STAGE_SHA.test(sha) || !/^[1-9][0-9]*$/.test(runId)) {
     err("review-check: --pr, --sha or --run-id is malformed");
     return 2;
   }
@@ -2288,7 +2282,9 @@ const bare = (login) =>
     .replace(/\[bot\]$/, "")
     .toLowerCase();
 
-const BUILD_BRANCH = /^factory\/[1-9][0-9]*\/attempt-([1-9][0-9]*)$/;
+/** The highest Attempt number among the Claims of one Stage, or 0. */
+const lastAttempt = (claims, stage) =>
+  Math.max(0, ...claims.filter((c) => c.stage === stage).map((c) => c.attempt));
 
 const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
 
@@ -2534,10 +2530,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // A review that asked for changes is a failed Attempt too, and every
       // build Attempt has its own branch, so the next number follows the last.
       const failedBuilds = failedOf("build") + failedOf("review");
-      const lastBuild = Math.max(
-        0,
-        ...claims.filter((c) => c.stage === "build").map((c) => c.attempt),
-      );
+      const lastBuild = lastAttempt(claims, "build");
       if (failedBuilds >= cfg.max_attempts) {
         actions.push({
           type: "comment",
@@ -2725,8 +2718,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           running -= 1;
           continue;
         }
-        const attempt =
-          Math.max(0, ...claims.filter((c) => c.stage === "build").map((c) => c.attempt)) + 1;
+        const attempt = lastAttempt(claims, "build") + 1;
         const claim = newClaim("build", issue.number, attempt);
         actions.push({
           type: "claim",
@@ -2783,8 +2775,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
-      const attempt =
-        Math.max(0, ...claims.filter((c) => c.stage === "review").map((c) => c.attempt)) + 1;
+      const attempt = lastAttempt(claims, "review") + 1;
       const claim = newClaim("review", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
       actions.push({

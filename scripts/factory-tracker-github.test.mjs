@@ -212,12 +212,14 @@ test("head statuses are read once per distinct head", () => {
     gh: (args) => (
       calls.push(args),
       ok([
-        {
-          context: "factory/review",
-          state: "success",
-          description: "passed",
-          creator: { login: "github-actions[bot]" },
-        },
+        [
+          {
+            context: "factory/review",
+            state: "success",
+            description: "passed",
+            creator: { login: "github-actions[bot]" },
+          },
+        ],
       ])
     ),
   });

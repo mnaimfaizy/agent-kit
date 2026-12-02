@@ -17,8 +17,8 @@ export const STAGE_CHECK_STATES = Object.freeze(["pending", "success", "failure"
 /** GitHub cuts a status description at 140 characters; the check is never longer. */
 export const STAGE_CHECK_DESCRIPTION_CAP = 140;
 
-const STAGE_SHA = /^[0-9a-f]{40}$/;
-const STAGE_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+export const STAGE_SHA = /^[0-9a-f]{40}$/;
+export const STAGE_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** A check that may be written: a known context, a known state, a short plain line. */
 export function validStageCheck({ context, state, description }) {
