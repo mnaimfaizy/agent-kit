@@ -78,10 +78,10 @@ jobs:
         command -v uv >/dev/null || pip install uv==0.11.23
         uv sync --locked
         npm ci
+      # Lint and format only: the full test suites run in ci_workflow on the
+      # draft pull request, so running them here too only doubled the run.
       verify_commands: |
         set -e
-        uv run pytest
-        npm test
         uv run ruff check .
         uv run ruff format --check .
         npx prettier --check .
