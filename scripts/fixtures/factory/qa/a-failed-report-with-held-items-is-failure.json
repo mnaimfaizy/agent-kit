@@ -1,0 +1,12 @@
+{
+  "note": "failed wins over held",
+  "input": {
+    "report": "<!-- qa-report -->\nQA Report: result=failed; commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; left-for-person=3; deferred=0\n\nAn agent ran QA on this commit.\n\n### Left for a person\n\nNone.\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/qa",
+    "state": "failure",
+    "description": "failed"
+  }
+}

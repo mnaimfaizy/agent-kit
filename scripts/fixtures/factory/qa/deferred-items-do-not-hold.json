@@ -1,0 +1,12 @@
+{
+  "note": "deferred items are not held",
+  "input": {
+    "report": "<!-- qa-report -->\nQA Report: result=passed; commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; left-for-person=0; deferred=3\n\nAn agent ran QA on this commit.\n\n### Left for a person\n\nNone.\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/qa",
+    "state": "success",
+    "description": "passed"
+  }
+}
