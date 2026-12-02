@@ -376,6 +376,19 @@ describe("the Stopped: line goes where report-format.md puts it", () => {
   });
 });
 
+/**
+ * The proxy's count once it settles. A compressed answer is counted as it is
+ * decoded, which can finish just after the answer reaches the client, so read
+ * the count until it is `want` or the bound passes.
+ */
+async function settledTokens(proxy, want, ms = 5000) {
+  const until = Date.now() + ms;
+  while (proxy.tokens() !== want && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return proxy.tokens();
+}
+
 describe("the model proxy holds the token cap, counting the model API's returned usage", () => {
   it("counts input, output, cache-creation and cache-read tokens from a JSON answer", async () => {
     const api = await answeringApi((req, res) => {
@@ -433,7 +446,7 @@ describe("the model proxy holds the token cap, counting the model API's returned
     const { proxy, post } = await cappedProxy(api, 1000);
     try {
       await post();
-      assert.equal(proxy.tokens(), 100);
+      assert.equal(await settledTokens(proxy, 100), 100);
     } finally {
       await proxy.close();
       await api.close();
