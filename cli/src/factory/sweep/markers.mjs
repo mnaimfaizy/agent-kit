@@ -1,0 +1,80 @@
+// The Claim marker: one HTML comment in a comment body, written and read by the
+// sweep alone. Versioned: `v=1` leads, and a marker without `v` is read as the
+// previous (unversioned) form, which has the same fields. A reader that meets a
+// version it does not know treats the comment as no Claim at all.
+//
+//   <!-- factory:claim v=1 engine=<e> claim=<nonce> stage=<s> attempt=<n> run=<id> expires=<ISO> -->
+//
+// A release edits the marker in place, adding ` released=<reason>` before `-->`.
+
+export const CLAIM_VERSION = 1;
+
+const VALUE = "[A-Za-z0-9._:+-]+";
+const CLAIM = new RegExp(
+  `<!-- factory:claim(?: v=(${VALUE}))? engine=(${VALUE}) claim=(${VALUE}) stage=(${VALUE}) attempt=(${VALUE}) run=(${VALUE}) expires=(${VALUE})(?: released=(${VALUE}))? -->`,
+);
+
+/** Release reasons the sweep writes. Others (`question`, `stopped`, ...) belong to later tickets. */
+export const RELEASE_REASONS = Object.freeze(["done", "expired", "lost-race"]);
+
+/**
+ * @typedef {{ engine: string, claim: string, stage: string, attempt: number, run: string, expires: string, released?: string }} Claim
+ */
+
+function check(claim) {
+  for (const key of ["engine", "claim", "stage", "run", "expires"]) {
+    if (!new RegExp(`^${VALUE}$`).test(String(claim[key] ?? ""))) {
+      throw new Error(`claim ${key} is not a plain value: ${JSON.stringify(claim[key])}`);
+    }
+  }
+  if (!Number.isInteger(claim.attempt) || claim.attempt < 1) {
+    throw new Error(`claim attempt must be a positive integer, got ${claim.attempt}`);
+  }
+}
+
+/** The marker text for a Claim. */
+export function renderClaimMarker(claim) {
+  check(claim);
+  const { engine, claim: nonce, stage, attempt, run, expires } = claim;
+  return `<!-- factory:claim v=${CLAIM_VERSION} engine=${engine} claim=${nonce} stage=${stage} attempt=${attempt} run=${run} expires=${expires} -->`;
+}
+
+/** The whole Claim comment: the marker, then one line for a person. */
+export function renderClaimComment(claim) {
+  return `${renderClaimMarker(claim)}\nFactory claim: ${claim.stage} stage, attempt ${claim.attempt}, run ${claim.run}. Expires ${claim.expires}.`;
+}
+
+/**
+ * The Claim in a comment body, or null. Only the first marker counts, and only
+ * a version this reader knows.
+ * @returns {Claim | null}
+ */
+export function parseClaim(body) {
+  const match = CLAIM.exec(String(body ?? ""));
+  if (!match) return null;
+  const [, version, engine, claim, stage, attempt, run, expires, released] = match;
+  if (version !== undefined && version !== String(CLAIM_VERSION)) return null;
+  if (!/^[1-9][0-9]*$/.test(attempt) || Number.isNaN(Date.parse(expires))) return null;
+  return {
+    engine,
+    claim,
+    stage,
+    attempt: Number(attempt),
+    run,
+    expires,
+    ...(released === undefined ? {} : { released }),
+  };
+}
+
+/** The comment body with its Claim released for `reason`; unchanged when it has none. */
+export function releaseClaimBody(body, reason) {
+  if (!RELEASE_REASONS.includes(reason) && !new RegExp(`^${VALUE}$`).test(reason)) {
+    throw new Error(`release reason is not a plain value: ${JSON.stringify(reason)}`);
+  }
+  const claim = parseClaim(body);
+  if (!claim || claim.released !== undefined) return body;
+  return String(body).replace(/ -->/, ` released=${reason} -->`);
+}
+
+/** The marker of a plain note the sweep leaves, so it is not left twice. */
+export const noteMarker = (reason) => `<!-- factory:note reason=${reason} -->`;

@@ -1,0 +1,43 @@
+{
+  "note": "planned, building, ... yield no action in the tracer.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 1,
+        "title": "Issue 1",
+        "labels": [
+          "factory:planned"
+        ],
+        "comments": []
+      },
+      {
+        "number": 2,
+        "title": "Issue 2",
+        "labels": [
+          "factory:building"
+        ],
+        "comments": []
+      },
+      {
+        "number": 3,
+        "title": "Issue 3",
+        "labels": [
+          "factory:ready-to-merge"
+        ],
+        "comments": []
+      },
+      {
+        "number": 4,
+        "title": "Issue 4",
+        "labels": [
+          "factory:needs-decision"
+        ],
+        "comments": []
+      }
+    ]
+  },
+  "expect": []
+}

@@ -1,0 +1,28 @@
+{
+  "note": "Two state labels at once: a notice, no move.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 4,
+        "title": "Issue 4",
+        "labels": [
+          "factory:queued",
+          "factory:building",
+          "ready-for-agent"
+        ],
+        "comments": []
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 4,
+      "code": "two-states",
+      "message": "Issue carries factory:queued and factory:building: left alone until a person keeps one."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "note": "Only state labels matter.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 4,
+        "title": "Issue 4",
+        "labels": [
+          "ready-for-agent"
+        ],
+        "comments": []
+      }
+    ]
+  },
+  "expect": []
+}

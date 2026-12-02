@@ -1,0 +1,46 @@
+{
+  "note": "max_attempts 2 and two expired Claims.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_attempts": 2
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": [
+          "factory:queued",
+          "ready-for-agent"
+        ],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=a stage=plan attempt=1 run=900 expires=2026-12-02T07:00:00Z released=expired -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b stage=plan attempt=2 run=900 expires=2026-12-02T08:00:00Z released=expired -->"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 6,
+      "body": "<!-- factory:note reason=attempts-exhausted -->\nThe plan Stage ran 2 times without a result, the limit (`max_attempts`). The Factory moved this issue to `factory:needs-decision`."
+    },
+    {
+      "type": "set-state",
+      "issue": 6,
+      "from": "queued",
+      "to": "needs-decision",
+      "reason": "attempts-exhausted"
+    }
+  ]
+}

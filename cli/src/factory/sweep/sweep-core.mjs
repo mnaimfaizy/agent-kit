@@ -1,0 +1,248 @@
+// The sweep core: one tracker read, the config, the Kill switch and the clock
+// in; an ordered list of actions out. It does no IO and reads no clock, no
+// environment and no randomness of its own: the nonce of a new Claim comes from
+// `ctx.nonce`, which the shell supplies (and a test fixes). It judges nothing
+// about a Stage's work. ADR 0034, ADR 0037; the contract suite is
+// scripts/factory-sweep-core.test.mjs over the fixtures in
+// scripts/fixtures/factory/sweep/.
+//
+// The tracer bullet covers `queued` and the first Claim:
+//
+//   queued + ready-for-agent   -> claim, set-state planning, start-stage plan
+//   queued, no ready-for-agent -> comment why, set-state needs-decision
+//   a Claim that expired       -> release (expired), back to queued
+//                                 (or needs-decision once Attempts run out)
+//
+// Every other state is observed only: its issue yields no action. The ordered
+// list holds, per issue and in ascending issue number, the actions in the order
+// the shell must apply them. If one fails, the shell skips that issue's later
+// actions (so a Claim that is not read back never moves the issue).
+//
+// Actions: claim, release, set-state, comment, start-stage, notice.
+
+import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import {
+  CLAIM_GRACE_MINUTES,
+  DEFAULT_CONFIG,
+  READY_LABEL,
+  RUNNING_STATES,
+  PAUSED_LABEL,
+  stateLabel,
+  stateOfLabel,
+} from "./states.mjs";
+
+const bare = (login) => String(login ?? "").replace(/\[bot\]$/, "").toLowerCase();
+
+const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
+
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+
+/** The effective config: the defaults, with the Consumer's values laid over them. */
+export function effectiveConfig(config = {}) {
+  return {
+    ...DEFAULT_CONFIG,
+    ...config,
+    limits: { ...DEFAULT_CONFIG.limits, ...(config.limits ?? {}) },
+  };
+}
+
+/** The Claims in an issue's comments that the engine wrote, oldest first. */
+export function claimsOf(issue, engine) {
+  const out = [];
+  for (const comment of issue.comments ?? []) {
+    if (bare(comment.author) !== bare(engine.identity)) continue;
+    const claim = parseClaim(comment.body);
+    if (claim && claim.engine === engine.name) out.push({ ...claim, commentId: comment.id });
+  }
+  return out;
+}
+
+/**
+ * @param {{
+ *   read: { issues: Array<{ number: number, title?: string, labels: string[], comments: Array<{ id: string|number, author: string, body: string }> }> },
+ *   config?: object,
+ *   killSwitch?: string | undefined,
+ *   now: Date | number | string,
+ *   ctx: { engine: { name: string, identity: string }, run: string, nonce: (issue: number, attempt: number) => string },
+ * }} input
+ * @returns {object[]} the ordered actions
+ */
+export function sweep({ read, config, killSwitch, now, ctx }) {
+  // The Kill switch is exactly `true`. Anything else, unset included, drains.
+  if (killSwitch !== "true") {
+    return [
+      {
+        type: "notice",
+        code: "kill-switch-off",
+        message: "AGENT_KIT_FACTORY_ENABLED is not exactly `true`: nothing is claimed or moved.",
+      },
+    ];
+  }
+  const cfg = effectiveConfig(config);
+  const nowMs = toMs(now);
+  const issues = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
+  const actions = [];
+
+  const stateLabels = (issue) =>
+    (issue.labels ?? []).filter((label) => stateOfLabel(label) !== null);
+  const stateOf = (issue) => {
+    const names = stateLabels(issue);
+    return names.length === 1 ? stateOfLabel(names[0]) : null;
+  };
+
+  let running = issues.filter((i) => RUNNING_STATES.includes(stateOf(i))).length;
+
+  for (const issue of issues) {
+    const labels = issue.labels ?? [];
+    const states = stateLabels(issue);
+    if (states.length === 0) continue;
+    if (states.length > 1) {
+      actions.push({
+        type: "notice",
+        issue: issue.number,
+        code: "two-states",
+        message: `Issue carries ${states.join(" and ")}: left alone until a person keeps one.`,
+      });
+      continue;
+    }
+    if (labels.includes(PAUSED_LABEL)) continue;
+    const state = stateOfLabel(states[0]);
+    const claims = claimsOf(issue, ctx.engine);
+    const live = claims.filter((c) => c.released === undefined);
+    const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
+    const unexpired = live.filter((c) => Date.parse(c.expires) > nowMs);
+    const failed = claims.filter((c) => c.released === "expired").length + expiredNow.length;
+
+    if (state === "planning") {
+      // The tracer's stub Stage leaves no result, so the only way out is expiry.
+      if (live.length === 0) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "planning-without-claim",
+          message: "In factory:planning with no Claim of this engine: left alone.",
+        });
+        continue;
+      }
+      for (const claim of expiredNow) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "expired",
+        });
+      }
+      if (expiredNow.length && unexpired.length === 0) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "planning",
+          to: "queued",
+          reason: "claim-expired",
+        });
+        running -= 1;
+      }
+      continue;
+    }
+
+    if (state !== "queued") continue;
+
+    if (!labels.includes(READY_LABEL)) {
+      const last = (issue.comments ?? []).at(-1);
+      const marker = noteMarker("not-ready");
+      if (!last || !String(last.body).includes(marker)) {
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body:
+            `${marker}\nThis issue was queued without \`${READY_LABEL}\`, so the Factory moved it to ` +
+            `\`${stateLabel("needs-decision")}\`. Once it is triaged and carries \`${READY_LABEL}\`, ` +
+            `a person can set \`${stateLabel("queued")}\` again.`,
+        });
+      }
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "queued",
+        to: "needs-decision",
+        reason: "missing-ready-for-agent",
+      });
+      continue;
+    }
+
+    for (const claim of expiredNow) {
+      actions.push({
+        type: "release",
+        issue: issue.number,
+        commentId: claim.commentId,
+        reason: "expired",
+      });
+    }
+
+    // A Claim this engine wrote, still live, on an issue that is still queued:
+    // a sweep ended between the Claim and the move. Carry on with that Claim,
+    // never write a second one. The start follows the move, so no Stage runs yet.
+    if (unexpired.length) {
+      const claim = unexpired[0];
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "queued",
+        to: "planning",
+        reason: "resume-claim",
+      });
+      actions.push({
+        type: "start-stage",
+        issue: issue.number,
+        stage: claim.stage,
+        attempt: claim.attempt,
+        claim: claim.claim,
+      });
+      running += 1;
+      continue;
+    }
+
+    if (failed >= cfg.max_attempts) {
+      actions.push({
+        type: "comment",
+        issue: issue.number,
+        body:
+          `${noteMarker("attempts-exhausted")}\nThe plan Stage ran ${failed} times without a result, ` +
+          `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
+      });
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "queued",
+        to: "needs-decision",
+        reason: "attempts-exhausted",
+      });
+      continue;
+    }
+
+    if (running >= cfg.max_running) continue;
+
+    const attempt = failed + 1;
+    const stage = "plan";
+    const minutes = (cfg.limits[stage]?.minutes ?? 30) + CLAIM_GRACE_MINUTES;
+    const claim = {
+      engine: ctx.engine.name,
+      claim: ctx.nonce(issue.number, attempt),
+      stage,
+      attempt,
+      run: String(ctx.run),
+      expires: iso(nowMs + minutes * 60_000),
+    };
+    actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
+    actions.push({ type: "set-state", issue: issue.number, from: "queued", to: "planning" });
+    actions.push({
+      type: "start-stage",
+      issue: issue.number,
+      stage,
+      attempt,
+      claim: claim.claim,
+    });
+    running += 1;
+  }
+  return actions;
+}

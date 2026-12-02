@@ -1,0 +1,41 @@
+{
+  "note": "A sweep ended after the Claim, before the move: resume that Claim, write no second one.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": [
+          "factory:queued",
+          "ready-for-agent"
+        ],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=half6 stage=plan attempt=1 run=900 expires=2026-12-02T10:30:00Z -->"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "set-state",
+      "issue": 6,
+      "from": "queued",
+      "to": "planning",
+      "reason": "resume-claim"
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "half6"
+    }
+  ]
+}
