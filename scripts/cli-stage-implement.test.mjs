@@ -67,7 +67,9 @@ describe("agent-kit stage implement: completion", () => {
       assert.equal(res.code, 0, res.text);
       assert.equal(res.result.toString("utf8"), RESULT);
       assert.equal(res.bundle.toString("utf8"), BUNDLE);
-      assert.match(res.err, /implement Stage is at Support Level documented/);
+      // Codex CLI's implement is at tried (its recorded run): no warning.
+      if (harness === "codex") assert.doesNotMatch(res.err, /Support Level documented/);
+      else assert.match(res.err, /implement Stage is at Support Level documented/);
       assert.ok(lifecycle(res).some(isAgentStep));
     });
   }

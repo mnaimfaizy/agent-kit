@@ -62,7 +62,7 @@ describe("agent-kit stage review-response: completion", () => {
       assert.equal(res.code, 0, res.text);
       assert.equal(res.result.toString("utf8"), RESULT);
       assert.equal(res.bundle.toString("utf8"), BUNDLE);
-      assert.match(res.err, /review-response Stage is at Support Level/);
+      assert.match(res.out, /Support Level: (?:documented|tried); Proving run: no/);
       assert.ok(lifecycle(res).some(isAgentStep));
     });
   }
@@ -76,7 +76,7 @@ describe("agent-kit stage review-response: completion", () => {
       },
     });
     assert.equal(res.code, 0, res.text);
-    assert.match(res.err, /Codex CLI/);
+    assert.match(res.out, /^Harness: codex;/m);
   });
 
   it("needs --bundle", async () => {

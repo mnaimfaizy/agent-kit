@@ -59,12 +59,18 @@ describe("agent-kit stage review: completion", () => {
     ["codex", CODEX],
     ["gemini", GEMINI],
   ]) {
-    it(`runs on ${harness} at documented, with a warning, and writes the result`, async () => {
+    // Codex CLI's review is at tried (its recorded run); the others warn at documented.
+    const level = harness === "codex" ? "tried" : "documented";
+    it(`runs on ${harness} at ${level} and writes the result`, async () => {
       const res = await review(["--harness", harness], { env });
       assert.equal(res.code, 0, res.text);
       assert.equal(res.result.toString("utf8"), RESULT);
-      assert.match(res.out, /Support Level: documented; Proving run: no/);
-      assert.match(res.err, /^Warning: .* review Stage is at Support Level documented/m);
+      assert.match(res.out, new RegExp(`Support Level: ${level}; Proving run: no`));
+      if (level === "documented") {
+        assert.match(res.err, /^Warning: .* review Stage is at Support Level documented/m);
+      } else {
+        assert.doesNotMatch(res.err, /^Warning: /m);
+      }
       assert.equal(res.transcript.toString("utf8"), TRANSCRIPT);
       assert.equal(res.errorLog.toString("utf8"), ERROR_OUTPUT);
       assert.ok(lifecycle(res).some(isAgentStep));

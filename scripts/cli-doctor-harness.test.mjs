@@ -629,7 +629,9 @@ describe("stage-support", () => {
         openTag: shippedFacts,
       });
       assert.equal(r.status, "pass", JSON.stringify(r));
-      assert.match(about(r, "plan"), /Support Level documented/);
+      // Codex CLI's plan is at tried (its recorded run), so doctor says nothing of it.
+      if (harness === "codex") assert.equal(about(r, "plan"), "");
+      else assert.match(about(r, "plan"), /Support Level documented/);
     });
   }
 
@@ -641,7 +643,9 @@ describe("stage-support", () => {
         openTag: shippedFacts,
       });
       assert.equal(r.status, "pass", JSON.stringify(r));
-      assert.match(about(r, "review"), /Support Level documented/);
+      // Codex CLI's review is at tried (its recorded run), so doctor says nothing of it.
+      if (harness === "codex") assert.equal(about(r, "review"), "");
+      else assert.match(about(r, "review"), /Support Level documented/);
     });
   }
 
