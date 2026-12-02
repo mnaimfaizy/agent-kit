@@ -156,6 +156,10 @@ updates:
 
 The Stage checks read the pinned tag's `cli/harnesses.json` as data; doctor runs no code from the tag. A check it could not run (no admin `gh` login, `--ci`, a refused API call, a Caller `secrets:` block written as a flow mapping, anchor, alias or merge key, or, for the Stage checks, a `with:` block written that way, an input value that is an anchor or alias, or a job whose merge key may hold its `with:`) is reported as **skipped** and never counts as passed. The run exits 1 on any fail; `--strict` turns warnings into failures. Fix commands are printed for a POSIX shell, and only for names that pass a strict allowlist; anything else is shown escaped, to fix by hand. When the Kit-owned paths differ, the failure names the fix, `npx @mnaimfaizy/agent-kit@<version> upgrade --tag <tag>` (from the CLI's `v1.0.0-beta.1`), and also links this page's [copy step](#copy-kit-owned-paths-from-the-same-tag) at the tag, to re-copy the paths by hand instead.
 
+## Adopting the Factory
+
+To adopt the Factory (the Dispatcher, the Stage Callers and the merge gate's blueprint), run `agent-kit init --factory`, then `agent-kit factory setup`: see [Adopting the Factory](factory/setup.md).
+
 ## Upgrading
 
 Move the `uses:` pins and the copied files to the new tag in the same commit. Read the CHANGELOG between the two tags first; a Major bump means Caller changes. Step-by-step: [Getting started → Upgrading](getting-started.md#upgrading).

@@ -1,0 +1,67 @@
+# Adopting the Factory: `init --factory` and `factory setup`
+
+Two commands adopt the Factory, and a third step you take by hand. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500) and [ADR 0043](../adr/0043-the-factory-sweep-runs-from-a-kit-owned-bundle-and-its-github-setup-is-a-separate-command.md). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
+
+| Step | Command                                                 | Writes                                      |
+| ---- | ------------------------------------------------------- | ------------------------------------------- |
+| 1    | `agent-kit init --factory`                              | local files only: a diff you review         |
+| 2    | `agent-kit factory setup`                               | GitHub: labels, control issue, App, ruleset |
+| 3    | `gh variable set AGENT_KIT_FACTORY_ENABLED --body true` | the Kill switch, by hand, last              |
+
+No agent-kit command sets the Kill switch. Until it is exactly `true` the Factory drains: it reads nothing and moves nothing.
+
+## `agent-kit init --factory`
+
+```bash
+npx @mnaimfaizy/agent-kit init --factory --tag v1.0.0 --codeowners @you --ci-checks test,lint
+```
+
+It writes only local files, from the tag you name. It asks for `--tag`, `--codeowners` and `--ci-checks` on a terminal, and needs all three as flags with `--yes` when there is none. `--engine workflow` is the default. It does not take the flow flags (`--flows`, `--actors`, `--verify`, `--preset`, `--harness`, `--threat-pack-dir`).
+
+| File                                   | What it is                                                                                                                                                                                                                             |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/factory-*.yml`      | The blueprint Callers, every `examples/factory/factory-*.yml` the tag ships, each `uses:` pinned to the tag. Yours after the first copy. Workflow engine only.                                                                         |
+| `.github/factory/config.json`          | The factory config with Phase 1's values (`plan_approval: low`, `merge.mode: shadow`, `auto_tiers: [low]`, a small daily cap), from `examples/factory/factory-config.json`. `budget.notify` is `--codeowners`' people. A Guarded path. |
+| `.github/factory/risk-rules.json`      | The blueprint risk rules, as [the plan Stage](plan.md) reads them from the base branch.                                                                                                                                                |
+| `.github/factory/ruleset.json`         | The default-branch ruleset: pull requests and your CI checks (`--ci-checks`) required, force-push and deletion blocked, **no bypass actors**, and never a `factory/*` context (the merge gate checks those itself, ADR 0041).          |
+| `.github/CODEOWNERS` (or `CODEOWNERS`) | One line each for `/.github/workflows/`, `/.github/factory/` and `/.github/agent-factory/`, owned by `--codeowners`. Added to the file you have; a path that already has a line is left, and no line is changed.                       |
+| Kit-owned paths                        | Copied whole from the tag, as `init` does, `.github/agent-factory/` (the sweep, bundled) among them. On the Orchestrate engine the CLI carries the sweep, so that one path is not written.                                             |
+
+The config is written with the Kill switch off, which is Phase 0 of the rollout. A file that already exists stops the command and nothing is written, unless you pass `--force`; Kit-owned paths that already match the tag are left as they are. `upgrade` later replaces only the bundle and the Callers' pins.
+
+`init --factory --engine orchestrate` writes no Callers and no bundle.
+
+Then it prints the next steps: review and push, `factory setup`, and last the Kill switch command.
+
+## `agent-kit factory setup`
+
+```bash
+npx @mnaimfaizy/agent-kit factory setup [--engine workflow|orchestrate] [--repo owner/name]
+```
+
+It needs a terminal and an admin `gh` login, refuses in CI (`CI`, `GITHUB_ACTIONS` and the other usual variables), shows what it will write and asks before each write, and can be run again: what is already there is left as it is, and a rerun with everything set asks nothing. Declining a write skips only that write, and the run says what it skipped.
+
+On the Workflow engine, in this order:
+
+1. **Labels.** The nine `factory:*` states, `factory:paused`, `risk:low`, `risk:medium`, `risk:high`, `regression` and `ready-for-agent`: only the missing ones.
+2. **The control issue.** An open issue titled "Factory control", found again by its marker `<!-- factory:control -->`, then pinned. It holds the Engine lease, the gate's trip marker and the cap notices.
+3. **The App, by the manifest flow.** It serves one page on `127.0.0.1` that sends GitHub the App manifest (**Contents** and **Pull requests** write, **Workflows** off, no webhook, private), and you click **Create** there. GitHub redirects back with a one-time code that the command trades for the App's client ID and key. It then prints the installation page, where you install the App on this repository only. All four confirmations (the environment, the key, the variable and the flow itself) are asked before the App exists, because the key is shown once and cannot be fetched again.
+4. **The key** goes into the `factory-publish` environment secret `AGENT_KIT_APP_PRIVATE_KEY`, the environment limited to your default branch. On a private repository of a Free plan, where environment secrets are not offered, it asks to store a repository secret instead. The key travels on `gh`'s standard input, and is never printed or put in an argument.
+5. **The client ID** goes into the repository variable `AGENT_KIT_APP_ID`, which the build's publish job already reads.
+6. **The ruleset** is imported from `.github/factory/ruleset.json`. It refuses a file with a bypass actor or a `factory/*` context. A ruleset of the same name is left as it is.
+
+An App that is half set (the variable without the key, or the key without the variable) is left alone with a note; delete what is there or finish it by hand, then run it again.
+
+> **Known gap.** The build's publish job reads `AGENT_KIT_APP_PRIVATE_KEY` as a repository secret until it names the environment `factory-publish`. A key stored only in the environment is not found by that job yet. `factory setup` says so when it stores one.
+
+On the Orchestrate engine it writes the labels, the control issue and the ruleset, and creates no App and no environment. It prints the PAT's permissions instead: fine-grained, one repository, Contents, Issues, Pull requests and Statuses write, Variables read, read from `AGENT_KIT_GITHUB_TOKEN` or an `op://` reference, never `gh auth token`. The engine itself (`factory run`) is a later ticket.
+
+## The Kill switch
+
+Last, after you have reviewed and pushed the Callers and the setup is done:
+
+```bash
+gh variable set AGENT_KIT_FACTORY_ENABLED --body true
+```
+
+Both commands print that line as their last step, and neither runs it. The GitHub facts the flow rests on (a `localhost` redirect in the manifest flow, the installation URL) are tested by the fake-`gh` suite for their shape only: try the flow once on a scratch repository before relying on it.
