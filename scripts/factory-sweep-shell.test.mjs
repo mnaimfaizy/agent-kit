@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
 import { parseClaim, releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
 
@@ -231,4 +232,95 @@ test("a dry run reads and plans, and writes nothing", () => {
   );
   assert.equal(engine.started.length, 0);
   assert.deepEqual([...new Set(results.map((r) => r.status))], ["planned"]);
+});
+
+const PLAN_HEADER = {
+  plan_version: 1,
+  risk: "low",
+  risk_reason: "Docs only.",
+  allowed_paths: ["docs/**"],
+  size: "s",
+  qa: "none",
+  test_plan: [{ criterion: "It exists", check: "manual", how: "Open it." }],
+};
+
+test("a valid plan moves the task to planned and edits its Claim to released=done", () => {
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:planning"],
+      comments: [
+        {
+          id: 1,
+          author: BOT,
+          body: "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->",
+        },
+        {
+          id: 2,
+          author: BOT,
+          body: renderPlanComment({
+            n: 1,
+            claim: "c7",
+            header: PLAN_HEADER,
+            prose: "## Agent plan\n\nDo it.",
+          }),
+        },
+      ],
+    },
+  ]);
+  const { results } = runSweep({
+    tracker,
+    engine: fakeEngine(),
+    killSwitch: "true",
+    clock: () => NOW,
+    run: "1",
+    nonce: () => "n",
+  });
+  assert.ok(
+    results.every((r) => r.status === "done"),
+    JSON.stringify(results),
+  );
+  assert.deepEqual(
+    tracker.calls.filter((c) => c[0] === "setState" || c[0] === "release"),
+    [
+      ["setState", 7, "planning", "planned"],
+      ["release", 1, "done"],
+    ],
+  );
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:planned"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments[0].body).released, "done");
+});
+
+test("a failed plan Claim counts as one Attempt, then the task is claimed again as Attempt two", () => {
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:planning"],
+      comments: [
+        {
+          id: 1,
+          author: BOT,
+          body: "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->",
+        },
+        { id: 2, author: BOT, body: "<!-- factory:plan-failed claim=c7 -->\nNo plan." },
+      ],
+    },
+  ]);
+  const sweepOnce = (engine) =>
+    runSweep({
+      tracker,
+      engine,
+      killSwitch: "true",
+      clock: () => NOW,
+      run: "1",
+      nonce: (i, a) => `n${i}a${a}`,
+    });
+  sweepOnce(fakeEngine());
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:queued"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments[0].body).released, "failed");
+  tracker.state.get(7).labels.push("ready-for-agent");
+  const engine = fakeEngine();
+  sweepOnce(engine);
+  assert.equal(engine.started.length, 1);
+  assert.equal(engine.started[0].attempt, 2);
 });
