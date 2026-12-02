@@ -155,7 +155,7 @@ The **protected paths** are fixed by the kit:
 - Files named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, `.claude.json` or `.gitmodules`, at any depth.
 - Anything under `.claude/`, `.agents/skills/` or `.husky/`, at any depth.
 - Anything under `.github/agent-runtime/`, from the repository root.
-- Every Kit-owned path, from the repository root: `.claude/skills/code-review/`, `.claude/skills/security-audit/`, `.claude/skills/security-finding-triage/`, `.claude/skills/security-response/`, `.claude/skills/explainer/`, `.claude/skills/instruction-drift-audit/`, `.claude/skills/qa-plan/`, `.claude/skills/manual-qa/`, `.claude/skills/plain-prose/`, `.claude/skills/orchestrate/`, `.claude/skills/address-pr-review/`, `.github/agent-runtime/`, `.github/agent-pipeline/`, `.github/security-audit/` and `.github/agent-review-response/`.
+- Every Kit-owned path, from the repository root: `.claude/skills/code-review/`, `.claude/skills/security-audit/`, `.claude/skills/security-finding-triage/`, `.claude/skills/security-response/`, `.claude/skills/explainer/`, `.claude/skills/instruction-drift-audit/`, `.claude/skills/qa-plan/`, `.claude/skills/manual-qa/`, `.claude/skills/plain-prose/`, `.claude/skills/orchestrate/`, `.claude/skills/address-pr-review/`, `.github/agent-runtime/`, `.github/agent-pipeline/`, `.github/security-audit/`, `.github/agent-review-response/` and `.github/agent-factory/`.
 
 <!-- /generated:review-response-protected-paths -->
 
