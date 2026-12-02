@@ -1,0 +1,105 @@
+name: factory-qa
+
+# Dogfood: the same Caller as examples/factory/factory-qa.yml.
+# The QA Stage's Caller, on the Workflow engine. The Dispatcher starts it by
+# workflow_dispatch with the issue, the Attempt and the Claim nonce, and the
+# nonce is in the run's name so a later ticket can find the run to cancel. It
+# has three jobs, and no agent runs in any of them:
+#
+#   target  finds the open pull request of the task's newest build Attempt;
+#   start   writes the `factory/qa` commit status as `pending` on its head;
+#   check   reads the newest QA Report comment the engine's identity wrote,
+#           whose strict header must name that head, and writes the status:
+#           `success` ("passed" or "passed; held <n>") or `failure` from a valid
+#           header, `error` with none.
+#
+# There is no QA reusable workflow yet: nothing in the Factory runs QA and posts
+# the report, so until one exists `check` finds no report and writes `error`,
+# and no task passes `checking`. The reusable will be a fourth job between
+# `start` and `check`. The status is the Stage check (ADR 0035): the jobs that
+# write it hold `statuses: write`. See docs/factory/qa.md.
+run-name: "factory-qa #${{ inputs.issue }} attempt ${{ inputs.attempt }} claim=${{ inputs.claim }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "The issue number."
+        required: true
+        type: string
+      attempt:
+        description: "The Attempt number."
+        required: true
+        type: string
+      claim:
+        description: "The Claim nonce the Dispatcher wrote."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    # The Kill switch: nothing runs unless the Factory is on.
+    if: ${{ vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr_number: ${{ steps.target.outputs.pr_number }}
+      head_sha: ${{ steps.target.outputs.head_sha }}
+    steps:
+      # The bundle always comes from the default branch's tip.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Find the pull request to check
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: node .github/agent-factory/sweep.mjs qa-target --issue "$ISSUE"
+
+  start:
+    needs: target
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Write the pending Stage check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+        run: node .github/agent-factory/sweep.mjs qa-start --sha "$HEAD_SHA"
+
+  check:
+    needs: [target, start]
+    # A Stage that left no report is an `error`.
+    if: ${{ always() && needs.target.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Write the Stage check from the QA Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.target.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+        run: node .github/agent-factory/sweep.mjs qa-check --pr "$PR" --sha "$HEAD_SHA"

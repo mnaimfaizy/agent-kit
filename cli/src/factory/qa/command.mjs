@@ -1,0 +1,163 @@
+// The QA Stage's trusted steps, as commands of the Kit-owned bundle
+// (`node .github/agent-factory/sweep.mjs <command>`), run by the `factory-qa`
+// Caller (examples/factory/factory-qa.yml). No agent runs in these jobs. The
+// QA Report they read is a pull request comment the engine's identity wrote,
+// and the status they write is the Stage check (ADR 0035).
+//
+//   qa-target  --issue <n>
+//              finds the open pull request of the task's newest build Attempt
+//              (branch factory/<issue>/attempt-<n>, from this repository) and
+//              prints `pr_number=` and `head_sha=` to GITHUB_OUTPUT. None: exit 1.
+//   qa-start   --sha <head> [--run-url <url>]
+//              writes `factory/qa` as `pending` on the head.
+//   qa-check   --pr <n> --sha <head> [--run-url <url>]
+//              reads the newest QA Report comment (first line `<!-- qa-report -->`)
+//              the engine's identity wrote, and writes `factory/qa` on the head
+//              from its strict header: `success` or `failure`, or `error` when
+//              there is no valid report for this head. Matches no run link.
+//              Prints `state=`. Exit 0 whatever the state (the status is the
+//              result); 1 when the status cannot be written.
+// Exit 2 is a usage error. The write token is the job's GITHUB_TOKEN, with
+// `statuses: write`, so the creator is the Workflow engine's identity.
+
+import { qaStageCheck, QA_REPORT_MARKER } from "../checks/qa.mjs";
+import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
+import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
+import { newestBuildPull } from "../review/command.mjs";
+import { createGithubTracker } from "../tracker/github.mjs";
+
+const qaBare = (login) =>
+  String(login ?? "")
+    .replace(/\[bot\]$/, "")
+    .toLowerCase();
+
+const qaOptionReader = (args) => (name) => {
+  const at = args.indexOf(`--${name}`);
+  return at === -1 ? undefined : args[at + 1];
+};
+
+function qaContext({ env, args, need }) {
+  const option = qaOptionReader(args);
+  const repo = env.GITHUB_REPOSITORY ?? "";
+  if (!STAGE_REPO.test(repo)) return { usage: "GITHUB_REPOSITORY is not set" };
+  for (const name of need) {
+    if (!option(name)) return { usage: `--${name} is missing` };
+  }
+  return { option, repo };
+}
+
+const qaRunUrl = (option, env, repo) => {
+  const given = option("run-url");
+  if (given) return given;
+  return env.GITHUB_RUN_ID
+    ? `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`
+    : undefined;
+};
+
+const qaFailure = (error) =>
+  `::error title=Stage check not written::${String(error.message).replace(/\s+/g, " ")}`;
+
+export function runQaTarget({ gh, env, args, out, err, appendOutput }) {
+  const c = qaContext({ env, args, need: ["issue"] });
+  if (c.usage) {
+    err(`qa-target: ${c.usage}`);
+    return 2;
+  }
+  const issue = Number(c.option("issue"));
+  if (!Number.isInteger(issue) || issue < 1) {
+    err("qa-target: --issue is not an issue number");
+    return 2;
+  }
+  try {
+    const result = gh([
+      "api",
+      "--paginate",
+      "--slurp",
+      `repos/${c.repo}/pulls?state=open&per_page=100`,
+    ]);
+    if (result.status !== 0) throw new Error(String(result.stderr).trim().slice(0, 300));
+    const pull = newestBuildPull(JSON.parse(result.stdout || "[]").flat(), { repo: c.repo, issue });
+    if (!pull || !STAGE_SHA.test(pull.head?.sha ?? "")) {
+      err(
+        "::error title=No pull request::The task has no open pull request on a build Attempt's branch to check.",
+      );
+      return 1;
+    }
+    appendOutput(`pr_number=${Number(pull.number)}`);
+    appendOutput(`head_sha=${pull.head.sha}`);
+    out(`Checking QA of pull request #${pull.number} at ${pull.head.sha.slice(0, 7)}.`);
+    return 0;
+  } catch (error) {
+    err(`::error title=Pull request not found::${String(error.message).replace(/\s+/g, " ")}`);
+    return 1;
+  }
+}
+
+export function runQaStart({ gh, env, args, out, err }) {
+  const c = qaContext({ env, args, need: ["sha"] });
+  if (c.usage) {
+    err(`qa-start: ${c.usage}`);
+    return 2;
+  }
+  const sha = c.option("sha");
+  if (!STAGE_SHA.test(sha)) {
+    err("qa-start: --sha is not a commit sha");
+    return 2;
+  }
+  try {
+    writeStageCheck({
+      gh,
+      repo: c.repo,
+      sha,
+      check: qaStageCheck({ started: true }),
+      targetUrl: qaRunUrl(c.option, env, c.repo),
+    });
+    out("factory/qa: pending");
+    return 0;
+  } catch (error) {
+    err(qaFailure(error));
+    return 1;
+  }
+}
+
+export function runQaCheck({ gh, env, args, out, err, appendOutput, tracker }) {
+  const c = qaContext({ env, args, need: ["pr", "sha"] });
+  if (c.usage) {
+    err(`qa-check: ${c.usage}`);
+    return 2;
+  }
+  const pr = Number(c.option("pr"));
+  const sha = c.option("sha");
+  if (!Number.isInteger(pr) || pr < 1 || !STAGE_SHA.test(sha)) {
+    err("qa-check: --pr or --sha is malformed");
+    return 2;
+  }
+  const identity = env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY;
+  try {
+    const comments = (tracker ?? createGithubTracker({ gh, repo: c.repo })).readComments(pr);
+    // The newest QA Report the engine's identity wrote: anyone can type a
+    // header, so a comment of anyone else's is never read. A report for an
+    // older head is the newest when nothing newer exists: it reads as another commit.
+    const report = comments
+      .filter(
+        (comment) =>
+          qaBare(comment.author) === qaBare(identity) &&
+          String(comment.body).split("\n", 1)[0].trim() === QA_REPORT_MARKER,
+      )
+      .at(-1);
+    const check = qaStageCheck({ report: report?.body ?? null, head: sha });
+    writeStageCheck({
+      gh,
+      repo: c.repo,
+      sha,
+      check,
+      targetUrl: qaRunUrl(c.option, env, c.repo),
+    });
+    appendOutput(`state=${check.state}`);
+    out(`factory/qa: ${check.state} (${check.description})`);
+    return 0;
+  } catch (error) {
+    err(qaFailure(error));
+    return 1;
+  }
+}
