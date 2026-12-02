@@ -8,6 +8,7 @@
 
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
+import { runFactorySweep } from "./factory/sweep/command.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
 import { runHarnessTest } from "./harness-test.mjs";
 import { REPO_PATTERN, sanitizeLine } from "./checks/result.mjs";
@@ -54,6 +55,14 @@ Commands:
               checked-out commit in, hands the harness the brief it is
               given, and writes the Stage result and the raw transcript to
               private files. Writes nothing to GitHub.
+  factory    factory sweep: one sweep of this repository's factory issues,
+             the same sweep the factory-dispatcher workflow runs. With the
+             Kill switch AGENT_KIT_FACTORY_ENABLED exactly true, it claims each
+             queued, ready-for-agent issue (a Claim comment, read back), sets
+             factory:planning and starts that Stage's Caller; a queued issue
+             without ready-for-agent goes to factory:needs-decision. Otherwise
+             it changes nothing. The Kill switch is read from the environment,
+             else from the repository's variables.
   harness    harness test custom:<name>: run the live probe suite on your
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
@@ -247,6 +256,12 @@ Options for harness test:
 Exit codes: 0 every Guard held in every scenario, 1 refused or failed, 2
 usage error.
 
+Options for factory sweep:
+  --repo <o/r>    The repository to sweep (default: GITHUB_REPOSITORY, else
+                  gh's choice for the current directory).
+  --dry-run       Read the tracker and print the actions, write nothing.
+Exit codes: 0 swept or drained, 1 an action failed, 2 usage error.
+
 Options for upgrade:
   --tag <vY>      The Agent-kit tag to move to (asked for when missing).
   --from <vX>     The tag you are leaving, when the pins already name <vY>
@@ -261,6 +276,7 @@ Options for upgrade:
 
 const COMMAND_OPTIONS = {
   doctor: ["ci", "strict", "repo"],
+  factory: ["repo", "dry-run"],
   harness: ["trusted-ref", "default-branch"],
   init: [
     "tag",
@@ -361,6 +377,7 @@ export async function main(argv, io) {
         ci: { type: "boolean" },
         strict: { type: "boolean" },
         repo: { type: "string" },
+        "dry-run": { type: "boolean" },
         tag: { type: "string" },
         from: { type: "string" },
         flows: { type: "string" },
@@ -429,6 +446,11 @@ export async function main(argv, io) {
       stderr(`stage takes one Stage, got: ${rest.join(" ")}`);
       return 2;
     }
+  } else if (command === "factory") {
+    if (rest.length !== 1 || rest[0] !== "sweep") {
+      stderr("factory takes `sweep`, as in: agent-kit factory sweep");
+      return 2;
+    }
   } else if (command === "harness") {
     if (rest.length !== 2 || rest[0] !== "test") {
       stderr("harness takes `test custom:<name>`, as in: agent-kit harness test custom:mine");
@@ -449,10 +471,18 @@ export async function main(argv, io) {
     io.runner ??
     // `stage` and `harness test` run in the Deep scan's sandbox, on the same
     // commands.
-    runnerFor(command === "stage" || command === "harness" ? "deep-scan" : command, {
-      ...(io.spawn ? { spawn: io.spawn } : {}),
-      ...(io.spawnAsync ? { spawnAsync: io.spawnAsync } : {}),
-    });
+    // `factory sweep` reaches only `git` and `gh`, on `doctor`'s allowlist.
+    runnerFor(
+      command === "stage" || command === "harness"
+        ? "deep-scan"
+        : command === "factory"
+          ? "doctor"
+          : command,
+      {
+        ...(io.spawn ? { spawn: io.spawn } : {}),
+        ...(io.spawnAsync ? { spawnAsync: io.spawnAsync } : {}),
+      },
+    );
 
   if (command === "init") {
     stdout(`agent-kit init ${VERSION}`);
@@ -542,6 +572,23 @@ export async function main(argv, io) {
       defaultBranch: values["default-branch"],
       ...hostOf(io),
       ...(io.scenarioRunner !== undefined ? { scenarioRunner: io.scenarioRunner } : {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "factory") {
+    stdout(`agent-kit factory sweep ${VERSION}`);
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    return runFactorySweep({
+      runner,
+      env: io.env ?? process.env,
+      repo: values.repo,
+      dryRun: Boolean(values["dry-run"]),
+      ...(io.clock ? { clock: io.clock } : {}),
+      ...(io.nonce ? { nonce: io.nonce } : {}),
       out: stdout,
       err: stderr,
     });
