@@ -75,6 +75,17 @@ Options for doctor:
   --repo <o/r>    The GitHub repository to check (default: gh's choice for
                   the current directory).
 
+Options for init --factory (adopt the Factory blueprint; local files only; each answer is asked
+for when missing, on a terminal; --tag and --yes and --force work as below):
+  --factory               Write the Factory blueprint instead of the flows: the
+                          Callers, the factory config, the risk rules, CODEOWNERS
+                          lines, a ruleset JSON and the Kit-owned bundle.
+  --engine <e>            workflow (default) or orchestrate (no Callers, no bundle).
+  --codeowners <owners>   Who approves changes to the Guarded paths (@login or
+                          @org/team, comma-separated).
+  --ci-checks <names>     Your CI's check names, which the ruleset requires
+                          (comma-separated; never a factory/* context).
+
 Options for init (each one is asked for when missing, on a terminal):
   --tag <vX>              The Agent-kit tag to adopt.
   --flows <list>          pipeline, audit and/or review-response
@@ -289,6 +300,10 @@ const COMMAND_OPTIONS = {
     "threat-pack-dir",
     "yes",
     "force",
+    "factory",
+    "engine",
+    "codeowners",
+    "ci-checks",
   ],
   upgrade: ["tag", "from", "yes", "force"],
   "deep-scan": [
@@ -378,6 +393,10 @@ export async function main(argv, io) {
         strict: { type: "boolean" },
         repo: { type: "string" },
         "dry-run": { type: "boolean" },
+        factory: { type: "boolean" },
+        engine: { type: "string" },
+        codeowners: { type: "string" },
+        "ci-checks": { type: "string" },
         tag: { type: "string" },
         from: { type: "string" },
         flows: { type: "string" },
@@ -486,7 +505,29 @@ export async function main(argv, io) {
 
   if (command === "init") {
     stdout(`agent-kit init ${VERSION}`);
+    const factoryOnly = ["engine", "codeowners", "ci-checks"].filter(
+      (k) => values[k] !== undefined,
+    );
+    if (!values.factory && factoryOnly.length) {
+      stderr(`${factoryOnly.map((k) => `--${k}`).join(", ")} only go with init --factory`);
+      return 2;
+    }
+    const flowFlags = ["flows", "actors", "verify", "preset", "harness", "threat-pack-dir"].filter(
+      (k) => values[k] !== undefined,
+    );
+    if (values.factory && flowFlags.length) {
+      stderr(`init --factory does not take ${flowFlags.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
     return runInit({
+      ...(values.factory
+        ? {
+            factory: {
+              engine: values.engine ?? "workflow",
+              flags: { codeowners: values.codeowners, ciChecks: values["ci-checks"] },
+            },
+          }
+        : {}),
       cwd,
       runner,
       flags: {
