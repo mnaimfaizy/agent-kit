@@ -1,0 +1,170 @@
+// The tracker adapter's `github` mapping over a fake `gh`: one GraphQL read per
+// sweep (plus head statuses), the named operations' writes, and the Workflow
+// engine's dispatch. Nothing here reaches GitHub.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { createWorkflowEngine } from "../cli/src/factory/engine/workflow-engine.mjs";
+import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
+import { OPERATIONS, OPERATION_NAMES } from "../cli/src/factory/tracker/operations.mjs";
+import { buildReadQuery, createGithubTracker, parseReadResponse } from "../cli/src/factory/tracker/github.mjs";
+
+const ok = (stdout = "") => ({ status: 0, stdout: typeof stdout === "string" ? stdout : JSON.stringify(stdout), stderr: "" });
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+
+// A fake `gh` that answers the endpoints a sweep uses, from an in-memory repo.
+function fakeGh(repoState) {
+  const calls = [];
+  const gh = (args) => {
+    calls.push(args);
+    const joined = args.join(" ");
+    if (args[1] === "graphql") {
+      const nodes = (label) => repoState.issues.filter((i) => i.labels.includes(label)).map(graphqlNode);
+      const repository = {};
+      ["queued", "planning", "planned", "building", "reviewing", "checking", "ready-to-merge", "merged", "needs-decision"].forEach(
+        (s, i) => (repository[`s${i}`] = { pageInfo: { hasNextPage: false }, nodes: nodes(`factory:${s}`) }),
+      );
+      return ok({ data: { repository } });
+    }
+    let m;
+    if ((m = /^api repos\/[^/]+\/[^/]+$/.exec(joined) || /--jq \.default_branch/.exec(joined))) return ok("main\n");
+    if ((m = /issues\/(\d+)\/comments --paginate/.exec(joined))) {
+      return ok([repoState.issues.find((i) => i.number === Number(m[1])).comments.map(restComment)]);
+    }
+    if ((m = /issues\/(\d+)\/comments -X POST/.exec(joined))) {
+      const issue = repoState.issues.find((i) => i.number === Number(m[1]));
+      const id = 5000 + calls.length;
+      issue.comments.push({ id, author: "github-actions", body: args[args.indexOf("-f") + 1].replace(/^body=/, "") });
+      return ok({ id });
+    }
+    if ((m = /issues\/(\d+)\/labels -X POST/.exec(joined))) {
+      repoState.issues.find((i) => i.number === Number(m[1])).labels.push(args.at(-1).replace("labels[]=", ""));
+      return ok([]);
+    }
+    if ((m = /issues\/(\d+)\/labels\/(.+) -X DELETE/.exec(joined))) {
+      const issue = repoState.issues.find((i) => i.number === Number(m[1]));
+      issue.labels = issue.labels.filter((l) => l !== decodeURIComponent(m[2]));
+      return ok([]);
+    }
+    if (/actions\/workflows\/.+\/dispatches/.test(joined)) {
+      repoState.dispatches.push(args);
+      return ok();
+    }
+    return { status: 1, stdout: "", stderr: `unexpected gh call: ${joined}` };
+  };
+  return { gh, calls };
+}
+const graphqlNode = (i) => ({
+  number: i.number,
+  title: "t",
+  labels: { nodes: i.labels.map((name) => ({ name })) },
+  comments: { nodes: i.comments.map((c) => ({ databaseId: c.id, author: { login: c.author }, body: c.body, createdAt: "2026-12-02T09:00:00Z" })) },
+  closedByPullRequestsReferences: { nodes: [] },
+});
+const restComment = (c) => ({ id: c.id, user: { login: c.author }, body: c.body, created_at: "2026-12-02T09:00:00Z" });
+
+test("one sweep makes exactly one GraphQL read, then dispatches the plan Caller", () => {
+  const repoState = { dispatches: [], issues: [{ number: 7, labels: ["factory:queued", "ready-for-agent"], comments: [] }] };
+  const { gh, calls } = fakeGh(repoState);
+  const lines = [];
+  const code = runFromEnvironment({
+    gh,
+    env: { GITHUB_REPOSITORY: "o/r", AGENT_KIT_FACTORY_ENABLED: "true", GITHUB_RUN_ID: "42" },
+    clock: () => NOW,
+    nonce: () => "nonce7",
+    out: (l) => lines.push(l),
+    err: (l) => lines.push(l),
+  });
+  assert.equal(code, 0, lines.join("\n"));
+  assert.equal(calls.filter((a) => a[1] === "graphql").length, 1);
+  assert.deepEqual(repoState.issues[0].labels.sort(), ["factory:planning", "ready-for-agent"]);
+  assert.equal(repoState.dispatches.length, 1);
+  const dispatch = repoState.dispatches[0];
+  assert.ok(dispatch.includes("repos/o/r/actions/workflows/factory-plan.yml/dispatches"));
+  for (const field of ["ref=main", "inputs[issue]=7", "inputs[attempt]=1", "inputs[claim]=nonce7"]) {
+    assert.ok(dispatch.includes(field), field);
+  }
+  assert.match(repoState.issues[0].comments[0].body, /^<!-- factory:claim v=1 engine=workflow claim=nonce7 stage=plan attempt=1 run=42 expires=2026-12-02T10:45:00Z -->/);
+});
+
+test("with the Kill switch off no gh call is made at all", () => {
+  const { gh, calls } = fakeGh({ dispatches: [], issues: [] });
+  const code = runFromEnvironment({
+    gh,
+    env: { GITHUB_REPOSITORY: "o/r", AGENT_KIT_FACTORY_ENABLED: "yes" },
+    clock: () => NOW,
+    out: () => {},
+    err: () => {},
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(calls, []);
+});
+
+test("a sweep with no repository is refused with exit 2", () => {
+  const errs = [];
+  const code = runFromEnvironment({ gh: () => ok(), env: {}, out: () => {}, err: (l) => errs.push(l) });
+  assert.equal(code, 2);
+  assert.match(errs[0], /no repository/);
+});
+
+test("the read is one query with a field per state, and it reads comments, labels and linked pull requests", () => {
+  const query = buildReadQuery();
+  assert.equal((query.match(/issues\(first/g) ?? []).length, 9);
+  for (const label of ["factory:queued", "factory:needs-decision", "factory:ready-to-merge"]) assert.ok(query.includes(label));
+  for (const field of ["labels(first", "comments(last", "closedByPullRequestsReferences", "headRefOid"]) assert.ok(query.includes(field));
+  assert.equal((query.match(/^query/gm) ?? []).length, 1);
+});
+
+test("an issue that carries two state labels is returned once, with both", () => {
+  const node = { number: 3, title: "t", labels: { nodes: [{ name: "factory:queued" }, { name: "factory:building" }] }, comments: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
+  const empty = { pageInfo: { hasNextPage: false }, nodes: [] };
+  const repository = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`s${i}`, empty]));
+  repository.s0 = { ...empty, nodes: [node] };
+  repository.s3 = { pageInfo: { hasNextPage: true }, nodes: [node] };
+  const read = parseReadResponse({ data: { repository } });
+  assert.equal(read.issues.length, 1);
+  assert.deepEqual(read.issues[0].labels, ["factory:queued", "factory:building"]);
+  assert.deepEqual(read.truncated, ["factory:building"]);
+});
+
+test("a GraphQL response without a repository is an error, not an empty read", () => {
+  assert.throws(() => parseReadResponse({ errors: [{ message: "boom" }] }), /no repository/);
+});
+
+test("head statuses are read once per distinct head", () => {
+  const calls = [];
+  const sha = "a".repeat(40);
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => (calls.push(args), ok({ statuses: [{ context: "factory/review", state: "success", creator: { login: "github-actions[bot]" } }] })),
+  });
+  const out = tracker.readHeadStatuses([sha, sha]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(out[sha], [{ context: "factory/review", state: "success", creator: "github-actions[bot]" }]);
+  assert.throws(() => tracker.readHeadStatuses(["main; rm -rf"]), /not a commit sha/);
+});
+
+test("the adapter names every operation, with a github mapping, and marks what is not built", () => {
+  assert.deepEqual(OPERATION_NAMES, ["read-state", "read-head-statuses", "set-state", "claim", "read-claim", "release", "comment", "create-sub-issue"]);
+  for (const name of OPERATION_NAMES) assert.ok(OPERATIONS[name].github && OPERATIONS[name].does, name);
+  const tracker = createGithubTracker({ repo: "o/r", gh: () => ok() });
+  assert.throws(() => tracker.createSubIssue(), /not implemented/);
+  assert.equal(OPERATIONS["create-sub-issue"].implemented, false);
+});
+
+test("a repository that is not owner/name is refused, and a failing gh call names itself", () => {
+  assert.throws(() => createGithubTracker({ repo: "o/r/x", gh: () => ok() }), /owner\/name/);
+  const tracker = createGithubTracker({ repo: "o/r", gh: () => ({ status: 1, stdout: "", stderr: "HTTP 403" }) });
+  assert.throws(() => tracker.comment(1, "x"), /HTTP 403/);
+});
+
+test("the Workflow engine dispatches a Stage's Caller and refuses a Stage name that is not plain", () => {
+  const calls = [];
+  const engine = createWorkflowEngine({ repo: "o/r", ref: () => "main", gh: (a) => (calls.push(a), ok()) });
+  assert.equal(engine.name, "workflow");
+  assert.equal(engine.identity, "github-actions[bot]");
+  engine.startStage({ issue: 5, stage: "plan", attempt: 2, claim: "abc" });
+  assert.ok(calls[0].includes("repos/o/r/actions/workflows/factory-plan.yml/dispatches"));
+  assert.throws(() => engine.startStage({ issue: 5, stage: "../x", attempt: 1, claim: "a" }), /not a Stage name/);
+  assert.throws(() => engine.cancelStage(), /not implemented/);
+});

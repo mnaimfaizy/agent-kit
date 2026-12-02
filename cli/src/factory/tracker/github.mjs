@@ -1,0 +1,163 @@
+// The tracker adapter's `github` mapping. It is the only place the sweep's
+// input is read and its writes applied (spec #500, Modules). It runs `gh` as an
+// argument array through the `gh` function it is given, so no string from an
+// issue is ever parsed as shell syntax, and a test swaps in a fake.
+//
+// `gh(args)` returns `{ status, stdout, stderr }`.
+//
+// One sweep reads the tracker with ONE GraphQL query (every factory state in
+// one request) plus the head statuses of the pull requests it names.
+
+import { OPERATIONS } from "./operations.mjs";
+import { STATES, stateLabel } from "../sweep/states.mjs";
+import { releaseClaimBody } from "../sweep/markers.mjs";
+
+const PAGE = 100;
+
+/** The one read: an aliased `issues(labels:)` field per state, so no search index lags a fresh label. */
+export function buildReadQuery() {
+  const fields = STATES.map(
+    (state, i) =>
+      `s${i}: issues(first: ${PAGE}, states: OPEN, labels: [${JSON.stringify(stateLabel(state))}]) { pageInfo { hasNextPage } nodes { ...F } }`,
+  ).join("\n    ");
+  return `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    ${fields}
+  }
+}
+fragment F on Issue {
+  number
+  title
+  labels(first: 50) { nodes { name } }
+  comments(last: ${PAGE}) { nodes { databaseId author { login } body createdAt } }
+  closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number state headRefOid } }
+}`;
+}
+
+/** The sweep's read, from the GraphQL response. */
+export function parseReadResponse(data) {
+  const repo = data?.data?.repository;
+  if (!repo) throw new Error("tracker read: the GraphQL response has no repository");
+  const byNumber = new Map();
+  const truncated = [];
+  STATES.forEach((state, i) => {
+    const field = repo[`s${i}`];
+    if (!field) throw new Error(`tracker read: the response has no field for ${state}`);
+    if (field.pageInfo?.hasNextPage) truncated.push(stateLabel(state));
+    for (const node of field.nodes ?? []) {
+      if (byNumber.has(node.number)) continue;
+      byNumber.set(node.number, {
+        number: node.number,
+        title: node.title ?? "",
+        labels: (node.labels?.nodes ?? []).map((l) => l.name),
+        comments: (node.comments?.nodes ?? []).map((c) => ({
+          id: c.databaseId,
+          author: c.author?.login ?? "",
+          body: c.body ?? "",
+          createdAt: c.createdAt,
+        })),
+        pulls: (node.closedByPullRequestsReferences?.nodes ?? []).map((p) => ({
+          number: p.number,
+          state: p.state,
+          head: p.headRefOid,
+        })),
+      });
+    }
+  });
+  return { issues: [...byNumber.values()].sort((a, b) => a.number - b.number), truncated };
+}
+
+/**
+ * @param {{ gh: (args: string[]) => { status: number | null, stdout: string, stderr: string }, repo: string }} deps
+ */
+export function createGithubTracker({ gh, repo }) {
+  const [owner, name] = repo.split("/");
+  if (!owner || !name || repo.split("/").length !== 2) {
+    throw new Error(`repository must be owner/name, got ${JSON.stringify(repo)}`);
+  }
+  const run = (args) => {
+    const result = gh(args);
+    if (result.status !== 0) {
+      throw new Error(`gh ${args.slice(0, 3).join(" ")} failed: ${String(result.stderr).trim().slice(0, 300)}`);
+    }
+    return result.stdout;
+  };
+  const json = (args) => JSON.parse(run(args) || "null");
+  const api = (path, ...rest) => run(["api", path, ...rest]);
+  const issuePath = (n) => `repos/${repo}/issues/${Number(n)}`;
+
+  const tracker = {
+    repo,
+    operations: OPERATIONS,
+
+    readState() {
+      const data = json([
+        "api",
+        "graphql",
+        "-f",
+        `query=${buildReadQuery()}`,
+        "-f",
+        `owner=${owner}`,
+        "-f",
+        `name=${name}`,
+      ]);
+      return parseReadResponse(data);
+    },
+
+    /** `{ [sha]: [{ context, state, creator }] }` for each distinct head. */
+    readHeadStatuses(shas) {
+      const out = {};
+      for (const sha of [...new Set(shas)]) {
+        if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
+        const body = json(["api", `repos/${repo}/commits/${sha}/status`]);
+        out[sha] = (body?.statuses ?? []).map((s) => ({
+          context: s.context,
+          state: s.state,
+          creator: s.creator?.login ?? "",
+        }));
+      }
+      return out;
+    },
+
+    setState(issue, from, to) {
+      api(`${issuePath(issue)}/labels`, "-X", "POST", "-f", `labels[]=${stateLabel(to)}`);
+      api(`${issuePath(issue)}/labels/${encodeURIComponent(stateLabel(from))}`, "-X", "DELETE");
+    },
+
+    /** Writes a Claim comment; returns its id. */
+    claim(issue, body) {
+      return json(["api", `${issuePath(issue)}/comments`, "-X", "POST", "-f", `body=${body}`]).id;
+    },
+
+    /** The issue's comments again, fresh and complete: `[{ id, author, body, createdAt }]`. */
+    readClaim(issue) {
+      const pages = json(["api", `${issuePath(issue)}/comments`, "--paginate", "--slurp"]) ?? [];
+      return pages.flat().map((c) => ({
+        id: c.id,
+        author: c.user?.login ?? "",
+        body: c.body ?? "",
+        createdAt: c.created_at,
+      }));
+    },
+
+    release(commentId, reason) {
+      const path = `repos/${repo}/issues/comments/${Number(commentId)}`;
+      const current = json(["api", path]);
+      const body = releaseClaimBody(current.body ?? "", reason);
+      if (body !== current.body) api(path, "-X", "PATCH", "-f", `body=${body}`);
+    },
+
+    comment(issue, body) {
+      return json(["api", `${issuePath(issue)}/comments`, "-X", "POST", "-f", `body=${body}`]).id;
+    },
+
+    createSubIssue() {
+      throw new Error("create-sub-issue is not implemented yet");
+    },
+
+    defaultBranch() {
+      return run(["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
+    },
+  };
+  return tracker;
+}
