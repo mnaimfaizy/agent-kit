@@ -6,12 +6,15 @@
 // scripts/factory-sweep-core.test.mjs over the fixtures in
 // scripts/fixtures/factory/sweep/.
 //
-// The tracer bullet covers `queued` and the first Claim:
+// It covers `queued`, the first Claim and the plan Stage's result:
 //
 //   queued + ready-for-agent   -> claim, set-state planning, start-stage plan
 //   queued, no ready-for-agent -> comment why, set-state needs-decision
 //   a Claim that expired       -> release (expired), back to queued
 //                                 (or needs-decision once Attempts run out)
+//   planning + a valid plan    -> set-state planned, release (done)
+//   planning + a failed or
+//     malformed plan           -> release (failed), back to queued: one failed Attempt
 //
 // Every other state is observed only: its issue yields no action. The ordered
 // list holds, per issue and in ascending issue number, the actions in the order
@@ -20,6 +23,8 @@
 //
 // Actions: claim, release, set-state, comment, start-stage, notice.
 
+import { checkPlanHeader } from "../checks/plan-header.mjs";
+import { latestPlan, planFailureFor } from "../plan/comment.mjs";
 import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
 import {
   CLAIM_GRACE_MINUTES,
@@ -114,10 +119,12 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     const live = claims.filter((c) => c.released === undefined);
     const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
     const unexpired = live.filter((c) => Date.parse(c.expires) > nowMs);
-    const failed = claims.filter((c) => c.released === "expired").length + expiredNow.length;
+    const failed =
+      claims.filter((c) => c.released === "expired" || c.released === "failed").length +
+      expiredNow.length;
+    const isEngine = (login) => bare(login) === bare(ctx.engine.identity);
 
     if (state === "planning") {
-      // The tracer's stub Stage leaves no result, so the only way out is expiry.
       if (live.length === 0) {
         actions.push({
           type: "notice",
@@ -126,6 +133,62 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           message: "In factory:planning with no Claim of this engine: left alone.",
         });
         continue;
+      }
+      // The plan Stage's result, for the newest Claim that has not expired. Only
+      // the engine's own comments count, and only the highest plan number is read.
+      const current = unexpired.at(-1);
+      if (current) {
+        const plan = latestPlan(issue.comments, isEngine);
+        const answered = plan && plan.claim === current.claim;
+        const checked = answered ? checkPlanHeader(plan.data, { trusted: true }) : null;
+        if (checked?.ok) {
+          const { questions, split } = checked.header;
+          if (questions?.length || split?.length) {
+            actions.push({
+              type: "notice",
+              issue: issue.number,
+              code: "plan-asks-or-splits",
+              message: `Plan ${plan.n} has ${questions?.length ? "questions" : "a split"}: a later ticket turns that into a Decision Request or sub-issues, so the plan is not moved on.`,
+            });
+            continue;
+          }
+          // The move first, then the release: a release that fails afterwards
+          // leaves a planned issue with a live plan Claim, which is released below.
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "planning",
+            to: "planned",
+            reason: "plan-valid",
+          });
+          actions.push({
+            type: "release",
+            issue: issue.number,
+            commentId: current.commentId,
+            reason: "done",
+          });
+          running -= 1;
+          continue;
+        }
+        const failure = planFailureFor(issue.comments, isEngine, current.claim);
+        if (answered || failure) {
+          // A plan the sweep cannot read, or a Stage that left none: one failed Attempt.
+          actions.push({
+            type: "release",
+            issue: issue.number,
+            commentId: current.commentId,
+            reason: "failed",
+          });
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "planning",
+            to: "queued",
+            reason: answered ? "plan-malformed" : "plan-failed",
+          });
+          running -= 1;
+          continue;
+        }
       }
       for (const claim of expiredNow) {
         actions.push({
@@ -144,6 +207,19 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           reason: "claim-expired",
         });
         running -= 1;
+      }
+      continue;
+    }
+
+    if (state === "planned") {
+      // A plan Claim still live on a planned issue: the release after the move did not land.
+      for (const claim of live.filter((c) => c.stage === "plan")) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "done",
+        });
       }
       continue;
     }

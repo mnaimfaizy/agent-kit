@@ -1,0 +1,46 @@
+{
+  "note": "Three failed plan Attempts reach max_attempts.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=900 expires=2026-12-02T10:30:00Z released=failed -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c2 stage=plan attempt=2 run=900 expires=2026-12-02T10:30:00Z released=failed -->"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c3 stage=plan attempt=3 run=900 expires=2026-12-02T10:30:00Z released=failed -->"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:note reason=attempts-exhausted -->\nThe plan Stage ran 3 times without a result, the limit (`max_attempts`). The Factory moved this issue to `factory:needs-decision`."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "queued",
+      "to": "needs-decision",
+      "reason": "attempts-exhausted"
+    }
+  ]
+}

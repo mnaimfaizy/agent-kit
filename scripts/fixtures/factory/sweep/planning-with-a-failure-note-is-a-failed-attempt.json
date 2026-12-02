@@ -1,0 +1,42 @@
+{
+  "note": "The trusted step left a failure note for the Claim: one failed Attempt.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:planning"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=900 expires=2026-12-02T10:30:00Z -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:plan-failed claim=c7 -->\nThe plan Stage's attempt 1 left no usable plan, so nothing was published and planning runs again. It counts as one failed Attempt.\n\n- header: unknown key 'x'"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 1,
+      "reason": "failed"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "planning",
+      "to": "queued",
+      "reason": "plan-failed"
+    }
+  ]
+}

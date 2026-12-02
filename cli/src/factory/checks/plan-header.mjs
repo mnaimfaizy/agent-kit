@@ -152,10 +152,12 @@ function checkPath(raw, path, r) {
 
 /**
  * @param {unknown} value what the planner wrote
- * @param {{ criteria?: string[] }} [issue] the issue's acceptance criteria: each needs a test plan entry
+ * @param {{ criteria?: string[], trusted?: boolean }} [options] `criteria`: the issue's acceptance
+ *   criteria, each needing a test plan entry. `trusted`: the header is one the trusted step
+ *   published, which may also carry the two keys only it adds (`risk_raised_by`, `superseded_by`).
  * @returns {{ ok: true, header: object } | { ok: false, errors: string[] }}
  */
-export function checkPlanHeader(value, { criteria = [] } = {}) {
+export function checkPlanHeader(value, { criteria = [], trusted = false } = {}) {
   const errors = [];
   if (!isObject(value)) return { ok: false, errors: ["header: must be an object"] };
   const r = reader(errors);
@@ -164,7 +166,7 @@ export function checkPlanHeader(value, { criteria = [] } = {}) {
     h,
     "header",
     ["plan_version", "risk", "risk_reason", "allowed_paths", "size", "qa", "test_plan"],
-    ["questions", "split"],
+    trusted ? ["questions", "split", "risk_raised_by", "superseded_by"] : ["questions", "split"],
   );
   if (h.plan_version !== PLAN_VERSION) r.fail("plan_version", `must be ${PLAN_VERSION}`);
   const header = { plan_version: PLAN_VERSION };
@@ -250,6 +252,18 @@ export function checkPlanHeader(value, { criteria = [] } = {}) {
       }
     });
     header.split = split;
+  }
+
+  if (trusted && "risk_raised_by" in h) {
+    const ids = r.list(h.risk_raised_by, "risk_raised_by", "blocked_by");
+    header.risk_raised_by = ids.map((id, i) => r.text(id, `risk_raised_by[${i}]`, "title"));
+  }
+  if (trusted && "superseded_by" in h) {
+    if (!Number.isInteger(h.superseded_by) || h.superseded_by < 2) {
+      r.fail("superseded_by", "must be a plan number above 1");
+    } else {
+      header.superseded_by = h.superseded_by;
+    }
   }
 
   return errors.length ? { ok: false, errors } : { ok: true, header };
