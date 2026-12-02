@@ -49,7 +49,7 @@ Implement reads only a Verified plan comment that:
 - no merge, approve, or mark-ready actions
 - no edits to `.github/workflows`, `.github/actions/`, or the Kit-owned `.github/` paths; the full list of limits is in [Agent limits](#agent-limits)
 - verify commands are caller-owned inputs
-- branch naming is caller-owned: `branch_prefix` (default `claude/`, at most 24 characters) and `branch_name_template` (must contain `{{entityNumber}}`; a re-run whose name already exists falls back to default naming), checked before the agent runs
+- branch naming is caller-owned: `branch_prefix` (default `{{harness}}/`, which fills in `claude` on `claude-code` and the harness's own name otherwise; at most 24 characters once filled in) and `branch_name_template` (must contain `{{entityNumber}}`; a re-run whose name already exists falls back to default naming), checked before the agent runs
 
 ## Reviewer contract
 

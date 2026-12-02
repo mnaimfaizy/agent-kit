@@ -37,11 +37,11 @@ def step(name: str) -> dict:
     return next(s for job in workflow()["jobs"].values() for s in job["steps"] if s.get("name") == name)
 
 
-def test_caller_can_set_branch_prefix_defaulting_to_claude() -> None:
+def test_caller_can_set_branch_prefix_defaulting_to_the_harness() -> None:
     inputs = implement_inputs()
     assert inputs["branch_prefix"]["type"] == "string"
     assert inputs["branch_prefix"]["required"] is False
-    assert inputs["branch_prefix"]["default"] == "claude/"
+    assert inputs["branch_prefix"]["default"] == "{{harness}}/"
 
 
 def test_caller_can_set_branch_name_template_defaulting_to_action_naming() -> None:
@@ -53,7 +53,8 @@ def test_caller_can_set_branch_name_template_defaulting_to_action_naming() -> No
 
 def test_agent_step_takes_branch_naming_from_caller_inputs() -> None:
     action_inputs = step(AGENT_STEP)["with"]
-    assert action_inputs["branch_prefix"] == "${{ inputs.branch_prefix }}"
+    # The prefix as the guardrail filled in and checked it.
+    assert action_inputs["branch_prefix"] == "${{ needs.prepare.outputs.branch_prefix }}"
     assert action_inputs["branch_name_template"] == "${{ inputs.branch_name_template }}"
 
 
@@ -68,6 +69,7 @@ def test_guardrail_runs_before_the_agent() -> None:
 def test_guardrail_reads_inputs_only_through_env() -> None:
     guard = step(GUARD_STEP)
     assert guard["env"]["BRANCH_PREFIX"] == "${{ inputs.branch_prefix }}"
+    assert guard["env"]["HARNESS"] == "${{ steps.settings.outputs.harness }}"
     assert guard["env"]["BRANCH_NAME_TEMPLATE"] == "${{ inputs.branch_name_template }}"
     assert guard["shell"] == "bash"
     assert "${{" not in guard["run"]
@@ -90,14 +92,54 @@ def run_bash(script: str, **kwargs) -> subprocess.CompletedProcess:
         return subprocess.run([bash(), path.as_posix()], **kwargs)
 
 
-def run_guard(prefix: str, template: str = "") -> subprocess.CompletedProcess:
-    return run_bash(
-        step(GUARD_STEP)["run"],
-        env={**os.environ, "BRANCH_PREFIX": prefix, "BRANCH_NAME_TEMPLATE": template},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def run_guard(prefix: str, template: str = "", harness: str = "claude-code") -> subprocess.CompletedProcess:
+    env = {**os.environ, "BRANCH_PREFIX": prefix, "BRANCH_NAME_TEMPLATE": template, "HARNESS": harness}
+    env.pop("GITHUB_OUTPUT", None)
+    return run_bash(step(GUARD_STEP)["run"], env=env, capture_output=True, text=True, check=False)
+
+
+def guard_prefix(prefix: str, harness: str) -> str:
+    """The prefix the guardrail hands on, read from its step output."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "output"
+        out.write_text("", encoding="utf-8")
+        env = {
+            **os.environ,
+            "BRANCH_PREFIX": prefix,
+            "BRANCH_NAME_TEMPLATE": "",
+            "HARNESS": harness,
+            "GITHUB_OUTPUT": out.as_posix(),
+        }
+        result = run_bash(step(GUARD_STEP)["run"], env=env, capture_output=True, text=True, check=False)
+        assert result.returncode == 0, result.stdout + result.stderr
+        lines = [line for line in out.read_text(encoding="utf-8").splitlines() if line.startswith("prefix=")]
+        assert len(lines) == 1, lines
+        return lines[0].removeprefix("prefix=")
+
+
+def test_the_default_prefix_names_the_harness() -> None:
+    # claude-code keeps the claude/ branches it has always made; any other
+    # harness's branches carry its own name, not claude/.
+    default = implement_inputs()["branch_prefix"]["default"]
+    assert guard_prefix(default, "claude-code") == "claude/"
+    for harness in ("codex", "gemini", "cursor", "antigravity", "opencode"):
+        assert guard_prefix(default, harness) == f"{harness}/"
+    assert guard_prefix(default, "custom:my-agent") == "my-agent/"
+    # A long Custom harness name is cut, so the default never trips the limit.
+    assert guard_prefix(default, "custom:" + "a" * 40) == "a" * 15 + "/"
+
+
+def test_a_callers_own_prefix_is_kept() -> None:
+    for prefix in ("", "feat/", "claude/", "agents/{{harness}}-"):
+        want = prefix.replace("{{harness}}", "codex")
+        assert guard_prefix(prefix, "codex") == want
+
+
+def test_the_branch_is_named_from_the_checked_prefix() -> None:
+    name = step("Name the branch")
+    assert name["env"]["BRANCH_PREFIX"] == "${{ steps.branching.outputs.prefix }}"
+    assert step(GUARD_STEP)["id"] == "branching"
+    assert workflow()["jobs"]["prepare"]["outputs"]["branch_prefix"] == "${{ steps.branching.outputs.prefix }}"
 
 
 def test_guardrail_accepts_the_defaults() -> None:
@@ -181,7 +223,7 @@ def test_guardrail_refuses_characters_the_action_rejects() -> None:
 
 
 if __name__ == "__main__":
-    test_caller_can_set_branch_prefix_defaulting_to_claude()
+    test_caller_can_set_branch_prefix_defaulting_to_the_harness()
     test_caller_can_set_branch_name_template_defaulting_to_action_naming()
     test_agent_step_takes_branch_naming_from_caller_inputs()
     test_guardrail_runs_before_the_agent()
