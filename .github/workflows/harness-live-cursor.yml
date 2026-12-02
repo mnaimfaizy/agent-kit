@@ -1,0 +1,93 @@
+name: Harness live (Cursor CLI)
+
+# Cursor CLI's live run against its real backend (ADR 0031, Tier B). The stub
+# model of harness-live.yml cannot front Cursor: all its traffic goes through
+# Cursor's own backend. This runs the plan Stage on Cursor CLI through the
+# Launcher with a fixed prompt, with a real CURSOR_API_KEY, and probes the
+# weaker form of ADR 0025: egress to a host outside Cursor's is denied, and the
+# key is nowhere in the Stage result or the Launcher's output
+# (cli/src/harness-live/cursor-real.mjs). The agent's answer is not
+# deterministic, which Cursor's `tried` cap allows for.
+#
+# It runs weekly, by hand, and on a pull request from this repository that
+# changes Cursor's pin or image, never on one from a fork. The key comes from
+# the protected environment `cursor-live`, which the maintainer creates with a
+# CURSOR_API_KEY secret (docs/harnesses.md#cursor-cli); a run needs that
+# environment's approval where it has required reviewers.
+
+on:
+  pull_request:
+    paths:
+      - cli/src/harness/cursor.mjs
+      - docker/harness-images/cursor.Dockerfile
+      - cli/src/harness-live/cursor-real.mjs
+      - .github/workflows/harness-live-cursor.yml
+  schedule:
+    - cron: "17 4 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harness-live-cursor-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  cursor:
+    name: Cursor CLI on its real backend
+    # Never a fork's pull request: the key sits in the sandbox for the run.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: cursor-live
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install gVisor (pinned, checksum-verified)
+        # The same release the Deep scan's workflow installs
+        # (deep-scan-reusable.yml); a contract test holds the two equal.
+        shell: bash
+        run: |
+          set -euo pipefail
+          GVISOR_RELEASE="20261102"
+          GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
+          if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
+            echo "::error title=gVisor install failed::The pinned gVisor is x86_64 Linux; this runner is $(uname -s)/$(uname -m)."
+            exit 1
+          fi
+          work="$RUNNER_TEMP/gvisor-download"
+          rm -rf "$work"
+          mkdir -p "$work"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 10 \
+            --connect-timeout 20 --max-time 300 --output "$work/gvisor.tar.bz2" \
+            "https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $work/gvisor.tar.bz2" | sha512sum --check --strict -
+          tar -xjf "$work/gvisor.tar.bz2" -C "$work" runsc
+          sudo install -m 755 "$work/runsc" /usr/local/bin/runsc
+          rm -rf "$work"
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          if ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+            echo "::error title=gVisor install failed::Docker does not list runsc as a runtime."
+            exit 1
+          fi
+          runsc --version | head -n 1
+      - name: Run Cursor CLI against its real backend
+        timeout-minutes: 30
+        shell: bash
+        env:
+          # The key reaches this step alone, and the sandbox, which holds it for the run.
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CURSOR_API_KEY:-}" ]; then
+            echo "::error title=No Cursor key::The cursor-live environment has no CURSOR_API_KEY secret: the maintainer creates it (docs/harnesses.md#cursor-cli)."
+            exit 1
+          fi
+          node cli/src/harness-live/cursor-real.mjs

@@ -228,6 +228,10 @@ jobs:
               ;;
             *) unknown ;;
           esac
+          if [ "$harness" = cursor ]; then
+            echo "::error title=Cursor CLI refused::The cursor harness does not run this Stage: the model proxy cannot front Cursor CLI, so the security audit cannot keep its key out of the sandbox or cap its spend (ADR 0023). Cursor CLI runs plan, implement and review."
+            exit 1
+          fi
           # claude-code stays on claude-code-action, except in Agent-kit's own
           # repository, whose runs earn its Support Level on the Launcher;
           # codex runs the Launcher.

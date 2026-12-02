@@ -241,6 +241,10 @@ jobs:
               ;;
             *) unknown ;;
           esac
+          if [ "$harness" = cursor ]; then
+            echo "::error title=Cursor CLI refused::The cursor harness does not run this Stage: Review response runs pull request code beside the key, and the cursor harness keeps its key in the sandbox (ADR 0025). Cursor CLI runs plan, implement and review."
+            exit 1
+          fi
           # claude-code stays on claude-code-action, except in Agent-kit's own
           # repository, whose runs earn its Support Level on the Launcher;
           # codex and gemini run the Launcher.

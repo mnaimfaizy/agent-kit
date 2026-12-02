@@ -21,6 +21,7 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { runnerFor } from "../exec.mjs";
 import { selectRuntime } from "../deep-scan/runtime.mjs";
+import { cursorRefusals } from "./cursor.mjs";
 import { fixtureScenarios } from "./custom.mjs";
 import { runScenario, SCENARIOS } from "./suite.mjs";
 
@@ -93,10 +94,34 @@ export function scenariosOf(scenarios, leg) {
   );
 }
 
+/** The outputs and summary of `leg`'s results, written where the workflow reads them. */
+function finish(results, leg) {
+  if (process.env.GITHUB_OUTPUT) {
+    const { outputs } = report(results);
+    const named = leg ? outputs.replace(/^(guard_failed|failed)=/gm, `$1_${leg}=`) : outputs;
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `${named}
+`,
+    );
+  }
+  const { exit, summary } = report(results);
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  return exit;
+}
+
 async function suite(launcherCanary, leg) {
   if (!LAUNCHER_CANARY.test(launcherCanary ?? "")) {
     console.error("usage: run.mjs AKCANARY-<32 hex digits>, a value made up for this run.");
     return 2;
+  }
+  // Cursor CLI cannot be fronted by the stub model: its leg runs the refusals,
+  // which start no sandbox (cursor.mjs).
+  if (leg === "cursor") {
+    const results = await cursorRefusals();
+    for (const r of results) console.log(describe(r));
+    return finish(results, leg);
   }
   const runner = runnerFor("deep-scan");
   const choice = selectRuntime({ runner, platform: process.platform });
