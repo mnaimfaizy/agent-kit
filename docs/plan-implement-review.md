@@ -156,6 +156,8 @@ With the `harness` input `codex`, `gemini` or [`cursor`](harnesses.md#cursor-cli
 
 In the kit's own repository alone, `claude-code` takes this path too, as a [Proving run](harnesses.md#proving-runs), once the trusted commit holds the Stage.
 
+**The Factory's review.** The review reusable takes one more input for the Factory's review Stage ([docs/factory/review.md](factory/review.md)): `factory` (off by default). With it off, nothing above changes. With it on, a harness that runs on claude-code-action is refused before the agent starts (only the Launcher path runs), the reviewer is told to start a nit's thread with `nit:`, and the publish job runs `review-threads.mjs publish --factory`, which adds one strict header line to the Review report: the result, the head and the count of open Findings above nit. The reusable writes no commit status: the `factory-review` Caller's own jobs do, from that header.
+
 ## Agent limits
 
 What each agent can change, read and run. "Cannot" means a deny rule, a hook or a tool that is not granted stops it, not that the agent is asked to avoid it. Each row names the file to update if the limit changes.
