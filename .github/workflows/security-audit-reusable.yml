@@ -138,7 +138,7 @@ on:
         description: "Gemini API key. Optional: no harness that reads it runs this Stage yet."
         required: false
       cursor_api_key:
-        description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
+        description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
         required: false
       dependabot_alerts_token:
         description: "Optional fine-grained PAT with Dependabot alerts: read. Full mode grounds on open alerts when set; the job token cannot read them. Not exposed to the agent."

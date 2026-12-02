@@ -85,7 +85,7 @@ on:
         description: "Gemini API key for deep scans on `gemini` or `antigravity`, or on `opencode` with a `google/` model, from a project with its own budget. Only the launcher step sees it, and it never enters the sandbox."
         required: false
       cursor_api_key:
-        description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
+        description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
         required: false
       advisories_token:
         description: "Token with repository security advisories write. Used only by the staged delivery script, after teardown."
