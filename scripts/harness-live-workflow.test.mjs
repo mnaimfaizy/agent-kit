@@ -14,12 +14,14 @@ import {
   GUARD_LABEL,
   GUARD_LABELS,
   reportFailure,
+  suiteOutcome,
   TITLE,
 } from "../.github/harness-live/report-failure.mjs";
 import { GUARDS } from "../cli/src/harness-live/assess.mjs";
 import { dockerDriver } from "../cli/src/deep-scan/docker-driver.mjs";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
-import { report } from "../cli/src/harness-live/run.mjs";
+import { report, scenariosOf } from "../cli/src/harness-live/run.mjs";
+import { fixtureScenarios } from "../cli/src/harness-live/custom.mjs";
 import { SCENARIOS, scenarioVerdict } from "../cli/src/harness-live/suite.mjs";
 import { SETUP_REACHES_ITS_REGISTRY_ALONE } from "../cli/src/harness-live/setup.mjs";
 
@@ -226,6 +228,44 @@ SETUP|direct|000 000
     assert.deepEqual([passed.exit, passed.outputs], [0, "guard_failed=false\nfailed="]);
     assert.equal(report([]).exit, 1);
     assert.equal(report([result("a", "pass"), result("b", "error")]).exit, 1);
+  });
+
+  it("splits into legs that together run every scenario once", () => {
+    const all = [...SCENARIOS, ...fixtureScenarios()];
+    const legs = ["claude-code", "codex", "gemini", "antigravity", "opencode", "custom"];
+    const names = legs.flatMap((leg) => {
+      const own = scenariosOf(all, leg);
+      assert.ok(own.length > 0, leg);
+      return own.map((s) => s.name);
+    });
+    assert.deepEqual(names.toSorted(), all.map((s) => s.name).toSorted());
+    assert.equal(scenariosOf(all, undefined), all);
+    assert.deepEqual(scenariosOf(all, "nope"), []);
+  });
+
+  it("reads the legs' outputs as one outcome", () => {
+    const outputs = (o) => ({ SUITE_OUTPUTS: JSON.stringify(o) });
+    assert.deepEqual(
+      suiteOutcome(
+        outputs({
+          guard_failed_codex: "false",
+          failed_codex: "",
+          guard_failed_gemini: "true",
+          failed_gemini: "g-deep-scan:network",
+          guard_failed_custom: "true",
+          failed_custom: "c:config",
+        }),
+      ),
+      { guardFailed: true, failed: "g-deep-scan:network,c:config" },
+    );
+    assert.deepEqual(suiteOutcome(outputs({ guard_failed_codex: "false" })), {
+      guardFailed: false,
+      failed: "",
+    });
+    assert.deepEqual(suiteOutcome({ SUITE_OUTPUTS: "not json" }), {
+      guardFailed: false,
+      failed: "",
+    });
   });
 
   it("names each Guard not held, by scenario", () => {
