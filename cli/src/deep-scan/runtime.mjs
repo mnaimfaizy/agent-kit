@@ -3,7 +3,7 @@
 // maintainer's other environments. The launcher chooses the runtime itself,
 // from checks made on the host (the runtimes' own CLIs and Docker's runtime
 // registry), never from a check inside the sandbox, which the target could
-// fake. Preference: Docker Sandboxes, then Kata or Firecracker (Linux), then
+// fake. Preference: Docker Sandboxes (0.55.0 or later), then Kata or Firecracker (Linux), then
 // gVisor (Linux), the last two on Docker Engine 28.0 or later, whose
 // isolated gateway mode leaves the host no address on a sandbox network
 // (#404). A Mac uses Docker Sandboxes: Docker Desktop for macOS has no way
@@ -17,7 +17,7 @@ export const RUNTIMES_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v
 
 /** The lines every runtime refusal ends with: what is accepted, and the CI path. */
 export const ACCEPTED_LINES = Object.freeze([
-  "Accepted runtimes: Docker Sandboxes (sbx); Kata Containers or Firecracker on Linux; gVisor (runsc) on Linux; the last two on Docker Engine 28.0 or later.",
+  "Accepted runtimes: Docker Sandboxes (sbx) 0.55.0 or later; Kata Containers or Firecracker on Linux; gVisor (runsc) on Linux; the last two on Docker Engine 28.0 or later.",
   "There is no override: on a host without one of them, use the CI path.",
   "CI path: the deep-scan reusable workflow runs the scan in a gVisor container on an ephemeral GitHub-hosted runner.",
 ]);

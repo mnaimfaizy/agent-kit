@@ -331,7 +331,7 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     }
   });
 
-  it("an old sbx on macOS or Windows is told to upgrade, never to install it or use Docker Desktop", async () => {
+  it("an old sbx, on any platform, is told to upgrade, never to install it or use Docker Desktop", async () => {
     for (const platform of ["darwin", "win32", "linux"]) {
       const host = makeHost(platform, {
         sbx: sbxAnswers({ version: { status: 0, stdout: "sbx version v0.54.0 abc\n" } }),
@@ -388,7 +388,7 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     assert.deepEqual(sbxCalls(res).map(sbxVerb), ["version", "policy ls", "secret ls"]);
   });
 
-  it("refuses shadowed services and host-environment credentials, naming them, and a missing or odd field", async () => {
+  it("refuses shadowed services (named) and host-environment credentials (counted), and a missing or odd field", async () => {
     const base = { secrets: [], custom_secrets: [], shadowed_services: [], env_only_count: 0 };
     const cases = [
       [{ ...base, shadowed_services: ["github"] }, /Shadowed services: github\./, /sbx secret rm/],
@@ -457,7 +457,10 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     }
     const none = await run(recipeRepo(VALID), [], { host: sbxHost() });
     assert.equal(none.code, 0, none.text);
-    assert.match(none.out, /holds no global secrets/);
+    assert.match(
+      none.out,
+      /holds no global secrets, shadowed services or credentials from the host environment/,
+    );
   });
 
   it("refuses a dockerfile recipe, whose build would run on the host's Docker, before touching anything", async () => {

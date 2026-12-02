@@ -131,7 +131,7 @@ export function globalPolicyProblem(r) {
  */
 export function globalSecretsProblem(r) {
   const fix = [
-    "deep-scan never changes your sbx secrets. Move each to one sandbox with `sbx secret set <service> --sandbox <name>`, or remove it with `sbx secret rm <service>`, then run deep-scan again.",
+    "deep-scan never changes your sbx secrets. Move each to one sandbox with `sbx secret set <service> --sandbox <name>`, or remove it with `sbx secret rm <service>`.",
   ];
   if (r.status !== 0) {
     return [
@@ -170,7 +170,7 @@ export function globalSecretsProblem(r) {
       entries.map((e) => {
         const o = e && typeof e === "object" ? e : {};
         for (const k of ["service", "name", "registry", "host", "env_name"]) {
-          if (typeof o[k] === "string" && /^[\w.:*@/-]{1,100}$/.test(o[k])) return o[k];
+          if (safe(o[k]) !== "(unnamed)") return o[k];
         }
         return "(unnamed)";
       }),
@@ -304,7 +304,9 @@ export function sbxDriver({ id, call, plan }) {
       out("Network policy: Docker Sandboxes' global policy is deny-all (checked read-only).");
       const secrets = globalSecretsProblem(await sbx(["secret", "ls", "--global", "--json"]));
       if (secrets) throw new StepFailed(secrets);
-      out("Secrets: Docker Sandboxes holds no global secrets (checked read-only).");
+      out(
+        "Secrets: Docker Sandboxes holds no global secrets, shadowed services or credentials from the host environment (checked read-only).",
+      );
       const own = steps.image !== undefined;
       const base = own ? steps.image : (harness ?? CUSTOM_SANDBOX_BASE);
       out(

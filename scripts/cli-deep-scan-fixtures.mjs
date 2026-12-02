@@ -701,7 +701,7 @@ export const CLI_ONLY = `entry_points:
 // --- Sandbox runtime selection (#368) -----------------------------------
 
 export const ACCEPTED_LIST =
-  /Accepted runtimes: Docker Sandboxes \(sbx\); Kata Containers or Firecracker on Linux; gVisor \(runsc\) on Linux; the last two on Docker Engine 28\.0 or later\./;
+  /Accepted runtimes: Docker Sandboxes \(sbx\) 0\.55\.0 or later; Kata Containers or Firecracker on Linux; gVisor \(runsc\) on Linux; the last two on Docker Engine 28\.0 or later\./;
 export const CI_PATH = /CI path: the deep-scan reusable workflow/;
 export const NO_OVERRIDE = /There is no override/;
 export const RUNTIME_DOCS = /docs\/security-audit\.md#sandbox-runtimes/;
