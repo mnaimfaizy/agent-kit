@@ -1,0 +1,288 @@
+// Contract for the Cursor CLI Harness adapter (cli/src/harness/cursor.mjs) and
+// the weaker form of ADR 0025 around it: the launch plan, the allowlist route
+// that stands in for the model proxy, the key-in-result check, the refusals
+// and the `tried` cap.
+
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { describe, it } from "node:test";
+import { agentScript } from "../cli/src/deep-scan/agent.mjs";
+import { ADAPTERS } from "../cli/src/harness/adapters.mjs";
+import { cursor, FACTS, HOSTS } from "../cli/src/harness/cursor.mjs";
+import { buildHarnesses, readHarnesses } from "../cli/src/harness/facts.mjs";
+import { resolveHarness } from "../cli/src/harness/resolve.mjs";
+import { LEVEL_CAPS, SUPPORT_LEVELS, SUPPORT_TABLE } from "../cli/src/harness/support-levels.mjs";
+import {
+  bundleKeyScript,
+  egressHosts,
+  holdsKey,
+  keyForms,
+  openEgressRoute,
+  refuseHeldKey,
+  routeSentence,
+} from "../cli/src/stage/egress-route.mjs";
+import { briefPreamble as implementBrief } from "../cli/src/stage/implement.mjs";
+import { briefPreamble as planBrief } from "../cli/src/stage/plan.mjs";
+import { briefPreamble as reviewBrief } from "../cli/src/stage/review.mjs";
+
+const KEY = "crsr_0123456789abcdef0123456789abcdef0123456789abcdef";
+const REQUEST = {
+  stage: "plan",
+  proxyUrl: "http://10.0.0.1:5",
+  briefPath: "/agent-kit/in/prompt.md",
+  kitDir: "/agent-kit",
+  callerKey: KEY,
+};
+
+describe("the Cursor CLI launch plan", () => {
+  const plan = cursor(REQUEST);
+
+  it("is registered as the cursor harness, pinned by image", () => {
+    assert.equal(ADAPTERS.cursor, cursor);
+    assert.match(
+      plan.installLayer.image,
+      /^ghcr\.io\/mnaimfaizy\/agent-kit-sandbox-cursor@sha256:[0-9a-f]{64}$/,
+    );
+    assert.equal(plan.identity.name, "cursor");
+  });
+
+  it("has no model proxy: its route is the egress allowlist, to Cursor's hosts", () => {
+    assert.equal(plan.modelRoute.profile, null);
+    assert.deepEqual(egressHosts(plan), [...HOSTS]);
+    assert.ok(
+      HOSTS.every((h) => /^[a-z0-9]+\.cursor\.sh$/.test(h)),
+      "exact Cursor hosts, no wildcard",
+    );
+    assert.ok(!HOSTS.includes("downloads.cursor.com"), "no update host");
+    assert.equal(egressHosts(ADAPTERS.gemini({})), null);
+  });
+
+  it("puts the one secret, the key itself, in the sandbox, and scrubs it from the Launcher", () => {
+    assert.deepEqual(plan.credentials.accepted["api-key"], {
+      secret: "cursor_api_key",
+      env: "CURSOR_API_KEY",
+      placeholder: KEY,
+    });
+    assert.deepEqual(plan.credentials.scrub, ["CURSOR_API_KEY"]);
+    assert.ok(plan.launch.env.includes(`CURSOR_API_KEY=${KEY}`));
+    assert.ok(!JSON.stringify(cursor({})).includes("crsr_"), "no key without one passed");
+    assert.throws(() => cursor({ credentialKind: "subscription" }), /credential kind/);
+  });
+
+  it("sends its traffic through the allowlist proxy and loads no checkout config", () => {
+    for (const v of ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"]) {
+      assert.ok(plan.launch.env.includes(`${v}=http://10.0.0.1:5`));
+    }
+    assert.equal(plan.launch.removeCheckoutConfig, true);
+    assert.deepEqual(plan.checkoutConfig, [".cursor", ".cursorrules", ".agents/skills", ".env"]);
+    const config = JSON.parse(plan.launch.files[0].text);
+    assert.deepEqual(config.permissions.deny, ["WebFetch(*)", "WebSearch(*)"]);
+    assert.equal(plan.launch.files[0].path, "/agent-kit/cursor/cli-config.json");
+    assert.ok(plan.launch.env.includes("CURSOR_CONFIG_DIR=/agent-kit/cursor"));
+  });
+
+  it("launches headless with the prompt as its one argument, and has no turn limit", () => {
+    const [sh, c, script] = plan.launch.argv;
+    assert.deepEqual([sh, c], ["sh", "-c"]);
+    assert.equal(
+      script,
+      'exec cursor-agent -p --force --trust --output-format text "$(cat /agent-kit/in/prompt.md)"',
+    );
+    assert.match(cursor({ ...REQUEST, model: "gpt-5" }).launch.argv[2], / --model 'gpt-5' /);
+    assert.equal(plan.stops.turnCap, null);
+    assert.equal(plan.launch.stdin, null);
+  });
+
+  it("runs under the Launcher's agent script", () => {
+    const script = agentScript({ plan, report: "/agent-kit/out/r.json", workspace: "/workspace" });
+    assert.match(script, /rm -rf -- \.\/\.cursor /);
+    assert.match(script, /cursor\/cli-config\.json/);
+  });
+
+  it("publishes a secret with where to get it", () => {
+    assert.match(FACTS.secrets[0].whereToGet, /^Create .*https:\/\/cursor\.com\//);
+  });
+});
+
+describe("Cursor CLI's Support Level", () => {
+  it("is capped at tried, and the table holds the cap", () => {
+    assert.equal(LEVEL_CAPS.cursor, "tried");
+    for (const cell of Object.values(SUPPORT_TABLE.cursor)) {
+      assert.ok(SUPPORT_LEVELS.indexOf(cell.level) <= SUPPORT_LEVELS.indexOf("tried"));
+      assert.equal(cell.level, "documented");
+    }
+  });
+
+  it("is wired for plan, implement and review alone, and published so", () => {
+    const wired = Object.entries(SUPPORT_TABLE.cursor)
+      .filter(([, c]) => c.wired)
+      .map(([s]) => s);
+    assert.deepEqual(wired.sort(), ["implement", "plan", "review"]);
+    assert.deepEqual(readHarnesses(), buildHarnesses(), "harnesses.json is the generator's");
+    assert.equal(readHarnesses().harnesses.cursor.levelCap, "tried");
+  });
+});
+
+describe("Cursor CLI's refusals", () => {
+  const env = { AGENT_KIT_HARNESS: "cursor" };
+  it("runs plan, implement and review", () => {
+    for (const stage of ["plan", "implement", "review"]) {
+      assert.deepEqual(resolveHarness({ stage, env }), {
+        harness: "cursor",
+        from: "AGENT_KIT_HARNESS",
+      });
+    }
+  });
+  it("is refused, with a named cause, on review response, security audit and Deep scan", () => {
+    assert.match(
+      resolveHarness({ stage: "review-response", env }).refused,
+      /no Review response.*beside the key/,
+    );
+    assert.match(resolveHarness({ stage: "security-audit", env }).refused, /static security audit/);
+    assert.match(resolveHarness({ stage: "deep-scan", env }).refused, /Deep scan/);
+  });
+});
+
+describe("the key in a result", () => {
+  it("is found verbatim and in the usual encodings, and not in clean text", () => {
+    for (const leak of [
+      `token ${KEY} here`,
+      [...KEY].reverse().join(""),
+      Buffer.from(KEY).toString("hex"),
+      encodeURIComponent(KEY),
+      Buffer.from(KEY).toString("base64"),
+      Buffer.from(`x${KEY}`).toString("base64"),
+      Buffer.from(`xy${KEY}`).toString("base64"),
+      Buffer.from(KEY).toString("base64url"),
+      [...KEY].join(" "),
+    ]) {
+      assert.ok(holdsKey(Buffer.from(leak), KEY), leak.slice(0, 20));
+    }
+    assert.ok(!holdsKey(Buffer.from('{"verdict":"approve","notes":"all good"}'), KEY));
+    assert.ok(keyForms(KEY).every((f) => f.length >= 8));
+  });
+
+  it("is looked for in the agent's commits by a script that never names the key", () => {
+    const script = bundleKeyScript("abc123", "/workspace", "/agent-kit/key-forms.txt");
+    assert.match(
+      script,
+      /git .*log -p .*abc123\.\.HEAD \| grep -qF -f \/agent-kit\/key-forms\.txt/,
+    );
+    assert.ok(!script.includes(KEY));
+  });
+});
+
+describe("the egress route", () => {
+  it("is the allowlist proxy, to Cursor's hosts alone, and fails if the driver finds more open", async () => {
+    let started;
+    const driver = {
+      async openModelRoute(start) {
+        started = await start("127.0.0.1");
+        return { url: `http://127.0.0.1:${started.port}`, note: "n" };
+      },
+      egressLeft: async () => null,
+    };
+    const { route, proxy } = await openEgressRoute({ driver, hosts: ["api2.cursor.sh"] });
+    // A plain request for a host off the list is refused, and named.
+    const status = await new Promise((resolve) => {
+      request({ host: "127.0.0.1", port: started.port, path: "http://example.com/x" }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }).end();
+    });
+    assert.equal(status, 403);
+    assert.match(proxy.summary(), /refused example\.com/);
+    assert.equal(proxy.credentialRefused(), false);
+    assert.match(route.url, /^http:\/\/127\.0\.0\.1:/);
+    await proxy.close();
+    await assert.rejects(
+      openEgressRoute({
+        driver: { ...driver, egressLeft: async () => "port 80 is open" },
+        hosts: ["api2.cursor.sh"],
+      }),
+      /more than the allowlist route is open/,
+    );
+    await started.close(); // the proxy the failed route left, which a driver closes
+  });
+});
+
+describe("refusing a held key", () => {
+  const definition = { WRITES_BUNDLE: true, WORKSPACE: "/workspace" };
+  const driverWith = (status) => {
+    const calls = [];
+    return {
+      calls,
+      copyIn: async (tar, why) => calls.push(["copyIn", why]),
+      exec: async (script, opts) => {
+        calls.push(["exec", script, opts]);
+        return { status };
+      },
+    };
+  };
+
+  it("fails a Stage result that holds the key, naming nothing of it", async () => {
+    const driver = driverWith(0);
+    await assert.rejects(
+      refuseHeldKey({
+        driver,
+        definition,
+        commit: "abc",
+        credential: KEY,
+        result: Buffer.from(`## Agent plan\n${KEY}`),
+      }),
+      (e) => e.lines.join("\n").includes("Stage result") && !e.lines.join("\n").includes(KEY),
+    );
+    assert.equal(driver.calls.length, 0, "nothing was run in the sandbox");
+  });
+
+  it("fails agent commits that hold it, and passes clean ones", async () => {
+    const clean = driverWith(0);
+    await refuseHeldKey({
+      driver: clean,
+      definition,
+      commit: "abc",
+      credential: KEY,
+      result: Buffer.from("ok"),
+    });
+    assert.deepEqual(
+      clean.calls.map((c) => c[0]),
+      ["copyIn", "exec"],
+    );
+    await assert.rejects(
+      refuseHeldKey({
+        driver: driverWith(7),
+        definition,
+        commit: "abc",
+        credential: KEY,
+        result: Buffer.from("ok"),
+      }),
+      /agent's commits holds the model credential/,
+    );
+  });
+
+  it("checks no commits for a Stage that writes none", async () => {
+    const driver = driverWith(7);
+    await refuseHeldKey({
+      driver,
+      definition: { WRITES_BUNDLE: false },
+      commit: "abc",
+      credential: KEY,
+      result: Buffer.from("ok"),
+    });
+    assert.equal(driver.calls.length, 0);
+  });
+});
+
+describe("what the Stage briefs say of the route out", () => {
+  it("names the allowlist proxy and the key's rule on Cursor, the model proxy elsewhere", () => {
+    assert.match(routeSentence(cursor({})), /allowlist proxy.*never write it/);
+    assert.equal(
+      routeSentence(ADAPTERS.gemini({})),
+      "Your only network route is the Launcher's model proxy",
+    );
+    for (const stage of [planBrief, reviewBrief, implementBrief]) {
+      assert.match(stage(cursor({})), /allowlist proxy/);
+      assert.match(stage(ADAPTERS.codex({})), /Launcher's model proxy, and the harness's own/);
+    }
+  });
+});

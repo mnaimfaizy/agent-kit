@@ -4,6 +4,7 @@
 import { antigravity } from "./antigravity.mjs";
 import { claudeCode } from "./claude-code.mjs";
 import { codex } from "./codex.mjs";
+import { cursor } from "./cursor.mjs";
 import { loadedCustom } from "./custom/registry.mjs";
 import { gemini } from "./gemini.mjs";
 import { opencode } from "./opencode.mjs";
@@ -15,6 +16,7 @@ export const ADAPTERS = Object.freeze({
   gemini,
   antigravity,
   opencode,
+  cursor,
 });
 
 /**

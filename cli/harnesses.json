@@ -236,6 +236,51 @@
           "wired": false
         }
       }
+    },
+    "cursor": {
+      "displayName": "Cursor CLI",
+      "secrets": [
+        {
+          "name": "cursor_api_key",
+          "whereToGet": "Create a user API key in the Cursor dashboard, under Integrations: https://cursor.com/dashboard. It sits in the sandbox for the run, so use one from an account with its own spend limit."
+        }
+      ],
+      "effortValues": [],
+      "noEffort": true,
+      "defaultModel": "auto",
+      "supportLevels": {
+        "deep-scan": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "security-audit": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "review": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "plan": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "implement": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "review-response": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        }
+      },
+      "levelCap": "tried"
     }
   }
 }

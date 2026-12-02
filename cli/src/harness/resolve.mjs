@@ -66,6 +66,11 @@ export function resolveHarness({ stage, flag, env = {} }) {
       refused: `${from} names Cursor CLI, which the model proxy cannot front, so it runs no ${runs}: its key would have to sit in the sandbox, and its spend could not be capped.`,
     };
   }
+  if (harness === "cursor" && stage === "review-response") {
+    return {
+      refused: `${from} names Cursor CLI, which runs no Review response: that Stage runs pull request code beside the key, and Cursor CLI's key sits in the sandbox (ADR 0025).`,
+    };
+  }
   if (harness === "opencode" && stage !== "deep-scan") {
     return {
       refused: `${from} names opencode, which this version runs on the Deep scan alone.`,
