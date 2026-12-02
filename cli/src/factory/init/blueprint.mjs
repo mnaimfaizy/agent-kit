@@ -20,16 +20,13 @@ const KIT_PIN =
 
 export class BlueprintError extends Error {}
 
-/** A Caller's text with every `uses:` pin of the kit's reusables moved to `tag`. */
-export function pinCaller(name, text, tag) {
-  let pins = 0;
-  const out = text.replace(KIT_PIN, (_, path) => {
-    pins += 1;
-    return `${path}@${tag}`;
-  });
-  if (pins === 0)
-    throw new BlueprintError(`${name} at ${tag} pins no Agent-kit reusable workflow.`);
-  return out;
+/**
+ * A Caller's text with every `uses:` pin of the kit's reusable workflows moved
+ * to `tag`. A Caller that calls none (the QA Caller runs its steps inline) has
+ * nothing to pin and is copied as it is.
+ */
+export function pinCaller(text, tag) {
+  return text.replace(KIT_PIN, (_, path) => `${path}@${tag}`);
 }
 
 /** The blueprint Callers the tag ships: `factory-*.yml` in `examples/factory/`. */

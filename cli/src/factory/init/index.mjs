@@ -143,11 +143,7 @@ export function planFactoryInit({ runner, root, snap, answers, engine, force, pl
       const names = callerNames(snap.listFiles(CALLERS_DIR).map((f) => f.path));
       if (!names.length) throw new Refusal(`${tag} ships no Factory Callers in ${CALLERS_DIR}.`);
       for (const name of names) {
-        add(
-          `.github/workflows/${name}`,
-          "Caller",
-          pinCaller(name, text(`${CALLERS_DIR}${name}`), tag),
-        );
+        add(`.github/workflows/${name}`, "Caller", pinCaller(text(`${CALLERS_DIR}${name}`), tag));
       }
     }
     const mention = answers.codeowners.filter((o) => !o.includes("/"));

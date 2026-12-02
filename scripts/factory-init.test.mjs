@@ -161,8 +161,11 @@ describe("init --factory on the Workflow engine", () => {
     for (const c of CALLERS) {
       const text = read(dir, `.github/workflows/${c}`);
       assert.doesNotMatch(text, OLD_PIN);
-      const pins = findKitPins(text);
-      assert.ok(pins.length > 0 && pins.every((p) => p.ref === TAG), c);
+      // A Caller that calls no reusable (the QA Caller's inline steps) has no pin.
+      assert.ok(
+        findKitPins(text).every((p) => p.ref === TAG),
+        c,
+      );
     }
   });
 
