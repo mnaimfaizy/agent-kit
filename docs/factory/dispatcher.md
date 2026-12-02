@@ -1,0 +1,72 @@
+# The Factory's Dispatcher
+
+The Dispatcher is the sweep that moves a queued issue through the Factory. This page covers the first slice: the sweep, its Claim, the Kit-owned bundle and the Workflow engine's dispatcher workflow. The Factory's design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0034](../adr/0034-stages-never-move-a-factory-label.md), [0037](../adr/0037-the-workflow-dispatcher-is-one-queued-sweep-over-the-tracker.md) and [0043](../adr/0043-the-factory-sweep-runs-from-a-kit-owned-bundle-and-its-github-setup-is-a-separate-command.md). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
+
+## What one sweep does
+
+With the Kill switch on, one sweep reads every open issue that carries a `factory:*` state label and returns an ordered list of actions:
+
+| The issue                                                    | The sweep                                                                                                                                                                               |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `factory:queued` with `ready-for-agent`, a slot free         | Writes a Claim comment, reads it back, moves the issue to `factory:planning`, and starts the `factory-plan` Caller with `issue`, `attempt` and `claim`.                                 |
+| `factory:queued` without `ready-for-agent`                   | Comments why, then moves it to `factory:needs-decision`. Only a person takes it out.                                                                                                    |
+| `factory:planning` whose Claim has expired                   | Edits the Claim to `released=expired` and puts the issue back to `factory:queued` for another Attempt. After `max_attempts` expired Claims it goes to `factory:needs-decision` instead. |
+| Two state labels, or `planning` with no Claim of this engine | Left alone, with a notice in the log.                                                                                                                                                   |
+| `factory:paused`, or a state the sweep does not own yet      | Left alone.                                                                                                                                                                             |
+
+The sweep never reads the event that woke it: every run re-derives each issue from the tracker, so a dropped or reordered event heals on the next run. It claims oldest issue first, up to `max_running` (3) Claims at once.
+
+**The Kill switch** is the repository variable `AGENT_KIT_FACTORY_ENABLED`, and only exactly `true` turns the Factory on. Unset, empty, `TRUE`, `true ` or anything else drains it: the sweep reads nothing, claims nothing and moves nothing. No command sets it.
+
+## The Claim
+
+A Claim is one comment the engine writes:
+
+```
+<!-- factory:claim v=1 engine=workflow claim=<nonce> stage=plan attempt=1 run=<run id> expires=<ISO time> -->
+```
+
+`v` is the marker's version, and a reader that sees a version it does not know treats the comment as no Claim; a marker without `v` is read as version 1. `expires` is the Stage's job timeout plus 15 minutes. A release edits the marker in place, adding `released=<reason>`.
+
+The sweep reads the issue's comments again after writing, and the Claim stands only if its own comment is the oldest live, unexpired Claim by the engine's login. If not, it releases its comment as `lost-race` and moves nothing. A Claim by any other login is never a Claim.
+
+## The Stage
+
+A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with `issue`, `attempt` and `claim` inputs. The Caller puts the nonce in its `run-name` (`factory-plan #7 attempt 1 claim=<nonce>`), so a later release can find the run to cancel. `factory-plan` here is a stub that plans nothing and leaves no result: its Claim expires and the sweep retries it.
+
+## The Dispatcher workflow
+
+`examples/factory/factory-dispatcher.yml` is the blueprint Caller you copy. It wakes on `issues` (labeled, unlabeled, closed), `pull_request` closed, `workflow_dispatch` and a 15-minute `schedule`, and calls `factory-dispatcher-reusable.yml`, pinned to one Agent-kit tag. Leave its `permissions:` as they are (`contents: read`; `issues`, `pull-requests` and `actions` write) and add no `concurrency:` to it.
+
+The reusable holds:
+
+- **`GITHUB_TOKEN` only.** No secret and no App token. Its label and comment writes start no workflow, and it never dispatches itself.
+- **One concurrency group**, `factory-dispatcher-<repository>`, with `cancel-in-progress: false` and `queue: max`, so runs queue and one writes at a time. A Stage run never holds it.
+- **The default branch's tip**, checked out for every wake (never a pull request's ref), and `node .github/agent-factory/sweep.mjs`.
+- **A sender check:** a person's `issues` or `pull_request` wake is acted on only when the sender has write access. The next wake, or the schedule, sweeps what it skipped.
+
+## The bundle
+
+`.github/agent-factory/` is a Kit-owned path: `init` copies it, `upgrade` replaces it whole, and you never edit it. Its `sweep.mjs` is the sweep's modules joined into one file by `cli/src/factory/bundle.mjs`, a plain concatenation with no build tool. After you change a module under `cli/src/factory/`, rebuild it, and the bundle test fails until you do:
+
+```bash
+node cli/src/factory/bundle.mjs
+```
+
+## The tracker adapter
+
+The sweep reads and writes only through named operations (`read-state`, `read-head-statuses`, `set-state`, `claim`, `read-claim`, `release`, `comment`, `create-sub-issue`), listed with their `github` mapping in `cli/src/factory/tracker/operations.mjs`. One sweep makes one GraphQL query, with one field per Factory state, so a label added a moment ago is never missed by a search index, then one status read per distinct head of a linked pull request. `create-sub-issue` is named but not built yet. A state with more than 100 issues is cut at 100 and noted in the log.
+
+Moving a state label adds the new label, then removes the old one. GitHub has no compare-and-swap on labels, so a sweep that stops between the two leaves an issue with two state labels, which the next sweep reports and leaves for a person.
+
+## `agent-kit factory sweep`
+
+```bash
+agent-kit factory sweep --repo owner/name --dry-run
+```
+
+Runs one sweep from the same module, over your `gh` login, and prints each action. `--dry-run` reads and prints without writing. The Kill switch comes from `AGENT_KIT_FACTORY_ENABLED` in the environment, else from the repository variable. A real sweep by hand writes Claims as your login, which the Actions sweep (as `github-actions[bot]`) does not recognise: use `--dry-run`, or turn the workflow off first. Exit codes: 0 swept or drained, 1 an action failed, 2 usage error.
+
+## Not built yet
+
+Retries beyond an expired Claim, the other eight Stages, Stage checks, the merge gate, the Daily cap, Decision Requests, the Orchestrate engine and `factory setup` belong to later tickets of spec #500.
