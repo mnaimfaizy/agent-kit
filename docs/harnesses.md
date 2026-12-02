@@ -14,14 +14,14 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 
 <!-- generated:support-levels -->
 
-| Stage                 | Claude Code                                                                           | Codex CLI    | Gemini CLI   | Antigravity CLI | opencode     | Cursor CLI   |
-| --------------------- | ------------------------------------------------------------------------------------- | ------------ | ------------ | --------------- | ------------ | ------------ |
-| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented` | `documented` | `documented`    | `documented` | `documented` |
-| static security audit | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
-| review                | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
-| plan                  | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
-| implement             | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
-| Review response       | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
+| Stage                 | Claude Code                                                                           | Codex CLI                                                                   | Gemini CLI   | Antigravity CLI | opencode     | Cursor CLI   |
+| --------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------ | --------------- | ------------ | ------------ |
+| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented`                                                                | `documented` | `documented`    | `documented` | `documented` |
+| static security audit | `documented`                                                                          | `documented`                                                                | `documented` | `documented`    | `documented` | `documented` |
+| review                | `documented`                                                                          | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46835416383) | `documented` | `documented`    | `documented` | `documented` |
+| plan                  | `documented`                                                                          | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46826363622) | `documented` | `documented`    | `documented` | `documented` |
+| implement             | `documented`                                                                          | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256) | `documented` | `documented`    | `documented` | `documented` |
+| Review response       | `documented`                                                                          | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839) | `documented` | `documented`    | `documented` | `documented` |
 
 <!-- /generated:support-levels -->
 
