@@ -22,7 +22,9 @@
  *   publish        from the result: one pull request review with every new
  *                  finding, the Review report written from the threads posted,
  *                  and the replies. Over a cap, or naming a thread that is not
- *                  one of the reviewer's open ones, nothing is published
+ *                  one of the reviewer's open ones, nothing is published.
+ *                  `--factory` adds the report's strict header (ADR 0035):
+ *                  the result, the head and the count of open Findings above nit
  *   status         the run's one status comment: `status start`, and
  *                  `status finish` with the outcome
  *
@@ -570,9 +572,11 @@ const linkText = (path, line) =>
  * line, url, summary }`, with the result's notes. The kit writes every line
  * around the agent's summaries and notes.
  */
-export function renderReport({ entries, fixed, checked, harness, runUrl, marker }) {
+export function renderReport({ entries, fixed, checked, harness, runUrl, marker, header }) {
   const run = marker ?? `[run](${runUrl})`;
   const out = [`**Agent-kit review report** · harness \`${harness}\` · ${run}`];
+  // The Factory's strict header (ADR 0035), only when the run asks for it.
+  if (header) out.push(header);
   const counts = [];
   for (const axis of AXES) {
     const key = axis.toLowerCase();
@@ -593,6 +597,40 @@ export function renderReport({ entries, fixed, checked, harness, runUrl, marker 
   }
   out.push("", "---", "", `Findings: ${counts.join(", ")}.`, "");
   return out.join("\n");
+}
+
+/**
+ * Whether a finding's comment is a nit: its first line, after the kit's own
+ * "moved here" note, starts `nit:`. The Factory's brief tells the reviewer to
+ * start a nit's body so (spec #500, the review Stage check).
+ */
+export function isNitBody(body) {
+  let text = String(body ?? "")
+    .replace(/\r\n/g, "\n")
+    .trimStart();
+  if (text.startsWith("**Moved here by Agent-kit:**")) {
+    const at = text.indexOf("\n\n");
+    text = at === -1 ? "" : text.slice(at + 2).trimStart();
+  }
+  return /^nit:/i.test(text.split("\n")[0]);
+}
+
+/**
+ * How many open Findings above nit stand on the pull request: the reviewer's
+ * unresolved threads, less a declined one the reviewer left silent (ADR 0035),
+ * less nits, plus the comments of the review being posted now.
+ */
+export function blockingFindings(threads, newComments) {
+  const old = threads.filter(
+    (t) =>
+      !t.resolved && !(t.verdict === "declined" && !t.replied_after_verdict) && !isNitBody(t.body),
+  );
+  return old.length + newComments.filter((c) => !isNitBody(c.body)).length;
+}
+
+/** The Review report's strict header: the result and the head it judged. */
+export function reviewHeader({ head, blocking }) {
+  return `<!-- agent-kit-review v=1 result=${blocking > 0 ? "fail" : "pass"} head=${head} blocking=${blocking} -->`;
 }
 
 /**
@@ -664,10 +702,14 @@ function publish(args) {
   // new thread can have.
   const longest = `${serverUrl}/${slug}/pull/${pr}#discussion_r${"9".repeat(20)}`;
   const { fixed, checked } = result;
+  const header = args.includes("--factory")
+    ? reviewHeader({ head, blocking: blockingFindings(threads, plan.comments) })
+    : undefined;
   const reportWith = (urlOf) =>
     renderReport({
       ...run,
       marker,
+      header,
       fixed,
       checked,
       entries: plan.entries.map((e) => ({ ...e, url: e.url ?? urlOf(e.comment) })),

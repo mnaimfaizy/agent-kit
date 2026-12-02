@@ -200,7 +200,7 @@ function run(args, { threads = THREADS, fail, env = {}, again } = {}) {
 }
 
 /** Run `publish` on `result` (an object, or the file's text). */
-function publish(result, { listed = [threadUrl(11)], diff = DIFF, ...options } = {}) {
+function publish(result, { listed = [threadUrl(11)], diff = DIFF, extra = [], ...options } = {}) {
   return run((dir) => {
     writeFileSync(
       join(dir, "result.json"),
@@ -224,6 +224,7 @@ function publish(result, { listed = [threadUrl(11)], diff = DIFF, ...options } =
       "codex",
       "--run-url",
       RUN_URL,
+      ...extra,
     ];
   }, options);
 }
@@ -434,6 +435,44 @@ describe("publish: the Review report", () => {
     assert.equal(res.code, 0, res.text);
     assert.equal(replies(res).length, 0);
     assert.match(res.text, /::warning title=Reply not posted::/);
+  });
+});
+
+describe("publish --factory: the Review report's strict header (ADR 0035)", () => {
+  const HEADER =
+    /^<!-- agent-kit-review v=1 result=(pass|fail) head=([0-9a-f]{40}) blocking=(\d+) -->$/m;
+  const fresh = [
+    finding("src/app.js", 2, { summary: "a bug", body: "A bug." }),
+    finding("src/app.js", 22, { summary: "a nit", body: "nit: a name." }),
+  ];
+
+  it("writes no header without the flag", () => {
+    const res = publish({ ...empty, entries: fresh });
+    assert.equal(res.code, 0, res.text);
+    assert.ok(!report(res).includes("agent-kit-review"));
+  });
+
+  it("writes fail with the count of the open Findings above nit", () => {
+    const res = publish({ ...empty, entries: fresh }, { extra: ["--factory"] });
+    assert.equal(res.code, 0, res.text);
+    const match = HEADER.exec(report(res));
+    assert.ok(match, report(res));
+    assert.deepEqual(match.slice(1), ["fail", HEAD, "1"]);
+    // Only the first line after the title; the report is otherwise today's.
+    assert.equal(report(res).split("\n")[1], match[0]);
+  });
+
+  it("writes pass when only nits are open, and counts the reviewer's older open threads", () => {
+    const nits = [fresh[1]];
+    const pass = publish({ ...empty, entries: nits }, { extra: ["--factory"] });
+    assert.deepEqual(HEADER.exec(report(pass)).slice(1), ["pass", HEAD, "0"]);
+    // Thread 11 here is the reviewer's, open, with no Verdict, and not a nit.
+    const older = publish(
+      { ...empty, entries: [{ axis: "correctness", summary: "still", thread: threadUrl(11) }] },
+      { extra: ["--factory"], threads: [thread(11)] },
+    );
+    assert.equal(older.code, 0, older.text);
+    assert.deepEqual(HEADER.exec(report(older)).slice(1), ["fail", HEAD, "1"]);
   });
 });
 
