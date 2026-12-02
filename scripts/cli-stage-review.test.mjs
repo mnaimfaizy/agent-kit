@@ -59,8 +59,8 @@ describe("agent-kit stage review: completion", () => {
     ["codex", CODEX],
     ["gemini", GEMINI],
   ]) {
-    // Codex CLI's review is at tried (its recorded run); the others warn at documented.
-    const level = harness === "codex" ? "tried" : "documented";
+    // Codex CLI and Claude Code are at tried (their recorded runs); the others warn at documented.
+    const level = ["codex", "claude-code"].includes(harness) ? "tried" : "documented";
     it(`runs on ${harness} at ${level} and writes the result`, async () => {
       const res = await review(["--harness", harness], { env });
       assert.equal(res.code, 0, res.text);

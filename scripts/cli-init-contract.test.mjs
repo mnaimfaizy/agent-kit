@@ -140,6 +140,8 @@ const HARNESS_FACTS = (() => {
       "review-response": null,
     }),
   });
+  // A tag from before Claude Code's audit was tried: the TRIED_CLAUDE tag raises it.
+  facts.harnesses["claude-code"].supportLevels["security-audit"].level = "documented";
   // opencode as a tag that runs it on init's Stages would list it, on an
   // OpenAI model: a secret per provider, of which a run reads one.
   facts.harnesses.opencode.supportLevels = harness("opencode", []).supportLevels;
