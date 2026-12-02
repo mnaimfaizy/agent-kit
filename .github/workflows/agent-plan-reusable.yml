@@ -53,7 +53,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's plan Stage (spec #500). Off by default, and a non-factory run behaves exactly as before. On, the plan always runs on the Launcher, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned .github/agent-factory/plan-publish.mjs, or a failure note when there is no valid plan."
+        description: "The Factory's plan Stage (spec #500). Off by default, and a non-factory run behaves exactly as before. On, the plan always runs on the Launcher, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
         required: false
         type: boolean
         default: false
@@ -317,8 +317,8 @@ jobs:
             exit 1
           fi
           # The Factory's publish step is Kit-owned and copied with the bundle.
-          if [ "${FACTORY:-false}" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-factory/plan-publish.mjs" 2>/dev/null; then
-            echo "::error title=Factory plan step missing::.github/agent-factory/plan-publish.mjs is missing. Copy .github/agent-factory/ from the same tag as the workflow pin."
+          if [ "${FACTORY:-false}" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-factory/sweep.mjs" 2>/dev/null; then
+            echo "::error title=Factory plan step missing::.github/agent-factory/sweep.mjs is missing. Copy .github/agent-factory/ from the same tag as the workflow pin."
             exit 1
           fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
@@ -757,7 +757,7 @@ jobs:
           printf '%s' "$RESULT_0" "$RESULT_1" "$RESULT_2" "$RESULT_3" | base64 -d > "$OUT/plan.md"
           if [ "${FACTORY:-false}" = true ]; then
             # The Factory's plan: the Kit-owned step checks the Plan header and posts plan=<n>.
-            node .github/agent-factory/plan-publish.mjs --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" --result "$OUT/plan.md"
+            node .github/agent-factory/sweep.mjs plan-publish --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" --result "$OUT/plan.md"
           else
             node .github/agent-runtime/plan-comment.mjs publish --issue "$ISSUE" --marker "$MARKER" --result "$OUT/plan.md"
           fi
@@ -775,7 +775,7 @@ jobs:
         run: |
           set -euo pipefail
           # No result file is passed: the step records one failure note for the Claim, and exits 1.
-          node .github/agent-factory/plan-publish.mjs --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" || true
+          node .github/agent-factory/sweep.mjs plan-publish --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" || true
 
       - name: Edit the status comment to the outcome
         if: ${{ always() && needs.plan.outputs.status_comment != '' }}

@@ -29,7 +29,6 @@ export const RESULT_BYTES_CAP = 256 * 1024;
 
 const PLAIN = /^[A-Za-z0-9._:+-]+$/;
 const ENGINE_LOGIN = "github-actions[bot]";
-const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /**
  * The refusals of a Stage result, in the kit's own words.
@@ -63,8 +62,7 @@ export function checkStageResult(result, { criteria }) {
 
 /**
  * @param {{
- *   gh: (args: string[], input?: string) => { status: number | null, stdout: string, stderr: string },
- *   repo: string,
+ *   tracker: { readIssue: Function, readComments: Function, postComment: Function, editComment: Function, readFile: Function, defaultBranch: Function },
  *   issue: number,
  *   claim: string,
  *   attempt: number,
@@ -73,46 +71,35 @@ export function checkStageResult(result, { criteria }) {
  * }} deps `result` is the Stage result's bytes, or null when there is none
  * @returns {{ outcome: "published", n: number } | { outcome: "failed", reasons: string[] }}
  */
-export function publishFactoryPlan({ gh, repo, issue, claim, attempt, result, log }) {
-  if (!REPOSITORY.test(repo)) throw new Error(`not a repository: ${JSON.stringify(repo)}`);
+export function publishFactoryPlan({ tracker, issue, claim, attempt, result, log }) {
   if (!PLAIN.test(claim)) throw new Error("the claim is not a plain value");
   if (!Number.isInteger(issue) || issue < 1) throw new Error("the issue is not a number");
   if (!Number.isInteger(attempt) || attempt < 1) throw new Error("the attempt is not a number");
-
-  const call = (args, input) => {
-    const out = gh(args, input);
-    if (out.status !== 0) {
-      throw new Error(
-        `gh ${args.slice(0, 3).join(" ")} failed: ${String(out.stderr).trim().slice(0, 200)}`,
-      );
-    }
-    return out.stdout;
-  };
-  const json = (args, input) => JSON.parse(call(args, input) || "null");
-  const issuePath = `repos/${repo}/issues/${issue}`;
   const isEngine = (login) => login === ENGINE_LOGIN;
 
-  const post = (body) =>
-    json(["api", "-X", "POST", `${issuePath}/comments`, "--input", "-"], JSON.stringify({ body }));
   const failWith = (reasons) => {
-    post(renderPlanFailure({ claim, attempt, reasons }));
+    tracker.postComment(issue, renderPlanFailure({ claim, attempt, reasons }));
     log(`The plan could not be published: attempt ${attempt} is recorded as failed.`);
     return { outcome: "failed", reasons };
   };
 
-  const info = json(["api", issuePath]);
-  const checked = checkStageResult(result, { criteria: acceptanceCriteria(info?.body) });
+  const info = tracker.readIssue(issue);
+  const checked = checkStageResult(result, { criteria: acceptanceCriteria(info.body) });
   if (!checked.ok) return failWith(checked.reasons);
 
   // The risk rules, from the base branch alone: a person's pull request cannot lower its own risk.
-  const base = call(["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
-  const rulesText = readRiskRules({ gh, repo, base });
+  let rulesText;
+  try {
+    rulesText = tracker.readFile(RISK_RULES_PATH, tracker.defaultBranch());
+  } catch {
+    rulesText = UNREADABLE_FILE;
+  }
   const { risk, raisedBy } = riskTier({
     planner: checked.header.risk,
     parsed: parseRiskRules(rulesText),
     allowedPaths: checked.header.allowed_paths,
     size: checked.header.size,
-    labels: (info?.labels ?? []).map((l) => (typeof l === "string" ? l : l.name)),
+    labels: info.labels,
   });
   const header = {
     ...checked.header,
@@ -120,32 +107,23 @@ export function publishFactoryPlan({ gh, repo, issue, claim, attempt, result, lo
     ...(raisedBy.length ? { risk_raised_by: raisedBy } : {}),
   };
 
-  const comments = (json(["api", `${issuePath}/comments`, "--paginate", "--slurp"]) ?? [])
-    .flat()
-    .map((c) => ({ id: c.id, author: c.user?.login ?? "", body: c.body ?? "" }));
+  const comments = tracker.readComments(issue);
   const n = nextPlanNumber(comments, isEngine);
   const previous = latestPlan(comments, isEngine);
-  const posted = post(renderPlanComment({ n, claim, header, prose: checked.prose }));
+  const posted = tracker.postComment(
+    issue,
+    renderPlanComment({ n, claim, header, prose: checked.prose }),
+  );
   if (previous) {
     // The new plan stands first; marking the old one is best-effort, and only the highest n is read.
     const body = supersededBody(
       comments.find((c) => c.id === previous.commentId)?.body,
       n,
-      posted.html_url,
+      posted.url,
     );
     if (body !== null) {
       try {
-        json(
-          [
-            "api",
-            "-X",
-            "PATCH",
-            `repos/${repo}/issues/comments/${previous.commentId}`,
-            "--input",
-            "-",
-          ],
-          JSON.stringify({ body }),
-        );
+        tracker.editComment(previous.commentId, body);
       } catch {
         log(`Plan ${previous.n} could not be marked superseded; plan ${n} is still the one read.`);
       }
@@ -157,16 +135,3 @@ export function publishFactoryPlan({ gh, repo, issue, claim, attempt, result, lo
 
 /** Text no risk rules file can parse from: stands for a file that exists and could not be read. */
 const UNREADABLE_FILE = "(the risk rules file could not be read)";
-
-/** The risk rules file's text from the base branch: null when it is missing. */
-function readRiskRules({ gh, repo, base }) {
-  const out = gh([
-    "api",
-    "-H",
-    "Accept: application/vnd.github.raw",
-    `repos/${repo}/contents/${RISK_RULES_PATH}?ref=${encodeURIComponent(base)}`,
-  ]);
-  if (out.status === 0) return out.stdout;
-  // A 404 is a missing file; any other failure is a file that could not be read. Both make the plan high.
-  return /\b404\b|Not Found/i.test(String(out.stderr)) ? null : UNREADABLE_FILE;
-}

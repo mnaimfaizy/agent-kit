@@ -6,7 +6,7 @@ name: factory-plan
 # nonce is in the run's name so a later ticket can find the run to cancel. It
 # wraps the plan reusable with `factory: true`: the planner writes the plan and
 # its Plan header in a Launcher sandbox that holds no GitHub token, and the
-# publish job's Kit-owned step (.github/agent-factory/plan-publish.mjs) checks
+# publish job's Kit-owned step (.github/agent-factory/sweep.mjs plan-publish) checks
 # the header against the schema and the risk rules, then posts the numbered plan
 # comment itself. A plan that is not valid leaves one failure note instead, and
 # the Dispatcher plans again. See docs/factory/plan.md.

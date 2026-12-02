@@ -239,6 +239,11 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "read-claim",
     "release",
     "comment",
+    "read-issue",
+    "read-comments",
+    "post-comment",
+    "edit-comment",
+    "read-file",
     "create-sub-issue",
   ]);
   for (const name of OPERATION_NAMES)
@@ -273,4 +278,47 @@ test("the Workflow engine dispatches a Stage's Caller and refuses a Stage name t
     /not a Stage name/,
   );
   assert.throws(() => engine.cancelStage(), /not implemented/);
+});
+
+test("the plan Stage's operations read the issue, post and edit with the body on stdin, and read a base-branch file", () => {
+  const calls = [];
+  const gh = (args, input) => {
+    calls.push({ args, input });
+    const joined = args.join(" ");
+    if (joined.includes("/contents/")) {
+      return joined.includes("missing.json")
+        ? { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }
+        : joined.includes("broken.json")
+          ? { status: 1, stdout: "", stderr: "HTTP 500" }
+          : ok("raw text");
+    }
+    if (args.includes("POST"))
+      return ok({ id: 77, html_url: "https://github.com/o/r/issues/7#issuecomment-77" });
+    if (args.includes("PATCH")) return ok({});
+    return ok({ body: "B", labels: [{ name: "security" }, "plain"] });
+  };
+  const tracker = createGithubTracker({ gh, repo: "o/r" });
+  assert.deepEqual(tracker.readIssue(7), { body: "B", labels: ["security", "plain"] });
+  const big = "é".repeat(60_000);
+  assert.deepEqual(tracker.postComment(7, big), {
+    id: 77,
+    url: "https://github.com/o/r/issues/7#issuecomment-77",
+  });
+  const post = calls.find((c) => c.args.includes("POST"));
+  assert.deepEqual(post.args, ["api", "-X", "POST", "repos/o/r/issues/7/comments", "--input", "-"]);
+  assert.equal(JSON.parse(post.input).body, big, "the body travels on stdin, never in an argument");
+  tracker.editComment(5, "new");
+  const patch = calls.find((c) => c.args.includes("PATCH"));
+  assert.equal(
+    patch.args.find((a) => a.startsWith("repos/")),
+    "repos/o/r/issues/comments/5",
+  );
+  assert.equal(JSON.parse(patch.input).body, "new");
+  assert.equal(tracker.readFile("a/b.json", "main"), "raw text");
+  assert.equal(tracker.readFile("missing.json", "main"), null);
+  assert.throws(() => tracker.readFile("broken.json", "main"), /HTTP 500/);
+  assert.ok(
+    calls.some((c) => c.args.join(" ").includes("contents/a/b.json?ref=main")),
+    "the ref is a query parameter",
+  );
 });

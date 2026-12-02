@@ -6,7 +6,7 @@ The plan Stage turns a claimed `factory:planning` task into a **Verified plan** 
 
 1. The Dispatcher claims the task, moves it to `factory:planning` and starts the `factory-plan` Caller with `issue`, `attempt` and `claim`.
 2. The Caller wraps today's plan reusable, `agent-plan-reusable.yml`, with `factory: true`. The planner runs in a Launcher sandbox that holds no GitHub token (the same Launcher path as `codex`, `gemini` and `cursor`; `factory: true` puts `claude-code` on it too). It writes its plan, and a Plan header as one fenced `agent-kit-plan` block of JSON, to the Stage result.
-3. The publish job, where no agent ran, runs the Kit-owned step `.github/agent-factory/plan-publish.mjs`. It checks the header, applies the risk rules, and posts the comment itself, as `github-actions[bot]`.
+3. The publish job, where no agent ran, runs the Kit-owned step, `node .github/agent-factory/sweep.mjs plan-publish`: the same bundle as the sweep. It checks the header, applies the risk rules, and posts the comment itself, as `github-actions[bot]`.
 4. The next sweep reads the comment. A valid plan moves the task to `factory:planned`, and the Claim is released by editing its marker with `released=done`.
 
 With `factory` off (the default) the reusable behaves exactly as before: the same steps, the same `<!-- agent-kit-plan -->` comment, the same contract tests. The three new inputs are `factory`, `factory_claim` and `factory_attempt`.
@@ -75,10 +75,10 @@ A plan that is valid for the Claim but written by anyone but `github-actions[bot
 | Plan header check                 | `cli/src/factory/checks/plan-header.mjs`                                           |
 | Risk rules                        | `cli/src/factory/plan/risk.mjs`, blueprint `examples/factory/risk-rules.json`      |
 | Plan comment, supersede, failure  | `cli/src/factory/plan/comment.mjs`                                                 |
-| The trusted step                  | `cli/src/factory/plan/publish.mjs`, bundled to `.github/agent-factory/plan-publish.mjs` |
+| The trusted step                  | `cli/src/factory/plan/publish.mjs` and `command.mjs`, bundled into `.github/agent-factory/sweep.mjs` |
 | The planner's header prompt       | `.github/agent-factory/planner-header-prompt.md`                                   |
 | The sweep's move                  | `cli/src/factory/sweep/sweep-core.mjs`                                             |
 | The Callers                       | `examples/factory/factory-plan.yml`, `.github/workflows/factory-plan.yml`          |
 
-After you change a module, rebuild the bundles (`node cli/src/factory/bundle.mjs`); their freshness test fails until you do.
+After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.
 ```

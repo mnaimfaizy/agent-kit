@@ -18,6 +18,7 @@ import {
   RESULT_BYTES_CAP,
 } from "../cli/src/factory/plan/publish.mjs";
 import { REPO_ROOT } from "../cli/src/factory/bundle.mjs";
+import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
 
 const BLUEPRINT = readFileSync(join(REPO_ROOT, "examples/factory/risk-rules.json"), "utf8");
 const BOT = "github-actions[bot]";
@@ -98,8 +99,7 @@ function fakeGithub({
 
 const run = (github, over = {}) =>
   publishFactoryPlan({
-    gh: github.gh,
-    repo: "o/r",
+    tracker: createGithubTracker({ gh: github.gh, repo: "o/r" }),
     issue: 7,
     claim: "c7",
     attempt: 1,
@@ -267,7 +267,8 @@ else { process.stdout.write(JSON.stringify({ body: "## Acceptance criteria\\n- [
   const r = spawnSync(
     process.execPath,
     [
-      join(REPO_ROOT, ".github/agent-factory/plan-publish.mjs"),
+      join(REPO_ROOT, ".github/agent-factory/sweep.mjs"),
+      "plan-publish",
       "--issue",
       "7",
       "--claim",
@@ -309,7 +310,8 @@ process.stdout.write(args.includes("POST") ? JSON.stringify({ id: 1, html_url: "
   const r = spawnSync(
     process.execPath,
     [
-      join(REPO_ROOT, ".github/agent-factory/plan-publish.mjs"),
+      join(REPO_ROOT, ".github/agent-factory/sweep.mjs"),
+      "plan-publish",
       "--issue",
       "7",
       "--claim",
@@ -332,4 +334,28 @@ process.stdout.write(args.includes("POST") ? JSON.stringify({ id: 1, html_url: "
     .filter((c) => c.args.includes("POST"));
   assert.equal(posts.length, 1);
   assert.match(JSON.parse(posts[0].input).body, /^<!-- factory:plan-failed claim=c7 -->/);
+});
+
+test("the command refuses a missing repository and a bad option before any write", async () => {
+  const { runPlanPublish } = await import("../cli/src/factory/plan/command.mjs");
+  const run = (env, args) => {
+    const lines = [];
+    const gh = () => {
+      throw new Error("no gh call is expected");
+    };
+    const code = runPlanPublish({
+      gh,
+      env,
+      args,
+      readResult: () => null,
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(l),
+    });
+    return { code, lines };
+  };
+  assert.equal(run({}, ["--issue", "7", "--claim", "c", "--attempt", "1"]).code, 2);
+  const bad = run({ GITHUB_REPOSITORY: "o/r" }, ["--issue", "x", "--claim", "c", "--attempt", "1"]);
+  assert.equal(bad.code, 2);
+  assert.match(bad.lines.join("\n"), /usage: plan-publish/);
+  assert.equal(run({ GITHUB_REPOSITORY: "o/r" }, ["--issue", "7", "--attempt", "1"]).code, 2);
 });

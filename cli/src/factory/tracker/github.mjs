@@ -76,8 +76,8 @@ export function createGithubTracker({ gh, repo }) {
   if (!owner || !name || repo.split("/").length !== 2) {
     throw new Error(`repository must be owner/name, got ${JSON.stringify(repo)}`);
   }
-  const run = (args) => {
-    const result = gh(args);
+  const run = (args, input) => {
+    const result = gh(args, input);
     if (result.status !== 0) {
       throw new Error(
         `gh ${args.slice(0, 3).join(" ")} failed: ${String(result.stderr).trim().slice(0, 300)}`,
@@ -85,7 +85,7 @@ export function createGithubTracker({ gh, repo }) {
     }
     return result.stdout;
   };
-  const json = (args) => JSON.parse(run(args) || "null");
+  const json = (args, input) => JSON.parse(run(args, input) || "null");
   const api = (path, ...rest) => run(["api", path, ...rest]);
   const issuePath = (n) => `repos/${repo}/issues/${Number(n)}`;
 
@@ -134,7 +134,7 @@ export function createGithubTracker({ gh, repo }) {
     },
 
     /** The issue's comments again, fresh and complete: `[{ id, author, body, createdAt }]`. */
-    readClaim(issue) {
+    readComments(issue) {
       const pages = json(["api", `${issuePath(issue)}/comments`, "--paginate", "--slurp"]) ?? [];
       return pages.flat().map((c) => ({
         id: c.id,
@@ -142,6 +142,55 @@ export function createGithubTracker({ gh, repo }) {
         body: c.body ?? "",
         createdAt: c.created_at,
       }));
+    },
+
+    readClaim(issue) {
+      return tracker.readComments(issue);
+    },
+
+    /** The issue's body and label names. */
+    readIssue(issue) {
+      const data = json(["api", issuePath(issue)]);
+      return {
+        body: data?.body ?? "",
+        labels: (data?.labels ?? []).map((l) => (typeof l === "string" ? l : l.name)),
+      };
+    },
+
+    /** Posts a comment, the body on stdin so its size never meets the argument limit; `{ id, url }`. */
+    postComment(issue, body) {
+      const data = json(
+        ["api", "-X", "POST", `${issuePath(issue)}/comments`, "--input", "-"],
+        JSON.stringify({ body }),
+      );
+      return { id: data.id, url: data.html_url };
+    },
+
+    editComment(commentId, body) {
+      run(
+        [
+          "api",
+          "-X",
+          "PATCH",
+          `repos/${repo}/issues/comments/${Number(commentId)}`,
+          "--input",
+          "-",
+        ],
+        JSON.stringify({ body }),
+      );
+    },
+
+    /** A file's text on `ref`, or null when it is not there. Any other failure throws. */
+    readFile(path, ref) {
+      const result = gh([
+        "api",
+        "-H",
+        "Accept: application/vnd.github.raw",
+        `repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+      ]);
+      if (result.status === 0) return result.stdout;
+      if (/\b404\b|Not Found/i.test(String(result.stderr))) return null;
+      throw new Error(`gh api contents failed: ${String(result.stderr).trim().slice(0, 300)}`);
     },
 
     release(commentId, reason) {

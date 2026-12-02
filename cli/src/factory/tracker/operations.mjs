@@ -41,6 +41,31 @@ export const OPERATIONS = Object.freeze({
     does: "Post a comment on an issue.",
     github: "REST `POST repos/{r}/issues/{n}/comments`.",
   },
+  "read-issue": {
+    implemented: true,
+    does: "An issue's body and labels, for the plan Stage's trusted step.",
+    github: "REST `GET repos/{r}/issues/{n}`.",
+  },
+  "read-comments": {
+    implemented: true,
+    does: "An issue's comments, fresh and complete, with their authors.",
+    github: "REST `GET repos/{r}/issues/{n}/comments`, paginated (the same read as `read-claim`).",
+  },
+  "post-comment": {
+    implemented: true,
+    does: "Post a comment from a body that may be large, and return its id and link.",
+    github: "REST `POST repos/{r}/issues/{n}/comments`, the body on stdin.",
+  },
+  "edit-comment": {
+    implemented: true,
+    does: "Replace a comment's body (a superseded plan's first line).",
+    github: "REST `PATCH repos/{r}/issues/comments/{id}`, the body on stdin.",
+  },
+  "read-file": {
+    implemented: true,
+    does: "A file's text on the base branch, or null when it is not there (the risk rules).",
+    github: "REST `GET repos/{r}/contents/{path}?ref={branch}`, raw media type.",
+  },
   "create-sub-issue": {
     implemented: false,
     does: "Create an issue under a parent (a plan's split).",

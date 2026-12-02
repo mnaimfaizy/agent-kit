@@ -158,7 +158,7 @@ def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.Comple
 
 
 def test_a_factory_consumer_on_claude_code_stays_on_the_launcher_and_needs_the_kit_owned_step() -> None:
-    both = {".github/agent-runtime/plan-comment.mjs": "//", ".github/agent-factory/plan-publish.mjs": "//"}
+    both = {".github/agent-runtime/plan-comment.mjs": "//", ".github/agent-factory/sweep.mjs": "//"}
     r = run_choice_factory("true", both)
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.launcher == "launcher=true"
@@ -167,7 +167,7 @@ def test_a_factory_consumer_on_claude_code_stays_on_the_launcher_and_needs_the_k
     assert r.returncode == 0 and r.launcher == "launcher=false"
     # With it, a copy of the bundle without its publish step fails before the agent starts.
     r = run_choice_factory("true", {".github/agent-runtime/plan-comment.mjs": "//"})
-    assert r.returncode == 1 and "plan-publish.mjs is missing" in r.stdout
+    assert r.returncode == 1 and "sweep.mjs is missing" in r.stdout
 
 
 def test_the_publish_step_runs_the_factorys_step_only_when_the_input_is_on() -> None:
@@ -177,7 +177,7 @@ def test_the_publish_step_runs_the_factorys_step_only_when_the_input_is_on() -> 
     assert env["FACTORY"] == "${{ inputs.factory }}"
     assert env["FACTORY_CLAIM"] == "${{ inputs.factory_claim }}"
     assert env["FACTORY_ATTEMPT"] == "${{ inputs.factory_attempt }}"
-    for factory, want in (("false", "plan-comment.mjs publish --issue 7 --marker M --result"), ("true", "plan-publish.mjs --issue 7 --claim c7 --attempt 2 --result")):
+    for factory, want in (("false", "plan-comment.mjs publish --issue 7 --marker M --result"), ("true", "sweep.mjs plan-publish --issue 7 --claim c7 --attempt 2 --result")):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             node = root / "bin" / "node"

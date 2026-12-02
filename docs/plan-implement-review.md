@@ -83,7 +83,7 @@ With the `harness` input `codex`, `gemini` or [`cursor`](harnesses.md#cursor-cli
 
 In the kit's own repository alone, `claude-code` takes this path too, as a [Proving run](harnesses.md#proving-runs), once the default branch holds the Stage.
 
-**The Factory's plan.** The reusable takes three more inputs for the Factory's plan Stage ([docs/factory/plan.md](factory/plan.md)): `factory` (off by default), `factory_claim` and `factory_attempt`. With `factory` off, nothing above changes. With it on, the plan always takes the Launcher path (`claude-code` included), the planner also writes a Plan header, and the publish job runs `.github/agent-factory/plan-publish.mjs` instead of `plan-comment.mjs`: it checks the header, applies the risk rules from the base branch and posts the numbered plan comment, or a failure note. Only the `factory-plan` Caller sets it.
+**The Factory's plan.** The reusable takes three more inputs for the Factory's plan Stage ([docs/factory/plan.md](factory/plan.md)): `factory` (off by default), `factory_claim` and `factory_attempt`. With `factory` off, nothing above changes. With it on, the plan always takes the Launcher path (`claude-code` included), the planner also writes a Plan header, and the publish job runs `node .github/agent-factory/sweep.mjs plan-publish` instead of `plan-comment.mjs`: it checks the header, applies the risk rules from the base branch and posts the numbered plan comment, or a failure note. Only the `factory-plan` Caller sets it.
 
 ## The implementer through the Launcher
 
