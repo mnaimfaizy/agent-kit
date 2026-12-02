@@ -9,7 +9,11 @@ import { runFromEnvironment } from "./run.mjs";
 
 const gh = (args) => {
   const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? String(result.error ?? "") };
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? String(result.error ?? ""),
+  };
 };
 
 process.exitCode = runFromEnvironment({

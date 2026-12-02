@@ -33,12 +33,24 @@ export function winningClaim(comments, engine, nowMs) {
  * }} deps
  * @returns {{ actions: object[], results: Array<{ action: object, status: "done" | "failed" | "skipped" | "planned", error?: string }> }}
  */
-export function runSweep({ tracker, engine, config, killSwitch, clock, run, nonce, dryRun = false, log = () => {} }) {
+export function runSweep({
+  tracker,
+  engine,
+  config,
+  killSwitch,
+  clock,
+  run,
+  nonce,
+  dryRun = false,
+  log = () => {},
+}) {
   // The Kill switch drains before any read: a sweep that is off reads nothing.
   const off = killSwitch !== "true";
   const read = off ? { issues: [] } : tracker.readState();
   if (!off && read.truncated?.length) {
-    log(`notice: more than 100 open issues in ${read.truncated.join(", ")}; the rest wait for a later sweep`);
+    log(
+      `notice: more than 100 open issues in ${read.truncated.join(", ")}; the rest wait for a later sweep`,
+    );
   }
   if (!off && tracker.readHeadStatuses) {
     const heads = read.issues.flatMap((i) => (i.pulls ?? []).map((p) => p.head)).filter(Boolean);

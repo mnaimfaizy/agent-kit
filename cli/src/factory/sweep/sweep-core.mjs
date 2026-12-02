@@ -31,7 +31,10 @@ import {
   stateOfLabel,
 } from "./states.mjs";
 
-const bare = (login) => String(login ?? "").replace(/\[bot\]$/, "").toLowerCase();
+const bare = (login) =>
+  String(login ?? "")
+    .replace(/\[bot\]$/, "")
+    .toLowerCase();
 
 const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
 

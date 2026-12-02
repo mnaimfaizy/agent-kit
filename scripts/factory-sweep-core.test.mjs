@@ -6,12 +6,20 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { parseClaim, releaseClaimBody, renderClaimMarker } from "../cli/src/factory/sweep/markers.mjs";
+import {
+  parseClaim,
+  releaseClaimBody,
+  renderClaimMarker,
+} from "../cli/src/factory/sweep/markers.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const DIR = new URL("./fixtures/factory/sweep/", import.meta.url);
 const ENGINE = { name: "workflow", identity: "github-actions[bot]" };
-const ctx = () => ({ engine: ENGINE, run: "1001", nonce: (issue, attempt) => `n${issue}a${attempt}` });
+const ctx = () => ({
+  engine: ENGINE,
+  run: "1001",
+  nonce: (issue, attempt) => `n${issue}a${attempt}`,
+});
 
 const fixtures = readdirSync(DIR)
   .filter((f) => f.endsWith(".json"))
@@ -37,8 +45,7 @@ for (const file of fixtures) {
 
 test("the same read swept twice gives the same actions", () => {
   const fixture = JSON.parse(readFileSync(new URL(fixtures[0], DIR), "utf8"));
-  const run = () =>
-    sweep({ read: fixture.read, killSwitch: "true", now: fixture.now, ctx: ctx() });
+  const run = () => sweep({ read: fixture.read, killSwitch: "true", now: fixture.now, ctx: ctx() });
   assert.deepEqual(run(), run());
 });
 
@@ -59,7 +66,11 @@ test("a Claim comment is written with a versioned marker that reads back", () =>
   assert.deepEqual(parseClaim(`text\n${marker}\nmore`), claim);
   const released = releaseClaimBody(marker, "expired");
   assert.deepEqual(parseClaim(released), { ...claim, released: "expired" });
-  assert.equal(releaseClaimBody(released, "done"), released, "a released Claim is not released again");
+  assert.equal(
+    releaseClaimBody(released, "done"),
+    released,
+    "a released Claim is not released again",
+  );
 });
 
 test("a marker value that could break out of the comment is refused", () => {

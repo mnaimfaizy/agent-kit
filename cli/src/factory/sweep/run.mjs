@@ -23,10 +23,22 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
  * }} io
  * @returns {number} exit code: 0 swept (or drained), 1 an action failed, 2 not runnable
  */
-export function runFromEnvironment({ gh, env, repo, identity, dryRun = false, clock = Date.now, nonce, out, err }) {
+export function runFromEnvironment({
+  gh,
+  env,
+  repo,
+  identity,
+  dryRun = false,
+  clock = Date.now,
+  nonce,
+  out,
+  err,
+}) {
   const slug = repo ?? env.GITHUB_REPOSITORY;
   if (!slug || !REPO.test(slug)) {
-    err(`factory sweep: no repository (pass --repo owner/name or set GITHUB_REPOSITORY), got ${JSON.stringify(slug)}`);
+    err(
+      `factory sweep: no repository (pass --repo owner/name or set GITHUB_REPOSITORY), got ${JSON.stringify(slug)}`,
+    );
     return 2;
   }
   const tracker = createGithubTracker({ gh, repo: slug });
@@ -44,16 +56,22 @@ export function runFromEnvironment({ gh, env, repo, identity, dryRun = false, cl
     killSwitch: env.AGENT_KIT_FACTORY_ENABLED,
     clock,
     run,
-    nonce: nonce ?? ((issue, attempt) => `${issue}-${attempt}-${globalThis.crypto.randomUUID().slice(0, 8)}`),
+    nonce:
+      nonce ??
+      ((issue, attempt) => `${issue}-${attempt}-${globalThis.crypto.randomUUID().slice(0, 8)}`),
     dryRun,
     log: out,
   });
   for (const { action, status, error } of results) {
     if (action.type === "notice") continue;
-    out(`${status}: ${action.type}${action.issue ? ` #${action.issue}` : ""}${describe(action)}${error ? ` (${error})` : ""}`);
+    out(
+      `${status}: ${action.type}${action.issue ? ` #${action.issue}` : ""}${describe(action)}${error ? ` (${error})` : ""}`,
+    );
   }
   const failed = results.filter((r) => r.status === "failed").length;
-  out(`factory sweep: ${results.filter((r) => r.action.type !== "notice").length} actions, ${failed} failed`);
+  out(
+    `factory sweep: ${results.filter((r) => r.action.type !== "notice").length} actions, ${failed} failed`,
+  );
   return failed ? 1 : 0;
 }
 

@@ -8,11 +8,7 @@
       {
         "number": 4,
         "title": "Issue 4",
-        "labels": [
-          "factory:queued",
-          "factory:building",
-          "ready-for-agent"
-        ],
+        "labels": ["factory:queued", "factory:building", "ready-for-agent"],
         "comments": []
       }
     ]

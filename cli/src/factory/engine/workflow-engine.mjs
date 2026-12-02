@@ -36,7 +36,9 @@ export function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTI
         `inputs[claim]=${claim}`,
       ]);
       if (result.status !== 0) {
-        throw new Error(`dispatching ${callerFile(stage)} failed: ${String(result.stderr).trim().slice(0, 300)}`);
+        throw new Error(
+          `dispatching ${callerFile(stage)} failed: ${String(result.stderr).trim().slice(0, 300)}`,
+        );
       }
     },
     cancelStage() {

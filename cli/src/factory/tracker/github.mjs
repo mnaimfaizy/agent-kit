@@ -78,7 +78,9 @@ export function createGithubTracker({ gh, repo }) {
   const run = (args) => {
     const result = gh(args);
     if (result.status !== 0) {
-      throw new Error(`gh ${args.slice(0, 3).join(" ")} failed: ${String(result.stderr).trim().slice(0, 300)}`);
+      throw new Error(
+        `gh ${args.slice(0, 3).join(" ")} failed: ${String(result.stderr).trim().slice(0, 300)}`,
+      );
     }
     return result.stdout;
   };
@@ -108,7 +110,8 @@ export function createGithubTracker({ gh, repo }) {
     readHeadStatuses(shas) {
       const out = {};
       for (const sha of [...new Set(shas)]) {
-        if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
+        if (!/^[0-9a-f]{40}$/.test(sha))
+          throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
         const body = json(["api", `repos/${repo}/commits/${sha}/status`]);
         out[sha] = (body?.statuses ?? []).map((s) => ({
           context: s.context,

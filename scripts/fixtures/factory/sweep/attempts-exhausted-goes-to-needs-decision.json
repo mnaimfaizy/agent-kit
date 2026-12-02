@@ -10,10 +10,7 @@
       {
         "number": 6,
         "title": "Issue 6",
-        "labels": [
-          "factory:queued",
-          "ready-for-agent"
-        ],
+        "labels": ["factory:queued", "ready-for-agent"],
         "comments": [
           {
             "id": 1,

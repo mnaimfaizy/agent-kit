@@ -8,9 +8,7 @@
       {
         "number": 4,
         "title": "Issue 4",
-        "labels": [
-          "ready-for-agent"
-        ],
+        "labels": ["ready-for-agent"],
         "comments": []
       }
     ]

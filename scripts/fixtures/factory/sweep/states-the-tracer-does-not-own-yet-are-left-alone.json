@@ -8,33 +8,25 @@
       {
         "number": 1,
         "title": "Issue 1",
-        "labels": [
-          "factory:planned"
-        ],
+        "labels": ["factory:planned"],
         "comments": []
       },
       {
         "number": 2,
         "title": "Issue 2",
-        "labels": [
-          "factory:building"
-        ],
+        "labels": ["factory:building"],
         "comments": []
       },
       {
         "number": 3,
         "title": "Issue 3",
-        "labels": [
-          "factory:ready-to-merge"
-        ],
+        "labels": ["factory:ready-to-merge"],
         "comments": []
       },
       {
         "number": 4,
         "title": "Issue 4",
-        "labels": [
-          "factory:needs-decision"
-        ],
+        "labels": ["factory:needs-decision"],
         "comments": []
       }
     ]

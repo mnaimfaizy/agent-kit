@@ -10,27 +10,19 @@
       {
         "number": 9,
         "title": "Issue 9",
-        "labels": [
-          "factory:queued",
-          "ready-for-agent"
-        ],
+        "labels": ["factory:queued", "ready-for-agent"],
         "comments": []
       },
       {
         "number": 3,
         "title": "Issue 3",
-        "labels": [
-          "factory:queued",
-          "ready-for-agent"
-        ],
+        "labels": ["factory:queued", "ready-for-agent"],
         "comments": []
       },
       {
         "number": 5,
         "title": "Issue 5",
-        "labels": [
-          "factory:planning"
-        ],
+        "labels": ["factory:planning"],
         "comments": [
           {
             "id": 1,

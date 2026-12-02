@@ -16,7 +16,10 @@ function fakeTracker(issues, { failOn } = {}) {
   const calls = [];
   let nextId = 1000;
   const state = new Map(
-    issues.map((i) => [i.number, { ...i, labels: [...i.labels], comments: [...(i.comments ?? [])] }]),
+    issues.map((i) => [
+      i.number,
+      { ...i, labels: [...i.labels], comments: [...(i.comments ?? [])] },
+    ]),
   );
   const log = (...call) => {
     calls.push(call);
@@ -47,7 +50,8 @@ function fakeTracker(issues, { failOn } = {}) {
     release(commentId, reason) {
       log("release", commentId, reason);
       for (const i of state.values())
-        for (const c of i.comments) if (c.id === commentId) c.body = releaseClaimBody(c.body, reason);
+        for (const c of i.comments)
+          if (c.id === commentId) c.body = releaseClaimBody(c.body, reason);
     },
     comment(issue, body) {
       log("comment", issue);
@@ -80,7 +84,11 @@ const sweepOnce = (tracker, engine, extra = {}) =>
     ...extra,
   });
 
-const queued = (number, extra = []) => ({ number, labels: ["factory:queued", "ready-for-agent", ...extra], comments: [] });
+const queued = (number, extra = []) => ({
+  number,
+  labels: ["factory:queued", "ready-for-agent", ...extra],
+  comments: [],
+});
 
 test("a queued, ready issue is claimed, read back, moved to planning, and its Stage started, in that order", () => {
   const tracker = fakeTracker([queued(7)]);
@@ -90,7 +98,9 @@ test("a queued, ready issue is claimed, read back, moved to planning, and its St
     tracker.calls.map((c) => c[0]),
     ["readState", "claim", "readClaim", "setState"],
   );
-  assert.deepEqual(engine.started, [{ type: "start-stage", issue: 7, stage: "plan", attempt: 1, claim: "n7a1" }]);
+  assert.deepEqual(engine.started, [
+    { type: "start-stage", issue: 7, stage: "plan", attempt: 1, claim: "n7a1" },
+  ]);
   assert.ok(results.every((r) => r.status === "done"));
   const issue = tracker.state.get(7);
   assert.ok(issue.labels.includes("factory:planning") && !issue.labels.includes("factory:queued"));
@@ -113,7 +123,10 @@ test("a second sweep over the result does nothing: the live Claim holds the issu
   const again = sweepOnce(tracker, engine);
   assert.deepEqual(again.actions, []);
   assert.equal(engine.started.length, 1);
-  assert.deepEqual(tracker.calls.slice(writes).map((c) => c[0]), ["readState"]);
+  assert.deepEqual(
+    tracker.calls.slice(writes).map((c) => c[0]),
+    ["readState"],
+  );
 });
 
 test("an older live Claim wins the read-back: ours is released, the issue is not moved, no Stage starts", () => {
@@ -158,7 +171,10 @@ test("with the Kill switch off the shell reads nothing and writes nothing", () =
     const { actions } = sweepOnce(tracker, engine, { killSwitch });
     assert.deepEqual(tracker.calls, [], String(killSwitch));
     assert.equal(engine.started.length, 0);
-    assert.deepEqual(actions.map((a) => a.type), ["notice"]);
+    assert.deepEqual(
+      actions.map((a) => a.type),
+      ["notice"],
+    );
   }
 });
 
@@ -179,23 +195,40 @@ test("a failed dispatch stops that issue's chain only; the next issue is still s
   const tracker = fakeTracker([queued(3), queued(4)]);
   const engine = fakeEngine({ failFor: 3 });
   const { results } = sweepOnce(tracker, engine);
-  assert.equal(results.find((r) => r.action.type === "start-stage" && r.action.issue === 3).status, "failed");
-  assert.deepEqual(engine.started.map((s) => s.issue), [4]);
+  assert.equal(
+    results.find((r) => r.action.type === "start-stage" && r.action.issue === 3).status,
+    "failed",
+  );
+  assert.deepEqual(
+    engine.started.map((s) => s.issue),
+    [4],
+  );
 });
 
 test("a failed write skips the rest of that issue and the sweep goes on", () => {
-  const tracker = fakeTracker([queued(3), queued(4)], { failOn: (c) => c[0] === "setState" && c[1] === 3 });
+  const tracker = fakeTracker([queued(3), queued(4)], {
+    failOn: (c) => c[0] === "setState" && c[1] === 3,
+  });
   const engine = fakeEngine();
   const { results } = sweepOnce(tracker, engine);
-  assert.equal(results.find((r) => r.action.type === "start-stage" && r.action.issue === 3).status, "skipped");
-  assert.deepEqual(engine.started.map((s) => s.issue), [4]);
+  assert.equal(
+    results.find((r) => r.action.type === "start-stage" && r.action.issue === 3).status,
+    "skipped",
+  );
+  assert.deepEqual(
+    engine.started.map((s) => s.issue),
+    [4],
+  );
 });
 
 test("a dry run reads and plans, and writes nothing", () => {
   const tracker = fakeTracker([queued(7)]);
   const engine = fakeEngine();
   const { results } = sweepOnce(tracker, engine, { dryRun: true });
-  assert.deepEqual(tracker.calls.map((c) => c[0]), ["readState"]);
+  assert.deepEqual(
+    tracker.calls.map((c) => c[0]),
+    ["readState"],
+  );
   assert.equal(engine.started.length, 0);
   assert.deepEqual([...new Set(results.map((r) => r.status))], ["planned"]);
 });
