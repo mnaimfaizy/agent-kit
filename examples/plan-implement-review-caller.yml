@@ -122,7 +122,8 @@ jobs:
       # this line and app_private_key under secrets: one without the other fails.
       # app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}
       # extra_allowed_tools appends reviewed Bash rules, for example Bash(npm:*).
-      # Branch naming defaults to claude/issue-<N>-<timestamp>. To match a branch
+      # Branch naming defaults to <harness>/issue-<N>-<timestamp> (claude/ on
+      # claude-code, codex/ on codex, ...). To match a branch
       # policy, set a prefix and/or a template that keeps {{entityNumber}}:
       # branch_prefix: "fix/"
       # branch_name_template: "{{prefix}}{{entityNumber}}-{{description}}"

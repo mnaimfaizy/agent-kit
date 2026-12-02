@@ -58,7 +58,7 @@ def test_the_branch_is_named_by_a_trusted_step_before_any_agent() -> None:
     prepare = jobs()["prepare"]
     name = step(prepare, "Name the branch")
     assert name["run"] == "node .github/agent-runtime/implement-branch.mjs"
-    assert name["env"]["BRANCH_PREFIX"] == "${{ inputs.branch_prefix }}"
+    assert name["env"]["BRANCH_PREFIX"] == "${{ steps.branching.outputs.prefix }}"
     assert name["env"]["BRANCH_NAME_TEMPLATE"] == "${{ inputs.branch_name_template }}"
     assert "secrets." not in str(name)
     assert prepare["outputs"]["branch"] == "${{ steps.name.outputs.branch }}"

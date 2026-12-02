@@ -58,10 +58,10 @@ on:
         type: string
         default: "main"
       branch_prefix:
-        description: "Prefix for the implementer's branch name. Must be a valid start of a branch name, at most 24 characters."
+        description: "Prefix for the implementer's branch name. `{{harness}}` stands for the harness: `claude` on claude-code, the harness's own name otherwise (`codex`, `gemini`, `cursor`, ...), a Custom harness's name for `custom:<name>`. Must be a valid start of a branch name, at most 24 characters once filled in."
         required: false
         type: string
-        default: "claude/"
+        default: "{{harness}}/"
       branch_name_template:
         description: "Branch name template, for example `fix/{{entityNumber}}-{{description}}`. Must contain `{{entityNumber}}`. Empty uses the default naming (`<prefix>issue-<N>-<timestamp>`), which is also the fallback when the template's name already exists. On the Launcher's path a trusted step names the branch by the same rules."
         required: false
@@ -162,6 +162,7 @@ jobs:
       launcher: ${{ steps.path.outputs.launcher }}
       base_sha: ${{ steps.base.outputs.sha }}
       branch: ${{ steps.name.outputs.branch }}
+      branch_prefix: ${{ steps.branching.outputs.prefix }}
       comment_id: ${{ steps.status.outputs.comment_id }}
     steps:
       - name: Check the harness, model, effort and credential
@@ -411,13 +412,24 @@ jobs:
       # could produce an invalid name, or one shared across issues (even the
       # base branch). Inputs arrive through env only, never interpolated.
       - name: Check branch naming inputs
+        id: branching
         env:
           BRANCH_PREFIX: ${{ inputs.branch_prefix }}
           BRANCH_NAME_TEMPLATE: ${{ inputs.branch_name_template }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
         shell: bash
         run: |
           set -euo pipefail
           export LC_ALL=C
+          # {{harness}} in the prefix is the harness's word: claude on
+          # claude-code (the branches it has always made), the name otherwise,
+          # a Custom harness's own name, cut to 15 characters so the default
+          # prefix stays within the limit below.
+          harness="${HARNESS:-claude-code}"
+          word="${harness#custom:}"
+          if [ "$word" = claude-code ]; then word=claude; fi
+          word="${word:0:15}"
+          BRANCH_PREFIX="${BRANCH_PREFIX//"{{harness}}"/$word}"
           # The rules below copy claude-code-action v1.0.233's branch naming;
           # re-check them when the action is bumped (see CONTRIBUTING.md).
           # The action's own branch-name check (validateBranchName). git
@@ -469,6 +481,7 @@ jobs:
               exit 1
             fi
           fi
+          echo "prefix=$BRANCH_PREFIX" >> "${GITHUB_OUTPUT:-/dev/null}"
 
       # The commit the branch is built on, read once: the agent's sandbox gets
       # it, and the bundle that comes back must sit on it.
@@ -503,7 +516,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
-          BRANCH_PREFIX: ${{ inputs.branch_prefix }}
+          BRANCH_PREFIX: ${{ steps.branching.outputs.prefix }}
           BRANCH_NAME_TEMPLATE: ${{ inputs.branch_name_template }}
           BASE_BRANCH: ${{ inputs.base_branch }}
           BASE_SHA: ${{ steps.base.outputs.sha }}
@@ -819,7 +832,7 @@ jobs:
           label_trigger: ${{ inputs.trigger_label }}
           track_progress: true
           # Caller-owned, checked by "Check branch naming inputs" above.
-          branch_prefix: ${{ inputs.branch_prefix }}
+          branch_prefix: ${{ needs.prepare.outputs.branch_prefix }}
           branch_name_template: ${{ inputs.branch_name_template }}
           # --allowedTools is an accumulating flag: these MERGE with the action's
           # own base list (Read/Glob/Grep plus the git add/commit/push plumbing)

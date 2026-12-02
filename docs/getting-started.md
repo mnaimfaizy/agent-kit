@@ -21,7 +21,7 @@ Prefer a command? [Adopt with the CLI](#adopt-with-the-cli) does steps 3, 5 and 
 None of these blocks the first run, but each comes up during setup. Settle them on purpose rather than by default:
 
 - [ ] **Vocabulary clashes.** The kit's docs, prompts and logs use the terms in [GLOSSARY.md](../GLOSSARY.md), such as **Allowlist**, **Kill switch** and **Threat pack**. If your repository already uses one of these words for something else, decide how your own docs tell the two apart; the kit's terms are not renamed per Consumer.
-- [ ] **Branch prefix strategy.** The implementer's branches start with `branch_prefix` (default `claude/`). It is an ordinary input, so it can be an expression over the issue's labels. For example, `fix/` for issues labelled `bug` and `feat/` for the rest:
+- [ ] **Branch prefix strategy.** The implementer's branches start with `branch_prefix` (default `{{harness}}/`: `claude/` on `claude-code`, `codex/` on `codex`, and so on for each harness). It is an ordinary input, so it can be an expression over the issue's labels. For example, `fix/` for issues labelled `bug` and `feat/` for the rest:
 
   ```yaml
   branch_prefix: ${{ contains(github.event.issue.labels.*.name, 'bug') && 'fix/' || 'feat/' }}
