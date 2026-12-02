@@ -40,7 +40,7 @@ export const GIT_HARDENING = ["-c", "core.fsmonitor=false", "-c", "core.hooksPat
 // later jobs restore and run as trusted: a branch that changes them must not
 // exist unreviewed. Keep in step with the .github/ lines of kit-owned-paths.txt.
 export const GUARDED =
-  /^\.github\/(workflows|actions|agent-runtime|agent-pipeline|security-audit|agent-review-response)\//;
+  /^\.github\/(workflows|actions|agent-runtime|agent-pipeline|security-audit|agent-review-response|agent-factory)\//;
 // Path and ref characters only: no shell operator can sit in either.
 const PUSH = /^\s*(?:[A-Za-z0-9._/-]*\/)?git-push\.sh\s+origin\s+([A-Za-z0-9._/-]+)\s*$/;
 

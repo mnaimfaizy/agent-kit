@@ -45,6 +45,7 @@ docs/patterns/planning-chain.md
 .github/agent-pipeline/
 .github/agent-runtime/
 .github/agent-review-response/
+.github/agent-factory/
 .github/workflows-archive/copilot/
 
 .claude/skills/code-review/

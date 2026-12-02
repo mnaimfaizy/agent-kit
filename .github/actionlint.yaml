@@ -1,0 +1,7 @@
+# actionlint 1.7.12 does not know the `queue` key of `concurrency`, which the
+# factory dispatcher needs (`queue: max`, ADR 0037). Ignore that one message,
+# for the dispatcher workflows only. Delete this file when actionlint learns it.
+paths:
+  .github/workflows/factory-dispatcher*.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
