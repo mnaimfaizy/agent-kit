@@ -1643,3 +1643,28 @@ jobs:
             ARGS+=(--round "$ROUND")
           fi
           node .github/agent-review-response/review-response.mjs publish "${ARGS[@]}"
+
+      # A round whose result could not be rebuilt against, or failed its checks,
+      # posts no replies; the pull request still hears why. The text names the
+      # failing step and nothing the agent wrote.
+      - name: Say the round's result was not published
+        id: unpublished
+        if: always() && needs.gate.outputs.launcher == 'true' && (steps.worklist.outcome == 'failure' || steps.lpush.outcome == 'failure' || steps.lcheck.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKLIST: ${{ steps.worklist.outcome }}
+          LPUSH: ${{ steps.lpush.outcome }}
+          LCHECK: ${{ steps.lcheck.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$WORKLIST" = failure ]; then
+            WHY="the open threads could not be read back from GitHub"
+          elif [ "$LCHECK" = failure ]; then
+            WHY="the result failed its checks"
+          else
+            WHY="the result or the bundle failed its checks, or the branch could not be fetched"
+          fi
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "Review response failed: nothing was pushed or posted, because $WHY. [Run]($RUN_URL)"
+          exit 1

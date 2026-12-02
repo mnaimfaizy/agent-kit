@@ -1014,6 +1014,21 @@ def test_the_rebuild_runs_without_a_token_and_no_run_line_hides_a_lost_continuat
                 assert not re.search(r"\S {6,}\S", body), f"a lost continuation in {s.get('name')}: {body[:60]}"
 
 
+def test_a_failed_rebuild_or_push_check_still_tells_the_pull_request() -> None:
+    publish = jobs()["publish"]
+    names = [s.get("name") for s in publish["steps"]]
+    say = step(publish, "Say the round's result was not published")
+    assert names[-1] == say["name"]
+    for failing in ("worklist", "lpush", "lcheck"):
+        assert f"steps.{failing}.outcome == 'failure'" in say["if"]
+    assert say["if"].startswith("always()")
+    run = code(say["run"])
+    assert 'gh pr comment "$PR"' in run
+    # The text holds the step's reason, never the agent's text or the result.
+    assert "RESPONSE" not in run and "review-response.json" not in run
+    assert say["env"]["GH_TOKEN"] == "${{ github.token }}"
+
+
 def test_ci_is_still_started_for_the_pushed_commit_and_the_app_path_ignores_it() -> None:
     ci = step(jobs()["publish"], "Start CI for the pushed commit")
     assert ci["env"]["TIP"] == "${{ steps.push.outputs.tip || steps.lpush.outputs.tip }}"
