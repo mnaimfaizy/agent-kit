@@ -399,6 +399,17 @@ describe("factory setup failures", () => {
   });
 });
 
+describe("factory setup with a runner that cannot pass stdin", () => {
+  it("fails loudly instead of storing a key with no value", async () => {
+    const fake = fakeGitHub();
+    delete fake.runner.start;
+    const r = await setup(fake);
+    assert.equal(r.code, 1);
+    assert.match(r.text, /cannot pass a secret on stdin/);
+    assert.equal(fake.state.secrets.get("env:factory-publish")?.size ?? 0, 0);
+  });
+});
+
 describe("factory setup on a private repository of a Free plan", () => {
   it("falls back to a repository secret when asked", async () => {
     const fake = fakeGitHub({ private: true, free: true });

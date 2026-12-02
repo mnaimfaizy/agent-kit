@@ -54,6 +54,11 @@ export function checkRulesetFile(text) {
   if (Array.isArray(ruleset.bypass_actors) ? ruleset.bypass_actors.length : true) {
     return { error: `${RULESET_PATH} has bypass actors (a Factory ruleset has none)` };
   }
+  const types = new Set((ruleset.rules ?? []).map((r) => r.type));
+  const lacking = ["pull_request", "required_status_checks", "non_fast_forward", "deletion"].filter(
+    (t) => !types.has(t),
+  );
+  if (lacking.length) return { error: `${RULESET_PATH} lacks the ${lacking.join(", ")} rule(s)` };
   if (/"context"\s*:\s*"factory\//i.test(text)) {
     return {
       error: `${RULESET_PATH} requires a factory/* context (the merge gate checks those itself)`,
@@ -101,7 +106,11 @@ export async function runFactorySetup({
   }
   const ask = (q) => askYesNo(prompt, q);
   const gh = async (args, stdin) => {
-    if (stdin !== undefined && runner.start) {
+    if (stdin !== undefined && !runner.start) {
+      // A value that must travel on stdin is never dropped or put in an argument.
+      return { status: 1, stdout: "", stderr: "this runner cannot pass a secret on stdin" };
+    }
+    if (stdin !== undefined) {
       const r = await runner.start("gh", args, { cwd, stdin });
       return { status: r.status, stdout: String(r.stdout ?? ""), stderr: String(r.stderr ?? "") };
     }

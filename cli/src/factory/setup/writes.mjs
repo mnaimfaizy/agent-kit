@@ -81,8 +81,8 @@ export async function createEnvironment(gh, repo, { name, branch }) {
     "type=branch",
   ]);
   // A policy that already exists is the state we want.
-  if (post.status !== 0 && /already exists|HTTP 422/i.test(`${post.stderr}${post.stdout}`))
-    return ok();
+  if (post.status !== 0 && /already exists/i.test(`${post.stderr}${post.stdout}`)) return ok();
+  return ok();
   return done(post, `limit environment ${name} to ${branch}`);
 }
 
