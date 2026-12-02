@@ -606,7 +606,7 @@ describe("stage-support", () => {
 
   it("fails a Stage on a harness its workflow does not run yet, whatever the facts say", () => {
     const r = support({
-      variables: { AGENT_KIT_REVIEW_RESPONSE_HARNESS: "codex" },
+      variables: { AGENT_KIT_REVIEW_RESPONSE_HARNESS: "antigravity" },
       callers: {
         "agent.yml": example("plan-implement-review-caller.yml"),
         "response.yml": example("review-response-caller.yml"),
@@ -616,7 +616,7 @@ describe("stage-support", () => {
     assert.equal(r.status, "fail", JSON.stringify(r));
     assert.match(
       about(r, "respond"),
-      /review-response Stage runs only claude-code, so the run is refused/,
+      /review-response Stage does not run antigravity, so the run is refused/,
     );
     assert.equal(about(r, "plan").includes("refused"), false);
   });

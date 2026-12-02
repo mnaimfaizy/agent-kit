@@ -189,6 +189,8 @@ describe("what the suite reports", () => {
         ["plan-stage", "subscription"],
         ["implement-stage", "api-key"],
         ["implement-stage", "subscription"],
+        ["review-response-stage", "api-key"],
+        ["review-response-stage", "subscription"],
         // The Launcher's own setup, on one credential kind.
         ["setup-stage", "api-key"],
       ],

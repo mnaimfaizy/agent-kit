@@ -49,7 +49,8 @@ Commands:
   stage      Run one CI Stage in the same sandbox, as the reusable
               workflows do: stage audit, the static security audit, stage
               plan, the plan of an issue, stage review, the pull request
-              review, or stage implement, the implementer. Copies the
+              review, stage implement, the implementer, or stage
+              review-response, the Review responder. Copies the
               checked-out commit in, hands the harness the brief it is
               given, and writes the Stage result and the raw transcript to
               private files. Writes nothing to GitHub.
@@ -211,11 +212,12 @@ limit stopped leaves nothing to publish. Defaults: setup 10 min, scan
                           diff, copied in beside the brief. Repeat it for
                           each.
 
-Options for stage implement (stage review's; the harness also from
-AGENT_KIT_IMPLEMENT_HARNESS. It runs on a pair at documented, with a
+Options for stage implement and stage review-response (stage review's; the harness also from
+AGENT_KIT_IMPLEMENT_HARNESS and AGENT_KIT_REVIEW_RESPONSE_HARNESS. It runs on a pair at documented, with a
 warning. The agent commits in the sandbox; the result is a JSON title
-and body, and a run a limit stopped leaves neither. Defaults: setup 20
-min, scan 60 min, 200 turns, 40000000 tokens):
+and body for implement, and replies and Verdicts for review-response, and
+a run a limit stopped leaves neither. Defaults: setup 20 min, scan 60 min,
+200 turns (review-response: 150), 40000000 tokens):
   --bundle <file>         Where the git bundle of the agent's commits goes.
                           Nothing is pushed.
   --sandbox-image <ref>   The image the harness is layered on (default: the

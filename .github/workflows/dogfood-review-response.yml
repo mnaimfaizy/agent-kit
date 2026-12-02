@@ -26,11 +26,13 @@ on:
 
 # What agent-review-response-reusable.yml's jobs request. Only its publish
 # job, on a fresh runner with trusted code, holds the writes; the job that
-# runs the agent gets contents: read and pull-requests: read.
+# runs the agent gets contents: read and pull-requests: read. packages: read
+# pulls a private sandbox_image from GHCR on the Launcher's path.
 permissions:
   contents: write
   pull-requests: write
   actions: write
+  packages: read
 
 jobs:
   respond:
@@ -58,8 +60,20 @@ jobs:
       # reviewer_logins is left at its default, github-actions (the kit's own
       # reviewer); keep it equal to response_reviewer_logins in
       # dogfood-agent-pipeline.yml.
+      # In the sandbox on the Launcher's path (ADR 0029), on the kit's image:
+      # it has no jq, which the contract tests run, and uv fetches the Python
+      # .python-version names from GitHub's releases. On the claude-code-action
+      # path the commands run on the runner, which has jq and uv.
+      setup_registries: |
+        deb.debian.org
+        pypi.org
+        files.pythonhosted.org
+        registry.npmjs.org
+        github.com
+        release-assets.githubusercontent.com
       setup_commands: |
-        pipx install uv==0.11.23
+        command -v jq >/dev/null || { apt-get update && apt-get install --yes --no-install-recommends jq; }
+        command -v uv >/dev/null || pip install uv==0.11.23
         uv sync --locked
         npm ci
       # The agent runs these inside Claude Code's sandbox, which can write only

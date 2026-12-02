@@ -121,7 +121,7 @@ export const QUESTIONS = [
   {
     key: "preset",
     flag: "--preset <name|none>",
-    ask: "setup_commands preset (python, node, mixed, redis-service, or none)",
+    ask: "setup_commands preset (python, node, mixed, or none)",
     only: ["pipeline", "review-response"],
   },
   {
@@ -315,8 +315,9 @@ function presetParts(text) {
 }
 
 /**
- * The pipeline Caller with the preset's `sandbox_image` and `setup_registries`
- * before its `setup_commands`. The Review response takes neither input.
+ * The Caller with the preset's `sandbox_image` and `setup_registries` before
+ * its `setup_commands`: the implement Stage's Caller and the Review response's
+ * both take them.
  */
 function withSandbox(text, sandbox, { preset, tag }) {
   const { image, registries } = sandbox;
@@ -593,7 +594,7 @@ export function planInit({ runner, root, snap, answers, force }) {
       if (err instanceof TemplateError) throw new Refusal(err.message);
       throw err;
     }
-    if (flow === "pipeline" && preset?.sandbox) {
+    if ((flow === "pipeline" || flow === "review-response") && preset?.sandbox) {
       rendered = withSandbox(rendered, preset.sandbox, { preset: answers.preset, tag });
     }
     if (fileTarget(caller, "Caller")) {

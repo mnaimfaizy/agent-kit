@@ -135,6 +135,8 @@ def test_the_caller_contract() -> None:
         "setup_commands",
         "verify_commands",
         "format_commands",
+        "sandbox_image",
+        "setup_registries",
         "ci_workflow",
         "response_mode",
         "harness",
@@ -163,7 +165,7 @@ def test_the_caller_contract() -> None:
 
 
 def test_three_jobs_each_naming_their_permissions() -> None:
-    assert list(jobs()) == ["gate", "respond", "publish"]
+    assert list(jobs()) == ["gate", "respond", "launch", "publish"]
     for name, job in jobs().items():
         assert isinstance(job.get("permissions"), dict), f"{name}: name the permissions the job holds"
         assert job.get("if", "").find("inputs.kill_switch") != -1, f"{name}: honour the Kill switch"
@@ -188,7 +190,7 @@ def test_write_permissions_only_in_publish() -> None:
     # The gate consumes the Trigger label and says why it refused; beyond
     # reading, it holds no other grant, checks nothing out and runs no
     # repository code.
-    assert gate["permissions"] == {"contents": "read", "pull-requests": "write"}
+    assert gate["permissions"] == {"contents": "read", "pull-requests": "write", "packages": "read"}
     assert not any("uses" in s for s in gate["steps"])
     assert "node " not in "\n".join(s.get("run", "") for s in gate["steps"])
     for name, job in jobs().items():
@@ -407,7 +409,10 @@ def test_the_agent_holds_no_write_credential_and_no_gh() -> None:
     # Its value goes to the agent step alone (the token, and the check that picks
     # the API key only without it); the first step learns only whether it is set.
     uses = re.findall(r"secrets\.claude_code_oauth_token(?: != ''| == '')?", text)
+    # The second plain use is the Launcher path's own step (the launch tests
+    # below hold it to one step), not a second claude-code-action input.
     assert sorted(uses) == [
+        "secrets.claude_code_oauth_token",
         "secrets.claude_code_oauth_token",
         "secrets.claude_code_oauth_token != ''",
         "secrets.claude_code_oauth_token == ''",
@@ -463,9 +468,10 @@ def test_the_round_leaves_as_size_capped_data() -> None:
 
 def test_publish_runs_trusted_code_on_a_fresh_runner() -> None:
     publish = jobs()["publish"]
-    assert publish["needs"] == ["gate", "respond"]
+    assert publish["needs"] == ["gate", "respond", "launch"]
     assert [s["uses"].split("@")[0] for s in publish["steps"] if "uses" in s] == [
         "actions/checkout",
+        "actions/download-artifact",
         "actions/create-github-app-token",
     ]
     checkout = publish["steps"][0]
@@ -480,7 +486,13 @@ def test_publish_runs_trusted_code_on_a_fresh_runner() -> None:
     assert step(publish, PUSH_STEP)["env"]["BUNDLE"] == "${{ needs.respond.outputs.bundle }}"
     reply = step(publish, "Reply on findings and resolve the fixed ones")
     assert reply["env"]["RESPONSE"] == "${{ needs.respond.outputs.response }}"
-    assert reply["if"] == "always() && steps.state.outputs.publish == 'true'"
+    # On the Launcher path only after its push step passed: a result or a bundle
+    # that failed its checks posts nothing.
+    assert reply["if"] == (
+        "always() && steps.state.outputs.publish == 'true' && "
+        "(needs.gate.outputs.launcher != 'true' || steps.lpush.outcome == 'success' "
+        "|| steps.lcheck.outcome == 'success')"
+    )
 
 
 def test_the_push_checks_then_pushes_once_without_force() -> None:
@@ -509,7 +521,7 @@ def test_the_push_checks_then_pushes_once_without_force() -> None:
 def test_ci_is_started_only_for_the_pushed_commit() -> None:
     publish = jobs()["publish"]
     ci = step(publish, "Start CI for the pushed commit")
-    assert ci["if"] == "steps.push.outputs.tip != ''"
+    assert ci["if"] == "steps.push.outputs.tip != '' || steps.lpush.outputs.tip != ''"
     assert ci["env"]["CI_WORKFLOW"] == "${{ inputs.ci_workflow }}"
     assert 'release-ci --sha "$TIP" --workflow "$CI_WORKFLOW"' in ci["run"]
     assert "/approve" not in RESPONSE.read_text(encoding="utf-8")
@@ -856,3 +868,206 @@ if __name__ == "__main__":
     test_the_allowlist_still_gates_the_label_path()
     test_a_response_round_never_starts_a_review()
     print("review-response-workflow contract: ok")
+
+
+# ---------------------------------------------------------------------------
+# The Launcher path (ADRs 0024 to 0026): the same round, the harness run by
+# `agent-kit stage review-response` in a sandbox.
+# ---------------------------------------------------------------------------
+
+LAUNCH_STEP = "Run the responder (agent-kit stage review-response)"
+LPUSH_STEP = "Validate and push the round's commits (Launcher)"
+PUBLISH_SCRIPT = ".github/agent-runtime/review-response-publish.mjs"
+
+
+def test_the_two_paths_exclude_each_other() -> None:
+    assert "needs.gate.outputs.launcher != 'true'" in jobs()["respond"]["if"]
+    assert "needs.gate.outputs.launcher == 'true'" in jobs()["launch"]["if"]
+    assert jobs()["launch"]["needs"] == "gate"
+    for name in ("respond", "launch"):
+        assert "inputs.kill_switch" in jobs()[name]["if"]
+        assert "needs.gate.outputs.proceed == 'true'" in jobs()[name]["if"]
+
+
+def test_the_job_that_runs_the_responder_holds_no_write_credential() -> None:
+    launch = jobs()["launch"]
+    assert launch["permissions"] == {"contents": "read", "pull-requests": "read", "packages": "read"}
+    text = "\n".join(s.get("run", "") for s in launch["steps"])
+    for write in ("git push", "gh pr ", "gh api -X", "release-ci", "review-response.mjs publish", PUBLISH_SCRIPT):
+        assert write not in text, write
+    assert "anthropics/claude-code-action" not in [s["uses"].split("@")[0] for s in launch["steps"] if "uses" in s]
+    for checkout in (s for s in launch["steps"] if s.get("uses", "").startswith("actions/checkout")):
+        assert checkout["with"]["persist-credentials"] is False
+
+
+def test_the_model_credential_reaches_one_step_and_no_github_token_does() -> None:
+    launch = jobs()["launch"]
+    for s in launch["steps"]:
+        block = yaml.safe_dump(s)
+        has_model = re.search(r"secrets\.(?:claude_code_oauth|anthropic_api|openai_api|gemini_api)", block)
+        assert bool(has_model) == (s.get("name") == LAUNCH_STEP), s.get("name")
+    agent = step(launch, LAUNCH_STEP)
+    assert not re.search(r"GH_TOKEN|GITHUB_TOKEN|github\.token", yaml.safe_dump(agent))
+    assert "--proving-run" in agent["run"]
+    assert '"$AGENT_KIT" stage review-response' in agent["run"]
+
+
+def test_the_work_list_and_the_brief_are_built_before_any_pull_request_code_runs() -> None:
+    launch = jobs()["launch"]
+    names = [s.get("name") for s in launch["steps"]]
+    extract = step(launch, "Extract the work list and build the brief")
+    assert names.index(extract["name"]) < names.index(LAUNCH_STEP)
+    run = extract["run"]
+    # The trusted script and the skill come from the trusted commit's objects.
+    assert 'git cat-file blob "$TRUSTED_SHA:.github/agent-review-response/review-response.mjs"' in run
+    assert 'git cat-file blob "$TRUSTED_SHA:.claude/skills/address-pr-review/SKILL.md"' in run
+    assert "--response-file /agent-kit/out/review-response.json" in run
+    assert 'node "$SCRIPT" check-protected' in run
+    # The Caller's checks go into the brief as text, never onto a command line.
+    assert "$VERIFY" in run and "$FORMAT" in run
+    assert launch["outputs"] == {"state": "${{ steps.extract.outputs.state }}"}
+
+
+def test_the_launcher_gets_the_pull_requests_head_and_the_trusted_instruction_files() -> None:
+    run = step(jobs()["launch"], LAUNCH_STEP)["run"]
+    assert '--trusted-ref "$TRUSTED_SHA"' in run
+    assert '--result "$OUT/review-response.json" --bundle "$OUT/branch.bundle"' in run
+    # Caller code travels as files, and the image and registries as flags.
+    assert '--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES"' in run
+    assert '--sandbox-image "$SANDBOX_IMAGE"' in run
+    # The raw transcript stays on the runner: nothing uploads it.
+    artifact = next(s for s in jobs()["launch"]["steps"] if s.get("uses", "").startswith("actions/upload-artifact"))
+    assert "session.log" not in artifact["with"]["path"] and "cli.log" not in artifact["with"]["path"]
+    assert artifact["with"]["name"] == "agent-kit-review-response-stage"
+
+
+def test_the_publish_job_checks_the_result_and_the_bundle_before_it_pushes_or_posts() -> None:
+    publish = jobs()["publish"]
+    names = [s.get("name") for s in publish["steps"]]
+    lpush = step(publish, LPUSH_STEP)
+    assert lpush["if"] == (
+        "steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher == 'true' "
+        "&& steps.worklist.outcome == 'success'"
+    )
+    run = lpush["run"]
+    assert f"node {PUBLISH_SCRIPT} push" in run
+    assert '--work-list "$RUNNER_TEMP/review-response-trusted/work-list.json"' in run
+    assert '--start "$START_HEAD"' in run
+    # The push alone takes the App's token; the claude-code-action path's push is not run.
+    assert lpush["env"]["GH_TOKEN"] == "${{ steps.app-token.outputs.token || github.token }}"
+    assert "needs.gate.outputs.launcher != 'true'" in step(publish, PUSH_STEP)["if"]
+    assert names.index(LPUSH_STEP) < names.index("Start CI for the pushed commit")
+    assert names.index(LPUSH_STEP) < names.index("Reply on findings and resolve the fixed ones")
+    # A Launcher run that did not complete posts nothing but its own failure line.
+    state = code(step(publish, "Stop here unless the round has something to publish")["run"])
+    assert '[ "$LAUNCHER" = true ] && [ "$LAUNCH_RESULT" != success ]' in state
+    assert publish["env"]["LAUNCH_RESULT"] == "${{ needs.launch.result }}"
+    reply = step(publish, "Reply on findings and resolve the fixed ones")
+    assert "review-response-stage/review-response.json" in reply["env"]["RESPONSE_FILE"]
+    assert reply["env"]["ROUND"] == "${{ steps.push.outputs.round || steps.lpush.outputs.round }}"
+
+
+def test_publish_rebuilds_the_work_list_itself_and_never_takes_the_launch_jobs_copy() -> None:
+    jobs_ = jobs()
+    publish = jobs_["publish"]
+    names = [s.get("name") for s in publish["steps"]]
+    rebuild = step(publish, "Rebuild the Work list from the open threads")
+    run = code(rebuild["run"])
+    assert "review-response.mjs extract" in run and "review-response-trusted/work-list.json" in run
+    assert "--with-reviewer-threads true" in run
+    # The launch job's extract, whose list becomes the brief, does not ask for it.
+    launch_run = code(step(jobs_["launch"], "Extract the work list and build the brief")["run"])
+    assert "--with-reviewer-threads" not in launch_run
+    assert rebuild["env"]["ALLOWLIST"] == "${{ needs.gate.outputs.allowlist }}"
+    assert rebuild["env"]["REVIEWER_LOGINS"] == "${{ needs.gate.outputs.reviewer_logins }}"
+    assert names.index(rebuild["name"]) < names.index(LPUSH_STEP)
+    assert "steps.worklist.outcome == 'success'" in step(publish, LPUSH_STEP)["if"]
+    # The launch job uploads the result and the bundle, not a Work list.
+    launch_names = [s.get("name") for s in jobs_["launch"]["steps"]]
+    assert "Put the Work list beside the Stage result" not in launch_names
+    upload = step(jobs_["launch"], "Hand over the Stage result and the bundle")
+    assert "work-list.json" not in upload["with"]["path"]
+
+
+def test_a_missing_app_token_still_posts_the_replies_and_the_summary_after_the_result_check() -> None:
+    publish = jobs()["publish"]
+    names = [s.get("name") for s in publish["steps"]]
+    check = step(publish, "Check the result without a push")
+    assert "steps.app-token.outcome == 'failure'" in check["if"]
+    assert "--no-push true" in code(check["run"])
+    assert names.index("Note a token that could not be minted") < names.index(check["name"])
+    assert names.index(check["name"]) < names.index("Reply on findings and resolve the fixed ones")
+    reply = step(publish, "Reply on findings and resolve the fixed ones")
+    assert "steps.lcheck.outcome == 'success'" in reply["if"]
+    assert "steps.lpush.outcome == 'success'" in reply["if"]
+
+
+def test_the_rebuild_runs_without_a_token_and_no_run_line_hides_a_lost_continuation() -> None:
+    rebuild = step(jobs()["publish"], "Rebuild the Work list from the open threads")
+    assert "!cancelled()" in rebuild["if"]
+    for job in jobs().values():
+        for s in job["steps"]:
+            for line in str(s.get("run", "")).splitlines():
+                body = line.strip()
+                if body.startswith("#") or body.startswith("echo") or body.startswith("printf"):
+                    continue
+                assert not re.search(r"\S {6,}\S", body), f"a lost continuation in {s.get('name')}: {body[:60]}"
+
+
+def test_a_failed_rebuild_or_push_check_still_tells_the_pull_request() -> None:
+    publish = jobs()["publish"]
+    names = [s.get("name") for s in publish["steps"]]
+    say = step(publish, "Say the round's result was not published")
+    assert names[-1] == say["name"]
+    for failing in ("worklist", "lpush", "lcheck"):
+        assert f"steps.{failing}.outcome == 'failure'" in say["if"]
+    assert say["if"].startswith("always()")
+    run = code(say["run"])
+    assert 'gh pr comment "$PR"' in run
+    # The text holds the step's reason, never the agent's text or the result.
+    assert "RESPONSE" not in run and "review-response.json" not in run
+    assert say["env"]["GH_TOKEN"] == "${{ github.token }}"
+
+
+def test_ci_is_still_started_for_the_pushed_commit_and_the_app_path_ignores_it() -> None:
+    ci = step(jobs()["publish"], "Start CI for the pushed commit")
+    assert ci["env"]["TIP"] == "${{ steps.push.outputs.tip || steps.lpush.outputs.tip }}"
+    run = code(ci["run"])
+    assert 'if [ -n "$APP_ID" ]' in run
+    assert "ci_workflow is ignored: the GitHub App's token pushed, so CI starts on its own." in run
+    assert run.index('if [ -n "$APP_ID" ]') < run.index("release-ci")
+
+
+def test_the_app_token_is_minted_only_when_there_is_a_bundle_to_push() -> None:
+    mint = step(jobs()["publish"], "Mint the GitHub App token")
+    assert "steps.have.outputs.bundle == 'true'" in mint["if"]
+    assert "inputs.app_id != ''" in mint["if"]
+    assert mint["with"]["permission-contents"] == "write"
+
+
+def test_each_wired_cell_is_a_harness_the_gate_lets_through() -> None:
+    gate = code(step(jobs()["gate"], "Check the harness, model, effort and credential")["run"])
+    assert "codex | gemini) launcher=true" in gate
+    assert 'claude-code) launcher="${KIT_REPOSITORY:-false}"' in gate
+    path = code(step(jobs()["gate"], "Choose how the Review responder runs")["run"])
+    assert "cli/src/stage/review-response.mjs?ref=$GITHUB_SHA" in path
+
+
+def test_the_sandbox_inputs_default_to_the_kit_image_and_no_network() -> None:
+    inputs = workflow()["on"]["workflow_call"]["inputs"]
+    assert inputs["sandbox_image"]["default"] == ""
+    assert inputs["setup_registries"]["default"] == ""
+
+
+def test_a_private_image_is_pulled_by_a_trusted_step_alone() -> None:
+    gate = jobs()["gate"]
+    resolve = step(gate, "Resolve the Sandbox image")
+    assert resolve["if"] == "${{ steps.path.outputs.launcher == 'true' && inputs.sandbox_image != '' }}"
+    pull = step(jobs()["launch"], "Pull the Sandbox image")
+    assert pull["env"]["IMAGE"] == "${{ needs.gate.outputs.sandbox_image }}"
+    # The job token reaches docker login in these two steps only.
+    for job in (gate, jobs()["launch"]):
+        for s in job["steps"]:
+            if s.get("name") in ("Resolve the Sandbox image", "Pull the Sandbox image"):
+                continue
+            assert "docker login" not in s.get("run", ""), s.get("name")

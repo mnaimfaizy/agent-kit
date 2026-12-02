@@ -102,6 +102,9 @@ const KIT_FILES = {
   ".claude/skills/code-review/SKILL.md": "# code review\n",
   ".claude/skills/code-review/notes/a.md": "nested\n",
   ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
+  ".github/workflows/agent-implement-reusable.yml": readRepo(
+    ".github/workflows/agent-implement-reusable.yml",
+  ),
   ".github/workflows/agent-plan-reusable.yml": readRepo(
     ".github/workflows/agent-plan-reusable.yml",
   ),
@@ -126,7 +129,7 @@ permissions:
   contents: read
 jobs:
   plan:
-    uses: ${KIT}/.github/workflows/agent-plan-reusable.yml@${tag} # pinned
+    uses: ${KIT}/.github/workflows/agent-implement-reusable.yml@${tag} # pinned
     with:
       kill_switch: \${{ vars.AGENT_KIT_AGENT_FLOW_ENABLED != 'true' || vars.AGENT_KIT_PLAN_ENABLED == 'false' }}
       model: \${{ vars.AGENT_KIT_PLAN_MODEL || vars.AGENT_KIT_MODEL || 'claude-opus-5-5' }}
@@ -1417,7 +1420,7 @@ describe("review fixes (PR #78)", () => {
     const report = runDoctor({ cwd: dir, runner, openTag });
     const labels = report.results.find((r) => r.id === "trigger-labels");
     assert.equal(labels.status, "fail", JSON.stringify(labels));
-    assert.match(labels.details.join("\n"), /"agent:plan" \(.*\(default\)\)/);
+    assert.match(labels.details.join("\n"), /"agent:implement" \(.*\(default\)\)/);
   });
 });
 

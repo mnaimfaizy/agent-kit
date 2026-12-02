@@ -87,6 +87,7 @@ describe("what it holds for each built-in harness", () => {
       "review",
       "plan",
       "implement",
+      "review-response",
     ]);
   });
 

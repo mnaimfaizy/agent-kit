@@ -11,25 +11,39 @@ name: agent-review-response-reusable
 # takes its token, and no held run needs starting.
 # Design: docs/adr/0005-review-responder-holds-no-write-credential.md.
 #
-# Three jobs, each holding only what it needs:
+# The harness runs one of two ways. codex and gemini, and claude-code in
+# Agent-kit's own repository, run through the Launcher (`agent-kit stage
+# review-response`, ADRs 0024 to 0026): the launch job runs the harness in a
+# sandbox, in `sandbox_image`, with `setup_commands` run inside it before the
+# network cut and egress to `setup_registries` alone, and the round's commits
+# and its replies and Verdicts leave as a git bundle and a result file, both
+# data. Any other claude-code run stays on claude-code-action in the respond
+# job.
+#
+# Jobs, each holding only what it needs:
 #   gate     reads the pull request live and refuses what no round may run on.
 #            No checkout, no repository code; pull-requests: write only, to
 #            consume the Trigger label and say why it refused.
-#   respond  builds pull request code, so it holds nothing worth taking: a
-#            read-only job token and no OIDC grant. The trusted script, the
-#            skill and the hooks are read from the trusted commit's objects,
-#            never the working tree, and the Work list and brief are written
-#            before any pull request code runs. Its commits leave as a git
-#            bundle, its response file as text: both data, both size-capped.
+#   respond  (claude-code-action path) builds pull request code, so it holds
+#            nothing worth taking: a read-only job token and no OIDC grant.
+#            The trusted script, the skill and the hooks are read from the
+#            trusted commit's objects, never the working tree, and the Work
+#            list and brief are written before any pull request code runs. Its
+#            commits leave as a git bundle, its response file as text: both
+#            data, both size-capped.
+#   launch   (Launcher path) the same, with the harness in the sandbox: no
+#            GitHub credential in reach, and the model credential in one step.
 #   publish  a fresh runner, trusted code only, the only job that can write
 #            the repository or start a workflow run. It trusts nothing respond
-#            produced.
+#            or launch produced: the result is checked against the open
+#            threads as publish reads them from GitHub, and a round that fails any check pushes
+#            and posts nothing.
 #
 # "Trusted" means the default branch's tip, read live by the gate: the Caller
 # copies `.github/agent-review-response/`, `.github/agent-runtime/` and the
 # `address-pr-review` skill there. Fork pull requests are refused, as are pull
-# requests into any other branch, Dependabot's, and (in respond) any that
-# change a protected path.
+# requests into any other branch, Dependabot's, and (in respond and launch) any
+# that change a protected path.
 #
 # Auto mode (the Handoff): with `response_mode` exactly `auto`, the review
 # workflow's handoff job dispatches the Caller after a review that left
@@ -71,7 +85,7 @@ on:
         type: string
         default: ""
       setup_commands:
-        description: "Caller-owned setup run before the agent (toolchain, dependencies), as for the implementer; see examples/setup-presets/. npm, pnpm and Yarn 2+ install scripts are always off. Code the job runs: never build it from issue or PR text."
+        description: "Caller-owned setup (toolchain, dependencies), as for the implementer; see examples/setup-presets/. npm, pnpm and Yarn 2+ install scripts are always off. Code the job runs: never build it from issue or PR text. On the Launcher's path it runs in the sandbox, in `sandbox_image`, before the network cut, with egress to `setup_registries` alone; files it leaves stay, environment variables it sets do not. On the claude-code-action path it runs on the runner."
         required: false
         type: string
         default: ""
@@ -85,8 +99,18 @@ on:
         required: false
         type: string
         default: ""
+      sandbox_image:
+        description: "One image reference for the sandbox of the Launcher's path, such as `node:22-bookworm`: glibc Linux with git and bash. A digest is recommended; a tag is resolved once and the digest logged, and the responder runs in that digest. A private image is pulled from GHCR only, with the job token and `packages: read`. Empty means the kit's Harness image (git, bash, curl, Node 24 and Python 3). Not used on the claude-code-action path."
+        required: false
+        type: string
+        default: ""
+      setup_registries:
+        description: "Host names, one per line, that setup_commands may reach on the Launcher's path, such as `registry.npmjs.org`. Empty means setup has no network. Not used on the claude-code-action path."
+        required: false
+        type: string
+        default: ""
       ci_workflow:
-        description: "The one workflow whose held `pull_request` run publish may start for the commit it pushed, as `.github/workflows/<file>.yml`. Empty starts none: approve the run from the pull request's checks."
+        description: "The one workflow whose held `pull_request` run publish may start for the commit it pushed, as `.github/workflows/<file>.yml`. Empty starts none: approve the run from the pull request's checks. Ignored with a GitHub App (app_id)."
         required: false
         type: string
         default: ""
@@ -96,17 +120,17 @@ on:
         type: string
         default: ""
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. Only `claude-code` runs this Stage so far; any other value fails the run before the agent starts."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex` and `gemini` run this Stage; any other value fails the run before the agent starts. `codex` and `gemini` run through `agent-kit stage review-response` (the Launcher)."
         required: false
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`)."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`, `codex`: `gpt-6.2-sol`, `gemini`: `auto`). An id that is plainly another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL`: that one is dropped, with a log line."
         required: false
         type: string
         default: ""
       effort:
-        description: "Claude Code effort level: `low`, `medium`, `high`, `xhigh` or `max`. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
+        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`, and `ultra` on `codex`; `gemini` takes none. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
         required: false
         type: string
         default: ""
@@ -123,10 +147,10 @@ on:
         description: "Anthropic API key, for the `claude-code` harness. Used only when claude_code_oauth_token is not passed."
         required: false
       openai_api_key:
-        description: "OpenAI API key. Optional: no harness that reads it runs this Stage yet."
+        description: "OpenAI API key, for the `codex` harness."
         required: false
       gemini_api_key:
-        description: "Gemini API key. Optional: no harness that reads it runs this Stage yet."
+        description: "Gemini API key, for the `gemini` harness."
         required: false
       cursor_api_key:
         description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
@@ -136,11 +160,13 @@ on:
         required: false
 
 # What a Caller must grant. No job runs with this block: each names its own,
-# and only publish holds contents: write or actions: write.
+# and only publish holds contents: write or actions: write. packages: read
+# pulls a private sandbox_image from GHCR on the Launcher's path.
 permissions:
   contents: write
   pull-requests: write
   actions: write
+  packages: read
 
 # One group per pull request, shared with agent-review-reusable.yml, so a
 # review and a response never run on the same pull request at once. GitHub
@@ -160,6 +186,8 @@ jobs:
       # Reading the default branch's tip.
       contents: read
       pull-requests: write
+      # A private sandbox_image on GHCR.
+      packages: read
     outputs:
       proceed: ${{ steps.check.outputs.proceed }}
       pr: ${{ steps.check.outputs.pr }}
@@ -169,8 +197,11 @@ jobs:
       trusted_sha: ${{ steps.check.outputs.trusted_sha }}
       allowlist: ${{ steps.check.outputs.allowlist }}
       reviewer_logins: ${{ steps.check.outputs.reviewer_logins }}
+      harness: ${{ steps.settings.outputs.harness }}
       model: ${{ steps.settings.outputs.model }}
       effort: ${{ steps.settings.outputs.effort }}
+      launcher: ${{ steps.path.outputs.launcher }}
+      sandbox_image: ${{ steps.image.outputs.image }}
     steps:
       - name: Check the harness, model, effort and credential
         # The model and effort are pasted into claude_args, so a space or a
@@ -184,16 +215,21 @@ jobs:
           # Whether it is AGENT_KIT_EFFORT, with no effort of the Stage's own:
           # the Caller resolves both into the one input.
           EFFORT_INHERITED: ${{ vars.AGENT_KIT_REVIEW_RESPONSE_EFFORT == '' && inputs.effort == vars.AGENT_KIT_EFFORT }}
+          # Whether it is AGENT_KIT_MODEL, with no model of the Stage's own.
+          MODEL_INHERITED: ${{ vars.AGENT_KIT_REVIEW_RESPONSE_MODEL == '' && inputs.model != '' && inputs.model == vars.AGENT_KIT_MODEL }}
           # Whether each model secret was passed, never its value.
           HAS_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token != '' }}
           HAS_API_KEY: ${{ secrets.anthropic_api_key != '' }}
+          HAS_OPENAI_KEY: ${{ secrets.openai_api_key != '' }}
+          HAS_GEMINI_KEY: ${{ secrets.gemini_api_key != '' }}
+          # Whether this is Agent-kit's own repository: its dogfood Review response.
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |
           set -euo pipefail
           # Which harness runs the Stage (ADR 0022). Checked first: a typo, or
           # a harness not wired for this Stage yet, costs nothing.
           harness="${HARNESS:-claude-code}"
-          wired=claude-code
           unknown() {
             echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, antigravity, opencode, cursor, custom:<name>."
             exit 1
@@ -205,47 +241,106 @@ jobs:
               ;;
             *) unknown ;;
           esac
-          if [ "$harness" != "$wired" ]; then
-            echo "::error title=Harness not wired::The $harness harness is not yet wired for the Review response Stage. Only claude-code runs it: unset AGENT_KIT_REVIEW_RESPONSE_HARNESS and AGENT_KIT_HARNESS, or set claude-code (the harness input)."
-            exit 1
-          fi
+          # claude-code stays on claude-code-action, except in Agent-kit's own
+          # repository, whose runs earn its Support Level on the Launcher;
+          # codex and gemini run the Launcher.
+          case "$harness" in
+            claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
+            codex | gemini) launcher=true ;;
+            *)
+              echo "::error title=Harness not wired::The $harness harness is not yet wired for the Review response Stage. claude-code, codex and gemini run it: set one of them (AGENT_KIT_REVIEW_RESPONSE_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
+              exit 1
+              ;;
+          esac
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
+          if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
+          if [ "$harness" = gemini ]; then model="${MODEL:-auto}"; fi
           model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'
           if ! [[ "$model" =~ $model_pattern ]]; then
             echo "::error title=Invalid model input::The model input is not a plain model id (letters, digits and . _ : @ / [ ] -)."
             exit 1
           fi
-          # The efforts cli/harnesses.json names for claude-code (ADR 0027). An
-          # inherited global that is none of them is dropped, not refused.
-          effort="$EFFORT"
-          case "$EFFORT" in
-            "" | low | medium | high | xhigh | max) ;;
-            *)
-              if [ "$EFFORT_INHERITED" != true ]; then
-                echo "::error title=Invalid effort input::The effort input must be empty or one of low, medium, high, xhigh, max."
+          # A model that is plainly another provider's, which this harness's
+          # model API would only refuse. An inherited one is dropped, the
+          # Stage's own fails. Any other id passes: the kit keeps no table.
+          case "$harness:$model" in
+            codex:claude* | codex:anthropic.* | codex:opus* | codex:sonnet* | codex:haiku* | codex:fable* | claude-code:gpt-* | claude-code:o[0-9]* | claude-code:codex-* | \
+              codex:gemini-* | codex:auto | claude-code:gemini-* | claude-code:auto | \
+              gemini:claude* | gemini:anthropic.* | gemini:opus* | gemini:sonnet* | gemini:haiku* | gemini:fable* | gemini:gpt-* | gemini:o[0-9]* | gemini:codex-*)
+              if [ "${MODEL_INHERITED:-}" != true ]; then
+                echo "::error title=Invalid model input::The model input names another provider's model, which the $harness harness cannot use."
                 exit 1
               fi
-              effort=""
-              echo "::notice title=Effort dropped::AGENT_KIT_EFFORT is not an effort claude-code accepts (low, medium, high, xhigh, max), so this Stage runs without --effort."
+              model=claude-opus-5-5
+              if [ "$harness" = codex ]; then model=gpt-6.2-sol; fi
+              if [ "$harness" = gemini ]; then model=auto; fi
+              echo "::notice title=Model dropped::AGENT_KIT_MODEL is not a model $harness can use, so this Stage runs on its default, $model."
               ;;
           esac
-          if [ "$HAS_OAUTH_TOKEN" != true ] && [ "$HAS_API_KEY" != true ]; then
+          # The efforts cli/harnesses.json names for the harness (ADR 0027):
+          # codex takes ultra beside the rest, and gemini has no effort
+          # setting. An inherited global that is none of them is dropped, not
+          # refused.
+          effort="$EFFORT"
+          efforts="low, medium, high, xhigh, max"
+          if [ "$harness" = codex ]; then efforts="$efforts, ultra"; fi
+          refuse_effort() {
+            if [ "$EFFORT_INHERITED" != true ]; then
+              if [ "$harness" = gemini ]; then
+                echo "::error title=Invalid effort input::The effort input must be empty: gemini has no effort setting."
+              else
+                echo "::error title=Invalid effort input::The effort input must be empty or one of $efforts."
+              fi
+              exit 1
+            fi
+            effort=""
+            why="is not an effort $harness accepts ($efforts)"
+            if [ "$harness" = gemini ]; then why="is dropped: gemini has no effort setting"; fi
+            echo "::notice title=Effort dropped::AGENT_KIT_EFFORT $why, so this Stage runs without --effort."
+          }
+          if [ "$harness" = gemini ] && [ -n "$EFFORT" ]; then
+            refuse_effort
+          else
+            case "$EFFORT" in
+              "" | low | medium | high | xhigh | max) ;;
+              ultra) if [ "$harness" != codex ]; then refuse_effort; fi ;;
+              *) refuse_effort ;;
+            esac
+          fi
+          if [ "$harness" = codex ]; then
+            if [ "$HAS_OPENAI_KEY" != true ]; then
+              echo "::error title=No model credential::The codex harness needs the openai_api_key secret, and the Caller did not pass it."
+              exit 1
+            fi
+          elif [ "$harness" = gemini ]; then
+            if [ "$HAS_GEMINI_KEY" != true ]; then
+              echo "::error title=No model credential::The gemini harness needs the gemini_api_key secret, and the Caller did not pass it."
+              exit 1
+            fi
+          elif [ "$HAS_OAUTH_TOKEN" != true ] && [ "$HAS_API_KEY" != true ]; then
             echo "::error title=No model credential::The claude-code harness needs the claude_code_oauth_token secret or the anthropic_api_key secret, and the Caller passed neither."
             exit 1
           fi
           # The Stage's Support Level, as cli/harnesses.json at this tag holds it
           # (ADR 0028). A Stage other than a security one runs at documented, with
-          # a warning. No workflow takes a Proving run.
-          level=documented
-          echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$level" = documented ]; then
-            warning="$harness is at Support Level documented for the Review response Stage: no run of it has been recorded."
-            echo "::warning title=Support Level documented::$warning"
-            { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
+          # a warning. On the Launcher path the Launcher reads it and writes the
+          # run summary. No workflow input takes a Proving run.
+          if [ "$launcher" != true ]; then
+            level=documented
+            echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$level" = documented ]; then
+              warning="$harness is at Support Level documented for the Review response Stage: no run of it has been recorded."
+              echo "::warning title=Support Level documented::$warning"
+              { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
-          echo "model=$model" >> "$GITHUB_OUTPUT"
-          echo "effort=$effort" >> "$GITHUB_OUTPUT"
+          {
+            echo "model=$model"
+            echo "effort=$effort"
+            echo "harness=$harness"
+            echo "launcher=$launcher"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Check the GitHub App settings
         # Set together or not at all: half of one is never silently ignored.
@@ -266,6 +361,65 @@ jobs:
           if [ -z "$APP_ID" ] && [ "$HAS_APP_KEY" = true ]; then
             half AGENT_KIT_APP_ID
           fi
+
+      - name: Choose how the Review responder runs
+        id: path
+        env:
+          LAUNCHER: ${{ steps.settings.outputs.launcher }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Agent-kit's own repository runs the CLI of the commit this run
+          # started on. Until that commit has the Review response Stage, its
+          # claude-code Review response stays on claude-code-action. A Consumer
+          # runs the CLI this tag publishes. Read through the API: this job
+          # checks nothing out.
+          if [ "$LAUNCHER" = true ] && [ "$HARNESS" = claude-code ] \
+            && ! gh api "repos/$GITHUB_REPOSITORY/contents/cli/src/stage/review-response.mjs?ref=$GITHUB_SHA" >/dev/null 2>&1; then
+            LAUNCHER=false
+            echo "::notice title=Review response on claude-code-action::The trusted commit has no Review response Stage on the Launcher yet."
+            echo "Harness: \`$HARNESS\` · Support Level: \`documented\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
+
+      # One digest for the whole run, even if the tag moves meanwhile. This step
+      # alone, and the pull step, hand the job token to Docker (ADR 0029).
+      - name: Resolve the Sandbox image
+        id: image
+        if: ${{ steps.path.outputs.launcher == 'true' && inputs.sandbox_image != '' }}
+        env:
+          IMAGE: ${{ inputs.sandbox_image }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$IMAGE" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]]; then
+            echo "::error title=Bad sandbox_image::sandbox_image must be one image reference, such as node:22-bookworm."
+            exit 1
+          fi
+          if [[ "$IMAGE" == ghcr.io/* ]]; then
+            DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
+            export DOCKER_CONFIG
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
+          fi
+          resolved="$IMAGE"
+          if [[ "$IMAGE" != *@sha256:* ]]; then
+            digest="$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' | jq -r .digest)"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error title=Sandbox image not resolved::No digest came back for $IMAGE."
+              exit 1
+            fi
+            # The name without its tag; a registry's port is not one.
+            name="$IMAGE"
+            if [[ "${name##*/}" == *:* ]]; then name="${name%:*}"; fi
+            resolved="$name@$digest"
+          fi
+          echo "Sandbox image: $IMAGE resolved to $resolved."
+          echo "image=$resolved" >> "$GITHUB_OUTPUT"
 
       - name: Gate
         id: check
@@ -425,7 +579,7 @@ jobs:
 
   respond:
     needs: gate
-    if: ${{ !inputs.kill_switch && needs.gate.outputs.proceed == 'true' }}
+    if: ${{ !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && needs.gate.outputs.launcher != 'true' }}
     runs-on: ubuntu-latest
     # A toolchain install plus a long session, as for the implementer.
     timeout-minutes: 90
@@ -918,11 +1072,289 @@ jobs:
             echo "$DELIMITER"
           } >> "$GITHUB_OUTPUT"
 
+  # The Launcher path (ADRs 0024 to 0026): the same round, with the harness run by
+  # `agent-kit stage review-response` in a sandbox. The Work list and the brief
+  # are built before any pull request code runs, outside the workspace; the
+  # round's commits leave as a git bundle and its replies and Verdicts as a
+  # result file, both data for the publish job to check.
+  launch:
+    needs: gate
+    if: ${{ !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && needs.gate.outputs.launcher == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Read-only, and no id-token: this job runs pull request code, so it is
+    # given nothing that can change the repository or mint a credential.
+    permissions:
+      contents: read
+      pull-requests: read
+      # A private sandbox_image on GHCR.
+      packages: read
+    outputs:
+      state: ${{ steps.extract.outputs.state }}
+    env:
+      PR: ${{ needs.gate.outputs.pr }}
+      HEAD_REF: ${{ needs.gate.outputs.head_ref }}
+      HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
+      TRUSTED_SHA: ${{ needs.gate.outputs.trusted_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The branch, not a detached sha: the round commits onto it.
+          ref: ${{ needs.gate.outputs.head_ref }}
+          fetch-depth: 0
+          # Leaving the default (true) writes the job token into .git/config.
+          persist-credentials: false
+
+      # Up to the sandbox, nothing runs pull request code: checkout executes
+      # nothing, and every step before it is the kit's.
+      - name: Extract the work list and build the brief
+        id: extract
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOWLIST: ${{ needs.gate.outputs.allowlist }}
+          REVIEWER_LOGINS: ${{ needs.gate.outputs.reviewer_logins }}
+          EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+          VERIFY: ${{ inputs.verify_commands }}
+          FORMAT: ${{ inputs.format_commands }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The gate read this sha; a push since then means the review the
+          # maintainer asked to have addressed is no longer about this code.
+          if [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
+            echo "Branch $HEAD_REF moved since the round was requested." >&2
+            exit 1
+          fi
+          test -n "$TRUSTED_SHA"
+          git cat-file -e "$TRUSTED_SHA^{commit}"
+
+          # From the commit object, never the working tree: the checkout is
+          # pull request code. `cat-file blob` writes the bytes as stored, with
+          # no filter or textconv the pull request's attributes could name.
+          STAGED="$RUNNER_TEMP/review-response"
+          IN="$RUNNER_TEMP/review-response-in"
+          rm -rf "$STAGED" "$IN"
+          mkdir "$STAGED" "$IN"
+          git cat-file blob "$TRUSTED_SHA:.github/agent-review-response/review-response.mjs" \
+            > "$STAGED/review-response.mjs"
+          git cat-file blob "$TRUSTED_SHA:.claude/skills/address-pr-review/SKILL.md" \
+            > "$STAGED/SKILL.md"
+          test -s "$STAGED/review-response.mjs"
+          test -s "$STAGED/SKILL.md"
+          SCRIPT="$STAGED/review-response.mjs"
+
+          # A pull request that changes the files steering the agent, or any
+          # Kit-owned path, is addressed by hand: the round would otherwise take
+          # its instructions from the change under review. The diff goes to a
+          # file first, so a git failure fails the step instead of reading as
+          # an empty diff; the script also refuses an empty one.
+          git diff --name-status -z "$TRUSTED_SHA...HEAD" > "$STAGED/pr.diff"
+          if ! node "$SCRIPT" check-protected < "$STAGED/pr.diff"; then
+            echo "state=refused" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          node "$SCRIPT" extract --pr "$PR" --out "$IN/work-list.json"
+          if [ "$(jq '.items | length' "$IN/work-list.json")" -eq 0 ]; then
+            echo "state=empty" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node "$SCRIPT" brief --pr "$PR" --head-ref "$HEAD_REF" \
+            --skill "$STAGED/SKILL.md" --work-list "$IN/work-list.json" \
+            --response-file /agent-kit/out/review-response.json --out "$IN/brief.md"
+          # The Caller's checks and formatter: code the sandbox runs, never text
+          # from the pull request. The agent runs each as one bash script.
+          {
+            echo
+            echo "## The caller's checks"
+            echo
+            if [ -n "$FORMAT" ]; then
+              echo "Before the checks, format your edits by running this as one bash script:"
+              echo
+              echo '```'
+              printf '%s\n' "$FORMAT"
+              echo '```'
+              echo
+            fi
+            if [ -n "$VERIFY" ]; then
+              echo "Before each fix commit, run these checks as one bash script. Do not commit a fix whose checks fail:"
+              echo
+              echo '```'
+              printf '%s\n' "$VERIFY"
+              echo '```'
+            else
+              echo "This repository configured no check command for you: say so in the reply of every finding you fix."
+            fi
+          } >> "$IN/brief.md"
+          echo "state=ready" >> "$GITHUB_OUTPUT"
+
+      - name: Install gVisor (pinned, checksum-verified)
+        if: steps.extract.outputs.state == 'ready'
+        # The runtime the launcher accepts on a Linux runner: runsc, registered
+        # as a Docker runtime. A dated release, checked against its published
+        # SHA-512 (pinned here) before anything in it runs.
+        shell: bash
+        run: |
+          set -euo pipefail
+          GVISOR_RELEASE="20261102"
+          GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
+          if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
+            echo "::error title=gVisor install failed::The pinned gVisor is x86_64 Linux; this runner is $(uname -s)/$(uname -m)."
+            exit 1
+          fi
+          work="$RUNNER_TEMP/gvisor-download"
+          rm -rf "$work"
+          mkdir -p "$work"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 10 \
+            --connect-timeout 20 --max-time 300 --output "$work/gvisor.tar.bz2" \
+            "https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $work/gvisor.tar.bz2" | sha512sum --check --strict -
+          tar -xjf "$work/gvisor.tar.bz2" -C "$work" runsc
+          sudo install -m 755 "$work/runsc" /usr/local/bin/runsc
+          rm -rf "$work"
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          if ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+            echo "::error title=gVisor install failed::Docker does not list runsc as a runtime."
+            exit 1
+          fi
+          runsc --version | head -n 1
+
+      - name: Set up Node
+        if: steps.extract.outputs.state == 'ready'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          # No cache: setup-node turns one on by itself when package.json
+          # names a packageManager, and a cache outlives the job.
+          package-manager-cache: false
+
+      - name: Install the agent-kit CLI (pinned)
+        id: cli
+        if: steps.extract.outputs.state == 'ready'
+        env:
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          # The commit this run started on, the default branch's.
+          TRUSTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This tag's CLI, installed without the model secret in reach, with
+          # install scripts off, and from outside the checkout, so no .npmrc of
+          # the checkout's is read.
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then
+            # Agent-kit's own dogfood Review response runs the CLI it is
+            # proving: the trusted commit's cli/, read from git and unpacked
+            # outside the checkout. Never the working tree: only committed,
+            # trusted code runs beside the model key. The CLI has no
+            # dependencies to install.
+            mkdir -p "$prefix/src" "$prefix/bin"
+            git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix/src"
+            printf '#!/usr/bin/env bash\nexec node %q "$@"\n' "$prefix/src/cli/bin/agent-kit.mjs" > "$prefix/bin/agent-kit"
+            chmod 755 "$prefix/bin/agent-kit"
+            echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+            "$prefix/bin/agent-kit" --version
+            exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+            "@mnaimfaizy/agent-kit@1.0.0-beta.14"
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version
+
+      - name: Pull the Sandbox image
+        if: ${{ steps.extract.outputs.state == 'ready' && needs.gate.outputs.sandbox_image != '' }}
+        env:
+          IMAGE: ${{ needs.gate.outputs.sandbox_image }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The login lives in a folder of this step's own, gone when it ends:
+          # the Launcher holds no GitHub token (ADR 0029).
+          if [[ "$IMAGE" == ghcr.io/* ]]; then
+            DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
+            export DOCKER_CONFIG
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
+          fi
+          docker pull --quiet "$IMAGE"
+
+      - name: Run the responder (agent-kit stage review-response)
+        if: steps.extract.outputs.state == 'ready'
+        env:
+          # The model credential: this step alone. The Launcher keeps it in its
+          # model proxy, removes it from every command it runs, and refuses to
+          # start if GH_TOKEN or GITHUB_TOKEN is set.
+          ANTHROPIC_API_KEY: ${{ secrets.anthropic_api_key }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token }}
+          OPENAI_API_KEY: ${{ secrets.openai_api_key }}
+          GEMINI_API_KEY: ${{ secrets.gemini_api_key }}
+          HARNESS: ${{ needs.gate.outputs.harness }}
+          MODEL: ${{ needs.gate.outputs.model }}
+          EFFORT: ${{ needs.gate.outputs.effort }}
+          AGENT_KIT: ${{ steps.cli.outputs.bin }}
+          SETUP_COMMANDS: ${{ inputs.setup_commands }}
+          SETUP_REGISTRIES: ${{ inputs.setup_registries }}
+          SANDBOX_IMAGE: ${{ needs.gate.outputs.sandbox_image }}
+          # Agent-kit's own repository alone makes a Proving run (ADR 0028).
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "No tool list applies on the Launcher path: the sandbox bounds what the responder can do."
+          case "$HARNESS" in
+            codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY ;;
+            gemini) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY ;;
+            *)
+              unset OPENAI_API_KEY GEMINI_API_KEY
+              if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then unset ANTHROPIC_API_KEY; fi
+              ;;
+          esac
+          # The raw transcript and the error output stay here on the runner:
+          # nothing reads them, and nothing uploads them.
+          OUT="$RUNNER_TEMP/review-response-stage"
+          PRIVATE="$RUNNER_TEMP/review-response-logs"
+          rm -rf "$OUT" "$PRIVATE"
+          mkdir -m 700 "$OUT" "$PRIVATE"
+          # The sandbox gets the pull request's head, which is checked out. The
+          # harness's instruction files come from the trusted commit.
+          args=(--harness "$HARNESS" --model "$MODEL" --trusted-ref "$TRUSTED_SHA"
+            --brief "$RUNNER_TEMP/review-response-in/brief.md"
+            --result "$OUT/review-response.json" --bundle "$OUT/branch.bundle"
+            --transcript "$PRIVATE/session.log" --error-log "$PRIVATE/cli.log")
+          # Caller code, as files: never on a command line or in this script.
+          if [ -n "${SETUP_COMMANDS//[[:space:]]/}" ]; then
+            printf '%s\n' "$SETUP_COMMANDS" > "$RUNNER_TEMP/setup-commands.sh"
+            args+=(--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES")
+          fi
+          if [ -n "$SANDBOX_IMAGE" ]; then args+=(--sandbox-image "$SANDBOX_IMAGE"); fi
+          # An empty effort leaves --effort off, so the harness's default applies.
+          if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          "$AGENT_KIT" stage review-response "${args[@]}"
+
+      - name: Hand over the Stage result and the bundle
+        if: steps.extract.outputs.state == 'ready'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-kit-review-response-stage
+          path: |
+            ${{ runner.temp }}/review-response-stage/review-response.json
+            ${{ runner.temp }}/review-response-stage/branch.bundle
+          # A round of replies alone leaves no bundle.
+          if-no-files-found: error
+          # A re-run of this job replaces the earlier attempt's files.
+          overwrite: true
+          retention-days: 3
+
   publish:
-    needs: [gate, respond]
+    needs: [gate, respond, launch]
     # Runs after a failed round too: whatever the response proves is still
     # published, and a missing one is reported.
-    if: ${{ always() && !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && needs.respond.result != 'skipped' && needs.respond.result != 'cancelled' }}
+    if: ${{ always() && !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && ((needs.respond.result != 'skipped' && needs.respond.result != 'cancelled') || (needs.launch.result != 'skipped' && needs.launch.result != 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -935,7 +1367,10 @@ jobs:
       actions: write
     env:
       PR: ${{ needs.gate.outputs.pr }}
-      STATE: ${{ needs.respond.outputs.state }}
+      STATE: ${{ needs.respond.outputs.state || needs.launch.outputs.state }}
+      # Whether the round ran on the Launcher, and how its job ended.
+      LAUNCHER: ${{ needs.gate.outputs.launcher }}
+      LAUNCH_RESULT: ${{ needs.launch.result }}
       HEAD_REF: ${{ needs.gate.outputs.head_ref }}
       START_HEAD: ${{ needs.gate.outputs.head_sha }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -955,6 +1390,16 @@ jobs:
         run: |
           set -euo pipefail
           case "$STATE" in
+            ready)
+              if [ "$LAUNCHER" = true ] && [ "$LAUNCH_RESULT" != success ]; then
+                # The Launcher run left no Stage result: nothing is pushed or
+                # posted, as for any Stage that does not complete.
+                gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+                  --body "Review response failed: the responder did not complete, so nothing was pushed or posted. [Run]($RUN_URL)"
+                exit 1
+              fi
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              ;;
             refused)
               gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
                 --body "Review response skipped: this pull request changes a protected path (agent instruction files such as \`CLAUDE.md\`, \`AGENTS.md\`, \`.claude/\`, \`.mcp.json\`, a Kit-owned path, or a path the Caller protects), or its change could not be read. Address its review by hand. [Run]($RUN_URL)"
@@ -962,9 +1407,6 @@ jobs:
             empty)
               gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
                 --body "Review response: no unresolved reviewer findings on this pull request, nothing to address."
-              ;;
-            ready)
-              echo "publish=true" >> "$GITHUB_OUTPUT"
               ;;
             *)
               # respond failed before it knew whether there was work.
@@ -974,11 +1416,32 @@ jobs:
               ;;
           esac
 
+      - name: Fetch the Stage result and the bundle
+        if: steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-kit-review-response-stage
+          path: ${{ runner.temp }}/review-response-stage
+
+      - name: Look at what the round handed over
+        id: have
+        if: steps.state.outputs.publish == 'true'
+        env:
+          BUNDLE: ${{ needs.respond.outputs.bundle }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$LAUNCHER" = true ]; then
+            test -f "$RUNNER_TEMP/review-response-stage/branch.bundle" && echo "bundle=true" >> "$GITHUB_OUTPUT" || true
+          elif [ -n "$BUNDLE" ]; then
+            echo "bundle=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # The Consumer's own GitHub App (ADR 0026): a token for this repository
       # alone, revoked when the job ends.
       - name: Mint the GitHub App token
         id: app-token
-        if: steps.state.outputs.publish == 'true' && needs.respond.outputs.bundle != '' && inputs.app_id != ''
+        if: steps.state.outputs.publish == 'true' && steps.have.outputs.bundle == 'true' && inputs.app_id != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ inputs.app_id }}
@@ -988,7 +1451,7 @@ jobs:
 
       - name: Validate and push the round's commits
         id: push
-        if: steps.state.outputs.publish == 'true'
+        if: steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           # The push alone: the App's token when the Caller has one.
@@ -1057,6 +1520,52 @@ jobs:
           echo "round=$ROUND" >> "$GITHUB_OUTPUT"
           echo "tip=$TIP" >> "$GITHUB_OUTPUT"
 
+      # The Work list the result is checked against is rebuilt here, from
+      # GitHub, by the trusted commit's script: nothing the launch job uploaded
+      # is trusted for it.
+      - name: Rebuild the Work list from the open threads
+        id: worklist
+        # Not `success()`: with no App token this runs all the same, so the
+        # result check and the replies after it can.
+        if: "!cancelled() && steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher == 'true'"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOWLIST: ${{ needs.gate.outputs.allowlist }}
+          REVIEWER_LOGINS: ${{ needs.gate.outputs.reviewer_logins }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/review-response-trusted"
+          node .github/agent-review-response/review-response.mjs extract --pr "$PR" \
+            --with-reviewer-threads true \
+            --out "$RUNNER_TEMP/review-response-trusted/work-list.json"
+
+      # The Launcher path's push (ADR 0026), by the trusted commit's script in
+      # a job where no agent ran. It checks the Stage result against the open
+      # threads as publish rebuilds them from GitHub and validates the bundle as data; either
+      # failing fails this step, and then nothing is pushed or posted.
+      - name: Validate and push the round's commits (Launcher)
+        id: lpush
+        if: steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher == 'true' && steps.worklist.outcome == 'success'
+        env:
+          # The push alone: the App's token when the Caller has one.
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          IN="$RUNNER_TEMP/review-response-stage"
+          : > "$RUNNER_TEMP/round-notes.txt"
+          if [ ! -f .github/agent-runtime/review-response-publish.mjs ]; then
+            echo "::error title=Missing kit files::.github/agent-runtime/review-response-publish.mjs is not on the default branch; copy the Kit-owned paths from the tag your Caller pins."
+            exit 1
+          fi
+          ARGS=(--result "$IN/review-response.json" --work-list "$RUNNER_TEMP/review-response-trusted/work-list.json"
+            --start "$START_HEAD" --head-ref "$HEAD_REF"
+            --out "$RUNNER_TEMP/round.json" --notes "$RUNNER_TEMP/round-notes.txt")
+          if [ -f "$IN/branch.bundle" ]; then ARGS+=(--bundle "$IN/branch.bundle"); fi
+          node .github/agent-runtime/review-response-publish.mjs push "${ARGS[@]}"
+
       - name: Note a token that could not be minted
         # The push step above was skipped; the summary says why.
         if: failure() && steps.app-token.outcome == 'failure'
@@ -1066,11 +1575,25 @@ jobs:
           printf '%s\n' "The round's commits were not pushed: no token could be minted for your GitHub App (see the run log)." \
             >> "$RUNNER_TEMP/round-notes.txt"
 
+      # With no token the push cannot happen, but the replies and the summary
+      # are the job token's: the result is still checked, alone, before they post.
+      - name: Check the result without a push
+        id: lcheck
+        if: failure() && steps.app-token.outcome == 'failure' && needs.gate.outputs.launcher == 'true' && steps.worklist.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-runtime/review-response-publish.mjs push --no-push true \
+            --result "$RUNNER_TEMP/review-response-stage/review-response.json" \
+            --work-list "$RUNNER_TEMP/review-response-trusted/work-list.json" \
+            --start "$START_HEAD" --head-ref "$HEAD_REF" \
+            --out "$RUNNER_TEMP/round.json" --notes "$RUNNER_TEMP/round-notes.txt"
+
       - name: Start CI for the pushed commit
-        if: steps.push.outputs.tip != ''
+        if: steps.push.outputs.tip != '' || steps.lpush.outputs.tip != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TIP: ${{ steps.push.outputs.tip }}
+          TIP: ${{ steps.push.outputs.tip || steps.lpush.outputs.tip }}
           CI_WORKFLOW: ${{ inputs.ci_workflow }}
           APP_ID: ${{ inputs.app_id }}
         shell: bash
@@ -1095,14 +1618,19 @@ jobs:
           fi
 
       - name: Reply on findings and resolve the fixed ones
-        if: always() && steps.state.outputs.publish == 'true'
+        # On the Launcher path only after the push step (or, with no App token,
+        # the result check alone) passed: a result or a bundle that failed its
+        # checks posts nothing.
+        if: always() && steps.state.outputs.publish == 'true' && (needs.gate.outputs.launcher != 'true' || steps.lpush.outcome == 'success' || steps.lcheck.outcome == 'success')
         env:
           GH_TOKEN: ${{ github.token }}
           ALLOWLIST: ${{ needs.gate.outputs.allowlist }}
           REVIEWER_LOGINS: ${{ needs.gate.outputs.reviewer_logins }}
           EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
           RESPONSE: ${{ needs.respond.outputs.response }}
-          ROUND: ${{ steps.push.outputs.round }}
+          # The Launcher path's result, read from the file the job fetched.
+          RESPONSE_FILE: ${{ needs.gate.outputs.launcher == 'true' && format('{0}/review-response-stage/review-response.json', runner.temp) || '' }}
+          ROUND: ${{ steps.push.outputs.round || steps.lpush.outputs.round }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1115,3 +1643,28 @@ jobs:
             ARGS+=(--round "$ROUND")
           fi
           node .github/agent-review-response/review-response.mjs publish "${ARGS[@]}"
+
+      # A round whose result could not be rebuilt against, or failed its checks,
+      # posts no replies; the pull request still hears why. The text names the
+      # failing step and nothing the agent wrote.
+      - name: Say the round's result was not published
+        id: unpublished
+        if: always() && needs.gate.outputs.launcher == 'true' && (steps.worklist.outcome == 'failure' || steps.lpush.outcome == 'failure' || steps.lcheck.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKLIST: ${{ steps.worklist.outcome }}
+          LPUSH: ${{ steps.lpush.outcome }}
+          LCHECK: ${{ steps.lcheck.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$WORKLIST" = failure ]; then
+            WHY="the open threads could not be read back from GitHub"
+          elif [ "$LCHECK" = failure ]; then
+            WHY="the result failed its checks"
+          else
+            WHY="the result or the bundle failed its checks, or the branch could not be fetched"
+          fi
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "Review response failed: nothing was pushed or posted, because $WHY. [Run]($RUN_URL)"
+          exit 1

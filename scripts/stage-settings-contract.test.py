@@ -56,8 +56,11 @@ REVIEW_SECRETS = ("openai_api_key", "gemini_api_key")
 # The implement Stage, wired like the review, with a job of its own for the Launcher.
 IMPLEMENT = "agent-implement-reusable.yml"
 IMPLEMENT_LAUNCH_STEP = "Run the implementer (agent-kit stage implement)"
+# The Review response, wired the same way, with a job of its own for the Launcher.
+RESPONSE = "agent-review-response-reusable.yml"
+RESPONSE_LAUNCH_STEP = "Run the responder (agent-kit stage review-response)"
 # The Stages that run codex and gemini through the Launcher.
-LAUNCHED = (PLAN, REVIEW, IMPLEMENT)
+LAUNCHED = (PLAN, REVIEW, IMPLEMENT, RESPONSE)
 # The harnesses of ADR 0022 that no Stage runs yet (the audit runs codex too).
 UNWIRED = ("codex", "gemini", "antigravity", "opencode", "cursor", "custom:my-harness")
 # The variable token of each workflow's Stage, as in AGENT_KIT_<STAGE>_EFFORT.
@@ -202,6 +205,8 @@ def test_each_model_secret_value_reaches_the_agent_step_alone() -> None:
                     continue
                 if name == IMPLEMENT and step.get("name") == IMPLEMENT_LAUNCH_STEP:
                     continue
+                if name == RESPONSE and step.get("name") == RESPONSE_LAUNCH_STEP:
+                    continue
                 for secret in PROVIDER_SECRETS:
                     assert f"secrets.{secret}" not in yaml.safe_dump(step), (name, job_name, step.get("name"))
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
@@ -239,6 +244,17 @@ def test_the_implement_launcher_step_holds_the_model_secrets_it_reads() -> None:
     assert not [k for k in step["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")], "no GitHub token (ADR 0026)"
     assert step["env"]["MODEL"] == "${{ needs.prepare.outputs.model }}"
     assert step["env"]["EFFORT"] == "${{ needs.prepare.outputs.effort }}"
+    assert 'if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi' in step["run"]
+
+
+def test_the_review_response_launcher_step_holds_the_model_secrets_it_reads() -> None:
+    job = workflow(RESPONSE)["jobs"]["launch"]
+    step = next(s for s in job["steps"] if s.get("name") == RESPONSE_LAUNCH_STEP)
+    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        assert step["env"][var] == "${{ secrets." + var.lower() + " }}", var
+    assert not [k for k in step["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")], "no GitHub token (ADR 0026)"
+    assert step["env"]["MODEL"] == "${{ needs.gate.outputs.model }}"
+    assert step["env"]["EFFORT"] == "${{ needs.gate.outputs.effort }}"
     assert 'if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi' in step["run"]
 
 

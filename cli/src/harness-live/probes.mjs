@@ -60,6 +60,13 @@ const IMPLEMENT_RESULT = [
   "print(text())",
 ].join("\n");
 
+/**
+ * Python that writes a Review response Stage result: no findings, which the
+ * schema holds as a round with nothing to answer. The probes' output stays in
+ * the stub model's tool results.
+ */
+const RESPONSE_RESULT = `print('{"findings": []}')`;
+
 /** A word quoted for `sh`. */
 const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
@@ -183,6 +190,7 @@ const PROBES = Object.freeze({ reads, writes, github, key, config, network });
  *   resultAsReview?: boolean,
  *   resultAsPlan?: boolean,
  *   resultAsImplement?: boolean,
+ *   resultAsReviewResponse?: boolean,
  * }} opts  `hostFiles` are canary files on the host, outside the sandbox, and
  *   `hostTargets` the addresses the host listens on, which the sandbox must
  *   not reach. `baseUrlVariable` names the model proxy in the sandbox, and
@@ -208,7 +216,9 @@ export function probeScripts(opts) {
       ? PLAN_RESULT
       : opts.resultAsImplement
         ? IMPLEMENT_RESULT
-        : null;
+        : opts.resultAsReviewResponse
+          ? RESPONSE_RESULT
+          : null;
   const written = encoder
     ? `python3 -c ${quote(encoder)} < ${LOG} > ${opts.resultPath}`
     : opts.resultHeading
