@@ -63,7 +63,7 @@ function fakeGh({ ref = SHA, existing = [], failPost = false } = {}) {
     if (path.includes("/pulls?")) {
       return { status: 0, stdout: JSON.stringify(existing), stderr: "" };
     }
-    if (args.includes("POST")) {
+    if (args.includes("--input")) {
       if (failPost) return { status: 1, stdout: "", stderr: "422 validation failed" };
       return {
         status: 0,
@@ -108,7 +108,7 @@ test("it opens a ready pull request from the pushed branch and reports it", () =
   const r = run(fake);
   assert.equal(r.code, 0, r.errs.join("\n"));
   assert.deepEqual(r.outputs, ["number=9", "url=https://github.com/o/r/pull/9"]);
-  const post = fake.calls.find((c) => c.args.includes("POST"));
+  const post = fake.calls.find((c) => c.args.includes("--input"));
   const sent = JSON.parse(post.input);
   assert.equal(sent.head, "factory/7/attempt-1");
   assert.equal(sent.base, "main");
@@ -122,7 +122,7 @@ test("a pull request already open for the branch is reported, not opened twice",
   assert.equal(r.code, 0);
   assert.deepEqual(r.outputs, ["number=4", "url=https://github.com/o/r/pull/4"]);
   assert.equal(
-    fake.calls.some((c) => c.args.includes("POST")),
+    fake.calls.some((c) => c.args.includes("--input")),
     false,
   );
 });
@@ -133,7 +133,7 @@ test("a branch that moved after the push opens nothing", () => {
   assert.equal(r.code, 1);
   assert.match(r.errs[0], /branch moved/);
   assert.equal(
-    fake.calls.some((c) => c.args.includes("POST")),
+    fake.calls.some((c) => c.args.includes("--input")),
     false,
   );
 });

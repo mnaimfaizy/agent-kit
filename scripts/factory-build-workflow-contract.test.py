@@ -19,7 +19,6 @@ Two seams: each workflow parsed as YAML, and a step's own script run under bash.
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -312,7 +311,8 @@ def test_the_report_posts_the_note_the_check_left_and_a_note_for_a_stage_that_le
     read = node_eval(
         'import { buildFailureFor } from "./cli/src/factory/build/notes.mjs";'
         'const body = "<!-- factory:build-failed claim=b7 -->\\nx";'
-        'console.log(JSON.stringify(buildFailureFor([{ id: 1, author: "github-actions[bot]", body }], (l) => l === "github-actions[bot]", "b7")));'
+        'const bot = "github-actions[bot]";'
+        "console.log(JSON.stringify(buildFailureFor([{ id: 1, author: bot, body }], (l) => l === bot, 'b7')));"
     )
     assert json.loads(read) == {"commentId": 1}
 

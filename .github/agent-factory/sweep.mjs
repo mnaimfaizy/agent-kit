@@ -1673,7 +1673,7 @@ function runBuildPr({ gh, env, args, readFile, appendOutput, out, err }) {
     if (!pull) {
       const text = factoryPullRequestText({ issue: Number(issue), result });
       pull = json(
-        ["api", "-X", "POST", `repos/${repo}/pulls`, "--input", "-"],
+        ["api", `repos/${repo}/pulls`, "--input", "-"],
         JSON.stringify({ ...text, head: branch, base, draft: false }),
       );
     }
