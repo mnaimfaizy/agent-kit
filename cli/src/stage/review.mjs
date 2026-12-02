@@ -9,6 +9,8 @@
 // checks the shape again, then the caps and the threads an entry names, and
 // scripts/review-publish.test.mjs holds the two to the same shapes.
 
+import { routeSentence } from "./egress-route.mjs";
+
 /** The Stage as `cli/harnesses.json` and the settings name it. */
 export const STAGE = "review";
 
@@ -60,12 +62,15 @@ const AXES = Object.freeze(["standards", "spec", "correctness"]);
  * @param {{ checkoutConfig: readonly string[], instructionFiles: readonly string[] }} shape
  * @param {readonly string[]} [inputs]  the names of the files copied beside it
  */
-export function briefPreamble({ checkoutConfig, instructionFiles }, inputs = []) {
+export function briefPreamble(shape, inputs = []) {
+  const { checkoutConfig, instructionFiles } = shape;
   const listed = (paths) => paths.map((p) => `\`${p}\``).join(", ");
   return [
     "# Stage brief, from the agent-kit Launcher",
     "",
-    "You are reviewing a pull request inside a closed, disposable sandbox. Your only network route is the Launcher's model proxy, and the harness's own web and server-side tools are off. You hold no GitHub credential and post nothing: a trusted step posts your review from your result file after you finish. Nothing you change here is kept.",
+    "You are reviewing a pull request inside a closed, disposable sandbox. " +
+      routeSentence(shape) +
+      ", and the harness's own web and server-side tools are off. You hold no GitHub credential and post nothing: a trusted step posts your review from your result file after you finish. Nothing you change here is kept.",
     "",
     `- The repository: \`${WORKSPACE}\`, a copy of the head under review, with no \`.git\` folder.`,
     ...(inputs.length
