@@ -38,7 +38,7 @@ const VERSION = "2026.12.02-5c6ebdc";
  * (`node docker/harness-images/image.mjs record cursor`).
  */
 const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-cursor";
-const IMAGE_DIGEST = "sha256:0000000000000000000000000000000000000000000000000000000000000000"; // inputs-92bf05b73196d3b53b337451c49102cb
+const IMAGE_DIGEST = "sha256:a7b392bff6302593cb509cbcb753f211171ee5872eca07ce5eda804339c5f5c4"; // inputs-92bf05b73196d3b53b337451c49102cb
 
 /**
  * What a Consumer needs to know about Cursor CLI, which `cli/harnesses.json`

@@ -87,6 +87,12 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${CURSOR_API_KEY:-}" ]; then
+            # Until the maintainer creates the environment's secret, a pull
+            # request cannot be proven; a weekly or manual run must fail.
+            if [ "${GITHUB_EVENT_NAME}" = pull_request ]; then
+              echo "::notice title=No Cursor key::The cursor-live environment has no CURSOR_API_KEY secret yet, so this pull request's run proves nothing (docs/harnesses.md#cursor-cli)."
+              exit 0
+            fi
             echo "::error title=No Cursor key::The cursor-live environment has no CURSOR_API_KEY secret: the maintainer creates it (docs/harnesses.md#cursor-cli)."
             exit 1
           fi
