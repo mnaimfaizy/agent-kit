@@ -146,14 +146,34 @@ export function globalSecretsProblem(r) {
     !parsed ||
     typeof parsed !== "object" ||
     !Array.isArray(parsed.secrets) ||
-    (parsed.custom_secrets !== undefined && !Array.isArray(parsed.custom_secrets))
+    !Array.isArray(parsed.custom_secrets) ||
+    !Array.isArray(parsed.shadowed_services) ||
+    !Number.isInteger(parsed.env_only_count) ||
+    parsed.env_only_count < 0
   ) {
     return [
-      "REFUSED  Could not read the Docker Sandboxes global secrets: `sbx secret ls --global --json` did not give a secrets list.",
+      "REFUSED  Could not read the Docker Sandboxes global secrets: `sbx secret ls --global --json` did not give secrets, custom_secrets, shadowed_services and env_only_count.",
     ];
   }
-  const entries = [...parsed.secrets, ...(parsed.custom_secrets ?? [])];
-  if (entries.length === 0) return null;
+  const entries = [...parsed.secrets, ...parsed.custom_secrets];
+  const safe = (v) => (typeof v === "string" && /^[\w.:*@/-]{1,100}$/.test(v) ? v : "(unnamed)");
+  const shadowed = [...new Set(parsed.shadowed_services.map(safe))];
+  const envOnly = parsed.env_only_count;
+  if (entries.length === 0 && shadowed.length === 0 && envOnly === 0) return null;
+  if (entries.length === 0) {
+    // What the two other fields mean is not documented by sbx, so a non-empty
+    // one fails closed.
+    return [
+      "REFUSED  Docker Sandboxes reports credentials beyond its stored global secrets, which its proxy may inject into a sandbox's requests (CVE-2026-136998 is the same class).",
+      ...(shadowed.length ? [`Shadowed services: ${shadowed.join(", ")}.`] : []),
+      ...(envOnly > 0
+        ? [
+            `Credentials taken from the host environment: ${envOnly} (values are never read or printed).`,
+          ]
+        : []),
+      "deep-scan never changes your sbx secrets or environment. Run `sbx secret ls --global` to see them, remove what it lists with `sbx secret rm <service>`, unset any API key variable (such as GITHUB_TOKEN or OPENAI_API_KEY) that sbx reads from the environment you run deep-scan in, then run deep-scan again.",
+    ];
+  }
   const names = [
     ...new Set(
       entries.map((e) => {

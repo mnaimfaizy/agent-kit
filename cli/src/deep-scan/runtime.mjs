@@ -24,7 +24,6 @@ export const ACCEPTED_LINES = Object.freeze([
 
 const PLATFORMS = { linux: "Linux", darwin: "macOS", win32: "Windows" };
 
-/** The oldest Docker Engine deep-scan runs Kata, Firecracker or gVisor on. */
 /**
  * The oldest Docker Sandboxes deep-scan runs on. Before 0.55.0, sbx's host-side
  * key injection sent a stored API key to the domains a third-party kit named,
@@ -63,6 +62,7 @@ export function sbxProblem(text) {
   ];
 }
 
+/** The oldest Docker Engine deep-scan runs Kata, Firecracker or gVisor on. */
 export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });
 
 /**
@@ -90,7 +90,7 @@ export function selectRuntime({ runner, platform }) {
   const info = dockerInfo(runner);
   // A Mac's one accepted runtime is Docker Sandboxes: say so in every refusal.
   const mac =
-    platform === "darwin"
+    platform === "darwin" && sbxNote.length === 0
       ? [
           "On macOS, deep-scan runs on Docker Sandboxes (sbx), whose per-sandbox policy lets the sandbox reach the model proxy's port alone: install it. Docker Desktop for macOS has no way to keep a container from your machine's other services.",
         ]
@@ -119,6 +119,8 @@ export function selectRuntime({ runner, platform }) {
         `Upgrade Docker Engine to ${MIN} or later, or use Docker Sandboxes (sbx).`,
       );
     }
+    // An old sbx is installed: say to upgrade it, not to install one.
+    if (sbxNote.length) return refuse();
     const install =
       "Install one of: gVisor (runsc), Kata Containers or Firecracker, each registered as a Docker runtime, or Docker Sandboxes (sbx).";
     if (info.os === "Docker Desktop") {
@@ -132,6 +134,8 @@ export function selectRuntime({ runner, platform }) {
       install,
     );
   }
+
+  if (sbxNote.length) return refuse();
 
   if (
     platform === "win32" &&
