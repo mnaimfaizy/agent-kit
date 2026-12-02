@@ -322,3 +322,53 @@ test("the plan Stage's operations read the issue, post and edit with the body on
     "the ref is a query parameter",
   );
 });
+
+test("a linked pull request is read with its branch, head and the head's check state", () => {
+  const empty = { pageInfo: { hasNextPage: false }, nodes: [] };
+  const repository = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`s${i}`, empty]));
+  repository.s3 = {
+    ...empty,
+    nodes: [
+      {
+        number: 7,
+        title: "t",
+        labels: { nodes: [{ name: "factory:building" }] },
+        comments: { nodes: [] },
+        closedByPullRequestsReferences: {
+          nodes: [
+            {
+              number: 9,
+              state: "OPEN",
+              headRefName: "factory/7/attempt-1",
+              headRefOid: "a".repeat(40),
+              commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
+            },
+            {
+              number: 10,
+              state: "OPEN",
+              headRefName: "factory/7/attempt-2",
+              headRefOid: "b".repeat(40),
+              commits: { nodes: [{ commit: { statusCheckRollup: null } }] },
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const { issues } = parseReadResponse({ data: { repository } });
+  assert.deepEqual(issues[0].pulls, [
+    {
+      number: 9,
+      state: "OPEN",
+      branch: "factory/7/attempt-1",
+      head: "a".repeat(40),
+      ci: "SUCCESS",
+    },
+    { number: 10, state: "OPEN", branch: "factory/7/attempt-2", head: "b".repeat(40), ci: null },
+  ]);
+});
+
+test("the read asks for each pull request's branch and its head commit's rollup state", () => {
+  const query = buildReadQuery();
+  for (const field of ["headRefName", "statusCheckRollup"]) assert.ok(query.includes(field));
+});

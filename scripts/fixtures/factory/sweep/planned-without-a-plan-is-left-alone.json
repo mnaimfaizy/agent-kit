@@ -1,0 +1,30 @@
+{
+  "note": "Nothing builds from a plan the sweep cannot read.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:planned"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=900 expires=2026-12-02T10:30:00Z released=done -->"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "planned-without-a-plan",
+      "message": "In factory:planned with no valid plan of this engine: left alone."
+    }
+  ]
+}

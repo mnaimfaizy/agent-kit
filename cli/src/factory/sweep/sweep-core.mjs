@@ -15,6 +15,15 @@
 //   planning + a valid plan    -> set-state planned, release (done)
 //   planning + a failed or
 //     malformed plan           -> release (failed), back to queued: one failed Attempt
+//   planned + a valid plan     -> claim, set-state building, start-stage build
+//   building + an open PR on this Attempt's branch with green CI
+//                              -> set-state reviewing, release (done)
+//   building + red CI, or a failure note for the Claim
+//                              -> release (failed), back to planned: one failed Attempt
+//   building + a wider-paths Decision Request for the Claim
+//                              -> release (question), set-state needs-decision
+//   a build Claim that expired -> release (expired), back to planned
+//                                 (or needs-decision once Attempts run out)
 //
 // Every other state is observed only: its issue yields no action. The ordered
 // list holds, per issue and in ascending issue number, the actions in the order
@@ -23,6 +32,7 @@
 //
 // Actions: claim, release, set-state, comment, start-stage, notice.
 
+import { buildFailureFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
 import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
@@ -32,6 +42,7 @@ import {
   READY_LABEL,
   RUNNING_STATES,
   PAUSED_LABEL,
+  buildBranch,
   stateLabel,
   stateOfLabel,
 } from "./states.mjs";
@@ -98,6 +109,20 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     return names.length === 1 ? stateOfLabel(names[0]) : null;
   };
 
+  const newClaim = (stage, issue, attempt) => ({
+    engine: ctx.engine.name,
+    claim: ctx.nonce(issue, attempt),
+    stage,
+    attempt,
+    run: String(ctx.run),
+    expires: iso(
+      nowMs +
+        ((cfg.limits[stage]?.minutes ?? DEFAULT_CONFIG.limits[stage].minutes) +
+          CLAIM_GRACE_MINUTES) *
+          60_000,
+    ),
+  });
+
   let running = issues.filter((i) => RUNNING_STATES.includes(stateOf(i))).length;
 
   for (const issue of issues) {
@@ -119,9 +144,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     const live = claims.filter((c) => c.released === undefined);
     const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
     const unexpired = live.filter((c) => Date.parse(c.expires) > nowMs);
-    const failed =
-      claims.filter((c) => c.released === "expired" || c.released === "failed").length +
-      expiredNow.length;
+    // Failed Attempts of one Stage: its Claims released `expired` or `failed`,
+    // and those that have expired since.
+    const failedOf = (stage) =>
+      claims.filter(
+        (c) => c.stage === stage && (c.released === "expired" || c.released === "failed"),
+      ).length + expiredNow.filter((c) => c.stage === stage).length;
+    const failed = failedOf("plan");
     const isEngine = (login) => bare(login) === bare(ctx.engine.identity);
 
     if (state === "planning") {
@@ -213,13 +242,162 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
 
     if (state === "planned") {
       // A plan Claim still live on a planned issue: the release after the move did not land.
-      for (const claim of live.filter((c) => c.stage === "plan")) {
+      const stale = live.filter((c) => c.stage === "plan");
+      if (stale.length) {
+        for (const claim of stale) {
+          actions.push({
+            type: "release",
+            issue: issue.number,
+            commentId: claim.commentId,
+            reason: "done",
+          });
+        }
+        continue;
+      }
+      for (const claim of expiredNow) {
         actions.push({
           type: "release",
           issue: issue.number,
           commentId: claim.commentId,
-          reason: "done",
+          reason: "expired",
         });
+      }
+      // A build Claim this engine wrote, still live, on an issue that is still
+      // planned: a sweep ended between the Claim and the move. Carry on with it.
+      const resumable = unexpired.find((c) => c.stage === "build");
+      if (resumable) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "planned",
+          to: "building",
+          reason: "resume-claim",
+        });
+        actions.push({
+          type: "start-stage",
+          issue: issue.number,
+          stage: "build",
+          attempt: resumable.attempt,
+          claim: resumable.claim,
+        });
+        running += 1;
+        continue;
+      }
+      const plan = latestPlan(issue.comments, isEngine);
+      if (!plan || !checkPlanHeader(plan.data, { trusted: true }).ok) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "planned-without-a-plan",
+          message: "In factory:planned with no valid plan of this engine: left alone.",
+        });
+        continue;
+      }
+      const failedBuilds = failedOf("build");
+      if (failedBuilds >= cfg.max_attempts) {
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body:
+            `${noteMarker("attempts-exhausted")}\nThe build Stage ran ${failedBuilds} times without a verified head, ` +
+            `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
+        });
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "planned",
+          to: "needs-decision",
+          reason: "attempts-exhausted",
+        });
+        continue;
+      }
+      if (running >= cfg.max_running) continue;
+      const attempt = failedBuilds + 1;
+      const claim = newClaim("build", issue.number, attempt);
+      actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
+      actions.push({ type: "set-state", issue: issue.number, from: "planned", to: "building" });
+      actions.push({
+        type: "start-stage",
+        issue: issue.number,
+        stage: "build",
+        attempt,
+        claim: claim.claim,
+      });
+      running += 1;
+      continue;
+    }
+
+    if (state === "building") {
+      if (live.length === 0) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "building-without-claim",
+          message: "In factory:building with no Claim of this engine: left alone.",
+        });
+        continue;
+      }
+      // The build Stage's result, for the newest Claim that has not expired.
+      const current = unexpired.filter((c) => c.stage === "build").at(-1);
+      if (current) {
+        const release = (reason) => ({
+          type: "release",
+          issue: issue.number,
+          commentId: current.commentId,
+          reason,
+        });
+        const move = (to, reason) => ({
+          type: "set-state",
+          issue: issue.number,
+          from: "building",
+          to,
+          reason,
+        });
+        if (widerPathsRequestFor(issue.comments, isEngine, current.claim)) {
+          // The builder asked for wider Allowed paths: a Decision Request is
+          // posted, and the choice is a person's.
+          actions.push(move("needs-decision", "wider-paths"), release("question"));
+          running -= 1;
+          continue;
+        }
+        if (buildFailureFor(issue.comments, isEngine, current.claim)) {
+          actions.push(release("failed"), move("planned", "build-failed"));
+          running -= 1;
+          continue;
+        }
+        // Only the pull request on this Attempt's own branch answers this Claim.
+        const pull = (issue.pulls ?? []).find(
+          (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, current.attempt),
+        );
+        if (pull?.ci === "SUCCESS") {
+          // A verified head: pushed, a pull request that closes the issue, CI green.
+          actions.push(move("reviewing", "head-verified"), release("done"));
+          running -= 1;
+          continue;
+        }
+        if (pull?.ci === "FAILURE" || pull?.ci === "ERROR") {
+          actions.push(release("failed"), move("planned", "ci-failed"));
+          running -= 1;
+          continue;
+        }
+      }
+      for (const claim of expiredNow) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "expired",
+        });
+      }
+      if (expiredNow.length && unexpired.length === 0) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "building",
+          to: "planned",
+          reason: "claim-expired",
+        });
+        running -= 1;
       }
       continue;
     }
@@ -317,16 +495,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
 
     const attempt = failed + 1;
     const stage = "plan";
-    const lifetimeMinutes =
-      (cfg.limits[stage]?.minutes ?? DEFAULT_CONFIG.limits.plan.minutes) + CLAIM_GRACE_MINUTES;
-    const claim = {
-      engine: ctx.engine.name,
-      claim: ctx.nonce(issue.number, attempt),
-      stage,
-      attempt,
-      run: String(ctx.run),
-      expires: iso(nowMs + lifetimeMinutes * 60_000),
-    };
+    const claim = newClaim(stage, issue.number, attempt);
     actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
     actions.push({ type: "set-state", issue: issue.number, from: "queued", to: "planning" });
     actions.push({

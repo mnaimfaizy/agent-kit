@@ -1,5 +1,5 @@
 {
-  "note": "planned, building, ... yield no action in the tracer.",
+  "note": "reviewing, checking, ... yield no action: the review Stage and later are later tickets.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {},
@@ -8,13 +8,13 @@
       {
         "number": 1,
         "title": "Issue 1",
-        "labels": ["factory:planned"],
+        "labels": ["factory:reviewing"],
         "comments": []
       },
       {
         "number": 2,
         "title": "Issue 2",
-        "labels": ["factory:building"],
+        "labels": ["factory:checking"],
         "comments": []
       },
       {

@@ -30,7 +30,7 @@ fragment F on Issue {
   title
   labels(first: 50) { nodes { name } }
   comments(last: ${PAGE}) { totalCount nodes { databaseId author { login } body createdAt } }
-  closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number state headRefOid } }
+  closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
 
@@ -60,7 +60,11 @@ export function parseReadResponse(data) {
         pulls: (node.closedByPullRequestsReferences?.nodes ?? []).map((p) => ({
           number: p.number,
           state: p.state,
+          branch: p.headRefName ?? "",
           head: p.headRefOid,
+          // The head commit's checks and statuses together: SUCCESS, FAILURE,
+          // ERROR, PENDING or EXPECTED; null when it has none yet.
+          ci: p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
         })),
       });
     }

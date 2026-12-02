@@ -324,3 +324,96 @@ test("a failed plan Claim counts as one Attempt, then the task is claimed again 
   assert.equal(engine.started.length, 1);
   assert.equal(engine.started[0].attempt, 2);
 });
+
+test("a planned task is built: claimed, moved to building, factory-build started, then moved to reviewing on a verified head", () => {
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:planned"],
+      comments: [
+        {
+          id: 2,
+          author: BOT,
+          body: renderPlanComment({
+            n: 1,
+            claim: "c7",
+            header: PLAN_HEADER,
+            prose: "## Agent plan\n\nDo it.",
+          }),
+        },
+      ],
+    },
+  ]);
+  const engine = fakeEngine();
+  const sweepNow = () =>
+    runSweep({
+      tracker,
+      engine,
+      killSwitch: "true",
+      clock: () => NOW,
+      run: "1001",
+      nonce: (i, a) => `n${i}a${a}`,
+    });
+  const first = sweepNow();
+  assert.ok(first.results.every((r) => r.status === "done"));
+  assert.deepEqual(
+    tracker.calls.map((c) => c[0]),
+    ["readState", "claim", "readClaim", "setState"],
+  );
+  assert.deepEqual(engine.started, [
+    { type: "start-stage", issue: 7, stage: "build", attempt: 1, claim: "n7a1" },
+  ]);
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:building"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments.at(-1).body).stage, "build");
+
+  // The Stage pushes and opens its pull request; CI is still running.
+  tracker.state.get(7).pulls = [
+    {
+      number: 9,
+      state: "OPEN",
+      branch: "factory/7/attempt-1",
+      head: "a".repeat(40),
+      ci: "PENDING",
+    },
+  ];
+  sweepNow();
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:building"]);
+
+  tracker.state.get(7).pulls[0].ci = "SUCCESS";
+  sweepNow();
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:reviewing"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments.at(-1).body).released, "done");
+  assert.equal(engine.started.length, 1, "no second Stage starts");
+});
+
+test("a build that ended wider than its plan moves the task to needs-decision and releases its Claim", () => {
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:building"],
+      comments: [
+        {
+          id: 1,
+          author: BOT,
+          body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=9 expires=2026-12-02T12:00:00Z -->",
+        },
+        {
+          id: 2,
+          author: BOT,
+          body: "<!-- factory:decision-request kind=wider-paths claim=b7 -->\n### Decision Request: widen?",
+        },
+      ],
+    },
+  ]);
+  const { results } = runSweep({
+    tracker,
+    engine: fakeEngine(),
+    killSwitch: "true",
+    clock: () => NOW,
+    run: "1",
+    nonce: () => "n",
+  });
+  assert.ok(results.every((r) => r.status === "done"));
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:needs-decision"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments[0].body).released, "question");
+});

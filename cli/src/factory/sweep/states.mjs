@@ -37,7 +37,7 @@ export function stateOfLabel(label) {
   return STATES.includes(name) ? name : null;
 }
 
-/** The Stage that works in each running state. Only `plan` runs in the tracer. */
+/** The Stage that works in each running state. `plan` and `build` run so far. */
 export const STAGE_OF_STATE = Object.freeze({
   planning: "plan",
   building: "build",
@@ -50,7 +50,20 @@ export const DEFAULT_CONFIG = Object.freeze({
   max_attempts: 3,
   // Minutes a Stage's job may run, by Stage. The Claim expires this long after
   // it is written, plus CLAIM_GRACE_MINUTES.
-  limits: Object.freeze({ plan: Object.freeze({ minutes: 30 }) }),
+  limits: Object.freeze({
+    plan: Object.freeze({ minutes: 30 }),
+    // The build Stage runs the implementer (90 minutes at most) and then waits
+    // for the pull request's CI, which the Claim also covers.
+    build: Object.freeze({ minutes: 120 }),
+  }),
 });
 
 export const CLAIM_GRACE_MINUTES = 15;
+
+/**
+ * The branch a build Stage's Attempt pushes to. The `factory-build` Caller names
+ * it by this rule (its `branch_name_template`), so the sweep can tell one
+ * Attempt's pull request from an earlier Attempt's: a contract test holds the
+ * two equal.
+ */
+export const buildBranch = (issue, attempt) => `factory/${issue}/attempt-${attempt}`;
