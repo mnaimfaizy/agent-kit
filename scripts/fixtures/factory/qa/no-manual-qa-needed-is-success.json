@@ -1,0 +1,12 @@
+{
+  "note": "no manual QA needed is passed",
+  "input": {
+    "report": "<!-- qa-report -->\nQA Report: no manual QA needed; commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\nNothing to run.\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/qa",
+    "state": "success",
+    "description": "passed"
+  }
+}
