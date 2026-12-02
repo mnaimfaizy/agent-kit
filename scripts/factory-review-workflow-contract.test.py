@@ -120,44 +120,30 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs_in_them(
             assert checkout["with"]["persist-credentials"] is False
 
 
-def run_settings(factory: str, harness: str) -> subprocess.CompletedProcess:
-    env = {
-        **os.environ,
-        "HARNESS": harness,
-        "MODEL": "",
-        "EFFORT": "",
-        "EFFORT_INHERITED": "false",
-        "MODEL_INHERITED": "false",
-        "HAS_OAUTH_TOKEN": "false",
-        "HAS_API_KEY": "false",
-        "HAS_OPENAI_KEY": "false",
-        "HAS_GEMINI_KEY": "false",
-        "HAS_CURSOR_KEY": "false",
-        "IS_FORK": "true",
-        "KIT_REPOSITORY": "false",
-        "FACTORY": factory,
-    }
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        script = root / "step.sh"
-        script.write_text(step(SETTINGS)["run"], encoding="utf-8")
-        env["GITHUB_OUTPUT"] = str(root / "out.txt")
-        env["GITHUB_STEP_SUMMARY"] = str(root / "summary.md")
-        (root / "out.txt").write_text("", encoding="utf-8")
-        return subprocess.run(
-            [bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False
-        )
+REFUSE = "Refuse a Factory review off the Launcher"
 
 
 def test_a_factory_review_on_claude_code_action_is_refused_before_the_agent_starts() -> None:
-    assert step(SETTINGS)["env"]["FACTORY"] == "${{ inputs.factory }}"
-    refused = run_settings("true", "claude-code")
-    assert refused.returncode == 1
-    assert "Factory review needs the Launcher" in refused.stdout
-    # The Launcher harnesses are not refused for it, and today's run is not either.
-    for factory, harness in (("true", "codex"), ("true", "gemini"), ("true", "cursor"), ("false", "claude-code")):
-        r = run_settings(factory, harness)
-        assert "Factory review needs the Launcher" not in r.stdout + r.stderr, (factory, harness)
+    refuse = step(REFUSE)
+    # It runs only for the Factory, once the gate passed and the path is not the Launcher.
+    assert "inputs.factory" in refuse["if"]
+    assert "steps.path.outputs.launcher != 'true'" in refuse["if"]
+    assert "steps.gate.outputs.proceed == 'true'" in refuse["if"]
+    assert "${{" not in refuse["run"]
+    r = subprocess.run(
+        [bash(), "-c", refuse["run"]],
+        env={**os.environ, "HARNESS": "claude-code"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 1 and "Factory review needs the Launcher" in r.stdout
+    # It comes after the path is chosen and before the brief, the threads and every agent step.
+    names = [s.get("name") for s in load(REUSABLE)["jobs"]["review"]["steps"]]
+    assert names.index("Choose how the reviewer runs") < names.index(REFUSE)
+    assert names.index(REFUSE) < names.index(BRIEF) < names.index("Run code review (Claude Code)")
+    # The settings step is the one stage-settings-contract.test.py pins: unchanged.
+    assert "FACTORY" not in step(SETTINGS)["env"]
 
 
 def test_the_nit_rule_is_in_the_brief_only_for_the_factory() -> None:
@@ -186,10 +172,14 @@ def test_the_publish_job_asks_for_the_header_only_for_the_factory() -> None:
             node.write_text(f'#!/bin/sh\necho "$@" > {root}/calls\n', encoding="utf-8")
             node.chmod(0o755)
             script = root / "step.sh"
-            script.write_text("set -euo pipefail\nPR=7 HEAD_SHA=h OUT=o HARNESS=codex RUN_URL=u\n" + fragment, encoding="utf-8")
+            script.write_text(
+                "set -euo pipefail\nPR=7 HEAD_SHA=h OUT=o HARNESS=codex RUN_URL=u\n" + fragment, encoding="utf-8"
+            )
             env = {**os.environ, "PATH": f"{node.parent}:{os.environ['PATH']}", "FACTORY": factory}
             env.update({"PR": "7", "HEAD_SHA": "h", "OUT": "o", "HARNESS": "codex", "RUN_URL": "u"})
-            r = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False)
+            r = subprocess.run(
+                [bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False
+            )
             assert r.returncode == 0, r.stdout + r.stderr
             args = (root / "calls").read_text(encoding="utf-8").strip()
             assert args.endswith("--run-url u" + want), (factory, args)

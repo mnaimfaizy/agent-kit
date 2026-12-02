@@ -222,8 +222,6 @@ jobs:
           IS_FORK: ${{ inputs.is_fork }}
           # Whether this is Agent-kit's own repository: its dogfood review.
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
-          # The Factory's review Stage runs on the Launcher alone.
-          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -252,12 +250,6 @@ jobs:
               exit 1
               ;;
           esac
-          # The Factory's review Stage writes a trusted header and Stage check, so
-          # a reviewer on claude-code-action, whose report the agent writes, is refused.
-          if [ "${FACTORY:-}" = true ] && [ "$launcher" != true ]; then
-            echo "::error title=Factory review needs the Launcher::The Factory's review Stage runs on the Launcher only (codex, gemini or cursor). The $harness harness runs on claude-code-action here, where the agent writes the Review report. Set AGENT_KIT_REVIEW_HARNESS to codex, gemini or cursor."
-            exit 1
-          fi
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
@@ -564,6 +556,19 @@ jobs:
             echo "Harness: \`$HARNESS\` · Support Level: \`documented\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
+
+      - name: Refuse a Factory review off the Launcher
+        # The Factory's review Stage writes a trusted header and Stage check, so
+        # a reviewer on claude-code-action, whose Review report the agent writes,
+        # is refused before it starts. After the path is chosen, which may fall
+        # back to claude-code-action.
+        if: ${{ inputs.factory && steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true' }}
+        env:
+          HARNESS: ${{ steps.settings.outputs.harness }}
+        shell: bash
+        run: |
+          echo "::error title=Factory review needs the Launcher::The Factory's review Stage runs on the Launcher only (codex, gemini or cursor). The $HARNESS harness runs on claude-code-action here, where the agent writes the Review report. Set AGENT_KIT_REVIEW_HARNESS to codex, gemini or cursor."
+          exit 1
 
       - name: List the reviewer's open threads
         # ADR 0011: the reviewer's brief carries its open threads with their
