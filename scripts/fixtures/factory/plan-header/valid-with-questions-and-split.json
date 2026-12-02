@@ -1,0 +1,44 @@
+{
+  "description": "Optional questions and split are accepted.",
+  "criteria": ["The page exists"],
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: a docs change.",
+    "test_plan": [
+      {
+        "criterion": "The page exists",
+        "check": "manual",
+        "how": "Open the page."
+      }
+    ],
+    "questions": [
+      {
+        "question": "Which?",
+        "options": ["a", "b"],
+        "recommendation": "a",
+        "evidence": "x.md:1"
+      }
+    ],
+    "split": [
+      {
+        "title": "One",
+        "summary": "First.",
+        "allowed_paths": ["a/**"],
+        "blocked_by": []
+      },
+      {
+        "title": "Two",
+        "summary": "Second.",
+        "allowed_paths": ["b/**"],
+        "blocked_by": ["One"]
+      }
+    ]
+  },
+  "expect": {
+    "ok": true
+  }
+}

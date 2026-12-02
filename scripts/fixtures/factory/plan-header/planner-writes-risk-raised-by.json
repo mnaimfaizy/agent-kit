@@ -1,0 +1,24 @@
+{
+  "description": "Only the trusted step adds risk_raised_by.",
+  "criteria": ["The page exists"],
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: a docs change.",
+    "test_plan": [
+      {
+        "criterion": "The page exists",
+        "check": "manual",
+        "how": "Open the page."
+      }
+    ],
+    "risk_raised_by": ["x"]
+  },
+  "expect": {
+    "ok": false,
+    "errors": ["unknown key `risk_raised_by`"]
+  }
+}

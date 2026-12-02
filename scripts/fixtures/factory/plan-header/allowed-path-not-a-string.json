@@ -1,0 +1,23 @@
+{
+  "description": "A path that is not a string is refused.",
+  "criteria": ["The page exists"],
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": [7],
+    "size": "s",
+    "qa": "none: a docs change.",
+    "test_plan": [
+      {
+        "criterion": "The page exists",
+        "check": "manual",
+        "how": "Open the page."
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "errors": ["allowed_paths[0]: must be a non-empty string"]
+  }
+}
