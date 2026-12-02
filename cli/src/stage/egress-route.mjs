@@ -3,7 +3,6 @@
 // Launcher's allowlist proxy, to the harness's own hosts; the vendor key sits
 // in the sandbox; and a Stage result or bundle holding the key is refused.
 
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -111,9 +110,9 @@ const SCAN_MAX_BYTES = 1 << 30;
  * or an attribute chooses to show). The temporary repository is removed on
  * every path. Returns "key", "replaced" (the bundle carries refs/replace/), or
  * null when clean; a bundle that cannot be read throws.
- * @param {{ bundle: Buffer, root: string, commit: string, credential: string }} opts
+ * @param {{ runner: import("../exec.mjs").Runner, bundle: Buffer, root: string, commit: string, credential: string }} opts
  */
-export function scanBundleForKey({ bundle, root, commit, credential }) {
+export async function scanBundleForKey({ runner, bundle, root, commit, credential }) {
   const dir = mkdtempSync(join(tmpdir(), "agent-kit-key-scan-"));
   try {
     const empty = join(dir, "empty.conf");
@@ -124,34 +123,48 @@ export function scanBundleForKey({ bundle, root, commit, credential }) {
     mkdirSync(hooks);
     writeFileSync(file, bundle);
     const env = SCAN_ENV(empty);
-    const git = (args, input) => {
-      const r = spawnSync("git", ["-c", `core.hooksPath=${hooks}`, ...args], {
+    const git = async (args, input) => {
+      const r = await runner.start("git", ["-c", `core.hooksPath=${hooks}`, ...args], {
         env,
-        input,
-        maxBuffer: SCAN_MAX_BYTES,
+        stdin: input,
+        maxOutput: SCAN_MAX_BYTES,
         cwd: dir,
       });
-      if (r.error || r.status !== 0) {
+      if (r.status !== 0 || r.truncated) {
         throw new StepFailed([
           "FAILED  the agent's commits could not be read to check them for the model credential. Nothing was taken.",
         ]);
       }
       return r.stdout;
     };
-    git(["init", "-q", "--bare", repo]);
-    const inRepo = (args, input) => git(["--git-dir", repo, ...args], input);
-    inRepo(["fetch", "-q", "--no-tags", "--no-write-fetch-head", root, `${commit}:refs/base/tip`]);
-    const heads = git(["bundle", "list-heads", file]).toString("latin1");
+    await git(["init", "-q", "--bare", repo]);
+    const inRepo = async (args, input) => git(["--git-dir", repo, ...args], input);
+    await inRepo([
+      "fetch",
+      "-q",
+      "--no-tags",
+      "--no-write-fetch-head",
+      root,
+      `${commit}:refs/base/tip`,
+    ]);
+    const heads = (await git(["bundle", "list-heads", file])).toString("latin1");
     if (/ refs\/replace\//.test(heads)) return "replaced";
-    inRepo(["fetch", "-q", "--no-tags", "--no-write-fetch-head", file, "HEAD:refs/agent/tip"]);
-    const listed = inRepo(["rev-list", "--objects", "refs/agent/tip", "^refs/base/tip"]).toString(
-      "latin1",
-    );
+    await inRepo([
+      "fetch",
+      "-q",
+      "--no-tags",
+      "--no-write-fetch-head",
+      file,
+      "HEAD:refs/agent/tip",
+    ]);
+    const listed = (
+      await inRepo(["rev-list", "--objects", "refs/agent/tip", "^refs/base/tip"])
+    ).toString("latin1");
     const ids = listed
       .split("\n")
       .map((line) => line.split(" ")[0])
       .filter(Boolean);
-    const raw = inRepo(["cat-file", "--batch"], `${ids.join("\n")}\n`);
+    const raw = await inRepo(["cat-file", "--batch"], `${ids.join("\n")}\n`);
     return holdsKey(raw, credential) ? "key" : null;
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -163,16 +176,24 @@ export function scanBundleForKey({ bundle, root, commit, credential }) {
  * that holds the key (in any form keyForms names) fails the run, with nothing
  * written. The commits are scanned on the host from the bundle that came out
  * (`scanBundleForKey`), never in the sandbox. The message never repeats the key.
- * @param {{ definition: { WRITES_BUNDLE: boolean }, root: string, commit: string, credential: string, result: Buffer, bundle: Buffer | null }} opts
+ * @param {{ runner: import("../exec.mjs").Runner, definition: { WRITES_BUNDLE: boolean }, root: string, commit: string, credential: string, result: Buffer, bundle: Buffer | null }} opts
  */
-export function refuseHeldKey({ definition, root, commit, credential, result, bundle }) {
+export async function refuseHeldKey({
+  runner,
+  definition,
+  root,
+  commit,
+  credential,
+  result,
+  bundle,
+}) {
   const refused = (what) =>
     new StepFailed([
       `FAILED  the ${what} holds the model credential, which sat in the sandbox (the weaker form, ADR 0025). Nothing was taken.`,
     ]);
   if (holdsKey(result, credential)) throw refused("Stage result");
   if (!definition.WRITES_BUNDLE || !bundle) return;
-  const found = scanBundleForKey({ bundle, root, commit, credential });
+  const found = await scanBundleForKey({ runner, bundle, root, commit, credential });
   if (found === "key") throw refused("agent's commits");
   if (found === "replaced") {
     throw new StepFailed([

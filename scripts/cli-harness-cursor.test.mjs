@@ -15,6 +15,7 @@ import { dockerDriver } from "../cli/src/deep-scan/docker-driver.mjs";
 import { sbxDriver } from "../cli/src/deep-scan/sbx-driver.mjs";
 import { ADAPTERS } from "../cli/src/harness/adapters.mjs";
 import { cursor, FACTS, HOSTS } from "../cli/src/harness/cursor.mjs";
+import { systemRunner } from "../cli/src/exec.mjs";
 import { buildHarnesses, readHarnesses } from "../cli/src/harness/facts.mjs";
 import { resolveHarness } from "../cli/src/harness/resolve.mjs";
 import { LEVEL_CAPS, SUPPORT_LEVELS, SUPPORT_TABLE } from "../cli/src/harness/support-levels.mjs";
@@ -205,10 +206,11 @@ describe("the egress route", () => {
 
 describe("refusing a held key", () => {
   const definition = { WRITES_BUNDLE: true };
-  it("fails a Stage result that holds the key, naming nothing of it", () => {
-    assert.throws(
+  it("fails a Stage result that holds the key, naming nothing of it", async () => {
+    await assert.rejects(
       () =>
         refuseHeldKey({
+          runner: systemRunner,
           definition,
           root: ".",
           commit: "abc",
@@ -221,12 +223,13 @@ ${KEY}`),
     );
   });
 
-  it("checks no commits for a Stage that writes none, or made none", () => {
+  it("checks no commits for a Stage that writes none, or made none", async () => {
     for (const [def, bundle] of [
       [{ WRITES_BUNDLE: false }, Buffer.from("not read")],
       [definition, null],
     ]) {
-      refuseHeldKey({
+      await refuseHeldKey({
+        runner: systemRunner,
         definition: def,
         root: "/nowhere",
         commit: "abc",
@@ -294,7 +297,7 @@ describe("the commit key check, run for real on the host", () => {
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
-  const scan = (files, attributes, tamper) => {
+  const scan = async (files, attributes, tamper) => {
     const dir = mkdtempSync(join(tmpdir(), "key-scan-"));
     try {
       git(dir, "init", "-q");
@@ -316,32 +319,38 @@ describe("the commit key check, run for real on the host", () => {
       git(dir, "bundle", "create", "-q", bundle, `^${base}`, "HEAD");
       const data = readFileSync(bundle);
       rmSync(bundle, { force: true });
-      return scanBundleForKey({ bundle: data, root: dir, commit: base, credential: KEY });
+      return await scanBundleForKey({
+        runner: systemRunner,
+        bundle: data,
+        root: dir,
+        commit: base,
+        credential: KEY,
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   };
 
-  it("finds the key in a text file, a binary file, and behind a -diff attribute", () => {
-    assert.equal(scan({ "a.txt": `k=${KEY}\n` }), "key");
+  it("finds the key in a text file, a binary file, and behind a -diff attribute", async () => {
+    assert.equal(await scan({ "a.txt": `k=${KEY}\n` }), "key");
     assert.equal(
-      scan({ "a.bin": Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(KEY)]) }),
+      await scan({ "a.bin": Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(KEY)]) }),
       "key",
     );
-    assert.equal(scan({ "secret.txt": `k=${KEY}\n` }, "secret.txt -diff\n"), "key");
-    assert.equal(scan({ "a.txt": "nothing here\n" }), null);
+    assert.equal(await scan({ "secret.txt": `k=${KEY}\n` }, "secret.txt -diff\n"), "key");
+    assert.equal(await scan({ "a.txt": "nothing here\n" }), null);
   });
 
-  it("finds the key in a replaced blob, and in a commit message, as the real bytes", () => {
+  it("finds the key in a replaced blob, and in a commit message, as the real bytes", async () => {
     assert.equal(
-      scan({ "a.txt": `k=${KEY}\n` }, undefined, (dir, g) => {
+      await scan({ "a.txt": `k=${KEY}\n` }, undefined, (dir, g) => {
         writeFileSync(join(dir, "c.tmp"), "clean\n");
         g("replace", g("rev-parse", "HEAD:a.txt"), g("hash-object", "-w", "c.tmp"));
       }),
       "key",
     );
     assert.equal(
-      scan({ "a.txt": "fine\n" }, undefined, (_dir, g) => {
+      await scan({ "a.txt": "fine\n" }, undefined, (_dir, g) => {
         const msg = g(
           "commit-tree",
           g("rev-parse", "HEAD^{tree}"),
@@ -356,15 +365,15 @@ describe("the commit key check, run for real on the host", () => {
     );
   });
 
-  it("removes its temporary repository, clean or not", () => {
+  it("removes its temporary repository, clean or not", async () => {
     const before = readdirSync(tmpdir()).filter((n) => n.startsWith("agent-kit-key-scan-"));
-    scan({ "a.txt": `k=${KEY}\n` });
-    scan({ "a.txt": "x\n" });
+    await scan({ "a.txt": `k=${KEY}\n` });
+    await scan({ "a.txt": "x\n" });
     const after = readdirSync(tmpdir()).filter((n) => n.startsWith("agent-kit-key-scan-"));
     assert.deepEqual(after, before);
   });
 
-  it("refuses a bundle that ships refs/replace, and fails closed on one it cannot read", () => {
+  it("refuses a bundle that ships refs/replace, and fails closed on one it cannot read", async () => {
     const dir = mkdtempSync(join(tmpdir(), "key-scan-"));
     try {
       git(dir, "init", "-q");
@@ -398,7 +407,8 @@ describe("the commit key check, run for real on the host", () => {
         `refs/replace/${head}`,
       );
       assert.equal(
-        scanBundleForKey({
+        await scanBundleForKey({
+          runner: systemRunner,
           bundle: readFileSync(join(dir, "b")),
           root: dir,
           commit: base,
@@ -406,9 +416,10 @@ describe("the commit key check, run for real on the host", () => {
         }),
         "replaced",
       );
-      assert.throws(
+      await assert.rejects(
         () =>
           scanBundleForKey({
+            runner: systemRunner,
             bundle: Buffer.from("garbage"),
             root: dir,
             commit: base,

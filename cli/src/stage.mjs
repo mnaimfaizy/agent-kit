@@ -873,7 +873,15 @@ async function launch({
     : null;
   if (hosts !== null) {
     // On the host, from the bytes that came out: the sandbox's git is not trusted.
-    refuseHeldKey({ definition, root, commit, credential, result: file.data, bundle });
+    await refuseHeldKey({
+      runner,
+      definition,
+      root,
+      commit,
+      credential,
+      result: file.data,
+      bundle,
+    });
   }
   if (bundle) writeFileSync(files["--bundle"], bundle, { mode: 0o600, flag: "wx" });
   writeFileSync(files["--result"], definition.markStopped(file.data, stopped?.limit ?? null), {
