@@ -10,8 +10,9 @@
 - the publish job alone holds the App token: it is minted right before the push
   with Contents and Pull requests write for this repository, one job holds the
   key, and every status and comment is written by a job on GITHUB_TOKEN;
-- a diff is checked against the plan's Allowed paths before anything is
-  pushed, and the pushed bundle is the checked one.
+- the reusable gains steps and no job, a diff is checked against the plan's
+  Allowed paths (handed over before the agent starts) before any token exists
+  or anything is pushed, and the report job posts the note it leaves.
 
 Two seams: each workflow parsed as YAML, and a step's own script run under bash.
 """
@@ -38,7 +39,8 @@ MINT = "Mint the GitHub App token"
 PUSH = "Validate the bundle and push the branch"
 BRIEF = "Build the implement brief"
 SETTINGS = "Check the Factory settings"
-DIGEST = "Check this is the bundle the Allowed paths check read"
+CHECK = "Check the build against the plan's Allowed paths"
+RECORD = "Record how the build Stage ended"
 
 
 def load(path: Path) -> dict:
@@ -139,6 +141,17 @@ def minting_jobs(workflow: dict) -> list[str]:
     ]
 
 
+def test_the_factory_adds_steps_and_no_job() -> None:
+    original = subprocess.run(
+        ["git", "show", "f7fe6fb0b8544df0f5a84d684823f095f6e740a0:.github/workflows/agent-implement-reusable.yml"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert list(yaml.safe_load(original)["jobs"]) == list(jobs()), "agent-pipeline-contract holds the job set"
+
+
 def test_only_the_publish_job_holds_the_app_token_in_a_factory_run() -> None:
     workflow = load(REUSABLE)
     # The two jobs that can hold it; the pull request job is off in the Factory.
@@ -150,22 +163,24 @@ def test_only_the_publish_job_holds_the_app_token_in_a_factory_run() -> None:
         if "app-token" in yaml.safe_dump(job, width=4096) or "app_private_key }}" in yaml.safe_dump(job, width=4096)
     ]
     assert holders == ["publish", "draft-pr"], "no other job names the token or the key"
-    # The Factory's own jobs hold nothing but the job token.
-    for name in ("factory-check", "factory-finish"):
-        job = workflow["jobs"][name]
-        text = yaml.safe_dump(job, width=4096)
-        assert "app" not in {k.split("_")[0] for k in (job.get("env") or {})}
-        assert "secrets." not in text and "app-token" not in text
-        for s in job["steps"]:
-            if "GH_TOKEN" in s.get("env", {}):
-                assert s["env"]["GH_TOKEN"] == "${{ github.token }}", (name, s.get("name"))
-        assert job["permissions"] == {"contents": "read", "issues": "write"}
+    # In the publish job the token reaches the push step alone (which also opens the pull request).
+    uses_token = [
+        s.get("name")
+        for s in workflow["jobs"]["publish"]["steps"]
+        if "steps.app-token.outputs" in yaml.safe_dump(s, width=4096)
+    ]
+    assert uses_token == [PUSH]
+    # The Allowed paths check runs without it, and without any GitHub credential.
+    check = step("publish", CHECK)
+    assert "GH_TOKEN" not in check["env"] and "app-token" not in yaml.safe_dump(check)
+    assert "secrets." not in yaml.safe_dump(check)
 
 
 def test_the_token_is_minted_right_before_the_push_for_this_repository_alone() -> None:
     publish = jobs()["publish"]
     names = [s.get("name") for s in publish["steps"]]
     assert names.index(MINT) + 1 == names.index(PUSH), "the mint step is the one right before the push"
+    assert names.index(CHECK) < names.index(MINT), "nothing is minted for a build that failed its check"
     mint = step("publish", MINT)
     assert mint["uses"] == ACTION
     # No owner, no repositories (the current repository alone), no workflows
@@ -178,59 +193,30 @@ def test_the_token_is_minted_right_before_the_push_for_this_repository_alone() -
         "permission-pull-requests": "write",
     }
     assert "continue-on-error" not in mint
+    for gated in (step("publish", MINT)["if"], step("publish", PUSH)["if"]):
+        assert "!inputs.factory || steps.factory-check.outputs.ending == 'ok'" in gated
+    assert "inputs.app_id != ''" in mint["if"]
 
 
-def test_publish_runs_only_for_a_build_that_passed_its_check() -> None:
+def test_publish_checks_the_diff_before_any_push_from_the_paths_handed_over_before_the_agent() -> None:
     publish = jobs()["publish"]
-    assert publish["needs"] == ["prepare", "launch", "factory-check"]
-    condition = publish["if"]
-    assert "!inputs.factory || needs.factory-check.outputs.ending == 'ok'" in condition
-    assert "needs.launch.result == 'success'" in condition
-    check = jobs()["factory-check"]
-    assert check["needs"] == ["prepare", "launch"]
-    assert "inputs.factory" in check["if"] and "needs.launch.result == 'success'" in check["if"]
-    assert check["outputs"]["ending"] == "${{ steps.check.outputs.ending }}"
-    assert check["outputs"]["bundle_sha256"] == "${{ steps.check.outputs.bundle_sha256 }}"
-    run = step("factory-check", "Check the build against the plan's Allowed paths")["run"]
-    assert "sweep.mjs build-check" in run and "${{" not in run
-
-
-def test_the_pushed_bundle_is_the_bundle_that_was_checked() -> None:
-    digest = step("publish", DIGEST)
-    assert digest["if"] == "inputs.factory"
-    assert digest["env"]["CHECKED"] == "${{ needs.factory-check.outputs.bundle_sha256 }}"
-    names = [s.get("name") for s in jobs()["publish"]["steps"]]
-    assert names.index(DIGEST) < names.index(MINT), "refused before the token exists"
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        (root / "implement-stage").mkdir()
-        bundle = root / "implement-stage" / "branch.bundle"
-        bundle.write_bytes(b"bundle")
-        sha = subprocess.run(
-            [
-                shutil.which("shasum") or "sha256sum",
-                *(["-a", "256"] if shutil.which("shasum") else []),
-                bundle.as_posix(),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.split()[0]
-        script = root / "step.sh"
-        script.write_text(digest["run"], encoding="utf-8")
-        # The step uses sha256sum (the runner's); fake it where the host has none.
-        fake = root / "bin"
-        fake.mkdir()
-        (fake / "sha256sum").write_text(f'#!/bin/sh\necho "{sha}  $1"\n', encoding="utf-8")
-        (fake / "sha256sum").chmod(0o755)
-        env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "RUNNER_TEMP": tmp}
-        ok = subprocess.run([bash(), script.as_posix()], env={**env, "CHECKED": sha}, capture_output=True, text=True)
-        assert ok.returncode == 0, ok.stdout + ok.stderr
-        for checked in ("", "0" * 64):
-            bad = subprocess.run(
-                [bash(), script.as_posix()], env={**env, "CHECKED": checked}, capture_output=True, text=True
-            )
-            assert bad.returncode == 1 and "Nothing was pushed" in bad.stdout
+    assert publish["needs"] == ["prepare", "launch"]
+    check = step("publish", CHECK)
+    assert check["if"] == "inputs.factory" and check["id"] == "factory-check"
+    assert "sweep.mjs build-check" in check["run"] and "${{" not in check["run"]
+    assert "--allowed-paths" in check["run"]
+    outputs = publish["outputs"]
+    assert outputs["factory_ending"] == "${{ steps.factory-check.outputs.ending }}"
+    assert outputs["factory_note"] == "${{ steps.factory-check.outputs.note }}"
+    # The paths are uploaded by the launch job's trusted step, before the agent runs.
+    launch_names = [s.get("name") for s in jobs()["launch"]["steps"]]
+    upload = step("launch", "Hand over the Factory's Allowed paths")
+    assert upload["with"]["name"] == "agent-kit-factory-plan" and upload["if"] == "inputs.factory"
+    assert launch_names.index(upload["name"]) < launch_names.index("Run the implementer (agent-kit stage implement)")
+    download = step("publish", "Fetch the Factory's Allowed paths")
+    assert download["with"]["name"] == "agent-kit-factory-plan" and download["if"] == "inputs.factory"
+    names = [s.get("name") for s in publish["steps"]]
+    assert names.index(download["name"]) < names.index(CHECK)
 
 
 def test_statuses_and_comments_stay_on_the_job_token() -> None:
@@ -242,14 +228,93 @@ def test_statuses_and_comments_stay_on_the_job_token() -> None:
     push = step("publish", PUSH)
     assert push["env"]["GH_TOKEN"] == "${{ steps.app-token.outputs.token || github.token }}"
     assert "sweep.mjs build-pr" in push["run"]
-    # The note for a Stage that left nothing is the job token's.
-    finish = step("factory-finish", "Record a build that ended without a verified head")
-    assert finish["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert "sweep.mjs build-finish" in finish["run"]
-    assert "always()" in jobs()["factory-finish"]["if"] and "inputs.factory" in jobs()["factory-finish"]["if"]
-    assert finish["env"]["LAUNCH"] == "${{ needs.launch.result }}"
-    assert finish["env"]["CHECK"] == "${{ needs.factory-check.outputs.ending }}"
-    assert finish["env"]["PUBLISH"] == "${{ needs.publish.result }}"
+    # The note is posted by the report job: GITHUB_TOKEN, issues: write, and nothing else.
+    report = jobs()["report"]
+    assert report["permissions"] == {"issues": "write"}
+    record = step("report", RECORD)
+    assert record["if"] == "inputs.factory"
+    assert record["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert "secrets." not in yaml.safe_dump(record) and "app-token" not in yaml.safe_dump(record)
+    assert record["env"]["LAUNCH"] == "${{ needs.launch.result }}"
+    assert record["env"]["PUBLISH"] == "${{ needs.publish.result }}"
+    assert record["env"]["ENDING"] == "${{ needs.publish.outputs.factory_ending }}"
+    assert record["env"]["NOTE"] == "${{ needs.publish.outputs.factory_note }}"
+    assert "${{" not in record["run"]
+    # It runs even when the status comment could not be posted.
+    assert "inputs.factory" in report["if"] and "always()" in report["if"]
+    assert step("report", "Edit the status comment to the outcome")["if"] == "needs.prepare.outputs.comment_id != ''"
+
+
+def run_record(env: dict[str, str]) -> tuple[subprocess.CompletedProcess, list[list[str]]]:
+    """The report job's record step, with a gh that logs its arguments."""
+    run = step("report", RECORD)["run"]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "bin").mkdir()
+        (root / "bin" / "gh").write_text(
+            '#!/bin/sh\nprintf \'%s\\0\' "$@" >> "$CALLS"\nprintf \'\\1\' >> "$CALLS"\n', encoding="utf-8"
+        )
+        (root / "bin" / "gh").chmod(0o755)
+        script = root / "step.sh"
+        script.write_text(run, encoding="utf-8")
+        full = {
+            **os.environ,
+            "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
+            "CALLS": (root / "calls").as_posix(),
+            "GITHUB_REPOSITORY": "o/r",
+            "ISSUE": "7",
+            "CLAIM": "b7",
+            "ATTEMPT": "2",
+            "LAUNCH": "success",
+            "PUBLISH": "success",
+            "ENDING": "ok",
+            "NOTE": "",
+            "PR_URL": "https://github.com/o/r/pull/9",
+            **env,
+        }
+        done = subprocess.run([bash(), script.as_posix()], env=full, cwd=root, capture_output=True, text=True)
+        calls = []
+        if (root / "calls").exists():
+            for call in (root / "calls").read_text(encoding="utf-8").split("\x01"):
+                if call:
+                    calls.append(call.split("\0")[:-1])
+        return done, calls
+
+
+def b64(text: str) -> str:
+    import base64
+
+    return base64.b64encode(text.encode()).decode()
+
+
+def test_the_report_posts_the_note_the_check_left_and_a_note_for_a_stage_that_left_nothing() -> None:
+    # A build that ended in a pull request leaves nothing.
+    done, calls = run_record({})
+    assert done.returncode == 0 and calls == []
+    # The check's own note (a refused diff, or a wider-paths request), as the trusted step wrote it.
+    for ending in ("failed", "wider-paths"):
+        note = f"<!-- factory:build-failed claim=b7 -->\nmulti\nline {ending}"
+        done, calls = run_record({"ENDING": ending, "NOTE": b64(note), "PUBLISH": "failure", "PR_URL": ""})
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert calls == [["api", "-X", "POST", "repos/o/r/issues/7/comments", "-f", f"body={note}"]]
+    # A Stage that left nothing: one failed Attempt, in the kit's own words.
+    for env, said in (
+        ({"LAUNCH": "failure", "PUBLISH": "skipped", "ENDING": "", "PR_URL": ""}, "left no usable result"),
+        ({"ENDING": "", "PR_URL": ""}, "was not checked"),
+        ({"PUBLISH": "failure", "PR_URL": ""}, "push or the pull request failed"),
+    ):
+        done, calls = run_record(env)
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert len(calls) == 1 and calls[0][:5] == ["api", "-X", "POST", "repos/o/r/issues/7/comments", "-f"]
+        body = calls[0][5].removeprefix("body=")
+        assert body.startswith("<!-- factory:build-failed claim=b7 -->\n") and said in body and "attempt 2" in body
+    # The sweep reads that marker back for exactly this Claim, from the engine alone.
+    read = node_eval(
+        'import { buildFailureFor } from "./cli/src/factory/build/notes.mjs";'
+        'const body = "<!-- factory:build-failed claim=b7 -->\\nx";'
+        'console.log(JSON.stringify(buildFailureFor([{ id: 1, author: "github-actions[bot]", body }], (l) => l === "github-actions[bot]", "b7")));'
+    )
+    assert json.loads(read) == {"commentId": 1}
 
 
 def test_the_report_names_the_pull_request_the_publish_job_opened() -> None:
@@ -355,12 +420,12 @@ def test_the_factory_settings_are_checked_before_any_agent_starts() -> None:
 
 
 def test_the_factory_keeps_a_consumer_on_claude_code_on_the_launcher() -> None:
-    settings = step("prepare", "Check the harness, model, effort and credential")
-    assert settings["env"]["FACTORY"] == "${{ inputs.factory }}"
-    assert 'if [ "${FACTORY:-false}" = true ]; then launcher=true; fi' in settings["run"]
+    # The settings step's env is held by stage-settings-contract: the Factory touches the next step.
+    assert "FACTORY" not in step("prepare", "Check the harness, model, effort and credential")["env"]
     choose = step("prepare", "Choose how the implementer runs")
     assert choose["env"]["FACTORY"] == "${{ inputs.factory }}"
-    assert '[ "${FACTORY:-false}" != true ]' in choose["run"]
+    assert 'if [ "${FACTORY:-false}" = true ]; then LAUNCHER=true; fi' in choose["run"]
+    assert '[ "${FACTORY:-false}" != true ]' in choose["run"], "never demoted to claude-code-action"
 
 
 def run_brief(factory: str) -> str:

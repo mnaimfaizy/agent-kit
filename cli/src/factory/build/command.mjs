@@ -8,26 +8,23 @@
 //   build-plan   --issue <n> --plan-out <file> --paths-out <file>
 //                writes the latest plan comment and its Allowed paths for the
 //                builder's brief. No valid plan: exit 1.
-//   build-check  --issue <n> --claim <nonce> --attempt <n> --bundle <file>
-//                --result <file> --base-sha <sha>
-//                runs after the builder, before anything is pushed. It reads
-//                the bundle as git objects (never a checkout), refuses a diff
-//                outside the latest plan's Allowed paths as one failed Attempt,
-//                and turns a wider-paths result into a Decision Request.
-//                Prints `ending=ok|wider-paths|failed` and `bundle_sha256=`
-//                to GITHUB_OUTPUT. Exit 0 for ok and wider-paths, 1 for failed.
+//   build-check  --issue <n> --claim <nonce> --attempt <n> --allowed-paths <file>
+//                --bundle <file> --result <file> --base-sha <sha>
+//                runs in the publish job after the builder, before any token
+//                exists or anything is pushed. It reads the bundle as git
+//                objects (never a checkout), refuses a diff outside the plan's
+//                Allowed paths as one failed Attempt, and turns a wider-paths
+//                result into a Decision Request. It reads and writes no GitHub
+//                state: it prints `ending=ok|wider-paths|failed` and `note=`
+//                (the comment for the report job to post, base64) to
+//                GITHUB_OUTPUT. Exit 0 for ok and wider-paths, 1 for failed.
 //   build-pr     --issue <n> --base-branch <b> --branch <name> --sha <sha> --result <file>
 //                runs in the publish job, after the push, with the App's token as
 //                GH_TOKEN: opens the pull request that closes the issue (the one
 //                call whose token starts CI). Prints `number=` and `url=`.
-//   build-finish --issue <n> --claim <nonce> --attempt <n> --launch <result>
-//                --check <ending> --publish <result>
-//                leaves the failure note for a Stage that ended with neither a
-//                pull request nor a note, so the Dispatcher counts the Attempt.
-//
-// Exit 2 is a usage error. Nothing the agent wrote reaches a log, and the
-// comments are written with the job's `GITHUB_TOKEN`: the App token is in no
-// command of this file.
+// Exit 2 is a usage error. Nothing the agent wrote reaches a log. Only build-pr
+// is run with the App's token, and it writes no comment: the notes are posted
+// by the report job, with the job's `GITHUB_TOKEN`.
 
 import { createHash } from "node:crypto";
 
@@ -37,13 +34,7 @@ import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { factoryPullRequestText } from "./pull-request.mjs";
-import {
-  buildFailureFor,
-  parseWiderPathsRequest,
-  renderBuildFailure,
-  renderWiderPathsRequest,
-  widerPathsRequestFor,
-} from "./notes.mjs";
+import { parseWiderPathsRequest, renderBuildFailure, renderWiderPathsRequest } from "./notes.mjs";
 
 const BUILD_REPO_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const BUILD_FULL_SHA = /^[0-9a-f]{40}$/;
@@ -171,51 +162,48 @@ export function bundleChangedPaths({ git, bundle, baseSha }) {
   return { paths: [...seen], commits: commits.length };
 }
 
-export function runBuildCheck({ gh, git, env, args, readFile, appendOutput, out, err, tracker }) {
-  const c = stepContext({
-    gh,
-    env,
-    args,
-    tracker,
-    err,
-    need: ["claim", "attempt", "bundle", "result", "base-sha"],
-  });
-  if (c.usage) {
-    err(`build-check: ${c.usage}`);
-    return 2;
-  }
-  const claim = c.option("claim");
-  const attempt = Number(c.option("attempt"));
-  const baseSha = c.option("base-sha");
-  if (!/^[A-Za-z0-9._:+-]+$/.test(claim) || !Number.isInteger(attempt) || attempt < 1) {
-    err("build-check: --claim or --attempt is not valid");
-    return 2;
-  }
-  if (!BUILD_FULL_SHA.test(baseSha)) {
-    err("build-check: --base-sha is not a full sha");
-    return 2;
-  }
-  const ending = (value) => appendOutput(`ending=${value}`);
-  const fail = (comments, reasons) => {
-    try {
-      if (!buildFailureFor(comments, c.isEngine, claim)) {
-        c.tracker.postComment(c.issue, renderBuildFailure({ claim, attempt, reasons }));
-      }
-    } catch (error) {
-      err(`::warning title=Failure note not posted::${String(error.message).replace(/\s+/g, " ")}`);
+export function runBuildCheck({ git, env, args, readFile, appendOutput, out, err }) {
+  const option = optionReader(args);
+  const issue = option("issue") ?? "";
+  const claim = option("claim") ?? "";
+  const attempt = Number(option("attempt"));
+  const baseSha = option("base-sha") ?? "";
+  for (const name of ["allowed-paths", "bundle", "result"]) {
+    if (!option(name)) {
+      err(`build-check: --${name} is missing`);
+      return 2;
     }
+  }
+  if (!/^[1-9][0-9]*$/.test(issue) || !/^[A-Za-z0-9._:+-]+$/.test(claim)) {
+    err("build-check: --issue or --claim is not valid");
+    return 2;
+  }
+  if (!Number.isInteger(attempt) || attempt < 1 || !BUILD_FULL_SHA.test(baseSha)) {
+    err("build-check: --attempt or --base-sha is not valid");
+    return 2;
+  }
+  // The ending, and the comment the report job posts for it (base64, one line).
+  const end = (ending, note) => {
+    appendOutput(`ending=${ending}`);
+    if (note) appendOutput(`note=${Buffer.from(note, "utf8").toString("base64")}`);
+  };
+  const fail = (reasons) => {
     err(`::error title=Build refused::${reasons[0]}`);
-    ending("failed");
+    end("failed", renderBuildFailure({ claim, attempt, reasons }));
     return 1;
   };
-  let comments = [];
   try {
-    const read = readPlan(c.tracker, c.issue, c.isEngine);
-    comments = read.comments;
-    if (!read.plan) return fail(comments, ["the issue has no valid plan of the engine's"]);
-    const allowed = read.plan.header.allowed_paths;
+    const rawPaths = readFile(option("allowed-paths"));
+    const allowed = rawPaths
+      ? Buffer.from(rawPaths)
+          .toString("utf8")
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+      : [];
+    if (allowed.length === 0) return fail(["the plan's Allowed paths are missing"]);
 
-    const rawResult = readFile(c.option("result"));
+    const rawResult = readFile(option("result"));
     let result;
     try {
       result = rawResult ? JSON.parse(Buffer.from(rawResult).toString("utf8")) : null;
@@ -223,103 +211,51 @@ export function runBuildCheck({ gh, git, env, args, readFile, appendOutput, out,
       result = null;
     }
     if (!result || typeof result.title !== "string" || typeof result.body !== "string") {
-      return fail(comments, ["the implementer's result is missing or not a title and a body"]);
+      return fail(["the implementer's result is missing or not a title and a body"]);
     }
 
     const request = parseWiderPathsRequest(result);
-    if (request?.error) return fail(comments, [request.error]);
+    if (request?.error) return fail([request.error]);
     if (request) {
-      if (!widerPathsRequestFor(comments, c.isEngine, claim)) {
-        c.tracker.postComment(
-          c.issue,
-          renderWiderPathsRequest({ claim, attempt, currentPaths: allowed, request }),
-        );
-      }
       out(`The builder asked for ${request.paths.length} wider path(s): nothing is pushed.`);
-      ending("wider-paths");
+      end(
+        "wider-paths",
+        renderWiderPathsRequest({ claim, attempt, currentPaths: allowed, request }),
+      );
       return 0;
     }
 
-    const rawBundle = readFile(c.option("bundle"));
-    if (!rawBundle) return fail(comments, ["the implementer left no bundle"]);
+    if (!readFile(option("bundle"))) return fail(["the implementer left no bundle"]);
     let changed;
     try {
-      changed = bundleChangedPaths({ git, bundle: c.option("bundle"), baseSha });
+      changed = bundleChangedPaths({ git, bundle: option("bundle"), baseSha });
     } catch (error) {
       // git's own errors can quote the bundle; the kit's reasons do not.
-      const own = /^the bundle holds/.test(error.message) || /no new commit/.test(error.message);
-      return fail(comments, [own ? error.message : "the bundle could not be read as git objects"]);
+      const own = /^the bundle holds|no new commit/.test(error.message);
+      return fail([own ? error.message : "the bundle could not be read as git objects"]);
     }
     if (changed.paths.length === 0) {
-      return fail(comments, [
-        "the build changed no file, so there is nothing to open a pull request for",
-      ]);
+      return fail(["the build changed no file, so there is nothing to open a pull request for"]);
     }
     const verdict = checkAllowedPaths({ allowedPaths: allowed, changedPaths: changed.paths });
     if (!verdict.ok) {
       const shown = verdict.outside.slice(0, MAX_LISTED_PATHS);
       const more = verdict.outside.length - shown.length;
-      return fail(comments, [
+      return fail([
         `the diff changes ${verdict.outside.length} path(s) outside the plan's Allowed paths:`,
         ...shown,
         ...(more > 0 ? [`and ${more} more`] : []),
       ]);
     }
-    appendOutput(`bundle_sha256=${createHash("sha256").update(rawBundle).digest("hex")}`);
     out(`The diff of ${changed.commits} commit(s) stays inside the plan's Allowed paths.`);
-    ending("ok");
+    end("ok");
     return 0;
   } catch (error) {
     err(`::error title=Build check failed::${String(error.message).replace(/\s+/g, " ")}`);
-    ending("failed");
-    return 1;
-  }
-}
-
-export function runBuildFinish({ gh, env, args, out, err, tracker }) {
-  const c = stepContext({
-    gh,
-    env,
-    args,
-    tracker,
-    err,
-    need: ["claim", "attempt", "launch", "publish"],
-  });
-  if (c.usage) {
-    err(`build-finish: ${c.usage}`);
-    return 2;
-  }
-  const claim = c.option("claim");
-  const attempt = Number(c.option("attempt"));
-  if (!/^[A-Za-z0-9._:+-]+$/.test(claim) || !Number.isInteger(attempt) || attempt < 1) {
-    err("build-finish: --claim or --attempt is not valid");
-    return 2;
-  }
-  const launch = c.option("launch");
-  const check = c.option("check") ?? "";
-  const publish = c.option("publish");
-  try {
-    // A Stage that ended in a pull request has nothing to record; one that
-    // ended in a wider-paths request or a note of its own already did.
-    if (launch === "success" && check === "ok" && publish === "success") return 0;
-    const comments = c.tracker.readComments(c.issue);
-    if (
-      buildFailureFor(comments, c.isEngine, claim) ||
-      widerPathsRequestFor(comments, c.isEngine, claim)
-    ) {
-      return 0;
-    }
-    const reason =
-      launch !== "success"
-        ? "the implementer left no usable result"
-        : check !== "ok"
-          ? "the build was not checked"
-          : "the result or the bundle was refused, or the push or the pull request failed";
-    c.tracker.postComment(c.issue, renderBuildFailure({ claim, attempt, reasons: [reason] }));
-    out(`Recorded one failed Attempt: ${reason}.`);
-    return 0;
-  } catch (error) {
-    err(`::error title=Failure not recorded::${String(error.message).replace(/\s+/g, " ")}`);
+    end(
+      "failed",
+      renderBuildFailure({ claim, attempt, reasons: ["the build could not be checked"] }),
+    );
     return 1;
   }
 }

@@ -5,11 +5,12 @@ The build Stage turns a claimed `factory:planned` task into a pull request that 
 ## How a task is built
 
 1. The Dispatcher finds a `factory:planned` task with a valid plan and a free slot, writes a Claim (`stage=build`, `attempt=<n>`), moves it to `factory:building` and starts the `factory-build` Caller with `issue`, `attempt` and `claim`.
-2. The Caller wraps today's implement reusable, `agent-implement-reusable.yml`, with `factory: true`. The `prepare` job refuses the run unless the App is set, `verify_commands` is empty and the Caller names the branch `factory/{{entityNumber}}/attempt-<attempt>`.
-3. The `launch` job reads the latest plan comment and its Allowed paths with the Kit-owned bundle (`node .github/agent-factory/sweep.mjs build-plan`), and the builder runs in the Launcher sandbox, with no GitHub token, on a brief that lists the Allowed paths and the Factory's build rules (`.github/agent-factory/builder-prompt.md`).
-4. The `factory-check` job reads the builder's bundle **as git objects, never as a checkout** (`build-check`), and runs [the Allowed paths check](#the-allowed-paths-check) on every path every commit changes. One path outside is one failed Attempt: nothing is pushed, and a note says which paths (`<!-- factory:build-failed claim=<nonce> -->`).
-5. The `publish` job alone holds the App token. It checks that the bundle is the one the check read (a digest), mints the token, validates the bundle as today's implement flow does (ADR 0005's rules, no workflow file), pushes `factory/<issue>/attempt-<n>` and opens the pull request with `node .github/agent-factory/sweep.mjs build-pr`.
-6. The pull request's CI starts with no approval, because its author is the App. When it is green, the next sweep moves the task to `factory:reviewing` and releases the Claim `done`.
+2. The Caller wraps today's implement reusable, `agent-implement-reusable.yml`, with `factory: true`. The reusable gains steps and **no job**. Its `prepare` job refuses the run unless the App is set, `verify_commands` is empty and the Caller names the branch `factory/{{entityNumber}}/attempt-<attempt>`.
+3. The `launch` job reads the latest plan comment and its Allowed paths with the Kit-owned bundle (`node .github/agent-factory/sweep.mjs build-plan`), uploads the Allowed paths as their own artifact (`agent-kit-factory-plan`) **before the agent starts**, and runs the builder in the Launcher sandbox, with no GitHub token, on a brief that lists the Allowed paths and the Factory's build rules (`.github/agent-factory/builder-prompt.md`).
+4. The `publish` job downloads both artifacts and runs `build-check` first, before any token exists. It reads the builder's bundle **as git objects, never as a checkout**, and runs [the Allowed paths check](#the-allowed-paths-check) on every path every commit changes. One path outside is one failed Attempt: nothing is pushed or minted, and the check leaves a note for the Claim (`<!-- factory:build-failed claim=<nonce> -->`) that says which paths. It reads and writes no GitHub state.
+5. The same job mints the App token, validates the bundle as today's implement flow does (ADR 0005's rules, no workflow file), pushes `factory/<issue>/attempt-<n>` and opens the pull request with `node .github/agent-factory/sweep.mjs build-pr`.
+6. The `report` job, on `GITHUB_TOKEN`, posts the note the check left (or, for a Stage that left nothing, a failure note of its own).
+7. The pull request's CI starts with no approval, because its author is the App. When it is green, the next sweep moves the task to `factory:reviewing` and releases the Claim `done`.
 
 A non-factory implement run is unchanged: `factory` is off by default, the three new inputs (`factory`, `factory_claim`, `factory_attempt`) do nothing then, and the reusable's existing contract suites pass untouched.
 
@@ -21,14 +22,14 @@ A non-factory implement run is unchanged: `factory` is off by default, the three
 - One with no wildcard may be a folder, so `docs/factory` covers `docs/factory/build.md` but not `docs/factory-notes.md`.
 - A changed path that is absolute, holds `..`, an empty segment, a backslash or a control character is outside whatever matches it.
 - Renames are off, so a moved file lists both ends. An empty list of Allowed paths allows nothing.
-- It checks the **latest** plan's paths, read when the check runs. A diff of no file at all (an empty build) is a failed Attempt too: there is nothing to open a pull request for.
+- It checks the plan's paths as the launch job read them, the latest plan when the build started. A diff of no file at all (an empty build) is a failed Attempt too: there is nothing to open a pull request for.
 
 ## The wider-paths ending
 
 The implement Stage's result is `{ title, body }` and the Stage needs one commit. A builder that cannot finish inside the Allowed paths therefore ends like this, as its brief says:
 
 - one empty commit, and a result whose title starts `wider-paths:` and whose body holds exactly one fenced `agent-kit-wider-paths` block of JSON: `{ "paths": [...], "reason": "..." }` (one to 20 relative paths, no `..`, backslash or backtick);
-- the `factory-check` job posts a Decision Request for the Claim (`<!-- factory:decision-request kind=wider-paths claim=<nonce> -->`) with the request as Q1 and the builder's reason as untrusted, quoted text, and pushes nothing;
+- the check turns that into a Decision Request for the Claim (`<!-- factory:decision-request kind=wider-paths claim=<nonce> -->`) with the request as Q1 and the builder's reason as untrusted, quoted text, and the report job posts it; nothing is pushed;
 - the next sweep moves the task to `factory:needs-decision` and releases the Claim `question`, with no Attempt counted.
 
 A request that cannot be read (no block, two blocks, bad JSON, a path with `..`) is one failed Attempt, not a request. The Decision Request is the minimal form for now: the reply format and the reader are a later ticket, so a person widens by getting a new plan and setting `factory:planned` again.
@@ -38,8 +39,8 @@ A request that cannot be read (no block, two blocks, bad JSON, a path with `..`)
 The Factory's App is the optional Consumer App of [#469](https://github.com/mnaimfaizy/agent-kit/issues/469), not a second one: the same `AGENT_KIT_APP_ID` variable and `AGENT_KIT_APP_PRIVATE_KEY` secret, with Contents and Pull requests write only and Workflows off.
 
 - **One job holds the token.** `publish` mints it with `actions/create-github-app-token`, with no `owner` and no `repositories` (so this repository alone), the two permissions, and no `workflows` permission. The step is the one right before the push. An installation token lasts one hour at most, and is revoked when the job ends.
-- **Its uses are the push and the pull request.** The token is the push step's `GH_TOKEN`; the same step then runs `build-pr`, which makes a handful of calls: read the branch, list pull requests for it, open one.
-- **Everything else is `GITHUB_TOKEN`.** The Allowed paths note, the Decision Request and the "Stage left nothing" note are written by `factory-check` and `factory-finish`, which hold only `contents: read` and `issues: write` and never see the key. `scripts/factory-build-workflow-contract.test.py` holds all of this.
+- **Its uses are the push and the pull request.** The token is the push step's `GH_TOKEN` (the one step that names it); the same step then runs `build-pr`, which makes three calls: read the branch, list pull requests for it, open one. It writes no comment.
+- **Everything else is `GITHUB_TOKEN`.** The Allowed paths note, the Decision Request and the "Stage left nothing" note are posted by the `report` job, which holds only `issues: write` and never sees the key. The check step runs with no credential at all. `scripts/factory-build-workflow-contract.test.py` holds all of this.
 - **Not built yet:** the `factory-publish` environment secret and `agent-kit factory setup`. Until then the key is the repository secret #469 already uses, and the `factory-build` Caller cannot add a job `environment` (a Caller job that `uses:` a reusable cannot set one).
 
 ## The pull request

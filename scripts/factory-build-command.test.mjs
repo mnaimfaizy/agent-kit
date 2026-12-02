@@ -1,7 +1,7 @@
 // The build Stage's trusted commands (#506), over a fake tracker and a real
-// git: build-plan reads the latest plan, build-check refuses a diff outside its
-// Allowed paths as one failed Attempt or turns a wider-paths result into a
-// Decision Request, build-finish records a Stage that ended with nothing.
+// git: build-plan reads the latest plan, and build-check (offline: it reads and
+// writes no GitHub state) refuses a diff outside the plan's Allowed paths as
+// one failed Attempt or turns a wider-paths result into a Decision Request.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,9 +12,9 @@ import { test } from "node:test";
 import {
   bundleChangedPaths,
   runBuildCheck,
-  runBuildFinish,
   runBuildPlan,
 } from "../cli/src/factory/build/command.mjs";
+import { buildFailureFor, widerPathsRequestFor } from "../cli/src/factory/build/notes.mjs";
 import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
 
 const BOT = "github-actions[bot]";
@@ -83,17 +83,25 @@ function repoWith(files) {
   return { dir, work, base, bundle };
 }
 
-function check({ comments, files, result, bundleOverride }) {
+const isEngine = (login) => login === BOT;
+
+/** The comment build-check left for the report job to post, or null. */
+const noteOf = (outputs) => {
+  const line = outputs.find((l) => l.startsWith("note="));
+  return line ? Buffer.from(line.slice("note=".length), "base64").toString("utf8") : null;
+};
+
+function check({ allowed = HEADER.allowed_paths, files, result, bundleOverride }) {
   const repo = repoWith(files);
-  const tracker = fakeTracker(comments);
   const resultFile = join(repo.dir, "implement.json");
   writeFileSync(resultFile, JSON.stringify(result ?? { title: "Add the page", body: "Done." }));
+  const pathsFile = join(repo.dir, "allowed-paths.txt");
+  writeFileSync(pathsFile, allowed.length ? `${allowed.join("\n")}\n` : "");
   const outputs = [];
   const errs = [];
   const code = runBuildCheck({
-    gh: () => assert.fail("no gh"),
     git: sh(repo.work),
-    env: { GITHUB_REPOSITORY: "o/r" },
+    env: {},
     args: [
       "--issue",
       "7",
@@ -101,6 +109,8 @@ function check({ comments, files, result, bundleOverride }) {
       "b7",
       "--attempt",
       "1",
+      "--allowed-paths",
+      pathsFile,
       "--bundle",
       bundleOverride ?? repo.bundle,
       "--result",
@@ -118,109 +128,88 @@ function check({ comments, files, result, bundleOverride }) {
     appendOutput: (line) => outputs.push(line),
     out: () => {},
     err: (line) => errs.push(line),
-    tracker,
   });
-  return { code, outputs, errs, tracker };
+  return { code, outputs, errs, note: noteOf(outputs) };
 }
 
-test("a diff inside the Allowed paths is ok, with the bundle's digest", () => {
-  const r = check({ comments: [planComment()], files: { "docs/a.md": "a\n", "README.md": "r\n" } });
+test("a diff inside the Allowed paths is ok and leaves no note", () => {
+  const r = check({ files: { "docs/a.md": "a\n", "README.md": "r\n" } });
   assert.equal(r.code, 0, r.errs.join("\n"));
-  assert.ok(r.outputs.includes("ending=ok"));
-  assert.ok(r.outputs.some((l) => /^bundle_sha256=[0-9a-f]{64}$/.test(l)));
-  assert.deepEqual(r.tracker.posted, []);
+  assert.deepEqual(r.outputs, ["ending=ok"]);
 });
 
-test("a diff outside the Allowed paths is one failed Attempt: a note, ending=failed, exit 1", () => {
-  const r = check({ comments: [planComment()], files: { "docs/a.md": "a\n", "cli/x.mjs": "x\n" } });
+test("a diff outside the Allowed paths is one failed Attempt: a note for the Claim, ending=failed, exit 1", () => {
+  const r = check({ files: { "docs/a.md": "a\n", "cli/x.mjs": "x\n" } });
   assert.equal(r.code, 1);
   assert.ok(r.outputs.includes("ending=failed"));
-  assert.equal(
-    r.outputs.some((l) => l.startsWith("bundle_sha256")),
-    false,
-  );
-  assert.equal(r.tracker.posted.length, 1);
-  assert.match(r.tracker.posted[0].body, /^<!-- factory:build-failed claim=b7 -->/);
-  assert.match(r.tracker.posted[0].body, /1 path\(s\) outside the plan's Allowed paths/);
-  assert.match(r.tracker.posted[0].body, /cli\/x\.mjs/);
-  assert.doesNotMatch(r.tracker.posted[0].body, /docs\/a\.md/);
+  assert.match(r.note, /^<!-- factory:build-failed claim=b7 -->/);
+  assert.match(r.note, /1 path\(s\) outside the plan's Allowed paths/);
+  assert.match(r.note, /cli\/x\.mjs/);
+  assert.doesNotMatch(r.note, /docs\/a\.md/);
+  // The sweep reads it back for exactly this Claim, and only from the engine.
+  const comments = [{ id: 1, author: BOT, body: r.note }];
+  assert.deepEqual(buildFailureFor(comments, isEngine, "b7"), { commentId: 1 });
+  assert.equal(buildFailureFor(comments, isEngine, "b8"), null);
 });
 
-test("the latest plan's Allowed paths decide, not an earlier plan's", () => {
-  const later = { ...HEADER, allowed_paths: ["cli/**"] };
-  const r = check({
-    comments: [planComment(1), planComment(2, later)],
-    files: { "docs/a.md": "a\n" },
-  });
+test("the Allowed paths it is given decide: a path the plan lists is inside, one it does not is not", () => {
+  const r = check({ allowed: ["cli/**"], files: { "docs/a.md": "a\n" } });
   assert.equal(r.code, 1);
-  assert.match(r.tracker.posted[0].body, /docs\/a\.md/);
+  assert.match(r.note, /docs\/a\.md/);
 });
 
-test("a plan written by someone else is no plan", () => {
-  const forged = { ...planComment(), author: "mallory" };
-  const r = check({ comments: [forged], files: { "docs/a.md": "a\n" } });
+test("no Allowed paths is a failed Attempt, never an open door", () => {
+  const r = check({ allowed: [], files: { "docs/a.md": "a\n" } });
   assert.equal(r.code, 1);
-  assert.match(r.tracker.posted[0].body, /no valid plan/);
+  assert.match(r.note, /Allowed paths are missing/);
 });
 
 test("a build that changes no file is a failed Attempt", () => {
-  const r = check({ comments: [planComment()], files: {} });
+  const r = check({ files: {} });
   assert.equal(r.code, 1);
-  assert.match(r.tracker.posted[0].body, /changed no file/);
+  assert.match(r.note, /changed no file/);
 });
 
 test("a bundle that is not a bundle is a failed Attempt that quotes no git output", () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-build-junk-"));
   const junk = join(dir, "junk.bundle");
   writeFileSync(junk, "not a bundle");
-  const r = check({
-    comments: [planComment()],
-    files: { "docs/a.md": "a\n" },
-    bundleOverride: junk,
-  });
+  const r = check({ files: { "docs/a.md": "a\n" }, bundleOverride: junk });
   assert.equal(r.code, 1);
-  assert.match(r.tracker.posted[0].body, /could not be read as git objects/);
+  assert.match(r.note, /could not be read as git objects/);
 });
 
 test("a missing or malformed result is a failed Attempt", () => {
-  const r = check({
-    comments: [planComment()],
-    files: { "docs/a.md": "a\n" },
-    result: { title: 1 },
-  });
+  const r = check({ files: { "docs/a.md": "a\n" }, result: { title: 1 } });
   assert.equal(r.code, 1);
-  assert.match(r.tracker.posted[0].body, /result is missing or not a title and a body/);
+  assert.match(r.note, /result is missing or not a title and a body/);
 });
 
-test("a wider-paths result posts one Decision Request, pushes nothing and is not a failure", () => {
+test("a wider-paths result leaves one Decision Request for the Claim, pushes nothing and is not a failure", () => {
   const result = {
     title: "wider-paths: the schema lives elsewhere",
     body: 'Why.\n\n```agent-kit-wider-paths\n{"paths":["cli/src/schema/**"],"reason":"The check is there."}\n```\n',
   };
-  const comments = [planComment()];
-  const r = check({ comments, files: {}, result });
+  const r = check({ files: {}, result });
   assert.equal(r.code, 0, r.errs.join("\n"));
   assert.ok(r.outputs.includes("ending=wider-paths"));
-  assert.equal(r.tracker.posted.length, 1);
-  assert.match(
-    r.tracker.posted[0].body,
-    /^<!-- factory:decision-request kind=wider-paths claim=b7 -->/,
-  );
-  assert.match(r.tracker.posted[0].body, /cli\/src\/schema\/\*\*/);
-  assert.match(r.tracker.posted[0].body, /docs\/\*\*/);
-  // Run again for the same Claim: the request is not posted twice.
-  const again = check({ comments: r.tracker.readComments(), files: {}, result });
-  assert.equal(again.code, 0);
+  assert.match(r.note, /^<!-- factory:decision-request kind=wider-paths claim=b7 -->/);
+  assert.match(r.note, /cli\/src\/schema\/\*\*/);
+  assert.match(r.note, /docs\/\*\*/);
+  const comments = [{ id: 1, author: BOT, body: r.note }];
+  assert.deepEqual(widerPathsRequestFor(comments, isEngine, "b7"), { commentId: 1 });
 });
 
 test("a wider-paths result that cannot be read is a failed Attempt, not a request", () => {
-  const r = check({
-    comments: [planComment()],
-    files: {},
-    result: { title: "wider-paths: x", body: "no block" },
-  });
+  const r = check({ files: {}, result: { title: "wider-paths: x", body: "no block" } });
   assert.equal(r.code, 1);
-  assert.match(r.tracker.posted[0].body, /exactly one agent-kit-wider-paths block/);
+  assert.match(r.note, /exactly one agent-kit-wider-paths block/);
+});
+
+test("the note's text from the agent is defused", () => {
+  const r = check({ files: { "@octocat/x.md": "x\n" } });
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.note.split("\n").slice(1).join("\n"), /@octocat/);
 });
 
 test("the paths of a bundle are the paths every commit of it changes", () => {
@@ -231,14 +220,9 @@ test("the paths of a bundle are the paths every commit of it changes", () => {
 
 test("build-check is a usage error without its options", () => {
   const errs = [];
-  const code = runBuildCheck({
-    env: { GITHUB_REPOSITORY: "o/r" },
-    args: ["--issue", "7"],
-    err: (l) => errs.push(l),
-    tracker: fakeTracker([]),
-  });
+  const code = runBuildCheck({ env: {}, args: ["--issue", "7"], err: (l) => errs.push(l) });
   assert.equal(code, 2);
-  assert.match(errs[0], /--claim is missing/);
+  assert.match(errs[0], /--allowed-paths is missing/);
 });
 
 test("build-plan writes the latest plan and its Allowed paths", () => {
@@ -269,58 +253,4 @@ test("build-plan with no valid plan exits 1", () => {
     tracker: fakeTracker([]),
   });
   assert.equal(code, 1);
-});
-
-const finish = (extra, comments = []) => {
-  const tracker = fakeTracker(comments);
-  const code = runBuildFinish({
-    env: { GITHUB_REPOSITORY: "o/r" },
-    args: ["--issue", "7", "--claim", "b7", "--attempt", "2", ...extra],
-    out: () => {},
-    err: (l) => assert.fail(l),
-    tracker,
-  });
-  return { code, tracker };
-};
-
-test("build-finish leaves nothing after a Stage that ended in a pull request", () => {
-  const r = finish(["--launch", "success", "--check", "ok", "--publish", "success"]);
-  assert.equal(r.code, 0);
-  assert.deepEqual(r.tracker.posted, []);
-});
-
-test("build-finish records one failed Attempt for a Stage that left nothing", () => {
-  const r = finish(["--launch", "failure", "--check", "", "--publish", "skipped"]);
-  assert.equal(r.tracker.posted.length, 1);
-  assert.match(r.tracker.posted[0].body, /^<!-- factory:build-failed claim=b7 -->/);
-  assert.match(r.tracker.posted[0].body, /attempt 2/);
-});
-
-test("build-finish does not add a note to a Stage that already left one or asked for wider paths", () => {
-  const note = {
-    id: 5,
-    author: BOT,
-    body: "<!-- factory:build-failed claim=b7 -->\nx",
-  };
-  assert.deepEqual(
-    finish(["--launch", "success", "--check", "failed", "--publish", "skipped"], [note]).tracker
-      .posted,
-    [],
-  );
-  const request = {
-    id: 6,
-    author: BOT,
-    body: "<!-- factory:decision-request kind=wider-paths claim=b7 -->\nx",
-  };
-  assert.deepEqual(
-    finish(["--launch", "success", "--check", "wider-paths", "--publish", "skipped"], [request])
-      .tracker.posted,
-    [],
-  );
-});
-
-test("build-finish records a push or pull-request failure after a good check", () => {
-  const r = finish(["--launch", "success", "--check", "ok", "--publish", "failure"]);
-  assert.equal(r.tracker.posted.length, 1);
-  assert.match(r.tracker.posted[0].body, /push or the pull request failed/);
 });

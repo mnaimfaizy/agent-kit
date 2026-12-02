@@ -17,14 +17,15 @@ name: agent-implement-reusable
 # The Factory's build Stage (`factory: true`, off by default; spec #500): the
 # same Launcher path, with the Consumer's App required and these differences. A
 # trusted step reads the latest plan and its Allowed paths for the brief
-# (.github/agent-factory/sweep.mjs build-plan). The factory-check job checks the
-# bundle's diff against those Allowed paths before anything is pushed
-# (build-check): a diff outside them is one failed Attempt, and a builder that
-# needs wider paths ends with a request that becomes a Decision Request. The
-# publish job alone holds the App token: it pushes and opens the pull request
-# (`Closes #<issue>`) with it, so CI starts without approval, and no other job
-# does. Every comment and note is written by a job on GITHUB_TOKEN. The
-# Dispatcher, not this workflow, moves the Factory state. See docs/factory/build.md.
+# (.github/agent-factory/sweep.mjs build-plan), and hands the paths to the
+# publish job in an artifact it uploads before the agent starts. The publish job
+# checks the bundle's diff against them before anything is pushed (build-check):
+# a diff outside them is one failed Attempt, and a builder that needs wider
+# paths ends with a request that becomes a Decision Request. The publish job
+# alone holds the App token: it pushes and opens the pull request (`Closes
+# #<issue>`) with it, so CI starts without approval, and no other job does. The
+# report job writes every note with GITHUB_TOKEN. The Dispatcher, not this
+# workflow, moves the Factory state. See docs/factory/build.md.
 #
 # The claude-code-action path (`claude-code` elsewhere): the implement job holds
 # the Claude App token, since a pull request opened with the job token does not
@@ -214,7 +215,6 @@ jobs:
           HAS_CURSOR_KEY: ${{ secrets.cursor_api_key != '' }}
           # Whether this is Agent-kit's own repository: its dogfood implement.
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
-          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -243,9 +243,6 @@ jobs:
               exit 1
               ;;
           esac
-          # The Factory's build Stage always runs on the Launcher: only there does
-          # no agent hold a GitHub token and a trusted job push.
-          if [ "${FACTORY:-false}" = true ]; then launcher=true; fi
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
@@ -420,6 +417,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The Factory's build Stage always runs on the Launcher: only there does
+          # no agent hold a GitHub token and a trusted job push.
+          if [ "${FACTORY:-false}" = true ]; then LAUNCHER=true; fi
           # Agent-kit's own repository runs the CLI of the commit this run
           # started on. Until that commit has the implement Stage, its
           # claude-code implement stays on claude-code-action. A Consumer runs
@@ -1064,6 +1064,18 @@ jobs:
             --plan-out "$RUNNER_TEMP/implement-in/verified-plan.md" \
             --paths-out "$RUNNER_TEMP/implement-in/allowed-paths.txt"
 
+      # Handed to the publish job before the agent starts, so nothing the agent
+      # does can change what its diff is checked against.
+      - name: Hand over the Factory's Allowed paths
+        if: inputs.factory
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-kit-factory-plan
+          path: ${{ runner.temp }}/implement-in/allowed-paths.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
       - name: Extract verified plan only from trusted marker + author
         if: ${{ !inputs.factory }}
         env:
@@ -1299,60 +1311,12 @@ jobs:
           overwrite: true
           retention-days: 3
 
-  # The Factory's check of the build (factory: true), in a job where no agent
-  # ran and which holds no App token. The trusted bundle reads the builder's
-  # bundle as git objects, never as a checkout, and refuses a diff outside the
-  # latest plan's Allowed paths as one failed Attempt (a note on the issue). A
-  # builder that asks for wider paths becomes a Decision Request, and nothing is
-  # pushed. Comments are written here with the job token.
-  factory-check:
-    needs: [prepare, launch]
-    if: ${{ !cancelled() && !inputs.kill_switch && inputs.factory && needs.launch.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write
-    outputs:
-      ending: ${{ steps.check.outputs.ending }}
-      bundle_sha256: ${{ steps.check.outputs.bundle_sha256 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Trusted code only: the bundle's commits arrive as objects and stay
-          # objects.
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Fetch the Stage result and the bundle
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: agent-kit-implement-stage
-          path: ${{ runner.temp }}/implement-stage
-
-      - name: Check the build against the plan's Allowed paths
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE: ${{ inputs.issue_number }}
-          CLAIM: ${{ inputs.factory_claim }}
-          ATTEMPT: ${{ inputs.factory_attempt }}
-          BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          IN="$RUNNER_TEMP/implement-stage"
-          node .github/agent-factory/sweep.mjs build-check --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" \
-            --bundle "$IN/branch.bundle" --result "$IN/implement.json" --base-sha "$BASE_SHA"
-
   # The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted
   # commit's script validates the bundle and the result as data, and pushes with
   # the job token or the App's. Anything it refuses leaves nothing pushed.
   publish:
-    needs: [prepare, launch, factory-check]
-    # `!cancelled()` because factory-check is skipped outside the Factory; with
-    # the Factory on, only a build that passed its check is pushed.
-    if: ${{ !cancelled() && !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' && needs.launch.result == 'success' && (!inputs.factory || needs.factory-check.outputs.ending == 'ok') }}
+    needs: [prepare, launch]
+    if: ${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' && needs.launch.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1362,7 +1326,10 @@ jobs:
       branch: ${{ steps.push.outputs.branch }}
       result: ${{ steps.push.outputs.result }}
       app_token: ${{ steps.app-token.outcome }}
-      # The Factory's pull request, opened in this job with the App's token.
+      # The Factory's build Stage: how the Allowed paths check ended, the note
+      # for the report job to post, and the pull request opened here.
+      factory_ending: ${{ steps.factory-check.outputs.ending }}
+      factory_note: ${{ steps.factory-check.outputs.note }}
       pr_url: ${{ steps.push.outputs.url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1378,19 +1345,34 @@ jobs:
           name: agent-kit-implement-stage
           path: ${{ runner.temp }}/implement-stage
 
-      # The bundle that is pushed is the bundle the Factory's check read.
-      - name: Check this is the bundle the Allowed paths check read
+      - name: Fetch the Factory's Allowed paths
+        if: inputs.factory
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-kit-factory-plan
+          path: ${{ runner.temp }}/factory-plan
+
+      # The Factory's check of the build, before any token exists: the trusted
+      # bundle reads the builder's bundle as git objects, never as a checkout,
+      # and refuses a diff outside the plan's Allowed paths as one failed Attempt.
+      # A builder that asks for wider paths ends here too, with a request, and
+      # nothing is pushed. It reads no GitHub state and writes none: the note
+      # it leaves is posted by the report job.
+      - name: Check the build against the plan's Allowed paths
+        id: factory-check
         if: inputs.factory
         env:
-          CHECKED: ${{ needs.factory-check.outputs.bundle_sha256 }}
+          ISSUE: ${{ inputs.issue_number }}
+          CLAIM: ${{ inputs.factory_claim }}
+          ATTEMPT: ${{ inputs.factory_attempt }}
+          BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          actual="$(sha256sum "$RUNNER_TEMP/implement-stage/branch.bundle" | cut -d' ' -f1)"
-          if [ -z "$CHECKED" ] || [ "$actual" != "$CHECKED" ]; then
-            echo "::error title=Bundle changed::The bundle is not the one the Allowed paths check read. Nothing was pushed."
-            exit 1
-          fi
+          IN="$RUNNER_TEMP/implement-stage"
+          node .github/agent-factory/sweep.mjs build-check --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" \
+            --allowed-paths "$RUNNER_TEMP/factory-plan/allowed-paths.txt" \
+            --bundle "$IN/branch.bundle" --result "$IN/implement.json" --base-sha "$BASE_SHA"
 
       # The Consumer's own GitHub App (ADR 0026): a token for this repository
       # alone, revoked when the job ends. Minted right before the push, and in
@@ -1398,7 +1380,7 @@ jobs:
       # token lasts one hour at most).
       - name: Mint the GitHub App token
         id: app-token
-        if: inputs.app_id != ''
+        if: inputs.app_id != '' && (!inputs.factory || steps.factory-check.outputs.ending == 'ok')
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ inputs.app_id }}
@@ -1408,6 +1390,7 @@ jobs:
 
       - name: Validate the bundle and push the branch
         id: push
+        if: ${{ !inputs.factory || steps.factory-check.outputs.ending == 'ok' }}
         env:
           # The App's token when the Caller has one; else the job token.
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
@@ -1719,13 +1702,14 @@ jobs:
 
   report:
     needs: [prepare, launch, publish, verify, draft-pr]
-    if: ${{ always() && !inputs.kill_switch && needs.prepare.outputs.comment_id != '' }}
+    if: ${{ always() && !inputs.kill_switch && (needs.prepare.outputs.comment_id != '' || inputs.factory) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write
     steps:
       - name: Edit the status comment to the outcome
+        if: needs.prepare.outputs.comment_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT: ${{ needs.prepare.outputs.comment_id }}
@@ -1758,35 +1742,44 @@ jobs:
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT" \
             -f body="Agent-kit implement $outcome [Run]($RUN_URL)" > /dev/null
 
-  # The Factory's record of a Stage that ended with nothing: no pull request, no
-  # note and no request. One failed Attempt, so the Dispatcher builds again.
-  factory-finish:
-    needs: [prepare, launch, factory-check, publish]
-    if: ${{ always() && !inputs.kill_switch && inputs.factory }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Record a build that ended without a verified head
+      # The Factory's record of how the build Stage ended, written with the job
+      # token: the Allowed paths note, the wider-paths Decision Request, or the
+      # note for a Stage that left nothing (one failed Attempt). A build that
+      # ended in a pull request leaves nothing here. The Dispatcher reads the
+      # comment by the Claim nonce in its marker.
+      - name: Record how the build Stage ended
+        if: inputs.factory
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
           CLAIM: ${{ inputs.factory_claim }}
           ATTEMPT: ${{ inputs.factory_attempt }}
           LAUNCH: ${{ needs.launch.result }}
-          CHECK: ${{ needs.factory-check.outputs.ending }}
           PUBLISH: ${{ needs.publish.result }}
+          ENDING: ${{ needs.publish.outputs.factory_ending }}
+          NOTE: ${{ needs.publish.outputs.factory_note }}
+          PR_URL: ${{ needs.publish.outputs.pr_url }}
         shell: bash
         run: |
           set -euo pipefail
-          node .github/agent-factory/sweep.mjs build-finish --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" \
-            --launch "$LAUNCH" --check "$CHECK" --publish "$PUBLISH"
+          if [ "$ENDING" = failed ] || [ "$ENDING" = wider-paths ]; then
+            # Written by the publish job's trusted step, from the bundle's own words.
+            body="$(printf '%s' "$NOTE" | base64 --decode)"
+          elif [ "$LAUNCH" = success ] && [ "$PUBLISH" = success ] && [ -n "$PR_URL" ]; then
+            echo "The build ended in a pull request: nothing to record."
+            exit 0
+          else
+            if [ "$LAUNCH" != success ]; then
+              reason="the implementer left no usable result"
+            elif [ "$ENDING" != ok ]; then
+              reason="the build was not checked"
+            else
+              reason="the push or the pull request failed"
+            fi
+            body="$(printf '<!-- factory:build-failed claim=%s -->\nThe build Stage'"'"'s attempt %s ended without a verified head, so nothing was merged forward and the task is built again. It counts as one failed Attempt.\n\n- %s\n' "$CLAIM" "$ATTEMPT" "$reason")"
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" > /dev/null
+          echo "Recorded how the build Stage ended."
 
   keep-draft:
     # The implementer is told its PR MUST be a draft, but that is a prompt
