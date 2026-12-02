@@ -85,6 +85,9 @@ function matches(g, p) {
   return p.length > 0 && segmentPattern(g[0]).test(p[0]) && matches(g.slice(1), p.slice(1));
 }
 
+/** Whether the glob matches the whole path: `*` and `?` stay in one segment, `**` crosses folders. */
+export const pathMatchesGlob = (glob, path) => matches(segments(glob), segments(path));
+
 const segments = (glob) =>
   String(glob)
     .replace(/^\.\//, "")

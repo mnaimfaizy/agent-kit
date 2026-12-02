@@ -1,0 +1,8 @@
+{
+  "allowed": ["cli/src/factory/**"],
+  "changed": ["cli/src/factory/build/x.mjs", "cli/src/factory/a.mjs"],
+  "expect": {
+    "ok": true,
+    "outside": []
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "allowed": ["conf/*"],
+  "changed": ["conf/.hidden"],
+  "expect": {
+    "ok": true,
+    "outside": []
+  }
+}

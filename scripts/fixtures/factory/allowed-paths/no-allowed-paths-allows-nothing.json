@@ -1,0 +1,8 @@
+{
+  "allowed": [],
+  "changed": ["a.md"],
+  "expect": {
+    "ok": false,
+    "outside": ["a.md"]
+  }
+}

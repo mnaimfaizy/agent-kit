@@ -1,0 +1,8 @@
+{
+  "allowed": ["./docs/**"],
+  "changed": ["docs/a.md"],
+  "expect": {
+    "ok": true,
+    "outside": []
+  }
+}

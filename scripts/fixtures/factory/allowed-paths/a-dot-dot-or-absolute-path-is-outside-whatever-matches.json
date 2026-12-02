@@ -1,0 +1,8 @@
+{
+  "allowed": ["**"],
+  "changed": ["../x", "/etc/passwd", "a/../b", "a\\b"],
+  "expect": {
+    "ok": false,
+    "outside": ["../x", "/etc/passwd", "a/../b", "a\\b"]
+  }
+}
