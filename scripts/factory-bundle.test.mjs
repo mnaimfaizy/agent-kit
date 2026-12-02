@@ -11,7 +11,9 @@ import { test } from "node:test";
 import {
   buildBundle,
   buildFromCheckout,
+  buildOne,
   BUNDLE_PATH,
+  BUNDLES,
   REPO_ROOT,
 } from "../cli/src/factory/bundle.mjs";
 
@@ -23,6 +25,30 @@ test("the committed bundle is exactly what the builder makes from the sources", 
     buildFromCheckout(),
     "stale bundle: run node cli/src/factory/bundle.mjs",
   );
+});
+
+test("every bundle in the folder is exactly what the builder makes from the sources", () => {
+  assert.ok(BUNDLES.length >= 2);
+  for (const bundle of BUNDLES) {
+    assert.equal(
+      readFileSync(join(REPO_ROOT, bundle.path), "utf8"),
+      buildOne(bundle),
+      `stale bundle ${bundle.path}: run node cli/src/factory/bundle.mjs`,
+    );
+  }
+});
+
+test("every bundle imports only node: modules, and keeps no relative import", () => {
+  for (const bundle of BUNDLES) {
+    const text = readFileSync(join(REPO_ROOT, bundle.path), "utf8");
+    const specs = [...text.matchAll(/^import\s[^\n]*from "([^"]+)";/gm)].map((m) => m[1]);
+    assert.ok(specs.length > 0, bundle.path);
+    assert.ok(
+      specs.every((s) => s.startsWith("node:")),
+      `${bundle.path}: ${specs.join(", ")}`,
+    );
+    assert.doesNotMatch(text, /^export\s/m, bundle.path);
+  }
 });
 
 test("the bundle imports only node: modules, and keeps no relative import", () => {
