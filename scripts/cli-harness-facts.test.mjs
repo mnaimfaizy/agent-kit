@@ -58,6 +58,7 @@ describe("what it holds for each built-in harness", () => {
       "gemini",
       "antigravity",
       "opencode",
+      "cursor",
     ]);
   });
 

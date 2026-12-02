@@ -10,6 +10,8 @@
 // then the caps, and scripts/plan-publish.test.mjs holds the two to the same
 // shapes.
 
+import { routeSentence } from "./egress-route.mjs";
+
 /** The Stage as `cli/harnesses.json` and the settings name it. */
 export const STAGE = "plan";
 
@@ -52,12 +54,15 @@ export const stoppedNote = () => "partial, so nothing of it is to be published";
 export const PROMPT = `Read the plan brief at ${BRIEF_PATH} and follow it exactly. Write your whole plan to the result path it names, and put no plan or file content in your answer.\n`;
 
 /** The Launcher's own opening of the brief, before the trusted step's. */
-export function briefPreamble({ checkoutConfig, instructionFiles }) {
+export function briefPreamble(shape) {
+  const { checkoutConfig, instructionFiles } = shape;
   const listed = (paths) => paths.map((p) => `\`${p}\``).join(", ");
   return [
     "# Stage brief, from the agent-kit Launcher",
     "",
-    "You are planning an issue inside a closed, disposable sandbox. Your only network route is the Launcher's model proxy, and the harness's own web and server-side tools are off. You hold no GitHub credential and post nothing: a trusted step posts your plan from your result file after you finish. Nothing you change here is kept.",
+    "You are planning an issue inside a closed, disposable sandbox. " +
+      routeSentence(shape) +
+      ", and the harness's own web and server-side tools are off. You hold no GitHub credential and post nothing: a trusted step posts your plan from your result file after you finish. Nothing you change here is kept.",
     "",
     `- The repository: \`${WORKSPACE}\`, a copy of the checked-out commit, with no \`.git\` folder.`,
     `- Your result: write the plan to \`${RESULT_PATH}\`, whatever file name the text below uses. It is the one result that leaves the sandbox. Write it early and keep it whole as you add to it.`,

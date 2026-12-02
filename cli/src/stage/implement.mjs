@@ -10,6 +10,8 @@
 // publishes them (.github/agent-runtime/implement-publish.mjs) checks the
 // result again and validates the bundle's commits before anything is pushed.
 
+import { routeSentence } from "./egress-route.mjs";
+
 /** The Stage as `cli/harnesses.json` and the settings name it. */
 export const STAGE = "implement";
 
@@ -145,16 +147,15 @@ export function invalidBundle(data) {
  * @param {readonly string[]} [inputs]  the names of the files copied beside it
  * @param {{ setup?: boolean }} [sandbox]  whether the Caller's setup ran
  */
-export function briefPreamble(
-  { checkoutConfig, instructionFiles },
-  inputs = [],
-  { setup = false } = {},
-) {
+export function briefPreamble(shape, inputs = [], { setup = false } = {}) {
+  const { checkoutConfig, instructionFiles } = shape;
   const listed = (paths) => paths.map((p) => `\`${p}\``).join(", ");
   return [
     "# Stage brief, from the agent-kit Launcher",
     "",
-    "You are implementing a plan inside a closed, disposable sandbox. Your only network route is the Launcher's model proxy, and the harness's own web and server-side tools are off. You hold no GitHub credential: you push nothing, open no pull request and post no comment. Trusted steps do all of that after you finish, from your commits and your result file.",
+    "You are implementing a plan inside a closed, disposable sandbox. " +
+      routeSentence(shape) +
+      ", and the harness's own web and server-side tools are off. You hold no GitHub credential: you push nothing, open no pull request and post no comment. Trusted steps do all of that after you finish, from your commits and your result file.",
     "",
     `- The repository: \`${WORKSPACE}\`, a git repository holding one commit, the base you build on, with no remote and no earlier history.`,
     ...(inputs.length

@@ -98,10 +98,10 @@ export async function runInSandbox({ runner, runtime, plan, signals, timers, out
   };
 
   /** @type {import("./docker-driver.mjs").Call} */
-  const call = async (cmd, args, { stdin, cwd, maxOutput } = {}) => {
+  const call = async (cmd, args, { stdin, cwd, maxOutput, env } = {}) => {
     const stepSignal = clocks.signal();
     if (stepSignal.aborted) throw clocks.reason();
-    const r = await runner.start(cmd, args, { stdin, cwd, maxOutput, signal: stepSignal });
+    const r = await runner.start(cmd, args, { stdin, cwd, maxOutput, env, signal: stepSignal });
     if (r.aborted || stepSignal.aborted) throw clocks.reason();
     if (r.truncated) return r;
     // Ctrl+C in a terminal reaches the runtime's child too, and can end it

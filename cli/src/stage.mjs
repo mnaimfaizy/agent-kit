@@ -61,6 +61,7 @@ import { adapterFor } from "./harness/adapters.mjs";
 import { effortFor, harnessFacts } from "./harness/facts.mjs";
 import { loadHarness, resolveHarness } from "./harness/resolve.mjs";
 import * as audit from "./stage/audit.mjs";
+import { egressHosts, openEgressRoute, refuseHeldKey } from "./stage/egress-route.mjs";
 import * as implement from "./stage/implement.mjs";
 import * as reviewResponse from "./stage/review-response.mjs";
 import {
@@ -444,7 +445,9 @@ export async function runStage({
     out(`${facts.displayName} has no turn limit, so --max-turns is ignored.`);
   }
   out(
-    `Model credential: ${chosen.kind === SUBSCRIPTION ? "a Claude subscription token" : "an API key"} from ${key.from}; it stays in the model proxy, outside the sandbox.`,
+    egressHosts(shape) !== null
+      ? `Model credential: an API key from ${key.from}; ${facts.displayName} cannot be fronted by the model proxy, so the key sits in the sandbox (the weaker form, ADR 0025), and a Stage result or bundle holding it is refused.`
+      : `Model credential: ${chosen.kind === SUBSCRIPTION ? "a Claude subscription token" : "an API key"} from ${key.from}; it stays in the model proxy, outside the sandbox.`,
   );
 
   const publicLog = env.GITHUB_ACTIONS === "true";
@@ -479,6 +482,7 @@ export async function runStage({
         credentialFrom: key.from,
         modelApi,
         commit,
+        root,
         brief,
         inputs: inputs.files,
         shape,
@@ -702,6 +706,7 @@ async function launch({
   credentialFrom,
   modelApi,
   commit,
+  root,
   brief,
   inputs,
   shape,
@@ -729,17 +734,26 @@ async function launch({
     await restoreCheckout({ driver, shape, workspace, root: definition.WORKSPACE });
   }
   await cutNetwork(driver, out);
-  const { callerKey, route, proxy } = await openModelRoute({
-    driver,
-    clocks,
-    harness,
-    credential,
-    credentialKind: kind,
-    maxTokens: limits.tokens,
-    modelApi,
-  });
+  const hosts = egressHosts(shape);
+  // Cursor CLI: no model proxy; the key itself is what the sandbox holds.
+  const { callerKey, route, proxy } =
+    hosts === null
+      ? await openModelRoute({
+          driver,
+          clocks,
+          harness,
+          credential,
+          credentialKind: kind,
+          maxTokens: limits.tokens,
+          modelApi,
+        })
+      : { callerKey: credential, ...(await openEgressRoute({ driver, hosts })) };
   if (route.isolation) out(route.isolation);
-  out(`Model route: only the model proxy (${route.note}), which forwards to the model API alone.`);
+  out(
+    hosts === null
+      ? `Model route: only the model proxy (${route.note}), which forwards to the model API alone.`
+      : `Egress route: only the Launcher's allowlist proxy (${route.note}), which forwards to ${hosts.join(", ")} on port 443 alone.`,
+  );
 
   const names = inputs.map((input) => input.name);
   const preamble = definition.briefPreamble(shape, names, { setup: sandbox.setup !== null });
@@ -857,6 +871,18 @@ async function launch({
   const bundle = definition.WRITES_BUNDLE
     ? await copyBundle({ driver, definition, commit, publicLog })
     : null;
+  if (hosts !== null) {
+    // On the host, from the bytes that came out: the sandbox's git is not trusted.
+    await refuseHeldKey({
+      runner,
+      definition,
+      root,
+      commit,
+      credential,
+      result: file.data,
+      bundle,
+    });
+  }
   if (bundle) writeFileSync(files["--bundle"], bundle, { mode: 0o600, flag: "wx" });
   writeFileSync(files["--result"], definition.markStopped(file.data, stopped?.limit ?? null), {
     mode: 0o600,

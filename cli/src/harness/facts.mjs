@@ -11,10 +11,17 @@ import { readFileSync } from "node:fs";
 import { FACTS as antigravityFacts } from "./antigravity.mjs";
 import { FACTS as claudeCodeFacts } from "./claude-code.mjs";
 import { FACTS as codexFacts } from "./codex.mjs";
+import { FACTS as cursorFacts } from "./cursor.mjs";
 import { loadedCustom } from "./custom/registry.mjs";
 import { FACTS as geminiFacts } from "./gemini.mjs";
 import { FACTS as opencodeFacts } from "./opencode.mjs";
-import { SECURITY_STAGES, STAGES, SUPPORT_LEVELS, SUPPORT_TABLE } from "./support-levels.mjs";
+import {
+  LEVEL_CAPS,
+  SECURITY_STAGES,
+  STAGES,
+  SUPPORT_LEVELS,
+  SUPPORT_TABLE,
+} from "./support-levels.mjs";
 
 export { SECURITY_STAGES, STAGES, SUPPORT_LEVELS };
 
@@ -25,6 +32,7 @@ const ADAPTERS = {
   gemini: geminiFacts,
   antigravity: antigravityFacts,
   opencode: opencodeFacts,
+  cursor: cursorFacts,
 };
 
 const COMMENT =
@@ -39,6 +47,7 @@ const COMMENT =
  *   noEffort: boolean,
  *   defaultModel: string,
  *   supportLevels: Record<string, Cell>,
+ *   levelCap?: string,
  * }} Harness
  * @typedef {{ $comment: string, stages: string[], harnesses: Record<string, Harness> }} Harnesses
  */
@@ -57,6 +66,7 @@ export function buildHarnesses() {
       noEffort: facts.effortValues.length === 0,
       defaultModel: facts.defaultModel,
       supportLevels: SUPPORT_TABLE[name],
+      ...(Object.hasOwn(LEVEL_CAPS, name) ? { levelCap: LEVEL_CAPS[name] } : {}),
     },
   ]);
   return structuredClone({

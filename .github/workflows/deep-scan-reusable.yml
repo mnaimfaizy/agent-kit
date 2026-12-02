@@ -85,7 +85,7 @@ on:
         description: "Gemini API key for deep scans on `gemini` or `antigravity`, or on `opencode` with a `google/` model, from a project with its own budget. Only the launcher step sees it, and it never enters the sandbox."
         required: false
       cursor_api_key:
-        description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
+        description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
         required: false
       advisories_token:
         description: "Token with repository security advisories write. Used only by the staged delivery script, after teardown."
@@ -173,6 +173,10 @@ jobs:
               ;;
             *) unknown ;;
           esac
+          if [ "$harness" = cursor ]; then
+            echo "::error title=Harness not wired::The cursor harness is not yet wired for the Deep scan Stage, and never will be: the model proxy cannot front Cursor CLI, so the Deep scan cannot keep its key out of the sandbox or cap its spend (ADR 0023). Cursor CLI runs plan, implement and review."
+            exit 1
+          fi
           case "$harness" in
             claude-code)
               if [ "$HAS_API_KEY" = true ] && [ "$HAS_OAUTH_TOKEN" = true ]; then

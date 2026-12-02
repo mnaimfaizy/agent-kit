@@ -61,6 +61,8 @@ RESPONSE = "agent-review-response-reusable.yml"
 RESPONSE_LAUNCH_STEP = "Run the responder (agent-kit stage review-response)"
 # The Stages that run codex and gemini through the Launcher.
 LAUNCHED = (PLAN, REVIEW, IMPLEMENT, RESPONSE)
+# The Stages that also run cursor, in its weaker form (ADR 0025); the rest refuse it by name.
+CURSOR_RUNS = (PLAN, REVIEW, IMPLEMENT)
 # The harnesses of ADR 0022 that no Stage runs yet (the audit runs codex too).
 UNWIRED = ("codex", "gemini", "antigravity", "opencode", "cursor", "custom:my-harness")
 # The variable token of each workflow's Stage, as in AGENT_KIT_<STAGE>_EFFORT.
@@ -131,6 +133,8 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
             expected["IS_FORK"] = "${{ inputs.is_fork }}"
         if name in LAUNCHED:
             token = STAGE_TOKENS[name]
+            if name in CURSOR_RUNS:
+                expected["HAS_CURSOR_KEY"] = "${{ secrets.cursor_api_key != '' }}"
             expected["HAS_OPENAI_KEY"] = "${{ secrets.openai_api_key != '' }}"
             expected["HAS_GEMINI_KEY"] = "${{ secrets.gemini_api_key != '' }}"
             expected["KIT_REPOSITORY"] = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
@@ -211,7 +215,10 @@ def test_each_model_secret_value_reaches_the_agent_step_alone() -> None:
                     assert f"secrets.{secret}" not in yaml.safe_dump(step), (name, job_name, step.get("name"))
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
         for unused in ("openai_api_key", "gemini_api_key", "cursor_api_key"):
-            if (name, unused) != (AUDIT, "openai_api_key") and not (name in LAUNCHED and unused in REVIEW_SECRETS):
+            read = (name, unused) == (AUDIT, "openai_api_key")
+            read = read or (name in LAUNCHED and unused in REVIEW_SECRETS)
+            read = read or (name in CURSOR_RUNS and unused == "cursor_api_key")
+            if not read:
                 assert f"secrets.{unused}" not in text, (name, unused)
 
 
@@ -224,14 +231,14 @@ def test_the_audit_launcher_step_holds_the_model_secrets_it_reads() -> None:
 
 def test_the_plan_launcher_step_holds_the_model_secrets_it_reads() -> None:
     step = next(s for s in workflow(PLAN)["jobs"]["plan"]["steps"] if s.get("name") == PLAN_LAUNCH_STEP)
-    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY", "CURSOR_API_KEY"):
         assert step["env"][var] == "${{ secrets." + var.lower() + " }}", var
     assert not [k for k in step["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")], "no GitHub token (ADR 0026)"
 
 
 def test_the_review_launcher_step_holds_the_model_secrets_it_reads() -> None:
     step = next(s for s in workflow(REVIEW)["jobs"]["review"]["steps"] if s.get("name") == REVIEW_LAUNCH_STEP)
-    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY", "CURSOR_API_KEY"):
         assert step["env"][var] == "${{ secrets." + var.lower() + " }}", var
     assert not [k for k in step["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")], "no GitHub token (ADR 0026)"
 
@@ -239,7 +246,7 @@ def test_the_review_launcher_step_holds_the_model_secrets_it_reads() -> None:
 def test_the_implement_launcher_step_holds_the_model_secrets_it_reads() -> None:
     job = workflow(IMPLEMENT)["jobs"]["launch"]
     step = next(s for s in job["steps"] if s.get("name") == IMPLEMENT_LAUNCH_STEP)
-    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY", "CURSOR_API_KEY"):
         assert step["env"][var] == "${{ secrets." + var.lower() + " }}", var
     assert not [k for k in step["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")], "no GitHub token (ADR 0026)"
     assert step["env"]["MODEL"] == "${{ needs.prepare.outputs.model }}"
@@ -304,6 +311,7 @@ def run_check(
             "HAS_OPENAI_KEY": str(openai).lower(),
             "MODEL_INHERITED": str(inherited_model).lower(),
             "HAS_GEMINI_KEY": str(gemini).lower(),
+            "HAS_CURSOR_KEY": "true",
             "IS_FORK": str(fork).lower(),
             "GITHUB_OUTPUT": output.as_posix(),
             # The check step writes the Stage's Support Level to the run summary.
@@ -348,8 +356,14 @@ def test_check_refuses_a_harness_not_yet_wired_for_the_stage() -> None:
         for harness in UNWIRED:
             if (name, harness) == (AUDIT, "codex") or (name in LAUNCHED and harness in ("codex", "gemini")):
                 continue
+            if harness == "cursor" and name in CURSOR_RUNS:
+                continue
             r, output = run_check(name, harness=harness)
             assert r.returncode == 1, (name, harness)
+            if harness == "cursor":
+                assert "::error title=Cursor CLI refused::" in r.stdout, (name, r.stdout)
+                assert output == "", (name, harness)
+                continue
             assert "::error title=Harness not wired::" in r.stdout, (name, harness, r.stdout)
             assert f"The {harness} harness is not yet wired for the {stage} Stage" in r.stdout, r.stdout
             assert output == "", (name, harness)

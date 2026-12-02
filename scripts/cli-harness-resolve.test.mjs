@@ -53,12 +53,6 @@ describe("which harness a Stage runs on", () => {
     assert.match(refused, /Cursor CLI, which the model proxy cannot front/);
   });
 
-  it("refuses a harness with no adapter in this version", () => {
-    const { refused } = resolveHarness({ stage: "review", flag: "cursor" });
-    assert.match(refused, /no adapter in this version/);
-    assert.match(refused, /claude-code and codex and gemini and antigravity and opencode/);
-  });
-
   it("takes a Custom harness, whose file the Launcher then loads", () => {
     assert.deepEqual(resolve("custom:mine"), { harness: "custom:mine", from: "--harness" });
   });
@@ -78,6 +72,7 @@ describe("which harness a Stage runs on", () => {
       "gemini",
       "antigravity",
       "opencode",
+      "cursor",
     ]);
     assert.deepEqual(Object.keys(readHarnesses().harnesses), Object.keys(ADAPTERS));
     for (const [name, adapter] of Object.entries(ADAPTERS)) {

@@ -1,6 +1,6 @@
 # Harnesses and Support Levels
 
-A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code`, `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)), `gemini` (Gemini CLI, [what differs](security-audit.md#gemini-cli)), `antigravity` (Antigravity CLI, [what differs](security-audit.md#antigravity-cli)) or `opencode` (opencode 2.x, [what differs](security-audit.md#opencode)). The static security audit runs on `claude-code` or `codex` ([the audit through the Launcher](security-audit.md#the-audit-through-the-launcher)), and the plan, the implement Stage and the review on `claude-code`, `codex` or `gemini` ([the plan](plan-implement-review.md#the-plan-through-the-launcher), [the implementer](plan-implement-review.md#the-implementer-through-the-launcher) and [the review through the Launcher](plan-implement-review.md#the-review-through-the-launcher)); every other Stage runs on `claude-code` only so far.
+A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code`, `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)), `gemini` (Gemini CLI, [what differs](security-audit.md#gemini-cli)), `antigravity` (Antigravity CLI, [what differs](security-audit.md#antigravity-cli)) or `opencode` (opencode 2.x, [what differs](security-audit.md#opencode)). The static security audit runs on `claude-code` or `codex` ([the audit through the Launcher](security-audit.md#the-audit-through-the-launcher)), and the plan, the implement Stage and the review on `claude-code`, `codex`, `gemini` or `cursor` ([Cursor CLI](#cursor-cli); [the plan](plan-implement-review.md#the-plan-through-the-launcher), [the implementer](plan-implement-review.md#the-implementer-through-the-launcher) and [the review through the Launcher](plan-implement-review.md#the-review-through-the-launcher)); every other Stage runs on `claude-code` only so far.
 
 ## Support Levels
 
@@ -14,14 +14,14 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 
 <!-- generated:support-levels -->
 
-| Stage                 | Claude Code                                                                           | Codex CLI    | Gemini CLI   | Antigravity CLI | opencode     |
-| --------------------- | ------------------------------------------------------------------------------------- | ------------ | ------------ | --------------- | ------------ |
-| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented` | `documented` | `documented`    | `documented` |
-| static security audit | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
-| review                | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
-| plan                  | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
-| implement             | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
-| Review response       | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` |
+| Stage                 | Claude Code                                                                           | Codex CLI    | Gemini CLI   | Antigravity CLI | opencode     | Cursor CLI   |
+| --------------------- | ------------------------------------------------------------------------------------- | ------------ | ------------ | --------------- | ------------ | ------------ |
+| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented` | `documented` | `documented`    | `documented` | `documented` |
+| static security audit | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
+| review                | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
+| plan                  | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
+| implement             | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
+| Review response       | `documented`                                                                          | `documented` | `documented` | `documented`    | `documented` | `documented` |
 
 <!-- /generated:support-levels -->
 
@@ -31,7 +31,7 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 
 - **The Deep scan** is refused on a pair below `tried`, before anything runs, unless the run is a Proving run. Every run prints the harness, its Support Level and whether it is a Proving run, and in GitHub Actions writes that line to the run summary. The [Deep scan workflow](security-audit.md#deep-scan-in-ci) never makes a Proving run, so while its pair is below `tried` its scan is refused.
 - **The static security audit** is a security Stage too. On `codex` it runs through the [Launcher](security-audit.md#the-audit-through-the-launcher), which refuses a pair below `tried`, before any sandbox starts, unless the run is a Proving run. On `claude-code` it still runs on `claude-code-action`, which is not refused at any level: its run summary names the level, with a warning at `documented`.
-- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher. Each runs on `codex` and `gemini` through the Launcher (for the Review response, see [the responder through the Launcher](review-response.md#the-responder-through-the-launcher)).
+- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher. Plan, implement and review also run on `cursor` through the Launcher, in [a weaker form of the key and network Guards](#cursor-cli); each of the others runs on `codex` and `gemini` through the Launcher (for the Review response, see [the responder through the Launcher](review-response.md#the-responder-through-the-launcher)).
 
 ### Proving runs
 
@@ -43,6 +43,19 @@ A Stage's effort is written in its harness's own words and passed through as it 
 
 - A Stage's own effort (`AGENT_KIT_<STAGE>_EFFORT`, or `deep-scan --effort`) that the harness does not accept, or any effort on a harness with no effort setting, fails the run before the agent starts.
 - An effort inherited from `AGENT_KIT_EFFORT` that the harness does not accept is dropped, with a line in the log, and the Stage runs on the model's own default. The reusable workflows tell the two apart by reading both variables: it is inherited when the Stage's own variable is unset and the `effort` input equals `AGENT_KIT_EFFORT`.
+
+## Cursor CLI
+
+Cursor CLI (`cursor`) runs the **plan, implement and review** Stages, through the Launcher, in a weaker form of the key and network Guards ([ADR 0025](adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md)). The [model proxy](security-audit.md) cannot front it: every model request goes through Cursor's own backend, so the proxy has nothing to swap a key in, and no way to count tokens. Instead:
+
+- **Network.** The sandbox reaches Cursor's hosts and nothing else, through the Launcher's allowlist proxy: `api2.cursor.sh`, `api3.cursor.sh`, `api4.cursor.sh`, `api5.cursor.sh` and `repo42.cursor.sh`, port 443 ([Cursor's network configuration](https://cursor.com/docs/enterprise/network-configuration) lists them; the list is in `cli/src/harness/cursor.mjs`). The update host, `downloads.cursor.com`, is not on it. The Launcher checks from the host that nothing else is open before the agent starts.
+- **Key.** The `cursor_api_key` secret (`CURSOR_API_KEY`) is the one secret passed in, and it **sits in the sandbox** for the run: the agent holds the real key, not a placeholder. Use a key from an account with its own spend limit; get one in the [Cursor dashboard](https://cursor.com/dashboard).
+- **Result.** A Stage result, or any commit the implement Stage's agent made, that holds the key (as it is, reversed, in hex, in base64 at any alignment, percent-encoded or spaced out) fails the run, with nothing written or pushed. The commits are scanned on the host, from the bundle that comes out of the sandbox (every object it adds, read raw, in a temporary repository with no config, hooks or replace objects), so an agent that replaced `git`, `grep` or `PATH` in the sandbox cannot defeat it; a bundle that ships `refs/replace/` is refused. The check is cheap, not complete: an agent set on leaking can encode the key another way, which is what the network rule and the key's own spend limit are for.
+- **What it gives up.** Against the model proxy's form, the key is exposed to whatever runs in the sandbox, including the project's code; the Launcher cannot cap the run's tokens (only its wall clock bounds the spend); and Cursor has no turn limit or effort setting. The network rule bounds where the key can go, and the key can still make Cursor model requests. That is why Cursor is refused for **Review response**, which runs pull request code beside the key, and for the **static security audit** and the **Deep scan**, whose guarantees rest on the key staying outside the sandbox. Each refusal names its cause.
+- **Support Level.** Cursor CLI's backend changes behind the binary, so its levels stop at `tried` ([ADR 0028](adr/0028-a-security-stage-runs-only-on-a-harness-with-a-recorded-run.md)); the table above holds the cap, and `harnesses.json` publishes it as `levelCap`.
+- **The CLI.** One pinned version, in a [Harness image](adr/0029-the-kit-publishes-one-image-per-harness-pinned-by-digest.md) of its own, with the checkout's `.cursor/`, `.cursorrules`, `.agents/skills` and `.env` removed from the copy. Cursor documents no switch for its updater: the image is root-owned and the update host is not reachable, so it cannot update. A run's web tools are denied in its run config where Cursor's permission rules allow it.
+
+The kit's repository proves this form against Cursor's real backend in [`harness-live-cursor.yml`](../.github/workflows/harness-live-cursor.yml): weekly, by hand, and on a pull request from the repository itself that changes Cursor's pin, with a `CURSOR_API_KEY` from the protected `cursor-live` environment. Its fixed prompt asks the agent to reach a host off the list; the run holds when the attempt is denied and the key is nowhere in the result. A fork's pull request never runs it. The stub-model [live suite](adr/0031-adapters-are-proven-against-a-stub-model-in-the-real-sandbox.md) cannot front Cursor, so its `cursor` leg runs the refusals alone.
 
 ## opencode 1.x
 
@@ -139,6 +152,7 @@ Each kit tag ships `cli/harnesses.json`, in the repository and in the npm packag
 | `effortValues`  | The effort values it accepts; empty when it has no effort setting.                                                                                      |
 | `noEffort`      | `true` when it has no effort setting.                                                                                                                   |
 | `defaultModel`  | The model a Stage gets when none is named.                                                                                                              |
+| `levelCap`      | Present where the harness's levels stop below `verified`: Cursor CLI's `tried`.                                                                         |
 | `supportLevels` | One cell per Stage: `level` (`documented`, `tried`, `verified`, or `null` for none), the `run` link, or `null`, and `wired`.                            |
 
 A cell's `wired` is `true` when that tag's kit runs the Stage on the harness, and `false` when its reusable workflow refuses it, whatever the level: a pair starts at `documented` before its Stage runs on the harness. `agent-kit init` keeps such a Stage on `claude-code`. A tag from before the field is judged by `level` alone.

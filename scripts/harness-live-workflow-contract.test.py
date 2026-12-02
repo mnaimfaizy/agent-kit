@@ -26,7 +26,7 @@ def load() -> dict:
 FLOW = load()
 JOBS = FLOW["jobs"]
 # One leg per live harness, and the fixture Custom harness's.
-LEGS = ["claude-code", "codex", "gemini", "antigravity", "opencode", "custom"]
+LEGS = ["claude-code", "codex", "gemini", "antigravity", "opencode", "cursor", "custom"]
 
 
 def script_of(job: dict) -> str:

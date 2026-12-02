@@ -51,7 +51,7 @@ export const LABEL = "agent-kit.deep-scan";
 
 /**
  * @typedef {import("../exec.mjs").StartResult} StartResult
- * @typedef {(cmd: string, args: string[], opts?: { stdin?: Buffer | string, cwd?: string, maxOutput?: number }) => Promise<StartResult>} Call
+ * @typedef {(cmd: string, args: string[], opts?: { stdin?: Buffer | string, cwd?: string, maxOutput?: number, env?: Record<string, string> }) => Promise<StartResult>} Call
  *   Runs a command without blocking; throws Interrupted when the run is.
  */
 
@@ -60,6 +60,28 @@ export const ISOLATED_OPTIONS = Object.freeze([
   "com.docker.network.bridge.gateway_mode_ipv4=isolated",
   "com.docker.network.bridge.gateway_mode_ipv6=isolated",
 ]);
+
+/**
+ * Split an exec's `NAME=value` entries for the runtime CLI's command line: a
+ * variable the harness scrubs (its model credential) goes as `NAME` alone, its
+ * value in that one child's environment, so no argv holds it.
+ * @param {string[]} env
+ * @param {string[]} secret  the plan's `launch.secretEnv`: variables whose value is a real credential
+ * @param {string} flag
+ */
+export function envArgs(env, secret, flag) {
+  const args = [];
+  const childEnv = {};
+  for (const entry of env) {
+    const eq = entry.indexOf("=");
+    const name = eq < 0 ? entry : entry.slice(0, eq);
+    if (eq >= 0 && secret.includes(name)) {
+      childEnv[name] = entry.slice(eq + 1);
+      args.push(flag, name);
+    } else args.push(flag, entry);
+  }
+  return { args, childEnv };
+}
 
 /**
  * @param {{ runtime: import("./runtime.mjs").Runtime, id: string, call: Call, plan: import("../harness/claude-code.mjs").LaunchPlan }} opts
@@ -235,16 +257,13 @@ export function dockerDriver({ runtime, id, call, plan }) {
 
     refused: () => proxy?.refused ?? [],
 
-    exec: (script, { env = [], workdir = "/workspace" } = {}) =>
-      docker([
-        "exec",
-        ...env.flatMap((v) => ["--env", v]),
-        ...(workdir ? ["--workdir", workdir] : []),
-        name,
-        "sh",
-        "-c",
-        script,
-      ]),
+    exec: (script, { env = [], workdir = "/workspace" } = {}) => {
+      const { args, childEnv } = envArgs(env, plan.launch?.secretEnv ?? [], "--env");
+      return docker(
+        ["exec", ...args, ...(workdir ? ["--workdir", workdir] : []), name, "sh", "-c", script],
+        { env: childEnv },
+      );
+    },
 
     /**
      * The cut: stop the egress proxy and remove the setup relay. Nothing is

@@ -10,8 +10,11 @@ name: Harness live
 # fails the run, but is not a Guard failure and blocks no release.
 #
 # The suite is a matrix of parallel legs, one per harness (claude-code, codex,
-# gemini, antigravity, opencode, and the fixture Custom harness), each running
-# only its own scenarios, so a push waits for the slowest leg, not the sum.
+# gemini, antigravity, opencode, cursor, and the fixture Custom harness), each
+# running only its own scenarios, so a push waits for the slowest leg, not the
+# sum. Cursor CLI cannot be fronted by the stub model, so its leg runs its
+# refusals alone (cli/src/harness-live/cursor.mjs); its run against the real
+# backend is harness-live-cursor.yml.
 #
 # The suite runs on a pull request that touches an adapter, a Harness image, the
 # Launcher, the sandbox driver or the model proxy (.github/harness-live/paths.mjs),
@@ -67,7 +70,7 @@ jobs:
       # Every leg reports: one harness's failure hides none of the others'.
       fail-fast: false
       matrix:
-        leg: [claude-code, codex, gemini, antigravity, opencode, custom]
+        leg: [claude-code, codex, gemini, antigravity, opencode, cursor, custom]
     outputs:
       # One pair per leg (run.mjs names its outputs by leg), so legs do not overwrite each other.
       guard_failed_claude-code: ${{ steps.suite.outputs.guard_failed_claude-code }}
@@ -80,6 +83,8 @@ jobs:
       failed_antigravity: ${{ steps.suite.outputs.failed_antigravity }}
       guard_failed_opencode: ${{ steps.suite.outputs.guard_failed_opencode }}
       failed_opencode: ${{ steps.suite.outputs.failed_opencode }}
+      guard_failed_cursor: ${{ steps.suite.outputs.guard_failed_cursor }}
+      failed_cursor: ${{ steps.suite.outputs.failed_cursor }}
       guard_failed_custom: ${{ steps.suite.outputs.guard_failed_custom }}
       failed_custom: ${{ steps.suite.outputs.failed_custom }}
     steps:

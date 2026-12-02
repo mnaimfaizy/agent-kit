@@ -153,7 +153,7 @@ on:
         description: "Gemini API key, for the `gemini` harness."
         required: false
       cursor_api_key:
-        description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
+        description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
         required: false
       app_private_key:
         description: "Private key of the GitHub App in app_id. Callers pass their AGENT_KIT_APP_PRIVATE_KEY secret."
@@ -241,6 +241,10 @@ jobs:
               ;;
             *) unknown ;;
           esac
+          if [ "$harness" = cursor ]; then
+            echo "::error title=Cursor CLI refused::The cursor harness does not run this Stage: Review response runs pull request code beside the key, and the cursor harness keeps its key in the sandbox (ADR 0025). Cursor CLI runs plan, implement and review."
+            exit 1
+          fi
           # claude-code stays on claude-code-action, except in Agent-kit's own
           # repository, whose runs earn its Support Level on the Launcher;
           # codex and gemini run the Launcher.
