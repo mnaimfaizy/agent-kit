@@ -974,6 +974,10 @@ def test_publish_rebuilds_the_work_list_itself_and_never_takes_the_launch_jobs_c
     rebuild = step(publish, "Rebuild the Work list from the open threads")
     run = code(rebuild["run"])
     assert "review-response.mjs extract" in run and "review-response-trusted/work-list.json" in run
+    assert "--with-reviewer-threads true" in run
+    # The launch job's extract, whose list becomes the brief, does not ask for it.
+    launch_run = code(step(jobs_["launch"], "Extract the work list and build the brief")["run"])
+    assert "--with-reviewer-threads" not in launch_run
     assert rebuild["env"]["ALLOWLIST"] == "${{ needs.gate.outputs.allowlist }}"
     assert rebuild["env"]["REVIEWER_LOGINS"] == "${{ needs.gate.outputs.reviewer_logins }}"
     assert names.index(rebuild["name"]) < names.index(LPUSH_STEP)

@@ -383,6 +383,15 @@ describe("Review response publish: the checks as functions", () => {
 describe("Review response publish: the brief on the Launcher", () => {
   const skill = "SKILL TEXT";
   const list = { items: [], not_attempted: [], answered: [] };
+  it("renders no reviewer_threads: the brief lists only items, not_attempted and answered", async () => {
+    const { renderBrief } = await import("../.github/agent-review-response/review-response.mjs");
+    const brief = renderBrief(
+      { ...list, reviewer_threads: ["RESOLVED-THREAD-ID"] },
+      { pr: 7, headRef: "feature/x", skill },
+    );
+    assert.doesNotMatch(brief, /RESOLVED-THREAD-ID/);
+  });
+
   it("names the Stage result's path in place of the repository root", async () => {
     const { renderBrief } = await import("../.github/agent-review-response/review-response.mjs");
     const own = renderBrief(list, {

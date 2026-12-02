@@ -1537,6 +1537,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/review-response-trusted"
           node .github/agent-review-response/review-response.mjs extract --pr "$PR" \
+            --with-reviewer-threads true \
             --out "$RUNNER_TEMP/review-response-trusted/work-list.json"
 
       # The Launcher path's push (ADR 0026), by the trusted commit's script in
