@@ -299,7 +299,7 @@ jobs:
           # run summary and refuses a level below tried. The claude-code-action
           # path is not refused. No workflow input takes a Proving run.
           if [ "$launcher" != true ]; then
-            level=documented
+            level=tried
             echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
             if [ "$level" = documented ]; then
               warning="$harness is at Support Level documented for the security audit Stage: no run of it has been recorded."

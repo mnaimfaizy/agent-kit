@@ -228,11 +228,11 @@ jobs:
             exit 1
           fi
           # The Stage's Support Level, as cli/harnesses.json at this tag holds it
-          # (ADR 0028). A Stage other than a security one runs at documented, with
+          # (ADR 0028). A Stage at documented runs with
           # a warning. On the Launcher path the Launcher reads it and writes the
           # run summary. No workflow input takes a Proving run.
           if [ "$launcher" != true ]; then
-            level=documented
+            level=tried
             echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
             if [ "$level" = documented ]; then
               warning="$harness is at Support Level documented for the plan Stage: no run of it has been recorded."
