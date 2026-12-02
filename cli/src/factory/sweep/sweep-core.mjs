@@ -151,9 +151,23 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     if (state !== "queued") continue;
 
     if (!labels.includes(READY_LABEL)) {
+      // A live Claim on an issue that will not run is released, never left to hold a slot.
+      for (const claim of live) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "stopped",
+        });
+      }
       const last = (issue.comments ?? []).at(-1);
       const marker = noteMarker("not-ready");
-      if (!last || !String(last.body).includes(marker)) {
+      // Only the engine's own note counts: anyone can type the marker.
+      const noted =
+        last &&
+        bare(last.author) === bare(ctx.engine.identity) &&
+        String(last.body).includes(marker);
+      if (!noted) {
         actions.push({
           type: "comment",
           issue: issue.number,

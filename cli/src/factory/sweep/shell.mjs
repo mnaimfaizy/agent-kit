@@ -52,6 +52,11 @@ export function runSweep({
       `notice: more than 100 open issues in ${read.truncated.join(", ")}; the rest wait for a later sweep`,
     );
   }
+  for (const issue of read.issues ?? []) {
+    if (issue.commentsTruncated) {
+      log(`notice #${issue.number}: more than 100 comments; only the newest 100 are read`);
+    }
+  }
   if (!off && tracker.readHeadStatuses) {
     const heads = read.issues.flatMap((i) => (i.pulls ?? []).map((p) => p.head)).filter(Boolean);
     if (heads.length) read.statuses = tracker.readHeadStatuses(heads);

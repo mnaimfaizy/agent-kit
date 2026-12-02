@@ -73,7 +73,10 @@ export function releaseClaimBody(body, reason) {
   }
   const claim = parseClaim(body);
   if (!claim || claim.released !== undefined) return body;
-  return String(body).replace(/ -->/, ` released=${reason} -->`);
+  // Edit the Claim marker itself, not the first ` -->` of the body.
+  return String(body).replace(CLAIM, (marker) =>
+    marker.replace(/ -->$/, ` released=${reason} -->`),
+  );
 }
 
 /** The marker of a plain note the sweep leaves, so it is not left twice. */

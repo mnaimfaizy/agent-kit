@@ -242,7 +242,10 @@ function releaseClaimBody(body, reason) {
   }
   const claim = parseClaim(body);
   if (!claim || claim.released !== undefined) return body;
-  return String(body).replace(/ -->/, ` released=${reason} -->`);
+  // Edit the Claim marker itself, not the first ` -->` of the body.
+  return String(body).replace(CLAIM, (marker) =>
+    marker.replace(/ -->$/, ` released=${reason} -->`),
+  );
 }
 
 /** The marker of a plain note the sweep leaves, so it is not left twice. */
@@ -276,7 +279,7 @@ fragment F on Issue {
   number
   title
   labels(first: 50) { nodes { name } }
-  comments(last: ${PAGE}) { nodes { databaseId author { login } body createdAt } }
+  comments(last: ${PAGE}) { totalCount nodes { databaseId author { login } body createdAt } }
   closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number state headRefOid } }
 }`;
 }
@@ -297,6 +300,7 @@ function parseReadResponse(data) {
         number: node.number,
         title: node.title ?? "",
         labels: (node.labels?.nodes ?? []).map((l) => l.name),
+        commentsTruncated: (node.comments?.totalCount ?? 0) > PAGE,
         comments: (node.comments?.nodes ?? []).map((c) => ({
           id: c.databaseId,
           author: c.author?.login ?? "",
@@ -555,9 +559,23 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     if (state !== "queued") continue;
 
     if (!labels.includes(READY_LABEL)) {
+      // A live Claim on an issue that will not run is released, never left to hold a slot.
+      for (const claim of live) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "stopped",
+        });
+      }
       const last = (issue.comments ?? []).at(-1);
       const marker = noteMarker("not-ready");
-      if (!last || !String(last.body).includes(marker)) {
+      // Only the engine's own note counts: anyone can type the marker.
+      const noted =
+        last &&
+        bare(last.author) === bare(ctx.engine.identity) &&
+        String(last.body).includes(marker);
+      if (!noted) {
         actions.push({
           type: "comment",
           issue: issue.number,
@@ -707,6 +725,11 @@ function runSweep({
     log(
       `notice: more than 100 open issues in ${read.truncated.join(", ")}; the rest wait for a later sweep`,
     );
+  }
+  for (const issue of read.issues ?? []) {
+    if (issue.commentsTruncated) {
+      log(`notice #${issue.number}: more than 100 comments; only the newest 100 are read`);
+    }
   }
   if (!off && tracker.readHeadStatuses) {
     const heads = read.issues.flatMap((i) => (i.pulls ?? []).map((p) => p.head)).filter(Boolean);

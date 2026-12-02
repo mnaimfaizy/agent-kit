@@ -67,6 +67,14 @@ agent-kit factory sweep --repo owner/name --dry-run
 
 Runs one sweep from the same module, over your `gh` login, and prints each action. `--dry-run` reads and prints without writing. The Kill switch comes from `AGENT_KIT_FACTORY_ENABLED` in the environment, else from the repository variable. A real sweep by hand writes Claims as your login, which the Actions sweep (as `github-actions[bot]`) does not recognise: use `--dry-run`, or turn the workflow off first. Exit codes: 0 swept or drained, 1 an action failed, 2 usage error.
 
+## Known limits of this slice
+
+- A `start-stage` dispatch that fails after the move to `factory:planning` leaves a live Claim and no run. The sweep waits for the Claim to expire (the Stage timeout plus 15 minutes) and retries, and that counts as an Attempt.
+- A resumed Claim (a sweep that ended between the Claim and the move) is not held back by `max_running`.
+- A state with more than 100 issues, or an issue with more than 100 comments, is read in part and noted in the log; the "oldest first" order holds only within the part read.
+- The head statuses are read but the sweep does not use them yet: the gate that does is a later ticket.
+- A queued issue without `ready-for-agent` has any live Claim of the engine released as `stopped` before it moves to `factory:needs-decision`.
+
 ## Not built yet
 
 Retries beyond an expired Claim, the other eight Stages, Stage checks, the merge gate, the Daily cap, Decision Requests, the Orchestrate engine and `factory setup` belong to later tickets of spec #500.

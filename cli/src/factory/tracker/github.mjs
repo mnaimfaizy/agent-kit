@@ -29,7 +29,7 @@ fragment F on Issue {
   number
   title
   labels(first: 50) { nodes { name } }
-  comments(last: ${PAGE}) { nodes { databaseId author { login } body createdAt } }
+  comments(last: ${PAGE}) { totalCount nodes { databaseId author { login } body createdAt } }
   closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number state headRefOid } }
 }`;
 }
@@ -50,6 +50,7 @@ export function parseReadResponse(data) {
         number: node.number,
         title: node.title ?? "",
         labels: (node.labels?.nodes ?? []).map((l) => l.name),
+        commentsTruncated: (node.comments?.totalCount ?? 0) > PAGE,
         comments: (node.comments?.nodes ?? []).map((c) => ({
           id: c.databaseId,
           author: c.author?.login ?? "",
