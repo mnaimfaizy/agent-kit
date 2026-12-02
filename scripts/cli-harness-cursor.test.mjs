@@ -325,7 +325,7 @@ describe("the commit key check, run for real", () => {
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
-  const scan = (files, attributes) => {
+  const scan = (files, attributes, tamper) => {
     const dir = mkdtempSync(join(tmpdir(), "key-scan-"));
     try {
       git(dir, "init", "-q");
@@ -342,6 +342,7 @@ describe("the commit key check, run for real", () => {
       if (attributes) writeFileSync(join(dir, ".gitattributes"), attributes);
       git(dir, "add", "-A");
       git(dir, "commit", "-qm", "agent");
+      tamper?.(dir, (...a) => git(dir, ...a));
       const forms = join(dir, "..", `forms-${Date.now()}.txt`);
       writeFileSync(forms, `${keyForms(KEY).join("\n")}\n`);
       const r = spawnSync(
@@ -381,5 +382,27 @@ describe("the commit key check, run for real", () => {
       7,
     );
     assert.equal(scan({ "a.txt": "nothing here\n" }), 0);
+  });
+
+  it("refuses a repository that replaces the object holding the key, or a commit message", () => {
+    const clean = "clean\n";
+    assert.equal(
+      scan({ "a.txt": `k=${KEY}\n` }, undefined, (dir, g) => {
+        writeFileSync(join(dir, "c.tmp"), clean);
+        const keyBlob = g("rev-parse", "HEAD:a.txt");
+        const cleanBlob = g("hash-object", "-w", "c.tmp");
+        g("replace", keyBlob, cleanBlob);
+      }),
+      8,
+    );
+    assert.equal(
+      scan({ "a.txt": "fine\n" }, undefined, (_dir, g) => {
+        const tree = g("rev-parse", "HEAD^{tree}");
+        const parent = g("rev-parse", "HEAD^");
+        const msg = g("commit-tree", tree, "-p", parent, "-m", `msg ${KEY}`);
+        g("replace", "HEAD", msg);
+      }),
+      8,
+    );
   });
 });

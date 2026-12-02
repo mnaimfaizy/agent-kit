@@ -90,6 +90,9 @@ export function holdsKey(data, key) {
 /** The exit status of `bundleKeyScript` when the commits hold the key. */
 export const KEY_FOUND = 7;
 
+/** The exit status of `bundleKeyScript` when the repository replaces objects. */
+export const REPLACED = 8;
+
 /**
  * The sandbox script that exits `KEY_FOUND` when the agent's commits hold the
  * key in any form: their messages, authors and every object they add (binary files included).
@@ -105,7 +108,10 @@ export function bundleKeyScript(commit, workspace, forms) {
     // Config and attributes are the agent's: none is read (no textconv, no
     // external diff, no .gitattributes), and every object the commits add is
     // read raw, binary included, not what a diff chooses to show.
-    "export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null",
+    "export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1",
+    // `git bundle` ships the real objects whatever refs/replace or a graft
+    // says, so a repository that has either was not scanned as it is bundled.
+    `if [ -n "$(git for-each-ref refs/replace)" ] || [ -e "$(git rev-parse --git-path info/grafts)" ]; then rm -f ${forms}; exit ${REPLACED}; fi`,
     `if { git -c core.hooksPath=/dev/null log --format=fuller --no-color --no-textconv --no-ext-diff ${commit}..HEAD; git -c core.hooksPath=/dev/null rev-list --objects ${commit}..HEAD | cut -d' ' -f1 | git cat-file --batch; } | grep -aqF -f ${forms}; then rm -f ${forms}; exit ${KEY_FOUND}; fi`,
     `rm -f ${forms}`,
   ].join("\n");
@@ -135,4 +141,9 @@ export async function refuseHeldKey({ driver, definition, commit, credential, re
     workdir: null,
   });
   if (found.status === KEY_FOUND) throw refused("agent's commits");
+  if (found.status === REPLACED) {
+    throw new StepFailed([
+      "FAILED  the agent's repository replaces objects (refs/replace or info/grafts), so its commits cannot be checked for the model credential as they are bundled. Nothing was taken.",
+    ]);
+  }
 }
