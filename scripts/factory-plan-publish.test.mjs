@@ -359,3 +359,10 @@ test("the command refuses a missing repository and a bad option before any write
   assert.match(bad.lines.join("\n"), /usage: plan-publish/);
   assert.equal(run({ GITHUB_REPOSITORY: "o/r" }, ["--issue", "7", "--attempt", "1"]).code, 2);
 });
+
+test("a very long plan is published cut to fit one comment", () => {
+  const github = fakeGithub();
+  const out = run(github, { result: resultOf(HEADER, `## Agent plan\n\n${"x\n".repeat(30_000)}`) });
+  assert.equal(out.outcome, "published");
+  assert.ok(posted(github)[0].body.length <= 65_536);
+});

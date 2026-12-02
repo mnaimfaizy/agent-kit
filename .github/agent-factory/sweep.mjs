@@ -1107,11 +1107,19 @@ function checkStageResult(result, { criteria }) {
  * }} deps `result` is the Stage result's bytes, or null when there is none
  * @returns {{ outcome: "published", n: number } | { outcome: "failed", reasons: string[] }}
  */
-function publishFactoryPlan({ tracker, issue, claim, attempt, result, log }) {
+function publishFactoryPlan({
+  tracker,
+  issue,
+  claim,
+  attempt,
+  result,
+  log,
+  engineLogin = ENGINE_LOGIN,
+}) {
   if (!PLAIN.test(claim)) throw new Error("the claim is not a plain value");
   if (!Number.isInteger(issue) || issue < 1) throw new Error("the issue is not a number");
   if (!Number.isInteger(attempt) || attempt < 1) throw new Error("the attempt is not a number");
-  const isEngine = (login) => login === ENGINE_LOGIN;
+  const isEngine = (login) => login === engineLogin;
 
   const failWith = (reasons) => {
     tracker.postComment(issue, renderPlanFailure({ claim, attempt, reasons }));
@@ -1146,20 +1154,24 @@ function publishFactoryPlan({ tracker, issue, claim, attempt, result, log }) {
   const comments = tracker.readComments(issue);
   const n = nextPlanNumber(comments, isEngine);
   const previous = latestPlan(comments, isEngine);
-  const posted = tracker.postComment(
-    issue,
-    renderPlanComment({ n, claim, header, prose: checked.prose }),
-  );
+  let body;
+  try {
+    body = renderPlanComment({ n, claim, header, prose: checked.prose });
+  } catch {
+    // A plan too long for one comment is a plan that cannot be published: one failed Attempt.
+    return failWith(["The plan is too long to publish as one comment."]);
+  }
+  const posted = tracker.postComment(issue, body);
   if (previous) {
     // The new plan stands first; marking the old one is best-effort, and only the highest n is read.
-    const body = supersededBody(
+    const marked = supersededBody(
       comments.find((c) => c.id === previous.commentId)?.body,
       n,
       posted.url,
     );
-    if (body !== null) {
+    if (marked !== null) {
       try {
-        tracker.editComment(previous.commentId, body);
+        tracker.editComment(previous.commentId, marked);
       } catch {
         log(`Plan ${previous.n} could not be marked superseded; plan ${n} is still the one read.`);
       }
