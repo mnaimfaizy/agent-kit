@@ -3,9 +3,12 @@
 // Launcher's allowlist proxy, to the harness's own hosts; the vendor key sits
 // in the sandbox; and a Stage result or bundle holding the key is refused.
 
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { startEgressProxy } from "../deep-scan/egress.mjs";
 import { StepFailed } from "../deep-scan/steps.mjs";
-import { tarOf } from "../deep-scan/tar.mjs";
 
 /** The hosts `plan` may reach through the allowlist proxy, or null for a model-proxy harness. */
 export const egressHosts = (plan) => plan.modelRoute?.egress?.hosts ?? null;
@@ -87,63 +90,93 @@ export function holdsKey(data, key) {
   return keyForms(key).some((form) => text.includes(Buffer.from(form, "utf8").toString("latin1")));
 }
 
-/** The exit status of `bundleKeyScript` when the commits hold the key. */
-export const KEY_FOUND = 7;
+/** Git's environment for the host scan: no system or user config, no replace objects, no hooks. */
+const SCAN_ENV = (empty) => ({
+  ...process.env,
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: empty,
+  GIT_NO_REPLACE_OBJECTS: "1",
+  GIT_TERMINAL_PROMPT: "0",
+});
 
-/** The exit status of `bundleKeyScript` when the repository replaces objects. */
-export const REPLACED = 8;
+const SCAN_MAX_BYTES = 1 << 30;
 
 /**
- * The sandbox script that exits `KEY_FOUND` when the agent's commits hold the
- * key in any form: their messages, authors and every object they add (binary files included).
- * `forms` is the file in the sandbox that holds the forms, one per line.
- * @param {string} commit  the base commit
- * @param {string} workspace
- * @param {string} forms
+ * Whether the agent's bundle holds the key in any form, scanned on the host:
+ * nothing the sandbox's git, grep or PATH says is trusted. The bundle is
+ * fetched into a temporary bare repository that has the base commit (copied
+ * from the checkout at `root`, which the bundle's prerequisite names), with
+ * no config, no hooks and no replace objects, and every object the agent's
+ * commits add is read raw (commits, trees and binary blobs, never what a diff
+ * or an attribute chooses to show). The temporary repository is removed on
+ * every path. Returns "key", "replaced" (the bundle carries refs/replace/), or
+ * null when clean; a bundle that cannot be read throws.
+ * @param {{ bundle: Buffer, root: string, commit: string, credential: string }} opts
  */
-export function bundleKeyScript(commit, workspace, forms) {
-  return [
-    "set -e",
-    `cd ${workspace}`,
-    // Config and attributes are the agent's: none is read (no textconv, no
-    // external diff, no .gitattributes), and every object the commits add is
-    // read raw, binary included, not what a diff chooses to show.
-    "export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1",
-    // `git bundle` ships the real objects whatever refs/replace or a graft
-    // says, so a repository that has either was not scanned as it is bundled.
-    `if [ -n "$(git for-each-ref refs/replace)" ] || [ -e "$(git rev-parse --git-path info/grafts)" ]; then rm -f ${forms}; exit ${REPLACED}; fi`,
-    `if { git -c core.hooksPath=/dev/null log --format=fuller --no-color --no-textconv --no-ext-diff ${commit}..HEAD; git -c core.hooksPath=/dev/null rev-list --objects ${commit}..HEAD | cut -d' ' -f1 | git cat-file --batch; } | grep -aqF -f ${forms}; then rm -f ${forms}; exit ${KEY_FOUND}; fi`,
-    `rm -f ${forms}`,
-  ].join("\n");
+export function scanBundleForKey({ bundle, root, commit, credential }) {
+  const dir = mkdtempSync(join(tmpdir(), "agent-kit-key-scan-"));
+  try {
+    const empty = join(dir, "empty.conf");
+    const hooks = join(dir, "hooks");
+    const repo = join(dir, "repo");
+    const file = join(dir, "agent.bundle");
+    writeFileSync(empty, "");
+    mkdirSync(hooks);
+    writeFileSync(file, bundle);
+    const env = SCAN_ENV(empty);
+    const git = (args, input) => {
+      const r = spawnSync("git", ["-c", `core.hooksPath=${hooks}`, ...args], {
+        env,
+        input,
+        maxBuffer: SCAN_MAX_BYTES,
+        cwd: dir,
+      });
+      if (r.error || r.status !== 0) {
+        throw new StepFailed([
+          "FAILED  the agent's commits could not be read to check them for the model credential. Nothing was taken.",
+        ]);
+      }
+      return r.stdout;
+    };
+    git(["init", "-q", "--bare", repo]);
+    const inRepo = (args, input) => git(["--git-dir", repo, ...args], input);
+    inRepo(["fetch", "-q", "--no-tags", "--no-write-fetch-head", root, `${commit}:refs/base/tip`]);
+    const heads = git(["bundle", "list-heads", file]).toString("latin1");
+    if (/ refs\/replace\//.test(heads)) return "replaced";
+    inRepo(["fetch", "-q", "--no-tags", "--no-write-fetch-head", file, "HEAD:refs/agent/tip"]);
+    const listed = inRepo(["rev-list", "--objects", "refs/agent/tip", "^refs/base/tip"]).toString(
+      "latin1",
+    );
+    const ids = listed
+      .split("\n")
+      .map((line) => line.split(" ")[0])
+      .filter(Boolean);
+    const raw = inRepo(["cat-file", "--batch"], `${ids.join("\n")}\n`);
+    return holdsKey(raw, credential) ? "key" : null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /**
  * The weaker form's last Guard: a Stage result, or a commit of the agent's,
  * that holds the key (in any form keyForms names) fails the run, with nothing
- * written. The message never repeats the key.
+ * written. The commits are scanned on the host from the bundle that came out
+ * (`scanBundleForKey`), never in the sandbox. The message never repeats the key.
+ * @param {{ definition: { WRITES_BUNDLE: boolean }, root: string, commit: string, credential: string, result: Buffer, bundle: Buffer | null }} opts
  */
-export async function refuseHeldKey({ driver, definition, commit, credential, result }) {
+export function refuseHeldKey({ definition, root, commit, credential, result, bundle }) {
   const refused = (what) =>
     new StepFailed([
       `FAILED  the ${what} holds the model credential, which sat in the sandbox (the weaker form, ADR 0025). Nothing was taken.`,
     ]);
   if (holdsKey(result, credential)) throw refused("Stage result");
-  if (!definition.WRITES_BUNDLE) return;
-  const forms = "/agent-kit/key-forms.txt";
-  await driver.copyIn(
-    tarOf([
-      { path: "agent-kit", dir: true },
-      { path: forms.slice(1), data: Buffer.from(`${keyForms(credential).join("\n")}\n`, "utf8") },
-    ]),
-    "checking the commits for the key",
-  );
-  const found = await driver.exec(bundleKeyScript(commit, definition.WORKSPACE, forms), {
-    workdir: null,
-  });
-  if (found.status === KEY_FOUND) throw refused("agent's commits");
-  if (found.status === REPLACED) {
+  if (!definition.WRITES_BUNDLE || !bundle) return;
+  const found = scanBundleForKey({ bundle, root, commit, credential });
+  if (found === "key") throw refused("agent's commits");
+  if (found === "replaced") {
     throw new StepFailed([
-      "FAILED  the agent's repository replaces objects (refs/replace or info/grafts), so its commits cannot be checked for the model credential as they are bundled. Nothing was taken.",
+      "FAILED  the agent's bundle replaces objects (refs/replace), so its commits cannot be checked for the model credential as they are. Nothing was taken.",
     ]);
   }
 }

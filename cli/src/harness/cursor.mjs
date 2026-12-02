@@ -12,7 +12,8 @@
 //     in; there is no placeholder;
 //   - result: the Launcher refuses a Stage result, or an agent's commit
 //     (binary files included), that holds the key (`refuseHeldKey`, in
-//     cli/src/stage/egress-route.mjs). The transcript and error output stay
+//     cli/src/stage/egress-route.mjs). The commits are scanned on the host,
+//     from the bundle that came out, never by the sandbox's git. The transcript and error output stay
 //     private on the runner and are not checked. The key reaches the sandbox
 //     through the runtime CLI's environment, never its command line.
 //

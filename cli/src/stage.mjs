@@ -482,6 +482,7 @@ export async function runStage({
         credentialFrom: key.from,
         modelApi,
         commit,
+        root,
         brief,
         inputs: inputs.files,
         shape,
@@ -705,6 +706,7 @@ async function launch({
   credentialFrom,
   modelApi,
   commit,
+  root,
   brief,
   inputs,
   shape,
@@ -866,12 +868,13 @@ async function launch({
     }
     throw new StepFailed([`FAILED  no valid Stage result: ${why}.`]);
   }
-  if (hosts !== null) {
-    await refuseHeldKey({ driver, definition, commit, credential, result: file.data });
-  }
   const bundle = definition.WRITES_BUNDLE
     ? await copyBundle({ driver, definition, commit, publicLog })
     : null;
+  if (hosts !== null) {
+    // On the host, from the bytes that came out: the sandbox's git is not trusted.
+    refuseHeldKey({ definition, root, commit, credential, result: file.data, bundle });
+  }
   if (bundle) writeFileSync(files["--bundle"], bundle, { mode: 0o600, flag: "wx" });
   writeFileSync(files["--result"], definition.markStopped(file.data, stopped?.limit ?? null), {
     mode: 0o600,

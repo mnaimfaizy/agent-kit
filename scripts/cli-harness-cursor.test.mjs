@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,13 +19,13 @@ import { buildHarnesses, readHarnesses } from "../cli/src/harness/facts.mjs";
 import { resolveHarness } from "../cli/src/harness/resolve.mjs";
 import { LEVEL_CAPS, SUPPORT_LEVELS, SUPPORT_TABLE } from "../cli/src/harness/support-levels.mjs";
 import {
-  bundleKeyScript,
   egressHosts,
   holdsKey,
   keyForms,
   openEgressRoute,
   refuseHeldKey,
   routeSentence,
+  scanBundleForKey,
 } from "../cli/src/stage/egress-route.mjs";
 import { briefPreamble as implementBrief } from "../cli/src/stage/implement.mjs";
 import { briefPreamble as planBrief } from "../cli/src/stage/plan.mjs";
@@ -167,15 +167,6 @@ describe("the key in a result", () => {
     assert.ok(!holdsKey(Buffer.from('{"verdict":"approve","notes":"all good"}'), KEY));
     assert.ok(keyForms(KEY).every((f) => f.length >= 8));
   });
-
-  it("is looked for in the agent's commits by a script that never names the key", () => {
-    const script = bundleKeyScript("abc123", "/workspace", "/agent-kit/key-forms.txt");
-    assert.match(
-      script,
-      /git .*log .*abc123\.\.HEAD.*cat-file --batch.*grep -aqF -f \/agent-kit\/key-forms\.txt/s,
-    );
-    assert.ok(!script.includes(KEY));
-  });
 });
 
 describe("the egress route", () => {
@@ -213,69 +204,43 @@ describe("the egress route", () => {
 });
 
 describe("refusing a held key", () => {
-  const definition = { WRITES_BUNDLE: true, WORKSPACE: "/workspace" };
-  const driverWith = (status) => {
-    const calls = [];
-    return {
-      calls,
-      copyIn: async (tar, why) => calls.push(["copyIn", why]),
-      exec: async (script, opts) => {
-        calls.push(["exec", script, opts]);
-        return { status };
-      },
-    };
-  };
-
-  it("fails a Stage result that holds the key, naming nothing of it", async () => {
-    const driver = driverWith(0);
-    await assert.rejects(
-      refuseHeldKey({
-        driver,
-        definition,
-        commit: "abc",
-        credential: KEY,
-        result: Buffer.from(`## Agent plan\n${KEY}`),
-      }),
+  const definition = { WRITES_BUNDLE: true };
+  it("fails a Stage result that holds the key, naming nothing of it", () => {
+    assert.throws(
+      () =>
+        refuseHeldKey({
+          definition,
+          root: ".",
+          commit: "abc",
+          credential: KEY,
+          result: Buffer.from(`## Agent plan
+${KEY}`),
+          bundle: null,
+        }),
       (e) => e.lines.join("\n").includes("Stage result") && !e.lines.join("\n").includes(KEY),
     );
-    assert.equal(driver.calls.length, 0, "nothing was run in the sandbox");
   });
 
-  it("fails agent commits that hold it, and passes clean ones", async () => {
-    const clean = driverWith(0);
-    await refuseHeldKey({
-      driver: clean,
-      definition,
-      commit: "abc",
-      credential: KEY,
-      result: Buffer.from("ok"),
-    });
-    assert.deepEqual(
-      clean.calls.map((c) => c[0]),
-      ["copyIn", "exec"],
-    );
-    await assert.rejects(
+  it("checks no commits for a Stage that writes none, or made none", () => {
+    for (const [def, bundle] of [
+      [{ WRITES_BUNDLE: false }, Buffer.from("not read")],
+      [definition, null],
+    ]) {
       refuseHeldKey({
-        driver: driverWith(7),
-        definition,
+        definition: def,
+        root: "/nowhere",
         commit: "abc",
         credential: KEY,
         result: Buffer.from("ok"),
-      }),
-      /agent's commits holds the model credential/,
-    );
+        bundle,
+      });
+    }
   });
 
-  it("checks no commits for a Stage that writes none", async () => {
-    const driver = driverWith(7);
-    await refuseHeldKey({
-      driver,
-      definition: { WRITES_BUNDLE: false },
-      commit: "abc",
-      credential: KEY,
-      result: Buffer.from("ok"),
-    });
-    assert.equal(driver.calls.length, 0);
+  it("never runs through the sandbox driver: the signature takes none", () => {
+    assert.equal(refuseHeldKey.length, 1);
+    assert.ok(!/driver/.test(refuseHeldKey.toString()));
+    assert.ok(!/driver/.test(scanBundleForKey.toString()));
   });
 });
 
@@ -319,9 +284,13 @@ describe("the key stays off every spawned command line", () => {
   it("on sbx", () => run(({ call, plan }) => sbxDriver({ id: "0123", call, plan }), "-e"));
 });
 
-describe("the commit key check, run for real", () => {
+describe("the commit key check, run for real on the host", () => {
   const git = (cwd, ...args) => {
-    const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+    const r = spawnSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" },
+    });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -343,66 +312,112 @@ describe("the commit key check, run for real", () => {
       git(dir, "add", "-A");
       git(dir, "commit", "-qm", "agent");
       tamper?.(dir, (...a) => git(dir, ...a));
-      const forms = join(dir, "..", `forms-${Date.now()}.txt`);
-      writeFileSync(forms, `${keyForms(KEY).join("\n")}\n`);
-      const r = spawnSync(
-        "sh",
-        ["-c", bundleKeyScript(base, dir.replace(/\\/g, "/"), forms.replace(/\\/g, "/"))],
-        {
-          encoding: "utf8",
-        },
-      );
-      rmSync(forms, { force: true });
-      return r.status;
+      const bundle = join(dir, "..", `agent-${Date.now()}-${Math.random()}.bundle`);
+      git(dir, "bundle", "create", "-q", bundle, `^${base}`, "HEAD");
+      const data = readFileSync(bundle);
+      rmSync(bundle, { force: true });
+      return scanBundleForKey({ bundle: data, root: dir, commit: base, credential: KEY });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   };
 
   it("finds the key in a text file, a binary file, and behind a -diff attribute", () => {
-    assert.equal(
-      scan({
-        "a.txt": `k=${KEY}
-`,
-      }),
-      7,
-    );
+    assert.equal(scan({ "a.txt": `k=${KEY}\n` }), "key");
     assert.equal(
       scan({ "a.bin": Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(KEY)]) }),
-      7,
+      "key",
     );
-    assert.equal(
-      scan(
-        {
-          "secret.txt": `k=${KEY}
-`,
-        },
-        "secret.txt -diff\n",
-      ),
-      7,
-    );
-    assert.equal(scan({ "a.txt": "nothing here\n" }), 0);
+    assert.equal(scan({ "secret.txt": `k=${KEY}\n` }, "secret.txt -diff\n"), "key");
+    assert.equal(scan({ "a.txt": "nothing here\n" }), null);
   });
 
-  it("refuses a repository that replaces the object holding the key, or a commit message", () => {
-    const clean = "clean\n";
+  it("finds the key in a replaced blob, and in a commit message, as the real bytes", () => {
     assert.equal(
       scan({ "a.txt": `k=${KEY}\n` }, undefined, (dir, g) => {
-        writeFileSync(join(dir, "c.tmp"), clean);
-        const keyBlob = g("rev-parse", "HEAD:a.txt");
-        const cleanBlob = g("hash-object", "-w", "c.tmp");
-        g("replace", keyBlob, cleanBlob);
+        writeFileSync(join(dir, "c.tmp"), "clean\n");
+        g("replace", g("rev-parse", "HEAD:a.txt"), g("hash-object", "-w", "c.tmp"));
       }),
-      8,
+      "key",
     );
     assert.equal(
       scan({ "a.txt": "fine\n" }, undefined, (_dir, g) => {
-        const tree = g("rev-parse", "HEAD^{tree}");
-        const parent = g("rev-parse", "HEAD^");
-        const msg = g("commit-tree", tree, "-p", parent, "-m", `msg ${KEY}`);
-        g("replace", "HEAD", msg);
+        const msg = g(
+          "commit-tree",
+          g("rev-parse", "HEAD^{tree}"),
+          "-p",
+          g("rev-parse", "HEAD^"),
+          "-m",
+          `msg ${KEY}`,
+        );
+        g("reset", "-q", "--hard", msg);
       }),
-      8,
+      "key",
     );
+  });
+
+  it("removes its temporary repository, clean or not", () => {
+    const before = readdirSync(tmpdir()).filter((n) => n.startsWith("agent-kit-key-scan-"));
+    scan({ "a.txt": `k=${KEY}\n` });
+    scan({ "a.txt": "x\n" });
+    const after = readdirSync(tmpdir()).filter((n) => n.startsWith("agent-kit-key-scan-"));
+    assert.deepEqual(after, before);
+  });
+
+  it("refuses a bundle that ships refs/replace, and fails closed on one it cannot read", () => {
+    const dir = mkdtempSync(join(tmpdir(), "key-scan-"));
+    try {
+      git(dir, "init", "-q");
+      git(dir, "config", "user.email", "a@b.c");
+      git(dir, "config", "user.name", "a");
+      writeFileSync(join(dir, "f"), "1\n");
+      git(dir, "add", "-A");
+      git(dir, "commit", "-qm", "base");
+      const base = git(dir, "rev-parse", "HEAD");
+      writeFileSync(join(dir, "f"), "2\n");
+      git(dir, "commit", "-qam", "agent");
+      const other = git(
+        dir,
+        "commit-tree",
+        git(dir, "rev-parse", "HEAD^{tree}"),
+        "-p",
+        base,
+        "-m",
+        "x",
+      );
+      const head = git(dir, "rev-parse", "HEAD");
+      git(dir, "replace", head, other);
+      git(
+        dir,
+        "bundle",
+        "create",
+        "-q",
+        join(dir, "b"),
+        `^${base}`,
+        "HEAD",
+        `refs/replace/${head}`,
+      );
+      assert.equal(
+        scanBundleForKey({
+          bundle: readFileSync(join(dir, "b")),
+          root: dir,
+          commit: base,
+          credential: KEY,
+        }),
+        "replaced",
+      );
+      assert.throws(
+        () =>
+          scanBundleForKey({
+            bundle: Buffer.from("garbage"),
+            root: dir,
+            commit: base,
+            credential: KEY,
+          }),
+        /could not be read/,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
