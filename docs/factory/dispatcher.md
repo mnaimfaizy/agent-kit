@@ -6,13 +6,14 @@ The Dispatcher is the sweep that moves a queued issue through the Factory. This 
 
 With the Kill switch on, one sweep reads every open issue that carries a `factory:*` state label and returns an ordered list of actions:
 
-| The issue                                                    | The sweep                                                                                                                                                                               |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `factory:queued` with `ready-for-agent`, a slot free         | Writes a Claim comment, reads it back, moves the issue to `factory:planning`, and starts the `factory-plan` Caller with `issue`, `attempt` and `claim`.                                 |
-| `factory:queued` without `ready-for-agent`                   | Comments why, then moves it to `factory:needs-decision`. Only a person takes it out.                                                                                                    |
-| `factory:planning` whose Claim has expired                   | Edits the Claim to `released=expired` and puts the issue back to `factory:queued` for another Attempt. After `max_attempts` expired Claims it goes to `factory:needs-decision` instead. |
-| Two state labels, or `planning` with no Claim of this engine | Left alone, with a notice in the log.                                                                                                                                                   |
-| `factory:paused`, or a state the sweep does not own yet      | Left alone.                                                                                                                                                                             |
+| The issue                                                        | The sweep                                                                                                                                                                               |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `factory:queued` with `ready-for-agent`, a slot free             | Writes a Claim comment, reads it back, moves the issue to `factory:planning`, and starts the `factory-plan` Caller with `issue`, `attempt` and `claim`.                                 |
+| `factory:queued` without `ready-for-agent`                       | Comments why, then moves it to `factory:needs-decision`. Only a person takes it out.                                                                                                    |
+| `factory:planning` whose Claim has expired                       | Edits the Claim to `released=expired` and puts the issue back to `factory:queued` for another Attempt. After `max_attempts` expired Claims it goes to `factory:needs-decision` instead. |
+| `factory:planning` with a plan, or a failure note, for its Claim | Moves to `factory:planned` and releases the Claim `done`, or releases it `failed` and goes back to `factory:queued`: [the plan Stage](plan.md).                                         |
+| Two state labels, or `planning` with no Claim of this engine     | Left alone, with a notice in the log.                                                                                                                                                   |
+| `factory:paused`, or a state the sweep does not own yet          | Left alone.                                                                                                                                                                             |
 
 The sweep never reads the event that woke it: every run re-derives each issue from the tracker, so a dropped or reordered event heals on the next run. It claims oldest issue first, up to `max_running` (3) Claims at once.
 
@@ -32,7 +33,7 @@ The sweep reads the issue's comments again after writing, and the Claim stands o
 
 ## The Stage
 
-A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with `issue`, `attempt` and `claim` inputs. The Caller puts the nonce in its `run-name` (`factory-plan #7 attempt 1 claim=<nonce>`), so a later release can find the run to cancel. `factory-plan` here is a stub that plans nothing and leaves no result: its Claim expires and the sweep retries it.
+A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with `issue`, `attempt` and `claim` inputs. The Caller puts the nonce in its `run-name` (`factory-plan #7 attempt 1 claim=<nonce>`), so a later release can find the run to cancel. `factory-plan` wraps the plan reusable and leaves a plan comment or a failure note: see [the plan Stage](plan.md).
 
 ## The Dispatcher workflow
 
@@ -77,4 +78,4 @@ Runs one sweep from the same module, over your `gh` login, and prints each actio
 
 ## Not built yet
 
-Retries beyond an expired Claim, the other eight Stages, Stage checks, the merge gate, the Daily cap, Decision Requests, the Orchestrate engine and `factory setup` belong to later tickets of spec #500.
+The other eight Stages, Stage checks, the merge gate, the Daily cap, Decision Requests, the Orchestrate engine and `factory setup` belong to later tickets of spec #500.
