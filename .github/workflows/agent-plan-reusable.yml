@@ -137,8 +137,6 @@ jobs:
           HAS_CURSOR_KEY: ${{ secrets.cursor_api_key != '' }}
           # Whether this is Agent-kit's own repository: its dogfood plan.
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
-          # The Factory's plan Stage (off for every other run).
-          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -167,9 +165,6 @@ jobs:
               exit 1
               ;;
           esac
-          # The Factory's plan Stage always runs on the Launcher: the planner holds
-          # no token, and the publish job posts the plan.
-          if [ "${FACTORY:-false}" = true ]; then launcher=true; fi
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
@@ -301,6 +296,9 @@ jobs:
         run: |
           set -euo pipefail
           TRUSTED_SHA="$(git rev-parse --verify HEAD)"
+          # The Factory's plan Stage always runs on the Launcher, whatever the
+          # harness: the planner holds no token, and the publish job posts the plan.
+          if [ "${FACTORY:-false}" = true ]; then LAUNCHER=true; fi
           # Agent-kit's own repository runs the CLI of the trusted commit. Until
           # that commit has the plan Stage, its claude-code plan stays on
           # claude-code-action. A Consumer runs the CLI this tag publishes.
