@@ -376,7 +376,7 @@ function createGithubTracker({ gh, repo }) {
 
     /** Writes a Claim comment; returns its id. */
     claim(issue, body) {
-      return json(["api", `${issuePath(issue)}/comments`, "-X", "POST", "-f", `body=${body}`]).id;
+      return tracker.comment(issue, body);
     },
 
     /** The issue's comments again, fresh and complete: `[{ id, author, body, createdAt }]`. */
@@ -631,14 +631,15 @@ function sweep({ read, config, killSwitch, now, ctx }) {
 
     const attempt = failed + 1;
     const stage = "plan";
-    const minutes = (cfg.limits[stage]?.minutes ?? 30) + CLAIM_GRACE_MINUTES;
+    const lifetimeMinutes =
+      (cfg.limits[stage]?.minutes ?? DEFAULT_CONFIG.limits.plan.minutes) + CLAIM_GRACE_MINUTES;
     const claim = {
       engine: ctx.engine.name,
       claim: ctx.nonce(issue.number, attempt),
       stage,
       attempt,
       run: String(ctx.run),
-      expires: iso(nowMs + minutes * 60_000),
+      expires: iso(nowMs + lifetimeMinutes * 60_000),
     };
     actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
     actions.push({ type: "set-state", issue: issue.number, from: "queued", to: "planning" });

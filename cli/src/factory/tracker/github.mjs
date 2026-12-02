@@ -129,7 +129,7 @@ export function createGithubTracker({ gh, repo }) {
 
     /** Writes a Claim comment; returns its id. */
     claim(issue, body) {
-      return json(["api", `${issuePath(issue)}/comments`, "-X", "POST", "-f", `body=${body}`]).id;
+      return tracker.comment(issue, body);
     },
 
     /** The issue's comments again, fresh and complete: `[{ id, author, body, createdAt }]`. */
