@@ -8,13 +8,16 @@
 // `factory` input is on): see cli/src/factory/plan/command.mjs. `build-plan`,
 // `build-check` and `build-pr` are the build Stage's trusted steps
 // (agent-implement-reusable.yml, when its `factory` input is on): see
-// cli/src/factory/build/command.mjs.
+// cli/src/factory/build/command.mjs. `review-target`, `review-start` and
+// `review-check` are the review Stage's trusted steps (the `factory-review`
+// Caller's own jobs): see cli/src/factory/review/command.mjs.
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
 import { runBuildCheck, runBuildPlan, runBuildPr } from "../build/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
+import { runReviewCheck, runReviewStart, runReviewTarget } from "../review/command.mjs";
 import { runFromEnvironment } from "./run.mjs";
 
 const gh = (args, input) => {
@@ -66,9 +69,15 @@ if (command === undefined) {
   process.exitCode = runBuildCheck({ ...io, args: rest, git, readFile, appendOutput });
 } else if (command === "build-pr") {
   process.exitCode = runBuildPr({ ...io, args: rest, readFile, appendOutput });
+} else if (command === "review-target") {
+  process.exitCode = runReviewTarget({ ...io, args: rest, appendOutput });
+} else if (command === "review-start") {
+  process.exitCode = runReviewStart({ ...io, args: rest });
+} else if (command === "review-check") {
+  process.exitCode = runReviewCheck({ ...io, args: rest, appendOutput });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, build-plan, build-check or build-pr`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, build-plan, build-check, build-pr, review-target, review-start or review-check`,
   );
   process.exitCode = 2;
 }
