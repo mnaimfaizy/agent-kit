@@ -12,6 +12,7 @@ With the Kill switch on, one sweep reads every open issue that carries a `factor
 | `factory:queued` without `ready-for-agent`                       | Comments why, then moves it to `factory:needs-decision`. Only a person takes it out.                                                                                                    |
 | `factory:planning` whose Claim has expired                       | Edits the Claim to `released=expired` and puts the issue back to `factory:queued` for another Attempt. After `max_attempts` expired Claims it goes to `factory:needs-decision` instead. |
 | `factory:planning` with a plan, or a failure note, for its Claim | Moves to `factory:planned` and releases the Claim `done`, or releases it `failed` and goes back to `factory:queued`: [the plan Stage](plan.md).                                         |
+| `factory:planned` with a valid plan, a slot free                 | Writes a build Claim, reads it back, moves to `factory:building` and starts `factory-build`; a verified head moves it on to `factory:reviewing`: [the build Stage](build.md).           |
 | Two state labels, or `planning` with no Claim of this engine     | Left alone, with a notice in the log.                                                                                                                                                   |
 | `factory:paused`, or a state the sweep does not own yet          | Left alone.                                                                                                                                                                             |
 
@@ -33,7 +34,7 @@ The sweep reads the issue's comments again after writing, and the Claim stands o
 
 ## The Stage
 
-A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with `issue`, `attempt` and `claim` inputs. The Caller puts the nonce in its `run-name` (`factory-plan #7 attempt 1 claim=<nonce>`), so a later release can find the run to cancel. `factory-plan` wraps the plan reusable and leaves a plan comment or a failure note: see [the plan Stage](plan.md).
+A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with `issue`, `attempt` and `claim` inputs. The Caller puts the nonce in its `run-name` (`factory-plan #7 attempt 1 claim=<nonce>`), so a later release can find the run to cancel. `factory-plan` wraps the plan reusable and leaves a plan comment or a failure note: see [the plan Stage](plan.md). `factory-build` wraps the implement reusable and leaves a pull request, a failure note or a Decision Request: see [the build Stage](build.md).
 
 ## The Dispatcher workflow
 
@@ -73,9 +74,9 @@ Runs one sweep from the same module, over your `gh` login, and prints each actio
 - A `start-stage` dispatch that fails after the move to `factory:planning` leaves a live Claim and no run. The sweep waits for the Claim to expire (the Stage timeout plus 15 minutes) and retries, and that counts as an Attempt.
 - A resumed Claim (a sweep that ended between the Claim and the move) is not held back by `max_running`.
 - A state with more than 100 issues, or an issue with more than 100 comments, is read in part and noted in the log; the "oldest first" order holds only within the part read.
-- The head statuses are read but the sweep does not use them yet: the gate that does is a later ticket.
+- The head statuses are read but the sweep does not use them yet: the gate that does is a later ticket. The build Stage reads each pull request's branch and its head's check rollup in the same GraphQL query instead.
 - A queued issue without `ready-for-agent` has any live Claim of the engine released as `stopped` before it moves to `factory:needs-decision`.
 
 ## Not built yet
 
-The other eight Stages, Stage checks, the merge gate, the Daily cap, Decision Requests, the Orchestrate engine and `factory setup` belong to later tickets of spec #500.
+The review, QA and security Stages, Stage checks, the merge gate, the Daily cap, Decision Requests, the Orchestrate engine and `factory setup` belong to later tickets of spec #500.
