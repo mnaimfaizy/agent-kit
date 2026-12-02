@@ -1238,8 +1238,9 @@ jobs:
         if: steps.extract.outputs.state == 'ready'
         env:
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
-          # The commit this run started on, the default branch's.
-          TRUSTED_SHA: ${{ github.sha }}
+          # TRUSTED_SHA is the job's: the default branch's tip, read by the
+          # gate. Not github.sha: a labelled pull request's run starts on the
+          # merge commit, which holds the pull request's own cli/.
         shell: bash
         run: |
           set -euo pipefail
