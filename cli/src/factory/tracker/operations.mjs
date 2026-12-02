@@ -14,7 +14,8 @@ export const OPERATIONS = Object.freeze({
   "read-head-statuses": {
     implemented: true,
     does: "The commit statuses of each linked pull request's head commit.",
-    github: "REST `GET repos/{r}/commits/{sha}/status`, one call per distinct head.",
+    github:
+      "REST `GET repos/{r}/commits/{sha}/statuses?per_page=100` (newest first, every creator), one call per distinct head.",
   },
   "set-state": {
     implemented: true,

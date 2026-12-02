@@ -55,6 +55,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     // The build Stage runs the implementer (90 minutes at most) and then waits
     // for the pull request's CI, which the Claim also covers.
     build: Object.freeze({ minutes: 120 }),
+    // The review Stage's job, plus the grace.
+    review: Object.freeze({ minutes: 45 }),
   }),
 });
 

@@ -211,22 +211,27 @@ test("head statuses are read once per distinct head", () => {
     repo: "o/r",
     gh: (args) => (
       calls.push(args),
-      ok({
-        statuses: [
-          {
-            context: "factory/review",
-            state: "success",
-            creator: { login: "github-actions[bot]" },
-          },
-        ],
-      })
+      ok([
+        {
+          context: "factory/review",
+          state: "success",
+          description: "passed",
+          creator: { login: "github-actions[bot]" },
+        },
+      ])
     ),
   });
   const out = tracker.readHeadStatuses([sha, sha]);
   assert.equal(calls.length, 1);
   assert.deepEqual(out[sha], [
-    { context: "factory/review", state: "success", creator: "github-actions[bot]" },
+    {
+      context: "factory/review",
+      state: "success",
+      description: "passed",
+      creator: "github-actions[bot]",
+    },
   ]);
+  assert.match(calls[0].join(" "), /commits\/a{40}\/statuses\?per_page=100/);
   assert.throws(() => tracker.readHeadStatuses(["main; rm -rf"]), /not a commit sha/);
 });
 

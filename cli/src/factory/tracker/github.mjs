@@ -111,16 +111,21 @@ export function createGithubTracker({ gh, repo }) {
       return parseReadResponse(data);
     },
 
-    /** `{ [sha]: [{ context, state, creator }] }` for each distinct head. */
+    /**
+     * `{ [sha]: [{ context, state, description, creator }] }` for each distinct
+     * head, newest first, every status and not just the latest of each context:
+     * a status that someone else writes after the engine's must not hide it.
+     */
     readHeadStatuses(shas) {
       const out = {};
       for (const sha of [...new Set(shas)]) {
         if (!/^[0-9a-f]{40}$/.test(sha))
           throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
-        const body = json(["api", `repos/${repo}/commits/${sha}/status`]);
-        out[sha] = (body?.statuses ?? []).map((s) => ({
+        const body = json(["api", `repos/${repo}/commits/${sha}/statuses?per_page=100`]);
+        out[sha] = (Array.isArray(body) ? body : []).map((s) => ({
           context: s.context,
           state: s.state,
+          description: s.description ?? "",
           creator: s.creator?.login ?? "",
         }));
       }

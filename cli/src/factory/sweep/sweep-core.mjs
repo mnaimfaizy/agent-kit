@@ -24,6 +24,16 @@
 //                              -> release (question), set-state needs-decision
 //   a build Claim that expired -> release (expired), back to planned
 //                                 (or needs-decision once Attempts run out)
+//   reviewing + no review Claim, or one that expired
+//                              -> claim review, start-stage review
+//   reviewing + the engine's `factory/review` success on the PR's head
+//                              -> set-state checking, release (done)
+//   reviewing + the engine's `factory/review` failure
+//                              -> comment the findings, release (failed),
+//                                 claim build, set-state building, start-stage build
+//                                 (or needs-decision once Attempts run out)
+//   A Stage check counts only when its creator is the engine's identity
+//   (ADR 0035): a status from anyone else is ignored, as if it were not there.
 //
 // Every other state is observed only: its issue yields no action. The ordered
 // list holds, per issue and in ascending issue number, the actions in the order
@@ -33,7 +43,9 @@
 // Actions: claim, release, set-state, comment, start-stage, notice.
 
 import { buildFailureFor, widerPathsRequestFor } from "../build/notes.mjs";
-import { checkPlanHeader } from "../checks/plan-header.mjs";
+import { checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
+import { REVIEW_CONTEXT } from "../checks/review.mjs";
+import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
 import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
 import {
@@ -51,6 +63,8 @@ const bare = (login) =>
   String(login ?? "")
     .replace(/\[bot\]$/, "")
     .toLowerCase();
+
+const BUILD_BRANCH = /^factory\/[1-9][0-9]*\/attempt-([1-9][0-9]*)$/;
 
 const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
 
@@ -293,7 +307,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
-      const failedBuilds = failedOf("build");
+      // A review that asked for changes is a failed Attempt too, and every
+      // build Attempt has its own branch, so the next number follows the last.
+      const failedBuilds = failedOf("build") + failedOf("review");
+      const lastBuild = Math.max(
+        0,
+        ...claims.filter((c) => c.stage === "build").map((c) => c.attempt),
+      );
       if (failedBuilds >= cfg.max_attempts) {
         actions.push({
           type: "comment",
@@ -312,7 +332,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       if (running >= cfg.max_running) continue;
-      const attempt = failedBuilds + 1;
+      const attempt = Math.max(failedBuilds, lastBuild) + 1;
       const claim = newClaim("build", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
       actions.push({ type: "set-state", issue: issue.number, from: "planned", to: "building" });
@@ -399,6 +419,157 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         running -= 1;
       }
+      continue;
+    }
+
+    if (state === "reviewing") {
+      const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
+      // The pull request the build Attempt opened, on that Attempt's own branch.
+      const pull = lastBuild
+        ? (issue.pulls ?? []).find(
+            (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
+          )
+        : undefined;
+      if (!pull?.head) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "reviewing-without-a-pull-request",
+          message:
+            "In factory:reviewing with no open pull request on the build Attempt's branch: left alone.",
+        });
+        continue;
+      }
+      const reviewClaims = live.filter((c) => c.stage === "review");
+      const releaseReviews = (reason) =>
+        reviewClaims.map((claim) => ({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason,
+        }));
+      // The head's Stage check, read only when the engine wrote it. A new head
+      // has none, so a fix push is always reviewed again.
+      const check = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);
+      if (check?.state === "success") {
+        actions.push(
+          {
+            type: "set-state",
+            issue: issue.number,
+            from: "reviewing",
+            to: "checking",
+            reason: "review-passed",
+          },
+          ...releaseReviews("done"),
+        );
+        running -= 1;
+        continue;
+      }
+      if (check?.state === "failure") {
+        // One failed Attempt, whoever the Claim was: back to building with the findings.
+        const failedAttempts = failedOf("build") + failedOf("review") + 1;
+        const note = `<!-- factory:review-findings head=${pull.head} -->`;
+        const last = (issue.comments ?? []).filter(
+          (c) => isEngine(c.author) && c.body.includes(note),
+        );
+        if (last.length === 0) {
+          actions.push({
+            type: "comment",
+            issue: issue.number,
+            body:
+              `${note}\nThe review Stage asked for changes on pull request #${pull.number} ` +
+              `(${untrustedText(check.description, 140)}). The findings are its open review threads, ` +
+              `which the next build Attempt works from.`,
+          });
+        }
+        actions.push(...releaseReviews("failed"));
+        if (failedAttempts >= cfg.max_attempts) {
+          actions.push({
+            type: "comment",
+            issue: issue.number,
+            body:
+              `${noteMarker("attempts-exhausted")}\nThe build and review Stages ran ${failedAttempts} times without a passing review, ` +
+              `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
+          });
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "reviewing",
+            to: "needs-decision",
+            reason: "attempts-exhausted",
+          });
+          running -= 1;
+          continue;
+        }
+        const attempt =
+          Math.max(0, ...claims.filter((c) => c.stage === "build").map((c) => c.attempt)) + 1;
+        const claim = newClaim("build", issue.number, attempt);
+        actions.push({
+          type: "claim",
+          issue: issue.number,
+          claim,
+          body: renderClaimComment(claim),
+        });
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "reviewing",
+          to: "building",
+          reason: "review-failed",
+        });
+        actions.push({
+          type: "start-stage",
+          issue: issue.number,
+          stage: "build",
+          attempt,
+          claim: claim.claim,
+        });
+        continue;
+      }
+      // No check yet, `pending`, or `error`: the Stage is running or has ended
+      // without a result. A Claim that is still live is waited for; the Claim's
+      // expiry is what retries an `error` (a stale `error` stays on the head
+      // until the next run writes `pending`, so it is not read as an answer).
+      const reviewExpired = expiredNow.filter((c) => c.stage === "review");
+      for (const claim of reviewExpired) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "expired",
+        });
+      }
+      if (unexpired.some((c) => c.stage === "review")) continue;
+      const failedReviews = failedOf("review");
+      if (failedReviews >= cfg.max_attempts) {
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body:
+            `${noteMarker("attempts-exhausted")}\nThe review Stage ran ${failedReviews} times without a result, ` +
+            `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
+        });
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "reviewing",
+          to: "needs-decision",
+          reason: "attempts-exhausted",
+        });
+        running -= 1;
+        continue;
+      }
+      const attempt =
+        Math.max(0, ...claims.filter((c) => c.stage === "review").map((c) => c.attempt)) + 1;
+      const claim = newClaim("review", issue.number, attempt);
+      actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
+      actions.push({
+        type: "start-stage",
+        issue: issue.number,
+        stage: "review",
+        attempt,
+        claim: claim.claim,
+      });
       continue;
     }
 
