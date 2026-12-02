@@ -40,7 +40,7 @@ const MIN_SBX_TEXT = `${MIN_SBX.major}.${MIN_SBX.minor}.${MIN_SBX.patch}`;
  * @returns {string[] | null}
  */
 export function sbxProblem(text) {
-  const m = /(?:^|\s)v?(\d+)\.(\d+)\.(\d+)/.exec(text);
+  const m = /(?:^|\s)v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?/.exec(text);
   const upgrade = `Upgrade Docker Sandboxes (sbx) to ${MIN_SBX_TEXT} or later, then run deep-scan again.`;
   if (!m) {
     return [
@@ -49,15 +49,17 @@ export function sbxProblem(text) {
     ];
   }
   const [major, minor, patch] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  // A pre-release of the minimum (0.55.0-rc.1) sorts before it (semver).
+  const pre = m[4];
   const ok =
     major !== MIN_SBX.major
       ? major > MIN_SBX.major
       : minor !== MIN_SBX.minor
         ? minor > MIN_SBX.minor
-        : patch >= MIN_SBX.patch;
+        : patch > MIN_SBX.patch || (patch === MIN_SBX.patch && !pre);
   if (ok) return null;
   return [
-    `Docker Sandboxes (sbx) ${major}.${minor}.${patch} is older than ${MIN_SBX_TEXT}, the oldest deep-scan runs on: before ${MIN_SBX_TEXT} sbx could send a stored API key to domains the developer never approved (CVE-2026-136998).`,
+    `Docker Sandboxes (sbx) ${major}.${minor}.${patch}${pre ?? ""} is older than ${MIN_SBX_TEXT}, the oldest deep-scan runs on: before ${MIN_SBX_TEXT} sbx could send a stored API key to domains the developer never approved (CVE-2026-136998).`,
     upgrade,
   ];
 }

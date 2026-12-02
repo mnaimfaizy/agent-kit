@@ -349,8 +349,13 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     const res = await run(recipeRepo(VALID), [], { host: bad });
     assert.equal(res.code, 1, res.text);
     assert.match(res.err, /Could not read the Docker Sandboxes version/);
+    const rc = sbxHost({ version: { status: 0, stdout: "sbx version v0.55.0-rc.1 abc\n" } });
+    const rcRes = await run(recipeRepo(VALID), [], { host: rc });
+    assert.equal(rcRes.code, 1, rcRes.text);
+    assert.match(rcRes.err, /0\.55\.0-rc\.1 is older than 0\.55\.0/);
     for (const stdout of [
       "sbx version v0.55.0 abc\n",
+      "sbx version v0.55.1-rc.1 abc\n",
       "sbx version v0.60.2 abc\n",
       "sbx version v1.0.0\n",
     ]) {
@@ -375,7 +380,7 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       host: sbxHost({ "--no-input secret ls --global --json": { status: 0, stdout } }),
     });
     assert.equal(res.code, 1, res.text);
-    assert.match(res.err, /Docker Sandboxes holds global secrets/);
+    assert.match(res.err, /Docker Sandboxes holds credentials/);
     assert.match(res.err, /Global secrets: github, anthropic/);
     assert.match(res.err, /sbx secret set <service> --sandbox <name>/);
     assert.match(res.err, /sbx secret rm <service>/);
@@ -386,10 +391,10 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
   it("refuses shadowed services and host-environment credentials, naming them, and a missing or odd field", async () => {
     const base = { secrets: [], custom_secrets: [], shadowed_services: [], env_only_count: 0 };
     const cases = [
-      [{ ...base, shadowed_services: ["github"] }, /Shadowed services: github\./],
-      [{ ...base, env_only_count: 2 }, /host environment: 2 /],
+      [{ ...base, shadowed_services: ["github"] }, /Shadowed services: github\./, /sbx secret rm/],
+      [{ ...base, env_only_count: 2 }, /host environment: 2 /, /unset the API key variables/],
     ];
-    for (const [body, want] of cases) {
+    for (const [body, want, fix] of cases) {
       const res = await run(recipeRepo(VALID), [], {
         host: sbxHost({
           "--no-input secret ls --global --json": { status: 0, stdout: JSON.stringify(body) },
@@ -397,7 +402,7 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       });
       assert.equal(res.code, 1, res.text);
       assert.match(res.err, want);
-      assert.match(res.err, /sbx secret rm <service>/);
+      assert.match(res.err, fix);
       assert.deepEqual(sbxCalls(res).map(sbxVerb), ["version", "policy ls", "secret ls"]);
     }
     const { shadowed_services: _s, ...noShadow } = base;
@@ -416,6 +421,24 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       assert.equal(res.code, 1, res.text);
       assert.match(res.err, /Could not read the Docker Sandboxes global secrets/);
     }
+  });
+
+  it("reports every kind of credential found in one refusal, each with its own fix", async () => {
+    const stdout = JSON.stringify({
+      secrets: [{ service: "github" }],
+      custom_secrets: [],
+      shadowed_services: ["openai"],
+      env_only_count: 3,
+    });
+    const res = await run(recipeRepo(VALID), [], {
+      host: sbxHost({ "--no-input secret ls --global --json": { status: 0, stdout } }),
+    });
+    assert.equal(res.code, 1, res.text);
+    assert.match(res.err, /Global secrets: github/);
+    assert.match(res.err, /sbx secret set <service> --sandbox <name>/);
+    assert.match(res.err, /Shadowed services: openai\./);
+    assert.match(res.err, /host environment: 3 /);
+    assert.match(res.err, /unset the API key variables/);
   });
 
   it("refuses unreadable sbx secret output, and passes when there are none", async () => {

@@ -118,8 +118,10 @@ export function globalPolicyProblem(r) {
 
 /**
  * Why the Consumer's global sbx secrets stop a scan, as refusal lines, or null
- * when there are none. From `sbx secret ls --global --json`: its `secrets` and
- * `custom_secrets` lists are empty. sbx's host proxy injects a global secret
+ * when there are none. From `sbx secret ls --global --json`: passes only when
+ * `secrets`, `custom_secrets` and `shadowed_services` are all empty lists and
+ * `env_only_count` is 0. Any other value is refused, all kinds found in one
+ * refusal; so is a missing field or one of the wrong type. sbx's host proxy injects a global secret
  * into any sandbox's requests to the matching service's domains, so a scan's
  * setup could send the Consumer's real key to a registry it is allowed to
  * reach (CVE-2026-136998 is the same class). Only service names are read:
@@ -160,20 +162,9 @@ export function globalSecretsProblem(r) {
   const shadowed = [...new Set(parsed.shadowed_services.map(safe))];
   const envOnly = parsed.env_only_count;
   if (entries.length === 0 && shadowed.length === 0 && envOnly === 0) return null;
-  if (entries.length === 0) {
-    // What the two other fields mean is not documented by sbx, so a non-empty
-    // one fails closed.
-    return [
-      "REFUSED  Docker Sandboxes reports credentials beyond its stored global secrets, which its proxy may inject into a sandbox's requests (CVE-2026-136998 is the same class).",
-      ...(shadowed.length ? [`Shadowed services: ${shadowed.join(", ")}.`] : []),
-      ...(envOnly > 0
-        ? [
-            `Credentials taken from the host environment: ${envOnly} (values are never read or printed).`,
-          ]
-        : []),
-      "deep-scan never changes your sbx secrets or environment. Run `sbx secret ls --global` to see them, remove what it lists with `sbx secret rm <service>`, unset any API key variable (such as GITHUB_TOKEN or OPENAI_API_KEY) that sbx reads from the environment you run deep-scan in, then run deep-scan again.",
-    ];
-  }
+  // What shadowed_services and env_only_count mean is not documented by sbx,
+  // so a non-empty one fails closed. Every kind found is reported at once, each
+  // with its own fix, so fixing one does not meet a different refusal next.
   const names = [
     ...new Set(
       entries.map((e) => {
@@ -186,9 +177,23 @@ export function globalSecretsProblem(r) {
     ),
   ];
   return [
-    "REFUSED  Docker Sandboxes holds global secrets, which its proxy injects into any sandbox's requests to their services' domains, so a scan's setup could send your real key to a registry it may reach (CVE-2026-136998 is the same class).",
-    `Global secrets: ${names.join(", ")} (values are never read or printed).`,
-    ...fix,
+    "REFUSED  Docker Sandboxes holds credentials its proxy may inject into any sandbox's requests to their services' domains, so a scan's setup could send your real key to a registry it may reach (CVE-2026-136998 is the same class).",
+    ...(entries.length
+      ? [`Global secrets: ${names.join(", ")} (values are never read or printed).`, ...fix]
+      : []),
+    ...(shadowed.length
+      ? [
+          `Shadowed services: ${shadowed.join(", ")}.`,
+          "Fix: run `sbx secret ls --global` to see them and remove each with `sbx secret rm <service>`.",
+        ]
+      : []),
+    ...(envOnly > 0
+      ? [
+          `Credentials taken from the host environment: ${envOnly} (values are never read or printed).`,
+          "Fix: unset the API key variables (such as GITHUB_TOKEN or OPENAI_API_KEY) that sbx reads from the environment you run deep-scan in. deep-scan never changes your environment.",
+        ]
+      : []),
+    "Then run deep-scan again.",
   ];
 }
 
