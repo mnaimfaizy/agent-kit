@@ -542,6 +542,11 @@ test("with a `run.surface` list and a Run brief outside it, the surface need off
     "- **Signs in as:** nobody\n",
     "- **Signs in as:** nobody\n- **Surface:** `mobile`\n",
   );
+  const readiness = runReadiness(
+    readQaConfig(reader({ "qa.config.yml": listConfig })),
+    validatePlan(desktopPlan).plan,
+  );
+  assert.deepEqual(readiness.surfaceQuestion.choices, ["desktop", "api", "web"]);
   const needs = surfaceNeed(desktopPlan, listConfig);
   assert.equal(needs.length, 1);
   assert.match(needs[0], /^run\.surface:/);

@@ -923,3 +923,12 @@ test("SKILL.md documents `{{json:<n>:<path>}}` in step 6 and `--answers` or chat
     /other than a cookie via `\{\{cookie:<name>\}\}` or a string or number field from an earlier JSON body via `\{\{json:<n>:<path>\}\}`/,
   );
 });
+
+test("a scoped brief answers the Surface need before scenarios are held", () => {
+  const step = /### 2\. Read the config\n([\s\S]*?)\n### 3\./.exec(skill)?.[1] ?? "";
+  assert.match(
+    step,
+    /scoped brief's human-selected Surface answers the `run\.surface:` need for its listed IDs/,
+  );
+  assert.match(step, /recheck all independent needs/);
+});
