@@ -109,7 +109,10 @@ const file = (text, name = "f.json") => {
   return path;
 };
 
-function run(f, { result, workList = WORK_LIST, bundle = f.bundle, env = {}, start = f.start }) {
+function run(
+  f,
+  { result, workList = WORK_LIST, bundle = f.bundle, env = {}, start = f.start, extra = [] },
+) {
   const dir = folder();
   const output = join(dir, "output");
   writeFileSync(output, "");
@@ -131,6 +134,7 @@ function run(f, { result, workList = WORK_LIST, bundle = f.bundle, env = {}, sta
     out,
     "--notes",
     notes,
+    ...extra,
   ];
   const r = spawnSync(process.execPath, args, {
     cwd: f.trusted,
@@ -176,6 +180,21 @@ describe("Review response publish: push", () => {
     assert.equal(branch(f.origin), f.start);
     assert.equal(r.round, null);
     assert.equal(r.output, "");
+  });
+
+  it("with --no-push checks the result alone: nothing is pushed, a foreign thread still fails", () => {
+    const f = fixture(edit("src/app.js"));
+    const ok = run(f, { result: response(f.agent), extra: ["--no-push", "true"] });
+    assert.equal(ok.code, 0, ok.text);
+    assert.equal(branch(f.origin), f.start);
+    assert.equal(ok.output, "");
+    const bad = run(f, {
+      result: JSON.stringify({
+        findings: [{ thread_id: "T9", verdict: "declined", reply: "No." }],
+      }),
+      extra: ["--no-push", "true"],
+    });
+    assert.notEqual(bad.code, 0);
   });
 
   it("sends the token in one git command's environment, never in a log or a file", () => {

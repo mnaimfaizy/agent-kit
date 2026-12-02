@@ -490,7 +490,7 @@ def test_publish_runs_trusted_code_on_a_fresh_runner() -> None:
     # that failed its checks posts nothing.
     assert reply["if"] == (
         "always() && steps.state.outputs.publish == 'true' && "
-        "(needs.gate.outputs.launcher != 'true' || steps.lpush.outcome == 'success')"
+        "(needs.gate.outputs.launcher != 'true' || steps.lpush.outcome == 'success' || steps.lcheck.outcome == 'success')"
     )
 
 
@@ -944,10 +944,14 @@ def test_the_publish_job_checks_the_result_and_the_bundle_before_it_pushes_or_po
     publish = jobs()["publish"]
     names = [s.get("name") for s in publish["steps"]]
     lpush = step(publish, LPUSH_STEP)
-    assert lpush["if"] == "steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher == 'true'"
+    assert lpush["if"] == (
+        "steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher == 'true' "
+        "&& steps.worklist.outcome == 'success'"
+    )
     run = lpush["run"]
     assert f"node {PUBLISH_SCRIPT} push" in run
-    assert '--work-list "$IN/work-list.json"' in run and '--start "$START_HEAD"' in run
+    assert '--work-list "$RUNNER_TEMP/review-response-trusted/work-list.json"' in run
+    assert '--start "$START_HEAD"' in run
     # The push alone takes the App's token; the claude-code-action path's push is not run.
     assert lpush["env"]["GH_TOKEN"] == "${{ steps.app-token.outputs.token || github.token }}"
     assert "needs.gate.outputs.launcher != 'true'" in step(publish, PUSH_STEP)["if"]
@@ -960,6 +964,37 @@ def test_the_publish_job_checks_the_result_and_the_bundle_before_it_pushes_or_po
     reply = step(publish, "Reply on findings and resolve the fixed ones")
     assert "review-response-stage/review-response.json" in reply["env"]["RESPONSE_FILE"]
     assert reply["env"]["ROUND"] == "${{ steps.push.outputs.round || steps.lpush.outputs.round }}"
+
+
+def test_publish_rebuilds_the_work_list_itself_and_never_takes_the_launch_jobs_copy() -> None:
+    jobs_ = jobs()
+    publish = jobs_["publish"]
+    names = [s.get("name") for s in publish["steps"]]
+    rebuild = step(publish, "Rebuild the Work list from the open threads")
+    run = code(rebuild["run"])
+    assert "review-response.mjs extract" in run and "review-response-trusted/work-list.json" in run
+    assert rebuild["env"]["ALLOWLIST"] == "${{ needs.gate.outputs.allowlist }}"
+    assert rebuild["env"]["REVIEWER_LOGINS"] == "${{ needs.gate.outputs.reviewer_logins }}"
+    assert names.index(rebuild["name"]) < names.index(LPUSH_STEP)
+    assert "steps.worklist.outcome == 'success'" in step(publish, LPUSH_STEP)["if"]
+    # The launch job uploads the result and the bundle, not a Work list.
+    launch_names = [s.get("name") for s in jobs_["launch"]["steps"]]
+    assert "Put the Work list beside the Stage result" not in launch_names
+    upload = step(jobs_["launch"], "Hand over the Stage result and the bundle")
+    assert "work-list.json" not in upload["with"]["path"]
+
+
+def test_a_missing_app_token_still_posts_the_replies_and_the_summary_after_the_result_check() -> None:
+    publish = jobs()["publish"]
+    names = [s.get("name") for s in publish["steps"]]
+    check = step(publish, "Check the result without a push")
+    assert "steps.app-token.outcome == 'failure'" in check["if"]
+    assert "--no-push true" in code(check["run"])
+    assert names.index("Note a token that could not be minted") < names.index(check["name"])
+    assert names.index(check["name"]) < names.index("Reply on findings and resolve the fixed ones")
+    reply = step(publish, "Reply on findings and resolve the fixed ones")
+    assert "steps.lcheck.outcome == 'success'" in reply["if"]
+    assert "steps.lpush.outcome == 'success'" in reply["if"]
 
 
 def test_ci_is_still_started_for_the_pushed_commit_and_the_app_path_ignores_it() -> None:

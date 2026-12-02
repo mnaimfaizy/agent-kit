@@ -35,7 +35,7 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 
 ### Proving runs
 
-A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The workflows that pass it are the security audit's, the review's and the implement's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit, review and implement also run Claude Code through the Launcher there, with the CLI from the trusted commit. Review and implement are not security Stages, so there the flag only marks the run. On your own machine, the run on an unproven pair is at your own risk.
+A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The workflows that pass it are the security audit's, the review's, the plan's, the implement's and the Review response's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit, review, plan, implement and Review response also run Claude Code through the Launcher there, with the CLI from the trusted commit. Review, plan, implement and Review response are not security Stages, so there the flag only marks the run. On your own machine, the run on an unproven pair is at your own risk.
 
 ## Effort
 
@@ -52,7 +52,7 @@ The kit's `opencode` harness is opencode **2.x** (`@opencode/cli`), at one pinne
 
 A **Custom harness** is a harness the kit does not ship, described by one data-only file in your repository, `.agent-kit/harnesses/<name>.json`, and selected as `custom:<name>` ([ADR 0027](adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md)). The name starts with a letter or digit and holds letters, digits, `.`, `_` and `-`.
 
-**Where it runs.** `agent-kit deep-scan`, `agent-kit stage audit`, `agent-kit stage plan`, `agent-kit stage review` and `agent-kit stage implement` run it, by hand or in a workflow step of your own, with `--harness custom:<name>` or the harness variables. The kit's reusable workflows do not: they refuse `custom:<name>` as not wired.
+**Where it runs.** `agent-kit deep-scan`, `agent-kit stage audit`, `agent-kit stage plan`, `agent-kit stage review`, `agent-kit stage implement` and `agent-kit stage review-response` run it, by hand or in a workflow step of your own, with `--harness custom:<name>` or the harness variables. The kit's reusable workflows do not: they refuse `custom:<name>` as not wired.
 
 **Where it is read from.** Only from the trusted commit, never from the checkout under review. `deep-scan` reads the default branch's tip. `stage` and `harness test` read the commit `--trusted-ref` names, and without it the default branch's tip. A file that is not committed there is refused.
 

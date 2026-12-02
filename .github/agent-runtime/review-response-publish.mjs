@@ -40,7 +40,7 @@ import { isHarnessPath, LOCAL_ACTIONS } from "./implement-publish.mjs";
 /** The most the result holds (cli/src/stage/review-response.mjs holds the same). */
 export const MAX_RESULT_BYTES = 150_000;
 const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;
-/** The Work list is the trusted step's own file; this bounds a bad one. */
+/** The Work list is rebuilt by the publish job from GitHub, never taken from the launch job's artifact; this bounds a bad one. */
 const MAX_WORK_LIST_BYTES = 4 * 1024 * 1024;
 
 /** The thread ids of the Work list the brief was built from. */
@@ -138,7 +138,7 @@ function output(values) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
 }
 
-function push({ bundle, result, workList, start, headRef, out, notes }) {
+function push({ bundle, result, workList, start, headRef, out, notes, noPush }) {
   if (!/^[0-9a-f]{40}$/.test(start ?? "")) throw new Error("--start must be a full sha");
   if (!/^[A-Za-z0-9][A-Za-z0-9/_.-]*$/.test(headRef ?? "")) {
     throw new Error("the head ref has unsafe characters");
@@ -146,6 +146,8 @@ function push({ bundle, result, workList, start, headRef, out, notes }) {
   const threads = openThreads(readBounded(workList, MAX_WORK_LIST_BYTES, "Work list").toString());
   checkResult(readBounded(result, MAX_RESULT_BYTES, "result"), threads);
 
+  // The result checked alone: no token to push with, the replies still post.
+  if (noPush === "true") return;
   const note = (text) => appendFileSync(notes, `${text}\n`);
   // A round of replies alone: nothing to take in or push.
   if (!bundle || !existsSync(bundle)) {
