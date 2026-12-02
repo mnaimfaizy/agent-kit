@@ -48,14 +48,6 @@ const appendOutput = (line) => {
   else process.stdout.write(`${line}\n`);
 };
 
-const readResult = (path) => {
-  try {
-    return statSync(path).isFile() ? readFileSync(path) : null;
-  } catch {
-    return null;
-  }
-};
-
 const io = {
   gh,
   env: process.env,
@@ -67,7 +59,7 @@ const [command, ...rest] = process.argv.slice(2);
 if (command === undefined) {
   process.exitCode = runFromEnvironment(io);
 } else if (command === "plan-publish") {
-  process.exitCode = runPlanPublish({ ...io, args: rest, readResult });
+  process.exitCode = runPlanPublish({ ...io, args: rest, readResult: readFile });
 } else if (command === "build-plan") {
   process.exitCode = runBuildPlan({ ...io, args: rest, writeFile: writeFileSync });
 } else if (command === "build-check") {
