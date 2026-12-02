@@ -78,10 +78,11 @@ def test_the_suite_runs_when_the_changes_job_says_so():
     # One parallel leg per harness; a failed leg stops none of the others.
     assert suite["strategy"]["fail-fast"] is False
     assert suite["strategy"]["matrix"]["leg"] == LEGS
-    # Outputs unique per leg, so the legs' outputs merge instead of overwriting.
-    assert set(suite["outputs"]) == {
-        "guard_failed_${{ matrix.leg }}",
-        "failed_${{ matrix.leg }}",
+    # Outputs per leg (an output name cannot hold an expression), so legs do not overwrite each other.
+    assert suite["outputs"] == {
+        f"{kind}_{leg}": f"${{{{ steps.suite.outputs.{kind}_{leg} }}}}"
+        for leg in LEGS
+        for kind in ("guard_failed", "failed")
     }
     step = suite["steps"][-1]
     # A hung run ends before the job does, so what had failed is still reported.

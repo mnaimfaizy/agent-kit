@@ -69,9 +69,19 @@ jobs:
       matrix:
         leg: [claude-code, codex, gemini, antigravity, opencode, custom]
     outputs:
-      # Unique per leg, so the legs' outputs merge instead of overwriting.
-      guard_failed_${{ matrix.leg }}: ${{ steps.suite.outputs.guard_failed }}
-      failed_${{ matrix.leg }}: ${{ steps.suite.outputs.failed }}
+      # One pair per leg (run.mjs names its outputs by leg), so legs do not overwrite each other.
+      guard_failed_claude-code: ${{ steps.suite.outputs.guard_failed_claude-code }}
+      failed_claude-code: ${{ steps.suite.outputs.failed_claude-code }}
+      guard_failed_codex: ${{ steps.suite.outputs.guard_failed_codex }}
+      failed_codex: ${{ steps.suite.outputs.failed_codex }}
+      guard_failed_gemini: ${{ steps.suite.outputs.guard_failed_gemini }}
+      failed_gemini: ${{ steps.suite.outputs.failed_gemini }}
+      guard_failed_antigravity: ${{ steps.suite.outputs.guard_failed_antigravity }}
+      failed_antigravity: ${{ steps.suite.outputs.failed_antigravity }}
+      guard_failed_opencode: ${{ steps.suite.outputs.guard_failed_opencode }}
+      failed_opencode: ${{ steps.suite.outputs.failed_opencode }}
+      guard_failed_custom: ${{ steps.suite.outputs.guard_failed_custom }}
+      failed_custom: ${{ steps.suite.outputs.failed_custom }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -122,7 +122,10 @@ async function suite(launcherCanary, leg) {
     // The last value written for an output wins.
     after(results) {
       if (process.env.GITHUB_OUTPUT) {
-        appendFileSync(process.env.GITHUB_OUTPUT, `${report(results).outputs}\n`);
+        const { outputs } = report(results);
+        // A leg's outputs carry its name, so the matrix's legs do not overwrite each other.
+        const named = leg ? outputs.replace(/^(guard_failed|failed)=/gm, `$1_${leg}=`) : outputs;
+        appendFileSync(process.env.GITHUB_OUTPUT, `${named}\n`);
       }
     },
   });
