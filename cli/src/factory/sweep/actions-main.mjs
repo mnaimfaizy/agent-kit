@@ -6,14 +6,14 @@
 // With no argument it runs one sweep. `plan-publish ...` runs the plan Stage's
 // trusted step instead (agent-plan-reusable.yml's publish job, when its
 // `factory` input is on): see cli/src/factory/plan/command.mjs. `build-plan`,
-// `build-check` and `build-finish` are the build Stage's trusted steps
+// `build-check`, `build-pr` and `build-finish` are the build Stage's trusted steps
 // (agent-implement-reusable.yml, when its `factory` input is on): see
 // cli/src/factory/build/command.mjs.
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
-import { runBuildCheck, runBuildFinish, runBuildPlan } from "../build/command.mjs";
+import { runBuildCheck, runBuildFinish, runBuildPlan, runBuildPr } from "../build/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
 import { runFromEnvironment } from "./run.mjs";
 
@@ -72,11 +72,13 @@ if (command === undefined) {
   process.exitCode = runBuildPlan({ ...io, args: rest, writeFile: writeFileSync });
 } else if (command === "build-check") {
   process.exitCode = runBuildCheck({ ...io, args: rest, git, readFile, appendOutput });
+} else if (command === "build-pr") {
+  process.exitCode = runBuildPr({ ...io, args: rest, readFile, appendOutput });
 } else if (command === "build-finish") {
   process.exitCode = runBuildFinish({ ...io, args: rest });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, build-plan, build-check or build-finish`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, build-plan, build-check, build-pr or build-finish`,
   );
   process.exitCode = 2;
 }
