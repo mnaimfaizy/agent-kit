@@ -8,6 +8,7 @@
 
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
+import { runFactorySetup } from "./factory/setup/command.mjs";
 import { runFactorySweep } from "./factory/sweep/command.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
 import { runHarnessTest } from "./harness-test.mjs";
@@ -55,7 +56,10 @@ Commands:
               checked-out commit in, hands the harness the brief it is
               given, and writes the Stage result and the raw transcript to
               private files. Writes nothing to GitHub.
-  factory    factory sweep: one sweep of this repository's factory issues,
+  factory    factory setup: the GitHub side of adopting the Factory (after
+             init --factory): labels, the pinned control issue, the App and
+             its key, the ruleset. Asks before each write.
+             factory sweep: one sweep of this repository's factory issues,
              the same sweep the factory-dispatcher workflow runs. With the
              Kill switch AGENT_KIT_FACTORY_ENABLED exactly true, it claims each
              queued, ready-for-agent issue (a Claim comment, read back), sets
@@ -267,6 +271,14 @@ Options for harness test:
 Exit codes: 0 every Guard held in every scenario, 1 refused or failed, 2
 usage error.
 
+Options for factory setup (needs a terminal and an admin gh login; refuses in CI;
+asks before each write; safe to run again; never sets the Kill switch):
+  --repo <o/r>    The repository to set up (default: gh's choice for the
+                  current directory).
+  --engine <e>    workflow (default: labels, the pinned control issue, the
+                  GitHub App and its key, the ruleset) or orchestrate (no
+                  App; prints the PAT's permissions).
+
 Options for factory sweep:
   --repo <o/r>    The repository to sweep (default: GITHUB_REPOSITORY, else
                   gh's choice for the current directory).
@@ -287,7 +299,7 @@ Options for upgrade:
 
 const COMMAND_OPTIONS = {
   doctor: ["ci", "strict", "repo"],
-  factory: ["repo", "dry-run"],
+  factory: ["repo", "dry-run", "engine"],
   harness: ["trusted-ref", "default-branch"],
   init: [
     "tag",
@@ -466,8 +478,8 @@ export async function main(argv, io) {
       return 2;
     }
   } else if (command === "factory") {
-    if (rest.length !== 1 || rest[0] !== "sweep") {
-      stderr("factory takes `sweep`, as in: agent-kit factory sweep");
+    if (rest.length !== 1 || !["sweep", "setup"].includes(rest[0])) {
+      stderr("factory takes `sweep` or `setup`, as in: agent-kit factory setup");
       return 2;
     }
   } else if (command === "harness") {
@@ -617,7 +629,33 @@ export async function main(argv, io) {
       err: stderr,
     });
   }
+  if (command === "factory" && rest[0] === "setup") {
+    stdout(`agent-kit factory setup ${VERSION}`);
+    if (values["dry-run"]) {
+      stderr("factory setup does not take --dry-run");
+      return 2;
+    }
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    return runFactorySetup({
+      runner,
+      env: io.env ?? process.env,
+      repo: values.repo,
+      engine: values.engine ?? "workflow",
+      cwd,
+      prompt,
+      ...(io.appFlow ? { appFlow: io.appFlow } : {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
   if (command === "factory") {
+    if (values.engine !== undefined) {
+      stderr("factory sweep does not take --engine");
+      return 2;
+    }
     stdout(`agent-kit factory sweep ${VERSION}`);
     if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
       stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
