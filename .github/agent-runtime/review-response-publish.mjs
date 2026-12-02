@@ -8,9 +8,10 @@
 //            (review-response.mjs `parseResponse`), and fails the run unless
 //            every thread it names is a thread of the Work list publish
 //            rebuilt from GitHub. An entry for a thread the reviewer started
-//            that is resolved or answered by now is dropped with a note; one
-//            for any other thread fails the run. Nothing is pushed or posted
-//            on a failure.
+//            that is resolved or answered by now is dropped (the summary
+//            counts it); one for any other thread fails the run. A failure
+//            pushes and posts nothing, and the workflow leaves one comment
+//            saying the round was not published.
 //         2. validates the bundle under ADR 0005's rules (`receiveRound`:
 //            objects only, fsck'd, a straight line of at most twenty ordinary
 //            commits on the pull request's head, no symlink or submodule, no
@@ -164,12 +165,10 @@ function push({ bundle, result, workList, start, headRef, out, notes, noPush }) 
   const checked = checkResult(readBounded(result, MAX_RESULT_BYTES, "result"), open, reviewer);
 
   const note = (text) => appendFileSync(notes, `${text}\n`);
-  if (checked.stale > 0) {
+  // The summary reports each dropped entry once: the reply step's own plan
+  // counts it, so no note is added here.
+  if (checked.stale > 0)
     console.log(`Dropped ${checked.stale} entry(ies) for threads no longer open.`);
-    note(
-      `${checked.stale} reply(ies) were dropped: the thread was resolved or answered while the round ran.`,
-    );
-  }
   // The result checked alone: no token to push with, the replies still post.
   if (noPush === "true") return;
   // A round of replies alone: nothing to take in or push.
@@ -230,7 +229,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     main(process.argv.slice(2));
   } catch (e) {
     console.error(
-      `::error title=Review response publish refused::Nothing was pushed or posted: ${String(e.message).split("\n")[0]}.`,
+      `::error title=Review response publish refused::Nothing was pushed or posted (the run says so on the pull request): ${String(e.message).split("\n")[0]}.`,
     );
     process.exitCode = 1;
   }

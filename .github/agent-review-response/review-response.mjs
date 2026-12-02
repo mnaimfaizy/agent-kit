@@ -583,7 +583,7 @@ export function renderSummary({
     if (dropped > 0) {
       lines.push(
         "",
-        `${dropped} verdict(s) named a thread that was not on the work list and were ignored.`,
+        `${dropped} verdict(s) named a thread that is not on the work list (resolved or answered since the round began, or never a finding) and were ignored.`,
       );
     }
     lines.push(

@@ -186,13 +186,13 @@ describe("Review response publish: push", () => {
     assert.equal(r.output, "");
   });
 
-  it("drops the reply for a thread resolved mid-round, notes it, and still pushes the rest", () => {
+  it("drops the reply for a thread resolved mid-round, leaves no second note, and still pushes the rest", () => {
     const f = fixture(edit("src/app.js"));
     const list = JSON.stringify({ items: [{ thread_id: "T1" }], reviewer_threads: ["T1", "T2"] });
     const r = run(f, { result: response(f.agent), workList: list });
     assert.equal(r.code, 0, r.text);
     assert.equal(branch(f.origin), sha(f.agent));
-    assert.match(r.notes, /1 reply\(ies\) were dropped/);
+    assert.equal(r.notes, "", "the summary counts the dropped entry once, not this note too");
     const foreign = run(f, {
       result: response(f.agent),
       workList: JSON.stringify({ items: [{ thread_id: "T1" }] }),
