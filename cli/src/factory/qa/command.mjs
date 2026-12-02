@@ -54,8 +54,8 @@ const qaRunUrl = (option, env, repo) => {
     : undefined;
 };
 
-const qaFailure = (error) =>
-  `::error title=Stage check not written::${String(error.message).replace(/\s+/g, " ")}`;
+const qaFailure = (error, title = "Stage check not written") =>
+  `::error title=${title}::${String(error.message).replace(/\s+/g, " ")}`;
 
 export function runQaTarget({ gh, env, args, out, err, appendOutput }) {
   const c = qaContext({ env, args, need: ["issue"] });
@@ -88,7 +88,7 @@ export function runQaTarget({ gh, env, args, out, err, appendOutput }) {
     out(`Checking QA of pull request #${pull.number} at ${pull.head.sha.slice(0, 7)}.`);
     return 0;
   } catch (error) {
-    err(`::error title=Pull request not found::${String(error.message).replace(/\s+/g, " ")}`);
+    err(qaFailure(error, "Pull request not found"));
     return 1;
   }
 }

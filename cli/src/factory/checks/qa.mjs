@@ -11,7 +11,9 @@
 // person are not a failure: the status is `success`, `passed; held <n>`, so the
 // gate reads the held count from the status alone. Deferred items never hold.
 // This reads the same two forms as `.claude/skills/manual-qa/report.mjs`
-// (`parseHeader`), and a test holds the two readers to each other, so the
+// (`parseHeader`), but not its optional `**Stale:**` line: a report `qa-plan`
+// marked stale after a plan revision is no result for the head, so it is an
+// `error` here (the safe side). A test holds the two readers to each other, so the
 // bundle needs no skill. Fixtures: scripts/fixtures/factory/qa/; contract
 // suite: scripts/factory-check-qa.test.mjs.
 
@@ -22,6 +24,8 @@ export const QA_CONTEXT = STAGE_CHECK_CONTEXTS.qa;
 export const QA_REPORT_MARKER = "<!-- qa-report -->";
 
 const COUNT = "(0|[1-9][0-9]{0,5})";
+// Like manual-qa's reader, a header may name a SHA-256 commit; the Stage check
+// itself writes only to a 40-hex head (STAGE_SHA), so such a header is never equal to it.
 const HEAD_HEX = "[0-9a-f]{40}(?:[0-9a-f]{24})?";
 const RESULT_LINE = new RegExp(
   `^QA Report: result=(passed|failed); commit=(${HEAD_HEX}); left-for-person=${COUNT}; deferred=${COUNT}$`,
