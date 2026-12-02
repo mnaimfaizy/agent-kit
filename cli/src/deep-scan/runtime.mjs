@@ -25,6 +25,44 @@ export const ACCEPTED_LINES = Object.freeze([
 const PLATFORMS = { linux: "Linux", darwin: "macOS", win32: "Windows" };
 
 /** The oldest Docker Engine deep-scan runs Kata, Firecracker or gVisor on. */
+/**
+ * The oldest Docker Sandboxes deep-scan runs on. Before 0.55.0, sbx's host-side
+ * key injection sent a stored API key to the domains a third-party kit named,
+ * not the ones the developer approved (CVE-2026-136998).
+ */
+export const MIN_SBX = Object.freeze({ major: 0, minor: 55, patch: 0 });
+const MIN_SBX_TEXT = `${MIN_SBX.major}.${MIN_SBX.minor}.${MIN_SBX.patch}`;
+
+/**
+ * Refusal lines when `sbx version`'s output names a version older than
+ * MIN_SBX or none that can be read (as in "sbx version v0.54.0 4bec4a5c"),
+ * else null.
+ * @param {string} text
+ * @returns {string[] | null}
+ */
+export function sbxProblem(text) {
+  const m = /(?:^|\s)v?(\d+)\.(\d+)\.(\d+)/.exec(text);
+  const upgrade = `Upgrade Docker Sandboxes (sbx) to ${MIN_SBX_TEXT} or later, then run deep-scan again.`;
+  if (!m) {
+    return [
+      `Could not read the Docker Sandboxes version from \`sbx version\` (${JSON.stringify(firstLine(text))}); deep-scan runs it only on ${MIN_SBX_TEXT} or later (CVE-2026-136998).`,
+      upgrade,
+    ];
+  }
+  const [major, minor, patch] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const ok =
+    major !== MIN_SBX.major
+      ? major > MIN_SBX.major
+      : minor !== MIN_SBX.minor
+        ? minor > MIN_SBX.minor
+        : patch >= MIN_SBX.patch;
+  if (ok) return null;
+  return [
+    `Docker Sandboxes (sbx) ${major}.${minor}.${patch} is older than ${MIN_SBX_TEXT}, the oldest deep-scan runs on: before ${MIN_SBX_TEXT} sbx could send a stored API key to domains the developer never approved (CVE-2026-136998).`,
+    upgrade,
+  ];
+}
+
 export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });
 
 /**
@@ -41,8 +79,12 @@ export function selectRuntime({ runner, platform }) {
   const host = PLATFORMS[platform] ?? platform;
   const succeeds = (cmd, args) => runner(cmd, args).status === 0;
 
-  if (succeeds("sbx", ["version"])) {
-    return { runtime: { id: "sbx", name: "Docker Sandboxes (sbx)" } };
+  const sbxVersion = runner("sbx", ["version"]);
+  let sbxNote = [];
+  if (sbxVersion.status === 0) {
+    const old = sbxProblem(sbxVersion.stdout.toString("utf8"));
+    if (old === null) return { runtime: { id: "sbx", name: "Docker Sandboxes (sbx)" } };
+    sbxNote = old;
   }
 
   const info = dockerInfo(runner);
@@ -53,7 +95,7 @@ export function selectRuntime({ runner, platform }) {
           "On macOS, deep-scan runs on Docker Sandboxes (sbx), whose per-sandbox policy lets the sandbox reach the model proxy's port alone: install it. Docker Desktop for macOS has no way to keep a container from your machine's other services.",
         ]
       : [];
-  const refuse = (...lines) => ({ refused: [...lines, ...mac, ...ACCEPTED_LINES] });
+  const refuse = (...lines) => ({ refused: [...sbxNote, ...lines, ...mac, ...ACCEPTED_LINES] });
 
   if (platform === "linux" && info.ok) {
     const viaDocker = (id, label, pattern, cli) => {

@@ -116,6 +116,62 @@ export function globalPolicyProblem(r) {
   ];
 }
 
+/**
+ * Why the Consumer's global sbx secrets stop a scan, as refusal lines, or null
+ * when there are none. From `sbx secret ls --global --json`: its `secrets` and
+ * `custom_secrets` lists are empty. sbx's host proxy injects a global secret
+ * into any sandbox's requests to the matching service's domains, so a scan's
+ * setup could send the Consumer's real key to a registry it is allowed to
+ * reach (CVE-2026-136998 is the same class). Only service names are read:
+ * never a value. Output that cannot be read is a refusal.
+ * @param {import("../exec.mjs").StartResult} r
+ * @returns {string[] | null}
+ */
+export function globalSecretsProblem(r) {
+  const fix = [
+    "deep-scan never changes your sbx secrets. Move each to one sandbox with `sbx secret set <service> --sandbox <name>`, or remove it with `sbx secret rm <service>`, then run deep-scan again.",
+  ];
+  if (r.status !== 0) {
+    return [
+      `REFUSED  Could not read the Docker Sandboxes global secrets: ${firstLine(r.stderr) || `exit ${r.status}`}`,
+    ];
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(r.stdout.toString("utf8"));
+  } catch {
+    parsed = null;
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !Array.isArray(parsed.secrets) ||
+    (parsed.custom_secrets !== undefined && !Array.isArray(parsed.custom_secrets))
+  ) {
+    return [
+      "REFUSED  Could not read the Docker Sandboxes global secrets: `sbx secret ls --global --json` did not give a secrets list.",
+    ];
+  }
+  const entries = [...parsed.secrets, ...(parsed.custom_secrets ?? [])];
+  if (entries.length === 0) return null;
+  const names = [
+    ...new Set(
+      entries.map((e) => {
+        const o = e && typeof e === "object" ? e : {};
+        for (const k of ["service", "name", "registry", "host", "env_name"]) {
+          if (typeof o[k] === "string" && /^[\w.:*@/-]{1,100}$/.test(o[k])) return o[k];
+        }
+        return "(unnamed)";
+      }),
+    ),
+  ];
+  return [
+    "REFUSED  Docker Sandboxes holds global secrets, which its proxy injects into any sandbox's requests to their services' domains, so a scan's setup could send your real key to a registry it may reach (CVE-2026-136998 is the same class).",
+    `Global secrets: ${names.join(", ")} (values are never read or printed).`,
+    ...fix,
+  ];
+}
+
 /** The rules list of `sbx policy ls --json`, or null. */
 function rulesOf(r) {
   try {
@@ -221,6 +277,9 @@ export function sbxDriver({ id, call, plan }) {
       const problem = globalPolicyProblem(await sbx(["policy", "ls", "--json"]));
       if (problem) throw new StepFailed(problem);
       out("Network policy: Docker Sandboxes' global policy is deny-all (checked read-only).");
+      const secrets = globalSecretsProblem(await sbx(["secret", "ls", "--global", "--json"]));
+      if (secrets) throw new StepFailed(secrets);
+      out("Secrets: Docker Sandboxes holds no global secrets (checked read-only).");
       const own = steps.image !== undefined;
       const base = own ? steps.image : (harness ?? CUSTOM_SANDBOX_BASE);
       out(

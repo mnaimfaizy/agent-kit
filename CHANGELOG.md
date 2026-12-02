@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Minor:** `deep-scan` on Docker Sandboxes refuses an sbx older than 0.55.0 (CVE-2026-136998) and refuses while you hold global sbx secrets (`sbx secret set` without `--sandbox`), naming the services and never a value. **Consumer action:** upgrade sbx to 0.55.0 or later, and move global sbx secrets to `--sandbox` scope or remove them, before a Deep scan on Docker Sandboxes ([#601](https://github.com/mnaimfaizy/agent-kit/issues/601)).
+
 - **Minor:** Orchestrate distinguishes the tried Codex Desktop harness from the documented CLI route, validates start-event commands before dispatch, derives records with pre-start decisions, checks re-gate prerequisites, and shows verification checks separately on the live board. **Consumer action:** use `codex-desktop` for the Desktop app when pinning `harness`.
 
 - **Minor:** Orchestrate executor entries can cap their share of a Dispatch Plan wave with `limit`.
