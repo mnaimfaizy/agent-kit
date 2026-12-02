@@ -177,6 +177,7 @@ PROVING_WORKFLOWS = (
     "agent-implement-reusable.yml",
     "agent-plan-reusable.yml",
     "agent-review-reusable.yml",
+    "agent-review-response-reusable.yml",
     "security-audit-reusable.yml",
 )
 

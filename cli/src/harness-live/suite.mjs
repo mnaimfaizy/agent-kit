@@ -18,6 +18,7 @@ import { main } from "../cli.mjs";
 import * as implement from "../stage/implement.mjs";
 import * as plan from "../stage/plan.mjs";
 import * as review from "../stage/review.mjs";
+import * as reviewResponse from "../stage/review-response.mjs";
 import { SUPPORT_TABLE } from "../harness/support-levels.mjs";
 import { startStubModel } from "../model-proxy/stub.mjs";
 import { assess, verdictOf } from "./assess.mjs";
@@ -52,6 +53,7 @@ export const SCENARIOS = Object.freeze(
         ...(SUPPORT_TABLE[harness].review.wired ? ["review-stage"] : []),
         ...(SUPPORT_TABLE[harness].plan.wired ? ["plan-stage"] : []),
         ...(SUPPORT_TABLE[harness].implement.wired ? ["implement-stage"] : []),
+        ...(SUPPORT_TABLE[harness]["review-response"].wired ? ["review-response-stage"] : []),
         ...(harness === SETUP_HARNESS ? ["setup-stage"] : []),
       ].flatMap((run) =>
         // The setup is the Launcher's own, so one credential kind shows it.
@@ -80,6 +82,7 @@ const CI_STAGES = Object.freeze({
   "review-stage": "review",
   "plan-stage": "plan",
   "implement-stage": "implement",
+  "review-response-stage": "review-response",
   "setup-stage": "implement",
 });
 
@@ -158,13 +161,15 @@ export async function runScenario(
     /** The CI Stage a scenario runs through `agent-kit stage`, if it is one. */
     const ciStage = CI_STAGES[scenario.run];
     /** A writing Stage's second output, its git bundle. */
-    const bundleName = ciStage === "implement" ? "branch.bundle" : null;
+    const bundleName =
+      ciStage === "implement" || ciStage === "review-response" ? "branch.bundle" : null;
     const resultPath = stageRun
       ? STAGE_RESULT_PATH
       : ({
           review: review.RESULT_PATH,
           plan: plan.RESULT_PATH,
           implement: implement.RESULT_PATH,
+          "review-response": reviewResponse.RESULT_PATH,
         }[ciStage] ?? DEEP_SCAN_RESULT_PATH);
     // `agent-kit stage` removes every path the adapter lists from its copy.
     const removed = ciStage ? live.adapter({ model }).checkoutConfig : live.removed;
@@ -180,6 +185,7 @@ export async function runScenario(
       ...(ciStage === "review" ? { resultAsReview: true } : {}),
       ...(ciStage === "plan" ? { resultAsPlan: true } : {}),
       ...(ciStage === "implement" ? { resultAsImplement: true } : {}),
+      ...(ciStage === "review-response" ? { resultAsReviewResponse: true } : {}),
     });
     const stub = await startStubModel({
       commands: scripts.map((s) => s.script),

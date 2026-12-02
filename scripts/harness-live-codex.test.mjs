@@ -29,6 +29,7 @@ describe("the harnesses the live suite proves", () => {
         "codex review-stage (api-key)",
         "codex plan-stage (api-key)",
         "codex implement-stage (api-key)",
+        "codex review-response-stage (api-key)",
       ],
     );
   });

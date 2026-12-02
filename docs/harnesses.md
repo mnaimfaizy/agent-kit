@@ -31,11 +31,11 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 
 - **The Deep scan** is refused on a pair below `tried`, before anything runs, unless the run is a Proving run. Every run prints the harness, its Support Level and whether it is a Proving run, and in GitHub Actions writes that line to the run summary. The [Deep scan workflow](security-audit.md#deep-scan-in-ci) never makes a Proving run, so while its pair is below `tried` its scan is refused.
 - **The static security audit** is a security Stage too. On `codex` it runs through the [Launcher](security-audit.md#the-audit-through-the-launcher), which refuses a pair below `tried`, before any sandbox starts, unless the run is a Proving run. On `claude-code` it still runs on `claude-code-action`, which is not refused at any level: its run summary names the level, with a warning at `documented`.
-- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher.
+- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher. Each runs on `codex` and `gemini` through the Launcher (for the Review response, see [the responder through the Launcher](review-response.md#the-responder-through-the-launcher)).
 
 ### Proving runs
 
-A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The workflows that pass it are the security audit's, the review's and the implement's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit, review and implement also run Claude Code through the Launcher there, with the CLI from the trusted commit. Review and implement are not security Stages, so there the flag only marks the run. On your own machine, the run on an unproven pair is at your own risk.
+A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The workflows that pass it are the security audit's, the review's, the plan's, the implement's and the Review response's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit, review, plan, implement and Review response also run Claude Code through the Launcher there, with the CLI from the trusted commit. Review, plan, implement and Review response are not security Stages, so there the flag only marks the run. On your own machine, the run on an unproven pair is at your own risk.
 
 ## Effort
 
@@ -52,7 +52,7 @@ The kit's `opencode` harness is opencode **2.x** (`@opencode/cli`), at one pinne
 
 A **Custom harness** is a harness the kit does not ship, described by one data-only file in your repository, `.agent-kit/harnesses/<name>.json`, and selected as `custom:<name>` ([ADR 0027](adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md)). The name starts with a letter or digit and holds letters, digits, `.`, `_` and `-`.
 
-**Where it runs.** `agent-kit deep-scan`, `agent-kit stage audit`, `agent-kit stage plan`, `agent-kit stage review` and `agent-kit stage implement` run it, by hand or in a workflow step of your own, with `--harness custom:<name>` or the harness variables. The kit's reusable workflows do not: they refuse `custom:<name>` as not wired.
+**Where it runs.** `agent-kit deep-scan`, `agent-kit stage audit`, `agent-kit stage plan`, `agent-kit stage review`, `agent-kit stage implement` and `agent-kit stage review-response` run it, by hand or in a workflow step of your own, with `--harness custom:<name>` or the harness variables. The kit's reusable workflows do not: they refuse `custom:<name>` as not wired.
 
 **Where it is read from.** Only from the trusted commit, never from the checkout under review. `deep-scan` reads the default branch's tip. `stage` and `harness test` read the commit `--trusted-ref` names, and without it the default branch's tip. A file that is not committed there is refused.
 

@@ -557,13 +557,38 @@ function checkSupport(jobs, snapshot) {
 }
 
 /**
+ * Whether the workflow's claude-code-action step takes the Claude GitHub App's
+ * token: it does unless the step is given a `github_token` of its own (the job
+ * token), without which the action exchanges OIDC for the App's. Text that
+ * cannot be read is assumed to.
+ * @param {string | null} text
+ */
+export function actionUsesClaudeApp(text) {
+  if (text === null) return true;
+  const start = text.search(/^[ \t]*(?:-[ \t]+)?uses:[ \t]*anthropics\/claude-code-action@/m);
+  if (start === -1) return true;
+  const lines = text.slice(start).split("\n");
+  const indentOf = (line) => /^(\s*)/.exec(line)[1].length;
+  // The step's own lines: up to the next line at or left of its list dash.
+  const first = lines[0];
+  const dash = first.trimStart().startsWith("- ") ? indentOf(first) : indentOf(first) - 2;
+  const own = [first];
+  for (const line of lines.slice(1)) {
+    if (line.trim() !== "" && indentOf(line) <= dash) break;
+    own.push(line);
+  }
+  return !/^\s+github_token:/m.test(own.join("\n"));
+}
+
+/**
  * Which Stage jobs run on claude-code-action, by `<path>:<job>`: those on
  * claude-code, or on a harness doctor cannot resolve, whose workflow at the
- * pinned tag has an action step. What cannot be read is assumed to.
+ * pinned tag has an action step. What cannot be read is assumed to. With
+ * `app`, only those whose action step takes the Claude GitHub App's token.
  * @returns {Map<string, boolean | "unknown">} "unknown" (truthy) where the harness
  *   could not be read
  */
-export function actionJobs({ github, repo, ownerType, callers, snapshot }) {
+export function actionJobs({ github, repo, ownerType, callers, snapshot, app = false }) {
   let values = null;
   try {
     values = listValues(github, repo, ownerType).values;
@@ -581,7 +606,8 @@ export function actionJobs({ github, repo, ownerType, callers, snapshot }) {
           : evaluate(job.with.harness, values);
       const claude = "unreadable" in harness || [DEFAULT_HARNESS, ""].includes(harness.value);
       const text = snapshot?.readFile(`.github/workflows/${job.uses.file}`) ?? null;
-      const action = claude && (text === null || ACTION_STEP.test(text));
+      const action =
+        claude && (text === null || ACTION_STEP.test(text)) && (!app || actionUsesClaudeApp(text));
       // "unknown": the harness could not be read, so the job may be on either path.
       const unread = "unreadable" in harness;
       found.set(`${caller.path}:${job.name}`, action && unread ? "unknown" : action);

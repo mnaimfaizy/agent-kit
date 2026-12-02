@@ -330,7 +330,7 @@ describe("agent-kit stage audit: refusals before anything runs", () => {
   it("takes only the Stages it runs, and needs its brief and result paths", async () => {
     for (const [command, message] of [
       [["stage"], /stage needs a Stage name: audit, plan, review/],
-      [["stage", "review-response"], /only audit, plan, review/],
+      [["stage", "no-such-stage"], /only audit, plan, review/],
       [["stage", "audit", "more"], /takes one Stage/],
     ]) {
       const res = await runStage(auditRepo(), [], { command });
