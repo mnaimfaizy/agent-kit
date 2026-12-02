@@ -928,6 +928,19 @@ def test_the_work_list_and_the_brief_are_built_before_any_pull_request_code_runs
     assert launch["outputs"] == {"state": "${{ steps.extract.outputs.state }}"}
 
 
+def test_the_dogfood_cli_comes_from_the_gates_trusted_commit() -> None:
+    # Agent-kit's own run unpacks cli/ from TRUSTED_SHA, the default branch's
+    # tip the gate read. github.sha is the merge commit on a labelled pull
+    # request: it holds the pull request's cli/, and the launch job's checkout
+    # does not even have it.
+    launch = jobs()["launch"]
+    assert launch["env"]["TRUSTED_SHA"] == "${{ needs.gate.outputs.trusted_sha }}"
+    cli = step(launch, "Install the agent-kit CLI (pinned)")
+    assert "TRUSTED_SHA" not in cli.get("env", {})
+    assert 'git archive "$TRUSTED_SHA" -- cli' in cli["run"]
+    assert "${{ github.sha }}" not in RESPONSE.read_text(encoding="utf-8")
+
+
 def test_the_launcher_gets_the_pull_requests_head_and_the_trusted_instruction_files() -> None:
     run = step(jobs()["launch"], LAUNCH_STEP)["run"]
     assert '--trusted-ref "$TRUSTED_SHA"' in run
