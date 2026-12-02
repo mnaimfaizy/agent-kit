@@ -1,10 +1,14 @@
 name: factory-plan
 
-# The plan Stage's Caller. The Dispatcher starts it by workflow_dispatch with
-# the issue, the Attempt and the Claim nonce, and the nonce is in the run's name
-# so a later ticket can find the run to cancel. This is a stub Stage: it does no
-# planning yet and leaves no result, so its Claim expires and the Dispatcher
-# retries it. The real plan Stage replaces this job in a later release.
+# The plan Stage's Caller, on the Workflow engine. The Dispatcher starts it by
+# workflow_dispatch with the issue, the Attempt and the Claim nonce, and the
+# nonce is in the run's name so a later ticket can find the run to cancel. It
+# wraps the plan reusable with `factory: true`: the planner writes the plan and
+# its Plan header in a Launcher sandbox that holds no GitHub token, and the
+# publish job's Kit-owned step (.github/agent-factory/plan-publish.mjs) checks
+# the header against the schema and the risk rules, then posts the numbered plan
+# comment itself. A plan that is not valid leaves one failure note instead, and
+# the Dispatcher plans again. See docs/factory/plan.md.
 run-name: "factory-plan #${{ inputs.issue }} attempt ${{ inputs.attempt }} claim=${{ inputs.claim }}"
 
 on:
@@ -28,11 +32,25 @@ permissions:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Stub Stage
-        env:
-          ISSUE: ${{ inputs.issue }}
-          ATTEMPT: ${{ inputs.attempt }}
-        run: echo "factory-plan stub - issue $ISSUE, attempt $ATTEMPT. No planning yet."
+    # What the plan reusable's jobs request: the publish job posts the plan comment.
+    permissions:
+      contents: read
+      issues: write
+    uses: mnaimfaizy/agent-kit/.github/workflows/agent-plan-reusable.yml@v1.0.0-beta.14
+    with:
+      kill_switch: ${{ vars.AGENT_KIT_FACTORY_ENABLED != 'true' }}
+      factory: true
+      factory_claim: ${{ inputs.claim }}
+      factory_attempt: ${{ inputs.attempt }}
+      issue_number: ${{ inputs.issue }}
+      # The Dispatcher moves the Factory state; there is no trigger label to consume.
+      trigger_label: ""
+      harness: ${{ vars.AGENT_KIT_PLAN_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
+      model: ${{ vars.AGENT_KIT_PLAN_MODEL || vars.AGENT_KIT_MODEL || '' }}
+      effort: ${{ vars.AGENT_KIT_PLAN_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
+    secrets:
+      claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+      openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+      gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+      cursor_api_key: ${{ secrets.CURSOR_API_KEY }}

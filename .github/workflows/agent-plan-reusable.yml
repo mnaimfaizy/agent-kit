@@ -776,7 +776,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # No --result: the step records one failure note for the Claim, and exits 1.
+          # No result file is passed: the step records one failure note for the Claim, and exits 1.
           node .github/agent-factory/plan-publish.mjs --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" || true
 
       - name: Edit the status comment to the outcome

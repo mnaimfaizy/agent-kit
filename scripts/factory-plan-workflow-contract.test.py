@@ -1,0 +1,226 @@
+"""Contract for the Factory's plan Stage on the Workflow engine (#502, ADRs 0026, 0034):
+
+- the `factory-plan` Caller wraps the plan reusable with `factory: true`, passes
+  the Claim and the Attempt through, grants only what the reusable asks, and
+  pins one Kit tag (the dogfood copy uses the local reusable);
+- the reusable takes the Factory only behind an input that is off by default,
+  so a run without it keeps today's steps (its own contract suite,
+  plan-launcher-workflow-contract.test.py, passes unchanged);
+- with the input on, the publish job runs the Kit-owned step, which posts the
+  numbered plan comment, and a Stage with no result records one failed Attempt;
+- the planner's header prompt is read only on the Factory's path.
+
+Two seams: each workflow parsed as YAML, and a step's own script run under bash.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / ".github" / "workflows"
+REUSABLE = WORKFLOWS / "agent-plan-reusable.yml"
+BLUEPRINT = ROOT / "examples" / "factory" / "factory-plan.yml"
+DOGFOOD = WORKFLOWS / "factory-plan.yml"
+HEADER_PROMPT = ROOT / ".github" / "agent-factory" / "planner-header-prompt.md"
+CLI_PACKAGE = ROOT / "cli" / "package.json"
+BRIEF = "Build planner brief with fenced untrusted issue text"
+PUBLISH = "Publish the plan"
+RECORD = "Record a Factory plan that was not made"
+
+
+def load(path: Path) -> dict:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def triggers(doc: dict) -> dict:
+    # PyYAML reads the bare key `on` as the boolean True.
+    return doc[True] if True in doc else doc["on"]
+
+
+def step(name: str, job: str = "plan") -> dict:
+    return next(s for s in load(REUSABLE)["jobs"][job]["steps"] if s.get("name") == name)
+
+
+def bash() -> str:
+    path = shutil.which("bash")
+    assert path, "bash is required to run step scripts"
+    return path
+
+
+def test_the_factory_input_is_off_by_default_and_the_claim_and_attempt_are_plain_strings() -> None:
+    inputs = triggers(load(REUSABLE))["workflow_call"]["inputs"]
+    assert inputs["factory"]["type"] == "boolean" and inputs["factory"]["default"] is False
+    assert inputs["factory"]["required"] is False
+    for name in ("factory_claim", "factory_attempt"):
+        assert inputs[name]["type"] == "string" and inputs[name]["default"] == ""
+        assert inputs[name]["required"] is False
+
+
+def test_the_callers_wrap_the_reusable_with_the_factory_input_and_the_claim() -> None:
+    version = json.loads(CLI_PACKAGE.read_text(encoding="utf-8"))["version"]
+    expected = {
+        BLUEPRINT: f"mnaimfaizy/agent-kit/.github/workflows/agent-plan-reusable.yml@v{version}",
+        DOGFOOD: "./.github/workflows/agent-plan-reusable.yml",
+    }
+    for path, uses in expected.items():
+        doc = load(path)
+        job = doc["jobs"]["plan"]
+        assert job["uses"] == uses, path.name
+        assert job["with"]["factory"] is True
+        assert job["with"]["factory_claim"] == "${{ inputs.claim }}"
+        assert job["with"]["factory_attempt"] == "${{ inputs.attempt }}"
+        assert job["with"]["issue_number"] == "${{ inputs.issue }}"
+        assert job["with"]["trigger_label"] == ""
+        assert job["with"]["kill_switch"] == "${{ vars.AGENT_KIT_FACTORY_ENABLED != 'true' }}"
+        # The reusable's jobs request contents: read and issues: write; the Caller grants no more.
+        assert job["permissions"] == {"contents": "read", "issues": "write"}
+        assert doc["permissions"] == {"contents": "read"}
+        assert "id-token" not in path.read_text(encoding="utf-8")
+        called = set(job["secrets"])
+        offered = set(triggers(load(REUSABLE))["workflow_call"]["secrets"])
+        assert called <= offered, called - offered
+
+
+def test_the_planner_header_prompt_is_read_only_on_the_factory_path() -> None:
+    env = step(BRIEF)["env"]
+    assert env["FACTORY"] == "${{ inputs.factory }}"
+    run = step(BRIEF)["run"]
+    assert run.index('if [ "${FACTORY:-false}" = true ]') < run.index("planner-header-prompt.md")
+    assert HEADER_PROMPT.is_file()
+    # Today's planner prompt is not touched by the Factory.
+    assert "agent-kit-plan" not in (ROOT / ".github" / "agent-pipeline" / "planner-prompt.md").read_text(encoding="utf-8")
+
+
+def run_brief(factory: str) -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        shutil.copytree(ROOT / ".github" / "agent-pipeline", root / ".github" / "agent-pipeline")
+        shutil.copytree(ROOT / ".github" / "agent-factory", root / ".github" / "agent-factory")
+        gh = root / "bin" / "gh"
+        gh.parent.mkdir()
+        gh.write_text('#!/bin/sh\ncase "$*" in *title*) echo T;; *) echo ISSUE-TEXT;; esac\n', encoding="utf-8")
+        gh.chmod(0o755)
+        script = root / "step.sh"
+        script.write_text(step(BRIEF)["run"], encoding="utf-8")
+        env = {
+            **os.environ,
+            "PATH": f"{gh.parent}:{os.environ['PATH']}",
+            "GITHUB_WORKSPACE": str(root),
+            "GITHUB_REPOSITORY": "o/r",
+            "GH_TOKEN": "x",
+            "ISSUE": "7",
+            "LAUNCHER": "true",
+            "FACTORY": factory,
+        }
+        r = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return (root / "planner-brief.md").read_text(encoding="utf-8")
+
+
+def test_the_brief_adds_the_header_prompt_only_for_the_factory() -> None:
+    plain = run_brief("false")
+    assert "agent-kit-plan" not in plain and "Plan header" not in plain
+    factory = run_brief("true")
+    assert "Plan header" in factory and "agent-kit-plan" in factory
+    # Both end with the same fenced untrusted issue text.
+    assert factory.endswith(plain[plain.index("Where the text above names"):])
+
+
+def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.CompletedProcess:
+    """The `Choose how the planner runs` script, in a repository holding `files`, for a Consumer's claude-code."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for name, text in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]):
+            subprocess.run(["git", *cmd], cwd=root, check=True, capture_output=True)
+        script = root / "step.sh"
+        script.write_text(step("Choose how the planner runs")["run"], encoding="utf-8")
+        out = root / "out.txt"
+        env = {
+            **os.environ,
+            "LAUNCHER": "true",
+            "HARNESS": "claude-code",
+            "FACTORY": factory,
+            "GITHUB_OUTPUT": str(out),
+            "GITHUB_STEP_SUMMARY": str(root / "summary.md"),
+        }
+        r = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False)
+        r.launcher = next((l for l in out.read_text().splitlines() if l.startswith("launcher=")), "") if out.exists() else ""
+        return r
+
+
+def test_a_factory_consumer_on_claude_code_stays_on_the_launcher_and_needs_the_kit_owned_step() -> None:
+    both = {".github/agent-runtime/plan-comment.mjs": "//", ".github/agent-factory/plan-publish.mjs": "//"}
+    r = run_choice_factory("true", both)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.launcher == "launcher=true"
+    # Without the factory input, a repository with no plan Stage in its CLI falls back, as before.
+    r = run_choice_factory("false", both)
+    assert r.returncode == 0 and r.launcher == "launcher=false"
+    # With it, a copy of the bundle without its publish step fails before the agent starts.
+    r = run_choice_factory("true", {".github/agent-runtime/plan-comment.mjs": "//"})
+    assert r.returncode == 1 and "plan-publish.mjs is missing" in r.stdout
+
+
+def test_the_publish_step_runs_the_factorys_step_only_when_the_input_is_on() -> None:
+    run = step(PUBLISH, "publish")["run"]
+    assert "${{" not in run
+    env = step(PUBLISH, "publish")["env"]
+    assert env["FACTORY"] == "${{ inputs.factory }}"
+    assert env["FACTORY_CLAIM"] == "${{ inputs.factory_claim }}"
+    assert env["FACTORY_ATTEMPT"] == "${{ inputs.factory_attempt }}"
+    for factory, want in (("false", "plan-comment.mjs publish --issue 7 --marker M --result"), ("true", "plan-publish.mjs --issue 7 --claim c7 --attempt 2 --result")):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            node = root / "bin" / "node"
+            node.parent.mkdir()
+            node.write_text(f'#!/bin/sh\necho "$@" >> {root}/calls\n', encoding="utf-8")
+            node.chmod(0o755)
+            script = root / "step.sh"
+            script.write_text(run, encoding="utf-8")
+            env = {
+                **os.environ,
+                "PATH": f"{node.parent}:{os.environ['PATH']}",
+                "RUNNER_TEMP": str(root),
+                "ISSUE": "7",
+                "MARKER": "M",
+                "RESULT_0": "cGxhbg==",
+                "RESULT_1": "",
+                "RESULT_2": "",
+                "RESULT_3": "",
+                "FACTORY": factory,
+                "FACTORY_CLAIM": "c7",
+                "FACTORY_ATTEMPT": "2",
+            }
+            r = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False)
+            assert r.returncode == 0, r.stdout + r.stderr
+            calls = (root / "calls").read_text(encoding="utf-8").splitlines()
+            assert len(calls) == 1 and want in calls[0], calls
+
+
+def test_a_stage_with_no_result_records_one_failed_attempt_only_for_the_factory() -> None:
+    record = step(RECORD, "publish")
+    assert "inputs.factory" in record["if"] and "always()" in record["if"]
+    assert "needs.plan.outputs.stage_code == '0'" in record["if"]
+    assert record["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert "--result" not in record["run"]
+    assert "${{" not in record["run"]
+    names = [s.get("name") for s in load(REUSABLE)["jobs"]["publish"]["steps"]]
+    assert names.index(PUBLISH) < names.index(RECORD) < names.index("Edit the status comment to the outcome")
+    # Today's publish step keeps its own condition.
+    assert step(PUBLISH, "publish")["if"] == "needs.plan.result == 'success' && needs.plan.outputs.stage_code == '0'"
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    print("factory-plan-workflow-contract tests passed")
