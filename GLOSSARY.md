@@ -297,7 +297,7 @@ _Avoid_: tool, IDE, client, platform
 
 **Support Level**:
 How far `orchestrate` has been proven on a harness, a tracker or a sink: verified (a full run passed, or for a sink, a run uploaded to it and read it back), tried (a run happened, with known gaps) or documented (built from its documentation alone). A Stage's level belongs to the harness and Stage pair, so one harness holds a different level for each Stage.
-The current level of each harness and Stage pair is listed in [the Support Levels table](docs/harnesses.md#support-levels).
+The current level of each harness and Stage pair is listed in [the Support Levels table](docs/harness.md#support-level).
 _Avoid_: compatibility, maturity, tier (a tier is what the harness can do)
 
 **Live Session**:
