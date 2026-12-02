@@ -68,28 +68,28 @@
           "wired": true
         },
         "security-audit": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46844164694",
           "wired": true
         },
         "review": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46835416383",
           "wired": true
         },
         "plan": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46826363622",
           "wired": true
         },
         "implement": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256",
           "wired": true
         },
         "review-response": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839",
           "wired": true
         }
       }

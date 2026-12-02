@@ -72,11 +72,26 @@ const LEVELS = {
   },
   codex: {
     "deep-scan": documented(),
-    "security-audit": documented(),
-    review: documented(),
-    plan: documented(),
-    implement: documented(),
-    "review-response": documented(),
+    "security-audit": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46844164694",
+    },
+    review: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46835416383",
+    },
+    plan: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46826363622",
+    },
+    implement: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256",
+    },
+    "review-response": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839",
+    },
   },
   gemini: {
     "deep-scan": documented(),

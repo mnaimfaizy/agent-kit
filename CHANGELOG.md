@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** Codex CLI is at `tried` for the plan, implement, review, Review response and static security audit, each cell citing the dogfood run through the Launcher that earned it (`cli/harnesses.json`), so those Stages no longer warn that the pair is only `documented`. **Consumer action:** none required.
+
 - **Minor:** the implementer's default branch prefix names the harness that runs it: `branch_prefix` now defaults to `{{harness}}/`, which is `claude/` on `claude-code` (unchanged) and `codex/`, `gemini/`, `cursor/` and so on elsewhere, so a Codex run no longer opens `claude/` branches. A prefix you set is kept; `{{harness}}` may appear in it. **Consumer action:** if a branch rule or CI filter expects `claude/` on another harness, set `branch_prefix: "claude/"` or update the rule.
 
 - **Minor:** `deep-scan` on Docker Sandboxes refuses an sbx older than 0.55.0 (CVE-2026-136998) and refuses while you hold global sbx secrets (`sbx secret set` without `--sandbox`), naming the services and never a value. **Consumer action:** upgrade sbx to 0.55.0 or later, move global sbx secrets to `--sandbox` scope or remove them, and unset the API-key variables that sbx reads from the environment (it also refuses shadowed services and host-environment credentials), before a Deep scan on Docker Sandboxes ([#601](https://github.com/mnaimfaizy/agent-kit/issues/601)).

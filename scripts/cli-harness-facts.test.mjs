@@ -62,7 +62,7 @@ describe("what it holds for each built-in harness", () => {
     ]);
   });
 
-  it("holds Codex CLI's secret, efforts and default model, every pair at documented", () => {
+  it("holds Codex CLI's secret, efforts and default model, and its recorded runs", () => {
     const held = shipped().harnesses.codex;
     assert.equal(held.displayName, "Codex CLI");
     assert.deepEqual(
@@ -71,9 +71,21 @@ describe("what it holds for each built-in harness", () => {
     );
     assert.deepEqual(held.effortValues, ["low", "medium", "high", "xhigh", "max", "ultra"]);
     assert.equal(held.defaultModel, "gpt-6.2-sol");
+    // tried from the dogfood runs on the Launcher, each cell citing its run.
+    const runs = "https://github.com/mnaimfaizy/agent-kit/actions/runs/";
+    const tried = {
+      review: `${runs}46835416383`,
+      plan: `${runs}46826363622`,
+      implement: `${runs}46833250256`,
+      "review-response": `${runs}46837975839`,
+      "security-audit": `${runs}46844164694`,
+    };
     for (const stage of STAGES) {
       const { level, run } = held.supportLevels[stage];
-      assert.deepEqual({ level, run }, { level: "documented", run: null }, stage);
+      const want = tried[stage]
+        ? { level: "tried", run: tried[stage] }
+        : { level: "documented", run: null };
+      assert.deepEqual({ level, run }, want, stage);
     }
   });
 
