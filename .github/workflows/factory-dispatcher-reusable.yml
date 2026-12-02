@@ -1,0 +1,84 @@
+name: factory-dispatcher-reusable
+
+# The Factory's Dispatcher on the Workflow engine (ADRs 0034, 0037, 0043): one
+# sweep over every factory issue, run from the Kit-owned bundle in the
+# Consumer's checkout (.github/agent-factory/sweep.mjs). It reads the tracker
+# once, writes Claims, moves the one Factory state label and starts Stages by
+# workflow_dispatch of each Stage's Caller. It judges nothing and keeps no
+# state: the tracker is its ledger.
+#
+# Token: GITHUB_TOKEN only. Its label and comment writes start no workflow, and
+# the Dispatcher never dispatches itself. No secrets cross this boundary.
+#
+# Serialisation: every run shares one concurrency group that queues and never
+# cancels, so one run writes at a time. It lives here, in the Kit-owned file,
+# so a Caller cannot loosen it, and the Caller sets no concurrency of its own
+# (a second block naming the same group would deadlock).
+#
+# The Caller owns the wakes and passes the Kill switch variable as it is; the
+# sweep treats anything but exactly `true` as off and writes nothing.
+
+on:
+  workflow_call:
+    inputs:
+      factory_enabled:
+        description: "The repository variable AGENT_KIT_FACTORY_ENABLED, passed as it is. Only exactly `true` lets the sweep claim or move anything; any other value, an unset variable included, drains the Factory."
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: factory-dispatcher-${{ github.repository }}
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AGENT_KIT_FACTORY_ENABLED: ${{ inputs.factory_enabled }}
+    steps:
+      # A person's event is acted on only when the sender may write. The sweep
+      # re-derives everything from the tracker, so an event it skips here is
+      # picked up by the next wake or the 15-minute schedule.
+      - name: Check the sender may write
+        id: sender
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SENDER: ${{ github.event.sender.login }}
+        run: |
+          set -euo pipefail
+          case "$EVENT_NAME" in
+            issues | pull_request) ;;
+            *) echo "proceed=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          permission="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null || echo none)"
+          case "$permission" in
+            admin | maintain | write) echo "proceed=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "proceed=false" >> "$GITHUB_OUTPUT"; echo "Sender $SENDER has $permission permission: this wake is skipped." ;;
+          esac
+
+      # The sweep always runs from the default branch's tip, never from a
+      # pull request's ref: a pull_request wake carries the PR's merge ref.
+      - name: Find the default branch
+        id: base
+        if: steps.sender.outputs.proceed == 'true'
+        run: echo "branch=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.sender.outputs.proceed == 'true'
+        with:
+          ref: ${{ steps.base.outputs.branch }}
+          persist-credentials: false
+
+      - name: Sweep the factory
+        if: steps.sender.outputs.proceed == 'true'
+        run: node .github/agent-factory/sweep.mjs

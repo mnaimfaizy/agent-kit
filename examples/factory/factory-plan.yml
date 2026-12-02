@@ -1,0 +1,38 @@
+name: factory-plan
+
+# The plan Stage's Caller. The Dispatcher starts it by workflow_dispatch with
+# the issue, the Attempt and the Claim nonce, and the nonce is in the run's name
+# so a later ticket can find the run to cancel. This is a stub Stage: it does no
+# planning yet and leaves no result, so its Claim expires and the Dispatcher
+# retries it. The real plan Stage replaces this job in a later release.
+run-name: "factory-plan #${{ inputs.issue }} attempt ${{ inputs.attempt }} claim=${{ inputs.claim }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "The issue number."
+        required: true
+        type: string
+      attempt:
+        description: "The Attempt number."
+        required: true
+        type: string
+      claim:
+        description: "The Claim nonce the Dispatcher wrote."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Stub Stage
+        env:
+          ISSUE: ${{ inputs.issue }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: echo "factory-plan stub - issue $ISSUE, attempt $ATTEMPT. No planning yet."
