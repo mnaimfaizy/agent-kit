@@ -94,7 +94,9 @@ def test_the_planner_header_prompt_is_read_only_on_the_factory_path() -> None:
     assert run.index('if [ "${FACTORY:-false}" = true ]') < run.index("planner-header-prompt.md")
     assert HEADER_PROMPT.is_file()
     # Today's planner prompt is not touched by the Factory.
-    assert "agent-kit-plan" not in (ROOT / ".github" / "agent-pipeline" / "planner-prompt.md").read_text(encoding="utf-8")
+    assert "agent-kit-plan" not in (ROOT / ".github" / "agent-pipeline" / "planner-prompt.md").read_text(
+        encoding="utf-8"
+    )
 
 
 def run_brief(factory: str) -> str:
@@ -129,7 +131,7 @@ def test_the_brief_adds_the_header_prompt_only_for_the_factory() -> None:
     factory = run_brief("true")
     assert "Plan header" in factory and "agent-kit-plan" in factory
     # Both end with the same fenced untrusted issue text.
-    assert factory.endswith(plain[plain.index("Where the text above names"):])
+    assert factory.endswith(plain[plain.index("Where the text above names") :])
 
 
 def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.CompletedProcess:
@@ -139,7 +141,11 @@ def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.Comple
         for name, text in files.items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text, encoding="utf-8")
-        for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]):
+        for cmd in (
+            ["init", "-q"],
+            ["add", "-A"],
+            ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"],
+        ):
             subprocess.run(["git", *cmd], cwd=root, check=True, capture_output=True)
         script = root / "step.sh"
         script.write_text(step("Choose how the planner runs")["run"], encoding="utf-8")
@@ -153,7 +159,11 @@ def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.Comple
             "GITHUB_STEP_SUMMARY": str(root / "summary.md"),
         }
         r = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False)
-        r.launcher = next((l for l in out.read_text().splitlines() if l.startswith("launcher=")), "") if out.exists() else ""
+        r.launcher = (
+            next((line for line in out.read_text().splitlines() if line.startswith("launcher=")), "")
+            if out.exists()
+            else ""
+        )
         return r
 
 
@@ -177,7 +187,10 @@ def test_the_publish_step_runs_the_factorys_step_only_when_the_input_is_on() -> 
     assert env["FACTORY"] == "${{ inputs.factory }}"
     assert env["FACTORY_CLAIM"] == "${{ inputs.factory_claim }}"
     assert env["FACTORY_ATTEMPT"] == "${{ inputs.factory_attempt }}"
-    for factory, want in (("false", "plan-comment.mjs publish --issue 7 --marker M --result"), ("true", "sweep.mjs plan-publish --issue 7 --claim c7 --attempt 2 --result")):
+    for factory, want in (
+        ("false", "plan-comment.mjs publish --issue 7 --marker M --result"),
+        ("true", "sweep.mjs plan-publish --issue 7 --claim c7 --attempt 2 --result"),
+    ):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             node = root / "bin" / "node"
@@ -200,7 +213,9 @@ def test_the_publish_step_runs_the_factorys_step_only_when_the_input_is_on() -> 
                 "FACTORY_CLAIM": "c7",
                 "FACTORY_ATTEMPT": "2",
             }
-            r = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False)
+            r = subprocess.run(
+                [bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False
+            )
             assert r.returncode == 0, r.stdout + r.stderr
             calls = (root / "calls").read_text(encoding="utf-8").splitlines()
             assert len(calls) == 1 and want in calls[0], calls
