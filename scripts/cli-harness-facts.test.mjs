@@ -78,6 +78,7 @@ describe("what it holds for each built-in harness", () => {
       plan: `${runs}46826363622`,
       implement: `${runs}46833250256`,
       "review-response": `${runs}46837975839`,
+      "security-audit": `${runs}46844164694`,
     };
     for (const stage of STAGES) {
       const { level, run } = held.supportLevels[stage];

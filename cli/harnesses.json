@@ -68,8 +68,8 @@
           "wired": true
         },
         "security-audit": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46844164694",
           "wired": true
         },
         "review": {

@@ -72,7 +72,10 @@ const LEVELS = {
   },
   codex: {
     "deep-scan": documented(),
-    "security-audit": documented(),
+    "security-audit": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46844164694",
+    },
     review: {
       level: "tried",
       run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46835416383",

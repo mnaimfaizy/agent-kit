@@ -6,7 +6,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
-- **Patch:** Codex CLI is at `tried` for the plan, implement, review and Review response, each cell citing the dogfood run through the Launcher that earned it (`cli/harnesses.json`), so those Stages no longer warn that the pair is only `documented`. **Consumer action:** none required.
+- **Patch:** Codex CLI is at `tried` for the plan, implement, review, Review response and static security audit, each cell citing the dogfood run through the Launcher that earned it (`cli/harnesses.json`), so those Stages no longer warn that the pair is only `documented`. **Consumer action:** none required.
 
 - **Minor:** the implementer's default branch prefix names the harness that runs it: `branch_prefix` now defaults to `{{harness}}/`, which is `claude/` on `claude-code` (unchanged) and `codex/`, `gemini/`, `cursor/` and so on elsewhere, so a Codex run no longer opens `claude/` branches. A prefix you set is kept; `{{harness}}` may appear in it. **Consumer action:** if a branch rule or CI filter expects `claude/` on another harness, set `branch_prefix: "claude/"` or update the rule.
 
