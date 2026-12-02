@@ -162,7 +162,7 @@ def test_each_cells_wired_says_whether_the_stages_check_runs_the_harness() -> No
         for harness, facts in HARNESSES.items():
             # The Deep scan refuses both of Claude Code's credentials together.
             r, _, _ = run_check(name, harness=harness)
-            refused = "::error title=Harness not wired::" in r.stdout or "::error title=Cursor CLI refused::" in r.stdout
+            refused = any(f"::error title={t}::" in r.stdout for t in ("Harness not wired", "Cursor CLI refused"))
             wired = facts["supportLevels"][stage]["wired"]
             assert wired is not refused, (name, harness, wired, r.stdout)
             if wired:

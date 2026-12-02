@@ -215,7 +215,10 @@ def test_each_model_secret_value_reaches_the_agent_step_alone() -> None:
                     assert f"secrets.{secret}" not in yaml.safe_dump(step), (name, job_name, step.get("name"))
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
         for unused in ("openai_api_key", "gemini_api_key", "cursor_api_key"):
-            if (name, unused) != (AUDIT, "openai_api_key") and not (name in LAUNCHED and unused in REVIEW_SECRETS) and not (name in CURSOR_RUNS and unused == "cursor_api_key"):
+            read = (name, unused) == (AUDIT, "openai_api_key")
+            read = read or (name in LAUNCHED and unused in REVIEW_SECRETS)
+            read = read or (name in CURSOR_RUNS and unused == "cursor_api_key")
+            if not read:
                 assert f"secrets.{unused}" not in text, (name, unused)
 
 
