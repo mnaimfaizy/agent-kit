@@ -1394,7 +1394,8 @@ jobs:
               if [ "$LAUNCHER" = true ] && [ "$LAUNCH_RESULT" != success ]; then
                 # The Launcher run left no Stage result: nothing is pushed or
                 # posted, as for any Stage that does not complete.
-                gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \n                  --body "Review response failed: the responder did not complete, so nothing was pushed or posted. [Run]($RUN_URL)"
+                gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+                  --body "Review response failed: the responder did not complete, so nothing was pushed or posted. [Run]($RUN_URL)"
                 exit 1
               fi
               echo "publish=true" >> "$GITHUB_OUTPUT"
