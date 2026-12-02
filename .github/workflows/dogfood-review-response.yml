@@ -82,10 +82,11 @@ jobs:
       # `uv sync` put in .venv directly.
       # Quiet reporters keep the output short: the agent sees a long output
       # cut short. The staged script's last line names a failing command.
+      # Lint and format only: the full test suites run in ci_workflow on the
+      # pushed commit, so running them before each fix commit too only
+      # lengthened the round.
       verify_commands: |
         set -e
-        .venv/bin/pytest -q
-        node --test --test-reporter=dot scripts/*.test.mjs .claude/skills/*/*.test.mjs
         .venv/bin/ruff check .
         .venv/bin/ruff format --check .
         npx prettier --check --log-level warn .
