@@ -1952,8 +1952,7 @@ function writeStageCheck({ gh, repo, sha, check, targetUrl }) {
   }
   const args = [
     "api",
-    "-X",
-    "POST",
+    // The fields below make it a POST: gh's default for a call that has any.
     `repos/${repo}/statuses/${sha}`,
     "-f",
     `state=${check.state}`,

@@ -86,8 +86,6 @@ test("review-start writes the pending Stage check on the head, with the run's li
   assert.equal(r.code, 0, r.err.join("\n"));
   assert.deepEqual(r.ghCalls[0], [
     "api",
-    "-X",
-    "POST",
     `repos/${REPO}/statuses/${HEAD}`,
     "-f",
     "state=pending",

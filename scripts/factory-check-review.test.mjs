@@ -77,8 +77,6 @@ test("the writer posts one commit status with the context, state and description
   assert.deepEqual(calls, [
     [
       "api",
-      "-X",
-      "POST",
       `repos/o/r/statuses/${HEAD}`,
       "-f",
       "state=success",
