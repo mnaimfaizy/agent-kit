@@ -6,8 +6,11 @@
 //
 //   push  1. reads the Stage result, with its size cap and schema
 //            (review-response.mjs `parseResponse`), and fails the run unless
-//            every thread it names is an open thread of the Work list the
-//            brief was built from. Nothing is pushed or posted on a failure.
+//            every thread it names is a thread of the Work list publish
+//            rebuilt from GitHub. An entry for a thread the reviewer started
+//            that is resolved or answered by now is dropped with a note; one
+//            for any other thread fails the run. Nothing is pushed or posted
+//            on a failure.
 //         2. validates the bundle under ADR 0005's rules (`receiveRound`:
 //            objects only, fsck'd, a straight line of at most twenty ordinary
 //            commits on the pull request's head, no symlink or submodule, no
@@ -43,8 +46,13 @@ const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;
 /** The Work list is rebuilt by the publish job from GitHub, never taken from the launch job's artifact; this bounds a bad one. */
 const MAX_WORK_LIST_BYTES = 4 * 1024 * 1024;
 
-/** The thread ids of the Work list the brief was built from. */
+/** The thread ids of the Work list as publish rebuilt it from GitHub. */
 export function openThreads(text) {
+  return parseWorkList(text).open;
+}
+
+/** The open thread ids, and every thread the reviewer started (stale ones included). */
+export function parseWorkList(text) {
   let list;
   try {
     list = JSON.parse(text);
@@ -59,7 +67,11 @@ export function openThreads(text) {
     }
     ids.add(item.thread_id);
   }
-  return ids;
+  const reviewer = new Set(ids);
+  for (const id of Array.isArray(list.reviewer_threads) ? list.reviewer_threads : []) {
+    if (typeof id === "string") reviewer.add(id);
+  }
+  return { open: ids, reviewer };
 }
 
 /**
@@ -68,7 +80,7 @@ export function openThreads(text) {
  * @param {Buffer} data
  * @param {ReadonlySet<string>} threads
  */
-export function checkResult(data, threads) {
+export function checkResult(data, threads, reviewer = threads) {
   if (data.length > MAX_RESULT_BYTES) throw new Error("the result is over the size cap");
   let entries;
   try {
@@ -76,11 +88,14 @@ export function checkResult(data, threads) {
   } catch (e) {
     throw new Error(`the result does not match the schema: ${e.message}`);
   }
-  if (entries.length > threads.size) throw new Error("the result holds more entries than threads");
-  if (entries.some((entry) => !threads.has(entry.thread_id))) {
-    throw new Error("the result names a thread that is not an open thread of the brief");
+  if (entries.length > reviewer.size) throw new Error("the result holds more entries than threads");
+  if (entries.some((entry) => !reviewer.has(entry.thread_id))) {
+    throw new Error(
+      "the result names a thread that is not an open thread of the brief or a reviewer's thread",
+    );
   }
-  return entries;
+  const stale = entries.filter((entry) => !threads.has(entry.thread_id)).length;
+  return { entries: entries.filter((entry) => threads.has(entry.thread_id)), stale };
 }
 
 function readBounded(file, max, what) {
@@ -143,12 +158,20 @@ function push({ bundle, result, workList, start, headRef, out, notes, noPush }) 
   if (!/^[A-Za-z0-9][A-Za-z0-9/_.-]*$/.test(headRef ?? "")) {
     throw new Error("the head ref has unsafe characters");
   }
-  const threads = openThreads(readBounded(workList, MAX_WORK_LIST_BYTES, "Work list").toString());
-  checkResult(readBounded(result, MAX_RESULT_BYTES, "result"), threads);
+  const { open, reviewer } = parseWorkList(
+    readBounded(workList, MAX_WORK_LIST_BYTES, "Work list").toString(),
+  );
+  const checked = checkResult(readBounded(result, MAX_RESULT_BYTES, "result"), open, reviewer);
 
+  const note = (text) => appendFileSync(notes, `${text}\n`);
+  if (checked.stale > 0) {
+    console.log(`Dropped ${checked.stale} entry(ies) for threads no longer open.`);
+    note(
+      `${checked.stale} reply(ies) were dropped: the thread was resolved or answered while the round ran.`,
+    );
+  }
   // The result checked alone: no token to push with, the replies still post.
   if (noPush === "true") return;
-  const note = (text) => appendFileSync(notes, `${text}\n`);
   // A round of replies alone: nothing to take in or push.
   if (!bundle || !existsSync(bundle)) {
     console.log("The round handed over no commits.");

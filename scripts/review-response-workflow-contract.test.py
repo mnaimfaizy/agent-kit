@@ -998,6 +998,18 @@ def test_a_missing_app_token_still_posts_the_replies_and_the_summary_after_the_r
     assert "steps.lpush.outcome == 'success'" in reply["if"]
 
 
+def test_the_rebuild_runs_without_a_token_and_no_run_line_hides_a_lost_continuation() -> None:
+    rebuild = step(jobs()["publish"], "Rebuild the Work list from the open threads")
+    assert "!cancelled()" in rebuild["if"]
+    for job in jobs().values():
+        for s in job["steps"]:
+            for line in str(s.get("run", "")).splitlines():
+                body = line.strip()
+                if body.startswith("#") or body.startswith("echo") or body.startswith("printf"):
+                    continue
+                assert not re.search(r"\S {6,}\S", body), f"a lost continuation in {s.get('name')}: {body[:60]}"
+
+
 def test_ci_is_still_started_for_the_pushed_commit_and_the_app_path_ignores_it() -> None:
     ci = step(jobs()["publish"], "Start CI for the pushed commit")
     assert ci["env"]["TIP"] == "${{ steps.push.outputs.tip || steps.lpush.outputs.tip }}"

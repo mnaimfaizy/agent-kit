@@ -1,6 +1,6 @@
 // Contract for the trusted push of the Review response Stage on the Launcher
 // (.github/agent-runtime/review-response-publish.mjs, ADR 0026): the Stage
-// result is checked against the Work list the brief was built from, the bundle
+// result is checked against the open threads as publish reads them, the bundle
 // is validated under ADR 0005's rules plus local actions and every harness's
 // files, and the tip is pushed to the pull request's branch only when all of it
 // passes. A failure fails the run with nothing pushed. The bundles are real git
@@ -22,7 +22,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkResult, openThreads } from "../.github/agent-runtime/review-response-publish.mjs";
+import {
+  checkResult,
+  openThreads,
+  parseWorkList,
+} from "../.github/agent-runtime/review-response-publish.mjs";
 
 const SCRIPT = fileURLToPath(
   new URL("../.github/agent-runtime/review-response-publish.mjs", import.meta.url),
@@ -180,6 +184,20 @@ describe("Review response publish: push", () => {
     assert.equal(branch(f.origin), f.start);
     assert.equal(r.round, null);
     assert.equal(r.output, "");
+  });
+
+  it("drops the reply for a thread resolved mid-round, notes it, and still pushes the rest", () => {
+    const f = fixture(edit("src/app.js"));
+    const list = JSON.stringify({ items: [{ thread_id: "T1" }], reviewer_threads: ["T1", "T2"] });
+    const r = run(f, { result: response(f.agent), workList: list });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(branch(f.origin), sha(f.agent));
+    assert.match(r.notes, /1 reply\(ies\) were dropped/);
+    const foreign = run(f, {
+      result: response(f.agent),
+      workList: JSON.stringify({ items: [{ thread_id: "T1" }] }),
+    });
+    assert.notEqual(foreign.code, 0);
   });
 
   it("with --no-push checks the result alone: nothing is pushed, a foreign thread still fails", () => {
@@ -342,11 +360,23 @@ describe("Review response publish: the checks as functions", () => {
   });
 
   it("accepts a result naming some of the open threads", () => {
-    const entries = checkResult(
+    const { entries, stale } = checkResult(
       Buffer.from('{"findings":[{"thread_id":"T2","verdict":"declined","reply":"r"}]}'),
       threads,
     );
     assert.equal(entries.length, 1);
+    assert.equal(stale, 0);
+  });
+
+  it("drops an entry for a reviewer thread resolved mid-round, and refuses a thread never in the list", () => {
+    const { open, reviewer } = parseWorkList(
+      JSON.stringify({ items: [{ thread_id: "T1" }], reviewer_threads: ["T1", "T2"] }),
+    );
+    const one = (id) =>
+      Buffer.from(`{"findings":[{"thread_id":"${id}","verdict":"declined","reply":"r"}]}`);
+    const stale = checkResult(one("T2"), open, reviewer);
+    assert.deepEqual([stale.entries.length, stale.stale], [0, 1]);
+    assert.throws(() => checkResult(one("T9"), open, reviewer), /not an open thread/);
   });
 });
 

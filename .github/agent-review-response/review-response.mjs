@@ -923,6 +923,17 @@ function extraProtectedFromEnv() {
   return parseProtectedPaths(process.env.EXTRA_PROTECTED_PATHS);
 }
 
+/** Every thread the reviewer started, resolved or answered ones included. */
+export function reviewerThreadIds(threads, reviewerLogins = DEFAULT_REVIEWER_LOGINS) {
+  const reviewers = new Set(reviewerLogins.map(bare));
+  return threads
+    .filter((t) => {
+      const a = t.comments[0]?.author;
+      return a?.__typename === "Bot" && reviewers.has(bare(a.login));
+    })
+    .map((t) => t.id);
+}
+
 function fetchWorkList(pr) {
   return buildWorkList(fetchThreads(pr), {
     allowlist: logins(process.env.ALLOWLIST),
@@ -1057,7 +1068,14 @@ function prNumber(args) {
 function main([command, ...args]) {
   switch (command) {
     case "extract": {
-      const workList = fetchWorkList(prNumber(args));
+      const threads = fetchThreads(prNumber(args));
+      const workList = buildWorkList(threads, {
+        allowlist: logins(process.env.ALLOWLIST),
+        reviewerLogins: reviewerLoginsFromEnv(),
+      });
+      // For publish: a thread the reviewer started that is no longer open is
+      // stale, not foreign.
+      workList.reviewer_threads = reviewerThreadIds(threads, reviewerLoginsFromEnv());
       writeFileSync(option(args, "out"), JSON.stringify(workList, null, 2));
       console.log(
         `findings=${workList.items.length} not_attempted=${workList.not_attempted.length} answered=${workList.answered.length}`,

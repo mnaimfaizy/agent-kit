@@ -35,8 +35,8 @@ name: agent-review-response-reusable
 #            GitHub credential in reach, and the model credential in one step.
 #   publish  a fresh runner, trusted code only, the only job that can write
 #            the repository or start a workflow run. It trusts nothing respond
-#            or launch produced: the result is checked against the Work list
-#            the brief was built from, and a round that fails any check pushes
+#            or launch produced: the result is checked against the open
+#            threads as publish reads them from GitHub, and a round that fails any check pushes
 #            and posts nothing.
 #
 # "Trusted" means the default branch's tip, read live by the gate: the Caller
@@ -1525,7 +1525,9 @@ jobs:
       # is trusted for it.
       - name: Rebuild the Work list from the open threads
         id: worklist
-        if: steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher == 'true'
+        # Not `success()`: with no App token this runs all the same, so the
+        # result check and the replies after it can.
+        if: "!cancelled() && steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher == 'true'"
         env:
           GH_TOKEN: ${{ github.token }}
           ALLOWLIST: ${{ needs.gate.outputs.allowlist }}
@@ -1534,11 +1536,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/review-response-trusted"
-          node .github/agent-review-response/review-response.mjs extract --pr "$PR"             --out "$RUNNER_TEMP/review-response-trusted/work-list.json"
+          node .github/agent-review-response/review-response.mjs extract --pr "$PR" \
+            --out "$RUNNER_TEMP/review-response-trusted/work-list.json"
 
       # The Launcher path's push (ADR 0026), by the trusted commit's script in
-      # a job where no agent ran. It checks the Stage result against the Work
-      # list the brief was built from and validates the bundle as data; either
+      # a job where no agent ran. It checks the Stage result against the open
+      # threads as publish rebuilds them from GitHub and validates the bundle as data; either
       # failing fails this step, and then nothing is pushed or posted.
       - name: Validate and push the round's commits (Launcher)
         id: lpush
@@ -1579,7 +1582,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node .github/agent-runtime/review-response-publish.mjs push --no-push true             --result "$RUNNER_TEMP/review-response-stage/review-response.json"             --work-list "$RUNNER_TEMP/review-response-trusted/work-list.json"             --start "$START_HEAD" --head-ref "$HEAD_REF"             --out "$RUNNER_TEMP/round.json" --notes "$RUNNER_TEMP/round-notes.txt"
+          node .github/agent-runtime/review-response-publish.mjs push --no-push true \
+            --result "$RUNNER_TEMP/review-response-stage/review-response.json" \
+            --work-list "$RUNNER_TEMP/review-response-trusted/work-list.json" \
+            --start "$START_HEAD" --head-ref "$HEAD_REF" \
+            --out "$RUNNER_TEMP/round.json" --notes "$RUNNER_TEMP/round-notes.txt"
 
       - name: Start CI for the pushed commit
         if: steps.push.outputs.tip != '' || steps.lpush.outputs.tip != ''
