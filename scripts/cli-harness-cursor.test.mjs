@@ -4,9 +4,15 @@
 // and the `tried` cap.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { agentScript } from "../cli/src/deep-scan/agent.mjs";
+import { dockerDriver } from "../cli/src/deep-scan/docker-driver.mjs";
+import { sbxDriver } from "../cli/src/deep-scan/sbx-driver.mjs";
 import { ADAPTERS } from "../cli/src/harness/adapters.mjs";
 import { cursor, FACTS, HOSTS } from "../cli/src/harness/cursor.mjs";
 import { buildHarnesses, readHarnesses } from "../cli/src/harness/facts.mjs";
@@ -166,7 +172,7 @@ describe("the key in a result", () => {
     const script = bundleKeyScript("abc123", "/workspace", "/agent-kit/key-forms.txt");
     assert.match(
       script,
-      /git .*log -p .*abc123\.\.HEAD \| grep -qF -f \/agent-kit\/key-forms\.txt/,
+      /git .*log .*abc123\.\.HEAD.*cat-file --batch.*grep -aqF -f \/agent-kit\/key-forms\.txt/s,
     );
     assert.ok(!script.includes(KEY));
   });
@@ -284,5 +290,96 @@ describe("what the Stage briefs say of the route out", () => {
       assert.match(stage(cursor({})), /allowlist proxy/);
       assert.match(stage(ADAPTERS.codex({})), /Launcher's model proxy, and the harness's own/);
     }
+  });
+});
+
+describe("the key stays off every spawned command line", () => {
+  const run = async (make, envFlag) => {
+    const spawned = [];
+    const call = async (cmd, args, opts = {}) => {
+      spawned.push({ cmd, args, env: opts.env ?? {} });
+      return { status: 0, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+    };
+    const plan = cursor(REQUEST);
+    const driver = make({ call, plan });
+    await driver.exec("true", { env: plan.launch.env });
+    const exec = spawned.find((c) => c.args.includes("exec"));
+    assert.ok(exec.args.includes(envFlag));
+    assert.ok(exec.args.includes("CURSOR_API_KEY"), "the name alone");
+    assert.equal(exec.env.CURSOR_API_KEY, KEY, "the value, in that child's environment");
+    for (const c of spawned) assert.ok(!c.args.join(" ").includes(KEY), `${c.cmd} argv`);
+  };
+
+  it("on docker", () =>
+    run(
+      ({ call, plan }) =>
+        dockerDriver({ runtime: { id: "gvisor", dockerRuntime: "runsc" }, id: "0123", call, plan }),
+      "--env",
+    ));
+  it("on sbx", () => run(({ call, plan }) => sbxDriver({ id: "0123", call, plan }), "-e"));
+});
+
+describe("the commit key check, run for real", () => {
+  const git = (cwd, ...args) => {
+    const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const scan = (files, attributes) => {
+    const dir = mkdtempSync(join(tmpdir(), "key-scan-"));
+    try {
+      git(dir, "init", "-q");
+      git(dir, "config", "user.email", "a@b.c");
+      git(dir, "config", "user.name", "a");
+      writeFileSync(join(dir, "README"), "base\n");
+      git(dir, "add", "-A");
+      git(dir, "commit", "-qm", "base");
+      const base = git(dir, "rev-parse", "HEAD");
+      for (const [name, data] of Object.entries(files)) {
+        mkdirSync(join(dir, name, ".."), { recursive: true });
+        writeFileSync(join(dir, name), data);
+      }
+      if (attributes) writeFileSync(join(dir, ".gitattributes"), attributes);
+      git(dir, "add", "-A");
+      git(dir, "commit", "-qm", "agent");
+      const forms = join(dir, "..", `forms-${Date.now()}.txt`);
+      writeFileSync(forms, `${keyForms(KEY).join("\n")}\n`);
+      const r = spawnSync(
+        "sh",
+        ["-c", bundleKeyScript(base, dir.replace(/\\/g, "/"), forms.replace(/\\/g, "/"))],
+        {
+          encoding: "utf8",
+        },
+      );
+      rmSync(forms, { force: true });
+      return r.status;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("finds the key in a text file, a binary file, and behind a -diff attribute", () => {
+    assert.equal(
+      scan({
+        "a.txt": `k=${KEY}
+`,
+      }),
+      7,
+    );
+    assert.equal(
+      scan({ "a.bin": Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(KEY)]) }),
+      7,
+    );
+    assert.equal(
+      scan(
+        {
+          "secret.txt": `k=${KEY}
+`,
+        },
+        "secret.txt -diff\n",
+      ),
+      7,
+    );
+    assert.equal(scan({ "a.txt": "nothing here\n" }), 0);
   });
 });

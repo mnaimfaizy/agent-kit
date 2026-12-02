@@ -98,7 +98,7 @@ on:
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`; `gemini`: `auto`). A model that is another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL` (the Stage's own variable unset): that one is dropped for the default."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`; `gemini`: `auto`; `cursor`: `auto`). A model that is another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL` (the Stage's own variable unset): that one is dropped for the default."
         required: false
         type: string
         default: ""

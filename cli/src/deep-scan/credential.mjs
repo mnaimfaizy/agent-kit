@@ -271,8 +271,8 @@ export function withoutCredentials(runner, envs, extra = []) {
   }
   const scrub = Object.fromEntries([...names].map((n) => [n, undefined]));
   const wrapped = (cmd, args, opts = {}) =>
-    runner(cmd, args, { ...opts, env: { ...opts.env, ...scrub } });
+    runner(cmd, args, { ...opts, env: { ...scrub, ...opts.env } });
   wrapped.start = (cmd, args, opts = {}) =>
-    runner.start(cmd, args, { ...opts, env: { ...opts.env, ...scrub } });
+    runner.start(cmd, args, { ...opts, env: { ...scrub, ...opts.env } });
   return wrapped;
 }

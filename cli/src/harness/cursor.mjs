@@ -10,8 +10,11 @@
 //     else, through the Launcher's allowlist proxy (`modelRoute.egress`);
 //   - key: `CURSOR_API_KEY` itself sits in the sandbox, the one secret passed
 //     in; there is no placeholder;
-//   - result: the Launcher refuses a Stage result, bundle, transcript or
-//     error output that holds the key (cli/src/stage/key-leak.mjs).
+//   - result: the Launcher refuses a Stage result, or an agent's commit
+//     (binary files included), that holds the key (`refuseHeldKey`, in
+//     cli/src/stage/egress-route.mjs). The transcript and error output stay
+//     private on the runner and are not checked. The key reaches the sandbox
+//     through the runtime CLI's environment, never its command line.
 //
 // It is refused for Review response, the static security audit and the Deep
 // scan (harness/resolve.mjs and the reusable workflows), and capped at `tried`
@@ -147,6 +150,8 @@ export function cursor({
           : []),
       ],
       // The Launcher removes `checkoutConfig` from the copy before the launch.
+      // The runtime CLI is given the name alone; the value goes in its environment.
+      secretEnv: ["CURSOR_API_KEY"],
       removeCheckoutConfig: true,
     },
     checkoutConfig: [".cursor", ".cursorrules", ".agents/skills", ".env"],

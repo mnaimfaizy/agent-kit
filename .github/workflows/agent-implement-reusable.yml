@@ -103,12 +103,12 @@ on:
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`, `codex`: `gpt-6.2-sol`, `gemini`: `auto`). An id that is plainly another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL`: that one is dropped, with a log line."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`, `codex`: `gpt-6.2-sol`, `gemini`: `auto`; `cursor`: `auto`). An id that is plainly another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL`: that one is dropped, with a log line."
         required: false
         type: string
         default: ""
       effort:
-        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`, and `ultra` on `codex`; `gemini` takes none. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
+        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`, and `ultra` on `codex`; `gemini` and `cursor` take none. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
         required: false
         type: string
         default: ""

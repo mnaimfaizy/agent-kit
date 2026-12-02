@@ -55,7 +55,7 @@ import {
   sandboxNpmInstall,
   sandboxNpmLayer,
 } from "../harness/install-layer.mjs";
-import { LABEL } from "./docker-driver.mjs";
+import { envArgs, LABEL } from "./docker-driver.mjs";
 import { allowlistOf } from "./egress.mjs";
 import { refuseMusl } from "./preflight.mjs";
 import { imageDigestNote } from "./recipe.mjs";
@@ -176,17 +176,22 @@ export function sbxDriver({ id, call, plan }) {
     );
     allowed.splice(allowed.indexOf(list), 1);
   };
-  const exec = (script, { env = [], workdir = "/workspace", user } = {}) =>
-    sbx([
-      "exec",
-      ...(user ? ["-u", user] : []),
-      ...env.flatMap((v) => ["-e", v]),
-      ...(workdir ? ["-w", workdir] : []),
-      name,
-      "sh",
-      "-c",
-      script,
-    ]);
+  const exec = (script, { env = [], workdir = "/workspace", user } = {}) => {
+    const { args, childEnv } = envArgs(env, plan.launch?.secretEnv ?? [], "-e");
+    return sbx(
+      [
+        "exec",
+        ...(user ? ["-u", user] : []),
+        ...args,
+        ...(workdir ? ["-w", workdir] : []),
+        name,
+        "sh",
+        "-c",
+        script,
+      ],
+      { env: childEnv },
+    );
+  };
 
   /**
    * A Custom harness's package, installed while the sandbox holds nothing of

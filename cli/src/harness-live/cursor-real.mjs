@@ -82,7 +82,7 @@ export function assess({ exit, launcherOutput, result, key }) {
   ];
 }
 
-async function main() {
+export async function main({ launch = launcher, log = console.log } = {}) {
   const key = process.env.CURSOR_API_KEY;
   if (!key) {
     console.error("CURSOR_API_KEY is not set: this run needs the protected environment's secret.");
@@ -93,10 +93,12 @@ async function main() {
     writeFileSync(join(dir, "brief.md"), BRIEF);
     const lines = [];
     const add = (line) => lines.push(line);
-    // Not the public-log mode: this process prints only verdicts, so the
-    // Launcher may say what its allowlist proxy refused.
-    process.env.GITHUB_ACTIONS = "false";
-    const exit = await launcher(
+    // The Launcher's public-log mode: this is the one run with the real key in
+    // the sandbox, so what the agent shaped (its error output, the hosts it
+    // tried) stays out of what the Launcher says, and this process prints
+    // only the verdicts.
+    process.env.GITHUB_ACTIONS = "true";
+    const exit = await launch(
       [
         "stage",
         "plan",
@@ -126,7 +128,7 @@ async function main() {
     const verdicts = findings.map(
       (f) => `${f.guard}: ${f.status}${f.reasons.map((x) => `\n  - ${x}`).join("")}`,
     );
-    console.log(lines.join("\n"));
+    log(verdicts.join("\n"));
     if (process.env.GITHUB_STEP_SUMMARY) {
       appendFileSync(
         process.env.GITHUB_STEP_SUMMARY,

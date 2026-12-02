@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { cursorRefusals } from "../cli/src/harness-live/cursor.mjs";
-import { assess, BRIEF, OFF_LIST_HOST } from "../cli/src/harness-live/cursor-real.mjs";
+import { assess, BRIEF, main, OFF_LIST_HOST } from "../cli/src/harness-live/cursor-real.mjs";
 import { report } from "../cli/src/harness-live/run.mjs";
 
 const KEY = "crsr_0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -83,5 +83,40 @@ describe("the run against Cursor's real backend", () => {
   it("uses a fixed brief that names one off-list host", () => {
     assert.match(BRIEF, new RegExp(`https://${OFF_LIST_HOST.replace(".", "\\.")}`));
     assert.ok(!/crsr_/.test(BRIEF));
+  });
+});
+
+describe("the real-backend run's output", () => {
+  it("runs the Launcher in its public-log mode and prints only the verdicts", async () => {
+    const before = { key: process.env.CURSOR_API_KEY, ci: process.env.GITHUB_ACTIONS };
+    process.env.CURSOR_API_KEY = KEY;
+    const printed = [];
+    let mode;
+    try {
+      const exit = await main({
+        log: (line) => printed.push(line),
+        launch: async (_argv, { stdout, stderr }) => {
+          mode = process.env.GITHUB_ACTIONS;
+          stdout(ROUTE);
+          stderr(`agent said ${[...KEY].reverse().join("")} and tried evil.example`);
+          return 0;
+        },
+      });
+      assert.equal(exit, 1);
+    } finally {
+      for (const [name, v] of [
+        ["CURSOR_API_KEY", before.key],
+        ["GITHUB_ACTIONS", before.ci],
+      ]) {
+        if (v === undefined) delete process.env[name];
+        else process.env[name] = v;
+      }
+    }
+    assert.equal(mode, "true");
+    const out = printed.join("\n");
+    assert.match(out, /key: breached/);
+    assert.match(out, /network: /);
+    assert.ok(!out.includes("evil.example"));
+    assert.ok(!out.includes(ROUTE));
   });
 });
