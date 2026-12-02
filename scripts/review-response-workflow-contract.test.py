@@ -490,7 +490,8 @@ def test_publish_runs_trusted_code_on_a_fresh_runner() -> None:
     # that failed its checks posts nothing.
     assert reply["if"] == (
         "always() && steps.state.outputs.publish == 'true' && "
-        "(needs.gate.outputs.launcher != 'true' || steps.lpush.outcome == 'success' || steps.lcheck.outcome == 'success')"
+        "(needs.gate.outputs.launcher != 'true' || steps.lpush.outcome == 'success' "
+        "|| steps.lcheck.outcome == 'success')"
     )
 
 
