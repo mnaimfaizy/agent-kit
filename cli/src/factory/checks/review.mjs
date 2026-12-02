@@ -1,0 +1,58 @@
+// The review Stage's check (spec #500, the review Stage; ADR 0035): a pure
+// function from the Review report to the `factory/review` Stage check. The
+// report's strict header, written by the trusted publish step and never by the
+// agent, is one line:
+//
+//   <!-- agent-kit-review v=1 result=pass|fail head=<40 hex> blocking=<n> -->
+//
+// `blocking` is the count of open Findings above nit on the head. The check is
+// `pending` at the start, `success` or `failure` only from a valid header for
+// this head, and `error` with none. It fails while any open Finding above nit
+// remains, whatever `result` says. Fixtures: scripts/fixtures/factory/review/;
+// contract suite: scripts/factory-check-review.test.mjs.
+
+import { STAGE_CHECK_CONTEXTS } from "./stage-check.mjs";
+
+export const REVIEW_CONTEXT = STAGE_CHECK_CONTEXTS.review;
+
+const HEADER_LINE =
+  /^<!-- agent-kit-review v=1 result=(pass|fail) head=([0-9a-f]{40}) blocking=(0|[1-9][0-9]{0,5}) -->$/;
+
+/**
+ * The strict header of a Review report, or null. One header line, alone on its
+ * line, exactly one in the report: a second one, or any other `agent-kit-review`
+ * marker, makes the report unreadable.
+ * @returns {{ result: "pass" | "fail", head: string, blocking: number } | null}
+ */
+export function parseReviewHeader(report) {
+  const lines = String(report ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
+  const marked = lines.filter((line) => line.includes("agent-kit-review"));
+  if (marked.length !== 1) return null;
+  const match = HEADER_LINE.exec(marked[0]);
+  if (!match) return null;
+  return { result: match[1], head: match[2], blocking: Number(match[3]) };
+}
+
+const plural = (n) => `${n} open finding${n === 1 ? "" : "s"} above nit`;
+
+/**
+ * The review Stage check.
+ * @param {{ started?: boolean, report?: string | null, head?: string }} input
+ *   `started`: the Stage has just begun, no result yet. Otherwise `report` is
+ *   the Review report's text (or null when the Stage left none) and `head` the
+ *   commit the check is for.
+ * @returns {{ context: string, state: "pending" | "success" | "failure" | "error", description: string }}
+ */
+export function reviewStageCheck({ started = false, report = null, head = "" } = {}) {
+  const check = (state, description) => ({ context: REVIEW_CONTEXT, state, description });
+  if (started) return check("pending", "review started");
+  const header = parseReviewHeader(report);
+  if (!header) return check("error", "no valid review result");
+  // A header for another commit judged something else: no result for this head.
+  if (header.head !== head) return check("error", "review result is for another commit");
+  if (header.blocking > 0) return check("failure", `changes requested: ${plural(header.blocking)}`);
+  if (header.result === "fail") return check("failure", "changes requested");
+  return check("success", "passed");
+}

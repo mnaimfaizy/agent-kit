@@ -1,0 +1,12 @@
+{
+  "note": "started is pending",
+  "input": {
+    "started": true,
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/review",
+    "state": "pending",
+    "description": "review started"
+  }
+}

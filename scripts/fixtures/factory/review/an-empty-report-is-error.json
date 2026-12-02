@@ -1,0 +1,12 @@
+{
+  "note": "an empty report is error",
+  "input": {
+    "report": "",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/review",
+    "state": "error",
+    "description": "no valid review result"
+  }
+}
