@@ -41,7 +41,7 @@ import {
   SUBSCRIPTION,
   withoutCredentials,
 } from "./deep-scan/credential.mjs";
-import { textFor as modelProxyTextFor } from "./deep-scan/harness-text.mjs";
+import { textFor } from "./deep-scan/harness-text.mjs";
 import {
   describeLimits,
   parseLimits,
@@ -58,7 +58,6 @@ import { indent, StepFailed } from "./deep-scan/steps.mjs";
 import { tarOf } from "./deep-scan/tar.mjs";
 import { firstLine } from "./exec.mjs";
 import { adapterFor } from "./harness/adapters.mjs";
-import { TEXT as CURSOR_TEXT } from "./harness/cursor.mjs";
 import { effortFor, harnessFacts } from "./harness/facts.mjs";
 import { loadHarness, resolveHarness } from "./harness/resolve.mjs";
 import * as audit from "./stage/audit.mjs";
@@ -107,10 +106,6 @@ const AGENT_ERROR_LINES = 20;
 
 /** Why a line is withheld from a world-readable log. */
 const PUBLIC_LOG = "the Public-log rule: this log is world-readable in GitHub Actions";
-
-/** What a Stage says that differs by harness: Cursor CLI's is its adapter's. */
-const textOf = (harness, model) =>
-  harness === "cursor" ? CURSOR_TEXT : modelProxyTextFor(harness, model);
 
 /** `a, b or c`. */
 const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
@@ -786,7 +781,7 @@ async function launch({
   const { displayName, version } = plan.identity;
   const unasked = `${displayName}'s default`;
   out(
-    `Agent step: ${displayName} ${version} (${textOf(harness, model).agentStep(kind)}, ${turnLimit ? `at most ${limits.turns} turns` : "no turn limit"}; requested model: ${model ?? unasked}, effort: ${effort ?? unasked}).`,
+    `Agent step: ${displayName} ${version} (${textFor(harness, model).agentStep(kind)}, ${turnLimit ? `at most ${limits.turns} turns` : "no turn limit"}; requested model: ${model ?? unasked}, effort: ${effort ?? unasked}).`,
   );
   clocks.end();
   clocks.begin("scan", limits.scanMinutes);
@@ -813,7 +808,7 @@ async function launch({
   );
   if (!publicLog && proxy?.credentialRefused()) {
     err(
-      `The model API refused the credential from ${credentialFrom}: every answer was ${textOf(harness, model).refusedAs ?? "401 or 403"}. ${textOf(harness, model).keyRefused}.`,
+      `The model API refused the credential from ${credentialFrom}: every answer was ${textFor(harness, model).refusedAs ?? "401 or 403"}. ${textFor(harness, model).keyRefused}.`,
     );
   }
 
