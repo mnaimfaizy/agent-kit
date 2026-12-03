@@ -583,7 +583,7 @@ jobs:
           HARNESS: ${{ steps.settings.outputs.harness }}
         shell: bash
         run: |
-          echo "::error title=Factory review needs the Launcher::The Factory's review Stage runs on the Launcher only (codex, gemini or cursor). The $HARNESS harness runs on claude-code-action here, where the agent writes the Review report. Set AGENT_KIT_REVIEW_HARNESS to codex, gemini or cursor."
+          echo "::error title=Factory review needs the Launcher::The Factory's review Stage runs on the Launcher only (codex, gemini, antigravity or cursor). The $HARNESS harness runs on claude-code-action here, where the agent writes the Review report. Set AGENT_KIT_REVIEW_HARNESS to codex, gemini, antigravity or cursor."
           exit 1
 
       - name: List the reviewer's open threads

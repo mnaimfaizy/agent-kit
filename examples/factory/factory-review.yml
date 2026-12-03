@@ -16,7 +16,7 @@ name: factory-review
 #
 # The status is the Stage check (ADR 0035): the job that writes it holds
 # `statuses: write` and no agent ever ran in it. Only the Launcher path runs
-# (codex or gemini; cursor is refused, the model proxy cannot front it): a harness on claude-code-action fails the run
+# (codex, gemini or antigravity; cursor is refused, the model proxy cannot front it): a harness on claude-code-action fails the run
 # before the agent starts. See docs/factory/review.md.
 run-name: "factory-review #${{ inputs.issue }} attempt ${{ inputs.attempt }} claim=${{ inputs.claim }}"
 
@@ -110,7 +110,7 @@ jobs:
       factory_flags: ${{ needs.target.outputs.limit_flags }}
       # The Dispatcher moves the Factory state; there is no trigger label to consume.
       trigger_label: ""
-      # The Launcher runs this Stage: codex or gemini (cursor is refused: the model proxy cannot front it).
+      # The Launcher runs this Stage: codex, gemini or antigravity (cursor is refused: the model proxy cannot front it).
       harness: ${{ vars.AGENT_KIT_REVIEW_HARNESS || vars.AGENT_KIT_HARNESS || 'codex' }}
       model: ${{ vars.AGENT_KIT_REVIEW_MODEL || vars.AGENT_KIT_MODEL || '' }}
       effort: ${{ vars.AGENT_KIT_REVIEW_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
