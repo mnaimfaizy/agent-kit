@@ -341,10 +341,7 @@ export function createGithubTracker({ gh, repo }) {
         "DELETE",
         `${issuePath(issue)}/labels/${encodeURIComponent(label)}`,
       ]);
-      if (
-        result.status !== 0 &&
-        !/\b404\b|Not Found|Label does not exist/i.test(String(result.stderr))
-      ) {
+      if (result.status !== 0 && !/HTTP 404|Label does not exist/i.test(String(result.stderr))) {
         throw new Error(`gh api labels failed: ${String(result.stderr).trim().slice(0, 300)}`);
       }
     },

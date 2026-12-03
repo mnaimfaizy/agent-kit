@@ -7,7 +7,9 @@
 //   answer              `factory:needs-decision` -> `factory:queued`
 //   restart             `factory:queued` from any non-terminal state
 //                       (Claim released, Attempts reset)
-//   withdraw            remove every factory label (Claim released)
+//   withdraw            remove every factory label. No label read finds the issue
+//                       afterwards, so its Claim is released when the task is entered
+//                       again (docs/factory/labels.md, Limits)
 //
 // No forward jump is a Human move: a person who wants to merge merges.
 

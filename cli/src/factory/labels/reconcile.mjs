@@ -24,6 +24,7 @@ import { PAUSED_LABEL, stateLabel, stateOfLabel } from "../sweep/states.mjs";
 import { humanMoveKind } from "./moves.mjs";
 import {
   findRevert,
+  parseRevert,
   plain,
   renderRestart,
   renderRevert,
@@ -125,14 +126,9 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers }) {
   const reverted = new Set(
     (issue.comments ?? [])
       .filter((c) => isEngine(c.author))
-      .map(
-        (c) =>
-          /^<!-- factory:revert label=factory:paused count=\d+ actor=\S+ at=(\S+) -->/.exec(
-            String(c.body),
-          )?.[1],
-      )
-      .filter(Boolean)
-      .map((at) => Date.parse(at)),
+      .map((c) => parseRevert(c.body))
+      .filter((r) => r?.label === PAUSED_LABEL)
+      .map((r) => Date.parse(r.at)),
   );
   const skip = new Set(
     [...reverted].map(
@@ -226,6 +222,18 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers }) {
         reason: `human-move:${kind}`,
       });
       effects({ kind, at: move.at, actor: move.actor });
+      for (const label of others.slice(1)) {
+        actions.push({
+          type: "revert-label",
+          issue: n,
+          add: [],
+          remove: [label],
+          label,
+          target: newest,
+          actor: "unknown",
+          reason: "heal",
+        });
+      }
       return out;
     }
     const keepers = stateLabels.filter(supported);
