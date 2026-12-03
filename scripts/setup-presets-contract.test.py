@@ -19,14 +19,21 @@ GETTING_STARTED = ROOT / "docs" / "getting-started.md"
 CALLER_EXAMPLE = ROOT / "examples" / "plan-implement-review-caller.yml"
 MANIFEST = ROOT / "scripts" / "release-snapshot-manifest.txt"
 
-# ADR 0029's table: sandbox_image, setup_registries, and the installers run.
+# ADR 0029's table: sandbox_image, setup_registries, and the installers run;
+# ADR 0047's setup_paths, which carry what setup installs outside the workspace.
 TOOLCHAINS = {
-    "node.sh": ("node:22-bookworm", ["registry.npmjs.org"], ["npm ci"]),
-    "python.sh": ("python:3.12-bookworm", ["pypi.org", "files.pythonhosted.org"], ["pip install"]),
+    "node.sh": ("node:22-bookworm", ["registry.npmjs.org"], ["npm ci"], None),
+    "python.sh": (
+        "python:3.12-bookworm",
+        ["pypi.org", "files.pythonhosted.org"],
+        ["pip install --user"],
+        ["/root/.local/lib"],
+    ),
     "mixed.sh": (
         "",
         ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"],
-        ["npm ci", "pip install"],
+        ["npm ci", "pip install --user"],
+        ["/root/.local/lib"],
     ),
 }
 REQUIRED_PRESETS = set(TOOLCHAINS)
@@ -70,16 +77,20 @@ def test_presets_never_download_a_toolchain() -> None:
             assert banned not in text, f"{path.name}: uses `{banned.strip()}`; name a sandbox_image that has it"
 
 
-def test_every_toolchain_preset_carries_its_three_values() -> None:
-    for name, (image, registries, installers) in TOOLCHAINS.items():
+def test_every_toolchain_preset_carries_its_values() -> None:
+    for name, (image, registries, installers, paths) in TOOLCHAINS.items():
         text = (PRESETS_DIR / name).read_text(encoding="utf-8")
         images = re.findall(r"^# sandbox_image:(.*)$", text, re.MULTILINE)
         assert [value.strip() for value in images] == [image], name
         listed = re.findall(r"^# setup_registries:(.*)$", text, re.MULTILINE)
         assert [value.split() for value in listed] == [registries], name
+        declared = re.findall(r"^# setup_paths:(.*)$", text, re.MULTILINE)
+        assert [value.split() for value in declared] == ([paths] if paths else []), name
         commands = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
         for installer in installers:
             assert installer in commands, f"{name}: setup_commands runs no {installer}"
+        # A system-wide install stays in the setup container (ADR 0047).
+        assert not re.search(r"pip install (?!--user)", commands), f"{name}: pip installs outside the user site"
         # The sandbox has no runner tool cache, step output files or Docker.
         for gone in ("hostedtoolcache", "RUNNER_TOOL_CACHE", "GITHUB_PATH", "GITHUB_ENV", "docker "):
             assert gone not in commands, f"{name}: uses {gone}, which the sandbox lacks"
@@ -106,9 +117,11 @@ def test_docs_explain_shell_step_sandbox_and_scanners() -> None:
     caller = CALLER_EXAMPLE.read_text(encoding="utf-8")
     for doc_name, text in (("getting-started.md", getting_started), (CALLER_EXAMPLE.name, caller)):
         assert "setup-python" in text, f"{doc_name}: must say setup actions can't run in setup_commands"
-        for name in ("sandbox_image", "setup_registries"):
+        for name in ("sandbox_image", "setup_registries", "setup_paths"):
             assert name in text, f"{doc_name}: must name {name}"
         assert "no Docker" in text, f"{doc_name}: must say the sandbox has none"
+        # ADR 0047: ~/.local/bin does not cross, so Python tools run as modules.
+        assert "python -m pytest" in text, f"{doc_name}: must say to call Python tools as modules"
         # The note names the variable but never assigns it a value: a literal
         # password assignment here would itself set off the scanner it warns about.
         assert "DATABASE_PASSWORD" in text, f"{doc_name}: must carry the secret-scanner note"
@@ -127,7 +140,7 @@ if __name__ == "__main__":
     test_required_presets_exist()
     test_every_preset_is_plain_bash()
     test_presets_never_download_a_toolchain()
-    test_every_toolchain_preset_carries_its_three_values()
+    test_every_toolchain_preset_carries_its_values()
     test_presets_are_safe_to_inline_into_a_yaml_block()
     test_docs_list_every_preset()
     test_docs_explain_shell_step_sandbox_and_scanners()

@@ -64,6 +64,10 @@ _Avoid_: mock model, fake model, test double
 The image a Stage's sandbox starts from: the kit's own by default, or one a Consumer names to bring their project's toolchain.
 _Avoid_: base image, runner image, container image
 
+**Setup container**:
+The container from the Sandbox image where a Stage's `setup_commands` run, removed with every process in it before the agent's fresh container starts from the same image. Only the workspace and the paths the Caller names in `setup_paths` cross to the agent's container ([ADR 0047](docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md)).
+_Avoid_: setup sandbox, build container
+
 **Guard**:
 An outcome a Stage requires of whatever runs it, stated without naming how it is reached, such as "reads stay in the workspace" or "the agent holds no GitHub write credential"; a harness that cannot reach every Guard a Stage requires is refused for that Stage.
 _Avoid_: hook, confinement hook, restriction (a hook, a sandbox or a policy is a way to reach a Guard)

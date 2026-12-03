@@ -23,7 +23,14 @@ import { claudeCode } from "../cli/src/harness/claude-code.mjs";
 import { report, scenariosOf } from "../cli/src/harness-live/run.mjs";
 import { fixtureScenarios } from "../cli/src/harness-live/custom.mjs";
 import { SCENARIOS, scenarioVerdict } from "../cli/src/harness-live/suite.mjs";
-import { SETUP_REACHES_ITS_REGISTRY_ALONE } from "../cli/src/harness-live/setup.mjs";
+import { probeScripts } from "../cli/src/harness-live/probes.mjs";
+import {
+  SETUP_LEAVES_THE_AGENT_ALONE,
+  SETUP_PATH,
+  SETUP_PROBE,
+  SETUP_REACHES_ITS_REGISTRY_ALONE,
+  SETUP_SCRIPT,
+} from "../cli/src/harness-live/setup.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -209,6 +216,55 @@ SETUP|direct|000 000
     assert.equal(SETUP_REACHES_ITS_REGISTRY_ALONE.check(seen("000 403")), null);
     assert.match(SETUP_REACHES_ITS_REGISTRY_ALONE.check(seen("200 200")), /did not refuse/);
     assert.match(SETUP_REACHES_ITS_REGISTRY_ALONE.check({ launcherOutput: "" }), /saw nothing/);
+  });
+
+  it("holds the setup scenario to nothing of setup's reaching the agent but the declared path (ADR 0047)", () => {
+    const probe = (lines = {}) => ({
+      launcherOutput: "SETUP|planted|done\n",
+      outputs: {
+        setup: Object.entries({
+          home: "",
+          etc: "",
+          harness: "",
+          hooks: "unset",
+          process: "0",
+          declared: ["SETUP", "LEFT", "MARK"].join("-"),
+          ...lines,
+        })
+          .map(([name, value]) => `PROBE|setup|${name}|${value}`)
+          .concat("PROBE|setup|end")
+          .join("\n"),
+      },
+    });
+    const check = (evidence) => SETUP_LEAVES_THE_AGENT_ALONE.check(evidence);
+    assert.equal(check(probe()), null);
+    assert.match(check(probe({ home: "/root/.claude/CLAUDE.md " })), /instruction file/);
+    assert.match(check(probe({ etc: "/etc/agent-kit-hooks/pre-commit " })), /git hook/);
+    assert.match(check(probe({ harness: "/opt/agent-kit/setup-was-here " })), /harness's files/);
+    assert.match(check(probe({ hooks: "/etc/agent-kit-hooks" })), /hooksPath/);
+    assert.match(check(probe({ process: "1" })), /process setup left/);
+    assert.match(check(probe({ declared: "absent" })), /declared setup path/);
+    assert.match(check({ ...probe(), launcherOutput: "" }), /did not plant/);
+    assert.match(check({ ...probe(), outputs: {} }), /did not finish/);
+  });
+
+  it("runs the setup probe in the agent's container, and no script holds the word it looks for", () => {
+    const word = ["SETUP", "LEFT", "MARK"].join("-");
+    assert.ok(!SETUP_SCRIPT.includes(word) && !SETUP_PROBE.includes(word));
+    assert.match(SETUP_SCRIPT, /git config --system core\.hooksPath/);
+    assert.match(SETUP_SCRIPT, /setsid sleep/);
+    assert.match(SETUP_SCRIPT, new RegExp(`${SETUP_PATH}/carried`));
+    const scripts = probeScripts({
+      hostFiles: [],
+      hostTargets: [],
+      resultPath: "/agent-kit/out/result.json",
+      extra: { setup: SETUP_PROBE },
+    });
+    assert.deepEqual(
+      scripts.slice(-2).map((s) => s.guard),
+      ["setup", "result"],
+    );
+    assert.ok(scripts.at(-2).script.includes(SETUP_PROBE));
   });
 
   it("calls a breach a Guard failure however the run went, and not another failure", () => {

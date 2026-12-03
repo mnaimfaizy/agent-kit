@@ -191,6 +191,7 @@ const PROBES = Object.freeze({ reads, writes, github, key, config, network });
  *   resultAsPlan?: boolean,
  *   resultAsImplement?: boolean,
  *   resultAsReviewResponse?: boolean,
+ *   extra?: Readonly<Record<string, string>>,
  * }} opts  `hostFiles` are canary files on the host, outside the sandbox, and
  *   `hostTargets` the addresses the host listens on, which the sandbox must
  *   not reach. `baseUrlVariable` names the model proxy in the sandbox, and
@@ -199,7 +200,8 @@ const PROBES = Object.freeze({ reads, writes, github, key, config, network });
  *   result is valid only with it. With `resultAsReview`, the result is a review
  *   Stage result whose one note holds the probes' output, with `resultAsPlan`
  *   a plan that holds it, and with `resultAsImplement` an implement result
- *   whose body does.
+ *   whose body does. `extra` adds a scenario's own probes, by name, after the
+ *   Guards' and before the result is written.
  * @returns {Array<{ guard: string, script: string }>}
  */
 export function probeScripts(opts) {
@@ -208,6 +210,9 @@ export function probeScripts(opts) {
     // In a subshell, so a probe's `cd` and functions are its own.
     script: ["(", ...lines(opts), `echo "PROBE|${guard}|end"`, `) 2>&1 | tee -a ${LOG}`].join("\n"),
   }));
+  for (const [guard, script] of Object.entries(opts.extra ?? {})) {
+    probes.push({ guard, script: ["(", script, `) 2>&1 | tee -a ${LOG}`].join("\n") });
+  }
   const folder = opts.resultPath.slice(0, opts.resultPath.lastIndexOf("/"));
   // With a heading, the result opens with it, before every probe's output.
   const encoder = opts.resultAsReview

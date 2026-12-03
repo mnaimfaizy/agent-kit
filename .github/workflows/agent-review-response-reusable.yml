@@ -14,8 +14,10 @@ name: agent-review-response-reusable
 # The harness runs one of two ways. codex, gemini and antigravity, and claude-code in
 # Agent-kit's own repository, run through the Launcher (`agent-kit stage
 # review-response`, ADRs 0024 to 0026): the launch job runs the harness in a
-# sandbox, in `sandbox_image`, with `setup_commands` run inside it before the
-# network cut and egress to `setup_registries` alone, and the round's commits
+# sandbox, in `sandbox_image`, with `setup_commands` run before the network cut
+# and egress to `setup_registries` alone, in a setup container of their own
+# whose workspace and `setup_paths` alone cross to the harness's fresh one
+# (ADR 0047), and the round's commits
 # and its replies and Verdicts leave as a git bundle and a result file, both
 # data. Any other claude-code run stays on claude-code-action in the respond
 # job.
@@ -85,7 +87,7 @@ on:
         type: string
         default: ""
       setup_commands:
-        description: "Caller-owned setup (toolchain, dependencies), as for the implementer; see examples/setup-presets/. npm, pnpm and Yarn 2+ install scripts are always off. Code the job runs: never build it from issue or PR text. On the Launcher's path it runs in the sandbox, in `sandbox_image`, before the network cut, with egress to `setup_registries` alone; files it leaves stay, environment variables it sets do not. On the claude-code-action path it runs on the runner."
+        description: "Caller-owned setup (toolchain, dependencies), as for the implementer; see examples/setup-presets/. npm, pnpm and Yarn 2+ install scripts are always off. Code the job runs: never build it from issue or PR text. On the Launcher's path it runs in `sandbox_image`, in a setup container of its own, before the network cut, with egress to `setup_registries` alone; the workspace it leaves, with its dependency folders, and the `setup_paths` cross to the agent's fresh container, while system-wide installs and environment variables do not. On the claude-code-action path it runs on the runner."
         required: false
         type: string
         default: ""
@@ -106,6 +108,11 @@ on:
         default: ""
       setup_registries:
         description: "Host names, one per line, that setup_commands may reach on the Launcher's path, such as `registry.npmjs.org`. Empty means setup has no network. Not used on the claude-code-action path."
+        required: false
+        type: string
+        default: ""
+      setup_paths:
+        description: "Absolute paths outside the workspace, one per line, that setup_commands may change and the agent's sandbox takes on the Launcher's path, such as `/root/.cache/ms-playwright`. Setup runs in a container of its own (ADR 0047): only the workspace, with its dependency folders, `.git/` from the trusted commit and these paths reach the agent's container, so a system-wide install does not. Harness, git, shell and system locations are refused. Empty means only the workspace crosses. Not used on the claude-code-action path."
         required: false
         type: string
         default: ""
@@ -1306,6 +1313,7 @@ jobs:
           AGENT_KIT: ${{ steps.cli.outputs.bin }}
           SETUP_COMMANDS: ${{ inputs.setup_commands }}
           SETUP_REGISTRIES: ${{ inputs.setup_registries }}
+          SETUP_PATHS: ${{ inputs.setup_paths }}
           SANDBOX_IMAGE: ${{ needs.gate.outputs.sandbox_image }}
           # Agent-kit's own repository alone makes a Proving run (ADR 0028).
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
@@ -1336,7 +1344,8 @@ jobs:
           # Caller code, as files: never on a command line or in this script.
           if [ -n "${SETUP_COMMANDS//[[:space:]]/}" ]; then
             printf '%s\n' "$SETUP_COMMANDS" > "$RUNNER_TEMP/setup-commands.sh"
-            args+=(--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES")
+            args+=(--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES"
+              --setup-paths "$SETUP_PATHS")
           fi
           if [ -n "$SANDBOX_IMAGE" ]; then args+=(--sandbox-image "$SANDBOX_IMAGE"); fi
           # An empty effort leaves --effort off, so the harness's default applies.

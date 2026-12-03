@@ -296,37 +296,48 @@ function tagText(snap, path) {
 }
 
 /**
- * A preset's three Caller inputs (ADR 0029): its script as `setup_commands`,
- * and the `sandbox_image` and `setup_registries` its header names, which are
- * taken out of the script. An older tag's preset names neither: null.
- * @returns {{ script: string, sandbox: { image: string, registries: string[] } | null }}
+ * A preset's Caller inputs (ADRs 0029 and 0047): its script as
+ * `setup_commands`, and the `sandbox_image`, `setup_registries` and, where it
+ * names any, `setup_paths` its header names, which are taken out of the
+ * script. An older tag's preset names no image or registries: null.
+ * @returns {{ script: string, sandbox: { image: string, registries: string[], paths: string[] } | null }}
  */
 function presetParts(text) {
   const named = (input) => new RegExp(`^# ${input}:(.*)\n`, "m");
   const image = named("sandbox_image").exec(text);
   const registries = named("setup_registries").exec(text);
   if (!image || !registries) return { script: text, sandbox: null };
+  const paths = named("setup_paths").exec(text);
   return {
-    script: text.replace(named("sandbox_image"), "").replace(named("setup_registries"), ""),
+    script: text
+      .replace(named("sandbox_image"), "")
+      .replace(named("setup_registries"), "")
+      .replace(named("setup_paths"), ""),
     sandbox: {
       image: image[1].trim(),
       registries: registries[1].split(/\s+/).filter(Boolean),
+      paths: paths ? paths[1].split(/\s+/).filter(Boolean) : [],
     },
   };
 }
 
 /**
- * The Caller with the preset's `sandbox_image` and `setup_registries` before
- * its `setup_commands`: the implement Stage's Caller and the Review response's
- * both take them.
+ * The Caller with the preset's `sandbox_image`, `setup_registries` and any
+ * `setup_paths` before its `setup_commands`: the implement Stage's Caller and
+ * the Review response's both take them.
  */
 function withSandbox(text, sandbox, { preset, tag }) {
-  const { image, registries } = sandbox;
-  // The two values go into YAML as written, so their shape is checked.
+  const { image, registries, paths } = sandbox;
+  // The values go into YAML as written, so their shape is checked.
   const plain = /^[A-Za-z0-9._/:@-]*$/;
   if (![image, ...registries].every((value) => plain.test(value))) {
     throw new Refusal(
       `examples/setup-presets/${preset}.sh at ${tag} names a sandbox_image or setup_registries that cannot be written into the Caller.`,
+    );
+  }
+  if (!paths.every((path) => /^(\/[A-Za-z0-9._@+-]+)+$/.test(path))) {
+    throw new Refusal(
+      `examples/setup-presets/${preset}.sh at ${tag} names setup_paths that cannot be written into the Caller.`,
     );
   }
   return text.replace(/^( *)setup_commands: \|$/m, (line, indent) =>
@@ -335,6 +346,9 @@ function withSandbox(text, sandbox, { preset, tag }) {
       ...(registries.length
         ? [`${indent}setup_registries: |`, ...registries.map((host) => `${indent}  ${host}`)]
         : [`${indent}setup_registries: ""`]),
+      ...(paths.length
+        ? [`${indent}setup_paths: |`, ...paths.map((path) => `${indent}  ${path}`)]
+        : []),
       line,
     ].join("\n"),
   );

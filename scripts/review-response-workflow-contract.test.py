@@ -137,6 +137,7 @@ def test_the_caller_contract() -> None:
         "format_commands",
         "sandbox_image",
         "setup_registries",
+        "setup_paths",
         "ci_workflow",
         "response_mode",
         "harness",
@@ -947,6 +948,9 @@ def test_the_launcher_gets_the_pull_requests_head_and_the_trusted_instruction_fi
     assert '--result "$OUT/review-response.json" --bundle "$OUT/branch.bundle"' in run
     # Caller code travels as files, and the image and registries as flags.
     assert '--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES"' in run
+    # The paths that cross from setup's container to the harness's (ADR 0047).
+    assert '--setup-paths "$SETUP_PATHS"' in run
+    assert step(jobs()["launch"], LAUNCH_STEP)["env"]["SETUP_PATHS"] == ("${{ inputs.setup_paths }}")
     assert '--sandbox-image "$SANDBOX_IMAGE"' in run
     # The raw transcript stays on the runner: nothing uploads it.
     artifact = next(s for s in jobs()["launch"]["steps"] if s.get("uses", "").startswith("actions/upload-artifact"))
@@ -1070,6 +1074,7 @@ def test_the_sandbox_inputs_default_to_the_kit_image_and_no_network() -> None:
     inputs = workflow()["on"]["workflow_call"]["inputs"]
     assert inputs["sandbox_image"]["default"] == ""
     assert inputs["setup_registries"]["default"] == ""
+    assert inputs["setup_paths"]["default"] == ""
 
 
 def test_a_private_image_is_pulled_by_a_trusted_step_alone() -> None:

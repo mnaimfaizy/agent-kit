@@ -1,13 +1,16 @@
 // The Sandbox image and the setup of a Stage that takes them, implement
-// (ADRs 0025 and 0029): the Caller's `sandbox_image` resolved to the digest
-// the run logs and layers the harness on, and `setup_commands` run in the
-// sandbox before the network cut, with egress to `setup_registries` alone.
-// The verify run uses the same steps.
+// (ADRs 0025, 0029 and 0047): the Caller's `sandbox_image` resolved to the
+// digest the run logs and layers the harness on, and `setup_commands` run in
+// a setup container of their own before the network cut, with egress to
+// `setup_registries` alone. Only the workspace and the `setup_paths` cross to
+// the fresh container the agent then runs in. The verify run uses the same
+// steps.
 
 import { readFileSync, statSync } from "node:fs";
 import { StepFailed } from "../../deep-scan/steps.mjs";
 import { tarOf } from "../../deep-scan/tar.mjs";
 import { firstLine } from "../../exec.mjs";
+import { carryScript, checkCarry, MAX_CARRY_BYTES, pathsIn, setupPathsOf } from "./carry.mjs";
 
 /** Where the sandbox holds the Caller's commands. */
 const FOLDER = "/agent-kit/setup";
@@ -24,10 +27,10 @@ const REGISTRY = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:\d{1,5})?$/;
 /**
  * What the flags ask of the sandbox, or why one is wrong. An empty
  * `--sandbox-image` or `--setup-registries` counts as left out.
- * @param {{ image?: string, registries?: string, setupPath?: string }} flags
- * @returns {{ image: string | null, registries: string[], setup: string | null } | { error: string }}
+ * @param {{ image?: string, registries?: string, setupPath?: string, paths?: string }} flags
+ * @returns {{ image: string | null, registries: string[], setup: string | null, paths: string[] } | { error: string }}
  */
-export function sandboxFlags({ image, registries = "", setupPath }) {
+export function sandboxFlags({ image, registries = "", setupPath, paths: pathsText }) {
   const named = image?.trim() ?? "";
   if (named && !IMAGE.test(named)) {
     return {
@@ -41,12 +44,14 @@ export function sandboxFlags({ image, registries = "", setupPath }) {
       error: `--setup-registries takes host names, such as registry.npmjs.org, got: ${JSON.stringify(bad)}`,
     };
   }
+  const declared = setupPathsOf(pathsText);
+  if ("error" in declared) return declared;
   let setup = null;
   if (setupPath !== undefined) {
     setup = readCommands(setupPath);
     if (setup === null) return { error: commandsError("--setup-commands", setupPath) };
   }
-  return { image: named || null, registries: [...new Set(hosts)], setup };
+  return { image: named || null, registries: [...new Set(hosts)], setup, paths: declared.paths };
 }
 
 /** The commands in `file`, or null when it is no file of commands. */
@@ -181,11 +186,38 @@ export async function runCommands({ driver, name, commands, env, out }) {
 }
 
 /**
- * Put the repository's copy back as it was made: setup ran dependency code in
- * it, so the copy holds no config it left out and no instructions but the
- * trusted commit's. What setup installed beside them stays. This covers the
- * copy alone: that code ran as the image's user, so `.git/`, the home folders,
- * the system config, the harness's files and its processes are as it left them.
+ * Take what crosses out of the setup container (ADR 0047): the workspace
+ * without `.git/`, and each declared path setup made, as one archive checked
+ * on the host before any of it goes in.
+ * @param {{
+ *   driver: import("../../deep-scan/lifecycle.mjs").Driver,
+ *   paths: readonly string[],
+ *   out: (s: string) => void,
+ * }} opts
+ * @returns {Promise<Buffer>} the checked archive
+ */
+export async function carryOut({ driver, paths, out }) {
+  const taken = await driver.carryOut(carryScript(paths), { maxBytes: MAX_CARRY_BYTES });
+  const checked = "error" in taken ? taken : checkCarry(taken.data, paths);
+  if ("error" in checked) {
+    throw new StepFailed([
+      `FAILED  setup's files could not be carried to the agent's container: ${checked.error}.`,
+    ]);
+  }
+  for (const path of checked.missing)
+    out(`Setup made nothing at ${path}, so nothing of it crosses.`);
+  const kept = paths.filter((p) => !checked.missing.includes(p));
+  out(
+    `Carried over: ${checked.entries} entries of the workspace${kept.length ? ` and ${kept.join(", ")}` : ""}, checked on the host; nothing else setup wrote crosses.`,
+  );
+  return checked.tar;
+}
+
+/**
+ * Put the repository's copy back as it was made, in the agent's container:
+ * setup ran dependency code in the workspace that crossed, so the copy holds
+ * no config it left out and no instructions but the trusted commit's. What
+ * setup installed beside them stays.
  * @param {{
  *   driver: import("../../deep-scan/lifecycle.mjs").Driver,
  *   shape: { checkoutConfig: readonly string[], instructionFiles: readonly string[] },
@@ -198,12 +230,42 @@ export async function restoreCheckout({ driver, shape, workspace, root }) {
   const matches = [...shape.checkoutConfig, ...shape.instructionFiles]
     .flatMap((path) => [`-path ${quote(`./${path}`)}`, `-path ${quote(`*/${path}`)}`])
     .join(" -o ");
-  const r = await driver.exec(
-    `cd ${root} && find . -path ./.git -prune -o \\( ${matches} \\) -prune -exec rm -rf {} +`,
+  if (matches) {
+    const r = await driver.exec(
+      `cd ${root} && find . -path ./.git -prune -o \\( ${matches} \\) -prune -exec rm -rf {} +`,
+      { workdir: null },
+    );
+    if (r.status !== 0) {
+      throw new StepFailed(["FAILED  the sandbox's copy could not be cleared after setup."]);
+    }
+  }
+  // A link setup left where the checkout has a file or a folder would have
+  // the copy written through it, as root, to wherever it points; and one on a
+  // harness config or instruction file's path, or a folder above one, at any
+  // depth, would hand the agent what the clearing above never reached, since
+  // `find` does not follow it. Each goes.
+  const shaped = [...shape.checkoutConfig, ...shape.instructionFiles].flatMap((path) => {
+    const parts = path.split("/");
+    return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+  });
+  const named = (rel) => shaped.some((p) => rel === p || rel.endsWith(`/${p}`));
+  const links = await driver.exec(
+    `if [ -L ${root} ]; then printf '%s\\0' ${root}; fi; find ${root} -path ${root}/.git -prune -o -type l -print0`,
     { workdir: null },
   );
-  if (r.status !== 0) {
-    throw new StepFailed(["FAILED  the sandbox's copy could not be cleared after setup."]);
+  if (links.status !== 0) {
+    throw new StepFailed(["FAILED  the sandbox's copy could not be checked after setup."]);
+  }
+  const written = pathsIn(workspace.tar);
+  const through = links.stdout
+    .toString("utf8")
+    .split("\0")
+    .filter((path) => path && (written.has(path.slice(1)) || named(path.slice(root.length + 1))));
+  if (through.length) {
+    const r = await driver.exec(`rm -f -- ${through.map(quote).join(" ")}`, { workdir: null });
+    if (r.status !== 0) {
+      throw new StepFailed(["FAILED  the sandbox's copy could not be cleared after setup."]);
+    }
   }
   await driver.copyIn(workspace.tar, "putting the checkout back after setup");
 }

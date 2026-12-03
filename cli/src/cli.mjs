@@ -282,6 +282,13 @@ a run a limit stopped leaves neither. Defaults: setup 20 min, scan 60 min,
                           The hosts those commands may reach, separated by
                           spaces, commas or lines (default: none, so no
                           network).
+  --setup-paths <paths>   Absolute paths outside the workspace that setup
+                          may change and the agent's container takes, one
+                          per line (default: none). Setup runs in a
+                          container of its own; only the workspace, these
+                          paths and .git/ from the trusted commit reach the
+                          agent's. Harness, git, shell and system locations
+                          are refused.
   --verify-commands <file>
                           The verify run, with no agent: it runs the setup
                           commands, cuts the network, then runs these on the
@@ -427,6 +434,7 @@ const COMMAND_OPTIONS = {
     "sandbox-image",
     "setup-registries",
     "setup-commands",
+    "setup-paths",
     "verify-commands",
   ],
 };
@@ -519,6 +527,7 @@ export async function main(argv, io) {
         "sandbox-image": { type: "string" },
         "setup-registries": { type: "string" },
         "setup-commands": { type: "string" },
+        "setup-paths": { type: "string" },
         "verify-commands": { type: "string" },
         yes: { type: "boolean", short: "y" },
         force: { type: "boolean" },
@@ -704,6 +713,7 @@ export async function main(argv, io) {
       sandboxImage: values["sandbox-image"],
       setupRegistries: values["setup-registries"],
       setupPath: values["setup-commands"],
+      setupPaths: values["setup-paths"],
       verifyPath: values["verify-commands"],
       provingRun: Boolean(values["proving-run"]),
       limitFlags: limitFlagsOf(values),

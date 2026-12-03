@@ -487,6 +487,16 @@ describe("init: choices", () => {
       read(dir, ".github/workflows/agent-pipeline.yml"),
       /sandbox_image: "python:3.12-bookworm"/,
     );
+    // ADR 0047: the user site, where the preset installs, crosses to the agent.
+    assert.match(
+      read(dir, ".github/workflows/agent-pipeline.yml"),
+      /\n {6}setup_paths: \|\n {8}\/root\/\.local\/lib\n {6}setup_commands: \|\n/,
+    );
+    // The preset's header line is taken out of the inlined script.
+    assert.doesNotMatch(
+      read(dir, ".github/workflows/agent-pipeline.yml"),
+      /^ {8}# setup_paths: \/root/m,
+    );
   });
 
   it("takes the default branch from origin's HEAD, and says which it used", async () => {

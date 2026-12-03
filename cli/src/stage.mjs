@@ -15,7 +15,10 @@
 // one.
 //
 // A Stage that takes them (`--input`) has the trusted step's own files copied
-// in beside the brief.
+// in beside the brief. A Stage that takes a Sandbox image (implement, the
+// Review response) runs the Caller's setup in a setup container of its own,
+// then the agent in a fresh one that takes only the workspace, `.git/` from
+// the trusted commit and the declared `setup_paths` (ADR 0047).
 //
 // The run is complete when the harness exited cleanly and left a valid Stage
 // result, and by nothing else: its raw event stream is copied to a private
@@ -67,6 +70,7 @@ import { egressHosts, openEgressRoute, refuseHeldKey } from "./stage/egress-rout
 import * as implement from "./stage/implement.mjs";
 import * as reviewResponse from "./stage/review-response.mjs";
 import {
+  carryOut,
   commandsError,
   readCommands,
   resolveImage,
@@ -75,7 +79,12 @@ import {
   sandboxFlags,
   withResolvedImages,
 } from "./stage/implement/sandbox.mjs";
-import { AGENT_FLAGS, VERIFY_LIMITS, verifyInSandbox } from "./stage/implement/verify.mjs";
+import {
+  AGENT_FLAGS,
+  cutForVerify,
+  VERIFY_LIMITS,
+  verifyInSandbox,
+} from "./stage/implement/verify.mjs";
 import * as plan from "./stage/plan.mjs";
 import * as review from "./stage/review.mjs";
 import { seedPack, WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
@@ -136,6 +145,7 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   sandboxImage?: string,
  *   setupRegistries?: string,
  *   setupPath?: string,
+ *   setupPaths?: string,
  *   verifyPath?: string,
  *   platform?: string,
  *   env?: Record<string, string | undefined>,
@@ -150,7 +160,8 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   the brief, on a Stage that takes them. `bundlePath` is where a writing
  *   Stage's git bundle goes. `sandboxImage`, `setupRegistries` and
  *   `setupPath` (a file of commands) shape the sandbox of a Stage that takes
- *   them, and `verifyPath` (a file of commands) makes the run the verify run,
+ *   them, with `setupPaths` the paths outside the workspace that cross from
+ *   setup's container to the agent's, and `verifyPath` (a file of commands) makes the run the verify run,
  *   with no agent. `platform`, `env`, `signals`, `timers` are
  *   the host's and `modelApi` the real model API; only tests pass others.
  * @returns {Promise<number>} exit code: 0 the Stage completed with a valid
@@ -180,6 +191,7 @@ export async function runStage({
   sandboxImage,
   setupRegistries,
   setupPath,
+  setupPaths,
   verifyPath,
   platform = process.platform,
   env = process.env,
@@ -210,6 +222,7 @@ export async function runStage({
     ["--sandbox-image", sandboxImage],
     ["--setup-registries", setupRegistries],
     ["--setup-commands", setupPath],
+    ["--setup-paths", setupPaths],
     ["--verify-commands", verifyPath],
   ].find(([, value]) => value !== undefined);
   if (sandboxGiven && !definition.TAKES_SANDBOX) {
@@ -280,6 +293,7 @@ export async function runStage({
     image: sandboxImage,
     registries: setupRegistries,
     setupPath: setupPath === undefined ? undefined : resolve(cwd, setupPath),
+    paths: setupPaths,
   });
   if ("error" in sandbox) return usage(sandbox.error);
   if (verifyPath !== undefined) {
@@ -607,6 +621,9 @@ async function runVerify({
         sandbox,
         resolvedImages,
         installAgent: false,
+        // The copy left nothing out, so nothing is cleared but the checkout put back.
+        shape: { checkoutConfig: [], instructionFiles: [] },
+        cut: () => cutForVerify(driver, out),
         out,
       });
       return verifyInSandbox({
@@ -621,8 +638,13 @@ async function runVerify({
 }
 
 /**
- * The sandbox of a run, from its image to the end of the Caller's setup, with
- * the setup's network still open.
+ * The sandbox of a run, from its image to the network cut. Where the Caller's
+ * setup runs, it runs in a setup container of its own (ADR 0047): what crosses
+ * is taken out and checked, the network is cut, that container is removed with
+ * every process setup left, and a fresh one from the same image takes the
+ * workspace and the declared paths, the checkout put back and `.git/` made
+ * again from the trusted commit. The harness is the image's, so setup never
+ * touched the copy the agent runs.
  */
 async function buildSandbox({
   driver,
@@ -635,6 +657,8 @@ async function buildSandbox({
   sandbox,
   resolvedImages,
   installAgent = true,
+  shape,
+  cut,
   out,
 }) {
   const short = commit.slice(0, 12);
@@ -681,18 +705,34 @@ async function buildSandbox({
     `Copied in: ${workspace.files} files of ${short} to ${definition.WORKSPACE}; ${workspace.left} left out as the checkout's harness config or untrusted instructions${workspace.skipped ? `, ${workspace.skipped} untracked entries skipped` : ""}.`,
   );
   if (seed) await seedRepository({ driver, definition, commit, seed, sandbox, out });
-  if (installAgent) await driver.installAgent(out);
-  const egress = await driver.openSetupEgress(steps.registries);
-  if (sandbox.setup !== null) {
-    out(`Setup: running setup_commands in the sandbox; ${egress.note}.`);
-    await runCommands({
-      driver,
-      name: "setup",
-      commands: sandbox.setup,
-      env: [...egress.env, "CI=true"],
-      out,
-    });
+  if (sandbox.setup === null) {
+    if (installAgent) await driver.installAgent(out);
+    await cut();
+    return;
   }
+  const egress = await driver.openSetupEgress(steps.registries);
+  out(`Setup: running setup_commands in a setup container of their own; ${egress.note}.`);
+  await runCommands({
+    driver,
+    name: "setup",
+    commands: sandbox.setup,
+    env: [...egress.env, "CI=true"],
+    out,
+  });
+  const carried = await carryOut({ driver, paths: sandbox.paths, out });
+  await cut();
+  await driver.renew();
+  out(
+    `Sandbox: the setup container is removed, with every process setup left; ${installAgent ? "the agent runs" : "verify_commands run"} in a fresh ${driver.container} from the same image.`,
+  );
+  await driver.copyIn(carried, "carrying setup's files over");
+  await restoreCheckout({ driver, shape, workspace, root: definition.WORKSPACE });
+  const leftOut = shape.checkoutConfig.length + shape.instructionFiles.length > 0;
+  out(
+    `Restored: the checkout from ${short}${leftOut ? ", its harness config and untrusted instructions left out" : ""}; .git/ is made again from it.`,
+  );
+  if (seed) await seedRepository({ driver, definition, commit, seed, sandbox, out });
+  if (installAgent) await driver.installAgent(out);
 }
 
 /** The Stage in the sandbox, from the image to what comes out. */
@@ -736,12 +776,10 @@ async function launch({
     seed,
     sandbox,
     resolvedImages,
+    shape,
+    cut: () => cutNetwork(driver, out),
     out,
   });
-  if (sandbox.setup !== null) {
-    await restoreCheckout({ driver, shape, workspace, root: definition.WORKSPACE });
-  }
-  await cutNetwork(driver, out);
   const hosts = egressHosts(shape);
   // Cursor CLI: no model proxy; the key itself is what the sandbox holds.
   const { callerKey, route, proxy } =
