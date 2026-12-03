@@ -629,9 +629,8 @@ describe("stage-support", () => {
         openTag: shippedFacts,
       });
       assert.equal(r.status, "pass", JSON.stringify(r));
-      // Codex CLI and Gemini CLI are at tried for the plan, so doctor says nothing of it.
-      if (["codex", "gemini"].includes(harness)) assert.equal(about(r, "plan"), "");
-      else assert.match(about(r, "plan"), /Support Level documented/);
+      // Each of these is at tried for the plan, so doctor says nothing of it.
+      assert.equal(about(r, "plan"), "");
     });
   }
 
@@ -643,14 +642,13 @@ describe("stage-support", () => {
         openTag: shippedFacts,
       });
       assert.equal(r.status, "pass", JSON.stringify(r));
-      // Codex CLI and Gemini CLI are at tried for the review, so doctor says nothing of it.
-      if (["codex", "gemini"].includes(harness)) assert.equal(about(r, "review"), "");
-      else assert.match(about(r, "review"), /Support Level documented/);
+      // Each of these is at tried for the review, so doctor says nothing of it.
+      assert.equal(about(r, "review"), "");
     });
   }
 
-  // Antigravity CLI runs implement and the Review response too, at documented.
-  it("passes implement and a Review response on antigravity, at documented", () => {
+  // Antigravity CLI runs implement and the Review response too, at tried.
+  it("passes implement and a Review response on antigravity, at tried", () => {
     const r = support({
       variables: {
         AGENT_KIT_IMPLEMENT_HARNESS: "antigravity",
@@ -663,8 +661,8 @@ describe("stage-support", () => {
       openTag: shippedFacts,
     });
     assert.equal(r.status, "pass", JSON.stringify(r));
-    assert.match(about(r, "implement"), /Support Level documented/);
-    assert.match(about(r, "respond"), /Support Level documented/);
+    assert.equal(about(r, "implement"), "");
+    assert.equal(about(r, "respond"), "");
   });
 
   it("fails a review on a harness whose cell says the tag's kit does not run it", () => {
