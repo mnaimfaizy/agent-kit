@@ -1,0 +1,88 @@
+{
+  "note": "At 00:05 UTC the 2400000 spent at 23:50 yesterday is not today's: #3's build (the oldest) starts, and the cap of 2500000 leaves no room for #9's plan after it.",
+  "now": "2026-12-03T00:05:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 2500000,
+      "notify": []
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 3,
+        "title": "Issue 3",
+        "labels": ["factory:planned"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c3 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c3 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ]
+      },
+      {
+        "number": 9,
+        "title": "Issue 9",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": [
+        {
+          "issue": 3,
+          "id": 50,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:release v=1 claim=x1 stage=build attempt=1 outcome=done tokens=2400000 -->\nFactory release.",
+          "createdAt": "2026-12-02T23:50:00Z",
+          "updatedAt": "2026-12-02T23:50:00Z"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 3,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n3a1",
+        "stage": "build",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-03T02:20:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n3a1 stage=build attempt=1 run=1001 expires=2026-12-03T02:20:00Z -->\nFactory claim: build stage, attempt 1, run 1001. Expires 2026-12-03T02:20:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 3,
+      "from": "planned",
+      "to": "building"
+    },
+    {
+      "type": "start-stage",
+      "issue": 3,
+      "stage": "build",
+      "attempt": 1,
+      "claim": "n3a1"
+    },
+    {
+      "type": "notice",
+      "issue": 9,
+      "code": "daily-cap-wait",
+      "message": "the plan Stage (cap 1000000) does not fit the Daily cap: 0 spent + 2000000 reserved of 2500000 tokens (budget.daily_tokens): the task waits"
+    }
+  ]
+}

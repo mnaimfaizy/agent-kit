@@ -1,0 +1,86 @@
+{
+  "note": "The review failed and the next build (2000000) does not fit: the task stays in reviewing with its Claim, no note, no release, no Attempt spent. 3500000 is 70%: no notice.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 5000000,
+      "notify": ["alice", "bob"]
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 5,
+        "title": "Issue 5",
+        "labels": ["factory:reviewing"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p5 stage=plan attempt=1 run=900 expires=2026-12-02T07:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=p5 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b5 stage=build attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r5 stage=review attempt=1 run=900 expires=2026-12-02T10:45:00Z -->"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 50,
+            "state": "OPEN",
+            "branch": "factory/5/attempt-1",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": [
+        {
+          "context": "factory/review",
+          "state": "failure",
+          "description": "Changes requested.",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:50:00Z"
+        }
+      ]
+    },
+    "spend": {
+      "comments": [
+        {
+          "issue": 9,
+          "id": 50,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:release v=1 claim=x1 stage=build attempt=1 outcome=done tokens=3500000 -->\nFactory release.",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:00:00Z"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 5,
+      "code": "daily-cap-wait",
+      "message": "the build Stage (cap 2000000) does not fit the Daily cap: 3500000 spent + 0 reserved of 5000000 tokens (budget.daily_tokens): the task waits"
+    }
+  ]
+}

@@ -86,8 +86,19 @@
 //   merge.mode on              -> the trip (gate/trip.mjs), as the shell read it into `read.trip`:
 //                                 a new one writes its marker on the control issue (trip-marker)
 //
+// The Daily cap (docs/factory/budget.md, ADR 0042), when the config or the owner's
+// variable names one (`config.budget`, `config.daily_override`, `read.spend`,
+// `read.control`):
+//
+//   a Claim to write       -> only if spent today + the full cap of every Stage still running
+//                             + its own cap fit the cap; else the task waits (a notice) and a
+//                             smaller, newer one may start before it
+//   spent >= 80%, >= 100%  -> budget-notice on the control issue, once per threshold per day
+//   no readable cap or spend -> no new Claim; running Stages and merges go on
+//
 // Actions: claim, release, set-state, comment, post-decision-request, start-stage,
-// cancel-stage, gate-comment, gate-update, copy-stage-checks, merge, trip-marker, notice.
+// cancel-stage, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
+// budget-notice, notice.
 
 import { buildFailureFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
@@ -96,7 +107,24 @@ import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import { SECURITY_CONTEXT, securityPassed } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
-import { latestDecisionRequest, nameAnswers, readAnswers } from "../decision/answers.mjs";
+import {
+  latestDecisionRequest,
+  nameAnswers,
+  parseAnswers,
+  readAnswers,
+} from "../decision/answers.mjs";
+import {
+  budgetFits,
+  budgetPercent,
+  budgetStageCap,
+  budgetDayStart,
+  effectiveCap,
+  noticeDue,
+  renderBudgetNotice,
+  todaysReleases,
+  tokensSpent,
+} from "../budget/budget.mjs";
+import { taskSizeOf } from "../limits/limits.mjs";
 import { decisionForPlan } from "../decision/plan.mjs";
 import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
 import { gateActions } from "../gate/task.mjs";
@@ -297,6 +325,173 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   ).length;
 
   const isEngine = (login) => sweepBare(login) === sweepBare(ctx.engine.identity);
+
+  // The Daily cap. `budget` stays null when no cap is named, so nothing below changes.
+  const budget = setUpBudget();
+  function setUpBudget() {
+    const cap = effectiveCap({ budget: config?.budget, override: config?.daily_override });
+    if (cap.none) return null;
+    const state = {
+      cap: cap.cap,
+      source: cap.source,
+      notify: cap.notify,
+      blocked: cap.error ? `the Daily cap is not readable: ${cap.error}` : null,
+      spent: 0,
+      reservedBy: new Map(),
+      reservedTotal: 0,
+    };
+    if (state.blocked) return state;
+    if (!read.spend || read.spend.error || !Array.isArray(read.spend.comments)) {
+      state.blocked = `tokens spent today could not be read${read.spend?.error ? ` (${read.spend.error})` : ""}`;
+      return state;
+    }
+    const limits = config?.budget?.limits;
+    const views = new Map(issues.map((i) => [i.number, applyVoid(i, isEngine)]));
+    const sizes = new Map();
+    const sizeFor = (number) => {
+      if (!sizes.has(number)) sizes.set(number, taskSizeFor(views.get(number)));
+      return sizes.get(number);
+    };
+    const capFor = (stage, number) =>
+      budgetStageCap({ limits, stage, size: stage === "build" ? sizeFor(number) : undefined });
+    state.capFor = capFor;
+    state.sizeFor = (issue) => taskSizeFor(applyVoid(issue, isEngine));
+    const releases = todaysReleases({ comments: read.spend.comments, isEngine, nowMs });
+    const dayStart = budgetDayStart(nowMs);
+    const missing = [];
+    for (const raw of issues) {
+      const view = views.get(raw.number);
+      const claimsHere = claimsOf(view, ctx.engine);
+      const paused = (view.labels ?? []).includes(PAUSED_LABEL);
+      for (const claim of claimsHere) {
+        const key = `${claim.stage}:${claim.claim}`;
+        const live = claim.released === undefined && Date.parse(claim.expires) > nowMs;
+        if (live && !paused && !releases.has(key)) {
+          const own = capFor(claim.stage, raw.number);
+          if (own === null) {
+            state.blocked = `the ${claim.stage} Stage's token cap is not readable`;
+            return state;
+          }
+          state.reservedBy.set(raw.number, (state.reservedBy.get(raw.number) ?? 0) + own);
+        } else if (
+          !live &&
+          claim.released !== "lost-race" &&
+          Date.parse(claim.createdAt) >= dayStart &&
+          !releases.has(key)
+        ) {
+          // A run today that left no total counts at its full cap.
+          missing.push({ stage: claim.stage, issue: raw.number });
+        }
+      }
+      // A task in `checking` has its QA and security Stages running until their checks answer.
+      if (stateOfLabel(stateLabels(view)[0] ?? "") === "checking" && !paused) {
+        const pull = buildPullOf(view, claimsHere);
+        const statuses = pull?.head ? read.statuses?.[pull.head] : undefined;
+        for (const [stage, context] of [
+          ["qa", QA_CONTEXT],
+          ["security", SECURITY_CONTEXT],
+        ]) {
+          const check = engineStageCheck(statuses, context, isEngine);
+          if (check && check.state !== "pending") continue;
+          const own = capFor(stage, raw.number);
+          if (own === null) {
+            state.blocked = `the ${stage} Stage's token cap is not readable`;
+            return state;
+          }
+          state.reservedBy.set(raw.number, (state.reservedBy.get(raw.number) ?? 0) + own);
+        }
+      }
+    }
+    const tally = tokensSpent({ releases, missing, capFor });
+    if (tally.error) {
+      state.blocked = tally.error;
+      return state;
+    }
+    state.spent = tally.spent;
+    state.reservedTotal = [...state.reservedBy.values()].reduce((a, b) => a + b, 0);
+    return state;
+  }
+
+  /** The Task size a build would run at: the plan's, raised by any `A<n>: size m|l` after it
+   * (whoever wrote it, so the reservation is never smaller than the run's cap). Undefined when
+   * the plan cannot be read: the reservation then takes the largest size. */
+  function taskSizeFor(issue) {
+    const plan = latestPlan(issue.comments, isEngine);
+    const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+    if (!checked?.ok) return undefined;
+    const comments = issue.comments ?? [];
+    const planAt = comments.findIndex((c) => String(c.id) === String(plan.commentId));
+    const answers = comments
+      .slice(planAt + 1)
+      .filter((c) => !isEngine(c.author))
+      .flatMap((c) => [...parseAnswers(c.body)].map(([n, answer]) => ({ n, answer })));
+    const sized = taskSizeOf({ header: checked.header, answers });
+    return sized.size;
+  }
+
+  /**
+   * Whether `stage` may start for `issue` under the Daily cap, and if it may, reserved for it
+   * (replacing what the task held: a Claim reached here is the one that follows a release).
+   */
+  const admit = (issue, stage) => {
+    if (!budget) return true;
+    const wait = (message) => {
+      actions.push({
+        type: "notice",
+        issue: issue.number,
+        code: "daily-cap-wait",
+        message,
+      });
+      return false;
+    };
+    if (budget.blocked) return wait(`${budget.blocked}: no new Claim until it can be read`);
+    const own = budget.capFor(stage, issue.number);
+    if (own === null) return wait(`the ${stage} Stage's token cap is not readable: the task waits`);
+    const held = budget.reservedBy.get(issue.number) ?? 0;
+    const reserved = budget.reservedTotal - held;
+    if (!budgetFits({ cap: budget.cap, spent: budget.spent, reserved, own })) {
+      return wait(
+        budget.spent >= budget.cap
+          ? `the Daily cap (${budget.cap} tokens, ${budget.source}) is spent: no new Claim until 00:00 UTC`
+          : `the ${stage} Stage (cap ${own}) does not fit the Daily cap: ${budget.spent} spent + ${reserved} reserved of ${budget.cap} tokens (${budget.source}): the task waits`,
+      );
+    }
+    budget.reservedBy.set(issue.number, own);
+    budget.reservedTotal += own - held;
+    return true;
+  };
+
+  // The notice at 80% and 100% of the cap, once per threshold per day, on the control issue.
+  if (budget && !budget.blocked) {
+    const due = noticeDue({
+      cap: budget.cap,
+      spent: budget.spent,
+      nowMs,
+      comments: read.control?.comments ?? [],
+      isEngine,
+    });
+    if (due !== null && read.control?.error === undefined && read.control?.number) {
+      actions.push({
+        type: "budget-notice",
+        issue: read.control.number,
+        threshold: due,
+        body: renderBudgetNotice({
+          nowMs,
+          threshold: due,
+          cap: budget.cap,
+          spent: budget.spent,
+          source: budget.source,
+          notify: budget.notify,
+        }),
+      });
+    } else if (due !== null) {
+      actions.push({
+        type: "notice",
+        code: "daily-cap-no-control-issue",
+        message: `the Daily cap is ${budgetPercent({ cap: budget.cap, spent: budget.spent })}% spent, but there is no Factory control issue to post the ${due}% notice on`,
+      });
+    }
+  }
 
   for (const rawIssue of issues) {
     // Evidence last edited by someone other than its writer is void.
@@ -672,6 +867,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       if (running >= cfg.max_running) continue;
+      if (!admit(issue, "build")) continue;
       const attempt = Math.max(failedBuilds, lastBuild) + 1;
       const claim = newClaim("build", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
@@ -808,6 +1004,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       if (check?.state === "failure") {
         // One failed Attempt, whoever the Claim was: back to building with the findings.
         const failedAttempts = failedOf("build") + failedOf("review") + 1;
+        // Under the Daily cap a task that cannot start its next build waits as it is: nothing
+        // is released or noted yet, so the Attempt is counted once, when the build starts.
+        if (failedAttempts < cfg.max_attempts && !admit(issue, "build")) continue;
         const note = `<!-- factory:review-findings head=${pull.head} -->`;
         const last = (issue.comments ?? []).filter(
           (c) => isEngine(c.author) && c.body.includes(note),
@@ -910,6 +1109,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
+      if (!admit(issue, "review")) continue;
       const attempt = failedReviews + 1;
       const claim = newClaim("review", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
@@ -999,6 +1199,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
+      if (!admit(issue, "build")) continue;
       const attempt = lastAttempt(claims, "build") + 1;
       const claim = newClaim("build", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
@@ -1197,6 +1398,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     }
 
     if (running >= cfg.max_running) continue;
+    if (!admit(issue, "plan")) continue;
 
     const attempt = failed + 1;
     const stage = "plan";

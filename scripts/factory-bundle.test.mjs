@@ -118,6 +118,7 @@ test("run by node alone, with the Kill switch on, the bundle makes one GraphQL r
   const r = runBundle({
     GITHUB_REPOSITORY: "o/r",
     AGENT_KIT_FACTORY_ENABLED: "true",
+    AGENT_KIT_FACTORY_DAILY_TOKENS: "",
     GITHUB_RUN_ID: "5",
   });
   assert.equal(r.status, 0, r.stderr);

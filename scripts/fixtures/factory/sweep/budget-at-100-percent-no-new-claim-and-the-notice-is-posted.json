@@ -1,0 +1,73 @@
+{
+  "note": "5000000 spent: the cap is reached. No Claim, a running build is left alone, and the 100% notice is posted on the control issue, mentioning budget.notify.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 5000000,
+      "notify": ["alice", "bob"]
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 5,
+        "title": "Issue 5",
+        "labels": ["factory:building"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p5 stage=plan attempt=1 run=900 expires=2026-12-02T07:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=p5 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b5 stage=build attempt=1 run=900 expires=2026-12-02T12:15:00Z -->"
+          }
+        ]
+      },
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": [
+        {
+          "issue": 9,
+          "id": 50,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:release v=1 claim=x1 stage=build attempt=1 outcome=done tokens=5000000 -->\nFactory release.",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:00:00Z"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "budget-notice",
+      "issue": 1,
+      "threshold": 100,
+      "body": "<!-- factory:budget-notice v=1 day=2026-12-02 threshold=100 -->\nFactory Daily cap: 100% reached on 2026-12-02 (UTC). 5000000 of 5000000 tokens are spent today. The cap is 5000000 tokens, set by `budget.daily_tokens` in the factory config.\nThe Daily cap is reached: the Factory takes no new Claims until 00:00 UTC. Running Stages finish and merges go on.\n@alice @bob"
+    },
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "daily-cap-wait",
+      "message": "the Daily cap (5000000 tokens, budget.daily_tokens) is spent: no new Claim until 00:00 UTC"
+    }
+  ]
+}

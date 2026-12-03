@@ -7,6 +7,7 @@
 // are skipped, and the sweep goes on with the next issue. A Claim that is not
 // read back as the winner fails the same way, so the issue is never moved.
 
+import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
 import { latestDecisionRequest } from "../decision/answers.mjs";
 import { attachGateFacts } from "../gate/reads.mjs";
 import { attachTrip } from "../gate/trip-reads.mjs";
@@ -122,6 +123,7 @@ export function runSweep({
       });
     }
   }
+  if (!off) attachSpend(read, { tracker, config, now: clock(), log });
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
   const planned = sweep({
@@ -215,6 +217,7 @@ function apply(action, { tracker, engine, clock, log }) {
     case "merge":
       return engine.startMerge(action);
     case "trip-marker":
+    case "budget-notice":
       return tracker.postComment(action.issue, action.body);
     case "start-stage":
       return engine.startStage(action);
@@ -271,6 +274,37 @@ function attachMovers(read, tracker, log) {
   } catch (error) {
     log(
       `notice: write access of the people who moved labels could not be read (${error instanceof Error ? error.message : error}); labels are not judged this sweep`,
+    );
+  }
+}
+
+/**
+ * The Daily cap's reads, only when a cap is named: the release comments posted since 00:00 UTC
+ * (`read.spend`) and the Factory control issue with its comments (`read.control`, where the
+ * notices go). A read that fails is carried as `{ error }`, which the core reads as "no new
+ * Claim this sweep".
+ */
+function attachSpend(read, { tracker, config, now, log }) {
+  const cap = effectiveCap({ budget: config?.budget, override: config?.daily_override });
+  if (cap.none || cap.error) {
+    if (cap.error) log(`notice: the Daily cap is not readable (${cap.error}): no new Claim`);
+    return;
+  }
+  const since = new Date(budgetDayStart(now)).toISOString().replace(/\.\d+Z$/, "Z");
+  try {
+    if (typeof tracker.readReleases !== "function")
+      throw new Error("the tracker cannot read releases");
+    read.spend = { comments: tracker.readReleases(since) };
+  } catch (error) {
+    read.spend = { error: error instanceof Error ? error.message : String(error) };
+    log(`notice: tokens spent today could not be read (${read.spend.error}): no new Claim`);
+  }
+  try {
+    read.control = typeof tracker.readControl === "function" ? tracker.readControl() : null;
+  } catch (error) {
+    read.control = { error: error instanceof Error ? error.message : String(error) };
+    log(
+      `notice: the Factory control issue could not be read (${read.control.error}): no Daily cap notice`,
     );
   }
 }

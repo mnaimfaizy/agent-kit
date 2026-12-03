@@ -137,7 +137,13 @@ test("one sweep makes exactly one GraphQL read, then dispatches the plan Caller"
   const lines = [];
   const code = runFromEnvironment({
     gh,
-    env: { GITHUB_REPOSITORY: "o/r", AGENT_KIT_FACTORY_ENABLED: "true", GITHUB_RUN_ID: "42" },
+    // The dispatcher passes the owner's Daily cap variable in, empty when it is not set.
+    env: {
+      GITHUB_REPOSITORY: "o/r",
+      AGENT_KIT_FACTORY_ENABLED: "true",
+      AGENT_KIT_FACTORY_DAILY_TOKENS: "",
+      GITHUB_RUN_ID: "42",
+    },
     clock: () => NOW,
     nonce: () => "nonce7",
     out: (l) => lines.push(l),

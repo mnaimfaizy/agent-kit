@@ -3,6 +3,7 @@
 // switch and the clock, builds the GitHub tracker and the Workflow engine over
 // the `gh` function it is given, and runs the shell once.
 
+import { budgetFromConfig } from "../budget/budget.mjs";
 import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { TRIP_EVIDENCE_DAYS } from "../gate/trip-reads.mjs";
@@ -82,11 +83,21 @@ export function runFromEnvironment({
   // `merge` from the same file: `off` unless it says otherwise, and `off` when it cannot be read.
   const merge = mergeFromConfig(configText);
   if (merge.problem) out(`notice: ${merge.problem}: the merge gate stays off`);
+  // `budget` and `limits` from the same file, and the owner's override: the Daily cap.
+  const budget = budgetFromConfig(configText);
+  if (budget.problem)
+    out(`notice: ${budget.problem}: no new Claim until the Daily cap can be read`);
+  const dailyOverride = killOn ? dailyOverrideOf({ gh, env, slug }) : undefined;
   const run = env.GITHUB_RUN_ID ?? `local-${Math.floor(clock() / 1000)}`;
   const { results } = runSweep({
     tracker,
     engine,
-    config: { plan_approval: approval.value, merge: merge.value },
+    config: {
+      plan_approval: approval.value,
+      merge: merge.value,
+      budget: budget.value,
+      daily_override: dailyOverride,
+    },
     killSwitch: env.AGENT_KIT_FACTORY_ENABLED,
     clock,
     run,
@@ -136,6 +147,8 @@ function describe(action) {
       return ` pull #${action.pull} at ${action.head.slice(0, 7)} (${action.method})`;
     case "trip-marker":
       return " (the merge gate tripped)";
+    case "budget-notice":
+      return ` (${action.threshold}% of the Daily cap)`;
     case "copy-stage-checks":
       return ` to ${action.head.slice(0, 7)} from ${action.from.slice(0, 7)}`;
     case "claim":
@@ -150,4 +163,26 @@ function describe(action) {
     default:
       return "";
   }
+}
+
+/**
+ * The owner's override of the Daily cap: `AGENT_KIT_FACTORY_DAILY_TOKENS` from the environment (the
+ * Workflow engine's dispatcher passes the repository variable in), else the repository variable
+ * itself (the Orchestrate engine and `factory sweep`, which have a token that may read it).
+ * A variable that is not there is no override; one that cannot be read is carried as text that is
+ * not a number, which stops new Claims rather than lets the config's larger cap stand.
+ */
+function dailyOverrideOf({ gh, env, slug }) {
+  if (env.AGENT_KIT_FACTORY_DAILY_TOKENS !== undefined) return env.AGENT_KIT_FACTORY_DAILY_TOKENS;
+  const variable = gh(["api", `repos/${slug}/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS`]);
+  if (variable.status === 0) {
+    try {
+      const value = JSON.parse(variable.stdout)?.value;
+      return typeof value === "string" ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  if (/\b404\b|Not Found/i.test(String(variable.stderr))) return undefined;
+  return `unreadable: ${String(variable.stderr).trim().slice(0, 120)}`;
 }

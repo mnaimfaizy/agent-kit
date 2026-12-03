@@ -346,6 +346,39 @@ export function createGithubTracker({ gh, repo }) {
       };
     },
 
+    /**
+     * The release comments (#515) of every issue, closed ones too, posted or edited since `sinceIso`
+     * (the Daily cap sums the day's): `[{ issue, id, author, body, createdAt, updatedAt }]`. Only
+     * comments that carry the release marker are kept. A failed read throws.
+     */
+    readReleases(sinceIso) {
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(String(sinceIso))) {
+        throw new Error(`not a UTC time: ${JSON.stringify(sinceIso)}`);
+      }
+      const pages =
+        json([
+          "api",
+          `repos/${repo}/issues/comments?since=${sinceIso}&per_page=100`,
+          "--paginate",
+          "--slurp",
+        ]) ?? [];
+      return pages
+        .flat()
+        .filter((c) => String(c.body ?? "").includes("<!-- factory:release "))
+        .map((c) => ({
+          issue: Number(
+            String(c.issue_url ?? "")
+              .split("/")
+              .pop(),
+          ),
+          id: c.id,
+          author: c.user?.login ?? "",
+          body: c.body ?? "",
+          createdAt: c.created_at,
+          updatedAt: c.updated_at,
+        }));
+    },
+
     /** Asks GitHub to merge the base into a pull request's branch, only if the head is still `expectedHead`. */
     updateBranch(number, expectedHead) {
       api(

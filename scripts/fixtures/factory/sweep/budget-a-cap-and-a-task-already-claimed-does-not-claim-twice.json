@@ -1,0 +1,65 @@
+{
+  "note": "A live plan Claim on a queued issue is carried on, not charged again at the door: the resume path is not an admission.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 1000000,
+      "notify": []
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=900 expires=2026-12-02T10:30:00Z -->"
+          }
+        ]
+      }
+    ],
+    "spend": {
+      "comments": [
+        {
+          "issue": 2,
+          "id": 50,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:release v=1 claim=x1 stage=build attempt=1 outcome=done tokens=1000000 -->\nFactory release.",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:00:00Z"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "budget-notice",
+      "issue": 1,
+      "threshold": 100,
+      "body": "<!-- factory:budget-notice v=1 day=2026-12-02 threshold=100 -->\nFactory Daily cap: 100% reached on 2026-12-02 (UTC). 1000000 of 1000000 tokens are spent today. The cap is 1000000 tokens, set by `budget.daily_tokens` in the factory config.\nThe Daily cap is reached: the Factory takes no new Claims until 00:00 UTC. Running Stages finish and merges go on.\n(nobody is listed in `budget.notify`)"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "queued",
+      "to": "planning",
+      "reason": "resume-claim"
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "c7"
+    }
+  ]
+}

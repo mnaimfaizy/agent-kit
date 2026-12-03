@@ -1,0 +1,36 @@
+{
+  "note": "budget.daily_tokens is not a whole number: the config's problem stops new Claims.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "problem": "budget.daily_tokens must be a whole number of 1 or more",
+      "notify": []
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "daily-cap-wait",
+      "message": "the Daily cap is not readable: budget.daily_tokens must be a whole number of 1 or more: no new Claim until it can be read"
+    }
+  ]
+}
