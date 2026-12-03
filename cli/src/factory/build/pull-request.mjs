@@ -6,6 +6,8 @@
 // the builder's made inert. Pure text here; the opener below is the one call
 // with the token. Contract suite: scripts/factory-build-pull-request.test.mjs.
 
+import { renderRulingsBlock } from "../outbox/rulings.mjs";
+
 export const PR_TITLE_CAP = 200;
 export const PR_BODY_CAP = 20_000;
 
@@ -34,10 +36,15 @@ const cappedText = (text, max) =>
   text.length > max ? `${text.slice(0, max)}\n\n_(truncated by agent-kit)_` : text;
 
 /**
- * @param {{ issue: number, result: { title: string, body: string } }} input
+ * With the Orchestrate engine's factory mode, `rulings` are the Chief of Staff's
+ * checked Rulings: the engine renders them into a trusted block right after
+ * `Closes #<issue>`, and the builder's own text can never carry one (a `<!--`
+ * of its own is defused). The review Stage holds each Ruling against its evidence.
+ * @param {{ issue: number, result: { title: string, body: string }, rulings?: Array<object> }} input
  * @returns {{ title: string, body: string }}
  */
-export function factoryPullRequestText({ issue, result }) {
+export function factoryPullRequestText({ issue, result, rulings = [] }) {
+  const block = renderRulingsBlock(rulings);
   const line = neutralisePullRequestText(result.title)
     .replace(/\s+/g, " ")
     .trim()
@@ -47,6 +54,7 @@ export function factoryPullRequestText({ issue, result }) {
     body: [
       `Closes #${issue}`,
       "",
+      ...(block ? [block, ""] : []),
       "## Contract notes",
       "",
       "Written by agent-kit:",

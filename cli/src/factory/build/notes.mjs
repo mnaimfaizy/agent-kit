@@ -17,10 +17,12 @@
 // fails before it has a result).
 
 import { untrustedText } from "../checks/plan-header.mjs";
+import { renderDecisionRequest } from "../decision/request.mjs";
 
 const BUILD_FAILURE_MARKER = /^<!-- factory:build-failed claim=([A-Za-z0-9._:+-]+) -->/;
 const WIDER_PATHS_MARKER =
   /^<!-- factory:decision-request kind=wider-paths claim=([A-Za-z0-9._:+-]+) -->/;
+const BUILD_QUESTIONS_MARKER = /^<!-- factory:build-questions claim=([A-Za-z0-9._:+-]+) -->$/m;
 const WIDER_PATHS_BLOCK = /^```agent-kit-wider-paths[ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;
 
 export const WIDER_PATHS_TITLE = /^\s*wider-paths:/i;
@@ -144,4 +146,36 @@ export function renderWiderPathsRequest({ claim, attempt, currentPaths, request 
       .map((l) => `> ${l}`)
       .join("\n"),
   ].join("\n");
+}
+
+/** The build Stage's `questions` Decision Request, written for `claim`, or null. */
+export function buildQuestionsFor(comments, isEngine, claim) {
+  for (const comment of comments ?? []) {
+    if (!isEngine(comment.author)) continue;
+    const body = String(comment.body ?? "");
+    if (!body.startsWith("<!-- factory:decision-request attempt=")) continue;
+    const match = BUILD_QUESTIONS_MARKER.exec(body);
+    if (match && match[1] === claim) return { commentId: comment.id };
+  }
+  return null;
+}
+
+/**
+ * The Decision Request a factory-mode Chief of Staff's `result: questions` ends the
+ * Stage with (ADR 0040): the standard request (`A<n>:` answers, read back by the plan
+ * Stage), tied to the Claim it answers so the sweep can release it `question`.
+ * @param {{ claim: string, attempt: number, plan: number, questions: Array<{ question: string, options: string[], recommendation: string, evidence: string }> }} input
+ */
+export function renderBuildQuestions({ claim, attempt, plan, questions }) {
+  const request = renderDecisionRequest({
+    attempt,
+    plan,
+    kinds: ["questions"],
+    title: "the builder has questions it cannot rule on",
+    intro:
+      "The Chief of Staff building this task ended its Stage on these questions: none could be settled from evidence GitHub still shows. Nothing was merged forward. The task is planned again with your answers.",
+    questions,
+  });
+  const [first, ...rest] = request.split("\n");
+  return [first, `<!-- factory:build-questions claim=${claim} -->`, ...rest].join("\n");
 }

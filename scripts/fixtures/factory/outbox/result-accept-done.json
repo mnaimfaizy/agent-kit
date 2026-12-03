@@ -1,24 +1,25 @@
 {
-  "note": "done after a push and a pull request",
+  "note": "done on a head that is pushed, in a pull request that closes the issue, with green CI and the re-gate passed",
+  "context": {
+    "pull": {
+      "number": 77,
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ci": "SUCCESS",
+      "closes": true
+    },
+    "pushedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
   "entries": [
-    {
-      "kind": "push",
-      "bundle": "build.bundle",
-      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    },
-    {
-      "kind": "pr",
-      "title": "t",
-      "body": "b"
-    },
     {
       "kind": "result",
       "result": "done",
-      "summary": "Built."
+      "summary": "Built.",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "regate": "passed"
     }
   ],
   "expect": {
-    "accepted": [0, 1, 2],
+    "accepted": [0],
     "refused": []
   }
 }

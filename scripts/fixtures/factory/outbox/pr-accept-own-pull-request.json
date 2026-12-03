@@ -2,9 +2,12 @@
   "note": "an update of this task's own open pull request",
   "context": {
     "pull": {
-      "number": 77
+      "number": 77,
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ci": "SUCCESS",
+      "closes": true
     },
-    "pushed": true
+    "pushedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   },
   "entries": [
     {

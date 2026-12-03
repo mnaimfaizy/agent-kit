@@ -1,0 +1,30 @@
+{
+  "note": "done with no re-gate",
+  "context": {
+    "pull": {
+      "number": 77,
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ci": "SUCCESS",
+      "closes": true
+    },
+    "pushedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "entries": [
+    {
+      "kind": "result",
+      "result": "done",
+      "summary": "Built.",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "result",
+        "reason": "re-gate passed"
+      }
+    ]
+  }
+}

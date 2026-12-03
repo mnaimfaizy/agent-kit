@@ -1,0 +1,30 @@
+{
+  "note": "done with no push at all",
+  "context": {
+    "pull": {
+      "number": 77,
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ci": "SUCCESS",
+      "closes": true
+    }
+  },
+  "entries": [
+    {
+      "kind": "result",
+      "result": "done",
+      "summary": "Built.",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "regate": "passed"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "result",
+        "reason": "follows a push"
+      }
+    ]
+  }
+}

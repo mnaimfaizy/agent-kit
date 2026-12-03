@@ -5,6 +5,8 @@ import { test } from "node:test";
 
 import {
   buildFailureFor,
+  buildQuestionsFor,
+  renderBuildQuestions,
   parseWiderPathsRequest,
   renderBuildFailure,
   renderWiderPathsRequest,
@@ -85,4 +87,27 @@ test("the Decision Request carries the request, its Claim marker and the current
   );
   assert.deepEqual(found, { commentId: 9 });
   assert.equal(widerPathsRequestFor([{ id: 9, author: "mallory", body }], isEngine, "n7"), null);
+});
+
+const question = {
+  question: "Which store?",
+  options: ["file", "db"],
+  recommendation: "file",
+  evidence: "docs/a.md:1",
+};
+
+test("a questions request is the standard Decision Request, tied to its Claim", async () => {
+  const { parseDecisionRequest } = await import("../cli/src/factory/decision/request.mjs");
+  const body = renderBuildQuestions({ claim: "n1", attempt: 2, plan: 3, questions: [question] });
+  const parsed = parseDecisionRequest(body);
+  assert.equal(parsed.attempt, 2);
+  assert.deepEqual(parsed.kinds, ["questions"]);
+  assert.equal(parsed.questions.length, 1);
+  const comments = [
+    { id: 1, author: "mallory", body },
+    { id: 2, author: "github-actions[bot]", body },
+  ];
+  assert.deepEqual(buildQuestionsFor(comments, isEngine, "n1"), { commentId: 2 });
+  assert.equal(buildQuestionsFor(comments, isEngine, "n2"), null);
+  assert.equal(buildQuestionsFor([comments[0]], isEngine, "n1"), null);
 });

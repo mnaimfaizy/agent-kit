@@ -1,23 +1,24 @@
 {
-  "note": "done with no pull request",
+  "note": "done with nothing open on GitHub",
+  "context": {
+    "pushedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
   "entries": [
     {
-      "kind": "push",
-      "bundle": "build.bundle",
-      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    },
-    {
       "kind": "result",
-      "result": "done"
+      "result": "done",
+      "summary": "Built.",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "regate": "passed"
     }
   ],
   "expect": {
-    "accepted": [0],
+    "accepted": [],
     "refused": [
       {
-        "index": 1,
+        "index": 0,
         "kind": "result",
-        "reason": "follows a pull request"
+        "reason": "follows an open pull request"
       }
     ]
   }

@@ -1,0 +1,31 @@
+{
+  "note": "done naming a head that was not pushed",
+  "context": {
+    "pull": {
+      "number": 77,
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ci": "SUCCESS",
+      "closes": true
+    },
+    "pushedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "entries": [
+    {
+      "kind": "result",
+      "result": "done",
+      "summary": "Built.",
+      "head": "cccccccccccccccccccccccccccccccccccccccc",
+      "regate": "passed"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "result",
+        "reason": "not the one pushed"
+      }
+    ]
+  }
+}

@@ -42,11 +42,11 @@ const KEYS = {
   delegate: ["kind", "id", "brief"],
   message: ["kind", "to", "text"],
   cancel: ["kind", "id"],
-  push: ["kind", "bundle", "base", "branch"],
+  push: ["kind", "bundle", "base", "head", "branch"],
   pr: ["kind", "title", "body", "number"],
   reply: ["kind", "thread", "text"],
   ruling: ["kind", "id", "question", "options", "choice", "reason", "evidence"],
-  result: ["kind", "result", "summary", "questions"],
+  result: ["kind", "result", "summary", "questions", "head", "regate"],
 };
 
 const nonEmpty = (v, cap) => typeof v === "string" && v.trim() !== "" && v.length <= cap;
@@ -65,12 +65,12 @@ const safeRelative = (p) =>
  * @property {string} branch the Attempt's branch, `factory/<issue>/attempt-<n>`: the only one a push may reach
  * @property {string} baseSha the commit the branch starts from
  * @property {string[]} allowedPaths the plan's Allowed paths
- * @property {{ number: number } | null} pull the task's pull request, once open
+ * @property {{ number: number, head: string, ci: string | null, closes: boolean } | null} pull the task's pull request, once open: its head, its checks' rollup, and whether its body closes the issue
+ * @property {string | null} [pushedHead] the tip the last accepted push left on the branch
  * @property {Array<{ id: string, state: "running" | "done" | "failed" | "cancelled" }>} delegations
  * @property {string[]} threads ids of the pull request's review threads
  * @property {string[]} rulings ids of the Rulings already made
  * @property {Record<string, string[] | null>} bundlePaths bundle path -> the paths its commits change (null: unreadable)
- * @property {boolean} [pushed] a push was already accepted in an earlier read
  * @property {boolean} [resulted] a `result` entry was already accepted
  */
 
@@ -85,8 +85,7 @@ export function checkOutbox(entries, ctx) {
   const delegations = new Map(ctx.delegations.map((d) => [d.id, d.state]));
   const rulings = [...ctx.rulings];
   let resulted = Boolean(ctx.resulted);
-  let pushed = false;
-  let prOpened = Boolean(ctx.pull);
+  let pushedHead = ctx.pushedHead ?? null;
   let live = [...delegations.values()].filter((s) => s === "running").length;
 
   entries.forEach((raw, index) => {
@@ -153,11 +152,11 @@ export function checkOutbox(entries, ctx) {
             `the push changes ${verdict.outside.length} path(s) outside the plan's Allowed paths: ${shown}`,
           );
         }
-        pushed = true;
+        pushedHead = raw.head;
         break;
       }
       case "pr": {
-        if (!pushed && !ctx.pushed) return refuse("a pull request follows a push");
+        if (pushedHead === null) return refuse("a pull request follows a push");
         if (raw.number !== undefined && raw.number !== (ctx.pull?.number ?? null)) {
           return refuse("a pull request entry reaches this task's own pull request only");
         }
@@ -165,7 +164,6 @@ export function checkOutbox(entries, ctx) {
           return refuse("the title is empty or too long");
         if (typeof raw.body !== "string" || raw.body.length > OUTBOX_CAPS.body)
           return refuse("the body is not text or is too long");
-        prOpened = true;
         break;
       }
       case "reply": {
@@ -210,8 +208,27 @@ export function checkOutbox(entries, ctx) {
         } else if (raw.questions !== undefined) {
           return refuse("only a questions result carries questions");
         }
-        if (raw.result === "done" && !(pushed || ctx.pushed)) return refuse("done follows a push");
-        if (raw.result === "done" && !prOpened) return refuse("done follows a pull request");
+        if (raw.result === "done") {
+          // A build ends only on a verified head: pushed, a pull request that closes the
+          // issue, green CI on that head, and the re-gate passed. The engine reads the
+          // pull request itself; the Chief of Staff's word is only the re-gate and the head.
+          if (!FULL_SHA.test(raw.head ?? "")) return refuse("done names the head it verified");
+          if (raw.regate !== "passed") return refuse("done needs the re-gate passed on that head");
+          if (pushedHead === null) return refuse("done follows a push");
+          if (raw.head !== pushedHead)
+            return refuse("done names a head that is not the one pushed");
+          if (!ctx.pull) return refuse("done follows an open pull request");
+          if (ctx.pull.head !== raw.head)
+            return refuse("the pull request's head is not the head done names");
+          if (!ctx.pull.closes) return refuse(`the pull request does not close #${ctx.issue}`);
+          if (ctx.pull.ci !== "SUCCESS") {
+            return refuse(
+              `done needs green CI on the head, and it is ${ctx.pull.ci ?? "not reported yet"}`,
+            );
+          }
+        } else if (raw.head !== undefined || raw.regate !== undefined) {
+          return refuse("only a done result names a head and the re-gate");
+        }
         resulted = true;
         break;
       }

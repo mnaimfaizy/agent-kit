@@ -5,7 +5,8 @@
       "kind": "push",
       "bundle": "build.bundle",
       "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "branch": "main"
+      "branch": "main",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     }
   ],
   "expect": {

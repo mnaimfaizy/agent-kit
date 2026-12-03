@@ -2,9 +2,12 @@
   "note": "a pr entry for a pull request that is not this task's",
   "context": {
     "pull": {
-      "number": 77
+      "number": 77,
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ci": "SUCCESS",
+      "closes": true
     },
-    "pushed": true
+    "pushedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   },
   "entries": [
     {

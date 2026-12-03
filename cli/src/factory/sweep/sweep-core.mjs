@@ -100,7 +100,7 @@
 // cancel-stage, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
 // budget-notice, notice.
 
-import { buildFailureFor, widerPathsRequestFor } from "../build/notes.mjs";
+import { buildFailureFor, buildQuestionsFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
 import { QA_CONTEXT } from "../checks/qa.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
@@ -929,6 +929,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           // The builder asked for wider Allowed paths: a Decision Request is
           // posted, and the choice is a person's.
           actions.push(move("needs-decision", "wider-paths"), release("question"));
+          running -= 1;
+          continue;
+        }
+        if (buildQuestionsFor(issue.comments, isEngine, current.claim)) {
+          // A factory-mode Chief of Staff ended on questions it cannot rule on
+          // (ADR 0040): not a failed Attempt. Re-queuing re-plans with the answers.
+          actions.push(move("needs-decision", "build-questions"), release("question"));
           running -= 1;
           continue;
         }
