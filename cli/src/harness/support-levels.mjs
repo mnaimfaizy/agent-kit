@@ -131,10 +131,22 @@ const LEVELS = {
   antigravity: {
     "deep-scan": documented(),
     "security-audit": documented(),
-    review: documented(),
-    plan: documented(),
-    implement: documented(),
-    "review-response": documented(),
+    review: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47069605427",
+    },
+    plan: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47068109902",
+    },
+    implement: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47068557808",
+    },
+    "review-response": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47070131711",
+    },
   },
   opencode: {
     "deep-scan": documented(),
