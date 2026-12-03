@@ -480,35 +480,35 @@ One of the `max_running` places for a Factory task's Stage to run at once; a tas
 _Avoid_: lane, worker, concurrency
 
 **Spec issue**:
-An issue that has sub-issues of its own and on which the Factory has written no Claim: the parent that lists the work, never a Factory task, so it holds no Slot and is never claimed or moved.
+An issue that has sub-issues of its own and on which the Factory has written no **Claim**: the parent that lists the work, never a Factory task, so it holds no **Slot** and is never claimed or moved.
 _Avoid_: epic, parent task
 
 **Verified head**:
-The head commit of a build's pull request that the Dispatcher (or the Orchestrate engine, re-reading GitHub) has found on the task's attempt branch, open, with its checks and statuses all successful: the only end of a build that moves a task on to review.
+The head commit of a build's pull request that the **Dispatcher** (or the **Orchestrate engine**, re-reading GitHub) has found on the task's attempt branch, open, with its checks and statuses all successful: the only end of a build that moves a task on to review.
 _Avoid_: green head, passing commit
 
 **Wider-paths Decision Request**:
-The Decision Request a build raises when it cannot finish inside the Plan header's Allowed paths: it names the extra paths and why, and nothing is pushed until a person answers.
+The **Decision Request** a build raises when it cannot finish inside the Plan header's **Allowed paths**: it names the extra paths and why, and nothing is pushed until a person answers.
 _Avoid_: scope request, path override
 
 **Attempts Decision Request**:
-The one Decision Request, of kind `attempts`, that the Dispatcher posts when a Factory task has used up `max_attempts` failed Attempts; a person's answer starts the Attempts again and approves nothing.
+The one **Decision Request**, of kind `attempts`, that the **Dispatcher** posts when a Factory task has used up `max_attempts` failed **Attempts**; a person's answer starts the Attempts again and approves nothing.
 _Avoid_: retry limit notice, give-up comment
 
 **Stage check writer**:
-The shared trusted step that records a Stage check, refusing anything but a valid check; the Stage's agent never writes one, and the merge gate accepts a check only from the engine's identity.
+The shared trusted step that records a **Stage check**, refusing anything but a valid check; the Stage's agent never writes one, and the merge gate accepts a check only from the engine's identity.
 _Avoid_: status poster, verdict writer
 
 **Nit**:
-A review finding whose thread starts, on its first line, with `nit:`; it stays a thread but does not count against the review Stage check.
+A review finding whose thread starts, on its first line, with `nit:`; it stays a thread but does not count against the review **Stage check**.
 _Avoid_: minor finding, suggestion
 
 **Rulings block**:
-The trusted part of a pull request body that the Orchestrate engine writes after `Closes #<issue>`, listing each Ruling its Chief of Staff made without a person and the evidence it cites; the review Stage holds each Ruling against that evidence.
+The trusted part of a pull request body that the **Orchestrate engine** writes after `Closes #<issue>`, listing each **Ruling** its Chief of Staff made without a person and the evidence it cites; the review Stage holds each Ruling against that evidence.
 _Avoid_: decisions section, assumptions list
 
 **Run folder**:
-What one Orchestrate engine Stage run leaves on the machine: the working folder, with its Snapshot, Outbox and transcripts, moved at teardown to a user-only folder per run and per Delegation, and removed after 30 days.
+What one **Orchestrate engine** Stage run leaves on the machine: the working folder, with its **Snapshot**, **Outbox** and transcripts, moved at teardown to a user-only folder per run and per Delegation, and removed after 30 days.
 _Avoid_: run directory, log folder, workspace
 
 **Raw upload**:
@@ -516,7 +516,7 @@ The optional copy of a collected Run folder to the S3 raw-folder Sink, made only
 _Avoid_: backup, log shipping
 
 **Teardown kind**:
-Which of five ways an Orchestrate engine Stage run ended: `result`, `expiry`, `cancel`, `drain` or `restart`; named in the log line and decides what the engine writes for the run.
+Which of five ways an **Orchestrate engine** Stage run ended: `result`, `expiry`, `cancel`, `drain` or `restart`; named in the log line and decides what the engine writes for the run.
 _Avoid_: exit reason, end state
 
 **Factory control issue setup**:

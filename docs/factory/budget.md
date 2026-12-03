@@ -1,6 +1,6 @@
 # The Daily cap
 
-The Factory bounds spend per repository per UTC day in **tokens**, never money, with no ledger beyond the tracker ([ADR 0042](../adr/0042-the-factorys-daily-token-cap-is-a-reservation-summed-from-the-tracker.md), [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500)). Each sweep, on either engine, adds up what was spent today and what the running Stages may still spend, and starts a Stage only if its own cap fits in what is left. It is a throttle, not the Kill switch ([pausing](pause.md)).
+The Factory bounds spend per repository per UTC day in **tokens**, never money, with no ledger beyond the tracker ([ADR 0042](../adr/0042-the-daily-token-cap-is-a-reservation-summed-from-the-tracker.md), [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500)). Each sweep, on either engine, adds up what was spent today and what the running Stages may still spend, and starts a Stage only if its own cap fits in what is left. It is a throttle, not the Kill switch ([pausing](pause.md)).
 
 ## The rule
 
