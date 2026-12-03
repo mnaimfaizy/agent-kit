@@ -1,0 +1,92 @@
+// The whole report as one plain object (`factory-report/1`), from what the reads
+// found. Pure: the tracker's evidence, the identity of the engine and the clock
+// in, the report out, so a suite drives it over fixtures and `--json` prints it.
+
+import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
+import { WORKFLOW_ENGINE_NAME } from "../engine/workflow-engine.mjs";
+import { mergeFromConfig } from "../gate/config.mjs";
+import { DEFAULT_STAGE_LIMITS, stageLimits } from "../limits/limits.mjs";
+import { bare, DAY, gateDecisions, isoOf, taskFacts } from "./facts.mjs";
+import { gateSection } from "./gate-section.mjs";
+import { computeMetrics } from "./metrics.mjs";
+import { rolloutOf } from "./rollout.mjs";
+
+export const REPORT_SCHEMA = "factory-report/1";
+
+/** The tokens of a Stage's cap: the configured limit, else the starting one. */
+function capOf(configText) {
+  return (stage, size) => {
+    const read = stageLimits({ configText, stage, size });
+    if (read.limits) return read.limits.tokens;
+    const fallback = DEFAULT_STAGE_LIMITS[stage];
+    return (stage === "build" ? fallback[size] : fallback).tokens;
+  };
+}
+
+/**
+ * @param {{ issues: object[], writers?: string[], configText?: string | null, configProblem?: string | null, killSwitch?: "true" | "false" | null, warnings?: string[] }} read
+ * @param {{ repo: string, identity: string, now: number, days: number, gate?: boolean }} options
+ */
+export function buildReport(read, { repo, identity, now, days, gate = false }) {
+  const since = now - days * DAY;
+  const ctx = {
+    isEngine: (login) => bare(login) === bare(identity),
+    writers: new Set((read.writers ?? []).map((w) => String(w).toLowerCase())),
+    engineName: WORKFLOW_ENGINE_NAME,
+    cap: capOf(read.configText ?? null),
+  };
+  const terminal = (read.issues ?? []).filter((i) => {
+    const closed = Date.parse(i.closedAt);
+    return i.state === "CLOSED" && closed >= since && closed <= now;
+  });
+  const tasks = terminal.map((i) => taskFacts(i, ctx));
+  const metrics = computeMetrics(tasks, now);
+  const gateRead = gateSection(
+    terminal.flatMap((i) => gateDecisions(i, ctx)),
+    { now },
+  );
+
+  const problems = [];
+  const text = read.configProblem ? UNREADABLE : (read.configText ?? null);
+  const approval = planApprovalFromConfig(text);
+  const merge = mergeFromConfig(text);
+  if (read.configProblem) problems.push("the factory config could not be read");
+  else {
+    if (approval.problem) problems.push(approval.problem);
+    if (merge.problem) problems.push(merge.problem);
+  }
+  const effective = {
+    kill_switch: read.killSwitch ?? null,
+    plan_approval: approval.value,
+    merge_mode: merge.value.mode,
+    auto_tiers: merge.value.auto_tiers,
+  };
+  const rollout = problems.length
+    ? { phase: null, name: null, candidates: [], effective, next: null, problems }
+    : {
+        ...rolloutOf({
+          effective: {
+            killSwitch: effective.kill_switch,
+            planApproval: effective.plan_approval,
+            mergeMode: effective.merge_mode,
+            autoTiers: effective.auto_tiers,
+          },
+          tasks,
+          gate: gateRead,
+        }),
+        problems,
+      };
+  // `effective` is spelled the same way in both branches.
+  rollout.effective = effective;
+
+  return {
+    schema: REPORT_SCHEMA,
+    repo,
+    generated_at: isoOf(now),
+    window: { since: isoOf(since), until: isoOf(now), days },
+    ...metrics,
+    rollout,
+    ...(gate ? { gate: gateRead } : {}),
+    warnings: read.warnings ?? [],
+  };
+}

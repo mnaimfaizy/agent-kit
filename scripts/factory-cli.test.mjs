@@ -164,3 +164,71 @@ test("the CLI's runner for factory reaches gh and git only", async () => {
     spawned.join(","),
   );
 });
+
+// `agent-kit factory report`: reads only, over a fake runner with no Factory issues.
+function reportRunner() {
+  const calls = [];
+  const runner = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    const joined = args.join(" ");
+    if (args[1] === "graphql") {
+      return ok(
+        JSON.stringify({ data: { search: { pageInfo: { hasNextPage: false }, nodes: [] } } }),
+      );
+    }
+    if (/--jq \.default_branch/.test(joined)) return ok("main\n");
+    if (joined.includes("contents/")) return { status: 1, stdout: "", stderr: "HTTP 404" };
+    if (joined.includes("actions/variables/")) return ok("true\n");
+    return ok("[]");
+  };
+  return { runner, calls };
+}
+
+test("factory report --json prints the report alone and writes nothing", async () => {
+  const { runner, calls } = reportRunner();
+  const r = await run(["factory", "report", "--repo", "o/r", "--json", "--since", "7d"], {
+    runner,
+  });
+  assert.equal(r.code, 0, r.err);
+  const report = JSON.parse(r.out);
+  assert.equal(report.schema, "factory-report/1");
+  assert.equal(report.window.days, 7);
+  assert.equal(report.overall.terminal, 0);
+  assert.equal(report.overall.merge_rate, null);
+  assert.ok(calls.length > 0);
+  assert.ok(calls.every((c) => !c.includes("-X") && !c.includes("--input") && !c.includes("POST")));
+});
+
+test("factory report prints text, and --gate adds the shadow-to-on bar", async () => {
+  const { runner } = reportRunner();
+  const plain = await run(["factory", "report", "--repo", "o/r"], { runner });
+  assert.equal(plain.code, 0, plain.err);
+  assert.match(plain.out, /Factory report for o\/r: 0 terminal tasks in the last 30 days/);
+  assert.doesNotMatch(plain.out, /Shadow-to-on bar/);
+  const gate = await run(["factory", "report", "--repo", "o/r", "--gate"], { runner });
+  assert.match(gate.out, /Shadow-to-on bar \(20 decisions over 14 days/);
+});
+
+test("factory report refuses what it does not take", async () => {
+  const { runner } = reportRunner();
+  for (const args of [
+    ["--dry-run"],
+    ["--engine", "workflow"],
+    ["--since", "soon"],
+    ["--repo", "nope"],
+  ]) {
+    const r = await run(["factory", "report", ...args], { runner });
+    assert.equal(r.code, 2, args.join(" "));
+  }
+  // And sweep and setup do not take the report's options.
+  for (const sub of ["sweep", "setup"]) {
+    for (const flag of [["--json"], ["--gate"], ["--since", "7d"]]) {
+      const r = await run(["factory", sub, ...flag], { runner });
+      assert.equal(r.code, 2, `${sub} ${flag.join(" ")}`);
+      assert.match(r.err, /does not take/);
+    }
+  }
+  const unknown = await run(["factory", "nope"], { runner });
+  assert.equal(unknown.code, 2);
+  assert.match(unknown.err, /sweep`, `setup` or `report/);
+});

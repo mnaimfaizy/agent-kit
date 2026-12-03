@@ -1,0 +1,220 @@
+{
+  "note": "#10 was merged by the gate and a regression issue named it 2 days later: the latest trip is 2026-11-14. #11 was confirmed before the trip and does not count. #12 is confirmed after it. #13 is a medium tier-only hold a person merged unchanged. #14 is a low decision a person closed: diverged. #15 held, so it is no decision.",
+  "now": "2026-12-03T00:00:00Z",
+  "days": 30,
+  "read": {
+    "writers": ["maintainer"],
+    "configText": null,
+    "configProblem": null,
+    "killSwitch": "true",
+    "warnings": [],
+    "issues": [
+      {
+        "number": 10,
+        "state": "CLOSED",
+        "closedAt": "2026-11-12T00:00:00Z",
+        "createdAt": "2026-11-01T00:00:00Z",
+        "labels": ["factory:merged"],
+        "comments": [],
+        "events": [
+          {
+            "type": "labeled",
+            "label": "factory:queued",
+            "actor": "maintainer",
+            "createdAt": "2026-11-11T00:00:00Z"
+          }
+        ],
+        "refs": [
+          {
+            "kind": "issue",
+            "number": 900,
+            "createdAt": "2026-11-14T00:00:00Z",
+            "labels": ["regression"]
+          }
+        ],
+        "pulls": [
+          {
+            "number": 110,
+            "state": "MERGED",
+            "merged": true,
+            "mergedAt": "2026-11-12T00:00:00Z",
+            "mergedBy": "github-actions[bot]",
+            "branch": "factory/10/attempt-1",
+            "head": "0000000000000000000000000000000000000010",
+            "comments": [
+              {
+                "id": 1030,
+                "author": "github-actions[bot]",
+                "body": "<!-- factory:gate v=1 head=0000000000000000000000000000000000000010 -->\n**Merge gate** (shadow) for `0000000000000000000000000000000000000010`\nRisk tier: low.\nGate merged at `0000000000000000000000000000000000000010`.\n",
+                "createdAt": "2026-11-12T00:00:00Z",
+                "editedAt": null
+              }
+            ],
+            "refs": [],
+            "statuses": []
+          }
+        ]
+      },
+      {
+        "number": 11,
+        "state": "CLOSED",
+        "closedAt": "2026-11-05T00:00:00Z",
+        "createdAt": "2026-11-01T00:00:00Z",
+        "labels": ["factory:merged"],
+        "comments": [],
+        "events": [],
+        "refs": [],
+        "pulls": [
+          {
+            "number": 111,
+            "state": "MERGED",
+            "merged": true,
+            "mergedAt": "2026-11-05T00:00:00Z",
+            "mergedBy": "maintainer",
+            "branch": "factory/11/attempt-1",
+            "head": "0000000000000000000000000000000000000011",
+            "comments": [
+              {
+                "id": 1031,
+                "author": "github-actions[bot]",
+                "body": "<!-- factory:gate v=1 head=0000000000000000000000000000000000000011 -->\n**Merge gate** (shadow) for `0000000000000000000000000000000000000011`\nRisk tier: low.\nWould merge at `0000000000000000000000000000000000000011`.\n",
+                "createdAt": "2026-11-10T00:00:00Z",
+                "editedAt": null
+              }
+            ],
+            "refs": [],
+            "statuses": []
+          }
+        ]
+      },
+      {
+        "number": 12,
+        "state": "CLOSED",
+        "closedAt": "2026-11-20T00:00:00Z",
+        "createdAt": "2026-11-01T00:00:00Z",
+        "labels": ["factory:merged"],
+        "comments": [],
+        "events": [],
+        "refs": [],
+        "pulls": [
+          {
+            "number": 112,
+            "state": "MERGED",
+            "merged": true,
+            "mergedAt": "2026-11-20T00:00:00Z",
+            "mergedBy": "maintainer",
+            "branch": "factory/12/attempt-1",
+            "head": "0000000000000000000000000000000000000012",
+            "comments": [
+              {
+                "id": 1032,
+                "author": "github-actions[bot]",
+                "body": "<!-- factory:gate v=1 head=0000000000000000000000000000000000000012 -->\n**Merge gate** (shadow) for `0000000000000000000000000000000000000012`\nRisk tier: low.\nWould merge at `0000000000000000000000000000000000000012`.\n",
+                "createdAt": "2026-11-10T00:00:00Z",
+                "editedAt": null
+              }
+            ],
+            "refs": [],
+            "statuses": []
+          }
+        ]
+      },
+      {
+        "number": 13,
+        "state": "CLOSED",
+        "closedAt": "2026-11-21T00:00:00Z",
+        "createdAt": "2026-11-01T00:00:00Z",
+        "labels": ["factory:merged"],
+        "comments": [],
+        "events": [],
+        "refs": [],
+        "pulls": [
+          {
+            "number": 113,
+            "state": "MERGED",
+            "merged": true,
+            "mergedAt": "2026-11-21T00:00:00Z",
+            "mergedBy": "maintainer",
+            "branch": "factory/13/attempt-1",
+            "head": "0000000000000000000000000000000000000013",
+            "comments": [
+              {
+                "id": 1033,
+                "author": "github-actions[bot]",
+                "body": "<!-- factory:gate v=1 head=0000000000000000000000000000000000000013 -->\n**Merge gate** (shadow) for `0000000000000000000000000000000000000013`\nRisk tier: medium.\nHeld: tier medium only (would merge at `0000000000000000000000000000000000000013`).\n",
+                "createdAt": "2026-11-10T00:00:00Z",
+                "editedAt": null
+              }
+            ],
+            "refs": [],
+            "statuses": []
+          }
+        ]
+      },
+      {
+        "number": 14,
+        "state": "CLOSED",
+        "closedAt": "2026-11-22T00:00:00Z",
+        "createdAt": "2026-11-01T00:00:00Z",
+        "labels": ["factory:needs-decision"],
+        "comments": [],
+        "events": [],
+        "refs": [],
+        "pulls": [
+          {
+            "number": 114,
+            "state": "CLOSED",
+            "merged": false,
+            "mergedAt": null,
+            "mergedBy": "",
+            "branch": "factory/14/attempt-1",
+            "head": "0000000000000000000000000000000000000014",
+            "comments": [
+              {
+                "id": 1034,
+                "author": "github-actions[bot]",
+                "body": "<!-- factory:gate v=1 head=0000000000000000000000000000000000000014 -->\n**Merge gate** (shadow) for `0000000000000000000000000000000000000014`\nRisk tier: low.\nWould merge at `0000000000000000000000000000000000000014`.\n",
+                "createdAt": "2026-11-10T00:00:00Z",
+                "editedAt": null
+              }
+            ],
+            "refs": [],
+            "statuses": []
+          }
+        ]
+      },
+      {
+        "number": 15,
+        "state": "CLOSED",
+        "closedAt": "2026-11-23T00:00:00Z",
+        "createdAt": "2026-11-01T00:00:00Z",
+        "labels": ["factory:merged"],
+        "comments": [],
+        "events": [],
+        "refs": [],
+        "pulls": [
+          {
+            "number": 115,
+            "state": "MERGED",
+            "merged": true,
+            "mergedAt": "2026-11-23T00:00:00Z",
+            "mergedBy": "maintainer",
+            "branch": "factory/15/attempt-1",
+            "head": "0000000000000000000000000000000000000015",
+            "comments": [
+              {
+                "id": 1035,
+                "author": "github-actions[bot]",
+                "body": "<!-- factory:gate v=1 head=0000000000000000000000000000000000000015 -->\n**Merge gate** (shadow) for `0000000000000000000000000000000000000015`\nRisk tier: low.\nHeld: required CI is not green.\n",
+                "createdAt": "2026-11-22T00:00:00Z",
+                "editedAt": null
+              }
+            ],
+            "refs": [],
+            "statuses": []
+          }
+        ]
+      }
+    ]
+  }
+}
