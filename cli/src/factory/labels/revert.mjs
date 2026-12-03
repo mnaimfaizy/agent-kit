@@ -25,8 +25,9 @@ const RESTART = new RegExp(
 export const TRIGGER_REFUSED_MARKER = "<!-- factory:trigger-refused -->";
 
 /** A login as one plain marker value: anything else becomes `_`. */
-export const plain = (login) =>
-  String(login ?? "unknown").replace(/[^A-Za-z0-9._:+-]/g, "_") || "unknown";
+export function plain(login) {
+  return String(login ?? "unknown").replace(/[^A-Za-z0-9._:+-]/g, "_") || "unknown";
+}
 
 /** The revert comment, for `label` reverted `count` times, the latest by `actor` at `at`. */
 export function renderRevert({ label, count, actor, at, target }) {
