@@ -54,7 +54,7 @@ const run = (g, extra = {}) => {
   return { code, out: out.join("\n"), err: err.join("\n") };
 };
 
-test("it stops the Dispatcher and the five Stage Callers", () => {
+test("it stops the Dispatcher, the five Stage Callers and the merge Caller", () => {
   assert.deepEqual(STOP_WORKFLOWS, [
     "factory-dispatcher.yml",
     "factory-plan.yml",
@@ -62,6 +62,7 @@ test("it stops the Dispatcher and the five Stage Callers", () => {
     "factory-review.yml",
     "factory-qa.yml",
     "factory-security.yml",
+    "factory-merge.yml",
   ]);
   assert.ok(STOP_STATUSES.includes("queued") && STOP_STATUSES.includes("in_progress"));
 });
@@ -97,7 +98,7 @@ test("nothing running is stopped, and says so", () => {
 
 test("a workflow the repository does not have is skipped", () => {
   const g = fake({
-    missing: ["factory-qa.yml", "factory-security.yml"],
+    missing: ["factory-qa.yml", "factory-security.yml", "factory-merge.yml"],
     runs: { "factory-plan.yml:queued": [5] },
   });
   const r = run(g);

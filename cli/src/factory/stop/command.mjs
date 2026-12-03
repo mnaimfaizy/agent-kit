@@ -7,10 +7,11 @@
 
 import { callerFile } from "../engine/workflow-engine.mjs";
 
-/** The workflows a stop reaches: the Dispatcher, then each Stage's Caller. */
+/** The workflows a stop reaches: the Dispatcher, then each Stage's Caller and the merge gate's. */
 export const STOP_WORKFLOWS = Object.freeze([
   "factory-dispatcher.yml",
   ...["plan", "build", "review", "qa", "security"].map(callerFile),
+  "factory-merge.yml",
 ]);
 
 /** The run states that are still going or about to. */
