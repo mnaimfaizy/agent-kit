@@ -7,12 +7,14 @@ import { test } from "node:test";
 
 import {
   acquireLease,
+  isLeaseAuthor,
   leaseMs,
   LEASE_MISSED_SWEEPS,
   parseLease,
   releaseLease,
   renewLease,
   renderLease,
+  standingLease,
 } from "../cli/src/factory/engine/lease.mjs";
 import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
 import { acquireLock } from "../cli/src/factory/engine/lockfile.mjs";
@@ -113,9 +115,23 @@ test("the lease marker round-trips and a let-go lease is marked", () => {
 
 test("a second engine finds the lease live and is refused, naming the host", () => {
   const tracker = fakeTracker([]);
-  const a = acquireLease({ tracker, id: "a", host: "alpha", now: () => T0, pollMs: POLL });
+  const a = acquireLease({
+    tracker,
+    identity: DEV,
+    id: "a",
+    host: "alpha",
+    now: () => T0,
+    pollMs: POLL,
+  });
   assert.ok(a.held);
-  const b = acquireLease({ tracker, id: "b", host: "beta", now: () => T0 + 1000, pollMs: POLL });
+  const b = acquireLease({
+    tracker,
+    identity: DEV,
+    id: "b",
+    host: "beta",
+    now: () => T0 + 1000,
+    pollMs: POLL,
+  });
   assert.equal(b.refused.host, "alpha");
   assert.equal(b.held, undefined);
   // The refused engine left nothing standing.
@@ -124,22 +140,33 @@ test("a second engine finds the lease live and is refused, naming the host", () 
 
 test("a repository without a control issue has no lease to take", () => {
   const tracker = fakeTracker([], { control: false });
-  assert.deepEqual(acquireLease({ tracker, id: "a", host: "h", now: () => T0, pollMs: POLL }), {
-    missing: true,
-  });
+  assert.deepEqual(
+    acquireLease({ tracker, identity: DEV, id: "a", host: "h", now: () => T0, pollMs: POLL }),
+    {
+      missing: true,
+    },
+  );
 });
 
 test("renewal every sweep keeps the lease; five missed sweeps let it expire, not four", () => {
   const tracker = fakeTracker([]);
   let now = T0;
   const clock = () => now;
-  const a = acquireLease({ tracker, id: "a", host: "alpha", now: clock, pollMs: POLL });
+  const a = acquireLease({
+    tracker,
+    identity: DEV,
+    id: "a",
+    host: "alpha",
+    now: clock,
+    pollMs: POLL,
+  });
   // Renewed on every sweep for ten sweeps: another engine is always refused.
   for (let sweep = 1; sweep <= 10; sweep += 1) {
     now += POLL;
     assert.ok(
       renewLease({
         tracker,
+        identity: DEV,
         id: "a",
         host: "alpha",
         commentId: a.commentId,
@@ -147,19 +174,33 @@ test("renewal every sweep keeps the lease; five missed sweeps let it expire, not
         pollMs: POLL,
       }).renewed,
     );
-    assert.ok(acquireLease({ tracker, id: "b", host: "beta", now: clock, pollMs: POLL }).refused);
+    assert.ok(
+      acquireLease({ tracker, identity: DEV, id: "b", host: "beta", now: clock, pollMs: POLL })
+        .refused,
+    );
   }
   // Then `a` misses its sweeps. After four missed sweeps the lease still stands.
   now += (LEASE_MISSED_SWEEPS - 1) * POLL;
-  assert.ok(acquireLease({ tracker, id: "b", host: "beta", now: clock, pollMs: POLL }).refused);
+  assert.ok(
+    acquireLease({ tracker, identity: DEV, id: "b", host: "beta", now: clock, pollMs: POLL })
+      .refused,
+  );
   // After five it has expired and `b` takes it over.
   now += POLL;
   assert.equal(leaseMs(POLL), LEASE_MISSED_SWEEPS * POLL);
-  const b = acquireLease({ tracker, id: "b", host: "beta", now: clock, pollMs: POLL });
+  const b = acquireLease({
+    tracker,
+    identity: DEV,
+    id: "b",
+    host: "beta",
+    now: clock,
+    pollMs: POLL,
+  });
   assert.ok(b.held);
   // `a`, coming back, finds the lease is another's and must stop.
   const back = renewLease({
     tracker,
+    identity: DEV,
     id: "a",
     host: "alpha",
     commentId: a.commentId,
@@ -171,7 +212,14 @@ test("renewal every sweep keeps the lease; five missed sweeps let it expire, not
 
 test("a lease that is let go at teardown frees the repository at once", () => {
   const tracker = fakeTracker([]);
-  const a = acquireLease({ tracker, id: "a", host: "alpha", now: () => T0, pollMs: POLL });
+  const a = acquireLease({
+    tracker,
+    identity: DEV,
+    id: "a",
+    host: "alpha",
+    now: () => T0,
+    pollMs: POLL,
+  });
   releaseLease({
     tracker,
     id: "a",
@@ -180,12 +228,22 @@ test("a lease that is let go at teardown frees the repository at once", () => {
     now: () => T0,
     pollMs: POLL,
   });
-  assert.ok(acquireLease({ tracker, id: "b", host: "beta", now: () => T0 + 1, pollMs: POLL }).held);
+  assert.ok(
+    acquireLease({ tracker, identity: DEV, id: "b", host: "beta", now: () => T0 + 1, pollMs: POLL })
+      .held,
+  );
 });
 
 test("a new start reuses the comment of a lease that ended, so the control issue does not collect one per run", () => {
   const tracker = fakeTracker([]);
-  const a = acquireLease({ tracker, id: "a", host: "alpha", now: () => T0, pollMs: POLL });
+  const a = acquireLease({
+    tracker,
+    identity: DEV,
+    id: "a",
+    host: "alpha",
+    now: () => T0,
+    pollMs: POLL,
+  });
   releaseLease({
     tracker,
     id: "a",
@@ -194,13 +252,27 @@ test("a new start reuses the comment of a lease that ended, so the control issue
     now: () => T0,
     pollMs: POLL,
   });
-  const b = acquireLease({ tracker, id: "b", host: "beta", now: () => T0 + 1, pollMs: POLL });
+  const b = acquireLease({
+    tracker,
+    identity: DEV,
+    id: "b",
+    host: "beta",
+    now: () => T0 + 1,
+    pollMs: POLL,
+  });
   assert.ok(b.held);
   assert.equal(b.commentId, a.commentId);
   assert.equal(tracker.controlIssue.comments.length, 1);
   // A lease that expired without being let go is reused the same way.
   const later = T0 + 2 * leaseMs(POLL);
-  const c = acquireLease({ tracker, id: "c", host: "gamma", now: () => later, pollMs: POLL });
+  const c = acquireLease({
+    tracker,
+    identity: DEV,
+    id: "c",
+    host: "gamma",
+    now: () => later,
+    pollMs: POLL,
+  });
   assert.equal(c.commentId, a.commentId);
   assert.equal(parseLease(tracker.controlIssue.comments[0].body).id, "c");
 });
@@ -739,4 +811,51 @@ test("the brief builder fences the issue text and the flag parser reads the limi
     "scan-minutes": "2",
   });
   assert.deepEqual(limitFlagsOf(undefined), {});
+});
+
+test("a lease planted by another author is ignored: it neither refuses nor blocks an engine", () => {
+  const tracker = fakeTracker([]);
+  const planted = renderLease({
+    id: "mallory",
+    host: "evil",
+    expires: new Date(T0 + 365 * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+  });
+  tracker.controlIssue.comments.push({ id: 5, author: "mallory", editor: null, body: planted });
+  const a = acquireLease({
+    tracker,
+    identity: DEV,
+    id: "a",
+    host: "alpha",
+    now: () => T0,
+    pollMs: POLL,
+  });
+  assert.ok(a.held, "the planted lease does not stand");
+  assert.notEqual(a.commentId, 5, "and its comment is not reused as the engine's own");
+  assert.equal(tracker.controlIssue.comments.find((c) => c.id === 5).body, planted);
+  // Renewal does not find the planted lease standing either.
+  assert.ok(
+    renewLease({
+      tracker,
+      identity: DEV,
+      id: "a",
+      host: "alpha",
+      commentId: a.commentId,
+      now: () => T0 + POLL,
+      pollMs: POLL,
+    }).renewed,
+  );
+  // The engine's own login counts however it is cased, with or without `[bot]`.
+  assert.ok(isLeaseAuthor("Dev-User", "dev-user"));
+  assert.ok(isLeaseAuthor("github-actions[bot]", "github-actions"));
+  assert.ok(!isLeaseAuthor("mallory", "dev-user"));
+  assert.equal(standingLease(tracker.controlIssue.comments, T0, "mallory").id, "mallory");
+  assert.equal(standingLease(tracker.controlIssue.comments, T0, DEV).id, "a");
+});
+
+test("an engine whose identity is unknown takes no lease", () => {
+  const tracker = fakeTracker([]);
+  assert.throws(
+    () => acquireLease({ tracker, id: "a", host: "alpha", now: () => T0, pollMs: POLL }),
+    /needs the engine's identity/,
+  );
 });

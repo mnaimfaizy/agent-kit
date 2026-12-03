@@ -240,7 +240,7 @@ async function runEngine(
   }
   const tracker = createGithubTracker({ gh, repo: slug });
   const id = uuid();
-  const leaseDeps = { tracker, id, host, now: clock, pollMs };
+  const leaseDeps = { tracker, identity, id, host, now: clock, pollMs };
   let lease;
   try {
     lease = acquireLease(leaseDeps);
