@@ -18,8 +18,15 @@ export const LOCAL_ENGINE_NAME = "orchestrate";
  *   context: () => object,
  *   merge?: (action: object) => void,
  *   onRunsChanged?: (running: number) => void,
+ *   onTeardown?: (end: object) => Promise<void> | void,
+ *   classifyCancel?: (run: { issue: number, stage: string, claim: string }) => "expiry" | "cancel",
  *   log?: (line: string) => void,
- * }} deps  `pipelines[stage](ctx)` gets `{ issue, stage, attempt, claim, signal }` and
+ * }} deps `onTeardown({ issue, stage, attempt, claim, kind, result, trace })` runs once as each run
+ *   ends, whatever ended it: `kind` is `result` (the pipeline returned), `expiry` or `cancel` (the sweep
+ *   cancelled it; `classifyCancel` says which), or `drain` (the drain or the second signal). The run is
+ *   still counted until it returns, so `idle()` waits for it. `trace` is an object the pipeline fills
+ *   (`delegations`, `head`, `launcherCode`) for the Run Record.
+ *  `pipelines[stage](ctx)` gets `{ issue, stage, attempt, claim, signal }` and
  *   what `context()` returns (the PAT's `gh`, the tracker, the Launcher, the paths).
  */
 export function createLocalEngine({
@@ -28,6 +35,8 @@ export function createLocalEngine({
   context,
   merge,
   onRunsChanged = () => {},
+  onTeardown = () => {},
+  classifyCancel = () => "cancel",
   log = () => {},
 }) {
   /** @type {Map<string, { issue: number, stage: string, claim: string, controller: AbortController, done: Promise<void> }>} */
@@ -36,6 +45,8 @@ export function createLocalEngine({
   const finished = new Set();
   /** Nonces of runs this engine cancelled. */
   const cancelled = new Set();
+  /** Why each cancelled run was cancelled: the teardown kind. */
+  const why = new Map();
 
   const engine = {
     name: LOCAL_ENGINE_NAME,
@@ -50,6 +61,8 @@ export function createLocalEngine({
       if (!pipeline) throw new Error(`this engine has no ${stage} pipeline`);
       if (runs.has(claim)) return;
       const controller = new AbortController();
+      const trace = {};
+      let result;
       const done = Promise.resolve()
         .then(() =>
           // Cancelled before it began: nothing starts.
@@ -62,12 +75,34 @@ export function createLocalEngine({
                 attempt: Number(attempt),
                 claim,
                 signal: controller.signal,
+                trace,
               }),
         )
+        .then((value) => {
+          result = value;
+        })
         .catch((error) => {
           log(
             `#${issue} ${stage} pipeline failed: ${error instanceof Error ? error.message : error}`,
           );
+        })
+        .then(async () => {
+          const kind = controller.signal.aborted ? (why.get(claim) ?? "cancel") : "result";
+          try {
+            await onTeardown({
+              issue: Number(issue),
+              stage,
+              attempt: Number(attempt),
+              claim,
+              kind,
+              result,
+              trace,
+            });
+          } catch (error) {
+            log(
+              `#${issue} ${stage} teardown failed: ${error instanceof Error ? error.message : error}`,
+            );
+          }
         })
         .finally(() => {
           runs.delete(claim);
@@ -79,10 +114,21 @@ export function createLocalEngine({
     },
 
     /** Aborts the run holding this nonce, if it is still going. Returns the nonces it stopped. */
-    cancelStage({ claim }) {
+    cancelStage({ claim }, kind) {
       const run = runs.get(claim);
       if (!run) return [];
       cancelled.add(claim);
+      if (!why.has(claim)) {
+        let named = kind;
+        if (!named) {
+          try {
+            named = classifyCancel({ issue: run.issue, stage: run.stage, claim });
+          } catch {
+            named = "cancel";
+          }
+        }
+        why.set(claim, named);
+      }
       run.controller.abort();
       return [claim];
     },
@@ -115,7 +161,7 @@ export function createLocalEngine({
       stopTimer.abort();
       const stopped = [];
       if (expired && runs.size) {
-        for (const run of [...runs.values()]) stopped.push(...engine.cancelStage(run));
+        for (const run of [...runs.values()]) stopped.push(...engine.cancelStage(run, "drain"));
         await engine.idle();
       }
       return stopped;
@@ -123,7 +169,7 @@ export function createLocalEngine({
 
     /** Stops every run at once (the second Ctrl-C). */
     cancelAll() {
-      for (const run of [...runs.values()]) engine.cancelStage(run);
+      for (const run of [...runs.values()]) engine.cancelStage(run, "drain");
     },
   };
   return engine;

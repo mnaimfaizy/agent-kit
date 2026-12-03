@@ -171,6 +171,8 @@ async function plan(ctx, commands) {
       limitFlags: limitFlagsOf(limits.outputs.flags),
       signal: ctx.signal,
     });
+    // What the Run Record's `exit` is read from: only a run that reached the Launcher has one.
+    if (ctx.trace) ctx.trace.launcherCode = code;
   }
   // A run that was cancelled leaves no note and no release: its Claim is released by
   // the sweep (paused, expired) or by the drain (stopped).
@@ -195,6 +197,7 @@ function checked(stage, { target, start, check, checkEnv = () => ({}), needsRun 
     const found = step(target, ctx, ["--issue", String(ctx.issue)]);
     if (found.code !== 0) return { outcome: "failed", code: found.code };
     const { head_sha: sha, pr_number: pr } = found.outputs;
+    if (ctx.trace) ctx.trace.head = sha;
     step(start, ctx, ["--sha", sha]);
     if (ctx.signal.aborted) return { outcome: "cancelled" };
     const args =

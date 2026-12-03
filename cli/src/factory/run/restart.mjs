@@ -57,6 +57,7 @@ export function releaseOwnClaims({ tracker, engine, reason, only = () => true, l
           issue: issue.number,
           claim: claim.claim,
           stage: claim.stage,
+          attempt: claim.attempt,
           labels: issue.labels ?? [],
         });
       } catch (error) {

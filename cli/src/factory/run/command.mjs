@@ -14,7 +14,16 @@
 // Exit codes: 0 drained or swept (`--once`), 1 refused (token, lease, lock) or the
 // lease was lost, 2 not runnable (usage, missing secrets), 130 stopped at once.
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
@@ -23,13 +32,16 @@ import { acquireLease, leaseMs, releaseLease, renewLease } from "../engine/lease
 import { acquireLock, stateDirOf } from "../engine/lockfile.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { runFromEnvironment } from "../sweep/run.mjs";
+import { claimsOf } from "../sweep/sweep-core.mjs";
+import { createS3 } from "../records/s3.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
 import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
-import { readSecrets } from "./secrets.mjs";
+import { readSecrets, readSinks } from "./secrets.mjs";
+import { createTeardown } from "./teardown.mjs";
 import { checkToken } from "./token.mjs";
 
 export const DEFAULT_POLL_MS = 60_000;
@@ -77,6 +89,8 @@ const alivePid = (pid) => {
  *   env: Record<string, string | undefined>,
  *   repo?: string,
  *   once?: boolean,
+ *   uploadRaw?: boolean,
+ *   fetch?: Function,
  *   drainMs?: number,
  *   pollMs?: number,
  *   cwd?: string,
@@ -139,6 +153,8 @@ async function runEngine(
     env,
     repo,
     once = false,
+    uploadRaw = false,
+    fetch = globalThis.fetch,
     drainMs = DEFAULT_DRAIN_MS,
     pollMs = DEFAULT_POLL_MS,
     cwd = process.cwd(),
@@ -148,7 +164,16 @@ async function runEngine(
     pid = process.pid,
     platform = process.platform,
     home = homedir(),
-    fs = { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync },
+    fs = {
+      mkdirSync,
+      writeFileSync,
+      readFileSync,
+      rmSync,
+      existsSync,
+      readdirSync,
+      statSync,
+      chmodSync,
+    },
     alive = alivePid,
     uuid = () => globalThis.crypto.randomUUID(),
     nonce,
@@ -175,6 +200,12 @@ async function runEngine(
   const secrets = readSecrets({ env, runner });
   if (secrets.refused) {
     err(`factory run: refused: ${secrets.refused}`);
+    return 2;
+  }
+  // The Sinks' settings and keys: read once, held in these closures only.
+  const sinks = readSinks({ env, runner, uploadRaw });
+  if (sinks.refused) {
+    err(`factory run: refused: ${sinks.refused}`);
     return 2;
   }
   const gh = createGh({ runner, token: secrets.token });
@@ -242,6 +273,36 @@ async function runEngine(
   const realLaunch = launch ?? createLauncher({ runner, env: stageEnv, cwd, platform, log });
   const stagePipelines = pipelines ?? createPipelines({}, { factory: realLaunch.factory === true });
   const runsDir = join(stateDir, "runs");
+  const s3 = sinks.raw
+    ? createS3({
+        endpoint: sinks.raw.endpoint,
+        bucket: sinks.raw.bucket,
+        region: sinks.raw.region,
+        accessKeyId: sinks.raw.accessKeyId,
+        secretAccessKey: sinks.raw.secretAccessKey,
+        fetch,
+        now: () => new Date(clock()),
+      })
+    : null;
+  const teardown = createTeardown({
+    fs,
+    runsDir,
+    slug,
+    identity,
+    sink: sinks.records,
+    s3,
+    uploadRaw,
+    fetch,
+    now: clock,
+    log,
+  });
+  // A cancel is an `expiry` when the run's Claim has run out, else a plain `cancel`.
+  const classifyCancel = ({ claim }) => {
+    for (const issue of tracker.readState().issues ?? [])
+      for (const c of claimsOf(issue, { name: LOCAL_ENGINE_NAME, identity }))
+        if (c.claim === claim) return Date.parse(c.expires) <= clock() ? "expiry" : "cancel";
+    return "cancel";
+  };
   const bundleEnv = { GITHUB_REPOSITORY: slug, AGENT_KIT_FACTORY_IDENTITY: identity };
   const engine = createLocalEngine({
     identity,
@@ -288,6 +349,8 @@ async function runEngine(
       runMergeRecord({ ...io, err: log });
     },
     onRunsChanged: (running) => awake.update(running),
+    onTeardown: teardown.teardown,
+    classifyCancel,
     log,
   });
   ctl.engine = engine;
@@ -298,10 +361,13 @@ async function runEngine(
   const left = releaseOwnClaims({ tracker, engine: claimEngine, reason: "engine-restart", log });
   for (const r of left)
     log(`restart: released ${r.stage} Claim ${r.claim} on #${r.issue} (engine-restart)`);
+  // Its run folders are collected too, and each Stage's record written as `no-result`.
+  await teardown.restart({ left });
 
   out(
-    `factory run: ${slug} as ${identity} on ${host}; polling every ${pollMs / 1000}s${once ? " (once)" : ""}`,
+    `factory run: ${slug} as ${identity} on ${host}; polling every ${pollMs / 1000}s${once ? " (once)" : ""}; raw upload ${uploadRaw ? "on" : "off"}`,
   );
+  if (sinks.notice) out(`notice: ${sinks.notice}`);
 
   let exit = 0;
   const killSwitch = () => {

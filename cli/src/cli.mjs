@@ -317,6 +317,9 @@ Options for factory run (the Orchestrate engine, preview; one engine per reposit
                   cancels them (default 10m; 90s, 10m, 2h). A second Ctrl-C
                   stops at once.
   --poll <dur>    The time between sweeps (default 60s, at least 30s).
+  --upload-raw    Also upload each run folder to the S3 raw-folder Sink, once its
+                  bucket's lifecycle expires raw/ (never the security Stage).
+                  Without it nothing raw leaves the machine.
 Exit codes: 0 drained or swept, 1 refused (token, lease, lock), 2 usage error
 or a missing secret, 130 stopped at once.
 
@@ -348,7 +351,18 @@ Options for upgrade:
 
 const COMMAND_OPTIONS = {
   doctor: ["ci", "strict", "repo"],
-  factory: ["repo", "dry-run", "engine", "since", "json", "gate", "once", "drain", "poll"],
+  factory: [
+    "repo",
+    "dry-run",
+    "engine",
+    "since",
+    "json",
+    "gate",
+    "once",
+    "drain",
+    "poll",
+    "upload-raw",
+  ],
   harness: ["trusted-ref", "default-branch"],
   init: [
     "tag",
@@ -461,6 +475,7 @@ export async function main(argv, io) {
         once: { type: "boolean" },
         drain: { type: "string" },
         poll: { type: "string" },
+        "upload-raw": { type: "boolean" },
         factory: { type: "boolean" },
         engine: { type: "string" },
         codeowners: { type: "string" },
@@ -542,7 +557,9 @@ export async function main(argv, io) {
       return 2;
     }
     const runOnly =
-      rest[0] === "run" ? [] : ["once", "drain", "poll"].filter((k) => values[k] !== undefined);
+      rest[0] === "run"
+        ? []
+        : ["once", "drain", "poll", "upload-raw"].filter((k) => values[k] !== undefined);
     if (runOnly.length) {
       stderr(`factory ${rest[0]} does not take ${runOnly.map((k) => `--${k}`).join(", ")}`);
       return 2;
@@ -727,6 +744,7 @@ export async function main(argv, io) {
       env: io.env ?? process.env,
       repo: values.repo,
       once: Boolean(values.once),
+      uploadRaw: Boolean(values["upload-raw"]),
       cwd,
       ...(drainMs === undefined ? {} : { drainMs }),
       ...(pollMs === undefined ? {} : { pollMs }),

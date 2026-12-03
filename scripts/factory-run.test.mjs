@@ -187,6 +187,11 @@ function memoryFs() {
     },
     readFileSync: (path) => files.get(path),
     rmSync: (path) => files.delete(path),
+    // The runs folder: nothing in it, so the start-up collection has nothing to do.
+    existsSync: () => false,
+    readdirSync: () => [],
+    statSync: () => ({ mtimeMs: 0 }),
+    chmodSync() {},
   };
 }
 

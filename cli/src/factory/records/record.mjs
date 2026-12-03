@@ -34,6 +34,8 @@ const CHECK_CONTEXT = Object.freeze({
 });
 
 const REPO = /^github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+/** An Orchestrate-engine run id: the skill's id pattern, behind `orc-`. */
+export const ORC_ID = /^orc-[A-Za-z0-9][A-Za-z0-9._:-]{0,58}$/;
 const WHOLE = /^(?:0|[1-9][0-9]{0,15})$/;
 const SHA = /^[0-9a-f]{40}$/;
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
@@ -160,8 +162,15 @@ const RUN_KEYS = Object.freeze([
   "model_requests",
   "denials",
   "duration_seconds",
+  "raw_upload",
 ]);
-const OPTIONAL = Object.freeze(["tokens", "model_requests", "denials", "duration_seconds"]);
+const OPTIONAL = Object.freeze([
+  "tokens",
+  "model_requests",
+  "denials",
+  "duration_seconds",
+  "raw_upload",
+]);
 const REQUIRED = RUN_KEYS.filter((key) => !OPTIONAL.includes(key));
 
 /** This job's copy of the safe-field check for a Stage record: a closed shape of ids, numbers and enums. */
@@ -181,7 +190,13 @@ export function checkStageRecord(record) {
     if (Object.hasOwn(run, key) && !ok) problems.push(`run.${key}: is not valid`);
   };
   const int = (v) => Number.isSafeInteger(v) && v >= 0;
-  bad("id", typeof run.id === "string" && /^gha-[1-9][0-9]*-[1-9][0-9]*$/.test(run.id));
+  // A Workflow-engine id is `gha-<run>-<attempt>`; an Orchestrate-engine id is `orc-<Claim nonce>`
+  // (and `orc-<nonce>-<delegation>` for a Delegation's run). The id says which engine wrote it.
+  bad(
+    "id",
+    typeof run.id === "string" &&
+      (run.engine === "orchestrate" ? ORC_ID : /^gha-[1-9][0-9]*-[1-9][0-9]*$/).test(run.id),
+  );
   bad(
     "repo",
     typeof run.repo === "string" && REPO.test(run.repo) && run.repo === run.repo.toLowerCase(),
@@ -198,8 +213,10 @@ export function checkStageRecord(record) {
   bad(
     "parent_run_id",
     run.parent_run_id === null ||
-      (typeof run.parent_run_id === "string" && /^gha-[1-9][0-9]*$/.test(run.parent_run_id)),
+      (typeof run.parent_run_id === "string" &&
+        (run.engine === "orchestrate" ? ORC_ID : /^gha-[1-9][0-9]*$/).test(run.parent_run_id)),
   );
+  bad("raw_upload", typeof run.raw_upload === "boolean");
   bad("stage_check", run.stage_check === null || CHECKS.includes(run.stage_check));
   bad("recorded_at", typeof run.recorded_at === "string" && ISO.test(run.recorded_at));
   bad("exit", EXITS.includes(run.exit));

@@ -125,6 +125,10 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       regate: "",
     };
     const live = () => [...state.delegations.values()];
+    // The Run Record's view of this run: each Delegation (its id and Launcher exit code)
+    // is the build run's child, whatever ends the Stage.
+    const trace = ctx.trace ?? {};
+    trace.delegations = [];
 
     const readPull = () => {
       const pull = host.pull(branch);
@@ -172,6 +176,8 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       const controller = new AbortController();
       ctx.signal.addEventListener("abort", () => controller.abort(), { once: true });
       const entry = { id, state: "running", report: "", controller, inbox: 0 };
+      const traced = { id, code: null };
+      trace.delegations.push(traced);
       entry.done = Promise.resolve()
         .then(() =>
           ctx.launch({
@@ -191,6 +197,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         )
         .then(
           (code) => {
+            traced.code = code;
             if (entry.state === "cancelled") return;
             entry.state = code === 0 ? "done" : "failed";
             entry.report = host.fs.read(join(d, "result.json")) ?? `exit ${code}`;
@@ -398,6 +405,10 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       chiefCtl.abort();
     }
     await chief;
+    // The Launcher's own exit, as the Run Record reads it: a fired limit (3) stays; a Chief of
+    // Staff stopped after it had ended the Stage did not fail.
+    if (!ctx.signal.aborted)
+      trace.launcherCode = exitCode === 3 ? 3 : state.result !== null ? 0 : exitCode;
     if (!ctx.signal.aborted) pump();
     // Every Delegation is a sibling sandbox: torn down with the Stage that started it.
     for (const d of live()) if (d.state === "running") d.controller.abort();
@@ -431,6 +442,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         state.regate === "passed";
       if (verified) {
         release(0);
+        trace.head = pull.head;
         return { outcome: "done", head: pull.head };
       }
       return failed(["the head the Chief of Staff named is not a verified head on GitHub"]);
