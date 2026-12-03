@@ -372,6 +372,11 @@ jobs:
             echo
             echo "$BODY"
             echo "</untrusted_issue_context>"
+            if [ "${FACTORY:-false}" = true ]; then
+              # The answers to the task's last Decision Request, if it has an
+              # answered one (a write user's reply). Prints nothing otherwise.
+              node .github/agent-factory/sweep.mjs plan-answers --issue "$ISSUE"
+            fi
           } > "$GITHUB_WORKSPACE/planner-brief.md"
 
       - name: Stage read-confinement hook outside the workspace
