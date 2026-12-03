@@ -27,6 +27,7 @@ import { collectRunFolder, leftoverFolders, pruneCollected } from "./collect.mjs
 
 export const TEARDOWN_KINDS = Object.freeze(["result", "expiry", "cancel", "drain", "restart"]);
 const SHA = /^[0-9a-f]{40}$/;
+const CHECK_STATES = ["pending", "success", "failure", "error"];
 const CHECKED = ["review", "qa", "security"];
 
 /** The working folder's name for a Claim nonce, as `runDir` makes it. */
@@ -146,33 +147,44 @@ export function createTeardown({
 
     try {
       const head = trace.head ?? result?.head ?? null;
+      // A state the record does not know (a check can say anything) is no Stage check, not a lost record.
       const stageCheck =
-        CHECKED.includes(stage) && typeof result?.state === "string" ? result.state : null;
+        CHECKED.includes(stage) && CHECK_STATES.includes(result?.state) ? result.state : null;
       const base = { repo, task: issue, attempt, rawUpload: uploadRaw, now: now() };
-      const parent = buildEngineRecord({
-        ...base,
-        runId,
-        stage,
-        headSha: typeof head === "string" && SHA.test(head) ? head : null,
-        stageCheck,
-        code: trace.launcherCode ?? null,
-        usageText: usage,
-      });
-      for (const d of delegations)
-        await keep(
-          buildEngineRecord({
-            ...base,
-            runId: d.runId,
-            parentRunId: runId,
-            stage: "build",
-            code: d.code ?? null,
-            usageText: delegationUsage.get(d.id),
-          }),
-          tag,
-        );
-      await keep(parent, tag);
+      // Each record stands alone: one that cannot be built never costs the others.
+      const records = [
+        ...delegations.map((d) => ({
+          ...base,
+          runId: d.runId,
+          parentRunId: runId,
+          stage: "build",
+          code: d.code ?? null,
+          usageText: delegationUsage.get(d.id),
+        })),
+        {
+          ...base,
+          runId,
+          stage,
+          headSha: typeof head === "string" && SHA.test(head) ? head : null,
+          stageCheck,
+          code: trace.launcherCode ?? null,
+          usageText: usage,
+        },
+      ];
+      for (const input of records) {
+        try {
+          await keep(buildEngineRecord(input), tag);
+        } catch (error) {
+          log(`${tag}: no Run Record was kept for ${input.runId} (${message(error)})`);
+        }
+      }
     } catch (error) {
       log(`${tag}: no Run Record was kept (${message(error)})`);
+    }
+    try {
+      pruneCollected({ fs, root: runsDir, now: now() });
+    } catch {
+      // expiry is retried at the next teardown and the next start
     }
     log(`${tag}: ${rawState}`);
   }

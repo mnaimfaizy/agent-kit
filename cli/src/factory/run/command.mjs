@@ -48,6 +48,7 @@ export const DEFAULT_POLL_MS = 60_000;
 export const MIN_POLL_MS = 30_000;
 export const DEFAULT_DRAIN_MS = 10 * 60_000;
 export const PREVIEW = "preview";
+export const TEARDOWN_FETCH_MS = 20_000;
 
 const STAGE_SETTING = /^AGENT_KIT_(?:(?:PLAN|REVIEW|QA|SECURITY|BUILD)_)?(?:HARNESS|MODEL|EFFORT)$/;
 const SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -273,6 +274,9 @@ async function runEngine(
   const realLaunch = launch ?? createLauncher({ runner, env: stageEnv, cwd, platform, log });
   const stagePipelines = pipelines ?? createPipelines({}, { factory: realLaunch.factory === true });
   const runsDir = join(stateDir, "runs");
+  // A teardown never waits on the network for ever, so a stop at once still ends.
+  const boundedFetch = (url, init = {}) =>
+    fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(TEARDOWN_FETCH_MS) });
   const s3 = sinks.raw
     ? createS3({
         endpoint: sinks.raw.endpoint,
@@ -280,7 +284,7 @@ async function runEngine(
         region: sinks.raw.region,
         accessKeyId: sinks.raw.accessKeyId,
         secretAccessKey: sinks.raw.secretAccessKey,
-        fetch,
+        fetch: boundedFetch,
         now: () => new Date(clock()),
       })
     : null;
@@ -292,7 +296,7 @@ async function runEngine(
     sink: sinks.records,
     s3,
     uploadRaw,
-    fetch,
+    fetch: boundedFetch,
     now: clock,
     log,
   });

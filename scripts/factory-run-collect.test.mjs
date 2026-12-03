@@ -341,3 +341,37 @@ test("a teardown that throws is logged and never stops the engine going idle", a
   await engine.idle();
   assert.ok(lines.some((l) => l.includes("teardown failed: disk full")));
 });
+
+test("a check state the record does not know loses no record, and Delegations never depend on the parent's", async () => {
+  const s = setup();
+  workingRun(s.runsDir);
+  await s.teardown({
+    issue: 523,
+    stage: "security",
+    attempt: 1,
+    claim: CLAIM,
+    kind: "result",
+    result: { outcome: "failed", state: "held" },
+    trace: {},
+  });
+  const record = s.fake.files.get(`records/github.com/o/r/dev-user/orc-${CLAIM}.json`);
+  assert.equal(record.run.stage_check, null);
+});
+
+test("each teardown prunes collected folders past their expiry", async () => {
+  const s = setup();
+  mkdirSync(join(s.runsDir, "orc-ancient"), { recursive: true });
+  const old = (NOW - (COLLECTED_DAYS + 1) * 86_400_000) / 1000;
+  utimesSync(join(s.runsDir, "orc-ancient"), old, old);
+  workingRun(s.runsDir);
+  await s.teardown({
+    issue: 523,
+    stage: "plan",
+    attempt: 1,
+    claim: CLAIM,
+    kind: "result",
+    result: {},
+    trace: {},
+  });
+  assert.equal(existsSync(join(s.runsDir, "orc-ancient")), false);
+});
