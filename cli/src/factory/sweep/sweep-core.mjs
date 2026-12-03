@@ -107,6 +107,7 @@ import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import { SECURITY_CONTEXT, securityPassed } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
+import { taskPathsOverlap } from "./overlap.mjs";
 import {
   latestDecisionRequest,
   nameAnswers,
@@ -139,6 +140,7 @@ import {
   CLAIM_GRACE_MINUTES,
   DEFAULT_CONFIG,
   READY_LABEL,
+  HELD_STATES,
   RUNNING_STATES,
   PAUSED_LABEL,
   buildBranch,
@@ -278,7 +280,6 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   }
   const cfg = effectiveConfig(config);
   const nowMs = toMs(now);
-  const issues = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
   const actions = [];
 
   const stateLabels = (issue) =>
@@ -287,6 +288,41 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     const names = stateLabels(issue);
     return names.length === 1 ? stateOfLabel(names[0]) : null;
   };
+
+  // A spec issue is never a Factory task (#507): one with sub-issues of its own, on
+  // which the engine has written no Claim, is left out of everything below. It holds
+  // no slot, is never claimed or moved, and a Factory label on it is said once.
+  const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
+  const specIssues = numbered.filter(
+    (i) => (i.subIssueCount ?? 0) > 0 && claimsOf(i, ctx.engine).length === 0,
+  );
+  for (const spec of specIssues) {
+    if (stateLabels(spec).length === 0) continue;
+    actions.push({
+      type: "notice",
+      issue: spec.number,
+      code: "spec-issue-is-not-a-task",
+      message: `This issue has ${spec.subIssueCount} sub-issues, so it is a spec issue, not a Factory task: left alone.`,
+    });
+  }
+  // Queued tasks are taken oldest `factory:queued` first: by the time of the latest
+  // event that added the label (a restart counts from its own), then by number. They
+  // fill the places the queued issues held, so no other state changes its turn.
+  const queuedAt = (issue) => {
+    const times = (issue.timeline ?? [])
+      .filter((e) => e.kind === "labeled" && e.label === stateLabel("queued"))
+      .map((e) => Date.parse(e.at))
+      .filter(Number.isFinite);
+    return times.length ? Math.max(...times) : Infinity;
+  };
+  const eligible = numbered.filter((i) => !specIssues.includes(i));
+  const queuedOldestFirst = eligible
+    .filter((i) => stateOf(i) === "queued")
+    .sort((a, b) => queuedAt(a) - queuedAt(b) || a.number - b.number);
+  let nextQueued = 0;
+  const issues = eligible.map((i) =>
+    stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i,
+  );
 
   const newClaim = (stage, issue, attempt) => ({
     engine: ctx.engine.name,
@@ -329,6 +365,26 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   ).length;
 
   const isEngine = (login) => sweepBare(login) === sweepBare(ctx.engine.identity);
+
+  // The Allowed paths of every task that holds a build (#507): `building` through
+  // `ready-to-merge`, a merged one aside. `paths` is null when the plan cannot be read,
+  // which blocks, because nothing is known about what that task touches.
+  const heldPaths = [];
+  for (const raw of issues) {
+    if (!HELD_STATES.includes(stateOf(raw)) || raw.state === "CLOSED") continue;
+    if (
+      (raw.pulls ?? []).some(
+        (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${raw.number}/attempt-`),
+      )
+    )
+      continue;
+    const plan = latestPlan(applyVoid(raw, isEngine).comments, isEngine);
+    const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+    heldPaths.push({
+      number: raw.number,
+      paths: checked?.ok ? checked.header.allowed_paths : null,
+    });
+  }
 
   // The Daily cap. `budget` stays null when no cap is named, so nothing below changes.
   const budget = setUpBudget();
@@ -877,7 +933,25 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       if (running >= cfg.max_running) continue;
+      // Two builds never collide: wait while a task that holds a build overlaps.
+      const mine = checkPlanHeader(plan.data, { trusted: true }).header.allowed_paths;
+      const holder = heldPaths.find(
+        (h) => h.number !== issue.number && (h.paths === null || taskPathsOverlap(mine, h.paths)),
+      );
+      if (holder) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "waiting-on-overlap",
+          message:
+            holder.paths === null
+              ? `Waiting to build: #${holder.number} holds a build and its Allowed paths cannot be read.`
+              : `Waiting to build: its Allowed paths overlap #${holder.number}, which holds a build.`,
+        });
+        continue;
+      }
       if (!admit(issue, "build")) continue;
+      heldPaths.push({ number: issue.number, paths: mine });
       const attempt = Math.max(failedBuilds, lastBuild) + 1;
       const claim = newClaim("build", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
@@ -1423,6 +1497,19 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       continue;
     }
 
+    // A task an open issue blocks (GitHub's native "blocked by") is not planned.
+    const blockers = (issue.blockedBy ?? []).filter((b) => b.state !== "CLOSED");
+    if (blockers.length > 0 || issue.blockedByTruncated) {
+      actions.push({
+        type: "notice",
+        issue: issue.number,
+        code: "blocked",
+        message: blockers.length
+          ? `Waiting to plan: blocked by open ${blockers.map((b) => `#${b.number}`).join(", ")}.`
+          : "Waiting to plan: it has more blockers than the sweep reads, so it cannot tell that none is open.",
+      });
+      continue;
+    }
     if (running >= cfg.max_running) continue;
     if (!admit(issue, "plan")) continue;
 

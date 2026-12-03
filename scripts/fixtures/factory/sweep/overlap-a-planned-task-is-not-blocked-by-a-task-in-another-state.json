@@ -1,0 +1,101 @@
+{
+  "note": "A needs-decision and a planning task hold no build, though their paths overlap: issue 6 is built.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "read": {
+    "issues": [
+      {
+        "number": 3,
+        "title": "Issue 3",
+        "labels": ["factory:needs-decision"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p3 stage=plan attempt=1 run=900 expires=2026-12-02T09:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"c\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b3 stage=build attempt=1 run=900 expires=2026-12-02T12:15:00Z -->"
+          }
+        ]
+      },
+      {
+        "number": 4,
+        "title": "Issue 4",
+        "labels": ["factory:planning"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p4 stage=plan attempt=1 run=900 expires=2026-12-02T10:30:00Z -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"c\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ]
+      },
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": ["factory:planned"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p6 stage=plan attempt=1 run=900 expires=2026-12-02T09:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/factory/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"c\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "build",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T12:15:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=build attempt=1 run=1001 expires=2026-12-02T12:15:00Z -->\nFactory claim: build stage, attempt 1, run 1001. Expires 2026-12-02T12:15:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 6,
+      "from": "planned",
+      "to": "building"
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "build",
+      "attempt": 1,
+      "claim": "n6a1"
+    }
+  ]
+}
