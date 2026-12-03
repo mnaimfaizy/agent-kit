@@ -1,0 +1,65 @@
+{
+  "note": "The shell could not read the parent: a notice, no close.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "merge": {
+      "mode": "shadow"
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "title": "Issue 12",
+        "number": 12,
+        "state": "CLOSED",
+        "labels": ["factory:ready-to-merge"],
+        "body": "Call the parser from the command.\n\nHint from the plan of #7 (not a limit: this issue is planned on its own): `cli/src/command.mjs`\n\nSplit from #7.\n<!-- factory:note v=1 reason=split-child parent=7 plan=1 index=1 -->",
+        "comments": [
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c12 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b12 stage=build attempt=1 run=9 expires=2026-12-02T10:30:00Z released=done -->"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 102,
+            "state": "MERGED",
+            "branch": "factory/12/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      }
+    ],
+    "statuses": {},
+    "gate": {
+      "byIssue": {}
+    },
+    "splitParents": {
+      "7": {
+        "error": "HTTP 502"
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "set-state",
+      "issue": 12,
+      "from": "ready-to-merge",
+      "to": "merged",
+      "reason": "merged-by-a-person"
+    },
+    {
+      "type": "notice",
+      "issue": 12,
+      "code": "split-parent-unreadable",
+      "message": "#7 could not be read (HTTP 502): it is not closed this sweep."
+    }
+  ]
+}

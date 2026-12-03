@@ -1,0 +1,45 @@
+{
+  "note": "Its parent is no longer in the read: the child is planned like any queued task, with no hold.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "title": "Issue 11",
+        "number": 11,
+        "labels": ["factory:queued", "ready-for-agent"],
+        "body": "Parse the file.\n\nHint from the plan of #7 (not a limit: this issue is planned on its own): `cli/src/parse/**`\n\nSplit from #7.\n<!-- factory:note v=1 reason=split-child parent=7 plan=1 index=0 -->",
+        "comments": []
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 11,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n11a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n11a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 11,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 11,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n11a1"
+    }
+  ]
+}

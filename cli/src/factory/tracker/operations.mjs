@@ -125,9 +125,27 @@ export const OPERATIONS = Object.freeze({
     github: "REST `POST repos/{r}/issues/{n}/assignees`.",
   },
   "create-sub-issue": {
-    implemented: false,
-    does: "Create an issue under a parent (a plan's split).",
-    github: "GraphQL `addSubIssue` after `createIssue`. A later ticket.",
+    implemented: true,
+    does: "Create an issue under a parent, with its labels in the same request (a plan's split).",
+    github:
+      "REST `POST repos/{r}/issues` (title, body, labels), then `POST repos/{r}/issues/{parent}/sub_issues` with the new issue's id; an issue already attached is done.",
+  },
+  "add-blocked-by": {
+    implemented: true,
+    does: "Make one issue block another (a split child's `blocked_by`), unless it already does.",
+    github:
+      "REST `GET` then `POST repos/{r}/issues/{n}/dependencies/blocked_by` with the blocker's id.",
+  },
+  "read-split-parent": {
+    implemented: true,
+    does: "A split's parent: its state, comments with their last editor, and each sub-issue's state and whether it is merged.",
+    github:
+      "One GraphQL `issue(number:) { state comments subIssues }`; a sub-issue is merged when it is closed and carries `factory:merged`; more than 100 sub-issues throws.",
+  },
+  "close-issue": {
+    implemented: true,
+    does: "Close an issue as completed, after one comment (the parent of a split, once every child is merged).",
+    github: "REST `POST` a comment, then `PATCH repos/{r}/issues/{n}` with `state=closed`.",
   },
 });
 

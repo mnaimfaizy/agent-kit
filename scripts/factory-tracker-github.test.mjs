@@ -292,12 +292,13 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "read-control",
     "add-assignee",
     "create-sub-issue",
+    "add-blocked-by",
+    "read-split-parent",
+    "close-issue",
   ]);
   for (const name of OPERATION_NAMES)
     assert.ok(OPERATIONS[name].github && OPERATIONS[name].does, name);
-  const tracker = createGithubTracker({ repo: "o/r", gh: () => ok() });
-  assert.throws(() => tracker.createSubIssue(), /not implemented/);
-  assert.equal(OPERATIONS["create-sub-issue"].implemented, false);
+  for (const name of OPERATION_NAMES) assert.equal(OPERATIONS[name].implemented, true, name);
 });
 
 test("a repository that is not owner/name is refused, and a failing gh call names itself", () => {

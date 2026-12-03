@@ -33,7 +33,7 @@ The planner writes `plan_version` (1), `risk`, `risk_reason`, `allowed_paths` (n
 
 - **Acceptance criteria** are the checklist items under the issue's `Acceptance criteria` heading. A `test_plan` entry covers one when its `criterion` has the same words, ignoring the checkbox, case and spacing. An issue with no checklist has none to cover.
 - **Free text is untrusted.** Every text field is capped, control characters are removed, a mention gets a zero-width space so it cannot ping, and `<!--` is defused so text cannot pose as a marker. A path must be relative, with no `..`. Lists are capped. The header is published as JSON with backticks and `<` escaped, so it cannot close its own fence.
-- **`blocked_by`** in a `split` entry names sibling entries by `title`: a child does not exist yet to be named by number.
+- **`blocked_by`** in a `split` entry names sibling entries by `title`: a child does not exist yet to be named by number. The sweep makes them native blocking edges ([split](split.md)).
 - **`qa`** is one short sentence on the QA the change needs, or `none` and why.
 
 ## The risk rules
@@ -64,7 +64,7 @@ A plan that is valid for the Claim but written by anyone but `github-actions[bot
 ## Known limits of this slice
 
 - Its limits (`limits.plan`) bound the planner from outside the sandbox, a fired one is one failed Attempt, and its release comment carries the proxy's tokens: [limits](limits.md).
-- A valid plan with `questions`, or one held by `plan_approval`, goes to `factory:needs-decision` with a Decision Request: see [Decision Requests](decisions.md). A valid plan with a `split` is **not moved** yet: turning it into sub-issues belongs to a later ticket, so the sweep notes it and the Claim expires into another Attempt.
+- A valid plan with `questions`, or one held by `plan_approval`, goes to `factory:needs-decision` with a Decision Request: see [Decision Requests](decisions.md). A valid plan with a `split` is turned into queued sub-issues, and the parent's state is removed: see [a plan that splits](split.md).
 - A plan that lands after its Claim expired does not rescue the Attempt: its nonce is no longer the live Claim's ([Attempts](attempts.md)).
 - A plan comment edited by someone else is not yet voided ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the tracker read does not carry the editor yet.
 - The Stage's own timeout is the Claim's expiry: a plan job that never reaches its publish job leaves no note, and the Claim expires (the Stage timeout plus 15 minutes) before planning runs again.

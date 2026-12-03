@@ -13,6 +13,7 @@ import { attachGateFacts } from "../gate/reads.mjs";
 import { attachTrip } from "../gate/trip-reads.mjs";
 import { moverLogins } from "../labels/timeline.mjs";
 import { renderVoidedClaim } from "./markers.mjs";
+import { parseChildMarker, renderCloseComment, renderSplitComment } from "./split.mjs";
 import { claimsOf, sweep } from "./sweep-core.mjs";
 
 class ClaimLost extends Error {}
@@ -124,6 +125,7 @@ export function runSweep({
     }
   }
   if (!off) attachSpend(read, { tracker, config, now: clock(), log });
+  if (!off) attachSplitParents(read, tracker, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
   const planned = sweep({
@@ -214,6 +216,10 @@ function apply(action, { tracker, engine, clock, log }) {
     case "copy-stage-checks":
       for (const check of action.checks) tracker.writeStageCheck(action.head, check);
       return;
+    case "split":
+      return applySplit(action, tracker);
+    case "close-parent":
+      return tracker.closeIssue(action.parent, renderCloseComment(action.children));
     case "merge":
       return engine.startMerge(action);
     case "trip-marker":
@@ -229,6 +235,78 @@ function apply(action, { tracker, engine, clock, log }) {
 }
 
 const lower = (login) => String(login ?? "").toLowerCase();
+
+/**
+ * A plan's split (#508): each child not yet made is created as a queued sub-issue, every child is
+ * attached to the parent, `blocked_by` (sibling titles) becomes native blocking edges, and one
+ * comment lists the children. Each step is safe to run again, so a sweep that stopped half way
+ * finishes the rest the next time, and no child is made twice (the core hands over the children
+ * the read already holds as `existing`).
+ */
+function applySplit(action, tracker) {
+  const numbers = new Map();
+  for (const entry of action.entries) {
+    numbers.set(
+      entry.index,
+      entry.existing ??
+        tracker.createSubIssue(action.issue, {
+          title: entry.title,
+          body: entry.body,
+          labels: entry.labels,
+        }).number,
+    );
+  }
+  for (const entry of action.entries) {
+    // A child made by an earlier sweep may not be attached yet.
+    if (entry.existing !== undefined) tracker.addSubIssue(action.issue, entry.existing);
+  }
+  const byTitle = new Map();
+  for (const entry of action.entries) {
+    if (!byTitle.has(entry.title)) byTitle.set(entry.title, numbers.get(entry.index));
+  }
+  for (const entry of action.entries) {
+    for (const title of entry.blocked_by) {
+      const blocker = byTitle.get(title);
+      if (blocker === undefined)
+        throw new Error(`blocked_by names no sibling titled ${JSON.stringify(title)}`);
+      tracker.addBlockedBy(numbers.get(entry.index), blocker);
+    }
+  }
+  tracker.postComment(
+    action.issue,
+    renderSplitComment({
+      plan: action.plan,
+      children: action.entries.map((e) => ({ number: numbers.get(e.index), title: e.title })),
+    }),
+  );
+}
+
+/**
+ * The parents of the children that may close them (#508): for each child in `ready-to-merge` or
+ * `merged`, its parent's state, comments and sub-issues (`read.splitParents`). A failed read is
+ * carried as `{ error }`: that parent is not closed this sweep.
+ */
+function attachSplitParents(read, tracker, log) {
+  if (typeof tracker.readSplitParent !== "function") return;
+  const parents = new Set();
+  for (const issue of read.issues ?? []) {
+    const labels = issue.labels ?? [];
+    if (!labels.includes("factory:ready-to-merge") && !labels.includes("factory:merged")) continue;
+    const mark = typeof issue.body === "string" ? parseChildMarker(issue.body) : null;
+    if (mark) parents.add(mark.parent);
+  }
+  if (parents.size === 0) return;
+  read.splitParents = {};
+  for (const parent of [...parents].sort((a, b) => a - b)) {
+    try {
+      read.splitParents[parent] = tracker.readSplitParent(parent);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      read.splitParents[parent] = { error: message };
+      log(`notice #${parent}: the parent of a split could not be read (${message})`);
+    }
+  }
+}
 
 /**
  * Who has write access, for each queued issue that holds a Decision Request:
