@@ -63,18 +63,21 @@ jobs:
       trigger_label: "agent:implement"
       issue_number: ${{ format('{0}', github.event.issue.number) }}
       base_branch: "main"
-      # In the sandbox (ADR 0029), on the kit's image: it has no jq, which the
-      # contract tests run, and uv fetches the Python .python-version names
-      # from GitHub's releases.
+      # In the sandbox (ADR 0029), on the kit's image: uv fetches the Python
+      # .python-version names from GitHub's releases. Setup runs in a container
+      # of its own (ADR 0047): the workspace's .venv/ and node_modules/ cross
+      # to the agent's, and so does the Python uv put in setup_paths, which
+      # .venv/ links to; uv itself and jq stay behind, so the checks call
+      # .venv/bin directly and the suites that need jq run in ci_workflow.
       setup_registries: |
-        deb.debian.org
         pypi.org
         files.pythonhosted.org
         registry.npmjs.org
         github.com
         release-assets.githubusercontent.com
+      setup_paths: |
+        /root/.local/share/uv/python
       setup_commands: |
-        command -v jq >/dev/null || { apt-get update && apt-get install --yes --no-install-recommends jq; }
         command -v uv >/dev/null || pip install uv==0.11.23
         uv sync --locked
         npm ci
@@ -82,8 +85,8 @@ jobs:
       # draft pull request, so running them here too only doubled the run.
       verify_commands: |
         set -e
-        uv run ruff check .
-        uv run ruff format --check .
+        .venv/bin/ruff check .
+        .venv/bin/ruff format --check .
         npx prettier --check .
       # On the Launcher's path the draft pull request is opened with the job
       # token: start the held run of this workflow for the pushed commit.

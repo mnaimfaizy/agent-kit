@@ -221,7 +221,7 @@ def inputs() -> dict:
 
 
 def test_the_sandbox_inputs_default_to_the_kit_image_and_no_network() -> None:
-    for name in ("sandbox_image", "setup_registries"):
+    for name in ("sandbox_image", "setup_registries", "setup_paths"):
         declared = inputs()[name]
         assert (declared["type"], declared["default"], declared["required"]) == ("string", "", False), name
 
@@ -259,8 +259,9 @@ def test_setup_reaches_the_launcher_as_files_and_hosts() -> None:
         s = step(jobs()[job], name)
         assert s["env"]["SETUP_COMMANDS"] == "${{ inputs.setup_commands }}"
         assert s["env"]["SETUP_REGISTRIES"] == "${{ inputs.setup_registries }}"
+        assert s["env"]["SETUP_PATHS"] == "${{ inputs.setup_paths }}"
         assert s["env"]["SANDBOX_IMAGE"] == "${{ needs.prepare.outputs.sandbox_image }}"
-        for flag in ("--setup-commands", "--setup-registries", "--sandbox-image"):
+        for flag in ("--setup-commands", "--setup-registries", "--setup-paths", "--sandbox-image"):
             assert flag in s["run"], (job, flag)
 
 

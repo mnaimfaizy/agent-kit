@@ -94,20 +94,29 @@ jobs:
       # DATABASE_PASSWORD, even with a throwaway test value, sets off
       # secret scanners. Export non-secret settings only.
       # setup_commands installs the Consumer toolchain and dependencies. On
-      # the Launcher's path it runs in the sandbox before
-      # the network cut, for the implementer and again before verify_commands,
-      # and reaches only the hosts setup_registries names, one per line (none:
-      # no network). sandbox_image is the image it all runs in: glibc Linux with
-      # git and bash, a digest recommended, private ones from GHCR alone; empty
-      # is the kit's image, with Node.js and Python 3. A service goes into that
-      # image: the sandbox has no Docker. On the claude-code-action path
-      # setup_commands runs on the runner and the other two are not used. It is
-      # one plain bash step, so actions such as actions/setup-python can't run
-      # in it. Copy a preset from examples/setup-presets/ (python.sh, node.sh,
-      # mixed.sh) into the block and edit it:
+      # the Launcher's path it runs in a setup container of its own, for the
+      # implementer and again before verify_commands, and reaches only the
+      # hosts setup_registries names, one per line (none: no network). The
+      # implementer and verify_commands then run with no network in a fresh
+      # container that takes only the workspace, with the dependency folders
+      # setup left in it, and the absolute paths setup_paths names, one per
+      # line: a system-wide install (apt-get, npm install -g, pip install
+      # without --user) does not reach them. The python presets install with
+      # pip install --user and name /root/.local/lib, so call Python tools as
+      # modules: `python -m pytest`, not `pytest`. sandbox_image is the image
+      # it all runs in: glibc Linux with git and bash, a digest recommended,
+      # private ones from GHCR alone; empty is the kit's image, with Node.js
+      # and Python 3. A service goes into that image: the sandbox has
+      # no Docker. On the claude-code-action path setup_commands runs on the
+      # runner and the others are not used. It is one plain bash step, so
+      # actions such as actions/setup-python can't run in it. Copy a preset
+      # from examples/setup-presets/ (python.sh, node.sh, mixed.sh) into the
+      # block and edit it:
       # sandbox_image: "node:22-bookworm"
       # setup_registries: |
       #   registry.npmjs.org
+      # setup_paths: |
+      #   /root/.cache/ms-playwright
       # setup_commands: |
       #   set -euo pipefail
       #   ...

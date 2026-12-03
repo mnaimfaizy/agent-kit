@@ -62,7 +62,8 @@ jobs:
       verify_commands: |
         # The agent runs this block as one `bash` script; set -e makes any failing command fail it.
         # It runs in the agent's sandbox: no network, writes only to the working tree and a temp dir.
-        # Call the tools setup installed directly (.venv/bin/pytest, not `uv run pytest`).
+        # Call the tools setup installed directly (.venv/bin/pytest, not `uv run pytest`;
+        # `python -m pytest`, not `pytest`, after a pip install --user preset).
         # Prefer quiet reporters: the agent sees a long output cut short.
         # Have your formatter ignore /review-response-brief.md and /review-response.json
         # (for prettier, in .prettierignore): the kit writes them in the workspace root.
@@ -75,22 +76,30 @@ jobs:
       #   npx prettier --write --log-level warn .
       # setup_commands installs your toolchain and dependencies before the
       # agent runs, with npm, pnpm and Yarn 2+ install scripts always off. On
-      # the Launcher's path it runs in the sandbox, in
-      # sandbox_image, before the network cut, and reaches only the hosts
-      # setup_registries names, one per line (none: no network); the agent and
-      # your checks then run there with no network. sandbox_image is glibc
+      # the Launcher's path it runs in a setup container of its own, in
+      # sandbox_image, and reaches only the hosts setup_registries names, one
+      # per line (none: no network). The agent and your checks then run with
+      # no network in a fresh container that takes only the workspace, with
+      # the dependency folders setup left in it, and the absolute paths
+      # setup_paths names, one per line: a system-wide install (apt-get, npm
+      # install -g, pip install without --user) does not reach them. The
+      # python presets install with pip install --user and name
+      # /root/.local/lib, so call Python tools as modules: `python -m pytest`,
+      # not `pytest`. sandbox_image is glibc
       # Linux with git and bash, a digest recommended, private ones from GHCR
       # alone; empty is the kit's image, with Node.js and Python 3. The
       # toolchain in it is not pinned by the kit: name the version you need in
       # sandbox_image. A service goes into that image too: the sandbox has no
       # Docker. On the claude-code-action path setup_commands runs on the
-      # runner and the other two are not used. A preset in
-      # examples/setup-presets/ (python.sh, node.sh, mixed.sh) is all three
+      # runner and the others are not used. A preset in
+      # examples/setup-presets/ (python.sh, node.sh, mixed.sh) is these
       # values, which `agent-kit init --preset` writes; copy one into the
       # block and edit it:
       # sandbox_image: "node:22-bookworm"
       # setup_registries: |
       #   registry.npmjs.org
+      # setup_paths: |
+      #   /root/.cache/ms-playwright
       # setup_commands: |
       #   set -euo pipefail
       #   ...
