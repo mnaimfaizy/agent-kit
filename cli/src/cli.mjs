@@ -213,6 +213,11 @@ min, scan 30 min, 100 turns, 5000000 tokens):
   --transcript <file>     Write the harness's raw event stream here
                           (default: a new private folder). Never read.
   --error-log <file>      Write the harness's error output here.
+  --usage <file>          Write the run's usage here, as JSON with two keys:
+                          tokens (the model proxy's count) and stopped
+                          (turns, tokens, minutes or null). Nothing the
+                          agent wrote. Absent on a harness the proxy cannot
+                          front.
   --trusted-ref <ref>     The commit the harness's instruction files come
                           from (default: the checked-out one). A Custom
                           harness's file is read from it too (without it,
@@ -351,6 +356,7 @@ const COMMAND_OPTIONS = {
     "bundle",
     "transcript",
     "error-log",
+    "usage",
     "trusted-ref",
     "untracked",
     "input",
@@ -435,6 +441,7 @@ export async function main(argv, io) {
         bundle: { type: "string" },
         transcript: { type: "string" },
         "error-log": { type: "string" },
+        usage: { type: "string" },
         "trusted-ref": { type: "string" },
         untracked: { type: "boolean" },
         input: { type: "string", multiple: true },
@@ -601,6 +608,7 @@ export async function main(argv, io) {
       bundlePath: values.bundle,
       transcriptPath: values.transcript,
       errorLogPath: values["error-log"],
+      usagePath: values.usage,
       trustedRef: values["trusted-ref"],
       untracked: Boolean(values.untracked),
       inputPaths: values.input,

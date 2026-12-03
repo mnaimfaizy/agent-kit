@@ -47,7 +47,9 @@ import {
   parseLimits,
   STOPPED_EXIT,
   stoppedStatus,
+  TOKENS,
   TURNS,
+  WALL_CLOCK,
   LimitReached,
 } from "./deep-scan/limits.mjs";
 import { MODEL_ID } from "./deep-scan/model-proxy.mjs";
@@ -125,6 +127,7 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   bundlePath?: string,
  *   transcriptPath?: string,
  *   errorLogPath?: string,
+ *   usagePath?: string,
  *   trustedRef?: string,
  *   untracked?: boolean,
  *   inputPaths?: string[],
@@ -168,6 +171,7 @@ export async function runStage({
   bundlePath,
   transcriptPath,
   errorLogPath,
+  usagePath,
   trustedRef,
   untracked = false,
   inputPaths = [],
@@ -232,6 +236,8 @@ export async function runStage({
     ];
     const foreign = AGENT_FLAGS.find((_, i) => given[i] !== undefined);
     if (foreign) return usage(`The verify run starts no agent, so it takes no ${foreign}.`);
+    if (usagePath !== undefined)
+      return usage("The verify run starts no agent, so it takes no --usage.");
   } else if (briefPath === undefined || resultPath === undefined) {
     return usage(`stage ${stage} needs --brief <file> and --result <file>.`);
   }
@@ -327,6 +333,8 @@ export async function runStage({
     ...(definition.WRITES_BUNDLE ? [["--bundle", bundlePath, "branch.bundle"]] : []),
     ["--transcript", transcriptPath, "transcript.log"],
     ["--error-log", errorLogPath, "errors.log"],
+    // Only when asked for: the Factory's trusted step reads it (#515).
+    ...(usagePath === undefined ? [] : [["--usage", usagePath, "usage.json"]]),
   ]) {
     if (given === undefined) {
       privateDir ??= mkdtempSync(join(tmpdir(), "agent-kit-stage-"));
@@ -827,6 +835,17 @@ async function launch({
   });
 
   const stopped = clocks.stopped();
+  // The run's usage, for the Factory's trusted step: two numbers from the kit's
+  // own proxy and clocks, written before anything that can fail below. A
+  // harness the proxy cannot front has no count, so it writes none.
+  if (files["--usage"] !== undefined && hosts === null && proxy) {
+    const named = { [TURNS]: "turns", [TOKENS]: "tokens", [WALL_CLOCK]: "minutes" };
+    writeFileSync(
+      files["--usage"],
+      `${JSON.stringify({ tokens: proxy.tokens(), stopped: stopped ? (named[stopped.limit] ?? null) : null })}\n`,
+      { mode: 0o600, flag: "wx" },
+    );
+  }
   const failed = agent !== null && agent.status !== 0;
   if (stopped) {
     out(`${stoppedStatus(stopped)} Copying out what result the agent left.`);
