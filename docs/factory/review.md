@@ -64,7 +64,7 @@ A pull request the Orchestrate engine's Chief of Staff built carries a trusted *
 ## Known limits of this slice
 
 - Its limits (`limits.review`) come from the `target` job as `factory_flags`, a fired one is one failed Attempt, and its release comment carries the proxy's tokens: [limits](limits.md).
-- Only the Launcher path runs: with `factory: true` the reusable refuses a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) before the agent starts. Set `AGENT_KIT_REVIEW_HARNESS` to `codex`, `gemini` or `cursor`.
+- Only the Launcher path runs: with `factory: true` the reusable refuses a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) before the agent starts. Set `AGENT_KIT_REVIEW_HARNESS` to a harness the Launcher runs for the review ([which harness runs each Stage](../harnesses.md#which-harness-runs-each-stage)); `cursor` is refused, the model proxy cannot front it.
 - An `error` check newer than the live review Claim retries once at no cost, and a second in a row counts ([Attempts](attempts.md)). One older than the Claim is a leftover of an earlier run and is waited past.
 - The findings reach the next build Attempt as the open review threads on the old pull request, which stays open: closing it, and its branch, is for a person, as for a red CI. The next build Attempt's brief carries the engine's note about them, not the thread text ([Attempts](attempts.md)).
 - A head that comes back to `reviewing` with an old `failure` on it would be failed again at once. It cannot happen in the normal flow: each build Attempt pushes its own branch and opens its own pull request, so its head is a new commit with no Stage check.
