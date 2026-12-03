@@ -67,8 +67,8 @@ describe("agent-kit stage implement: completion", () => {
       assert.equal(res.code, 0, res.text);
       assert.equal(res.result.toString("utf8"), RESULT);
       assert.equal(res.bundle.toString("utf8"), BUNDLE);
-      // Codex CLI and Claude Code are at tried (their recorded runs): no warning.
-      if (["codex", "claude-code"].includes(harness))
+      // Codex CLI, Claude Code and Gemini CLI are at tried (their recorded runs): no warning.
+      if (["codex", "claude-code", "gemini"].includes(harness))
         assert.doesNotMatch(res.err, /Support Level documented/);
       else assert.match(res.err, /implement Stage is at Support Level documented/);
       assert.ok(lifecycle(res).some(isAgentStep));
