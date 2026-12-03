@@ -29,6 +29,15 @@ export const APP_SECRET = "AGENT_KIT_APP_PRIVATE_KEY";
 export const KILL_SWITCH = "AGENT_KIT_FACTORY_ENABLED";
 export const CONTROL_TITLE = "Factory control";
 const DOCS = "docs/factory/setup.md";
+const HOST_DOCS = "docs/factory/host.md";
+/** The PAT's repository permissions, as the token form labels them. */
+export const PAT_PERMISSIONS = Object.freeze([
+  ["Contents", "Read and write"],
+  ["Issues", "Read and write"],
+  ["Pull requests", "Read and write"],
+  ["Commit statuses", "Read and write"],
+  ["Variables", "Read-only"],
+]);
 
 const CONTROL_BODY = `${CONTROL_MARKER}
 The Agent-kit Factory's control issue, pinned. It holds the Engine lease, the merge gate's trip marker and the daily-cap notices. Do not close it or edit this marker. See ${DOCS}.
@@ -339,10 +348,16 @@ export async function runFactorySetup({
 
   function printPat() {
     out("");
-    out("Orchestrate engine: no App and no environment. Give `factory run` a fine-grained PAT:");
-    out("  one repository, Contents, Issues, Pull requests and Statuses write, Variables read.");
-    out("  Read from AGENT_KIT_GITHUB_TOKEN or an op:// reference, never `gh auth token`.");
-    out(`  The per-OS \`factory run\` recipe is in ${DOCS}.`);
+    out("Orchestrate engine: no App and no environment. Make the engine a fine-grained PAT:");
+    line(`  1. Create it at https://${info.host}/settings/personal-access-tokens/new`);
+    line(`  2. Repository access: Only select repositories, and select ${slug} alone.`);
+    out(
+      "  3. Repository permissions, and nothing else (Contents, Issues, Pull requests and Statuses write, Variables read):",
+    );
+    for (const [name, level] of PAT_PERMISSIONS) out(`       ${name}: ${level}`);
+    out("  4. Give it to `factory run` as AGENT_KIT_GITHUB_TOKEN: the token itself, or an");
+    out("     op:// reference read with `op read`. Never `gh auth token`.");
+    out(`  5. Run it unattended from the host recipe: ${HOST_DOCS}`);
   }
 
   async function rulesetStep() {
@@ -387,7 +402,7 @@ export async function runFactorySetup({
   }
   out("");
   out(
-    "Last, only when you have reviewed and pushed the Callers, turn the Factory on (the Kill switch; no agent-kit command ever sets it):",
+    `Last, only when you have reviewed and pushed ${engine === "workflow" ? "the Callers" : "the blueprint files"}, turn the Factory on (the Kill switch; no agent-kit command ever sets it):`,
   );
   out(`  $ ${command("gh", "variable", "set", KILL_SWITCH, "--body", "true")}`);
   return failed ? 1 : 0;

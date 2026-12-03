@@ -443,6 +443,35 @@ describe("factory setup on the Orchestrate engine", () => {
     assert.match(r.text, /Contents, Issues, Pull requests and Statuses write, Variables read/);
     assert.ok(!JSON.stringify(fake.calls.map((c) => c.args)).includes(KILL));
   });
+
+  it("prints the PAT steps: one repository, the exact permissions, where it is read from", async () => {
+    const fake = fakeGitHub();
+    const r = await setup(fake, { args: ["--engine", "orchestrate"] });
+    assert.equal(r.code, 0, r.text);
+    const lines = r.text.split("\n");
+    const at = lines.findIndex((l) => /fine-grained PAT/.test(l));
+    assert.ok(at >= 0, r.text);
+    const pat = lines.slice(at, at + 12).join("\n");
+    assert.match(pat, /1\. .*github\.com\/settings\/personal-access-tokens\/new/);
+    assert.match(pat, /2\. .*Only select repositories.*acme\/app/);
+    for (const perm of ["Contents", "Issues", "Pull requests", "Commit statuses"]) {
+      assert.match(pat, new RegExp(`${perm}: Read and write`));
+    }
+    assert.match(pat, /Variables: Read-only/);
+    assert.doesNotMatch(pat, /(Actions|Workflows|Administration|Secrets|Environments)\b/);
+    assert.match(pat, /AGENT_KIT_GITHUB_TOKEN/);
+    assert.match(pat, /op:\/\//);
+    assert.match(pat, /never `gh auth token`/i);
+    assert.match(pat, /docs\/factory\/host\.md/);
+    // The last step is engine-aware: nothing here says Callers.
+    assert.doesNotMatch(r.text, /pushed the Callers/);
+  });
+
+  it("prints no PAT steps on the Workflow engine", async () => {
+    const r = await setup(fakeGitHub());
+    assert.doesNotMatch(r.text, /fine-grained PAT|AGENT_KIT_GITHUB_TOKEN/);
+    assert.match(r.text, /pushed the Callers/);
+  });
 });
 
 describe("the App manifest and its flow", () => {

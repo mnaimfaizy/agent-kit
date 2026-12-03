@@ -267,6 +267,53 @@ describe("init --factory on the Orchestrate engine", () => {
     }
     assert.match(res.text, /factory setup --engine orchestrate/);
   });
+
+  it("writes exactly the Workflow engine's files less the Callers and the bundle", async () => {
+    const wfDir = makeConsumer();
+    const wf = await init(wfDir);
+    assert.equal(wf.code, 0, wf.text);
+    const orc = makeConsumer();
+    const res = await init(orc, [...ARGS, "--engine", "orchestrate"]);
+    assert.equal(res.code, 0, res.text);
+    const written = (dir) => walk(dir).filter((f) => f !== "README.md");
+    const shared = (dir) =>
+      written(dir).filter(
+        (f) => !f.startsWith(".github/workflows/") && !f.startsWith(".github/agent-factory/"),
+      );
+    // The shared blueprint: the config, the risk rules, the ruleset, CODEOWNERS and the Kit's
+    // other owned paths. Nothing for the App, an environment or a Caller.
+    assert.deepEqual(written(orc).sort(), shared(wfDir).sort());
+    assert.deepEqual(
+      written(orc)
+        .filter((f) => f.startsWith(".github/factory/"))
+        .sort(),
+      [
+        ".github/factory/config.json",
+        ".github/factory/risk-rules.json",
+        ".github/factory/ruleset.json",
+      ],
+    );
+    assert.ok(!written(orc).some((f) => /app|environment/i.test(f)), written(orc).join(", "));
+  });
+
+  it("prints the PAT steps and the host recipe, and no App step", async () => {
+    const res = await init(makeConsumer(), [...ARGS, "--engine", "orchestrate"]);
+    assert.equal(res.code, 0, res.text);
+    assert.match(res.text, /fine-grained PAT/);
+    assert.match(res.text, /Contents, Issues, Pull requests and Statuses write, Variables read/);
+    assert.match(res.text, /AGENT_KIT_GITHUB_TOKEN/);
+    assert.match(res.text, /docs\/factory\/host\.md/);
+    assert.doesNotMatch(res.text, /later ticket/);
+    assert.doesNotMatch(res.text, /\bApp\b/);
+    assert.match(res.text, /AGENT_KIT_FACTORY_ENABLED/);
+  });
+
+  it("leaves the Workflow engine's steps as they were: the App, no PAT", async () => {
+    const res = await init(makeConsumer());
+    assert.equal(res.code, 0, res.text);
+    assert.match(res.text, /labels, the control issue, the App, the ruleset/);
+    assert.doesNotMatch(res.text, /PAT|host\.md/);
+  });
 });
 
 describe("init --factory refusals", () => {

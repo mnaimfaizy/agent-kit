@@ -180,19 +180,22 @@ export function planFactoryInit({ runner, root, snap, answers, engine, force, pl
 
 /** The steps init leaves, as POSIX-shell commands built with `command()`. */
 export function factorySteps({ engine, tag, kitRepo, serverUrl }) {
+  const docs = `${serverUrl}/${kitRepo}/blob/${tag}/docs/factory`;
+  const orchestrate = engine === "orchestrate";
   const steps = [
     `1. Review \`git status\` and \`git diff\`, then commit and push these files to the default branch (through a pull request if it is protected).`,
-    `2. The GitHub side (labels, the control issue, the App, the ruleset), with an admin \`gh\` login, in a terminal:`,
+    `2. The GitHub side (${orchestrate ? "labels, the control issue, the ruleset" : "labels, the control issue, the App, the ruleset"}), with an admin \`gh\` login, in a terminal:`,
     `  $ ${command("npx", "@mnaimfaizy/agent-kit", "factory", "setup", "--engine", engine)}`,
-    `3. Read ${serverUrl}/${kitRepo}/blob/${tag}/docs/factory/setup.md, then the Rollout phases.`,
+    `3. Read ${docs}/setup.md, then the Rollout phases.`,
   ];
-  if (engine === "orchestrate") {
+  if (orchestrate) {
     steps.push(
-      "The Orchestrate engine runs from your machine with a fine-grained PAT: `factory setup` prints its permissions. Its `factory run` is a later ticket.",
+      "4. The Orchestrate engine runs from your machine with a fine-grained PAT for this one repository: Contents, Issues, Pull requests and Statuses write, Variables read. `factory setup` prints the steps. Give it to the engine as AGENT_KIT_GITHUB_TOKEN (a value or an op:// reference), never `gh auth token`.",
+      `5. Run it unattended from the host recipe (Linux, systemd, the proven one; Windows and macOS are unproven): ${docs}/host.md`,
     );
   }
   steps.push(
-    "Last, only when you have reviewed and pushed the Callers, turn the Factory on (the Kill switch; no agent-kit command ever sets it):",
+    `Last, only when you have reviewed and pushed ${orchestrate ? "these files" : "the Callers"}, turn the Factory on (the Kill switch; no agent-kit command ever sets it):`,
     `  $ ${command("gh", "variable", "set", "AGENT_KIT_FACTORY_ENABLED", "--body", "true")}`,
   );
   return steps;
