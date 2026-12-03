@@ -12,6 +12,7 @@ export const PROXY_FRONTED = Object.freeze([
   "claude-code",
   "codex",
   "gemini",
+  // Its Google sign-in cannot be fronted, so it takes the Gemini API key (ADR 0024).
   "antigravity",
   "opencode",
 ]);
