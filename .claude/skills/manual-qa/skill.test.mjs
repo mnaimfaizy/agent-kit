@@ -254,7 +254,7 @@ test("step 2 asks the surface question as the need words it (#223, #378)", () =>
   const step = /### 2\. Read the config\n([\s\S]*?)\n### 3\./.exec(skill)?.[1] ?? "";
   assert.match(
     step,
-    /A `run\.surface:` need, raised when the config's `run\.surface` does not include the plan's Run brief's surface, offers the Run brief's surface and each configured one \(only those two when each names one\)/,
+    /A `run\.surface:` need, raised when the config's `run\.surface` does not include the plan's Run brief's surface and at least one scenario moves, offers the Run brief's surface and each configured one \(only those two when each names one\)/,
   );
   assert.match(
     step,
@@ -922,4 +922,13 @@ test("SKILL.md documents `{{json:<n>:<path>}}` in step 6 and `--answers` or chat
     skill,
     /other than a cookie via `\{\{cookie:<name>\}\}` or a string or number field from an earlier JSON body via `\{\{json:<n>:<path>\}\}`/,
   );
+});
+
+test("a scoped brief answers the Surface need before scenarios are held", () => {
+  const step = /### 2\. Read the config\n([\s\S]*?)\n### 3\./.exec(skill)?.[1] ?? "";
+  assert.match(
+    step,
+    /scoped brief's human-selected Surface answers the `run\.surface:` need for its listed IDs/,
+  );
+  assert.match(step, /recheck all independent needs/);
 });

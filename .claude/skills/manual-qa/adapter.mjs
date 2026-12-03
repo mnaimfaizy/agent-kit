@@ -977,12 +977,11 @@ const configuredSurfaces = (value) =>
  *
  * @param {string | string[]} configured the config's surface or surfaces
  * @param {string} briefed the Run brief's surface
- * @param {{id: string, surface: string | null}[]} scenarios
+ * @param {string[]} moving scenario IDs whose Surface changes
+ * @param {{id: string, surface: string | null}[]} keeping scenarios retaining their Surface
  */
-function surfaceQuestion(configured, briefed, scenarios) {
+function surfaceQuestion(configured, briefed, moving, keeping) {
   const list = configuredSurfaces(configured);
-  const moving = scenarios.filter((s) => s.surface === briefed).map((s) => s.id);
-  const keeping = scenarios.filter((s) => s.surface !== briefed);
   const one = moving.length === 1;
   const keeps = keeping.length
     ? `${listed(keeping.map((s) => `${s.id} (\`${s.surface}\`)`))} ` +
@@ -990,11 +989,10 @@ function surfaceQuestion(configured, briefed, scenarios) {
     : "No scenario keeps its own **Surface:** whatever the answer.";
   if (list.length === 1) {
     const only = list[0];
-    const moves = moving.length
-      ? `With \`${only}\`, ${listed(moving)} ${one ? "drives" : "drive"} \`${only}\`; ` +
-        `with \`${briefed}\`, ${one ? "it drives" : "they drive"} \`${briefed}\`, the surface the ` +
-        `plan's author chose from what ${one ? "that scenario" : "those scenarios"} must observe.`
-      : "No scenario drives the Run brief's surface, so neither answer moves one.";
+    const moves =
+      `With \`${only}\`, ${listed(moving)} ${one ? "drives" : "drive"} \`${only}\`; ` +
+      `with \`${briefed}\`, ${one ? "it drives" : "they drive"} \`${briefed}\`, the surface the ` +
+      `plan's author chose from what ${one ? "that scenario" : "those scenarios"} must observe.`;
     return (
       `run.surface: the config says \`${only}\` but the plan's Run brief says \`${briefed}\`; ` +
       `say which this run uses, \`${only}\` or \`${briefed}\`. ${moves} ${keeps}`
@@ -1003,11 +1001,10 @@ function surfaceQuestion(configured, briefed, scenarios) {
   const choices = orListed([briefed, ...list].map((s) => `\`${s}\``));
   const allowed = listed(list.map((s) => `\`${s}\``));
   const orAllowed = orListed(list.map((s) => `\`${s}\``));
-  const moves = moving.length
-    ? `With ${orAllowed}, ${listed(moving)} ${one ? "drives" : "drive"} that surface; ` +
-      `with \`${briefed}\`, ${one ? "it drives" : "they drive"} \`${briefed}\`, the surface the ` +
-      `plan's author chose from what ${one ? "that scenario" : "those scenarios"} must observe.`
-    : "No scenario drives the Run brief's surface, so no answer moves one.";
+  const moves =
+    `With ${orAllowed}, ${listed(moving)} ${one ? "drives" : "drive"} that surface; ` +
+    `with \`${briefed}\`, ${one ? "it drives" : "they drive"} \`${briefed}\`, the surface the ` +
+    `plan's author chose from what ${one ? "that scenario" : "those scenarios"} must observe.`;
   return (
     `run.surface: the config allows ${allowed} but the plan's Run brief says \`${briefed}\`; ` +
     `say which this run uses, ${choices}. ${moves} ${keeps}`
@@ -1213,7 +1210,7 @@ const detectWebTools =
  * @param {(() => {chromium: boolean, ffmpeg: boolean}) | null} [tools] detects the `web`
  *   driver's tools, called only when a scenario drives `web`; without it, no tool notes
  * @param {Record<string, string>} [typed] each `run.hosts` entry's host, as the QA person typed it, by name
- * @returns {{ready: boolean, needs: string[], notes: string[], run: {target: string | null, surface: string | null, roles: string[]}, hosts?: HostState[], held?: {id: string, why: string}[], scenarioHosts?: {id: string, entry: string, host: string | null}[], environments?: {host: string, entries: string[], question: string}[]}}
+ * @returns {{ready: boolean, needs: string[], notes: string[], run: {target: string | null, surface: string | null, roles: string[]}, surfaceQuestion?: {question: string, choices: string[], moving: string[], unaffected: string[]}, hosts?: HostState[], held?: {id: string, why: string}[], scenarioHosts?: {id: string, entry: string, host: string | null}[], environments?: {host: string, entries: string[], question: string}[]}}
  */
 export function runReadiness(
   { path, config, runProblems: problems = [] },
@@ -1276,10 +1273,24 @@ export function runReadiness(
   const surfaceConflict = Boolean(
     brief?.surface && configured.length && !configured.includes(brief.surface),
   );
+  let surfaceDispute;
+  if (surfaceConflict && Array.isArray(plan?.scenarios)) {
+    const moving = plan.scenarios.filter((s) => s.surface === brief.surface).map((s) => s.id);
+    const keeping = plan.scenarios.filter((s) => s.surface !== brief.surface);
+    const unaffected = keeping.map((s) => s.id);
+    if (moving.length) {
+      const question = surfaceQuestion(configured, brief.surface, moving, keeping);
+      const choices =
+        configured.length === 1 ? [...configured, brief.surface] : [brief.surface, ...configured];
+      surfaceDispute = { question, choices, moving, unaffected };
+    } else
+      notes.push(
+        `run.surface: the config and Run brief disagree, but neither answer moves one scenario; no Surface question is needed`,
+      );
+  }
   if (!effective.surface)
     needs.push("run.surface: what the scenarios drive: `web`, `desktop`, `mobile` or `api`");
-  else if (surfaceConflict)
-    needs.push(surfaceQuestion(configured, brief.surface, plan?.scenarios ?? []));
+  else if (surfaceDispute) needs.push(surfaceDispute.question);
 
   if (!declared.length)
     needs.push("run.accounts.roles: each role a scenario signs in as, by `id` and `purpose`");
@@ -1357,10 +1368,7 @@ export function runReadiness(
   // With a plan, the scenarios' surfaces, and the config's when the surface question
   // could move scenarios onto it; with none, the configured list (or effective surface).
   const surfaces = plan?.scenarios?.length
-    ? [
-        ...plan.scenarios.map((scenario) => scenario.surface),
-        ...(surfaceConflict ? configured : []),
-      ]
+    ? [...plan.scenarios.map((scenario) => scenario.surface), ...(surfaceDispute ? configured : [])]
     : configured.length
       ? configured
       : [effective.surface];
@@ -1375,7 +1383,14 @@ export function runReadiness(
       found.ffmpeg ? WEB_NOTES.ffmpeg : WEB_NOTES.noFfmpeg,
     );
   }
-  return { ready: needs.length === 0, needs, notes, run: effective, ...hostsOut };
+  return {
+    ready: needs.length === 0,
+    needs,
+    notes,
+    run: effective,
+    ...(surfaceDispute ? { surfaceQuestion: surfaceDispute } : {}),
+    ...hostsOut,
+  };
 }
 
 // ── Hazard packs ────────────────────────────────────────────────────────────
