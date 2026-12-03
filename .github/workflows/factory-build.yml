@@ -63,18 +63,21 @@ jobs:
       harness: ${{ vars.AGENT_KIT_IMPLEMENT_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
       model: ${{ vars.AGENT_KIT_IMPLEMENT_MODEL || vars.AGENT_KIT_MODEL || '' }}
       effort: ${{ vars.AGENT_KIT_IMPLEMENT_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
-      # In the sandbox (ADR 0029), on the kit's image: it has no jq, which the
-      # contract tests run, and uv fetches the Python .python-version names
-      # from GitHub's releases.
+      # In the sandbox (ADR 0029), on the kit's image: uv fetches the Python
+      # .python-version names from GitHub's releases. Setup runs in a container
+      # of its own (ADR 0047): the workspace's .venv/ and node_modules/ cross to
+      # the agent's, and so does the Python uv put in setup_paths, which .venv/
+      # links to; uv itself and jq stay behind, so the suites that need jq run
+      # in CI, which is this Stage's check.
       setup_registries: |
-        deb.debian.org
         pypi.org
         files.pythonhosted.org
         registry.npmjs.org
         github.com
         release-assets.githubusercontent.com
+      setup_paths: |
+        /root/.local/share/uv/python
       setup_commands: |
-        command -v jq >/dev/null || { apt-get update && apt-get install --yes --no-install-recommends jq; }
         command -v uv >/dev/null || pip install uv==0.11.23
         uv sync --locked
         npm ci
