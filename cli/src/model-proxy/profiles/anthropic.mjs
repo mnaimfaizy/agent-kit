@@ -3,17 +3,18 @@
 // in as `x-api-key` for an API key, or, on the subscription path (#375), as
 // the bearer value of `Authorization`.
 //
-// What it lets through is only what the sandboxed Claude Code needs:
+// Claude Code calls through it, and so does opencode on an `anthropic/` model.
+// What it lets through is only what those sandboxed harnesses need:
 // - only `POST` to the Messages API's own two paths (FORWARDED);
-// - only the request headers the pinned Claude Code's Messages API calls send
-//   and need (FORWARDED_HEADERS), on either credential path; any other is
-//   dropped;
+// - only the request headers the pinned harnesses' Messages API calls send
+//   and need (FORWARDED_HEADERS), on either of Claude Code's credential paths;
+//   any other is dropped;
 // - only a body with nothing that makes the model API act outside the sandbox:
 //   no server-side tool (any `tools` entry but a client tool with an
 //   `input_schema`), no `mcp_servers` or `container`, and no content that
 //   names a file or URL for the API to fetch. Every beta feature that acts on
 //   the API's side is turned on through one of those body fields, so the beta
-//   header itself passes as Claude Code sent it.
+//   header itself passes as the harness sent it.
 
 /** The model API every forwarded request goes to. */
 export const MODEL_API = "https://api.anthropic.com";
@@ -61,14 +62,17 @@ export const COUNTED_USAGE = Object.freeze([
 const API_KEY_HEADER = "x-api-key";
 
 /**
- * The request headers passed on, by name: those the pinned Claude Code sends on
- * its Messages API calls, on both credential paths, that the calls need. The
- * core drops the hop-by-hop and credential headers, `host` and `cookie` before
- * this list is asked, and writes `content-length` and `accept-encoding` itself.
- * Claude Code's other headers are dropped: the SDK's `x-stainless-*`
- * telemetry, and `anthropic-dangerous-direct-browser-access`, which only a
- * browser's request needs. The capture each name came from, and the reason for
- * each, are recorded on #555; a pin bump captures them again.
+ * The request headers passed on, by name: those the pinned Claude Code (on both
+ * credential paths) and the pinned opencode send on their Messages API calls,
+ * that the calls need. The core drops the hop-by-hop and credential headers,
+ * `host` and `cookie` before this list is asked, and writes `content-length`
+ * and `accept-encoding` itself. Their other headers are dropped: Claude Code's
+ * SDK telemetry (`x-stainless-*`) and `anthropic-dangerous-direct-browser-access`,
+ * which only a browser's request needs; opencode's tracing (`b3`,
+ * `traceparent`) and its own client, project and session headers
+ * (`x-opencode-*`, `x-session-id`, `x-session-affinity`), which the Messages
+ * API does not read. The captures each name came from, and the reason for
+ * each, are recorded on #555; a bump of either pin captures them again.
  */
 export const FORWARDED_HEADERS = Object.freeze([
   // The body's type, and the answer's: JSON, or a stream.
@@ -78,7 +82,8 @@ export const FORWARDED_HEADERS = Object.freeze([
   // the subscription path among them).
   "anthropic-beta",
   "anthropic-version",
-  // Who is calling: Claude Code, as it names itself.
+  // Who is calling, as the harness names itself (`x-app` and the session id are
+  // Claude Code's).
   "user-agent",
   "x-app",
   "x-claude-code-session-id",
