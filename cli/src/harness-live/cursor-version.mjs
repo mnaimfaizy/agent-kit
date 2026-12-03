@@ -10,8 +10,8 @@
 // `2.`; `grok` takes other flags, another key and other hosts. The image's
 // `cursor-agent --version`, with no network, must print the adapter's pin.
 
-import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { runnerFor } from "../exec.mjs";
 import { cursor, VERSION_FORM } from "../harness/cursor.mjs";
 
 /**
@@ -30,7 +30,7 @@ export function versionProblems(output, pinned) {
   ];
 }
 
-export function main({ run = spawnSync, log = console.log } = {}) {
+export function main({ run = runnerFor("deep-scan"), log = console.log } = {}) {
   const plan = cursor();
   const { version } = plan.identity;
   const r = run(
