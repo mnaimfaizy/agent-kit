@@ -41,6 +41,15 @@ import {
   STAGE_CHECKS,
 } from "./checks/stages.mjs";
 import { firstLine } from "./exec.mjs";
+import {
+  engineOf,
+  FACTORY_FILE_CHECKS,
+  FACTORY_LOCAL_CHECKS,
+  factoryFileResults,
+  factoryLocalChecks,
+  diskReads,
+  hasFactory,
+} from "./factory/doctor/index.mjs";
 import { createGitHub } from "./github.mjs";
 import { openKitTag, PreManifestTagError, serverFromEnv } from "./kit-tag.mjs";
 
@@ -81,6 +90,7 @@ const skipAll = (ids, reason) => ids.map(([id, title]) => result(id, title, "ski
  *   repo?: string,
  *   openTag?: typeof openKitTag,
  *   env?: NodeJS.ProcessEnv,
+ *   now?: () => number,
  * }} opts
  * @returns {{ mode: "local" | "ci", modeReason: string | null, repo: string | null, tag: string | null, results: object[], refusal: string | null, exitCode: number }}
  */
@@ -92,6 +102,7 @@ export function runDoctor({
   repo: repoArg,
   openTag = openKitTag,
   env = process.env,
+  now = Date.now,
 }) {
   const results = [];
   let mode = ci ? "ci" : "local";
@@ -204,6 +215,10 @@ export function runDoctor({
 
     results.push(guarded("scan-recipe", () => checkScanRecipe({ root }), "Scan recipe"));
 
+    // A checkout with no Factory is checked exactly as before.
+    const factory = hasFactory(root);
+    if (factory) results.push(...guardedFactoryFiles({ root, tag: pins.tag }));
+
     if (mode === "ci") {
       results.push(
         ...skipAll(
@@ -211,9 +226,31 @@ export function runDoctor({
           `CI mode (${modeReason}): needs a local run with an admin gh login.`,
         ),
       );
+      if (factory) {
+        results.push(
+          ...skipAll(
+            FACTORY_LOCAL_CHECKS,
+            `CI mode (${modeReason}): needs a local run with an admin gh login.`,
+          ),
+        );
+      }
     } else {
       results.push(...localChecks({ runner, cwd, root, info, files, callers, snapshot }));
       results.push(...harnessChecks({ runner, cwd, root, info, callers, snapshot }));
+      if (factory) {
+        const github = createGitHub(runner, { cwd, hostname: info.host ?? null });
+        results.push(
+          ...factoryLocalChecks({
+            github,
+            runner,
+            cwd,
+            info,
+            engine: engineOf(diskReads(root)),
+            guard: guarded,
+            now,
+          }),
+        );
+      }
     }
   } finally {
     snapshot?.cleanup();
@@ -227,6 +264,19 @@ export function runDoctor({
     refusal: null,
     strict,
   });
+}
+
+/** The Factory's file checks; a crash becomes one failed check, never a silent pass. */
+function guardedFactoryFiles({ root, tag }) {
+  try {
+    return factoryFileResults({ root, tag });
+  } catch (err) {
+    return FACTORY_FILE_CHECKS.map(([id, title]) =>
+      result(id, title, "fail", `Check crashed: ${firstLine(err?.message ?? err)}`, {
+        details: ["This is a bug in doctor; the other checks still ran."],
+      }),
+    );
+  }
 }
 
 function repoInfo(github, repoArg) {
@@ -478,7 +528,7 @@ export function formatResult(r) {
 }
 
 /** doctor --ci's pin and Kit-owned path checks, against an already-fetched tag. */
-export function fileAndPinChecks({ runner, root, snap }) {
+export function fileAndPinChecks({ runner, root, snap, factory = false }) {
   let pins;
   try {
     pins = checkPins(readWorkflows(root).files);
@@ -504,6 +554,8 @@ export function fileAndPinChecks({ runner, root, snap }) {
       result("kit-owned-trees", "Kit-owned paths match the pinned tag", "fail", err.message),
     );
   }
+  // `upgrade` asks for the Factory's file checks too, when the checkout has a Factory.
+  if (factory) results.push(...guardedFactoryFiles({ root, tag: snap.tag }));
   return results;
 }
 

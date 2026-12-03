@@ -1,0 +1,474 @@
+// Contract for `agent-kit doctor`'s Factory checks (spec #500, #520). Each check has
+// a passing and a failing case, driven through the CLI's `main` over a real git
+// checkout and a fake `gh`: five file checks (which run in CI mode too) and nine
+// local ones (two of which only report). A checkout with no Factory is checked as it
+// was before. git runs for real against local repositories; gh is always a fake.
+
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { main } from "../cli/src/cli.mjs";
+import { runDoctor } from "../cli/src/doctor.mjs";
+import { FACTORY_FILE_CHECKS, FACTORY_LOCAL_CHECKS } from "../cli/src/factory/doctor/index.mjs";
+import { openKitTag } from "../cli/src/kit-tag.mjs";
+import {
+  callerText,
+  fakeGh,
+  factoryFiles,
+  goodRoutes,
+  jsonLine,
+  makeConsumer,
+  makeKit,
+  ROOT,
+  TAG,
+} from "./fixtures/doctor/factory-harness.mjs";
+import { readFileSync } from "node:fs";
+
+let tmp;
+let kitUrl;
+const openTag = (opts) => openKitTag({ ...opts, remoteUrl: kitUrl });
+const NOW = Date.parse("2026-12-03T10:00:00Z");
+
+before(() => {
+  tmp = mkdtempSync(join(tmpdir(), "agent-kit-factory-doctor-"));
+  kitUrl = makeKit(tmp);
+});
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+const example = (name) => readFileSync(join(ROOT, "examples", "factory", name), "utf8");
+const config = (edit) => {
+  const c = JSON.parse(example("factory-config.json"));
+  edit?.(c);
+  return `${JSON.stringify(c, null, 2)}\n`;
+};
+
+/** Run doctor through `main`; the report's text and exit code, and the fake's calls. */
+async function doctor(dir, { routes = goodRoutes(), ci = false, strict = false } = {}) {
+  const gh = fakeGh(routes);
+  const out = [];
+  const code = await main(["doctor", ...(ci ? ["--ci"] : []), ...(strict ? ["--strict"] : [])], {
+    cwd: dir,
+    stdout: (s) => out.push(s),
+    stderr: (s) => out.push(s),
+    runner: gh.runner,
+    openTag,
+  });
+  return { code, text: out.join("\n"), calls: gh.calls };
+}
+/** The status the report gives the check titled `title`. */
+const statusOf = (text, title) => {
+  const line = text
+    .split("\n")
+    .find((l) => /^(PASS|WARN|FAIL|SKIP) {2}/.test(l) && l.includes(`${title}:`));
+  assert.ok(line, `no line for "${title}" in:\n${text}`);
+  return line.slice(0, 4);
+};
+const titleOf = (id) => Object.fromEntries([...FACTORY_FILE_CHECKS, ...FACTORY_LOCAL_CHECKS])[id];
+const check = async (id, opts, dir) => {
+  const { text, code } = await doctor(dir, opts);
+  return { status: statusOf(text, titleOf(id)), text, code };
+};
+
+describe("a checkout with no Factory", () => {
+  it("is checked exactly as before: no Factory check at all, in either mode", () => {
+    const dir = makeConsumer(tmp, { base: { ".github/workflows/caller.yml": callerText("plan") } });
+    for (const ci of [true, false]) {
+      const gh = fakeGh(goodRoutes());
+      const report = runDoctor({ cwd: dir, runner: gh.runner, ci, openTag });
+      assert.deepEqual(
+        report.results.filter((r) => r.id.startsWith("factory-")),
+        [],
+      );
+    }
+  });
+});
+
+describe("file checks (run in CI mode too)", () => {
+  const cases = {
+    "factory-config": {
+      pass: {},
+      fail: { ".github/factory/config.json": config((c) => (c.plan_approval = "sometimes")) },
+      failText: /plan_approval is "sometimes"/,
+    },
+    "factory-caps": {
+      pass: { ".github/factory/config.json": config((c) => (c.budget.daily_tokens = 8_000_000)) },
+      fail: { ".github/factory/config.json": config((c) => (c.budget.daily_tokens = 1_000_000)) },
+      failText: /limits\.build\.l\.tokens is 8000000, over budget\.daily_tokens 1000000/,
+    },
+    "factory-auto-tiers": {
+      pass: {
+        ".github/factory/config.json": config((c) => (c.merge.auto_tiers = ["low", "medium"])),
+      },
+      fail: {
+        ".github/factory/config.json": config((c) => (c.merge.auto_tiers = ["low", "high"])),
+      },
+      failText: /merge\.auto_tiers lists `high`/,
+    },
+    "factory-risk-rules": {
+      pass: {},
+      fail: {
+        ".github/factory/risk-rules.json": JSON.stringify({
+          rules: [{ id: "deps", tier: "medium", when: { paths: ["package.json"] } }],
+        }),
+      },
+      failText: /\.github\/workflows\/\*\* is judged below `high`/,
+    },
+    "factory-callers": {
+      pass: {},
+      fail: { ".github/workflows/factory-merge.yml": null },
+      failText: /factory-merge\.yml is not there/,
+    },
+  };
+  for (const [id, c] of Object.entries(cases)) {
+    for (const ci of [true, false]) {
+      it(`${id} passes on a good checkout (${ci ? "CI" : "local"} mode)`, async () => {
+        const dir = makeConsumer(tmp, { files: c.pass });
+        const r = await check(id, { ci }, dir);
+        assert.equal(r.status, "PASS", r.text);
+      });
+      it(`${id} fails on a bad one (${ci ? "CI" : "local"} mode), with a nonzero exit`, async () => {
+        const dir = makeConsumer(tmp, { files: c.fail });
+        const r = await check(id, { ci }, dir);
+        assert.equal(r.status, "FAIL", r.text);
+        assert.match(r.text, c.failText);
+        assert.equal(r.code, 1);
+      });
+    }
+  }
+
+  it("a good Factory checkout in CI mode passes every file check and exits 0", async () => {
+    const dir = makeConsumer(tmp);
+    const { text, code } = await doctor(dir, { ci: true });
+    for (const [id] of FACTORY_FILE_CHECKS) assert.equal(statusOf(text, titleOf(id)), "PASS", id);
+    assert.equal(code, 0, text);
+  });
+
+  it("the config schema refuses an unknown key, a bad limit and a bad merge value", async () => {
+    for (const edit of [
+      (c) => (c.surprise = 1),
+      (c) => (c.limits.review.tokens = 0),
+      (c) => (c.limits.build.xl = {}),
+      (c) => (c.budget.daily_tokens = "5"),
+      (c) => (c.merge.mode = "auto"),
+      (c) => (c.max_running = 0),
+    ]) {
+      const dir = makeConsumer(tmp, { files: { ".github/factory/config.json": config(edit) } });
+      const r = await check("factory-config", { ci: true }, dir);
+      assert.equal(r.status, "FAIL", String(edit));
+    }
+  });
+
+  it("Callers pinned to different tags fail the pins check and leave factory-callers skipped", async () => {
+    const stale = callerText("plan").replaceAll(TAG, "v1.0.0-beta.14");
+    const dir = makeConsumer(tmp, { files: { ".github/workflows/factory-plan.yml": stale } });
+    const { text } = await doctor(dir, { ci: true });
+    assert.equal(statusOf(text, "uses: pins agree"), "FAIL");
+    assert.equal(statusOf(text, titleOf("factory-callers")), "SKIP");
+  });
+
+  it("a CLI pin of another version than the tag fails factory-callers", async () => {
+    const cli = callerText("plan").replace(`agent-kit@${TAG.slice(1)}`, "agent-kit@1.0.0-beta.1");
+    const dir = makeConsumer(tmp, { files: { ".github/workflows/factory-plan.yml": cli } });
+    const r = await check("factory-callers", { ci: true }, dir);
+    assert.equal(r.status, "FAIL");
+    assert.match(r.text, /installs the CLI at 1\.0\.0-beta\.1, not 1\.0\.0-beta\.15/);
+  });
+
+  it("a missing config and missing risk rules are failures, not crashes", async () => {
+    const dir = makeConsumer(tmp, {
+      files: { ".github/factory/config.json": null, ".github/factory/risk-rules.json": null },
+    });
+    const { text } = await doctor(dir, { ci: true });
+    assert.equal(statusOf(text, titleOf("factory-config")), "FAIL");
+    assert.equal(statusOf(text, titleOf("factory-risk-rules")), "FAIL");
+    assert.equal(statusOf(text, titleOf("factory-caps")), "SKIP");
+  });
+
+  it("the Orchestrate engine has no Callers and no bundle: the Callers check is skipped", async () => {
+    const dir = makeConsumer(tmp, {
+      base: {
+        ".github/factory/config.json": example("factory-config.json"),
+        ".github/factory/risk-rules.json": example("risk-rules.json"),
+        ".github/workflows/caller.yml": callerText("plan"),
+      },
+    });
+    const r = await check("factory-callers", { ci: true }, dir);
+    assert.equal(r.status, "SKIP");
+  });
+
+  it("CI mode lists every local Factory check as skipped, never as passed", async () => {
+    const dir = makeConsumer(tmp);
+    const { text } = await doctor(dir, { ci: true });
+    for (const [id] of FACTORY_LOCAL_CHECKS) assert.equal(statusOf(text, titleOf(id)), "SKIP", id);
+  });
+});
+
+const without = (routes, ...keys) =>
+  Object.fromEntries(Object.entries(routes).filter(([k]) => !keys.includes(k)));
+const app = (over) => [
+  jsonLine(["123", "Iv1.abc", "selected", { contents: "write", pull_requests: "write", ...over }]),
+];
+const rulesetWith = (edit) => {
+  const base = JSON.parse(goodRoutes()["repos/acme/app/rulesets/1"]);
+  edit(base);
+  return JSON.stringify(base);
+};
+
+describe("local checks (an admin gh login)", () => {
+  const cases = {
+    "factory-labels": {
+      fail: { "repos/acme/app/labels": ["factory:queued", "bug"] },
+      failText: /Factory label\(s\) do not exist/,
+    },
+    "factory-control": {
+      fail: {
+        graphql: JSON.stringify({ data: { repository: { pinnedIssues: { nodes: [] } } } }),
+      },
+      failText: /control issue #12 is not pinned/,
+    },
+    "factory-app": {
+      fail: { "orgs/acme/installations": app({ workflows: "write" }) },
+      failText: /permissions are .*workflows: write/,
+    },
+    "factory-environment": {
+      fail: {
+        "repos/acme/app/environments/factory-publish/secrets": [],
+      },
+      failText: /AGENT_KIT_APP_PRIVATE_KEY is not set in factory-publish/,
+    },
+    "factory-client-id": {
+      fail: { "repos/acme/app/actions/variables": ["AGENT_KIT_FACTORY_ENABLED"] },
+      failText: /AGENT_KIT_APP_ID is not set/,
+    },
+    "factory-ruleset": {
+      fail: {
+        "repos/acme/app/rulesets/1": rulesetWith(
+          (r) => (r.bypass_actors = [{ actor_type: "Integration", actor_id: 9 }]),
+        ),
+      },
+      failText: /lists an App \(Integration\) as a bypass actor/,
+    },
+    "factory-required-context": {
+      fail: {
+        "repos/acme/app/rulesets/1": rulesetWith((r) =>
+          r.rules.push({
+            type: "required_status_checks",
+            parameters: { required_status_checks: [{ context: "factory/qa" }] },
+          }),
+        ),
+      },
+      failText: /requires factory\/qa/,
+    },
+  };
+  for (const [id, c] of Object.entries(cases)) {
+    it(`${id} passes on a good repository`, async () => {
+      const dir = makeConsumer(tmp);
+      const r = await check(id, {}, dir);
+      assert.equal(r.status, "PASS", r.text);
+    });
+    it(`${id} fails on a bad one, with a nonzero exit`, async () => {
+      const dir = makeConsumer(tmp);
+      const r = await check(id, { routes: { ...goodRoutes(), ...c.fail } }, dir);
+      assert.equal(r.status, "FAIL", r.text);
+      assert.match(r.text, c.failText);
+      assert.equal(r.code, 1);
+    });
+  }
+
+  it("the control issue shows a live Engine lease, and says so when there is none", async () => {
+    const dir = makeConsumer(tmp);
+    const live = await doctor(dir);
+    assert.match(live.text, /Engine lease live: laptop until 2026-12-03T11:00:00Z/);
+    const none = await doctor(dir, {
+      routes: { ...goodRoutes(), "repos/acme/app/issues/12/comments?per_page=100": [] },
+    });
+    assert.match(none.text, /No live Engine lease/);
+  });
+
+  it("a missing control issue fails factory-control", async () => {
+    const dir = makeConsumer(tmp);
+    const r = await check(
+      "factory-control",
+      { routes: { ...goodRoutes(), "repos/acme/app/issues?state=open&per_page=100": [] } },
+      dir,
+    );
+    assert.equal(r.status, "FAIL");
+  });
+
+  it("the App fails when installed on all repositories, and a personal account's is skipped", async () => {
+    const dir = makeConsumer(tmp);
+    const all = [
+      jsonLine(["123", "Iv1.abc", "all", { contents: "write", pull_requests: "write" }]),
+    ];
+    const r = await check(
+      "factory-app",
+      { routes: { ...goodRoutes(), "orgs/acme/installations": all } },
+      dir,
+    );
+    assert.equal(r.status, "FAIL");
+    assert.match(r.text, /not on acme\/app only/);
+    const personal = await check(
+      "factory-app",
+      {
+        routes: {
+          ...goodRoutes(),
+          repo: {
+            nameWithOwner: "me/app",
+            isInOrganization: false,
+            viewerPermission: "ADMIN",
+            defaultBranchRef: { name: "main" },
+          },
+        },
+      },
+      dir,
+    );
+    assert.equal(personal.status, "SKIP");
+  });
+
+  it("the key may be a repository secret (a private Free repository); neither place fails", async () => {
+    const dir = makeConsumer(tmp);
+    const repoSecret = {
+      ...goodRoutes(),
+      "repos/acme/app/environments/factory-publish": { http: 404 },
+      "repos/acme/app/actions/secrets": ["AGENT_KIT_APP_PRIVATE_KEY"],
+    };
+    assert.equal((await check("factory-environment", { routes: repoSecret }, dir)).status, "PASS");
+    const neither = {
+      ...goodRoutes(),
+      "repos/acme/app/environments/factory-publish": { http: 404 },
+    };
+    assert.equal((await check("factory-environment", { routes: neither }, dir)).status, "FAIL");
+  });
+
+  it("an environment open to every branch is a warning, and --strict fails it", async () => {
+    const dir = makeConsumer(tmp);
+    const routes = {
+      ...goodRoutes(),
+      "repos/acme/app/environments/factory-publish": JSON.stringify({
+        name: "factory-publish",
+        deployment_branch_policy: null,
+      }),
+    };
+    const r = await check("factory-environment", { routes }, dir);
+    assert.equal(r.status, "WARN");
+    const strict = await doctor(dir, { routes, strict: true });
+    assert.match(
+      strict.text,
+      /FAIL {2}Factory environment and key secret are set: .*\(warning; failed by --strict\)/,
+    );
+  });
+
+  it("no default-branch ruleset fails factory-ruleset", async () => {
+    const dir = makeConsumer(tmp);
+    const routes = { ...goodRoutes(), "repos/acme/app/rulesets?includes_parents=true": [] };
+    assert.equal((await check("factory-ruleset", { routes }, dir)).status, "FAIL");
+  });
+
+  it("a required factory/* check in branch protection fails factory-required-context", async () => {
+    const dir = makeConsumer(tmp);
+    const routes = {
+      ...goodRoutes(),
+      "repos/acme/app/branches/main/protection/required_status_checks": JSON.stringify({
+        contexts: ["factory/review"],
+        checks: [],
+      }),
+    };
+    const r = await check("factory-required-context", { routes }, dir);
+    assert.equal(r.status, "FAIL");
+    assert.match(r.text, /branch protection on main requires factory\/review/);
+  });
+
+  it("the Orchestrate engine has no App, environment or client ID: those checks are skipped", async () => {
+    const dir = makeConsumer(tmp, {
+      base: {
+        ".github/factory/config.json": example("factory-config.json"),
+        ".github/factory/risk-rules.json": example("risk-rules.json"),
+        ".github/workflows/caller.yml": callerText("plan"),
+      },
+    });
+    const { text } = await doctor(dir);
+    for (const id of ["factory-app", "factory-environment", "factory-client-id"]) {
+      assert.equal(statusOf(text, titleOf(id)), "SKIP", id);
+    }
+  });
+});
+
+describe("what doctor reports and never fails on", () => {
+  it("reports the Kill switch on, off and unset, each as a pass", async () => {
+    const dir = makeConsumer(tmp);
+    const set = (value) => ({
+      ...goodRoutes(),
+      "repos/acme/app/actions/variables/AGENT_KIT_FACTORY_ENABLED":
+        value === null ? { http: 404 } : JSON.stringify({ value }),
+    });
+    for (const [value, said] of [
+      ["true", /AGENT_KIT_FACTORY_ENABLED is true: the Factory is on/],
+      ["TRUE", /not exactly true: the Factory is drained/],
+      [null, /is not set: the Factory is drained/],
+    ]) {
+      const r = await check("factory-kill-switch", { routes: set(value) }, dir);
+      assert.equal(r.status, "PASS");
+      assert.match(r.text, said);
+    }
+  });
+
+  it("reports a Daily cap override as a pass, and an unset one as a pass", async () => {
+    const dir = makeConsumer(tmp);
+    const unset = await check("factory-cap-override", {}, dir);
+    assert.equal(unset.status, "PASS");
+    assert.match(unset.text, /AGENT_KIT_FACTORY_DAILY_TOKENS is not set/);
+    const routes = {
+      ...goodRoutes(),
+      "repos/acme/app/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS": JSON.stringify({
+        value: "9000000",
+      }),
+    };
+    const set = await check("factory-cap-override", { routes }, dir);
+    assert.equal(set.status, "PASS");
+    assert.match(set.text, /"9000000": it overrides budget\.daily_tokens/);
+  });
+
+  it("a drained Factory with an override still exits 0, even with --strict", async () => {
+    const dir = makeConsumer(tmp);
+    const routes = {
+      ...goodRoutes(),
+      "repos/acme/app/actions/variables/AGENT_KIT_FACTORY_ENABLED": JSON.stringify({
+        value: "false",
+      }),
+      "repos/acme/app/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS": JSON.stringify({
+        value: "1",
+      }),
+    };
+    const { text } = await doctor(dir, { routes, strict: true });
+    for (const id of ["factory-kill-switch", "factory-cap-override"]) {
+      assert.equal(statusOf(text, titleOf(id)), "PASS");
+    }
+  });
+});
+
+describe("doctor only reads GitHub", () => {
+  it("every Factory call is a GET, plus the one GraphQL query for the pinned issues", async () => {
+    const dir = makeConsumer(tmp);
+    const { calls } = await doctor(dir);
+    const api = calls.filter((a) => a[0] === "api");
+    assert.ok(api.length > 10);
+    for (const args of api) {
+      const rest = args[1] === "--hostname" ? args.slice(3) : args.slice(1);
+      if (rest[0] === "graphql") {
+        assert.match(rest.join(" "), /query=query\(\$o:String!,\$n:String!\)\{repository/);
+        assert.doesNotMatch(rest.join(" "), /mutation/);
+      } else assert.deepEqual(rest.slice(0, 2), ["--method", "GET"]);
+    }
+    assert.ok(calls.every((a) => !a.includes("-X")));
+  });
+
+  it("runDoctor takes a clock, so a lease that has expired is not shown as live", () => {
+    const dir = makeConsumer(tmp);
+    const gh = fakeGh(goodRoutes());
+    const report = runDoctor({ cwd: dir, runner: gh.runner, openTag, now: () => NOW + 86_400_000 });
+    const control = report.results.find((r) => r.id === "factory-control");
+    assert.match(control.details.join("\n"), /No live Engine lease/);
+  });
+});
