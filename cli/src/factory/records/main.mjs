@@ -19,12 +19,19 @@ const NONE = "no Run Record was kept";
  * @param {{env: Record<string, string | undefined>, fetch?: Function, now?: Date, summary?: (line: string) => void}} io
  * @returns {Promise<{status: "created" | "already" | "different" | "not-private" | "error" | "skipped" | "refused", detail?: string}>}
  */
-export async function runRecordJob({ env, fetch = globalThis.fetch, now = new Date(), summary = () => {} }) {
+export async function runRecordJob({
+  env,
+  fetch = globalThis.fetch,
+  now = new Date(),
+  summary = () => {},
+}) {
   const say = (line) => summary(`Factory Run Record: ${line}`);
   const token = env.AGENT_KIT_RECORDS_TOKEN ?? "";
   const repo = env.AGENT_KIT_RECORDS_SINK ?? "";
   if (token === "" || repo === "") {
-    say(`${NONE}: ${token === "" ? "the AGENT_KIT_RECORDS_TOKEN secret is not set" : "the AGENT_KIT_RECORDS_SINK variable is not set"}.`);
+    say(
+      `${NONE}: ${token === "" ? "the AGENT_KIT_RECORDS_TOKEN secret is not set" : "the AGENT_KIT_RECORDS_SINK variable is not set"}.`,
+    );
     return { status: "skipped" };
   }
   try {
@@ -65,7 +72,8 @@ export async function runRecordJob({ env, fetch = globalThis.fetch, now = new Da
       fetch,
     });
     if (done.status === "created") say(`Run Record kept at \`${path}\`.`);
-    else if (done.status === "already") say(`Run Record kept: \`${path}\` already holds these bytes.`);
+    else if (done.status === "already")
+      say(`Run Record kept: \`${path}\` already holds these bytes.`);
     else if (done.status === "different")
       say(`${NONE}: different bytes are already at \`${path}\`, and nothing was overwritten.`);
     else if (done.status === "not-private") say(`${NONE}: the sink repository is not private.`);

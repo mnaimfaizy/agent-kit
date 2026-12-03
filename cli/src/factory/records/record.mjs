@@ -79,7 +79,8 @@ export function stageCheckOf({ statuses, stage }) {
   const context = CHECK_CONTEXT[stage];
   if (!context || !Array.isArray(statuses)) return null;
   const mine = statuses.find(
-    (s) => s?.context === context && s?.creator?.login === STATUS_CREATOR && CHECKS.includes(s?.state),
+    (s) =>
+      s?.context === context && s?.creator?.login === STATUS_CREATOR && CHECKS.includes(s?.state),
   );
   return mine ? mine.state : null;
 }
@@ -174,19 +175,24 @@ export function checkStageRecord(record) {
   if (!isObject(run)) return [...problems, "run: must be an object"];
   for (const key of Object.keys(run))
     if (!RUN_KEYS.includes(key)) problems.push(`run.${key}: is outside the schema`);
-  for (const key of REQUIRED)
-    if (!Object.hasOwn(run, key)) problems.push(`run.${key}: is missing`);
+  for (const key of REQUIRED) if (!Object.hasOwn(run, key)) problems.push(`run.${key}: is missing`);
   const bad = (key, ok) => {
     if (Object.hasOwn(run, key) && !ok) problems.push(`run.${key}: is not valid`);
   };
   const int = (v) => Number.isSafeInteger(v) && v >= 0;
   bad("id", typeof run.id === "string" && /^gha-[1-9][0-9]*-[1-9][0-9]*$/.test(run.id));
-  bad("repo", typeof run.repo === "string" && REPO.test(run.repo) && run.repo === run.repo.toLowerCase());
+  bad(
+    "repo",
+    typeof run.repo === "string" && REPO.test(run.repo) && run.repo === run.repo.toLowerCase(),
+  );
   bad("kind", run.kind === "stage");
   bad("engine", run.engine === "workflow");
   bad("stage", STAGES.includes(run.stage));
   bad("task", int(run.task) && run.task >= 1);
-  bad("head_sha", run.head_sha === null || (typeof run.head_sha === "string" && SHA.test(run.head_sha)));
+  bad(
+    "head_sha",
+    run.head_sha === null || (typeof run.head_sha === "string" && SHA.test(run.head_sha)),
+  );
   bad("attempt", int(run.attempt) && run.attempt >= 1);
   bad(
     "parent_run_id",
@@ -196,6 +202,7 @@ export function checkStageRecord(record) {
   bad("stage_check", run.stage_check === null || CHECKS.includes(run.stage_check));
   bad("recorded_at", typeof run.recorded_at === "string" && ISO.test(run.recorded_at));
   bad("exit", EXITS.includes(run.exit));
-  for (const key of ["tokens", "model_requests", "denials", "duration_seconds"]) bad(key, int(run[key]));
+  for (const key of ["tokens", "model_requests", "denials", "duration_seconds"])
+    bad(key, int(run[key]));
   return problems;
 }

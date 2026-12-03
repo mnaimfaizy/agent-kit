@@ -130,7 +130,10 @@ test("the safe-field check accepts run-record/2 stage fields and rejects unknown
   ]) {
     const copy = structuredClone(record);
     mutate(copy);
-    assert.ok(checkRecord(copy).some((p) => p.includes("outside the schema")), where);
+    assert.ok(
+      checkRecord(copy).some((p) => p.includes("outside the schema")),
+      where,
+    );
     assert.ok(checkStageRecord(copy).length > 0, where);
   }
   const prose = structuredClone(record);
@@ -188,10 +191,19 @@ const PATH = "records/github.com/o/r/github-actions/gha-1-1.json";
 
 test("the Sink write creates the file once, and identical bytes count as written", async () => {
   const api = fakeApi();
-  assert.equal((await writeRecord({ sink: SINK, path: PATH, text: "{}\n", fetch: api.fetch })).status, "created");
+  assert.equal(
+    (await writeRecord({ sink: SINK, path: PATH, text: "{}\n", fetch: api.fetch })).status,
+    "created",
+  );
   assert.equal(api.files.get(PATH), "{}\n");
-  assert.equal((await writeRecord({ sink: SINK, path: PATH, text: "{}\n", fetch: api.fetch })).status, "already");
-  assert.equal((await writeRecord({ sink: SINK, path: PATH, text: "{ }\n", fetch: api.fetch })).status, "different");
+  assert.equal(
+    (await writeRecord({ sink: SINK, path: PATH, text: "{}\n", fetch: api.fetch })).status,
+    "already",
+  );
+  assert.equal(
+    (await writeRecord({ sink: SINK, path: PATH, text: "{ }\n", fetch: api.fetch })).status,
+    "different",
+  );
   assert.equal(api.files.get(PATH), "{}\n", "different bytes never overwrite");
 });
 
