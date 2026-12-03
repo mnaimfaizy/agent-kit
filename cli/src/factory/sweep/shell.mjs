@@ -91,7 +91,9 @@ export function runSweep({
       apply(action, { tracker, engine, clock });
       results.push({ action, status: "done" });
     } catch (err) {
-      failed.add(action.issue);
+      // A cancel that fails does not hold the Claim: the run may already be
+      // gone, and a result it still posts is ignored by its nonce.
+      if (action.type !== "cancel-stage") failed.add(action.issue);
       const message = err instanceof Error ? err.message : String(err);
       log(`#${action.issue} ${action.type} failed: ${message}`);
       results.push({ action, status: "failed", error: message });
@@ -121,6 +123,8 @@ function apply(action, { tracker, engine, clock }) {
       return tracker.comment(action.issue, action.body);
     case "start-stage":
       return engine.startStage(action);
+    case "cancel-stage":
+      return engine.cancelStage(action);
     default:
       throw new Error(`unknown action type ${JSON.stringify(action.type)}`);
   }

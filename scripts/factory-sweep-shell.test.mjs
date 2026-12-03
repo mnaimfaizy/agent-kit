@@ -66,12 +66,17 @@ function fakeTracker(issues, { failOn } = {}) {
   };
 }
 
-function fakeEngine({ failFor } = {}) {
+function fakeEngine({ failFor, failCancel } = {}) {
   const started = [];
   return {
     name: "workflow",
     identity: BOT,
     started,
+    cancelled: [],
+    cancelStage(action) {
+      if (failCancel) throw new Error("run list refused");
+      this.cancelled.push(action);
+    },
     startStage(action) {
       if (failFor === action.issue) throw new Error("dispatch refused");
       started.push(action);
@@ -501,4 +506,43 @@ test("a build that ended wider than its plan moves the task to needs-decision an
   assert.ok(results.every((r) => r.status === "done"));
   assert.deepEqual(tracker.state.get(7).labels, ["factory:needs-decision"]);
   assert.equal(parseClaim(tracker.state.get(7).comments[0].body).released, "question");
+});
+
+const expiredPlanning = () => ({
+  number: 5,
+  labels: ["factory:planning"],
+  comments: [
+    {
+      id: 1,
+      author: BOT,
+      body: "<!-- factory:claim v=1 engine=workflow claim=old5 stage=plan attempt=1 run=900 expires=2026-12-02T09:59:59Z -->",
+    },
+  ],
+});
+
+test("an expired Claim's run is cancelled by its nonce before the Claim is released and the task moved back", () => {
+  const tracker = fakeTracker([expiredPlanning()]);
+  const engine = fakeEngine();
+  const { results } = sweepOnce(tracker, engine);
+  assert.deepEqual(engine.cancelled, [
+    { type: "cancel-stage", issue: 5, stage: "plan", claim: "old5" },
+  ]);
+  assert.ok(results.every((r) => r.status === "done"));
+  assert.deepEqual(
+    tracker.calls.map((c) => c[0]),
+    ["readState", "release", "setState"],
+  );
+  assert.ok(tracker.state.get(5).labels.includes("factory:queued"));
+  assert.equal(parseClaim(tracker.state.get(5).comments[0].body).released, "expired");
+});
+
+test("a cancel that fails is reported but never holds the Claim: it is still released and the task moved", () => {
+  const tracker = fakeTracker([expiredPlanning()]);
+  const engine = fakeEngine({ failCancel: true });
+  const { results } = sweepOnce(tracker, engine);
+  assert.deepEqual(
+    results.map((r) => `${r.action.type}:${r.status}`),
+    ["cancel-stage:failed", "release:done", "set-state:done"],
+  );
+  assert.ok(tracker.state.get(5).labels.includes("factory:queued"));
 });

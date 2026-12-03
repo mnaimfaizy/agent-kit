@@ -36,6 +36,12 @@
   },
   "expect": [
     {
+      "type": "cancel-stage",
+      "issue": 7,
+      "stage": "review",
+      "claim": "r7"
+    },
+    {
       "type": "release",
       "issue": 7,
       "commentId": 2,

@@ -21,6 +21,12 @@
   },
   "expect": [
     {
+      "type": "cancel-stage",
+      "issue": 5,
+      "stage": "plan",
+      "claim": "old5"
+    },
+    {
       "type": "release",
       "issue": 5,
       "commentId": 1,

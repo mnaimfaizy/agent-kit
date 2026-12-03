@@ -306,7 +306,71 @@ test("the Workflow engine dispatches a Stage's Caller and refuses a Stage name t
     () => engine.startStage({ issue: 5, stage: "../x", attempt: 1, claim: "a" }),
     /not a Stage name/,
   );
-  assert.throws(() => engine.cancelStage(), /not implemented/);
+});
+
+test("the Workflow engine cancels a Stage run by the nonce at the end of its run-name, and only that one", () => {
+  const calls = [];
+  const runs = {
+    queued: [{ id: 11, display_title: "factory-build #5 attempt 1 claim=zzz" }],
+    in_progress: [
+      { id: 21, display_title: "factory-build #5 attempt 2 claim=abc" },
+      { id: 22, display_title: "factory-build #5 attempt 2 claim=abcd" },
+      { id: 23, display_title: "claim=abc is in the middle of a title" },
+    ],
+  };
+  const engine = createWorkflowEngine({
+    repo: "o/r",
+    ref: () => "main",
+    gh: (a) => {
+      calls.push(a);
+      const status = /status=(\w+)/.exec(a[1] ?? "")?.[1];
+      return ok(JSON.stringify({ workflow_runs: runs[status] ?? [] }));
+    },
+  });
+  const cancelled = engine.cancelStage({ stage: "build", claim: "abc" });
+  assert.deepEqual(cancelled, [21]);
+  assert.ok(
+    calls.some((a) =>
+      a[1].startsWith("repos/o/r/actions/workflows/factory-build.yml/runs?status=queued"),
+    ),
+  );
+  assert.ok(
+    calls.some((a) =>
+      a[1].startsWith("repos/o/r/actions/workflows/factory-build.yml/runs?status=in_progress"),
+    ),
+  );
+  const posts = calls.filter((a) => a.includes("-X"));
+  assert.deepEqual(posts, [["api", "repos/o/r/actions/runs/21/cancel", "-X", "POST"]]);
+});
+
+test("cancelling finds no run when none carries the nonce, treats a run that already ended as done, and refuses a bad name or nonce", () => {
+  const none = createWorkflowEngine({
+    repo: "o/r",
+    ref: () => "main",
+    gh: () => ok(JSON.stringify({ workflow_runs: [] })),
+  });
+  assert.deepEqual(none.cancelStage({ stage: "plan", claim: "abc" }), []);
+  const ended = createWorkflowEngine({
+    repo: "o/r",
+    ref: () => "main",
+    gh: (a) =>
+      a.includes("-X")
+        ? {
+            status: 1,
+            stdout: "",
+            stderr: "HTTP 409: Cannot cancel a workflow run that is completed",
+          }
+        : ok(JSON.stringify({ workflow_runs: [{ id: 5, display_title: "x claim=abc" }] })),
+  });
+  assert.deepEqual(ended.cancelStage({ stage: "plan", claim: "abc" }), []);
+  const broken = createWorkflowEngine({
+    repo: "o/r",
+    ref: () => "main",
+    gh: () => ({ status: 1, stdout: "", stderr: "HTTP 500" }),
+  });
+  assert.throws(() => broken.cancelStage({ stage: "plan", claim: "abc" }), /HTTP 500/);
+  assert.throws(() => none.cancelStage({ stage: "../x", claim: "abc" }), /not a Stage name/);
+  assert.throws(() => none.cancelStage({ stage: "plan", claim: "a b" }), /not a plain nonce/);
 });
 
 test("the plan Stage's operations read the issue, post and edit with the body on stdin, and read a base-branch file", () => {

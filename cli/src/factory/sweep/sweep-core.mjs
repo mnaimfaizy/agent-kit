@@ -119,6 +119,16 @@ const failedCheckHeads = (issue, isEngine) =>
       ),
   );
 
+/**
+ * An expired Claim: the Stage run is cancelled by its nonce, then the Claim is
+ * released `expired`. Cancelling first means a run that is still going cannot
+ * answer a Claim that is gone; one that already ended is not an error.
+ */
+const expire = (issue, claim) => [
+  { type: "cancel-stage", issue: issue.number, stage: claim.stage, claim: claim.claim },
+  { type: "release", issue: issue.number, commentId: claim.commentId, reason: "expired" },
+];
+
 const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
 
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
@@ -348,12 +358,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }
       }
       for (const claim of expiredNow) {
-        actions.push({
-          type: "release",
-          issue: issue.number,
-          commentId: claim.commentId,
-          reason: "expired",
-        });
+        actions.push(...expire(issue, claim));
       }
       if (expiredNow.length && unexpired.length === 0) {
         actions.push({
@@ -383,12 +388,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       for (const claim of expiredNow) {
-        actions.push({
-          type: "release",
-          issue: issue.number,
-          commentId: claim.commentId,
-          reason: "expired",
-        });
+        actions.push(...expire(issue, claim));
       }
       // A build Claim this engine wrote, still live, on an issue that is still
       // planned: a sweep ended between the Claim and the move. Carry on with it.
@@ -514,12 +514,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }
       }
       for (const claim of expiredNow) {
-        actions.push({
-          type: "release",
-          issue: issue.number,
-          commentId: claim.commentId,
-          reason: "expired",
-        });
+        actions.push(...expire(issue, claim));
       }
       if (expiredNow.length && unexpired.length === 0) {
         actions.push({
@@ -638,12 +633,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // until the next run writes `pending`, so it is not read as an answer).
       const reviewExpired = expiredNow.filter((c) => c.stage === "review");
       for (const claim of reviewExpired) {
-        actions.push({
-          type: "release",
-          issue: issue.number,
-          commentId: claim.commentId,
-          reason: "expired",
-        });
+        actions.push(...expire(issue, claim));
       }
       if (unexpired.some((c) => c.stage === "review")) continue;
       const failedReviews = failedOf("review");
@@ -880,12 +870,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     }
 
     for (const claim of expiredNow) {
-      actions.push({
-        type: "release",
-        issue: issue.number,
-        commentId: claim.commentId,
-        reason: "expired",
-      });
+      actions.push(...expire(issue, claim));
     }
 
     // A Claim this engine wrote, still live, on an issue that is still queued:

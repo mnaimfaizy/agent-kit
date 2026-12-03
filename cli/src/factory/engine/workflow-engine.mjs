@@ -41,8 +41,47 @@ export function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTI
         );
       }
     },
-    cancelStage() {
-      throw new Error("cancel-a-Stage is not implemented yet");
+    /**
+     * Cancels the Stage run whose run-name ends `claim=<nonce>`: the Caller's
+     * runs that are queued or running are listed, and only an exact nonce
+     * matches (`claim=abc` is not `claim=abcd`). No such run, or one that
+     * ended meanwhile, is done. Returns the ids it cancelled.
+     */
+    cancelStage({ stage, claim }) {
+      if (!/^[a-z]+$/.test(stage)) throw new Error(`not a Stage name: ${JSON.stringify(stage)}`);
+      if (!/^[A-Za-z0-9._:+-]+$/.test(String(claim))) {
+        throw new Error(`not a plain nonce: ${JSON.stringify(claim)}`);
+      }
+      const suffix = ` claim=${claim}`;
+      const cancelled = [];
+      for (const status of ["queued", "in_progress"]) {
+        const listed = gh([
+          "api",
+          `repos/${repo}/actions/workflows/${callerFile(stage)}/runs?status=${status}&per_page=100`,
+        ]);
+        if (listed.status !== 0) {
+          throw new Error(
+            `listing ${callerFile(stage)} runs failed: ${String(listed.stderr).trim().slice(0, 300)}`,
+          );
+        }
+        for (const run of JSON.parse(listed.stdout || "{}").workflow_runs ?? []) {
+          if (!String(run.display_title ?? "").endsWith(suffix)) continue;
+          const result = gh([
+            "api",
+            `repos/${repo}/actions/runs/${Number(run.id)}/cancel`,
+            "-X",
+            "POST",
+          ]);
+          if (result.status === 0) {
+            cancelled.push(run.id);
+          } else if (!/\b409\b/.test(String(result.stderr))) {
+            throw new Error(
+              `cancelling run ${run.id} failed: ${String(result.stderr).trim().slice(0, 300)}`,
+            );
+          }
+        }
+      }
+      return cancelled;
     },
   };
 }

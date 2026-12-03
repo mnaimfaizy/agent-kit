@@ -103,6 +103,8 @@ function describe(action) {
       return ` ${action.from} -> ${action.to}`;
     case "start-stage":
       return ` ${action.stage} attempt ${action.attempt}`;
+    case "cancel-stage":
+      return ` ${action.stage} claim ${action.claim}`;
     case "post-decision-request":
       return "";
     case "claim":
