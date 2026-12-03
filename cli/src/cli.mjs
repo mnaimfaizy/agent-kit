@@ -10,6 +10,7 @@ import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
 import { runFactoryReport } from "./factory/report/command.mjs";
 import { runFactorySetup } from "./factory/setup/command.mjs";
+import { runFactoryStop } from "./factory/stop/command.mjs";
 import { runFactorySweep } from "./factory/sweep/command.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
 import { runHarnessTest } from "./harness-test.mjs";
@@ -73,6 +74,9 @@ Commands:
              escalation and revert rates and tokens per merged pull request,
              by Risk tier; the Rollout phase your config matches and whether
              the next bar is met. Reads only; posts nothing.
+             factory stop: stops the Factory at once, as gh run cancel would:
+             cancels every queued or running run of the Dispatcher and the
+             Stage Callers. Releases no Claim; never sets the Kill switch.
   harness    harness test custom:<name>: run the live probe suite on your
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
@@ -296,6 +300,12 @@ Options for factory sweep:
   --dry-run       Read the tracker and print the actions, write nothing.
 Exit codes: 0 swept or drained, 1 an action failed, 2 usage error.
 
+Options for factory stop (cancels workflow runs only; needs a gh login with
+actions write):
+  --repo <o/r>    The repository to stop (default: GITHUB_REPOSITORY, else
+                  gh's choice for the current directory).
+Exit codes: 0 stopped (or nothing running), 1 a cancel failed, 2 usage error.
+
 Options for factory report (reads only; never posts):
   --repo <o/r>    The repository to report on (default: GITHUB_REPOSITORY, else
                   gh's choice for the current directory).
@@ -502,8 +512,8 @@ export async function main(argv, io) {
       return 2;
     }
   } else if (command === "factory") {
-    if (rest.length !== 1 || !["sweep", "setup", "report"].includes(rest[0])) {
-      stderr("factory takes `sweep`, `setup` or `report`, as in: agent-kit factory setup");
+    if (rest.length !== 1 || !["sweep", "setup", "report", "stop"].includes(rest[0])) {
+      stderr("factory takes `sweep`, `setup`, `report` or `stop`, as in: agent-kit factory setup");
       return 2;
     }
     const own =
@@ -678,6 +688,25 @@ export async function main(argv, io) {
       json: Boolean(values.json),
       gate: Boolean(values.gate),
       ...(io.clock ? { clock: io.clock } : {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "factory" && rest[0] === "stop") {
+    const unfit = ["dry-run", "engine"].filter((k) => values[k] !== undefined);
+    if (unfit.length) {
+      stderr(`factory stop does not take ${unfit.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    stdout(`agent-kit factory stop ${VERSION}`);
+    return runFactoryStop({
+      gh: (args) => runner("gh", args),
+      env: io.env ?? process.env,
+      repo: values.repo,
       out: stdout,
       err: stderr,
     });

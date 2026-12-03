@@ -220,8 +220,8 @@ test("factory report refuses what it does not take", async () => {
     const r = await run(["factory", "report", ...args], { runner });
     assert.equal(r.code, 2, args.join(" "));
   }
-  // And sweep and setup do not take the report's options.
-  for (const sub of ["sweep", "setup"]) {
+  // And sweep, setup and stop do not take the report's options.
+  for (const sub of ["sweep", "setup", "stop"]) {
     for (const flag of [["--json"], ["--gate"], ["--since", "7d"]]) {
       const r = await run(["factory", sub, ...flag], { runner });
       assert.equal(r.code, 2, `${sub} ${flag.join(" ")}`);
@@ -230,5 +230,82 @@ test("factory report refuses what it does not take", async () => {
   }
   const unknown = await run(["factory", "nope"], { runner });
   assert.equal(unknown.code, 2);
-  assert.match(unknown.err, /sweep`, `setup` or `report/);
+  assert.match(unknown.err, /sweep`, `setup`, `report` or `stop`/);
+});
+
+// `agent-kit factory stop`: a CLI contract over a fake runner that answers only `gh run`.
+function stopRunner({ runs = {}, variable = "false" } = {}) {
+  const calls = [];
+  const cancelled = [];
+  const runner = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    assert.equal(cmd, "gh", "stop may run gh only");
+    const joined = args.join(" ");
+    if (joined.includes("actions/variables/AGENT_KIT_FACTORY_ENABLED")) return ok(`${variable}\n`);
+    if (args[0] === "run" && args[1] === "list") {
+      const workflow = args[args.indexOf("--workflow") + 1];
+      const status = args[args.indexOf("--status") + 1];
+      return ok(
+        JSON.stringify((runs[`${workflow}:${status}`] ?? []).map((id) => ({ databaseId: id }))),
+      );
+    }
+    if (args[0] === "run" && args[1] === "cancel") {
+      cancelled.push(args[2]);
+      return ok();
+    }
+    throw new Error(`unexpected: ${cmd} ${joined}`);
+  };
+  return { runner, calls, cancelled };
+}
+
+test("factory stop cancels the Factory's runs with gh run cancel and nothing else", async () => {
+  const { runner, calls, cancelled } = stopRunner({
+    runs: { "factory-build.yml:in_progress": [101], "factory-dispatcher.yml:queued": [100] },
+  });
+  const r = await run(["factory", "stop", "--repo", "o/r"], { runner });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(cancelled, ["100", "101"]);
+  assert.match(r.out, /agent-kit factory stop/);
+  assert.match(r.out, /2 runs cancelled in o\/r/);
+  assert.ok(calls.every((c) => c[0] === "gh" && (c[1] === "run" || c[1] === "api")));
+  assert.ok(calls.every((c) => !c.includes("-X") && !c.includes("--method")));
+  assert.ok(
+    calls.filter((c) => c[1] === "api").length <= 1,
+    "the one api call reads the Kill switch",
+  );
+});
+
+test("factory stop with nothing running exits 0, and warns when the Kill switch is still on", async () => {
+  const quiet = await run(["factory", "stop", "--repo", "o/r"], { runner: stopRunner().runner });
+  assert.equal(quiet.code, 0);
+  assert.match(quiet.out, /nothing was running/);
+  assert.doesNotMatch(quiet.out, /Kill switch is still on/);
+  const on = await run(["factory", "stop", "--repo", "o/r"], {
+    runner: stopRunner({ variable: "true" }).runner,
+  });
+  assert.match(on.out, /Kill switch is still on/);
+});
+
+test("factory stop exits 1 when a cancel fails and 2 on a usage error", async () => {
+  const failing = (cmd, args) =>
+    args[0] === "run" && args[1] === "list"
+      ? ok(JSON.stringify([{ databaseId: 5 }]))
+      : args[0] === "run"
+        ? { status: 1, stdout: "", stderr: "HTTP 403" }
+        : ok("false\n");
+  const bad = await run(["factory", "stop", "--repo", "o/r"], { runner: failing });
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /HTTP 403/);
+  for (const args of [["--dry-run"], ["--engine", "workflow"], ["--repo", "nope"], ["--json"]]) {
+    const r = await run(["factory", "stop", ...args], { runner: stopRunner().runner });
+    assert.equal(r.code, 2, args.join(" "));
+  }
+  const extra = await run(["factory", "stop", "now"], { runner: stopRunner().runner });
+  assert.equal(extra.code, 2);
+});
+
+test("factory stop is in the help", async () => {
+  const r = await run(["--help"], {});
+  assert.match(r.out + r.err, /factory stop: stops the Factory at once/);
+  assert.match(r.out + r.err, /Options for factory stop/);
 });
