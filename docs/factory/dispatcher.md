@@ -25,7 +25,7 @@ With the Kill switch on, one sweep reads every open issue that carries a `factor
 
 Before any of that, the sweep reconciles each issue's labels with its evidence: it allows a write user's six Human moves, reverts anything else with one edited comment, treats evidence that someone else edited as void, and takes an `agent:*` Trigger label off a factory issue: [label ownership](labels.md).
 
-The sweep never reads the event that woke it: every run re-derives each issue from the tracker, so a dropped or reordered event heals on the next run. It claims oldest issue first, up to `max_running` (3) Claims at once, and only while the day's tokens allow: a Stage whose cap does not fit the Daily cap waits, and a smaller one may start first ([the Daily cap](budget.md)).
+The sweep never reads the event that woke it: every run re-derives each issue from the tracker, so a dropped or reordered event heals on the next run. It claims the oldest `factory:queued` issue first, up to `max_running` (3) Claims at once, never builds two tasks whose Allowed paths overlap, never plans a task that an open issue blocks, and never treats a spec issue as a task ([slots, path overlap and blockers](slots.md)); and only while the day's tokens allow: a Stage whose cap does not fit the Daily cap waits, and a smaller one may start first ([the Daily cap](budget.md)).
 
 **The Kill switch** is the repository variable `AGENT_KIT_FACTORY_ENABLED`, and only exactly `true` turns the Factory on. Unset, empty, `TRUE`, `true ` or anything else drains it: the sweep reads nothing, claims nothing, moves nothing and merges nothing, and a Stage that is running finishes and is read from its evidence once the switch is on again: [pausing, the drain and `factory stop`](pause.md). No command sets it.
 
