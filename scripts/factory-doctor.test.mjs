@@ -11,7 +11,11 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
 import { runDoctor } from "../cli/src/doctor.mjs";
-import { FACTORY_FILE_CHECKS, FACTORY_LOCAL_CHECKS } from "../cli/src/factory/doctor/index.mjs";
+import {
+  FACTORY_FILE_CHECKS,
+  FACTORY_LOCAL_CHECKS,
+  ORCHESTRATE_LOCAL_CHECKS,
+} from "../cli/src/factory/doctor/index.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
 import {
   callerText,
@@ -65,7 +69,12 @@ const statusOf = (text, title) => {
   assert.ok(line, `no line for "${title}" in:\n${text}`);
   return line.slice(0, 4);
 };
-const titleOf = (id) => Object.fromEntries([...FACTORY_FILE_CHECKS, ...FACTORY_LOCAL_CHECKS])[id];
+const titleOf = (id) =>
+  Object.fromEntries([
+    ...FACTORY_FILE_CHECKS,
+    ...FACTORY_LOCAL_CHECKS,
+    ...ORCHESTRATE_LOCAL_CHECKS,
+  ])[id];
 const check = async (id, opts, dir) => {
   const { text, code } = await doctor(dir, opts);
   return { status: statusOf(text, titleOf(id)), text, code };
@@ -285,8 +294,17 @@ describe("local checks (an admin gh login)", () => {
 
   it("the control issue shows a live Engine lease, and says so when there is none", async () => {
     const dir = makeConsumer(tmp);
-    const live = await doctor(dir);
-    assert.match(live.text, /Engine lease live: laptop until 2026-12-03T11:00:00Z/);
+    // doctor reads the real clock here, so the lease runs far past any day this is run.
+    const lease = `<!-- factory:engine v=1 id=e1 host=laptop expires=2099-01-01T00:00:00Z -->\nlease`;
+    const live = await doctor(dir, {
+      routes: {
+        ...goodRoutes(),
+        "repos/acme/app/issues/12/comments?per_page=100": [
+          jsonLine([5, "github-actions[bot]", lease]),
+        ],
+      },
+    });
+    assert.match(live.text, /Engine lease live: laptop until 2099-01-01T00:00:00Z/);
     const none = await doctor(dir, {
       routes: { ...goodRoutes(), "repos/acme/app/issues/12/comments?per_page=100": [] },
     });
@@ -387,6 +405,7 @@ describe("local checks (an admin gh login)", () => {
   });
 
   it("the Orchestrate engine has no App, environment or client ID: those checks are skipped", async () => {
+    delete process.env.AGENT_KIT_GITHUB_TOKEN;
     const dir = makeConsumer(tmp, {
       base: {
         ".github/factory/config.json": example("factory-config.json"),
@@ -451,6 +470,120 @@ describe("what doctor reports and never fails on", () => {
     for (const id of ["factory-kill-switch", "factory-cap-override"]) {
       assert.equal(statusOf(text, titleOf(id)), "PASS");
     }
+  });
+});
+
+describe("the Orchestrate engine's own checks", () => {
+  const TOKEN = "github_pat_FAKE0123456789";
+  const ORC_FILES = {
+    ".github/factory/config.json": example("factory-config.json"),
+    ".github/factory/risk-rules.json": example("risk-rules.json"),
+  };
+  let saved;
+  before(() => {
+    saved = process.env.AGENT_KIT_GITHUB_TOKEN;
+  });
+  after(() => {
+    if (saved === undefined) delete process.env.AGENT_KIT_GITHUB_TOKEN;
+    else process.env.AGENT_KIT_GITHUB_TOKEN = saved;
+  });
+
+  /** doctor over an Orchestrate checkout whose environment holds `token`; a fake GitHub behind the token. */
+  async function orchestrate(opts = {}) {
+    const { repos = ["acme/app"], scopes = false, denied = [] } = opts;
+    const token = "token" in opts ? opts.token : TOKEN;
+    if (token === undefined) delete process.env.AGENT_KIT_GITHUB_TOKEN;
+    else process.env.AGENT_KIT_GITHUB_TOKEN = token;
+    const dir = makeConsumer(tmp, { base: ORC_FILES });
+    const base = fakeGh(goodRoutes());
+    const asToken = [];
+    const runner = (cmd, args, opts) => {
+      if (cmd !== "gh" || opts?.env?.GH_TOKEN === undefined) return base.runner(cmd, args, opts);
+      asToken.push({ args, env: opts.env });
+      const ok = (stdout) => ({ status: 0, stdout, stderr: "" });
+      if (args.join(" ") === "api -i user") {
+        const head = scopes ? "x-oauth-scopes: repo\r\n" : "";
+        return ok(`HTTP/2 200\r\n${head}\r\n${JSON.stringify({ login: "factory-bot" })}`);
+      }
+      if (args[1]?.startsWith("user/repos")) {
+        return ok(JSON.stringify([repos.map((full_name) => ({ full_name }))]));
+      }
+      const endpoint = args.at(-1);
+      if (denied.some((d) => endpoint.includes(d))) {
+        return { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" };
+      }
+      return ok("[]");
+    };
+    const out = [];
+    const code = await main(["doctor"], {
+      cwd: dir,
+      stdout: (s) => out.push(s),
+      stderr: (s) => out.push(s),
+      runner,
+      openTag,
+    });
+    return { text: out.join("\n"), code, asToken, calls: base.calls };
+  }
+
+  it("passes a fine-grained token that reaches this repository only and reads what the engine reads", async () => {
+    const { text, asToken } = await orchestrate();
+    assert.equal(statusOf(text, titleOf("factory-token")), "PASS");
+    assert.equal(statusOf(text, titleOf("factory-token-reads")), "PASS");
+    assert.match(text, /factory-bot's token is fine-grained and reaches acme\/app only/);
+    assert.ok(asToken.length >= 7);
+    // The token travels in the call's environment, never an argument, and every read is a GET.
+    for (const { args, env } of asToken) {
+      assert.equal(env.GH_TOKEN, TOKEN);
+      assert.ok(!args.join(" ").includes(TOKEN));
+    }
+    assert.ok(!text.includes(TOKEN));
+    for (const { args } of asToken.filter((c) => c.args.includes("--method"))) {
+      assert.deepEqual(args.slice(args.indexOf("--method"), args.indexOf("--method") + 2), [
+        "--method",
+        "GET",
+      ]);
+    }
+  });
+
+  it("fails a classic token and a token that reaches another repository, and reads nothing through them", async () => {
+    for (const opts of [
+      { scopes: true },
+      { token: `ghp_${"a".repeat(20)}` },
+      { repos: ["acme/app", "acme/other"] },
+    ]) {
+      const { text, code } = await orchestrate(opts);
+      assert.equal(statusOf(text, titleOf("factory-token")), "FAIL", JSON.stringify(opts));
+      assert.equal(statusOf(text, titleOf("factory-token-reads")), "SKIP", JSON.stringify(opts));
+      assert.equal(code, 1);
+    }
+  });
+
+  it("fails a token that cannot read the Variables, and names the permission", async () => {
+    const { text, code } = await orchestrate({ denied: ["actions/variables"] });
+    assert.equal(statusOf(text, titleOf("factory-token")), "PASS");
+    assert.equal(statusOf(text, titleOf("factory-token-reads")), "FAIL");
+    assert.match(text, /cannot read Variables on acme\/app/);
+    assert.equal(code, 1);
+  });
+
+  it("skips, and says why, where it cannot read the token: unset, or an op:// reference", async () => {
+    for (const [token, why] of [
+      [undefined, /AGENT_KIT_GITHUB_TOKEN is not set in this environment/],
+      ["op://vault/factory/token", /an op:\/\/ reference: doctor runs no op/],
+    ]) {
+      const { text, asToken } = await orchestrate({ token });
+      assert.equal(statusOf(text, titleOf("factory-token")), "SKIP");
+      assert.equal(statusOf(text, titleOf("factory-token-reads")), "SKIP");
+      assert.match(text, why);
+      assert.equal(asToken.length, 0);
+    }
+  });
+
+  it("lists nothing of its own on a Workflow checkout", async () => {
+    process.env.AGENT_KIT_GITHUB_TOKEN = TOKEN;
+    const dir = makeConsumer(tmp);
+    const { text } = await doctor(dir);
+    assert.doesNotMatch(text, /Orchestrate token/);
   });
 });
 
