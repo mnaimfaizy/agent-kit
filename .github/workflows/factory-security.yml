@@ -1,0 +1,146 @@
+name: factory-security
+
+# Dogfood: the same Caller as examples/factory/factory-security.yml, on this commit's
+# local reusable.
+# The security Stage's Caller, on the Workflow engine. The Dispatcher starts it
+# by workflow_dispatch with the issue, the Attempt and the Claim nonce, and the
+# nonce is in the run's name so a later ticket can find the run to cancel. It
+# wraps today's security audit with `factory: true`, in four jobs:
+#
+#   target    finds the open pull request of the task's newest build Attempt;
+#   start     writes the `factory/security` commit status as `pending` on its head;
+#   security  the reusable: the audit of that pull request. Its findings go only
+#             to the private draft advisory: with `factory: true` no comment, no
+#             status and no log line carries a finding, a count or a severity, and
+#             its `result` output is one word, `clean` or `held`;
+#   check     writes the status from that word and the job's result: `success`
+#             ("passed") only for a completed audit that reported nothing,
+#             otherwise `failure` ("held for a maintainer"), and an audit that
+#             could not run is held too. The Dispatcher moves the task on from
+#             that status and `factory/qa` alone.
+#
+# The status is the Stage check (ADR 0035): the jobs that write it hold
+# `statuses: write` and no agent ever ran in them. See docs/factory/security.md.
+#
+# The audit's setup is the Consumer's: the threat pack paths below, and the
+# AGENT_KIT_ADVISORIES_TOKEN secret (a token with repository security advisories
+# write) that files the private draft. See docs/security-audit.md.
+run-name: "factory-security #${{ inputs.issue }} attempt ${{ inputs.attempt }} claim=${{ inputs.claim }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "The issue number."
+        required: true
+        type: string
+      attempt:
+        description: "The Attempt number."
+        required: true
+        type: string
+      claim:
+        description: "The Claim nonce the Dispatcher wrote."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    # The Kill switch: nothing runs unless the Factory is on.
+    if: ${{ vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr_number: ${{ steps.target.outputs.pr_number }}
+      head_sha: ${{ steps.target.outputs.head_sha }}
+      base_sha: ${{ steps.target.outputs.base_sha }}
+      base_ref: ${{ steps.target.outputs.base_ref }}
+    steps:
+      # The bundle always comes from the default branch's tip.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Find the pull request to audit
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: node .github/agent-factory/sweep.mjs security-target --issue "$ISSUE"
+
+  start:
+    needs: target
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Write the pending Stage check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+        run: node .github/agent-factory/sweep.mjs security-start --sha "$HEAD_SHA"
+
+  security:
+    needs: [target, start]
+    # What the audit reusable's job requests, and GitHub refuses the run if the
+    # Caller grants less.
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+    uses: ./.github/workflows/security-audit-reusable.yml
+    with:
+      mode: pr
+      kill_switch: ${{ vars.AGENT_KIT_FACTORY_ENABLED != 'true' }}
+      factory: true
+      # The Dispatcher moves the Factory state; there is no trigger label to consume.
+      trigger_label: ""
+      harness: ${{ vars.AGENT_KIT_SECURITY_AUDIT_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
+      model: ${{ vars.AGENT_KIT_SECURITY_AUDIT_MODEL || vars.AGENT_KIT_MODEL || '' }}
+      effort: ${{ vars.AGENT_KIT_SECURITY_AUDIT_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
+      threat_model_path: "security/threat-model.md"
+      findings_ledger_path: "security/findings-ledger.md"
+      pr_number: ${{ needs.target.outputs.pr_number }}
+      head_sha: ${{ needs.target.outputs.head_sha }}
+      base_sha: ${{ needs.target.outputs.base_sha }}
+      base_ref: ${{ needs.target.outputs.base_ref }}
+    secrets:
+      advisories_token: ${{ secrets.AGENT_KIT_ADVISORIES_TOKEN }}
+      claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+      openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+      gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+      cursor_api_key: ${{ secrets.CURSOR_API_KEY }}
+
+  check:
+    needs: [target, security]
+    # Whatever the audit did: one that could not run is held.
+    if: ${{ always() && needs.target.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Write the Stage check from the audit's result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+          AUDIT_JOB_RESULT: ${{ needs.security.result }}
+          AUDIT_RESULT: ${{ needs.security.outputs.result }}
+        run: node .github/agent-factory/sweep.mjs security-check --sha "$HEAD_SHA"

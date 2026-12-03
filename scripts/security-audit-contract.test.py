@@ -810,12 +810,22 @@ def test_without_factory_collect_logs_what_it_always_did(tmp_path: Path) -> None
 def run_factory_result(tmp_path: Path, **env: str) -> str:
     out = tmp_path / "factory_output"
     out.write_text("", encoding="utf-8")
-    base = {"LAUNCHER": "true", "STAGE_CODE": "0", "SCAN": "skipped", "EMPTY_REPORT": "",
-            "PUBLISHED": "success", "MISMATCH": "false", "COUNT": "0"}
+    base = {
+        "LAUNCHER": "true",
+        "STAGE_CODE": "0",
+        "SCAN": "skipped",
+        "EMPTY_REPORT": "",
+        "PUBLISHED": "success",
+        "MISMATCH": "false",
+        "COUNT": "0",
+    }
     result = run_bash(
         audit_step("Factory result (a bare verdict)")["run"],
         env={**os.environ, **base, **env, "GITHUB_OUTPUT": str(out)},
-        capture_output=True, text=True, check=False, cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout == "" and result.stderr == ""
