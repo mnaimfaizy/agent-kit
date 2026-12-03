@@ -11,6 +11,8 @@
 //
 // The Daily cap is the Consumer's choice in every phase, so it is not compared.
 
+import { DAY } from "./facts.mjs";
+
 export const PHASES = Object.freeze([
   { phase: 0, name: "Installed", kill: "false", plan: "low", mode: "shadow", tiers: ["low"] },
   { phase: 1, name: "Staged", kill: "true", plan: "low", mode: "shadow", tiers: ["low"] },
@@ -43,7 +45,6 @@ export const STAGED_BAR = Object.freeze({
 });
 
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
-const DAY = 86_400_000;
 
 /**
  * @param {{ killSwitch: "true" | "false" | null, planApproval: string, mergeMode: string, autoTiers: string[] }} effective
@@ -103,8 +104,9 @@ function stagedBar(tasks, bar = STAGED_BAR) {
     ),
     check(
       "revert rate",
-      reverted === 0 && merged.length ? 0 : merged.length ? reverted / merged.length : null,
-      reverted === 0,
+      merged.length ? reverted / merged.length : null,
+      // With nothing merged there is no revert rate to call 0.
+      merged.length > 0 && reverted === 0,
       "0",
     ),
   ];
@@ -120,7 +122,7 @@ function shadowBar(gate, tier, tasks) {
     check(
       `${tier}: revert rate`,
       merged.length ? reverted / merged.length : null,
-      reverted === 0,
+      merged.length > 0 && reverted === 0,
       "0",
     ),
   ];

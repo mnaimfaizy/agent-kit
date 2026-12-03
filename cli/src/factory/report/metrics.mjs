@@ -9,9 +9,8 @@
 //   revert rate       merged tasks a revert or `regression` named within 7 days / merged
 //   tokens            per merged pull request, median and total, a missing total at its cap
 
-import { TIERS, UNPLANNED } from "./facts.mjs";
+import { DAY, REVERT_DAYS, TIERS, UNPLANNED } from "./facts.mjs";
 
-const DAY = 86_400_000;
 const ratio = (n, d) => (d === 0 ? null : n / d);
 
 /** The median: the middle value, the mean of the two middle values for an even count, rounded. */
@@ -46,7 +45,7 @@ function revertOf(merged, now) {
     reverted,
     rate: ratio(reverted, merged.length),
     // Merged less than 7 days ago: a revert may still come.
-    window_open: merged.filter((t) => now - t.mergedAt < 7 * DAY).length,
+    window_open: merged.filter((t) => now - t.mergedAt < REVERT_DAYS * DAY).length,
   };
 }
 

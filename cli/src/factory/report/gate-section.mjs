@@ -14,9 +14,9 @@
 // Counting starts at the latest **trip**: a revert, or a `regression` issue, within
 // 7 days of a merge the gate made. Decisions confirmed before it do not count.
 
-const DAY = 86_400_000;
+import { DAY, isoOf, REVERT_DAYS } from "./facts.mjs";
 
-export const SHADOW_BAR = Object.freeze({ decisions: 20, days: 14, revert_days: 7 });
+export const SHADOW_BAR = Object.freeze({ decisions: 20, days: 14, revert_days: REVERT_DAYS });
 export const GATE_TIERS = Object.freeze(["low", "medium"]);
 
 /** The latest trip's time, from the gate's own merges that a revert or regression named; or null. */
@@ -85,7 +85,7 @@ export function gateSection(decisions, { now, bar = SHADOW_BAR }) {
   }
   return {
     bar: { ...bar },
-    latest_trip: trip === null ? null : new Date(trip).toISOString().replace(/\.\d+Z$/, "Z"),
+    latest_trip: trip === null ? null : isoOf(trip),
     tiers,
   };
 }

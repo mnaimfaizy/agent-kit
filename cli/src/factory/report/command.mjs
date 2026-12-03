@@ -8,6 +8,7 @@
 
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { buildReport } from "./build.mjs";
+import { DAY } from "./facts.mjs";
 import { readTracker } from "./reads.mjs";
 import { renderJson, renderText } from "./render.mjs";
 
@@ -64,7 +65,7 @@ export function runFactoryReport({
     read = readTracker({
       gh,
       repo: slug,
-      since: now - days * 86_400_000,
+      since: now - days * DAY,
       env,
       identity,
       log: json ? () => {} : out,

@@ -26,7 +26,9 @@ export const TIERS = Object.freeze(["low", "medium", "high"]);
 /** A task that never had a valid plan has no Risk tier. */
 export const UNPLANNED = "unplanned";
 export const REVERT_DAYS = 7;
-const DAY = 86_400_000;
+export const DAY = 86_400_000;
+/** An ISO time without fractions, from milliseconds. */
+export const isoOf = (t) => new Date(t).toISOString().replace(/\.\d+Z$/, "Z");
 const STAGE_CHECKS = Object.freeze(["factory/review", "factory/qa", "factory/security"]);
 
 /** A login without its `[bot]` suffix, lower case: how the sweep compares authors. */
@@ -66,6 +68,12 @@ export function gateOf(pull, isEngine) {
     mergedAt: merged,
     createdAt: comment.createdAt,
   };
+}
+
+/** `gate` when the engine's gate comment says it merged this pull request's head, else `person`. */
+function mergePathOf(pull, gate) {
+  const sha = gate?.kind === "merged" ? gate.mergedAt : null;
+  return sha && String(pull.head ?? "").startsWith(sha) ? "gate" : "person";
 }
 
 /** The pull request that merged the task, newest merge first, or null. */
@@ -178,19 +186,13 @@ export function taskFacts(issue, ctx) {
     ),
   );
   const revertAt = pull ? revertOf(issue, pull) : null;
-  const gateMerged = Boolean(
-    pull &&
-    gate?.kind === "merged" &&
-    gate.mergedAt &&
-    String(pull.head ?? "").startsWith(gate.mergedAt),
-  );
   return {
     number: issue.number,
     closedAt: ms(issue.closedAt),
     tier: tier ?? UNPLANNED,
     merged: Boolean(pull),
     mergedAt: pull ? ms(pull.mergedAt) : null,
-    mergePath: pull ? (gateMerged ? "gate" : "person") : null,
+    mergePath: pull ? mergePathOf(pull, gate) : null,
     queuedAt: first("factory:queued"),
     escalated: first("factory:needs-decision") !== null,
     firstPass: runs.builds === 1 && !failedCheck,
@@ -210,9 +212,6 @@ export function gateDecisions(issue, ctx) {
   return (issue.pulls ?? []).map((p) => {
     const gate = gateOf(p, ctx.isEngine);
     const merged = p.merged === true || p.state === "MERGED";
-    const gateMerged = Boolean(
-      merged && gate?.kind === "merged" && String(p.head ?? "").startsWith(gate.mergedAt ?? "~"),
-    );
     return {
       task: issue.number,
       pull: p.number,
@@ -220,7 +219,7 @@ export function gateDecisions(issue, ctx) {
       state: merged ? "merged" : p.state === "OPEN" ? "open" : "closed",
       mergedAt: merged ? ms(p.mergedAt) : null,
       head: p.head ?? null,
-      mergePath: merged ? (gateMerged ? "gate" : "person") : null,
+      mergePath: merged ? mergePathOf(p, gate) : null,
       revertedAt: merged ? revertOf(issue, p) : null,
     };
   });

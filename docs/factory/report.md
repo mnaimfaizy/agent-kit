@@ -146,6 +146,9 @@ Each `tiers.<tier>` holds the same keys as `overall`. `gate` is present only wit
 
 - **Only issues the tracker still shows.** The read is a search for closed issues by state label, 500 at most per label, and the first 100 comments and timeline events of each. A longer task is flagged in `warnings`.
 - **The Phase 1 start is not on the tracker**, so `--since` stands in for it (above).
+- **Older evidence is invisible.** Shadow decisions and trips closed before the window are not read, so a 20-decision, 14-day bar needs a `--since` of at least 14 days (the default 30 usually does). A trip older than the window is missed.
+- **"Fixed" is not detected.** The bar's "reverted or fixed within 7 days" sees reverts and `regression` issues only.
+- **An empty tier meets no revert bar:** "revert rate 0" needs at least one merged task.
 - **A raised Task size is not read:** a missing total is charged at the plan's size's cap, which a person's `size:` answer could have raised.
 - **A Stage check that was rewritten** is read as its newest status per head, so a `failure` replaced by a `success` on the same head is not seen. The engine writes one per head.
 - **No trip marker, no Daily cap.** The control issue's marker is read by the gate (a later ticket); the Daily cap is #516.

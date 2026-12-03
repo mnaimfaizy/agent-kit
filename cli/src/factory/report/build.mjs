@@ -6,14 +6,12 @@ import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
 import { WORKFLOW_ENGINE_NAME } from "../engine/workflow-engine.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { DEFAULT_STAGE_LIMITS, stageLimits } from "../limits/limits.mjs";
-import { bare, gateDecisions, taskFacts } from "./facts.mjs";
+import { bare, DAY, gateDecisions, isoOf, taskFacts } from "./facts.mjs";
 import { gateSection } from "./gate-section.mjs";
 import { computeMetrics } from "./metrics.mjs";
 import { rolloutOf } from "./rollout.mjs";
 
 export const REPORT_SCHEMA = "factory-report/1";
-const DAY = 86_400_000;
-const isoOf = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
 /** The tokens of a Stage's cap: the configured limit, else the starting one. */
 function capOf(configText) {
