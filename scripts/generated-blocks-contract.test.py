@@ -42,6 +42,7 @@ MODEL_BLOCK = "stage-harness-model-and-effort"
 LIMITS_BLOCK = "deep-scan-limits"
 RECIPE_FIELDS_BLOCK = "deep-scan-recipe-fields"
 LEVELS_BLOCK = "support-levels"
+STAGE_HARNESSES_BLOCK = "stage-harnesses"
 PIPELINE_CALLER = Path("examples/plan-implement-review-caller.yml")
 PLAN_WORKFLOW = Path(".github/workflows/agent-plan-reusable.yml")
 RESPONSE_CALLER = Path("examples/review-response-caller.yml")
@@ -54,6 +55,7 @@ BLOCK_PAGES = {
     LIMITS_BLOCK: ["docs/security-audit.md"],
     RECIPE_FIELDS_BLOCK: ["docs/security-audit.md"],
     LEVELS_BLOCK: ["docs/harnesses.md"],
+    STAGE_HARNESSES_BLOCK: ["docs/harnesses.md"],
 }
 
 
@@ -139,7 +141,7 @@ def test_a_support_level_raised_without_regenerating_fails() -> None:
         path = root / HARNESSES_FILE
         facts = json.loads(path.read_text(encoding="utf-8"))
         run = "https://github.com/mnaimfaizy/agent-kit/actions/runs/1"
-        facts["harnesses"]["claude-code"]["supportLevels"]["deep-scan"] = {"level": "tried", "run": run}
+        facts["harnesses"]["claude-code"]["supportLevels"]["deep-scan"] = {"level": "tried", "run": run, "wired": True}
         path.write_text(json.dumps(facts), encoding="utf-8")
 
         result = check(root)
@@ -158,6 +160,54 @@ def test_the_support_level_block_holds_every_pair() -> None:
     for entry in cells:
         assert f"`{entry['level']}`" in levels
         assert entry["run"] is None or entry["run"] in levels
+
+
+def test_the_stage_harness_block_holds_each_wired_harness() -> None:
+    rows = {
+        line.split("|")[1].strip(): [cell.strip() for cell in line.split("|")[2:5]]
+        for line in block(STAGE_HARNESSES_BLOCK, "docs/harnesses.md").splitlines()
+        if line.startswith("| [")
+    }
+    facts = json.loads((ROOT / HARNESSES_FILE).read_text(encoding="utf-8"))
+    assert len(rows) == len(facts["stages"]), rows
+    for stage, (name, row) in zip(facts["stages"], rows.items(), strict=True):
+        runs_on = row[0]
+        for harness, entry in facts["harnesses"].items():
+            wired = entry["supportLevels"][stage]["wired"]
+            assert (f"`{harness}`" in runs_on) == wired, f"{name}: {harness} wired={wired}, row says {runs_on}"
+    deep_scan, audit = (
+        rows["[Deep scan](security-audit.md#deep-mode)"],
+        next(row for name, row in rows.items() if name.startswith("[static security audit]")),
+    )
+    assert deep_scan[1:] == ["every one", "none"], deep_scan
+    assert audit[2] == "`claude-code`" and "`claude-code`" not in audit[1], audit
+
+
+def test_a_harness_wired_without_regenerating_fails() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        path = root / HARNESSES_FILE
+        facts = json.loads(path.read_text(encoding="utf-8"))
+        facts["harnesses"]["opencode"]["supportLevels"]["review"]["wired"] = True
+        path.write_text(json.dumps(facts), encoding="utf-8")
+        review = root / PLAN_WORKFLOW.with_name("agent-review-reusable.yml")
+        edit(review, "| cursor) launcher=true", "| cursor | opencode) launcher=true")
+
+        result = check(root)
+
+    assert result.returncode == 1, f"--check passed after a harness was wired: {result.stdout}"
+    assert f"docs/harnesses.md: generated:{STAGE_HARNESSES_BLOCK} is stale" in result.stderr, result.stderr
+
+
+def test_a_workflow_launcher_case_that_disagrees_with_wired_fails_and_is_named() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(root / PLAN_WORKFLOW, "| cursor) launcher=true", ") launcher=true")
+
+        result = check(root)
+
+    assert result.returncode == 1, f"--check passed on a workflow that disagrees with wired: {result.stdout}"
+    assert f"{PLAN_WORKFLOW.as_posix()}: its `launcher=` cases name" in result.stderr, result.stderr
 
 
 def test_a_changed_init_label_without_regenerating_fails() -> None:
