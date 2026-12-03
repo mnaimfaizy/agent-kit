@@ -6,14 +6,14 @@ People can always steer, and a wrong label never skips a Stage. Every sweep deri
 
 A person with write access (`admin` or `write`, read from the repository) may:
 
-| Move           | The label change                                       | What the sweep does                                                                         |
-| -------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Enter          | add `factory:queued` to an issue with no Factory state | Releases any older live Claim, writes the restart marker, plans as normal                   |
-| Pause, unpause | add or remove `factory:paused`                         | Nothing starts while it stays; moves apply at once                                          |
-| Needs decision | set `factory:needs-decision` from any state            | Cancels the Stage run and releases the live Claim `stopped`                                 |
-| Answer         | swap `factory:needs-decision` for `factory:queued`     | Reads the answers as [Decision Requests](decisions.md) say                                  |
-| Restart        | set `factory:queued` from any non-terminal state       | Releases the live Claim, writes the restart marker: the [Attempts](attempts.md) start again |
-| Withdraw       | remove every factory label                             | See the limits below                                                                        |
+| Move           | The label change                                       | What the sweep does                                                                                                                 |
+| -------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Enter          | add `factory:queued` to an issue with no Factory state | Releases any older live Claim, writes the restart marker, plans as normal                                                           |
+| Pause, unpause | add or remove `factory:paused`                         | Cancels the running Stage and releases its Claim `paused`; nothing starts while it stays; moves apply at once ([pausing](pause.md)) |
+| Needs decision | set `factory:needs-decision` from any state            | Cancels the Stage run and releases the live Claim `stopped`                                                                         |
+| Answer         | swap `factory:needs-decision` for `factory:queued`     | Reads the answers as [Decision Requests](decisions.md) say                                                                          |
+| Restart        | set `factory:queued` from any non-terminal state       | Releases the live Claim, writes the restart marker: the [Attempts](attempts.md) start again                                         |
+| Withdraw       | remove every factory label                             | See the limits below                                                                                                                |
 
 No forward jump is a Human move: a person who wants to merge merges, and the gate records `merged`. `factory:merged` is terminal: nothing leaves it. A Triage-only user has no moves.
 
@@ -25,17 +25,17 @@ The actor of a move comes from the issue's timeline, never from the event that w
 
 Each state rests on what its trusted writer left (the engine's identity for Claims, Plan headers and Decision Requests; a write user for replies; the engine for Stage checks, [ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md)):
 
-| State            | Supported by                                                                                                                                             |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `planning`       | a plan Claim                                                                                                                                             |
-| `planned`        | a valid Plan header, or a plan Claim released `done`                                                                                                     |
-| `building`       | a build Claim                                                                                                                                            |
-| `reviewing`      | a build Claim released `done`, a review Claim, or the build Attempt's pull request with green CI                                                         |
-| `checking`       | a review Claim released `done`, or the engine's `factory/review` success on the head                                                                     |
-| `ready-to-merge` | the same: [the merge gate](merge-gate.md) itself checks QA, security and the head, and sends the task back                                               |
-| `merged`         | a merged pull request on one of the task's own branches                                                                                                  |
-| `needs-decision` | the engine asked (a Decision Request, a not-ready or empty-answer note) and no Claim was written since                                                   |
-| `queued`         | the engine's own return (the newest Claim is a plan Claim released `failed`, `expired`, `error` or `lost-race`), or a live Claim written after the label |
+| State            | Supported by                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `planning`       | a plan Claim                                                                                                                                                       |
+| `planned`        | a valid Plan header, or a plan Claim released `done`                                                                                                               |
+| `building`       | a build Claim                                                                                                                                                      |
+| `reviewing`      | a build Claim released `done`, a review Claim, or the build Attempt's pull request with green CI                                                                   |
+| `checking`       | a review Claim released `done`, or the engine's `factory/review` success on the head                                                                               |
+| `ready-to-merge` | the same: [the merge gate](merge-gate.md) itself checks QA, security and the head, and sends the task back                                                         |
+| `merged`         | a merged pull request on one of the task's own branches                                                                                                            |
+| `needs-decision` | the engine asked (a Decision Request, a not-ready or empty-answer note) and no Claim was written since                                                             |
+| `queued`         | the engine's own return (the newest Claim is a plan Claim released `failed`, `expired`, `error`, `lost-race` or `paused`), or a live Claim written after the label |
 
 A label ranked above its evidence is a forward jump. A label below it is the sweep's own to move (a failed Attempt goes back to `planned`), unless a Stage runs under a live Claim of a later state. A label the evidence supports is left alone whoever set it; one it does not support is a Human move or a wrong move.
 

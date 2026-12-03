@@ -31,7 +31,7 @@ The facts, each read for the exact head:
 - the diff inside the plan's Allowed paths, and touching no **Guarded path** (`.github/factory/**`, `.github/workflows/**`, `.github/agent-factory/**`), judged on the base copy of the rules and config.
 - not paused, the Kill switch on, and the head up to date with the base.
 
-A fact the shell cannot read (a failed read, a diff GitHub cut short, a mergeability GitHub is still computing) arrives as unknown and **holds**: the gate fails closed. A paused task is frozen by the sweep before the gate is reached, as every Stage is.
+A fact the shell cannot read (a failed read, a diff GitHub cut short, a mergeability GitHub is still computing) arrives as unknown and **holds**: the gate fails closed. A paused task is frozen by the sweep before the gate is reached, as every Stage is. A drained Factory (a Kill switch that is not exactly `true`) holds every decision: no gate comment, no update, no merge ([pausing](pause.md)).
 
 ## The comment
 

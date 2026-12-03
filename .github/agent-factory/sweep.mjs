@@ -4587,7 +4587,7 @@ function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine, mergeT
 //   needs-decision    the engine asked: a Decision Request, a not-ready or
 //                     empty-answer note or a wider-paths request, newer than every Claim
 //   queued            the engine's own return (the newest Claim is a plan Claim
-//                     released failed, expired, error or lost-race), or a live Claim
+//                     released failed, expired, error, lost-race or paused), or a live Claim
 //                     written after the label (a sweep ended before the move)
 //
 // A label ranked above the evidence is a forward jump. A label below it is the
@@ -4693,7 +4693,7 @@ function evidenceOf({ issue, rawComments, claims, statuses, isEngine, nowMs }) {
         return (
           newest !== undefined &&
           newest.stage === "plan" &&
-          ["failed", "expired", "error", "lost-race"].includes(
+          ["failed", "expired", "error", "lost-race", "paused"].includes(
             newest.voided ? "expired" : (newest.released ?? ""),
           )
         );
@@ -5209,6 +5209,18 @@ function applyVoid(issue, isEngine) {
 //                              -> post-decision-request (kind `attempts`, once),
 //                                 set-state needs-decision
 //
+// Pause and drain (docs/factory/pause.md):
+//
+//   factory:paused (a write user's)
+//                              -> per live Claim: cancel-stage (by its nonce), release
+//                                 (paused): never an Attempt; nothing else starts or moves
+//   the label removed, the newest Claim released `paused`
+//     planning / building      -> set-state queued / planned (resumed); the other states
+//                                 pick up from their own evidence
+//   a Kill switch that is not exactly `true`
+//                              -> one notice and nothing else: no Claim, move, comment or
+//                                 merge; a running Stage finishes and is read when it is on
+//
 // Every other state is observed only: its issue yields no action. The ordered
 // list holds, per issue and in ascending issue number, the actions in the order
 // the shell must apply them. If one fails, the shell skips that issue's later
@@ -5258,17 +5270,18 @@ const failedCheckHeads = (issue, isEngine) =>
   );
 
 /**
- * An expired Claim: the Stage run is cancelled by its nonce, then the Claim is
- * released `expired`. Cancelling first means a run that is still going cannot
+ * An expired Claim (or, with `reason` `paused`, a Claim on a task a person
+ * paused): the Stage run is cancelled by its nonce, then the Claim is released
+ * with that reason. Cancelling first means a run that is still going cannot
  * answer a Claim that is gone; one that already ended is not an error.
  */
-const expire = (issue, claim) => [
+const expire = (issue, claim, reason = "expired") => [
   { type: "cancel-stage", issue: issue.number, stage: claim.stage, claim: claim.claim },
   {
     type: "release",
     issue: issue.number,
     commentId: claim.commentId,
-    reason: "expired",
+    reason,
     // A voided Claim is rewritten, not just edited: its text may already say released.
     ...(claim.voided
       ? {
@@ -5374,7 +5387,10 @@ function sweep({ read, config, killSwitch, now, ctx }) {
 
   let mergeTaken = false;
   let warnedOn = false;
-  let running = issues.filter((i) => RUNNING_STATES.includes(stateOf(i))).length;
+  // A paused task is frozen, not running: it holds no `max_running` slot.
+  let running = issues.filter(
+    (i) => RUNNING_STATES.includes(stateOf(i)) && !(i.labels ?? []).includes(PAUSED_LABEL),
+  ).length;
 
   const isEngine = (login) => bare(login) === bare(ctx.engine.identity);
 
@@ -5412,13 +5428,20 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       });
       continue;
     }
-    if (labels.includes(PAUSED_LABEL)) continue;
     const state = stateOfLabel(states[0]);
     // Claims a Human move released in this sweep are released for the rest of it.
     const claims = claimsRead.map((c) =>
       reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
     );
     const live = claims.filter((c) => c.released === undefined);
+    // `factory:paused` (only a write user's label gets this far): the Stage run
+    // of each live Claim is cancelled by its nonce and the Claim is released
+    // `paused`. That is never an Attempt (only `expired`, `failed` and `error`
+    // are), whatever the Claim's expiry says. Nothing else starts or moves.
+    if (labels.includes(PAUSED_LABEL)) {
+      for (const claim of live) actions.push(...expire(issue, claim, "paused"));
+      continue;
+    }
     const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
     const unexpired = live.filter((c) => Date.parse(c.expires) > nowMs);
     // Failed Attempts of one Stage: its Claims released `expired` or `failed`,
@@ -5521,7 +5544,22 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       ];
     };
 
+    // The pause was lifted: the task's newest Claim was released `paused`, with
+    // no Claim live. A Stage that is no longer running goes back one state, as
+    // an expired one does, but no Attempt was spent.
+    const resumed = live.length === 0 && claims.at(-1)?.released === "paused";
+
     if (state === "planning") {
+      if (resumed) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "planning",
+          to: "queued",
+          reason: "resumed",
+        });
+        continue;
+      }
       if (live.length === 0) {
         actions.push({
           type: "notice",
@@ -5744,6 +5782,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     }
 
     if (state === "building") {
+      if (resumed) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "building",
+          to: "planned",
+          reason: "resumed",
+        });
+        continue;
+      }
       if (live.length === 0) {
         actions.push({
           type: "notice",

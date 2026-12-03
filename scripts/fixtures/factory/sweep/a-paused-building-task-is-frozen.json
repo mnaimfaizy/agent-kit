@@ -1,5 +1,5 @@
 {
-  "note": "factory:paused freezes the issue.",
+  "note": "factory:paused on a building task with a live Claim: its run is cancelled by the nonce and the Claim released paused; nothing else moves.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {},
@@ -33,5 +33,18 @@
       }
     ]
   },
-  "expect": []
+  "expect": [
+    {
+      "type": "cancel-stage",
+      "issue": 7,
+      "stage": "build",
+      "claim": "b7"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 3,
+      "reason": "paused"
+    }
+  ]
 }

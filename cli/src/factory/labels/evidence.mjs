@@ -21,7 +21,7 @@
 //   needs-decision    the engine asked: a Decision Request, a not-ready or
 //                     empty-answer note or a wider-paths request, newer than every Claim
 //   queued            the engine's own return (the newest Claim is a plan Claim
-//                     released failed, expired, error or lost-race), or a live Claim
+//                     released failed, expired, error, lost-race or paused), or a live Claim
 //                     written after the label (a sweep ended before the move)
 //
 // A label ranked above the evidence is a forward jump. A label below it is the
@@ -134,7 +134,7 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
         return (
           newest !== undefined &&
           newest.stage === "plan" &&
-          ["failed", "expired", "error", "lost-race"].includes(
+          ["failed", "expired", "error", "lost-race", "paused"].includes(
             newest.voided ? "expired" : (newest.released ?? ""),
           )
         );
