@@ -769,7 +769,12 @@ def test_the_factory_input_is_off_by_default_and_the_result_output_is_a_bare_ver
     assert call["inputs"]["factory"]["required"] is False
     assert call["outputs"]["result"]["value"] == "${{ jobs.security_audit.outputs.result }}"
     job = yaml.safe_load(read(WORKFLOW))["jobs"]["security_audit"]
-    assert job["outputs"] == {"result": "${{ steps.factory_result.outputs.result }}"}
+    # The two Launcher outputs carry only its exit code and its usage numbers, never agent text.
+    assert job["outputs"] == {
+        "result": "${{ steps.factory_result.outputs.result }}",
+        "stage_code": "${{ steps.launch.outputs.code }}",
+        "stage_usage": "${{ steps.launch.outputs.usage }}",
+    }
     assert audit_step("Factory result (a bare verdict)")["if"] == "${{ always() && inputs.factory }}"
 
 
