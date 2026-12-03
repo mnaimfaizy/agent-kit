@@ -445,14 +445,18 @@ describe("the subscription path's docs carry every caveat", () => {
     assert.ok(!text.includes("(not available yet)"));
   });
 
-  it("in docs/security-audit.md, naming the headers the anthropic profile passes on and those it drops", () => {
+  it("in docs/security-audit.md, naming exactly the headers the anthropic profile passes on, and those it drops", () => {
     const text = read("docs", "security-audit.md");
-    for (const header of [
-      ...FORWARDED_HEADERS,
-      "x-stainless-*",
-      "anthropic-dangerous-direct-browser-access",
-    ]) {
-      assert.ok(text.includes(`\`${header}\``), `security-audit.md names ${header}`);
+    // The page's list must be the constant's, in its order: a header added to
+    // or removed from FORWARDED_HEADERS fails here until the page follows.
+    const names = FORWARDED_HEADERS.map((h) => `\`${h}\``);
+    const list = `(${names.slice(0, -1).join(", ")} and ${names.at(-1)})`;
+    assert.ok(text.includes(list), `security-audit.md lists exactly ${list}`);
+    const listed = [...text.matchAll(/passes on only the request headers [^(]*(\([^)]*\))/g)];
+    assert.ok(listed.length > 0);
+    for (const [, found] of listed) assert.equal(found, list);
+    for (const header of ["x-stainless-*", "anthropic-dangerous-direct-browser-access"]) {
+      assert.ok(text.includes(`\`${header}\``), `security-audit.md names ${header} as dropped`);
     }
     assert.ok(!text.includes("passes every other header on"));
     assert.match(text, /drops any other/);

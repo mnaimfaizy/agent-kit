@@ -81,14 +81,41 @@ describe("the anthropic profile's upstream, credentials and routes", () => {
 });
 
 // Every header the pinned Claude Code (2.1.328) sent the stub model on its
-// Messages API calls, on the API-key path (`--bare`) and the subscription path,
-// with the value it sent where the value matters. The decision for each is
-// recorded on #555; a pin bump captures them again.
+// Messages API calls, on each credential path, with the value it sent: the
+// API-key path (`--bare`) and the subscription path send the same headers but
+// for their credential and their betas. `x-claude-code-session-id` and the
+// `x-stainless-*` values depend on the run and its machine; the rest are as
+// captured. The decision for each is recorded on #555; a pin bump captures
+// them again.
+const CAPTURED_BETAS = Object.freeze({
+  "api-key": [
+    "claude-code-20250219",
+    "interleaved-thinking-2025-05-14",
+    "context-management-2025-06-27",
+    "per-turn-control-2026-07-01",
+    "thinking-token-count-2026-05-13",
+    "effort-2025-11-24",
+  ].join(","),
+  subscription: [
+    "claude-code-20250219",
+    "oauth-2025-04-20",
+    "interleaved-thinking-2025-05-14",
+    "context-management-2025-06-27",
+    "per-turn-control-2026-07-01",
+    "mid-conversation-tool-changes-2026-07-01",
+    "thinking-token-count-2026-05-13",
+    "effort-2025-11-24",
+    "extended-cache-ttl-2025-04-11",
+  ].join(","),
+});
+const claudeCodeHeaders = (kind) => ({
+  ...CLAUDE_CODE_HEADERS,
+  "anthropic-beta": CAPTURED_BETAS[kind],
+});
 const CLAUDE_CODE_HEADERS = Object.freeze({
   accept: "application/json",
   "content-type": "application/json",
-  "anthropic-beta":
-    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27",
+  "anthropic-beta": CAPTURED_BETAS.subscription,
   "anthropic-version": "2023-06-01",
   "user-agent": "claude-cli/2.1.328 (external, sdk-cli)",
   "x-app": "cli",
@@ -168,7 +195,7 @@ describe("the anthropic profile passes on only the headers it names", () => {
       withProxy({ kind }, async ({ seen, send }) => {
         const res = await send({
           headers: {
-            ...CLAUDE_CODE_HEADERS,
+            ...claudeCodeHeaders(kind),
             "x-api-key": "sk-ant-api03-the-sandbox-placeholder",
             authorization: "Bearer sk-ant-oat01-the-sandbox-placeholder",
             "x-unknown": "dropped",
@@ -183,7 +210,9 @@ describe("the anthropic profile passes on only the headers it names", () => {
         // Node's client adds `connection` on its own.
         const sent = Object.keys(got).filter((h) => h !== "connection");
         assert.deepEqual(sent.sort(), expected.sort());
-        for (const header of PASSED) assert.equal(got[header], CLAUDE_CODE_HEADERS[header], header);
+        for (const header of PASSED) {
+          assert.equal(got[header], claudeCodeHeaders(kind)[header], header);
+        }
         assert.equal(
           got[credential],
           kind === "api-key" ? REAL : `Bearer ${REAL}`,
