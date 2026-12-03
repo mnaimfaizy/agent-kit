@@ -54,6 +54,7 @@ A failed check is one failed Attempt of the task, counted with the failed builds
 
 ## Known limits of this slice
 
+- Its limits (`limits.security`) come from the `target` job as `factory_flags`, a fired one is one failed Attempt, and its release comment carries the proxy's tokens (never a count or severity of findings): [limits](limits.md).
 - **Nothing starts `factory-qa` or `factory-security` from `factory:checking` yet.** The sweep only reads the two checks and moves the task. Starting the two Stages (their Claims, limits and caps) is not in this ticket, so until it lands a person dispatches the Callers, as with `factory-qa`, which also has no QA reusable yet and writes `error` on every head. A task therefore does not reach `factory:ready-to-merge` on its own.
 - A `factory/qa` or `factory/security` check that is `error` (or a `target` job that finds no pull request, so no check is written) is neither a pass nor a failure, so the sweep waits. Nothing in `checking` expires yet, so such a task waits for a person until the Stages are started by the sweep.
 - A held security check sends the task back to `factory:building`, as the state table says, and it does so for an audit that could not run too. A hold that only a maintainer can lift (a finding to triage, a missing advisories token) uses up Attempts until `max_attempts` sends the task to `factory:needs-decision`.

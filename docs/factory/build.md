@@ -69,6 +69,7 @@ Failed Attempts are counted per Stage: a failed plan does not count against the 
 
 ## Known limits of this slice
 
+- Its limits are the row of `limits.build` that the latest plan's Task size names, raised only by a person's `size: m|l` answer; a fired one is one failed Attempt, and its release comment carries the proxy's tokens: [limits](limits.md).
 - A failed Attempt's pull request (red CI) stays open: closing it, and deleting its branch, is for a person. A later Attempt pushes a new branch and a new pull request, and only that one answers its Claim.
 - If the branch name of an Attempt is already taken (a re-run of the same Attempt), the reusable falls back to its default name; its pull request is then not matched, the Claim expires and the next Attempt runs.
 - `verify_commands` are refused in a factory run: the pull request opens in the publish job, before a verify job could run, so CI is the Stage's check.

@@ -57,6 +57,7 @@ With `factory: true` the publish job runs `review-threads.mjs publish --factory`
 
 ## Known limits of this slice
 
+- Its limits (`limits.review`) come from the `target` job as `factory_flags`, a fired one is one failed Attempt, and its release comment carries the proxy's tokens: [limits](limits.md).
 - Only the Launcher path runs: with `factory: true` the reusable refuses a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) before the agent starts. Set `AGENT_KIT_REVIEW_HARNESS` to `codex`, `gemini` or `cursor`.
 - An `error` check newer than the live review Claim retries once at no cost, and a second in a row counts ([Attempts](attempts.md)). One older than the Claim is a leftover of an earlier run and is waited past.
 - The findings reach the next build Attempt as the open review threads on the old pull request, which stays open: closing it, and its branch, is for a person, as for a red CI. The next build Attempt's brief carries the engine's note about them, not the thread text ([Attempts](attempts.md)).

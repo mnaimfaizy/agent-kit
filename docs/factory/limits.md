@@ -1,0 +1,76 @@
+# Limits, Task size and release comments
+
+Every Factory Stage runs its agent through the Launcher behind the model proxy ([ADR 0024](../adr/0024-every-stage-runs-through-agent-kits-launcher.md), [ADR 0023](../adr/0023-a-deep-scan-runs-only-on-a-harness-a-model-proxy-can-front.md)), so its spend is bounded and measured. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); a Stage's counts come only from what the kit runs, never the transcript ([ADR 0036](../adr/0036-a-stages-run-record-counts-only-what-the-kit-runs.md)). The Daily cap (#516), Run Records (#517) and `factory report` (#518) read what this page writes; they are not built here.
+
+## `limits.<stage>`
+
+The factory config (`.github/factory/config.json`, a Guarded path) holds `limits.<stage>` as `{turns, minutes, tokens}` for `plan`, `review`, `qa` and `security`, and `limits.build` keyed by Task size (`s`, `m`, `l`). The starting values are in [`examples/factory/factory-config.json`](../../examples/factory/factory-config.json).
+
+`stage-limits` (`node .github/agent-factory/sweep.mjs stage-limits --stage <s> --harness <h>`) reads the config **from the default branch**, never the pull request's, and prints the Launcher's own flags: `--max-turns`, `--max-tokens` and `--scan-minutes`. A config that is not JSON, or a limit that is not a whole number of 1 or more, refuses the run: a typo can cost a Stage, never loosen a limit. No config file means the starting values.
+
+| Limit     | Enforced by                                                                                          | A fired limit ends the run |
+| --------- | ---------------------------------------------------------------------------------------------------- | -------------------------- |
+| `turns`   | the harness's own turn limit, on the command line the Launcher builds (a harness with none has none) | `stopped: turns`           |
+| `minutes` | the Launcher's wall clock around the agent step                                                      | `stopped: minutes`         |
+| `tokens`  | the model proxy's cap on the counted tokens                                                          | `stopped: tokens`          |
+
+All three are enforced from outside the sandbox. A stopped run exits 3, leaves nothing of its result to publish, and counts as **one Attempt**: the sweep reads the `stopped:<limit>` in the Claim's release comment and counts that Claim as a failed Attempt even when its Stage check says `error`, which is otherwise free the first time ([attempts](attempts.md)).
+
+How each Caller gets the flags:
+
+- **Plan and build** read them in a step of the reusable, before the agent starts (`stage-limits`, behind the `factory` input).
+- **Review and security** read them in the Caller's trusted `target` job and pass them as the reusable's `factory_flags` input, which the Launcher step accepts only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>` with whole numbers.
+- **QA** has no agent yet (below): its Caller reads and checks `limits.qa` and no more.
+
+`minutes` bounds the agent step. The sandbox's setup runs on its own clock before it (10 minutes for a plan, 20 for a build), and the Claim expires `minutes` plus 15 minutes after it is written, so a Stage that uses its whole `minutes` and a long setup can outlast its Claim. The sweep then cancels the run and counts an expired Attempt. A build's job timeout is 150 minutes in a Factory run, so the largest `limits.build.minutes` (120, size `l`) is the Launcher's to end.
+
+## Task size and the build's cap
+
+The Plan header's `size` (`s`, `m` or `l`) picks the build's row of `limits.build`: its turns, minutes and token cap. The size is read from the **latest valid plan comment of the engine's**, by the same check the sweep uses, so a plan that is not valid, or comment text of anyone else's, never sets it.
+
+A size is raised only by a person. An answer that reads `size: m` or `size: l` (after the `A<n>:` it answers) to a Decision Request that follows the latest plan raises the size when it is larger than the plan's; a smaller one changes nothing. Only a reply from a user with write access counts, as everywhere in [decisions](decisions.md). The planner's own words, the builder's output and a plan older than the answer never raise it. `stage-limits` prints `Task size raised to l by A1.` when an answer did.
+
+## The Claim's release comment
+
+Each Stage's trusted step writes one comment when its run ends, once per Claim:
+
+```text
+<!-- factory:release v=1 claim=<nonce> stage=<s> attempt=<n> outcome=<o> tokens=<n|unknown> -->
+Factory release: build stage, attempt 2, outcome stopped:tokens, 2000000 tokens.
+```
+
+- `outcome` is `done` (the Launcher exited 0), `failed`, `error`, or `stopped:turns | stopped:minutes | stopped:tokens`.
+- `tokens` is the model proxy's count, from the Launcher's usage file. A missing or malformed file writes `tokens=unknown`, which a reader counts at the Stage's full cap, so tampering can only cost budget ([spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500), story 78).
+
+The format is a pure function, `cli/src/factory/claims/release.mjs`, with fixtures in `scripts/fixtures/factory/release/`. The comment is a separate comment beside the Claim, not an edit of the Claim marker, so the sweep's `released=<reason>` edit and this record never overwrite each other.
+
+The usage file is the Launcher's `agent-kit stage --usage <file>`: `{"tokens": <n>, "stopped": "turns" | "tokens" | "minutes" | null}`, mode 0600, from the proxy and the Launcher's clocks, written even under the public-log rule. It holds no text the agent shaped. A harness the proxy cannot front writes none.
+
+Where it is written: each Caller has a `release` job that runs no agent, holds `contents: read` and `issues: write`, and reads the reusable's `stage_code` and `stage_usage` outputs. The build Caller also reads `factory_ending`: a build whose diff left its Allowed paths ran to the end but did not pass, so it is released `failed`.
+
+## A harness the proxy cannot front
+
+A Factory Stage runs only on a harness whose model traffic the model proxy can front, so every Stage's tokens are counted and capped. `stage-limits` refuses any other before the agent starts, with a named reason. Cursor CLI is the one built-in harness refused: its requests go through Cursor's own backend and its key would sit in the sandbox. A Custom harness names a provider profile, which the proxy fronts. The list is in `cli/src/factory/limits/harness.mjs`, and a test holds it equal to the adapters.
+
+## QA: in shape only
+
+No QA agent exists yet ([qa](qa.md)): the Launcher run lands with the QA reusable ticket. Until then the QA Caller reads and checks `limits.qa`, takes no harness, and writes the same release comment with `tokens=0` and the outcome from its Stage check (`success` is `done`, `failure` is `failed`, anything else `error`).
+
+## Known limits of this slice
+
+- **Factory runs need a release and a pin bump before tokens are recorded.** The reusables install the published `@mnaimfaizy/agent-kit@1.0.0-beta.14`, whose `agent-kit stage` has no `--usage`. The reusables here pass it, so a Factory run on that pin stops at the Launcher's usage error; a release carrying `--usage` and a bump of the pin are the Chief of Staff's. Non-factory runs pass no new flag and are unchanged. Inside Agent-kit's own repository, runs of the trusted commit's CLI see the flag at once.
+- Nothing reads `tokens` yet: the Daily cap is #516, Run Records are #517 and `factory report` is #518.
+- A Stage that ends before its trusted step runs leaves no release comment; its Claim expires and counts as an Attempt, as before.
+- A Task size raise is read from the latest answered request that follows the plan; a person who wants to raise it writes the answer `size: m` or `size: l` to a request the Factory posted.
+
+## Where it lives
+
+| Part                                 | File                                                                                                                                                                                                                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The release comment, a pure function | `cli/src/factory/claims/release.mjs`                                                                                                                                                                                                                   |
+| `stage-limits` and `stage-release`   | `cli/src/factory/claims/command.mjs`, bundled into `.github/agent-factory/sweep.mjs`                                                                                                                                                                   |
+| Limits and Task size                 | `cli/src/factory/limits/limits.mjs`                                                                                                                                                                                                                    |
+| The harness check                    | `cli/src/factory/limits/harness.mjs`                                                                                                                                                                                                                   |
+| A stopped run counts as an Attempt   | `cli/src/factory/sweep/sweep-core.mjs`                                                                                                                                                                                                                 |
+| The Launcher's usage file            | `cli/src/stage.mjs`, `cli/src/cli.mjs` (`--usage`)                                                                                                                                                                                                     |
+| Tests                                | `scripts/factory-limits.test.mjs`, `scripts/factory-limits-workflow-contract.test.py`, `scripts/cli-stage-usage.test.mjs`, the fixtures under `scripts/fixtures/factory/release/` and `.../sweep/reviewing-with-a-stopped-run-counts-one-attempt.json` |

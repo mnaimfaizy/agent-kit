@@ -56,6 +56,7 @@ Nothing new. The `checking` to `ready-to-merge` move, and the security check it 
 ## Known limits of this slice
 
 - No QA runs in the Factory yet (above). The Caller has not run on GitHub: the contract suite and the bundle test hold its shape.
+- The Launcher run, with its limits and token total, lands with the QA reusable ticket. Until then the Caller reads and checks `limits.qa`, runs no agent, and writes the Claim's release comment with `tokens=0` and the check's outcome ([limits](limits.md#qa-in-shape-only)).
 - An `error` check stays on the head until the next run writes `pending`.
 - The status description is not a place for findings; the QA Report comment is.
 

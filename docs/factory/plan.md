@@ -63,6 +63,7 @@ A plan that is valid for the Claim but written by anyone but `github-actions[bot
 
 ## Known limits of this slice
 
+- Its limits (`limits.plan`) bound the planner from outside the sandbox, a fired one is one failed Attempt, and its release comment carries the proxy's tokens: [limits](limits.md).
 - A valid plan with `questions`, or one held by `plan_approval`, goes to `factory:needs-decision` with a Decision Request: see [Decision Requests](decisions.md). A valid plan with a `split` is **not moved** yet: turning it into sub-issues belongs to a later ticket, so the sweep notes it and the Claim expires into another Attempt.
 - A plan that lands after its Claim expired does not rescue the Attempt: its nonce is no longer the live Claim's ([Attempts](attempts.md)).
 - A plan comment edited by someone else is not yet voided ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the tracker read does not carry the editor yet.
