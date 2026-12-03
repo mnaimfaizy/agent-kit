@@ -490,7 +490,7 @@ describe("the Orchestrate engine's own checks", () => {
 
   /** doctor over an Orchestrate checkout whose environment holds `token`; a fake GitHub behind the token. */
   async function orchestrate(opts = {}) {
-    const { repos = ["acme/app"], scopes = false, denied = [] } = opts;
+    const { repos = ["acme/app"], scopes = false, denied = [], unreadable = false } = opts;
     const token = "token" in opts ? opts.token : TOKEN;
     if (token === undefined) delete process.env.AGENT_KIT_GITHUB_TOKEN;
     else process.env.AGENT_KIT_GITHUB_TOKEN = token;
@@ -504,6 +504,9 @@ describe("the Orchestrate engine's own checks", () => {
       if (args.join(" ") === "api -i user") {
         const head = scopes ? "x-oauth-scopes: repo\r\n" : "";
         return ok(`HTTP/2 200\r\n${head}\r\n${JSON.stringify({ login: "factory-bot" })}`);
+      }
+      if (args[1]?.startsWith("user/repos") && unreadable) {
+        return { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" };
       }
       if (args[1]?.startsWith("user/repos")) {
         return ok(JSON.stringify([repos.map((full_name) => ({ full_name }))]));
@@ -564,6 +567,16 @@ describe("the Orchestrate engine's own checks", () => {
     assert.equal(statusOf(text, titleOf("factory-token-reads")), "FAIL");
     assert.match(text, /cannot read Variables on acme\/app/);
     assert.equal(code, 1);
+  });
+
+  it("warns when the token's reach cannot be read, and fails a value that is not a token", async () => {
+    const warned = await orchestrate({ unreadable: true });
+    assert.equal(statusOf(warned.text, titleOf("factory-token")), "WARN");
+    assert.match(warned.text, /reach could not be read/);
+    const bad = await orchestrate({ token: "not a token" });
+    assert.equal(statusOf(bad.text, titleOf("factory-token")), "FAIL");
+    assert.equal(statusOf(bad.text, titleOf("factory-token-reads")), "SKIP");
+    assert.equal(bad.asToken.length, 0);
   });
 
   it("skips, and says why, where it cannot read the token: unset, or an op:// reference", async () => {

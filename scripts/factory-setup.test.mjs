@@ -435,6 +435,7 @@ describe("factory setup on the Orchestrate engine", () => {
     const fake = fakeGitHub();
     const r = await setup(fake, { args: ["--engine", "orchestrate"] });
     assert.equal(r.code, 0, r.text);
+    for (const l of SETUP_LABELS) assert.ok(fake.state.labels.has(l.name), l.name);
     assert.equal(fake.state.issues.length, 1);
     assert.equal(fake.state.rulesets.length, 1);
     assert.equal(fake.state.environments.size, 0);
