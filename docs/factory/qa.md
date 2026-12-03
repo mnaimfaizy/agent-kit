@@ -51,7 +51,7 @@ The description is exactly `passed` or `passed; held <n>` on a `success`. Items 
 
 ## What the sweep does
 
-Nothing new. The `checking` to `ready-to-merge` move, and the security check it waits on, are the next ticket's; this ticket changes none of the sweep's state moves.
+The sweep reads the `factory/qa` check as it reads the others: the `checking` to `ready-to-merge` move waits on it and on [the security check](security.md), and [the merge gate](merge-gate.md) reads both for the exact head ([the Dispatcher](dispatcher.md)). The sweep does not start QA from `checking`: that is open work.
 
 ## Known limits of this slice
 

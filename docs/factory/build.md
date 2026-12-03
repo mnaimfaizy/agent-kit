@@ -38,7 +38,7 @@ The implement Stage's result is `{ title, body }` and the Stage needs one commit
 - the check turns that into a Decision Request for the Claim (`<!-- factory:decision-request kind=wider-paths claim=<nonce> -->`) with the request as Q1 and the builder's reason as untrusted, quoted text, and the report job posts it; nothing is pushed;
 - the next sweep moves the task to `factory:needs-decision` and releases the Claim `question`, with no Attempt counted.
 
-A request that cannot be read (no block, two blocks, bad JSON, a path with `..`) is one failed Attempt, not a request. The Decision Request is the minimal form for now: the reply format and the reader are a later ticket, so a person widens by getting a new plan and setting `factory:planned` again.
+A request that cannot be read (no block, two blocks, bad JSON, a path with `..`) is one failed Attempt, not a request. It is rendered by the shared Decision Request renderer and answered with `A<n>:` lines ([Decision Requests](decisions.md)), so a person widens the paths by answering, or by getting a new plan and setting `factory:planned` again.
 
 ## The App
 
@@ -71,7 +71,7 @@ The Factory's App is the optional Consumer App of [#469](https://github.com/mnai
 
 Failed Attempts are counted per Stage: a failed plan does not count against the build. The build Stage's Claim lasts 120 minutes plus the 15-minute grace (`limits.build.minutes`), which covers the implementer and the wait for CI.
 
-**What "verified head" means here.** The pull request is on `factory/<issue>/attempt-<n>`, is open, and the head commit's checks and statuses together (`statusCheckRollup`) are `SUCCESS`. The re-gate of spec #500's build Stage and the Stage checks belong to later tickets.
+**What "verified head" means here.** The pull request is on `factory/<issue>/attempt-<n>`, is open, and the head commit's checks and statuses together (`statusCheckRollup`) are `SUCCESS`. The re-gate is not the Dispatcher's to run: on the Workflow engine CI is the check, and on the Orchestrate engine the Chief of Staff attests it and the engine re-reads GitHub ([orchestrate](orchestrate.md)). The Stage checks that follow are [review](review.md), [QA](qa.md) and [security](security.md).
 
 ## Known limits of this slice
 
@@ -80,7 +80,7 @@ Failed Attempts are counted per Stage: a failed plan does not count against the 
 - If the branch name of an Attempt is already taken (a re-run of the same Attempt), the reusable falls back to its default name; its pull request is then not matched, the Claim expires and the next Attempt runs.
 - `verify_commands` are refused in a factory run: the pull request opens in the publish job, before a verify job could run, so CI is the Stage's check.
 - A pull request that opens and then fails to start CI (no checks at all) waits until the Claim expires.
-- The `factory-publish` environment, the Orchestrate engine, run records, the build slots and overlap check ([#507](https://github.com/mnaimfaizy/agent-kit/issues/507)), the review Stage and the Stage checks are later tickets.
+- The `factory-publish` environment on the implement reusable's publish job is open work. The build slots and the overlap check are in [slots](slots.md), the Orchestrate engine in [engine](engine.md), Run Records in [records](records.md), and the review Stage and Stage checks in [review](review.md).
 - Listed for after the integration branch merges: on Agent-kit, a real `low` issue reaching `reviewing` with CI started without approval needs the merged workflows on GitHub, so it is checked live then.
 
 ## Where it lives

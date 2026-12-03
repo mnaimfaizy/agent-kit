@@ -19,13 +19,14 @@ Phase 3 on the Workflow engine is what makes v1 done. The 3 to 4 row is optional
 
 ## The `fastapi_rbac` proving plan
 
-The Orchestrate engine ships as **preview** ([the engine](engine.md)). It is proven on a second Consumer, `fastapi_rbac`, on Linux with [the host recipe](host.md). Passing the plan below removes the preview marker: the `PREVIEW` constant and startup line in `cli/src/factory/run/command.mjs`, and the preview notes in [the engine](engine.md) and [the host recipe](host.md). The Windows and macOS recipes stay documented but unproven in v1.
+The Orchestrate engine ships as **preview** ([the engine](engine.md)). It is not yet proven on a second Consumer, `fastapi_rbac`, on Linux with [the host recipe](host.md), and review and security do not yet run on it. Passing the plan below, and review and security running on the engine, removes the preview marker: the `PREVIEW` constant and startup line in `cli/src/factory/run/command.mjs`, and the preview notes in [the engine](engine.md) and [the host recipe](host.md). The Windows and macOS recipes stay documented but unproven in v1.
 
 `fastapi_rbac` must have:
 
 1. **Reached Phase 3** on Linux, by [the same phases and bars](rollout.md), with **at least 5 gate merges** made with the PAT, none reverted within 7 days.
 2. **Passed the seven drills** below, each with evidence on the tracker.
 3. **Shown structural parity:** a schema-valid record for every Stage run, Delegations linked by `parent_run_id`, complete release comments, and `factory report` unchanged with zero missing or edited token totals (`token_totals` in the `--json` output).
+4. **Run review and security on the engine.** Today the engine runs plan, QA's check and, once the Launcher sets `factory` for build, the build Stage; its review and security Stages have no brief builder or publish step ([the engine](engine.md)). The merge gate stays `off` or `shadow` until they do, and Phase 3 above needs the build Stage to run there too.
 
 | Result                                                                                          | Value |
 | ----------------------------------------------------------------------------------------------- | ----- |
@@ -47,4 +48,4 @@ Each drill is done on `fastapi_rbac`, on Linux, and its evidence is a link to th
 - [ ] **Drill 6: Kill switch drain.** Set `AGENT_KIT_FACTORY_ENABLED` to anything but `true` while Stages run. Evidence: nothing new started or moved, running Stages finished, and turning it back on resumed the work ([pause](pause.md)).
 - [ ] **Drill 7: `factory:paused` cancel.** Add `factory:paused` to a task with a live Claim. Evidence: the Stage was cancelled, the Claim released `paused` with no Attempt used, and removing the label resumed the task ([pause](pause.md#factorypaused)).
 
-When all three of the plan's parts hold, the maintainer removes the preview marker by pull request and records the date above.
+When all four of the plan's parts hold, the maintainer removes the preview marker by pull request and records the date above.

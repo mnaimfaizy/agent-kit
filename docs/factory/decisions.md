@@ -16,7 +16,7 @@ The sweep reads a valid plan for a live Claim and asks when any of these hold, i
 
 Then the sweep posts the request, moves the task to `factory:needs-decision` and releases the Claim `question`. No Attempt is counted. A sweep that ended after posting finds the request again (it carries the plan's number) and only moves the task.
 
-**`plan_approval`** names the lowest Risk tier whose plans wait for a person: `none` holds nothing, `low` holds every plan, `medium` holds medium and high, `high` (the default) holds only high. It is read from `.github/factory/config.json` on the **default branch**, the one key of that file the sweep reads so far. A file that is missing, or has no `plan_approval`, means `high`. A file that is not JSON, or a value that is not one of the four, holds every plan (`low`) and the sweep says why in its log, so a typo never loosens the hold.
+**`plan_approval`** names the lowest Risk tier whose plans wait for a person: `none` holds nothing, `low` holds every plan, `medium` holds medium and high, `high` (the default) holds only high. It is read from `.github/factory/config.json` on the **default branch**, one of the keys of that file the sweep reads (the others are `max_running`, `max_attempts`, `limits`, `merge`, `budget` and `daily_override`). A file that is missing, or has no `plan_approval`, means `high`. A file that is not JSON, or a value that is not one of the four, holds every plan (`low`) and the sweep says why in its log, so a typo never loosens the hold.
 
 ## The request
 
@@ -70,15 +70,15 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 ## Known limits of this slice
 
 - **The drafted criteria stay in the Decision Request.** An accepted answer does not write them into the issue, so a later Stage that reads the issue's own checklist still finds none.
-- **A person who edits the engine's request** (an admin can) changes what the sweep reads of the questions. A comment last edited by anyone else is not yet voided ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)); that belongs to the label-ownership ticket.
-- **A split is not asked about yet.** A plan with a `split` and no questions or approval is still noted and not moved.
+- **A person who edits the engine's request** (an admin can) changes what the sweep reads of the questions. A comment last edited by anyone else is void ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the engine's request is read as not there, and an `A<n>:` reply edited by someone other than its author is not read ([labels](labels.md#evidence-that-someone-else-edited-is-void)).
+- **A split is not asked about.** A plan with a `split` and no questions or approval is turned into queued sub-issues ([a plan that splits](split.md)).
 - **Only the plan asks.** Attempts exhausted, a closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
 - **The collaborators read** needs the job token to see a login's permission. The fake-`gh` suites test its shape only: try a re-queue once on a scratch repository before relying on it.
 
 - **Criteria are asked once.** After a request that asked for drafted criteria, later plans of the task do not ask again, whatever the answer was; the answer then reaches the planner's brief.
 - **A "no" to approval plans again and holds the new plan again.** Each re-queue resets the Attempt count, so `max_attempts` does not bound that loop; the person ends it.
 - **The approved shortcut** (`queued` straight to `planned`) skips a second planning run, as a choice of this ticket: the plan the person approved is the one built.
-- **The latest request on an issue stays in force**, so a later restart is judged against its answers; restarts belong to the label-ownership ticket.
+- **The latest request on an issue stays in force**, so a later restart is judged against its answers; a restart is a [Human move](labels.md) that starts the Attempts again.
 
 ## Where it lives
 

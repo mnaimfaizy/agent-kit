@@ -6,12 +6,12 @@ A maintainer judges the Factory from the tracker with their own `gh` login ([ADR
 agent-kit factory report [--repo owner/name] [--since 30d] [--json] [--gate]
 ```
 
-| Option    | Does                                                                                              |
-| --------- | ------------------------------------------------------------------------------------------------- |
-| `--repo`  | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).       |
-| `--since` | The window, in days, of tasks that reached a terminal state: `7d`, `30d` (default), `90d`.        |
-| `--json`  | Print the [`factory-report/1`](#the---json-shape) object alone on stdout, with nothing before it. |
-| `--gate`  | Add the shadow-to-on bar per tier from the merge gate's comments (the `gate` key in `--json`).    |
+| Option    | Does                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------- |
+| `--repo`  | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).                   |
+| `--since` | The window of tasks that reached a terminal state: any `<n>d`, a whole number of days (`30d` is the default). |
+| `--json`  | Print the [`factory-report/1`](#the---json-shape) object alone on stdout, with nothing before it.             |
+| `--gate`  | Add the shadow-to-on bar per tier from the merge gate's comments (the `gate` key in `--json`).                |
 
 Exit codes: `0` reported, `1` a read failed (no numbers are printed), `2` usage error.
 

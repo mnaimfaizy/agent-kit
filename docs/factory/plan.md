@@ -66,7 +66,7 @@ A plan that is valid for the Claim but written by anyone but `github-actions[bot
 - Its limits (`limits.plan`) bound the planner from outside the sandbox, a fired one is one failed Attempt, and its release comment carries the proxy's tokens: [limits](limits.md).
 - A valid plan with `questions`, or one held by `plan_approval`, goes to `factory:needs-decision` with a Decision Request: see [Decision Requests](decisions.md). A valid plan with a `split` is turned into queued sub-issues, and the parent's state is removed: see [a plan that splits](split.md).
 - A plan that lands after its Claim expired does not rescue the Attempt: its nonce is no longer the live Claim's ([Attempts](attempts.md)).
-- A plan comment edited by someone else is not yet voided ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the tracker read does not carry the editor yet.
+- A plan comment edited by someone else is void ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the tracker read carries the editor, and the sweep reads such a plan as one it cannot read, one failed Attempt ([labels](labels.md#evidence-that-someone-else-edited-is-void)).
 - The Stage's own timeout is the Claim's expiry: a plan job that never reaches its publish job leaves no note, and the Claim expires (the Stage timeout plus 15 minutes) before planning runs again.
 - The planner's risk proposal is checked for shape, not for sense: the rules and the gate carry the safety.
 

@@ -67,7 +67,7 @@ A pull request the Orchestrate engine's Chief of Staff built carries a trusted *
 - The findings reach the next build Attempt as the open review threads on the old pull request, which stays open: closing it, and its branch, is for a person, as for a red CI. The next build Attempt's brief carries the engine's note about them, not the thread text ([Attempts](attempts.md)).
 - A head that comes back to `reviewing` with an old `failure` on it would be failed again at once. It cannot happen in the normal flow: each build Attempt pushes its own branch and opens its own pull request, so its head is a new commit with no Stage check.
 - The status description is not a place for findings, and carries none: they are the threads.
-- `blocking` is read when the report is posted. A thread resolved after that changes nothing until the next head; a later ticket's gate reads the status, never the threads.
+- `blocking` is read when the report is posted. A thread resolved after that changes nothing until the next head; [the merge gate](merge-gate.md) reads the status, never the threads.
 - The `factory-review` Caller has not run on GitHub: the Callers' contract suite and the bundle test hold its shape, and a real task reaching `checking` is checked live once the integration branch merges.
 
 ## Where it lives

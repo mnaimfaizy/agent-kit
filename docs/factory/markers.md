@@ -27,7 +27,7 @@ The Factory keeps its state on the tracker, in comments and in the control issue
 | `agent-kit-plan`                           | the plan Stage                | `<!-- agent-kit-plan v=1 plan=<n> claim=<n> [superseded_by=<n>] -->`, the verified plan's first line | `parsePlanComment`                                         |
 | `factory:check-failed`                     | the sweep                     | `<!-- factory:check-failed v=1 stage=<qa or security> head=<sha> -->`                                | the sweep's failed-check count                             |
 | `factory:review-findings`                  | the sweep                     | `<!-- factory:review-findings v=1 head=<sha> -->`                                                    | the sweep                                                  |
-| `factory:note`                             | the sweep                     | `<!-- factory:note v=1 reason=<not-ready or empty-answer> -->`                                       | `hasNote`, and label evidence                              |
+| `factory:note`                             | the sweep                     | `<!-- factory:note v=1 reason=<reason> ... -->`, with the reasons below                              | `hasNote`, and label evidence                              |
 | `factory:revert`                           | label reconciliation          | `<!-- factory:revert v=1 label=<l> count=<n> actor=<login> at=<ISO> -->`                             | `parseRevert`                                              |
 | `factory:restart`                          | label reconciliation          | `<!-- factory:restart v=1 at=<ISO> kind=<move> actor=<login> -->`                                    | `restartsOf`                                               |
 | `factory:trigger-refused`                  | label reconciliation          | `<!-- factory:trigger-refused v=1 -->`                                                               | `isTriggerRefused`                                         |
@@ -35,6 +35,8 @@ The Factory keeps its state on the tracker, in comments and in the control issue
 | `factory:trip`                             | the merge gate                | `<!-- factory:trip v=1 at=<ISO> state=<tripped or cleared> -->`, on the control issue                | `parseTripComment`                                         |
 | `factory:budget-notice`                    | the Daily cap                 | `<!-- factory:budget-notice v=1 day=<date> threshold=<80 or 100> -->`                                | `parseBudgetNotice`                                        |
 | `factory:rulings`                          | the Orchestrate engine        | `<!-- factory:rulings v=1 count=<n> -->` ... `<!-- /factory:rulings -->`, in a pull request body     | `parseRulingsBlock`                                        |
+
+The `factory:note` reasons: `not-ready` and `empty-answer` carry no more fields. `split` (the parent's list of sub-issues) adds `plan=<k> children=<a>,<b>,...`. `split-child` (the first line of a sub-issue's body) adds `parent=<n> plan=<k> index=<i>`. `split-done` (the parent closing once every sub-issue is merged) adds none. See [a plan that splits](split.md).
 
 The `agent-kit-review` and `qa-report` markers are a Stage's own report on a pull request, not the Factory's tracker state; `agent-kit-review` has carried `v=1` from its start.
 

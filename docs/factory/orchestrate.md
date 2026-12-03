@@ -83,7 +83,6 @@ The Stage ends on one `result` entry, or on none.
 
 - **The Launcher's side.** The engine offers the build Stage only when its Launcher says it can run a Chief of Staff (`launch.factory`). `agent-kit stage` has no such Stage yet: it would mount the Snapshot read-only and the Outbox writable and live, and run `/orchestrate --factory`. Until it does, the engine's stages stay plan, review, QA and security, and a task in `factory:planned` is left alone with a notice, as before. The Stage, its checker, the Snapshot and the host are tested over fakes (`scripts/factory-build-factory.test.mjs`, `factory-build-host.test.mjs`, `factory-engine-build.test.mjs`).
 - **Rulings from an earlier Attempt's pull request** are not carried into the next Attempt's Snapshot or pull request. The Snapshot carries earlier Attempts' findings; a new Attempt starts from the default branch's head on its own branch.
-- **Run Records and the run folder collected at teardown** for a Chief of Staff and its Delegations are [#523](https://github.com/mnaimfaizy/agent-kit/issues/523)'s.
 
 ## Where it lives
 

@@ -43,7 +43,7 @@ The sweep reads the issue's comments again after writing, and the Claim stands o
 
 ## The Stage
 
-A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with `issue`, `attempt` and `claim` inputs. The Caller puts the nonce in its `run-name` (`factory-plan #7 attempt 1 claim=<nonce>`), which is how an expired Claim's run is cancelled. `factory-plan` wraps the plan reusable and leaves a plan comment or a failure note: see [the plan Stage](plan.md). `factory-build` wraps the implement reusable and leaves a pull request, a failure note or a Decision Request: see [the build Stage](build.md). `factory-review` wraps the review reusable and leaves the `factory/review` commit status: see [the review Stage](review.md). `factory-merge` is not a Stage: the merge gate dispatches it with `issue`, `pull`, `head` and `method` when `merge.mode` is `on`, and its `merge` job holds the App token ([the merge gate](merge-gate.md#merging-in-on)).
+A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with `issue`, `attempt` and `claim` inputs. The Caller puts the nonce in its `run-name` (`factory-plan #7 attempt 1 claim=<nonce>`), which is how an expired Claim's run is cancelled. `factory-plan` wraps the plan reusable and leaves a plan comment or a failure note: see [the plan Stage](plan.md). `factory-build` wraps the implement reusable and leaves a pull request, a failure note or a Decision Request: see [the build Stage](build.md). `factory-review` wraps the review reusable and leaves the `factory/review` commit status: see [the review Stage](review.md). `factory-qa` checks the QA Report and writes the `factory/qa` commit status: see [the QA Stage](qa.md). `factory-security` wraps the security audit reusable and writes `factory/security`: see [the security Stage](security.md). `factory-merge` is not a Stage: the merge gate dispatches it with `issue`, `pull`, `head` and `method` when `merge.mode` is `on`, and its `merge` job holds the App token ([the merge gate](merge-gate.md#merging-in-on)).
 
 ## The Dispatcher workflow
 
@@ -88,7 +88,7 @@ Runs one sweep from the same module, over your `gh` login, and prints each actio
 
 ## Not built yet
 
-Starting the QA and security Stages from `factory:checking` (the sweep reads their checks and moves the task, but starts neither) belongs to a later ticket of spec #500.
+Starting the QA and security Stages from `factory:checking` is open work, with no ticket yet: the sweep reads their checks and moves the task, but starts neither, and the `factory-qa` and `factory-security` Callers run only when something else dispatches them.
 
 ## The engine interface
 

@@ -1,6 +1,6 @@
 # The merge gate
 
-The merge gate decides, for each `factory:ready-to-merge` task, what it would do with the pull request's **exact head**, and says so in one comment. In `off` and `shadow` it merges nothing. In `on`, a task whose every fact holds and whose tier is in `auto_tiers` is merged by a dispatched `factory-merge` job, at the exact head, and a bad merge trips the gate back to `shadow` ([the trip](#the-trip)). The Daily cap and the local engine host are later tickets of [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500). The hard calls are ADRs [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) and [0041](../adr/0041-auto-merge-exists-only-in-the-factory-behind-its-merge-gate.md). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
+The merge gate decides, for each `factory:ready-to-merge` task, what it would do with the pull request's **exact head**, and says so in one comment. In `off` and `shadow` it merges nothing. In `on`, a task whose every fact holds and whose tier is in `auto_tiers` is merged by a dispatched `factory-merge` job, at the exact head, and a bad merge trips the gate back to `shadow` ([the trip](#the-trip)). The gate spends no tokens, so the [Daily cap](budget.md) does not hold it; the [Orchestrate engine](engine.md) runs the same gate in its sweep. The hard calls are ADRs [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) and [0041](../adr/0041-auto-merge-exists-only-in-the-factory-behind-its-merge-gate.md). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
 
 ## `merge` in the factory config
 
@@ -70,7 +70,7 @@ One comment per pull request, found by `<!-- factory:gate v=1 head=<sha> ... -->
 
 ## Update and carry-over
 
-In `shadow`, a branch that is behind, with nothing else holding, is updated through GitHub's update-branch API, with the head the gate read as `expected_head_sha`. The comment first records `updating=1` for that head. On the next sweep the head is a new one, and the gate copies the three Stage checks to it, each with ` (carried from <sha7>)`, only if:
+In `shadow` and in `on`, a branch that is behind, with nothing else holding, is updated through GitHub's update-branch API, with the head the gate read as `expected_head_sha`. The comment first records `updating=1` for that head. On the next sweep the head is a new one, and the gate copies the three Stage checks to it, each with ` (carried from <sha7>)`, only if:
 
 1. the new head descends from the recorded old head,
 2. the files the update brought in are none of the pull request's files (so the base side changed none of what the Stages judged), and
@@ -88,4 +88,4 @@ Anything else, a conflict included, leaves the new head with no checks, so it go
 - The merge dispatch waits for a sweep: a gate that is `on` merges within one 15-minute schedule or the next event wake, not at the instant CI turns green.
 - The dispatcher workflows gain `contents: write` (update-branch) and `statuses: write` (the carry-over). The sweep still checks out the default branch with no credentials persisted.
 - A task whose pull request a person merged is read from its closed issue: the `ready-to-merge` read also takes closed issues, newest first, 100 at most.
-- A `ready-to-merge` task that goes back to `checking` waits there: starting the Stages again on a new head is the Dispatcher's later work.
+- A `ready-to-merge` task that goes back to `checking` waits there: starting the Stages again on a new head is the Dispatcher's work, and starts when the sweep next takes the task.
