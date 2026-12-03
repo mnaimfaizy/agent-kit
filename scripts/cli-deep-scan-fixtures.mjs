@@ -425,16 +425,25 @@ export const SBX_DENY_ALL = readFileSync(
   "utf8",
 );
 
+/** `sbx secret ls --global --json` with nothing stored, as sbx v0.54.0 printed it. */
+export const SBX_NO_SECRETS =
+  JSON.stringify(
+    { secrets: [], custom_secrets: [], shadowed_services: [], env_only_count: 0 },
+    null,
+    2,
+  ) + "\n";
+
 /**
- * Docker Sandboxes (`sbx` v0.54.0) as a working install answers: its
+ * Docker Sandboxes (`sbx`) as a working install answers: its
  * version, a deny-all global policy, the same for one sandbox, and the
  * report copied out into the call's folder. `extra` adds or overrides.
  */
 export function sbxAnswers(extra = {}) {
   return {
-    version: { status: 0, stdout: "sbx version v0.54.0 4bec4a5c\n" },
+    version: { status: 0, stdout: "sbx version v0.55.0 4bec4a5c\n" },
     "--no-input policy ls --json": { status: 0, stdout: SBX_DENY_ALL },
     "--no-input policy ls agent-kit-deep-": { status: 0, stdout: SBX_DENY_ALL },
+    "--no-input secret ls --global --json": { status: 0, stdout: SBX_NO_SECRETS },
     "--no-input template ls --json": { status: 0, templates: true },
     "--no-input cp agent-kit-deep-": {
       status: 0,
@@ -692,7 +701,7 @@ export const CLI_ONLY = `entry_points:
 // --- Sandbox runtime selection (#368) -----------------------------------
 
 export const ACCEPTED_LIST =
-  /Accepted runtimes: Docker Sandboxes \(sbx\); Kata Containers or Firecracker on Linux; gVisor \(runsc\) on Linux; the last two on Docker Engine 28\.0 or later\./;
+  /Accepted runtimes: Docker Sandboxes \(sbx\) 0\.55\.0 or later; Kata Containers or Firecracker on Linux; gVisor \(runsc\) on Linux; the last two on Docker Engine 28\.0 or later\./;
 export const CI_PATH = /CI path: the deep-scan reusable workflow/;
 export const NO_OVERRIDE = /There is no override/;
 export const RUNTIME_DOCS = /docs\/security-audit\.md#sandbox-runtimes/;
@@ -833,7 +842,11 @@ export function untemplated(calls) {
 }
 
 export const sbxVerb = (a) =>
-  a[0] === "policy" ? a.slice(0, a[1] === "ls" ? 2 : 3).join(" ") : a[0];
+  a[0] === "secret"
+    ? "secret ls"
+    : a[0] === "policy"
+      ? a.slice(0, a[1] === "ls" ? 2 : 3).join(" ")
+      : a[0];
 
 /** The deny-all policy with one more active network rule. */
 export const withRule = (rule) => {

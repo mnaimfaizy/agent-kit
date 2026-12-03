@@ -140,6 +140,8 @@ const HARNESS_FACTS = (() => {
       "review-response": null,
     }),
   });
+  // A tag from before Claude Code's audit was tried: the TRIED_CLAUDE tag raises it.
+  facts.harnesses["claude-code"].supportLevels["security-audit"].level = "documented";
   // opencode as a tag that runs it on init's Stages would list it, on an
   // OpenAI model: a secret per provider, of which a run reads one.
   facts.harnesses.opencode.supportLevels = harness("opencode", []).supportLevels;
@@ -734,6 +736,16 @@ describe("init: the review-response flow", () => {
     assert.equal(parseCaller(text).jobs.length, 1);
   });
 
+  it("writes the preset's sandbox_image and setup_registries beside its setup_commands", () => {
+    const text = read(dir, ".github/workflows/agent-review-response.yml");
+    assert.match(
+      text,
+      /\n {6}sandbox_image: "node:22-bookworm"\n {6}setup_registries: \|\n {8}registry\.npmjs\.org\n {6}setup_commands: \|\n/,
+    );
+    // Each is an input of its own, not a line of the script.
+    assert.doesNotMatch(text, /^ {8}# (sandbox_image|setup_registries):/m);
+  });
+
   it("writes no other flow's Caller and no Threat pack", () => {
     assert.ok(!existsSync(join(dir, ".github/workflows/agent-pipeline.yml")));
     assert.ok(!existsSync(join(dir, ".github/workflows/security-audit.yml")));
@@ -902,24 +914,19 @@ describe("init: the harness", () => {
     );
   });
 
-  it("pins every Stage the tag's kit does not run on the harness, from the kit's own file", async () => {
+  it("pins no Stage the tag's kit runs on the harness, from the kit's own file", async () => {
     const args = ALL.map((a) => (a === HARNESSES ? SHIPPED : a));
     const res = await withHarness("codex", args);
     assert.equal(res.code, 0, res.text);
+    // Codex CLI's static security audit is at tried at this tag, so it is not pinned.
     assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
       "gh variable set AGENT_KIT_HARNESS --body codex",
-      ...["SECURITY_AUDIT", "REVIEW_RESPONSE"].map(
-        (stage) => `gh variable set AGENT_KIT_${stage}_HARNESS --body claude-code`,
-      ),
     ]);
-    has(
-      res.text,
-      `  Review response stays on Claude Code: ${SHIPPED} does not run it on Codex CLI yet.\n`,
-    );
-    // The review runs on Codex, so its secret is asked for beside Claude Code's.
+    // The Review response runs on Codex through the Launcher at this tag.
+    assert.doesNotMatch(res.text, /Review response stays on Claude Code/);
+    // Every chosen Stage runs on Codex, so Claude Code's secret is not asked for.
     assert.deepEqual(matching(res.text, SECRETS), [
       "gh secret set OPENAI_API_KEY",
-      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
       "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
     ]);
   });
@@ -929,10 +936,10 @@ describe("init: the harness", () => {
     const res = await withHarness("codex", args);
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(matching(res.text, /AGENT_KIT_PLAN_HARNESS/), []);
-    assert.equal(matching(res.text, HARNESS_COMMANDS).length, 3);
+    assert.equal(matching(res.text, HARNESS_COMMANDS).length, 1);
     assert.deepEqual(matching(res.text, SECRETS).slice(0, 2), [
       "gh secret set OPENAI_API_KEY",
-      "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+      "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
     ]);
   });
 

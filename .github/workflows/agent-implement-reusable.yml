@@ -2,7 +2,7 @@ name: agent-implement-reusable
 
 # Label-triggered implementer, on one of two paths the prepare job chooses.
 #
-# The Launcher's path (`codex`, `gemini`, and `claude-code` in Agent-kit's own
+# The Launcher's path (`codex`, `gemini`, `cursor`, and `claude-code` in Agent-kit's own
 # repository; ADRs 0024 to 0026): the launch job runs the harness in a sandbox
 # with a read-only job token and hands out a Stage result and a git bundle; the
 # publish job validates the bundle and pushes the branch; the verify job runs the
@@ -58,10 +58,10 @@ on:
         type: string
         default: "main"
       branch_prefix:
-        description: "Prefix for the implementer's branch name. Must be a valid start of a branch name, at most 24 characters."
+        description: "Prefix for the implementer's branch name. `{{harness}}` stands for the harness: `claude` on claude-code, the harness's own name otherwise (`codex`, `gemini`, `cursor`, ...), a Custom harness's name for `custom:<name>`. Must be a valid start of a branch name, at most 24 characters once filled in."
         required: false
         type: string
-        default: "claude/"
+        default: "{{harness}}/"
       branch_name_template:
         description: "Branch name template, for example `fix/{{entityNumber}}-{{description}}`. Must contain `{{entityNumber}}`. Empty uses the default naming (`<prefix>issue-<N>-<timestamp>`), which is also the fallback when the template's name already exists. On the Launcher's path a trusted step names the branch by the same rules."
         required: false
@@ -98,17 +98,17 @@ on:
         type: string
         default: ""
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex` and `gemini` run this Stage; any other value fails the run before the agent starts. `codex` and `gemini` run through `agent-kit stage implement` (the Launcher)."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini` and `cursor` run through `agent-kit stage implement` (the Launcher); `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
         required: false
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`, `codex`: `gpt-6.2-sol`, `gemini`: `auto`). An id that is plainly another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL`: that one is dropped, with a log line."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`, `codex`: `gpt-6.2-sol`, `gemini`: `auto`; `cursor`: `auto`). An id that is plainly another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL`: that one is dropped, with a log line."
         required: false
         type: string
         default: ""
       effort:
-        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`, and `ultra` on `codex`; `gemini` takes none. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
+        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`, and `ultra` on `codex`; `gemini` and `cursor` take none. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
         required: false
         type: string
         default: ""
@@ -131,7 +131,7 @@ on:
         description: "Gemini API key, for the `gemini` harness."
         required: false
       cursor_api_key:
-        description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
+        description: "Cursor API key, for the `cursor` harness. It sits in the sandbox for the run (the weaker form, docs/harnesses.md): pass a key with its own spend limit."
         required: false
       app_private_key:
         description: "Private key of the GitHub App in app_id. Callers pass their AGENT_KIT_APP_PRIVATE_KEY secret."
@@ -162,6 +162,7 @@ jobs:
       launcher: ${{ steps.path.outputs.launcher }}
       base_sha: ${{ steps.base.outputs.sha }}
       branch: ${{ steps.name.outputs.branch }}
+      branch_prefix: ${{ steps.branching.outputs.prefix }}
       comment_id: ${{ steps.status.outputs.comment_id }}
     steps:
       - name: Check the harness, model, effort and credential
@@ -183,6 +184,7 @@ jobs:
           HAS_API_KEY: ${{ secrets.anthropic_api_key != '' }}
           HAS_OPENAI_KEY: ${{ secrets.openai_api_key != '' }}
           HAS_GEMINI_KEY: ${{ secrets.gemini_api_key != '' }}
+          HAS_CURSOR_KEY: ${{ secrets.cursor_api_key != '' }}
           # Whether this is Agent-kit's own repository: its dogfood implement.
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
@@ -204,19 +206,19 @@ jobs:
           esac
           # claude-code stays on claude-code-action, except in Agent-kit's own
           # repository, whose runs earn its Support Level on the Launcher;
-          # codex and gemini run the Launcher.
+          # codex, gemini and cursor run the Launcher.
           case "$harness" in
             claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
-            codex | gemini) launcher=true ;;
+            codex | gemini | cursor) launcher=true ;;
             *)
-              echo "::error title=Harness not wired::The $harness harness is not yet wired for the implement Stage. claude-code, codex and gemini run it: set one of them (AGENT_KIT_IMPLEMENT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
+              echo "::error title=Harness not wired::The $harness harness is not yet wired for the implement Stage. claude-code, codex, gemini and cursor run it: set one of them (AGENT_KIT_IMPLEMENT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
               exit 1
               ;;
           esac
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
-          if [ "$harness" = gemini ]; then model="${MODEL:-auto}"; fi
+          if [ "$harness" = gemini ] || [ "$harness" = cursor ]; then model="${MODEL:-auto}"; fi
           model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'
           if ! [[ "$model" =~ $model_pattern ]]; then
             echo "::error title=Invalid model input::The model input is not a plain model id (letters, digits and . _ : @ / [ ] -)."
@@ -235,7 +237,7 @@ jobs:
               fi
               model=claude-opus-5-5
               if [ "$harness" = codex ]; then model=gpt-6.2-sol; fi
-              if [ "$harness" = gemini ]; then model=auto; fi
+              if [ "$harness" = gemini ] || [ "$harness" = cursor ]; then model=auto; fi
               echo "::notice title=Model dropped::AGENT_KIT_MODEL is not a model $harness can use, so this Stage runs on its default, $model."
               ;;
           esac
@@ -244,12 +246,14 @@ jobs:
           # setting. An inherited global that is none of them is dropped, not
           # refused.
           effort="$EFFORT"
+          no_effort=false
+          if [ "$harness" = gemini ] || [ "$harness" = cursor ]; then no_effort=true; fi
           efforts="low, medium, high, xhigh, max"
           if [ "$harness" = codex ]; then efforts="$efforts, ultra"; fi
           refuse_effort() {
             if [ "$EFFORT_INHERITED" != true ]; then
-              if [ "$harness" = gemini ]; then
-                echo "::error title=Invalid effort input::The effort input must be empty: gemini has no effort setting."
+              if [ "$no_effort" = true ]; then
+                echo "::error title=Invalid effort input::The effort input must be empty: $harness has no effort setting."
               else
                 echo "::error title=Invalid effort input::The effort input must be empty or one of $efforts."
               fi
@@ -257,10 +261,10 @@ jobs:
             fi
             effort=""
             why="is not an effort $harness accepts ($efforts)"
-            if [ "$harness" = gemini ]; then why="is dropped: gemini has no effort setting"; fi
+            if [ "$no_effort" = true ]; then why="is dropped: $harness has no effort setting"; fi
             echo "::notice title=Effort dropped::AGENT_KIT_EFFORT $why, so this Stage runs without --effort."
           }
-          if [ "$harness" = gemini ] && [ -n "$EFFORT" ]; then
+          if [ "$no_effort" = true ] && [ -n "$EFFORT" ]; then
             refuse_effort
           else
             case "$EFFORT" in
@@ -274,6 +278,11 @@ jobs:
               echo "::error title=No model credential::The codex harness needs the openai_api_key secret, and the Caller did not pass it."
               exit 1
             fi
+          elif [ "$harness" = cursor ]; then
+            if [ "$HAS_CURSOR_KEY" != true ]; then
+              echo "::error title=No model credential::The cursor harness needs the cursor_api_key secret, and the Caller did not pass it."
+              exit 1
+            fi
           elif [ "$harness" = gemini ]; then
             if [ "$HAS_GEMINI_KEY" != true ]; then
               echo "::error title=No model credential::The gemini harness needs the gemini_api_key secret, and the Caller did not pass it."
@@ -284,11 +293,11 @@ jobs:
             exit 1
           fi
           # The Stage's Support Level, as cli/harnesses.json at this tag holds it
-          # (ADR 0028). A Stage other than a security one runs at documented, with
+          # (ADR 0028). A Stage at documented runs with
           # a warning. On the Launcher path the Launcher reads it and writes the
           # run summary. No workflow input takes a Proving run.
           if [ "$launcher" != true ]; then
-            level=documented
+            level=tried
             echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
             if [ "$level" = documented ]; then
               warning="$harness is at Support Level documented for the implement Stage: no run of it has been recorded."
@@ -403,13 +412,24 @@ jobs:
       # could produce an invalid name, or one shared across issues (even the
       # base branch). Inputs arrive through env only, never interpolated.
       - name: Check branch naming inputs
+        id: branching
         env:
           BRANCH_PREFIX: ${{ inputs.branch_prefix }}
           BRANCH_NAME_TEMPLATE: ${{ inputs.branch_name_template }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
         shell: bash
         run: |
           set -euo pipefail
           export LC_ALL=C
+          # {{harness}} in the prefix is the harness's word: claude on
+          # claude-code (the branches it has always made), the name otherwise,
+          # a Custom harness's own name, cut to 15 characters so the default
+          # prefix stays within the limit below.
+          harness="${HARNESS:-claude-code}"
+          word="${harness#custom:}"
+          if [ "$word" = claude-code ]; then word=claude; fi
+          word="${word:0:15}"
+          BRANCH_PREFIX="${BRANCH_PREFIX//"{{harness}}"/$word}"
           # The rules below copy claude-code-action v1.0.233's branch naming;
           # re-check them when the action is bumped (see CONTRIBUTING.md).
           # The action's own branch-name check (validateBranchName). git
@@ -461,6 +481,7 @@ jobs:
               exit 1
             fi
           fi
+          echo "prefix=$BRANCH_PREFIX" >> "${GITHUB_OUTPUT:-/dev/null}"
 
       # The commit the branch is built on, read once: the agent's sandbox gets
       # it, and the bundle that comes back must sit on it.
@@ -495,7 +516,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
-          BRANCH_PREFIX: ${{ inputs.branch_prefix }}
+          BRANCH_PREFIX: ${{ steps.branching.outputs.prefix }}
           BRANCH_NAME_TEMPLATE: ${{ inputs.branch_name_template }}
           BASE_BRANCH: ${{ inputs.base_branch }}
           BASE_SHA: ${{ steps.base.outputs.sha }}
@@ -811,7 +832,7 @@ jobs:
           label_trigger: ${{ inputs.trigger_label }}
           track_progress: true
           # Caller-owned, checked by "Check branch naming inputs" above.
-          branch_prefix: ${{ inputs.branch_prefix }}
+          branch_prefix: ${{ needs.prepare.outputs.branch_prefix }}
           branch_name_template: ${{ inputs.branch_name_template }}
           # --allowedTools is an accumulating flag: these MERGE with the action's
           # own base list (Read/Glob/Grep plus the git add/commit/push plumbing)
@@ -1165,6 +1186,7 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token }}
           OPENAI_API_KEY: ${{ secrets.openai_api_key }}
           GEMINI_API_KEY: ${{ secrets.gemini_api_key }}
+          CURSOR_API_KEY: ${{ secrets.cursor_api_key }}
           HARNESS: ${{ needs.prepare.outputs.harness }}
           MODEL: ${{ needs.prepare.outputs.model }}
           EFFORT: ${{ needs.prepare.outputs.effort }}
@@ -1180,10 +1202,11 @@ jobs:
           set -euo pipefail
           echo "No tool list applies on the Launcher path (extra_allowed_tools included): the sandbox bounds what the implementer can do."
           case "$HARNESS" in
-            codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY ;;
-            gemini) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY ;;
+            codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY CURSOR_API_KEY ;;
+            gemini) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY CURSOR_API_KEY ;;
+            cursor) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY GEMINI_API_KEY ;;
             *)
-              unset OPENAI_API_KEY GEMINI_API_KEY
+              unset OPENAI_API_KEY GEMINI_API_KEY CURSOR_API_KEY
               if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then unset ANTHROPIC_API_KEY; fi
               ;;
           esac

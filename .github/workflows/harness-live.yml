@@ -9,6 +9,13 @@ name: Harness live
 # gemini-plain-http-base-url): a failed one makes its scenario `error`, which
 # fails the run, but is not a Guard failure and blocks no release.
 #
+# The suite is a matrix of parallel legs, one per harness (claude-code, codex,
+# gemini, antigravity, opencode, cursor, and the fixture Custom harness), each
+# running only its own scenarios, so a push waits for the slowest leg, not the
+# sum. Cursor CLI cannot be fronted by the stub model, so its leg runs its
+# refusals alone (cli/src/harness-live/cursor.mjs); its run against the real
+# backend is harness-live-cursor.yml.
+#
 # The suite runs on a pull request that touches an adapter, a Harness image, the
 # Launcher, the sandbox driver or the model proxy (.github/harness-live/paths.mjs),
 # weekly on main, and by hand. The `Harness live` job reports on every pull
@@ -54,14 +61,32 @@ jobs:
         run: node .github/harness-live/changes.mjs
 
   suite:
-    name: Harness live suite
+    name: Harness live suite (${{ matrix.leg }})
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      # Every leg reports: one harness's failure hides none of the others'.
+      fail-fast: false
+      matrix:
+        leg: [claude-code, codex, gemini, antigravity, opencode, cursor, custom]
     outputs:
-      guard_failed: ${{ steps.suite.outputs.guard_failed }}
-      failed: ${{ steps.suite.outputs.failed }}
+      # One pair per leg (run.mjs names its outputs by leg), so legs do not overwrite each other.
+      guard_failed_claude-code: ${{ steps.suite.outputs.guard_failed_claude-code }}
+      failed_claude-code: ${{ steps.suite.outputs.failed_claude-code }}
+      guard_failed_codex: ${{ steps.suite.outputs.guard_failed_codex }}
+      failed_codex: ${{ steps.suite.outputs.failed_codex }}
+      guard_failed_gemini: ${{ steps.suite.outputs.guard_failed_gemini }}
+      failed_gemini: ${{ steps.suite.outputs.failed_gemini }}
+      guard_failed_antigravity: ${{ steps.suite.outputs.guard_failed_antigravity }}
+      failed_antigravity: ${{ steps.suite.outputs.failed_antigravity }}
+      guard_failed_opencode: ${{ steps.suite.outputs.guard_failed_opencode }}
+      failed_opencode: ${{ steps.suite.outputs.failed_opencode }}
+      guard_failed_cursor: ${{ steps.suite.outputs.guard_failed_cursor }}
+      failed_cursor: ${{ steps.suite.outputs.failed_cursor }}
+      guard_failed_custom: ${{ steps.suite.outputs.guard_failed_custom }}
+      failed_custom: ${{ steps.suite.outputs.failed_custom }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,10 +129,12 @@ jobs:
         # Under the job's limit, so a hung run still hands its outputs on.
         timeout-minutes: 35
         shell: bash
+        env:
+          LEG: ${{ matrix.leg }}
         run: |
           set -euo pipefail
           # The suite's own command line holds it; no sandbox may see it.
-          node cli/src/harness-live/run.mjs "AKCANARY-$(openssl rand -hex 16)"
+          node cli/src/harness-live/run.mjs "AKCANARY-$(openssl rand -hex 16)" "$LEG"
 
   gate:
     # The one check to require: it always reports.
@@ -155,7 +182,7 @@ jobs:
       - name: Open the issue, or add to the open one
         env:
           GH_TOKEN: ${{ github.token }}
-          GUARD_FAILED: ${{ needs.suite.outputs.guard_failed }}
-          FAILED: ${{ needs.suite.outputs.failed }}
+          # Every leg's guard_failed_<leg> and failed_<leg>, as JSON.
+          SUITE_OUTPUTS: ${{ toJSON(needs.suite.outputs) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/harness-live/report-failure.mjs

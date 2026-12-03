@@ -42,11 +42,20 @@ const documented = () => ({ level: "documented", run: null });
  */
 const WIRED = Object.freeze({
   "claude-code": STAGES,
-  codex: ["deep-scan", "security-audit", "review", "plan", "implement"],
-  gemini: ["deep-scan", "review", "plan", "implement"],
+  codex: ["deep-scan", "security-audit", "review", "plan", "implement", "review-response"],
+  gemini: ["deep-scan", "review", "plan", "implement", "review-response"],
   antigravity: ["deep-scan"],
   opencode: ["deep-scan"],
+  cursor: ["plan", "implement", "review"],
 });
+
+/**
+ * The highest level a harness may hold, where its CLI cannot be pinned (ADR
+ * 0028): Cursor CLI's backend changes behind the binary, so it stops at
+ * `tried`. Building the table fails on a cell above its cap.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const LEVEL_CAPS = Object.freeze({ cursor: "tried" });
 
 /** @type {Record<string, Record<string, { level: string | null, run: string | null }>>} */
 const LEVELS = {
@@ -55,19 +64,49 @@ const LEVELS = {
       level: "tried",
       run: "https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732",
     },
-    "security-audit": documented(),
-    review: documented(),
-    plan: documented(),
-    implement: documented(),
-    "review-response": documented(),
+    "security-audit": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46854989738",
+    },
+    review: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46853470393",
+    },
+    plan: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46849892166",
+    },
+    implement: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46850644168",
+    },
+    "review-response": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46853902574",
+    },
   },
   codex: {
     "deep-scan": documented(),
-    "security-audit": documented(),
-    review: documented(),
-    plan: documented(),
-    implement: documented(),
-    "review-response": documented(),
+    "security-audit": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46844164694",
+    },
+    review: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46835416383",
+    },
+    plan: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46826363622",
+    },
+    implement: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256",
+    },
+    "review-response": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839",
+    },
   },
   gemini: {
     "deep-scan": documented(),
@@ -93,7 +132,23 @@ const LEVELS = {
     implement: documented(),
     "review-response": documented(),
   },
+  cursor: {
+    "deep-scan": documented(),
+    "security-audit": documented(),
+    review: documented(),
+    plan: documented(),
+    implement: documented(),
+    "review-response": documented(),
+  },
 };
+
+for (const [harness, cap] of Object.entries(LEVEL_CAPS)) {
+  for (const [stage, { level }] of Object.entries(LEVELS[harness])) {
+    if (level !== null && SUPPORT_LEVELS.indexOf(level) > SUPPORT_LEVELS.indexOf(cap)) {
+      throw new Error(`${harness} on ${stage} is ${level}, above its cap of ${cap} (ADR 0028)`);
+    }
+  }
+}
 
 /**
  * Each pair's cell as `harnesses.json` publishes it: its level and run, and

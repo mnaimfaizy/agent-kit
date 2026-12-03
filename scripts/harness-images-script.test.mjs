@@ -10,6 +10,7 @@ import { claudeCode } from "../cli/src/harness/claude-code.mjs";
 import { antigravity } from "../cli/src/harness/antigravity.mjs";
 import { codex } from "../cli/src/harness/codex.mjs";
 import { gemini } from "../cli/src/harness/gemini.mjs";
+import { cursor } from "../cli/src/harness/cursor.mjs";
 import { opencode } from "../cli/src/harness/opencode.mjs";
 import {
   HARNESSES,
@@ -56,6 +57,10 @@ describe("the Harness images the script knows", () => {
     assert.equal(
       opencode().installLayer.image.split("@")[0],
       "ghcr.io/mnaimfaizy/agent-kit-sandbox-opencode",
+    );
+    assert.equal(
+      cursor().installLayer.image.split("@")[0],
+      "ghcr.io/mnaimfaizy/agent-kit-sandbox-cursor",
     );
   });
 });
@@ -343,6 +348,7 @@ function script(
       "docker/harness-images/antigravity.Dockerfile",
     ),
     "docker/harness-images/opencode.Dockerfile": read("docker/harness-images/opencode.Dockerfile"),
+    "docker/harness-images/cursor.Dockerfile": read("docker/harness-images/cursor.Dockerfile"),
   };
   const held = { ...tags };
   const run = (argv, { input } = {}) => {

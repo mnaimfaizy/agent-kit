@@ -39,6 +39,7 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     assert.deepEqual(calls.map(sbxVerb), [
       "version",
       "policy ls",
+      "secret ls",
       "template",
       "template",
       "create",
@@ -65,11 +66,12 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       "rm",
       "template",
     ]);
-    assert.deepEqual(calls[2].slice(0, 2), ["template", "load"]);
-    assert.deepEqual(calls[3], ["template", "ls", "--json"]);
+    assert.deepEqual(calls[2], ["secret", "ls", "--global", "--json"]);
+    assert.deepEqual(calls[3].slice(0, 2), ["template", "load"]);
+    assert.deepEqual(calls[4], ["template", "ls", "--json"]);
     assert.deepEqual(calls.at(-1).slice(0, 2), ["template", "rm"]);
     assert.equal(readFileSync(join(res.reportDir, "report.md"), "utf8"), REPORT_TEXT);
-    assert.ok(isAgentStep(calls[20]), calls[20].join(" "));
+    assert.ok(isAgentStep(calls[21]), calls[21].join(" "));
     assert.match(res.out, /Network policy: Docker Sandboxes' global policy is deny-all/);
   });
 
@@ -261,7 +263,7 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     const tree = tarEntries(readFileSync(join(res.host.dir, cp.find((a) => a?.stdin).stdin)));
     const app = tree.find((e) => e.name === "workspace/src/app.js");
     assert.equal(app.data.toString("utf8"), "committed\n");
-    const unpack = sbxCalls(res)[6];
+    const unpack = sbxCalls(res)[7];
     assert.match(unpack.at(-1), /^tar -xf \/tmp\/agent-kit-in-0\.tar -C \/ && rm -f /);
   });
 
@@ -316,6 +318,149 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       assert.match(res.err, /REFUSED {2}/);
       assert.ok(!sbxCalls(res).some((a) => a[0] === "create"));
     }
+  });
+
+  it("refuses an sbx older than 0.55.0, naming the version and the minimum, and starts nothing", async () => {
+    for (const stdout of ["sbx version v0.54.0 4bec4a5c\n", "sbx version 0.9.12\n"]) {
+      const host = sbxHost({ version: { status: 0, stdout } });
+      const res = await run(recipeRepo(VALID), [], { host });
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.err, /Docker Sandboxes \(sbx\) 0\.\d+\.\d+ is older than 0\.55\.0/);
+      assert.match(res.err, /CVE-2026-136998/);
+      assert.deepEqual(sbxCalls(res).map(sbxVerb), ["version"]);
+    }
+  });
+
+  it("an old sbx, on any platform, is told to upgrade, never to install it or use Docker Desktop", async () => {
+    for (const platform of ["darwin", "win32", "linux"]) {
+      const host = makeHost(platform, {
+        sbx: sbxAnswers({ version: { status: 0, stdout: "sbx version v0.54.0 abc\n" } }),
+        docker: docker({ os: "Docker Desktop", kernel: "6.10.14-linuxkit" }),
+      });
+      const res = await run(recipeRepo(VALID), [], { host });
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.err, /Upgrade Docker Sandboxes \(sbx\) to 0\.55\.0 or later/);
+      assert.doesNotMatch(res.err, /install it|Install |Docker Desktop/, platform);
+    }
+  });
+
+  it("refuses an sbx version it cannot read, and accepts 0.55.0 and later", async () => {
+    const bad = sbxHost({ version: { status: 0, stdout: "sbx version dev\n" } });
+    const res = await run(recipeRepo(VALID), [], { host: bad });
+    assert.equal(res.code, 1, res.text);
+    assert.match(res.err, /Could not read the Docker Sandboxes version/);
+    const rc = sbxHost({ version: { status: 0, stdout: "sbx version v0.55.0-rc.1 abc\n" } });
+    const rcRes = await run(recipeRepo(VALID), [], { host: rc });
+    assert.equal(rcRes.code, 1, rcRes.text);
+    assert.match(rcRes.err, /0\.55\.0-rc\.1 is older than 0\.55\.0/);
+    for (const stdout of [
+      "sbx version v0.55.0 abc\n",
+      "sbx version v0.55.1-rc.1 abc\n",
+      "sbx version v0.60.2 abc\n",
+      "sbx version v1.0.0\n",
+    ]) {
+      const ok = await run(recipeRepo(VALID), [], {
+        host: sbxHost({ version: { status: 0, stdout } }),
+      });
+      assert.equal(ok.code, 0, ok.text);
+    }
+  });
+
+  it("refuses global sbx secrets, naming the services and never a value, and creates nothing", async () => {
+    const stdout = JSON.stringify({
+      secrets: [
+        { service: "github", scope: "global", value: "ghp_SECRETVALUE123" },
+        { service: "anthropic", token: "sk-ant-SECRETVALUE" },
+      ],
+      custom_secrets: [],
+      shadowed_services: [],
+      env_only_count: 0,
+    });
+    const res = await run(recipeRepo(VALID), [], {
+      host: sbxHost({ "--no-input secret ls --global --json": { status: 0, stdout } }),
+    });
+    assert.equal(res.code, 1, res.text);
+    assert.match(res.err, /Docker Sandboxes holds credentials/);
+    assert.match(res.err, /Global secrets: github, anthropic/);
+    assert.match(res.err, /sbx secret set <service> --sandbox <name>/);
+    assert.match(res.err, /sbx secret rm <service>/);
+    assert.doesNotMatch(res.text, /SECRETVALUE/);
+    assert.deepEqual(sbxCalls(res).map(sbxVerb), ["version", "policy ls", "secret ls"]);
+  });
+
+  it("refuses shadowed services (named) and host-environment credentials (counted), and a missing or odd field", async () => {
+    const base = { secrets: [], custom_secrets: [], shadowed_services: [], env_only_count: 0 };
+    const cases = [
+      [{ ...base, shadowed_services: ["github"] }, /Shadowed services: github\./, /sbx secret rm/],
+      [{ ...base, env_only_count: 2 }, /host environment: 2 /, /unset the API key variables/],
+    ];
+    for (const [body, want, fix] of cases) {
+      const res = await run(recipeRepo(VALID), [], {
+        host: sbxHost({
+          "--no-input secret ls --global --json": { status: 0, stdout: JSON.stringify(body) },
+        }),
+      });
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.err, want);
+      assert.match(res.err, fix);
+      assert.deepEqual(sbxCalls(res).map(sbxVerb), ["version", "policy ls", "secret ls"]);
+    }
+    const { shadowed_services: _s, ...noShadow } = base;
+    const { env_only_count: _e, ...noEnv } = base;
+    for (const body of [
+      noShadow,
+      noEnv,
+      { ...base, env_only_count: "0" },
+      { ...base, env_only_count: -1 },
+    ]) {
+      const res = await run(recipeRepo(VALID), [], {
+        host: sbxHost({
+          "--no-input secret ls --global --json": { status: 0, stdout: JSON.stringify(body) },
+        }),
+      });
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.err, /Could not read the Docker Sandboxes global secrets/);
+    }
+  });
+
+  it("reports every kind of credential found in one refusal, each with its own fix", async () => {
+    const stdout = JSON.stringify({
+      secrets: [{ service: "github" }],
+      custom_secrets: [],
+      shadowed_services: ["openai"],
+      env_only_count: 3,
+    });
+    const res = await run(recipeRepo(VALID), [], {
+      host: sbxHost({ "--no-input secret ls --global --json": { status: 0, stdout } }),
+    });
+    assert.equal(res.code, 1, res.text);
+    assert.match(res.err, /Global secrets: github/);
+    assert.match(res.err, /sbx secret set <service> --sandbox <name>/);
+    assert.match(res.err, /Shadowed services: openai\./);
+    assert.match(res.err, /host environment: 3 /);
+    assert.match(res.err, /unset the API key variables/);
+  });
+
+  it("refuses unreadable sbx secret output, and passes when there are none", async () => {
+    for (const answer of [
+      { status: 0, stdout: "not json\n" },
+      { status: 0, stdout: "" },
+      { status: 0, stdout: '{"secrets": "x"}' },
+      { status: 1, stderr: "error: daemon not running\n" },
+    ]) {
+      const res = await run(recipeRepo(VALID), [], {
+        host: sbxHost({ "--no-input secret ls --global --json": answer }),
+      });
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.err, /Could not read the Docker Sandboxes global secrets/);
+      assert.ok(!sbxCalls(res).some((a) => a[0] === "create"));
+    }
+    const none = await run(recipeRepo(VALID), [], { host: sbxHost() });
+    assert.equal(none.code, 0, none.text);
+    assert.match(
+      none.out,
+      /holds no global secrets, shadowed services or credentials from the host environment/,
+    );
   });
 
   it("refuses a dockerfile recipe, whose build would run on the host's Docker, before touching anything", async () => {

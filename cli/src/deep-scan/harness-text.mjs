@@ -2,6 +2,7 @@
 // and in its refusals. Everything else comes from the harness's launch plan
 // (ADR 0027) and `cli/harnesses.json`.
 
+import { TEXT as cursorText } from "../harness/cursor.mjs";
 import { loadedCustom } from "../harness/custom/registry.mjs";
 import { PROVIDERS, providerOf } from "../harness/opencode.mjs";
 
@@ -69,6 +70,7 @@ export const HARNESS_TEXT = Object.freeze({
     needsKey: "deep-scan on opencode needs the API key of its model's provider",
     keyRefused: "Check that the key is current and its provider's account is active",
   }),
+  cursor: cursorText,
 });
 
 /**

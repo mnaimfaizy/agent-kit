@@ -636,6 +636,7 @@ describe("Review responder published text", () => {
     assert.match(summary, /1 fixed and resolved, 1 left open with a reply, 0 left untouched/);
     assert.match(summary, /not attempted/);
     assert.match(summary, /were ignored/);
+    assert.equal(summary.match(/were ignored/g).length, 1, "one line per dropped entry count");
   });
 
   it("a failed round still posts a marked summary", () => {

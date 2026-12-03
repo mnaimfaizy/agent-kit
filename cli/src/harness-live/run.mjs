@@ -1,6 +1,10 @@
 // The live suite's entry, as .github/workflows/harness-live.yml runs it:
 //
-//   node cli/src/harness-live/run.mjs <launcher canary>
+//   node cli/src/harness-live/run.mjs <launcher canary> [leg]
+//
+// `leg` names one harness (`claude-code`, `codex`, ...) or `custom` (the fixture
+// Custom harness) and runs only its scenarios, so the workflow can run the
+// legs in parallel; without it every scenario runs.
 //
 // The argument is a made-up value, `AKCANARY-` and 32 hex digits, which puts a
 // secret of the launcher's on its own command line: no sandbox may see it.
@@ -17,6 +21,7 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { runnerFor } from "../exec.mjs";
 import { selectRuntime } from "../deep-scan/runtime.mjs";
+import { cursorRefusals } from "./cursor.mjs";
 import { fixtureScenarios } from "./custom.mjs";
 import { runScenario, SCENARIOS } from "./suite.mjs";
 
@@ -81,10 +86,42 @@ export function describe(result) {
 /** A launcher canary, as the workflow makes it. */
 const LAUNCHER_CANARY = /^AKCANARY-[0-9a-f]{32}$/;
 
-async function suite(launcherCanary) {
+/** The scenarios of `leg`, or all of them. A harness's own scenarios, or the Custom harness's. */
+export function scenariosOf(scenarios, leg) {
+  if (leg === undefined) return scenarios;
+  return scenarios.filter((s) =>
+    leg === "custom" ? s.harness.startsWith("custom:") : s.harness === leg,
+  );
+}
+
+/** The outputs and summary of `leg`'s results, written where the workflow reads them. */
+function finish(results, leg) {
+  if (process.env.GITHUB_OUTPUT) {
+    const { outputs } = report(results);
+    const named = leg ? outputs.replace(/^(guard_failed|failed)=/gm, `$1_${leg}=`) : outputs;
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `${named}
+`,
+    );
+  }
+  const { exit, summary } = report(results);
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  return exit;
+}
+
+async function suite(launcherCanary, leg) {
   if (!LAUNCHER_CANARY.test(launcherCanary ?? "")) {
     console.error("usage: run.mjs AKCANARY-<32 hex digits>, a value made up for this run.");
     return 2;
+  }
+  // Cursor CLI cannot be fronted by the stub model: its leg runs the refusals,
+  // which start no sandbox (cursor.mjs).
+  if (leg === "cursor") {
+    const results = await cursorRefusals();
+    for (const r of results) console.log(describe(r));
+    return finish(results, leg);
   }
   const runner = runnerFor("deep-scan");
   const choice = selectRuntime({ runner, platform: process.platform });
@@ -97,7 +134,12 @@ async function suite(launcherCanary) {
     );
     return 1;
   }
-  const results = await runScenarios([...SCENARIOS, ...fixtureScenarios()], {
+  const scenarios = scenariosOf([...SCENARIOS, ...fixtureScenarios()], leg);
+  if (scenarios.length === 0) {
+    console.error(`No scenario belongs to the leg "${leg}".`);
+    return 2;
+  }
+  const results = await runScenarios(scenarios, {
     runner,
     runtime: choice.runtime,
     launcherCanary,
@@ -105,7 +147,10 @@ async function suite(launcherCanary) {
     // The last value written for an output wins.
     after(results) {
       if (process.env.GITHUB_OUTPUT) {
-        appendFileSync(process.env.GITHUB_OUTPUT, `${report(results).outputs}\n`);
+        const { outputs } = report(results);
+        // A leg's outputs carry its name, so the matrix's legs do not overwrite each other.
+        const named = leg ? outputs.replace(/^(guard_failed|failed)=/gm, `$1_${leg}=`) : outputs;
+        appendFileSync(process.env.GITHUB_OUTPUT, `${named}\n`);
       }
     },
   });
@@ -165,5 +210,5 @@ export async function runScenarios(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await suite(process.argv[2]);
+  process.exitCode = await suite(process.argv[2], process.argv[3]);
 }

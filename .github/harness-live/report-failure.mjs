@@ -44,6 +44,31 @@ function bodyOf({ runUrl, guardFailed, failed }) {
 }
 
 /**
+ * What the matrix legs reported: each leg's outputs are `guard_failed_<leg>` and
+ * `failed_<leg>`, handed over whole as JSON in SUITE_OUTPUTS.
+ * @param {Record<string, string | undefined>} env
+ */
+export function suiteOutcome(env) {
+  if (env.SUITE_OUTPUTS === undefined) {
+    return { guardFailed: env.GUARD_FAILED === "true", failed: env.FAILED ?? "" };
+  }
+  let outputs = {};
+  try {
+    outputs = JSON.parse(env.SUITE_OUTPUTS) ?? {};
+  } catch {
+    // Unreadable: report a failure with no detail.
+  }
+  const named = (prefix) =>
+    Object.entries(outputs).filter(([key, value]) => key.startsWith(prefix) && value);
+  return {
+    guardFailed: named("guard_failed_").some(([, value]) => value === "true"),
+    failed: named("failed_")
+      .map(([, value]) => value)
+      .join(","),
+  };
+}
+
+/**
  * @param {{
  *   env: Record<string, string | undefined>,
  *   gh: (args: string[], stdin?: string) => { status: number | null, stdout: string, stderr: string },
@@ -51,12 +76,8 @@ function bodyOf({ runUrl, guardFailed, failed }) {
  * @returns {string}  what was done
  */
 export function reportFailure({ env, gh }) {
-  const guardFailed = env.GUARD_FAILED === "true";
-  const body = bodyOf({
-    runUrl: env.RUN_URL ?? "(no run URL)",
-    guardFailed,
-    failed: env.FAILED ?? "",
-  });
+  const { guardFailed, failed } = suiteOutcome(env);
+  const body = bodyOf({ runUrl: env.RUN_URL ?? "(no run URL)", guardFailed, failed });
   const run = (args, stdin) => {
     const r = gh(args, stdin);
     if (r.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${r.stderr}`);

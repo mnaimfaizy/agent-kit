@@ -49,7 +49,8 @@ Commands:
   stage      Run one CI Stage in the same sandbox, as the reusable
               workflows do: stage audit, the static security audit, stage
               plan, the plan of an issue, stage review, the pull request
-              review, or stage implement, the implementer. Copies the
+              review, stage implement, the implementer, or stage
+              review-response, the Review responder. Copies the
               checked-out commit in, hands the harness the brief it is
               given, and writes the Stage result and the raw transcript to
               private files. Writes nothing to GitHub.
@@ -111,13 +112,14 @@ Options for deep-scan:
                           (default env:ANTHROPIC_API_KEY, or
                           env:CLAUDE_CODE_OAUTH_TOKEN with --credential
                           subscription, env:OPENAI_API_KEY on Codex CLI,
-                          or env:GEMINI_API_KEY on Gemini CLI and Antigravity
-                          CLI; on opencode, the variable of its model's
+                          env:GEMINI_API_KEY on Gemini CLI and Antigravity
+                          CLI, or env:CURSOR_API_KEY on Cursor CLI; on opencode, the variable of its model's
                           provider; op run can
                           fill any) or an
                           op:// reference, read with op read. Never the
                           credential itself. It stays outside the
-                          sandbox, in the model proxy.
+                          sandbox, in the model proxy; on Cursor CLI, which the
+                          proxy cannot front, the key sits in the sandbox.
   --setup-minutes <n>     The setup wall clock: image to agent step
                           (default 20).
   --scan-minutes <n>      The scan wall clock: the agent step (default 60).
@@ -135,7 +137,7 @@ Options for deep-scan:
                           openai or google.
   --effort <level>        The effort level the harness runs at: low,
                           medium, high, xhigh or max, and ultra on Codex
-                          CLI; Gemini CLI and opencode have no effort setting,
+                          CLI; Gemini CLI, Cursor CLI and opencode have no effort setting,
                           and each Antigravity CLI model takes only some
                           (default: the harness's). The Agent step line
                           names the model
@@ -211,11 +213,12 @@ limit stopped leaves nothing to publish. Defaults: setup 10 min, scan
                           diff, copied in beside the brief. Repeat it for
                           each.
 
-Options for stage implement (stage review's; the harness also from
-AGENT_KIT_IMPLEMENT_HARNESS. It runs on a pair at documented, with a
+Options for stage implement and stage review-response (stage review's; the harness also from
+AGENT_KIT_IMPLEMENT_HARNESS and AGENT_KIT_REVIEW_RESPONSE_HARNESS. It runs on a pair at documented, with a
 warning. The agent commits in the sandbox; the result is a JSON title
-and body, and a run a limit stopped leaves neither. Defaults: setup 20
-min, scan 60 min, 200 turns, 40000000 tokens):
+and body for implement, and replies and Verdicts for review-response, and
+a run a limit stopped leaves neither. Defaults: setup 20 min, scan 60 min,
+200 turns (review-response: 150), 40000000 tokens):
   --bundle <file>         Where the git bundle of the agent's commits goes.
                           Nothing is pushed.
   --sandbox-image <ref>   The image the harness is layered on (default: the

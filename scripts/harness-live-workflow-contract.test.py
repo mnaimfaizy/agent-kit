@@ -25,6 +25,8 @@ def load() -> dict:
 
 FLOW = load()
 JOBS = FLOW["jobs"]
+# One leg per live harness, and the fixture Custom harness's.
+LEGS = ["claude-code", "codex", "gemini", "antigravity", "opencode", "cursor", "custom"]
 
 
 def script_of(job: dict) -> str:
@@ -73,11 +75,20 @@ def test_the_suite_runs_when_the_changes_job_says_so():
     run = script_of(suite)
     assert run.index("runsc install") < run.index("node cli/src/harness-live/run.mjs")
     assert "sha512sum --check --strict" in run
-    assert set(suite["outputs"]) == {"guard_failed", "failed"}
+    # One parallel leg per harness; a failed leg stops none of the others.
+    assert suite["strategy"]["fail-fast"] is False
+    assert suite["strategy"]["matrix"]["leg"] == LEGS
+    # Outputs per leg (an output name cannot hold an expression), so legs do not overwrite each other.
+    assert suite["outputs"] == {
+        f"{kind}_{leg}": f"${{{{ steps.suite.outputs.{kind}_{leg} }}}}"
+        for leg in LEGS
+        for kind in ("guard_failed", "failed")
+    }
     step = suite["steps"][-1]
     # A hung run ends before the job does, so what had failed is still reported.
     assert step["timeout-minutes"] < suite["timeout-minutes"]
-    assert 'run.mjs "AKCANARY-$(openssl rand -hex 16)"' in step["run"]
+    assert 'run.mjs "AKCANARY-$(openssl rand -hex 16)" "$LEG"' in step["run"]
+    assert step["env"] == {"LEG": "${{ matrix.leg }}"}
 
 
 def test_it_installs_the_gvisor_release_the_deep_scan_workflow_installs():
@@ -107,8 +118,7 @@ def test_a_weekly_failure_of_any_kind_is_reported():
         assert part in report["if"]
     step = report["steps"][-1]
     assert step["run"] == "node .github/harness-live/report-failure.mjs"
-    assert step["env"]["GUARD_FAILED"] == "${{ needs.suite.outputs.guard_failed }}"
-    assert step["env"]["FAILED"] == "${{ needs.suite.outputs.failed }}"
+    assert step["env"]["SUITE_OUTPUTS"] == "${{ toJSON(needs.suite.outputs) }}"
 
 
 if __name__ == "__main__":

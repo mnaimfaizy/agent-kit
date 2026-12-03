@@ -19,7 +19,12 @@ const URL_IN_SANDBOX = "http://198.18.0.9:4000";
 
 describe("the harnesses the live suite proves", () => {
   it("are every adapter, each as a read-only Stage and a Deep scan, on its credential kinds", () => {
-    assert.deepEqual(Object.keys(LIVE_HARNESSES), Object.keys(ADAPTERS));
+    // Cursor CLI cannot be fronted by the stub model: its leg runs refusals alone
+    // (harness-live-cursor.test.mjs).
+    assert.deepEqual(
+      Object.keys(LIVE_HARNESSES),
+      Object.keys(ADAPTERS).filter((name) => name !== "cursor"),
+    );
     assert.deepEqual(
       SCENARIOS.filter((s) => s.harness === "codex").map((s) => s.name),
       [
@@ -29,6 +34,7 @@ describe("the harnesses the live suite proves", () => {
         "codex review-stage (api-key)",
         "codex plan-stage (api-key)",
         "codex implement-stage (api-key)",
+        "codex review-response-stage (api-key)",
       ],
     );
   });

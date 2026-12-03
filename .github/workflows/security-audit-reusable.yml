@@ -138,7 +138,7 @@ on:
         description: "Gemini API key. Optional: no harness that reads it runs this Stage yet."
         required: false
       cursor_api_key:
-        description: "Cursor API key. Optional: no harness that reads it runs this Stage yet."
+        description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
         required: false
       dependabot_alerts_token:
         description: "Optional fine-grained PAT with Dependabot alerts: read. Full mode grounds on open alerts when set; the job token cannot read them. Not exposed to the agent."
@@ -228,6 +228,10 @@ jobs:
               ;;
             *) unknown ;;
           esac
+          if [ "$harness" = cursor ]; then
+            echo "::error title=Cursor CLI refused::The cursor harness does not run this Stage: the model proxy cannot front Cursor CLI, so the security audit cannot keep its key out of the sandbox or cap its spend (ADR 0023). Cursor CLI runs plan, implement and review."
+            exit 1
+          fi
           # claude-code stays on claude-code-action, except in Agent-kit's own
           # repository, whose runs earn its Support Level on the Launcher;
           # codex runs the Launcher.
@@ -295,7 +299,7 @@ jobs:
           # run summary and refuses a level below tried. The claude-code-action
           # path is not refused. No workflow input takes a Proving run.
           if [ "$launcher" != true ]; then
-            level=documented
+            level=tried
             echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
             if [ "$level" = documented ]; then
               warning="$harness is at Support Level documented for the security audit Stage: no run of it has been recorded."

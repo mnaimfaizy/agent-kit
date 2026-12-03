@@ -24,28 +24,28 @@
           "wired": true
         },
         "security-audit": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46854989738",
           "wired": true
         },
         "review": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46853470393",
           "wired": true
         },
         "plan": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46849892166",
           "wired": true
         },
         "implement": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46850644168",
           "wired": true
         },
         "review-response": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46853902574",
           "wired": true
         }
       }
@@ -68,29 +68,29 @@
           "wired": true
         },
         "security-audit": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46844164694",
           "wired": true
         },
         "review": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46835416383",
           "wired": true
         },
         "plan": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46826363622",
           "wired": true
         },
         "implement": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256",
           "wired": true
         },
         "review-response": {
-          "level": "documented",
-          "run": null,
-          "wired": false
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839",
+          "wired": true
         }
       }
     },
@@ -134,7 +134,7 @@
         "review-response": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         }
       }
     },
@@ -236,6 +236,51 @@
           "wired": false
         }
       }
+    },
+    "cursor": {
+      "displayName": "Cursor CLI",
+      "secrets": [
+        {
+          "name": "cursor_api_key",
+          "whereToGet": "Create a user API key in the Cursor dashboard, under Integrations: https://cursor.com/dashboard. It sits in the sandbox for the run, so use one from an account with its own spend limit."
+        }
+      ],
+      "effortValues": [],
+      "noEffort": true,
+      "defaultModel": "auto",
+      "supportLevels": {
+        "deep-scan": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "security-audit": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "review": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "plan": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "implement": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "review-response": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        }
+      },
+      "levelCap": "tried"
     }
   }
 }

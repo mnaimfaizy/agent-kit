@@ -44,6 +44,8 @@ const HARNESS_NAMES = new Set(
     "_agent",
     "_agents",
     ".codex",
+    ".cursor",
+    ".cursorrules",
     ".env",
     ".gemini",
     ".opencode",

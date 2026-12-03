@@ -582,16 +582,16 @@ describe("stage-support", () => {
     assert.match(about(r, "audit"), /documented.*refused once the audit moves to the Launcher/);
   });
 
-  // Codex runs the audit on the Launcher, though the workflow keeps the action
-  // step for Claude Code, so a Codex run below tried is refused today.
-  it("fails a Codex security audit below tried on this tag's workflow", () => {
+  // Codex runs the audit on the Launcher, and its audit cell is at tried (its
+  // recorded run), so the tag's kit runs it without a refusal.
+  it("passes a Codex security audit at tried on this tag's workflow", () => {
     const r = support({
       ...audit,
       variables: { AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex" },
       openTag: shippedFacts,
     });
-    assert.equal(r.status, "fail", JSON.stringify(r));
-    assert.match(about(r, "audit"), /below tried/);
+    assert.equal(r.status, "pass", JSON.stringify(r));
+    assert.equal(about(r, "audit").includes("below tried"), false);
   });
 
   it("fails a security audit below tried once the tag's workflow has moved", () => {
@@ -606,7 +606,7 @@ describe("stage-support", () => {
 
   it("fails a Stage on a harness its workflow does not run yet, whatever the facts say", () => {
     const r = support({
-      variables: { AGENT_KIT_REVIEW_RESPONSE_HARNESS: "codex" },
+      variables: { AGENT_KIT_REVIEW_RESPONSE_HARNESS: "antigravity" },
       callers: {
         "agent.yml": example("plan-implement-review-caller.yml"),
         "response.yml": example("review-response-caller.yml"),
@@ -616,7 +616,7 @@ describe("stage-support", () => {
     assert.equal(r.status, "fail", JSON.stringify(r));
     assert.match(
       about(r, "respond"),
-      /review-response Stage runs only claude-code, so the run is refused/,
+      /review-response Stage does not run antigravity, so the run is refused/,
     );
     assert.equal(about(r, "plan").includes("refused"), false);
   });
@@ -629,7 +629,9 @@ describe("stage-support", () => {
         openTag: shippedFacts,
       });
       assert.equal(r.status, "pass", JSON.stringify(r));
-      assert.match(about(r, "plan"), /Support Level documented/);
+      // Codex CLI's plan is at tried (its recorded run), so doctor says nothing of it.
+      if (harness === "codex") assert.equal(about(r, "plan"), "");
+      else assert.match(about(r, "plan"), /Support Level documented/);
     });
   }
 
@@ -641,7 +643,9 @@ describe("stage-support", () => {
         openTag: shippedFacts,
       });
       assert.equal(r.status, "pass", JSON.stringify(r));
-      assert.match(about(r, "review"), /Support Level documented/);
+      // Codex CLI's review is at tried (its recorded run), so doctor says nothing of it.
+      if (harness === "codex") assert.equal(about(r, "review"), "");
+      else assert.match(about(r, "review"), /Support Level documented/);
     });
   }
 

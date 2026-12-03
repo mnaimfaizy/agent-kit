@@ -137,7 +137,13 @@ def test_the_implement_app_token_pushes_and_opens_the_pull_request_alone() -> No
 
 def test_the_review_response_app_token_pushes_alone() -> None:
     workflow = load(RESPONSE)
-    assert holders(workflow, "steps.app-token.outputs") == [("publish", PUSH[RESPONSE])]
+    launcher_push = "Validate and push the round's commits (Launcher)"
+    assert holders(workflow, "steps.app-token.outputs") == [
+        ("publish", PUSH[RESPONSE]),
+        ("publish", launcher_push),
+    ]
+    # On the Launcher path the trusted script makes the one push, with the App's token.
+    assert step(workflow["jobs"]["publish"], launcher_push)["env"]["GH_TOKEN"] == OR_JOB_TOKEN
     push = step(workflow["jobs"]["publish"], PUSH[RESPONSE])
     assert push["env"]["GH_TOKEN"] == JOB_TOKEN
     assert push["env"]["PUSH_TOKEN"] == OR_JOB_TOKEN

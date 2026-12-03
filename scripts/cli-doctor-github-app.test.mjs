@@ -530,7 +530,35 @@ describe("claude-app", () => {
 
   it("runs when a Stage's harness cannot be read", () => {
     const callers = {
-      "agent.yml": caller({ jobs: ["plan"] }).replace(
+      "agent.yml": caller({ jobs: ["implement"] }).replace(
+        /harness: .*/,
+        "harness: ${{ inputs.harness }}",
+      ),
+    };
+    assert.equal(doctor({ callers }).check("claude-app").status, "fail");
+  });
+});
+
+describe("claude-app: only a Stage that takes the Claude App's token needs it", () => {
+  const claude = { slug: "claude", id: 1, selection: "all" };
+  const JOB_TOKEN_JOBS = ["plan", "review", "review-response"];
+
+  it("is not needed while every Stage on claude-code-action is given the job token", () => {
+    const callers = { "agent.yml": caller({ jobs: JOB_TOKEN_JOBS }) };
+    const r = doctor({ callers }).check("claude-app");
+    assert.equal(r.status, "skip", text(r));
+    assert.match(r.summary, /No Stage runs on claude-code-action/);
+  });
+
+  it("is needed once the implement Stage is among them", () => {
+    const callers = { "agent.yml": caller({ jobs: [...JOB_TOKEN_JOBS, "implement"] }) };
+    assert.equal(doctor({ callers }).check("claude-app").status, "fail");
+    assert.equal(doctor({ callers, installations: [claude] }).check("claude-app").status, "pass");
+  });
+
+  it("is needed where the harness of a job that takes it cannot be read", () => {
+    const callers = {
+      "agent.yml": caller({ jobs: ["implement"] }).replace(
         /harness: .*/,
         "harness: ${{ inputs.harness }}",
       ),

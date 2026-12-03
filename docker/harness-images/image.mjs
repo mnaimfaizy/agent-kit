@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { antigravity } from "../../cli/src/harness/antigravity.mjs";
 import { claudeCode } from "../../cli/src/harness/claude-code.mjs";
 import { codex } from "../../cli/src/harness/codex.mjs";
+import { cursor } from "../../cli/src/harness/cursor.mjs";
 import { gemini } from "../../cli/src/harness/gemini.mjs";
 import { opencode } from "../../cli/src/harness/opencode.mjs";
 
@@ -54,6 +55,11 @@ export const HARNESSES = Object.freeze({
     adapter: opencode,
     source: "cli/src/harness/opencode.mjs",
     dockerfile: "docker/harness-images/opencode.Dockerfile",
+  },
+  cursor: {
+    adapter: cursor,
+    source: "cli/src/harness/cursor.mjs",
+    dockerfile: "docker/harness-images/cursor.Dockerfile",
   },
 });
 
