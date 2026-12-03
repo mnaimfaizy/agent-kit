@@ -342,16 +342,23 @@ export function createGithubTracker({ gh, repo }) {
     /**
      * The Factory control issue and its comments, each with who last edited it (a person
      * clearing the gate's trip marker is the editor): `{ number, comments: [{ id, author,
-     * editor, body, createdAt }] }`, or null when no open issue carries the control marker.
+     * editor, body, createdAt }] }`, or null when no open issue opened by a writer carries the control marker.
      * The newest 100 comments are read. A failed read throws.
      */
     readControl() {
       const pages =
         json(["api", `repos/${repo}/issues?state=open&per_page=100`, "--paginate", "--slurp"]) ??
         [];
-      const control = pages
+      // Oldest marker issue first, and only one opened by a person with write or admin access:
+      // anyone else could open an issue with the marker and plant a lease or a trip.
+      const candidates = pages
         .flat()
-        .find((i) => !i.pull_request && CONTROL_MARKER.test(String(i.body ?? "")));
+        .filter((i) => !i.pull_request && CONTROL_MARKER.test(String(i.body ?? "")))
+        .sort((a, b) => Number(a.number) - Number(b.number));
+      const writers = candidates.length
+        ? new Set(tracker.readWriters(candidates.map((i) => i.user?.login ?? "")))
+        : new Set();
+      const control = candidates.find((i) => writers.has(i.user?.login));
       if (!control) return null;
       const data = json([
         "api",

@@ -28,13 +28,16 @@ import { guardedTouched } from "./guarded.mjs";
 /**
  * The newest check of `name` among a head's checks. A re-run adds a check of the same name, so the
  * first one found may be an older failure that a newer success has replaced: the one with the
- * latest `at` stands, and where `at` is missing or equal the later one in the list does.
+ * latest `at` stands (a check with a time beats one without), and where both lack it or tie the later one in the list does.
  */
 export function newestCheck(checks, name) {
   let best;
   for (const check of checks) {
     if (check.name !== name) continue;
-    if (best === undefined || !(Date.parse(best.at) > Date.parse(check.at))) best = check;
+    if (best === undefined) best = check;
+    else if (Number.isNaN(Date.parse(check.at)))
+      best = Number.isNaN(Date.parse(best.at)) ? check : best;
+    else if (!(Date.parse(best.at) > Date.parse(check.at))) best = check;
   }
   return best;
 }

@@ -7,10 +7,12 @@
 // A file that cannot be read, or is not a JSON object, keeps every default and says nothing
 // here: the readers of `plan_approval`, `merge` and `budget` already say so.
 
-import { LIMIT_STAGES, TASK_SIZES } from "../limits/limits.mjs";
+import { LIMIT_MAX_MINUTES, LIMIT_STAGES, TASK_SIZES } from "../limits/limits.mjs";
 
 const knobIsObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const knobWhole = (v) => Number.isSafeInteger(v) && v >= 1;
+// The same ceiling `stage-limits` holds a Stage's minutes to, so a Claim's expiry is a real date.
+const knobMinutes = (v) => knobWhole(v) && v <= LIMIT_MAX_MINUTES;
 
 /**
  * @param {string | null | undefined | symbol} text the config file's text; null or undefined when it is missing
@@ -43,9 +45,9 @@ export function sweepKnobsFromConfig(text) {
       const limits = {};
       const minutesOf = (row, where) => {
         if (!knobIsObject(row) || !("minutes" in row)) return undefined;
-        if (knobWhole(row.minutes)) return { minutes: row.minutes };
+        if (knobMinutes(row.minutes)) return { minutes: row.minutes };
         problems.push(
-          `${where}.minutes is ${JSON.stringify(row.minutes)}, not a whole number of 1 or more`,
+          `${where}.minutes is ${JSON.stringify(row.minutes)}, not a whole number of 1 to ${LIMIT_MAX_MINUTES}`,
         );
         return undefined;
       };
@@ -66,6 +68,8 @@ export function sweepKnobsFromConfig(text) {
           if (row) sizes[size] = row;
         }
         if (Object.keys(sizes).length) limits.build = sizes;
+        else if (Object.keys(data.limits.build).length)
+          problems.push("limits.build has no row keyed s, m or l");
       }
       if (Object.keys(limits).length) value.limits = limits;
     }

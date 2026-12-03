@@ -1607,16 +1607,23 @@ function createGithubTracker({ gh, repo }) {
     /**
      * The Factory control issue and its comments, each with who last edited it (a person
      * clearing the gate's trip marker is the editor): `{ number, comments: [{ id, author,
-     * editor, body, createdAt }] }`, or null when no open issue carries the control marker.
+     * editor, body, createdAt }] }`, or null when no open issue opened by a writer carries the control marker.
      * The newest 100 comments are read. A failed read throws.
      */
     readControl() {
       const pages =
         json(["api", `repos/${repo}/issues?state=open&per_page=100`, "--paginate", "--slurp"]) ??
         [];
-      const control = pages
+      // Oldest marker issue first, and only one opened by a person with write or admin access:
+      // anyone else could open an issue with the marker and plant a lease or a trip.
+      const candidates = pages
         .flat()
-        .find((i) => !i.pull_request && CONTROL_MARKER.test(String(i.body ?? "")));
+        .filter((i) => !i.pull_request && CONTROL_MARKER.test(String(i.body ?? "")))
+        .sort((a, b) => Number(a.number) - Number(b.number));
+      const writers = candidates.length
+        ? new Set(tracker.readWriters(candidates.map((i) => i.user?.login ?? "")))
+        : new Set();
+      const control = candidates.find((i) => writers.has(i.user?.login));
       if (!control) return null;
       const data = json([
         "api",
@@ -5019,13 +5026,16 @@ const guardedTouched = (changedPaths) =>
 /**
  * The newest check of `name` among a head's checks. A re-run adds a check of the same name, so the
  * first one found may be an older failure that a newer success has replaced: the one with the
- * latest `at` stands, and where `at` is missing or equal the later one in the list does.
+ * latest `at` stands (a check with a time beats one without), and where both lack it or tie the later one in the list does.
  */
 function newestCheck(checks, name) {
   let best;
   for (const check of checks) {
     if (check.name !== name) continue;
-    if (best === undefined || !(Date.parse(best.at) > Date.parse(check.at))) best = check;
+    if (best === undefined) best = check;
+    else if (Number.isNaN(Date.parse(check.at)))
+      best = Number.isNaN(Date.parse(best.at)) ? check : best;
+    else if (!(Date.parse(best.at) > Date.parse(check.at))) best = check;
   }
   return best;
 }
@@ -5306,6 +5316,8 @@ function mergeFromConfig(text) {
 
 const knobIsObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const knobWhole = (v) => Number.isSafeInteger(v) && v >= 1;
+// The same ceiling `stage-limits` holds a Stage's minutes to, so a Claim's expiry is a real date.
+const knobMinutes = (v) => knobWhole(v) && v <= LIMIT_MAX_MINUTES;
 
 /**
  * @param {string | null | undefined | symbol} text the config file's text; null or undefined when it is missing
@@ -5338,9 +5350,9 @@ function sweepKnobsFromConfig(text) {
       const limits = {};
       const minutesOf = (row, where) => {
         if (!knobIsObject(row) || !("minutes" in row)) return undefined;
-        if (knobWhole(row.minutes)) return { minutes: row.minutes };
+        if (knobMinutes(row.minutes)) return { minutes: row.minutes };
         problems.push(
-          `${where}.minutes is ${JSON.stringify(row.minutes)}, not a whole number of 1 or more`,
+          `${where}.minutes is ${JSON.stringify(row.minutes)}, not a whole number of 1 to ${LIMIT_MAX_MINUTES}`,
         );
         return undefined;
       };
@@ -5361,6 +5373,8 @@ function sweepKnobsFromConfig(text) {
           if (row) sizes[size] = row;
         }
         if (Object.keys(sizes).length) limits.build = sizes;
+        else if (Object.keys(data.limits.build).length)
+          problems.push("limits.build has no row keyed s, m or l");
       }
       if (Object.keys(limits).length) value.limits = limits;
     }

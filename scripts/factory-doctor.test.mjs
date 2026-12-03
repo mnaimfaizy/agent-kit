@@ -299,12 +299,24 @@ describe("local checks (an admin gh login)", () => {
     const live = await doctor(dir, {
       routes: {
         ...goodRoutes(),
-        "repos/acme/app/issues/12/comments?per_page=100": [
-          jsonLine([5, "github-actions[bot]", lease]),
-        ],
+        "repos/acme/app/issues/12/comments?per_page=100": [jsonLine([5, "alice", lease])],
+        "repos/acme/app/collaborators/alice/permission": "write\n",
       },
     });
     assert.match(live.text, /Engine lease live: laptop until 2099-01-01T00:00:00Z/);
+    assert.match(live.text, /written by alice/);
+    // A lease from someone without write access (or whose access cannot be read) is not shown.
+    const planted = await doctor(dir, {
+      routes: {
+        ...goodRoutes(),
+        "repos/acme/app/issues/12/comments?per_page=100": [
+          jsonLine([5, "mallory", lease]),
+          jsonLine([6, "bob", lease]),
+        ],
+        "repos/acme/app/collaborators/mallory/permission": "read\n",
+      },
+    });
+    assert.match(planted.text, /No live Engine lease/);
     const none = await doctor(dir, {
       routes: { ...goodRoutes(), "repos/acme/app/issues/12/comments?per_page=100": [] },
     });

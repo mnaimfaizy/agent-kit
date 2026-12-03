@@ -57,11 +57,18 @@ export const isLeaseAuthor = (login, identity) =>
  * that cannot know the engine, such as `doctor`, which then shows who wrote it).
  */
 export function leasesOf(comments, identity) {
-  return (comments ?? [])
-    .filter((c) => identity === undefined || isLeaseAuthor(c.author, identity))
-    .map((c) => ({ ...parseLease(c.body), commentId: c.id, author: c.author }))
-    .filter((l) => l.id !== undefined)
-    .sort((a, b) => Number(a.commentId) - Number(b.commentId));
+  return (
+    (comments ?? [])
+      // The engine's own comment, and not one that someone else has edited since (as a Claim).
+      .filter(
+        (c) =>
+          identity === undefined ||
+          (isLeaseAuthor(c.author, identity) && (!c.editor || isLeaseAuthor(c.editor, identity))),
+      )
+      .map((c) => ({ ...parseLease(c.body), commentId: c.id, author: c.author }))
+      .filter((l) => l.id !== undefined)
+      .sort((a, b) => Number(a.commentId) - Number(b.commentId))
+  );
 }
 
 const live = (lease, nowMs) => !lease.released && Date.parse(lease.expires) > nowMs;

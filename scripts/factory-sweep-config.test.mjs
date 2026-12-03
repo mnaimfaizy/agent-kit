@@ -201,3 +201,13 @@ test("the plan Claim lasts limits.plan.minutes of the file, plus the grace", () 
   const { claims } = runWith(JSON.stringify({ limits: { plan: { minutes: 5 } } }));
   assert.match(claims[0].body, /expires=2026-12-02T10:20:00Z/);
 });
+
+test("minutes past the ceiling, and a flat limits.build, keep the default and are named", () => {
+  const read = sweepKnobsFromConfig(
+    JSON.stringify({ limits: { plan: { minutes: 10 ** 9 }, build: { minutes: 30 } } }),
+  );
+  assert.equal(read.problems.length, 2);
+  assert.match(read.problems[0], /limits\.plan\.minutes/);
+  assert.match(read.problems[1], /limits\.build has no row keyed s, m or l/);
+  assert.deepEqual(read.value, {});
+});

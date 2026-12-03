@@ -859,3 +859,12 @@ test("an engine whose identity is unknown takes no lease", () => {
     /needs the engine's identity/,
   );
 });
+
+test("a lease the engine wrote and someone else edited does not count", () => {
+  const tracker = fakeTracker([]);
+  const body = renderLease({ id: "x", host: "h", expires: "2099-01-01T00:00:00Z" });
+  tracker.controlIssue.comments.push({ id: 6, author: DEV, editor: "mallory", body });
+  assert.equal(standingLease(tracker.controlIssue.comments, T0, DEV), null);
+  tracker.controlIssue.comments[0].editor = DEV;
+  assert.equal(standingLease(tracker.controlIssue.comments, T0, DEV).id, "x");
+});
