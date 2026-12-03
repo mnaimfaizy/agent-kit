@@ -14,7 +14,7 @@ import { agentScript } from "../cli/src/deep-scan/agent.mjs";
 import { dockerDriver } from "../cli/src/deep-scan/docker-driver.mjs";
 import { sbxDriver } from "../cli/src/deep-scan/sbx-driver.mjs";
 import { ADAPTERS } from "../cli/src/harness/adapters.mjs";
-import { cursor, FACTS, HOSTS, VERSION_FORM } from "../cli/src/harness/cursor.mjs";
+import { cursor, FACTS, GROK_VERSION, HOSTS, VERSION_FORM } from "../cli/src/harness/cursor.mjs";
 import { withoutCredentials } from "../cli/src/deep-scan/credential.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { buildHarnesses, readHarnesses } from "../cli/src/harness/facts.mjs";
@@ -120,6 +120,29 @@ describe("the Cursor CLI launch plan", () => {
   it("pins the legacy Cursor CLI, never grok 2.x, and leaves no channel switch record", () => {
     assert.match(plan.identity.version, VERSION_FORM);
     assert.doesNotMatch("2.0.9", VERSION_FORM);
+    assert.match("2.0.9", GROK_VERSION);
+    assert.doesNotMatch(plan.identity.version, GROK_VERSION);
+  });
+
+  it("checks the image build with the same version patterns", () => {
+    const dockerfile = readFileSync("docker/harness-images/cursor.Dockerfile", "utf8");
+    assert.ok(dockerfile.includes(`grep -Eqx '${VERSION_FORM.source.slice(1, -1)}'`));
+    assert.ok(dockerfile.includes(`grep -Eqi '${GROK_VERSION.source}'`));
+  });
+
+  it("is the host list the docs and the threat model name", () => {
+    const named = (path, from, to) => {
+      const text = readFileSync(path, "utf8");
+      const start = text.indexOf(from);
+      assert.ok(start >= 0, `${path}: ${from}`);
+      const span = text.slice(start, text.indexOf(to, start));
+      return [...span.matchAll(/`([a-z0-9.]+\.cursor\.sh)`/g)].map((m) => m[1]);
+    };
+    assert.deepEqual(named("docs/harnesses.md", "allowlist proxy: `", "port 443"), [...HOSTS]);
+    assert.deepEqual(
+      named("security/threat-model.md", "egress reaching anything but", "on port 443"),
+      [...HOSTS],
+    );
     assert.deepEqual(
       plan.launch.files.map((f) => f.path),
       ["/agent-kit/cursor/cli-config.json"],

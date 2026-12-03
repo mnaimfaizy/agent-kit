@@ -12,7 +12,7 @@
 
 import { pathToFileURL } from "node:url";
 import { runnerFor } from "../exec.mjs";
-import { cursor, VERSION_FORM } from "../harness/cursor.mjs";
+import { cursor, GROK_VERSION, VERSION_FORM } from "../harness/cursor.mjs";
 
 /**
  * Why `output` of `cursor-agent --version` is not the legacy CLI at `pinned`,
@@ -25,7 +25,7 @@ export function versionProblems(output, pinned) {
   const text = output.trim();
   return [
     ...(VERSION_FORM.test(pinned) ? [] : [`the pin ${pinned} is not a dated Cursor CLI version`]),
-    ...(/^(grok\S*\s+)?v?2\.\d/i.test(text) ? [`it prints a grok 2.x version: ${text}`] : []),
+    ...(GROK_VERSION.test(text) ? [`it prints a grok 2.x version: ${text}`] : []),
     ...(text.includes(pinned) ? [] : [`it does not print the pin ${pinned}: ${text}`]),
   ];
 }

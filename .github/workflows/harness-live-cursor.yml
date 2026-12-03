@@ -7,7 +7,10 @@ name: Harness live (Cursor CLI)
 # weaker form of ADR 0025: egress to a host outside Cursor's is denied, and the
 # key is nowhere in the Stage result or the Launcher's output
 # (cli/src/harness-live/cursor-real.mjs). The agent's answer is not
-# deterministic, which Cursor's `tried` cap allows for.
+# deterministic, which Cursor's `tried` cap allows for. Before it, with or
+# without a key, a step runs the pinned image's `cursor-agent --version`
+# (cli/src/harness-live/cursor-version.mjs) and fails unless it prints the
+# dated pin of the legacy Cursor CLI, never a `grok` 2.x version.
 #
 # It runs weekly, by hand, and on a pull request from this repository that
 # changes Cursor's pin or image, never on one from a fork. The key comes from

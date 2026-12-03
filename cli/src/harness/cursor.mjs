@@ -43,8 +43,14 @@
 /** The Cursor CLI version every sandbox runs, pinned (a `lab/<version>` package). */
 const VERSION = "2026.12.02-8b70b6c";
 
-/** The legacy Cursor CLI's version form; `grok` 2.x prints `2.…` instead. */
-export const VERSION_FORM = /^[0-9]{4}[.][0-9]{2}[.][0-9]{2}-[0-9a-f]{7,}$/;
+/**
+ * The legacy Cursor CLI's version form. The image build checks its pin with
+ * the same pattern (a test holds docker/harness-images/cursor.Dockerfile to it).
+ */
+export const VERSION_FORM = /^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7,}$/;
+
+/** What `grok` 2.x prints for `--version` (versions `2.…`), in the image build too. */
+export const GROK_VERSION = /^(grok[^ ]* +)?v?2\.[0-9]/i;
 
 /**
  * The Harness image that holds that version. The `harness-images` workflow
