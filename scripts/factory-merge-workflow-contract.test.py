@@ -106,9 +106,7 @@ def test_no_admin_or_auto_flag_exists_in_the_workflow_the_command_or_the_dispatc
     for path in (BLUEPRINT, DOGFOOD, COMMAND, ENGINE):
         text = path.read_text(encoding="utf-8")
         for forbidden in ("--admin", "--auto", "enable-auto-merge", "enablePullRequestAutoMerge", "merge-queue"):
-            assert forbidden not in text.replace("`--auto`", "").replace("`--admin`", ""), (
-                f"{path.name}: {forbidden}"
-            )
+            assert forbidden not in text.replace("`--auto`", "").replace("`--admin`", ""), f"{path.name}: {forbidden}"
 
 
 def test_the_command_merges_at_the_exact_head_with_the_configured_method() -> None:
@@ -120,9 +118,5 @@ def test_the_command_merges_at_the_exact_head_with_the_configured_method() -> No
 
 def test_the_dogfood_copy_is_the_blueprint_bar_its_header_comment() -> None:
     blueprint = BLUEPRINT.read_text(encoding="utf-8").splitlines()
-    dogfood = [
-        line
-        for line in DOGFOOD.read_text(encoding="utf-8").splitlines()
-        if not line.startswith("# Dogfood:")
-    ]
+    dogfood = [line for line in DOGFOOD.read_text(encoding="utf-8").splitlines() if not line.startswith("# Dogfood:")]
     assert blueprint == dogfood

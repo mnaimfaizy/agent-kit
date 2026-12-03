@@ -5463,17 +5463,8 @@ function carriedChecks({ marker, head, carry, isEngine }) {
 /**
  * @returns {{ actions: object[], merges: boolean }} `merges` is true when this task took the sweep's one merge
  */
-function gateActions({
-  issue,
-  pull,
-  mergedPull,
-  read,
-  cfg,
-  ctx,
-  isEngine,
-  mergeTaken,
-  trip,
-}) {
+function gateActions(input) {
+  const { issue, pull, mergedPull, read, cfg, ctx, isEngine, mergeTaken, trip } = input;
   const n = issue.number;
   const actions = [];
   if (mergedPull || pull?.state === "MERGED") {
