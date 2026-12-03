@@ -170,8 +170,8 @@ gh variable set AGENT_KIT_REVIEW_RESPONSE_ENABLED --body true
 # model in AGENT_KIT_SECURITY_AUDIT_MODEL, such as the one set below). In this
 # repository it runs through the Launcher on either harness, as a Proving run:
 # under gVisor, with the CLI from the trusted commit.
-# The plan and the review run on codex or gemini too (AGENT_KIT_PLAN_HARNESS,
-# AGENT_KIT_REVIEW_HARNESS, with that provider's key). In this repository their
+# The plan and the review run on codex, gemini or antigravity too
+# (AGENT_KIT_PLAN_HARNESS, AGENT_KIT_REVIEW_HARNESS, with that provider's key). In this repository their
 # claude-code runs also go through the Launcher, as Proving runs, once the
 # trusted commit holds the Stage.
 gh variable set AGENT_KIT_MODEL --body claude-opus-5-5
@@ -192,7 +192,7 @@ The dogfood implement and Review response Callers also pass [your own GitHub App
 
 A dogfood Deep scan runs on your machine, not in CI: `npx @mnaimfaizy/agent-kit deep-scan` from a checkout of `main` reads [.security/scan-recipe.yml](.security/scan-recipe.yml) and the Threat pack in `security/` (see [Running a deep scan](docs/security-audit.md#running-a-deep-scan)). Its entry points use the test-only shims and fixtures in [security/deep-scan/](security/deep-scan/README.md); run one with `node security/deep-scan/drive.mjs <fixture>`. When you change a guard, a delivery script or the CLI, update its fixture cases.
 
-The dogfood Review response runs on the Launcher on `codex` and `gemini`, and on `claude-code` once the default branch holds `cli/src/stage/review-response.mjs`: set `AGENT_KIT_REVIEW_RESPONSE_HARNESS` (or `AGENT_KIT_HARNESS`) and the matching secret, as for the implement Caller. Its `setup_commands` run in the sandbox on the kit's image, with `setup_registries` naming the hosts they reach.
+The dogfood Review response runs on the Launcher on `codex`, `gemini` and `antigravity`, and on `claude-code` once the default branch holds `cli/src/stage/review-response.mjs`: set `AGENT_KIT_REVIEW_RESPONSE_HARNESS` (or `AGENT_KIT_HARNESS`) and the matching secret, as for the implement Caller. Its `setup_commands` run in the sandbox on the kit's image, with `setup_registries` naming the hosts they reach.
 
 The Allowlist in every dogfood Caller is `mnaimfaizy`; edit it to add maintainers. For Review response, also edit `response_allowlist_actors` in `dogfood-agent-pipeline.yml`'s review job, so it stays equal to `dogfood-review-response.yml`'s `allowlist_actors`.
 
