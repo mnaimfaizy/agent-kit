@@ -3,7 +3,7 @@ name: factory-qa
 # Dogfood: the same Caller as examples/factory/factory-qa.yml.
 # The QA Stage's Caller, on the Workflow engine. The Dispatcher starts it by
 # workflow_dispatch with the issue, the Attempt and the Claim nonce, and the
-# nonce is in the run's name so a later ticket can find the run to cancel. It
+# nonce is in the run's name so `factory stop` finds the run to cancel. It
 # has three jobs, and no agent runs in any of them:
 #
 #   target  finds the open pull request of the task's newest build Attempt;

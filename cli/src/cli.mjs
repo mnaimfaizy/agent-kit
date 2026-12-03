@@ -326,8 +326,8 @@ Options for factory run (the Orchestrate engine, preview; one engine per reposit
   --upload-raw    Also upload each run folder to the S3 raw-folder Sink, once its
                   bucket's lifecycle expires raw/ (never the security Stage).
                   Without it nothing raw leaves the machine.
-Exit codes: 0 drained or swept, 1 refused (token, lease, lock), 2 usage error
-or a missing secret, 130 stopped at once.
+Exit codes: 0 drained or swept, 1 refused (token, lease, lock) or the lease lost
+during the run, 2 usage error or a missing secret, 130 stopped at once.
 
 Options for factory stop (cancels workflow runs only; needs a gh login with
 actions write):

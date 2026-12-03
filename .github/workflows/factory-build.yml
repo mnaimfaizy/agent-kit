@@ -4,7 +4,7 @@ name: factory-build
 # local reusable.
 # The build Stage's Caller, on the Workflow engine. The Dispatcher starts it by
 # workflow_dispatch with the issue, the Attempt and the Claim nonce, and the
-# nonce is in the run's name so a later ticket can find the run to cancel. It
+# nonce is in the run's name so `factory stop` finds the run to cancel. It
 # wraps the implement reusable with `factory: true`: the builder works from the
 # latest plan in a Launcher sandbox that holds no GitHub token; a trusted job
 # reads its diff against the plan's Allowed paths (a diff outside them is one

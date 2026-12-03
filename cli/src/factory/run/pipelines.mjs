@@ -11,11 +11,12 @@
 //   build     (only with a Launcher that runs a Chief of Staff) the factory-mode Stage of
 //             build/factory.mjs: a Snapshot, an Outbox, sibling sandboxes for Delegations.
 //
-// Review and security have the seam but no brief builder and no publish step yet (their
+// Review and security have the seam but no brief builder and no publish step here (their
 // briefs and the review threads, the audit verdict, are built in the reusable workflows):
 // they start no Launcher run, so review ends in the Stage check `error` and security in
 // `failure` ("held for a maintainer"). That is the safe end; docs/factory/engine.md says
-// to keep the merge gate off on this engine until a later ticket fills them.
+// to keep the merge gate off on this engine. The open work, not yet ticketed: the review
+// brief and publish step, and the security brief and verdict, on the Orchestrate engine.
 
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -50,6 +51,12 @@ export { limitFlagsOf };
 
 const PLANNER_PROMPT = ".github/agent-pipeline/planner-prompt.md";
 const HEADER_PROMPT = ".github/agent-factory/planner-header-prompt.md";
+/**
+ * Every path the engine reads through `ctx.readTrusted` (`git show HEAD:<path>`): each must be
+ * in the checked-out commit, so `init --factory --engine orchestrate` writes them all (they are
+ * under the Kit-owned paths `.github/agent-pipeline/` and `.github/agent-factory/`).
+ */
+export const TRUSTED_READS = Object.freeze([PLANNER_PROMPT, HEADER_PROMPT]);
 
 /** One bundle command, run in this process: its exit code, its `key=value` outputs, its lines. */
 function step(command, ctx, args, extraEnv = {}, extra = {}) {

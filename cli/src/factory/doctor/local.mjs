@@ -99,6 +99,20 @@ function readComments(github, repo, number) {
     });
 }
 
+/** Whether `login` has write or admin access to `repo`; any failed read is "no". */
+function hasWrite(github, repo, login) {
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(login)) return false;
+  try {
+    const [permission] = github.getLines(
+      `repos/${repo}/collaborators/${login}/permission`,
+      ".permission",
+    );
+    return permission === "admin" || permission === "write";
+  } catch {
+    return false;
+  }
+}
+
 function checkLabels({ github, repo }) {
   const have = new Set(
     github.getLines(`repos/${repo}/labels`, ".[].name").map((n) => n.toLowerCase()),
@@ -128,9 +142,20 @@ function checkControl({ github, runner, cwd, repo, host, now }) {
   }
   const pinned = readPinnedNumbers({ runner, cwd, repo, host });
   const details = [];
-  const lease = standingLease(readComments(github, repo, number), now());
+  // `doctor` does not know the Orchestrate engine's identity, so it counts a lease only when its
+  // author has write access to the repository, and says who wrote it.
+  const comments = readComments(github, repo, number);
+  const writers = new Set(
+    [...new Set(comments.map((c) => c.author))].filter((login) => hasWrite(github, repo, login)),
+  );
+  const lease = standingLease(
+    comments.filter((c) => writers.has(c.author)),
+    now(),
+  );
   if (lease)
-    details.push(`Engine lease live: ${lease.host} until ${lease.expires} (id ${lease.id}).`);
+    details.push(
+      `Engine lease live: ${lease.host} until ${lease.expires} (id ${lease.id}, written by ${lease.author}).`,
+    );
   else details.push("No live Engine lease.");
   if (!pinned.includes(number)) {
     return make("factory-control", "fail", `The control issue #${number} is not pinned.`, {

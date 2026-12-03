@@ -103,21 +103,26 @@ test("readCompare gives ahead, behind and the files, and refuses a 300 file list
   assert.throws(() => big.t.readCompare("main", H), /300 files/);
 });
 
-test("readRequiredContexts gathers the ruleset's contexts and never a factory one", () => {
-  const { t } = tracker(() =>
+test("readRequiredContexts gathers the ruleset's contexts and never a factory one, over every page", () => {
+  const { t, calls } = tracker(() =>
     out([
-      {
-        type: "required_status_checks",
-        parameters: { required_status_checks: [{ context: "ci" }, { context: "factory/qa" }] },
-      },
-      {
-        type: "required_status_checks",
-        parameters: { required_status_checks: [{ context: "lint" }, { context: "ci" }] },
-      },
-      { type: "pull_request", parameters: {} },
+      [
+        {
+          type: "required_status_checks",
+          parameters: { required_status_checks: [{ context: "ci" }, { context: "factory/qa" }] },
+        },
+        { type: "pull_request", parameters: {} },
+      ],
+      [
+        {
+          type: "required_status_checks",
+          parameters: { required_status_checks: [{ context: "lint" }, { context: "ci" }] },
+        },
+      ],
     ]),
   );
   assert.deepEqual(t.readRequiredContexts("main"), ["ci", "lint"]);
+  assert.deepEqual(calls[0].args.slice(-2), ["--paginate", "--slurp"], "past 30 rules too");
   assert.throws(
     () => tracker(() => out({ message: "x" })).t.readRequiredContexts("main"),
     /not a list/,
@@ -198,34 +203,36 @@ test("the read also asks for closed ready-to-merge issues and closed pull reques
 
 test("readControl finds the control issue by its marker and reads each comment's last editor", () => {
   const { t, calls } = tracker((cmd) =>
-    /graphql/.test(cmd)
-      ? out({
-          data: {
-            repository: {
-              issue: {
-                comments: {
-                  nodes: [
-                    {
-                      databaseId: 7,
-                      author: { login: "github-actions" },
-                      editor: { login: "maintainer" },
-                      body: "b",
-                      createdAt: "t",
-                    },
-                    { databaseId: 8, author: null, editor: null, body: null, createdAt: "t" },
-                  ],
+    /collaborators\/maintainer\/permission/.test(cmd)
+      ? out("write")
+      : /graphql/.test(cmd)
+        ? out({
+            data: {
+              repository: {
+                issue: {
+                  comments: {
+                    nodes: [
+                      {
+                        databaseId: 7,
+                        author: { login: "github-actions" },
+                        editor: { login: "maintainer" },
+                        body: "b",
+                        createdAt: "t",
+                      },
+                      { databaseId: 8, author: null, editor: null, body: null, createdAt: "t" },
+                    ],
+                  },
                 },
               },
             },
-          },
-        })
-      : out([
-          [
-            { number: 2, body: "no marker" },
-            { number: 3, pull_request: {}, body: "<!-- factory:control -->" },
-            { number: 4, body: "x <!-- factory:control --> y" }, // the previous version, with no `v`
-          ],
-        ]),
+          })
+        : out([
+            [
+              { number: 2, body: "no marker" },
+              { number: 3, pull_request: {}, body: "<!-- factory:control -->" },
+              { number: 4, user: { login: "maintainer" }, body: "x <!-- factory:control --> y" }, // the previous version, with no `v`
+            ],
+          ]),
   );
   assert.equal(
     CONTROL_MARKER,
@@ -255,7 +262,82 @@ test("readControl is null with no control issue, and a failed or partial read th
   const partial = tracker((cmd) =>
     /graphql/.test(cmd)
       ? out({ data: null })
-      : out([[{ number: 4, body: "<!-- factory:control -->" }]]),
+      : /permission/.test(cmd)
+        ? out("write")
+        : out([[{ number: 4, user: { login: "maintainer" }, body: "<!-- factory:control -->" }]]),
   );
   assert.throws(() => partial.t.readControl(), /could not be read/);
+});
+
+test("readControl ignores a marker issue opened by someone without write access, and takes the oldest of the writers'", () => {
+  const permission = { mallory: "read", alice: "write", bob: "admin" };
+  const answer = (cmd, args) => {
+    const who = /collaborators\/(\w+)\/permission/.exec(cmd)?.[1];
+    if (who) return out(permission[who]);
+    if (/graphql/.test(cmd))
+      return out({ data: { repository: { issue: { comments: { nodes: [] } } } } });
+    return out([
+      [
+        { number: 2, user: { login: "mallory" }, body: "<!-- factory:control v=1 -->" },
+        { number: 9, user: { login: "bob" }, body: "<!-- factory:control v=1 -->" },
+        { number: 5, user: { login: "alice" }, body: "<!-- factory:control v=1 -->" },
+      ],
+    ]);
+  };
+  const { t } = tracker(answer);
+  assert.equal(t.readControl().number, 5, "mallory's #2 is older but not a writer's");
+  const onlyPlanted = tracker((cmd) =>
+    /permission/.test(cmd)
+      ? out("read")
+      : out([[{ number: 2, user: { login: "mallory" }, body: "<!-- factory:control v=1 -->" }]]),
+  );
+  assert.equal(onlyPlanted.t.readControl(), null);
+});
+
+test("readChecks keeps when each check started, so the newest of a name can be told", () => {
+  const { t, calls } = tracker(() =>
+    out({
+      data: {
+        repository: {
+          object: {
+            statusCheckRollup: {
+              state: "SUCCESS",
+              contexts: {
+                pageInfo: { hasNextPage: false },
+                nodes: [
+                  {
+                    __typename: "CheckRun",
+                    name: "ci",
+                    status: "COMPLETED",
+                    conclusion: "FAILURE",
+                    startedAt: "2026-12-02T09:00:00Z",
+                  },
+                  {
+                    __typename: "CheckRun",
+                    name: "ci",
+                    status: "COMPLETED",
+                    conclusion: "SUCCESS",
+                    startedAt: "2026-12-02T09:30:00Z",
+                  },
+                  {
+                    __typename: "StatusContext",
+                    context: "ext",
+                    state: "SUCCESS",
+                    createdAt: "2026-12-02T09:10:00Z",
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    }),
+  );
+  assert.deepEqual(t.readChecks(H).contexts, [
+    { name: "ci", state: "failure", at: "2026-12-02T09:00:00Z" },
+    { name: "ci", state: "success", at: "2026-12-02T09:30:00Z" },
+    { name: "ext", state: "success", at: "2026-12-02T09:10:00Z" },
+  ]);
+  assert.match(calls[0].args.join(" "), /startedAt/);
+  assert.match(calls[0].args.join(" "), /createdAt/);
 });

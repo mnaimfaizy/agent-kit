@@ -3,7 +3,7 @@
 // blueprint Callers (Workflow engine), the factory config with Phase 1's
 // values, the risk rules, `CODEOWNERS` lines for the Guarded paths, a ruleset
 // JSON, and the Kit-owned paths (the bundle `.github/agent-factory/` among
-// them, on the Workflow engine only). The GitHub side is `factory setup`; no
+// them, on both engines: the Orchestrate engine reads its prompt files). The GitHub side is `factory setup`; no
 // command sets the Kill switch, which is the last step printed.
 //
 // Plan first, then write, as `init` does: every file is read and every
@@ -30,7 +30,6 @@ import { isReleaseTag } from "../../tags.mjs";
 import {
   addCodeowners,
   BlueprintError,
-  BUNDLE_PATH,
   CALLERS_DIR,
   callerNames,
   checkRiskRules,
@@ -134,8 +133,11 @@ export function planFactoryInit({ runner, root, snap, answers, engine, force, pl
   };
 
   try {
-    const skip = engine === "orchestrate" ? [BUNDLE_PATH] : [];
-    const kit = planKitOwned({ runner, root, snap, force, skip });
+    // Both engines get every Kit-owned path, the bundle folder included: the Orchestrate engine
+    // runs the sweep from the CLI, but it reads `planner-header-prompt.md` (and the other files
+    // of `.github/agent-factory/`) from the checked-out commit, so a Consumer cannot plan
+    // without them. `upgrade` replaces the same folder whole.
+    const kit = planKitOwned({ runner, root, snap, force });
     conflicts.push(...kit.conflicts);
     writes.push(...kit.writes);
 

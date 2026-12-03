@@ -28,7 +28,7 @@ export const DEFAULT_STAGE_LIMITS = Object.freeze({
 });
 
 const wholeNumber = (v) => Number.isSafeInteger(v) && v > 0;
-const LIMIT_MAX_MINUTES = Math.floor((2 ** 31 - 1) / 60_000);
+export const LIMIT_MAX_MINUTES = Math.floor((2 ** 31 - 1) / 60_000);
 
 function checkLimitsRow(value, where) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {

@@ -22,6 +22,7 @@ import { findKitPins } from "../cli/src/callers.mjs";
 import { main } from "../cli/src/cli.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { buildRuleset, parseCiChecks, parseOwners } from "../cli/src/factory/init/blueprint.mjs";
+import { TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -70,9 +71,12 @@ const CALLERS = Object.keys(factoryExamples)
   .filter((p) => p.endsWith(".yml"))
   .map((p) => p.replace("examples/factory/", ""));
 const KIT_FILES = {
-  "kit-owned-paths.txt": "# manifest\n.github/agent-runtime/\n.github/agent-factory/\n",
+  "kit-owned-paths.txt":
+    "# manifest\n.github/agent-runtime/\n.github/agent-pipeline/\n.github/agent-factory/\n",
   ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
   ".github/agent-factory/sweep.mjs": "// the bundle\n",
+  // The files the Orchestrate engine reads from the checked-out commit.
+  ...Object.fromEntries(TRUSTED_READS.map((path) => [path, readRepo(path)])),
 };
 
 let tmp;
@@ -149,6 +153,7 @@ describe("init --factory on the Workflow engine", () => {
         ...CALLERS.map((c) => `.github/workflows/${c}`),
         ".github/CODEOWNERS",
         ".github/agent-factory/sweep.mjs",
+        ...TRUSTED_READS,
         ".github/agent-runtime/hook.mjs",
         ".github/factory/config.json",
         ".github/factory/risk-rules.json",
@@ -251,13 +256,25 @@ describe("init --factory keeps what the Consumer has", () => {
 });
 
 describe("init --factory on the Orchestrate engine", () => {
-  it("writes no Callers and no bundle", async () => {
+  it("writes no Callers, but every file the engine reads from the checked-out commit", async () => {
     const dir = makeConsumer();
     const res = await init(dir, [...ARGS, "--engine", "orchestrate"]);
     assert.equal(res.code, 0, res.text);
     const files = walk(dir);
     assert.ok(!files.some((f) => f.startsWith(".github/workflows/")));
-    assert.ok(!files.some((f) => f.startsWith(".github/agent-factory/")));
+    // `run/pipelines.mjs` reads these through `readTrusted` (`git show HEAD:<path>`), which
+    // throws when one is missing: a freshly adopted Consumer could not plan.
+    assert.ok(TRUSTED_READS.includes(".github/agent-factory/planner-header-prompt.md"));
+    for (const path of TRUSTED_READS) assert.ok(files.includes(path), `${path} is written`);
+    // ... and each is under a Kit-owned path of the real Kit, so the copy above is the Kit's own.
+    const owned = readRepo("kit-owned-paths.txt")
+      .split("\n")
+      .filter((l) => l.endsWith("/"));
+    for (const path of TRUSTED_READS)
+      assert.ok(
+        owned.some((o) => path.startsWith(o)),
+        path,
+      );
     for (const f of [
       ".github/factory/config.json",
       ".github/factory/ruleset.json",
@@ -268,7 +285,7 @@ describe("init --factory on the Orchestrate engine", () => {
     assert.match(res.text, /factory setup --engine orchestrate/);
   });
 
-  it("writes exactly the Workflow engine's files less the Callers and the bundle", async () => {
+  it("writes exactly the Workflow engine's files less the Callers", async () => {
     const wfDir = makeConsumer();
     const wf = await init(wfDir);
     assert.equal(wf.code, 0, wf.text);
@@ -276,10 +293,7 @@ describe("init --factory on the Orchestrate engine", () => {
     const res = await init(orc, [...ARGS, "--engine", "orchestrate"]);
     assert.equal(res.code, 0, res.text);
     const written = (dir) => walk(dir).filter((f) => f !== "README.md");
-    const shared = (dir) =>
-      written(dir).filter(
-        (f) => !f.startsWith(".github/workflows/") && !f.startsWith(".github/agent-factory/"),
-      );
+    const shared = (dir) => written(dir).filter((f) => !f.startsWith(".github/workflows/"));
     // The shared blueprint: the config, the risk rules, the ruleset, CODEOWNERS and the Kit's
     // other owned paths. Nothing for the App, an environment or a Caller.
     assert.deepEqual(written(orc).sort(), shared(wfDir).sort());

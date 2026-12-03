@@ -1,0 +1,10 @@
+{
+  "note": "a required check listed twice: the entry with a time beats a later one without, so an older dated failure stands over nothing",
+  "facts": {
+    "headChecks": [
+      { "name": "ci", "state": "failure", "at": "2026-12-02T09:00:00Z" },
+      { "name": "ci", "state": "success" }
+    ]
+  },
+  "expect": { "decision": "hold", "reasons": ["required CI not green: ci"] }
+}

@@ -265,8 +265,17 @@ export function createGithubTracker({ gh, repo }) {
 
     /** The status contexts the ruleset on a branch requires (a `factory/*` context is never one). */
     readRequiredContexts(branch) {
-      const rules = json(["api", `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`]);
-      if (!Array.isArray(rules)) throw new Error("the ruleset read is not a list");
+      // Every page: a branch with more than 30 rules would otherwise lose the required
+      // contexts of the later ones.
+      const pages = json([
+        "api",
+        `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`,
+        "--paginate",
+        "--slurp",
+      ]);
+      if (!Array.isArray(pages) || !pages.every(Array.isArray))
+        throw new Error("the ruleset read is not a list");
+      const rules = pages.flat();
       return [
         ...new Set(
           rules
@@ -278,14 +287,14 @@ export function createGithubTracker({ gh, repo }) {
 
     /**
      * The checks and statuses on a commit, by name: `{ state, contexts: [{ name, state }] }` with each
-     * state `success`, `failure` or `pending`. `expression` is a sha or a ref such as `refs/heads/main`.
+     * state `success`, `failure` or `pending` (and `at`, when it started, so the newest of a name can be told). `expression` is a sha or a ref such as `refs/heads/main`.
      */
     readChecks(expression) {
       const data = json([
         "api",
         "graphql",
         "-f",
-        `query=query($owner: String!, $name: String!, $expr: String!) { repository(owner: $owner, name: $name) { object(expression: $expr) { ... on Commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } }`,
+        `query=query($owner: String!, $name: String!, $expr: String!) { repository(owner: $owner, name: $name) { object(expression: $expr) { ... on Commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state createdAt } } } } } } } }`,
         "-f",
         `owner=${owner}`,
         "-f",
@@ -306,6 +315,7 @@ export function createGithubTracker({ gh, repo }) {
                 n.status === "COMPLETED",
                 ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(n.conclusion),
               ),
+              ...(n.startedAt ? { at: n.startedAt } : {}),
             }
           : {
               name: n.context,
@@ -315,6 +325,7 @@ export function createGithubTracker({ gh, repo }) {
                   : n.state === "PENDING" || n.state === "EXPECTED"
                     ? "pending"
                     : "failure",
+              ...(n.createdAt ? { at: n.createdAt } : {}),
             },
       );
       return {
@@ -331,16 +342,23 @@ export function createGithubTracker({ gh, repo }) {
     /**
      * The Factory control issue and its comments, each with who last edited it (a person
      * clearing the gate's trip marker is the editor): `{ number, comments: [{ id, author,
-     * editor, body, createdAt }] }`, or null when no open issue carries the control marker.
+     * editor, body, createdAt }] }`, or null when no open issue opened by a writer carries the control marker.
      * The newest 100 comments are read. A failed read throws.
      */
     readControl() {
       const pages =
         json(["api", `repos/${repo}/issues?state=open&per_page=100`, "--paginate", "--slurp"]) ??
         [];
-      const control = pages
+      // Oldest marker issue first, and only one opened by a person with write or admin access:
+      // anyone else could open an issue with the marker and plant a lease or a trip.
+      const candidates = pages
         .flat()
-        .find((i) => !i.pull_request && CONTROL_MARKER.test(String(i.body ?? "")));
+        .filter((i) => !i.pull_request && CONTROL_MARKER.test(String(i.body ?? "")))
+        .sort((a, b) => Number(a.number) - Number(b.number));
+      const writers = candidates.length
+        ? new Set(tracker.readWriters(candidates.map((i) => i.user?.login ?? "")))
+        : new Set();
+      const control = candidates.find((i) => writers.has(i.user?.login));
       if (!control) return null;
       const data = json([
         "api",

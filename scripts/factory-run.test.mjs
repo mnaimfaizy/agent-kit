@@ -48,10 +48,17 @@ function fakeGithub({
         `HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n${oauthScopes ? "X-Oauth-Scopes: repo\r\n" : ""}\r\n{"login":"dev-user"}`,
       );
     }
+    if (joined.includes("collaborators/dev-user/permission")) return ok("write\n");
     if (args[1]?.startsWith("user/repos"))
       return ok(JSON.stringify([repos.map((full_name) => ({ full_name }))]));
     if (joined.includes("issues?state=open")) {
-      return ok(JSON.stringify([control ? [{ number: 1, body: "<!-- factory:control -->" }] : []]));
+      return ok(
+        JSON.stringify([
+          control
+            ? [{ number: 1, user: { login: "dev-user" }, body: "<!-- factory:control -->" }]
+            : [],
+        ]),
+      );
     }
     if (args[1] === "graphql" && joined.includes("issue(number:")) {
       return ok(
