@@ -1,12 +1,12 @@
 # Factory mode
 
 - **Id:** `factory`
-- **Support Level:** `documented`. The engine's Launcher cannot start a Chief of Staff yet; the Snapshot, the Outbox and the build Stage are tested over fakes ([docs/factory/orchestrate.md](../../../../docs/factory/orchestrate.md)).
+- **Support Level:** `documented`. The engine's Launcher cannot start a Chief of Staff yet; the Snapshot, the Outbox and the build Stage are tested over fakes (`docs/factory/orchestrate.md`).
 - **Tier:** 1. One Chief of Staff in its own sandbox, started by the Orchestrate engine, never by a person.
 - **Headless run:** none: the engine's Launcher starts every run. Factory mode is not an Executor another Chief of Staff picks, and `harness:` in the config never names it.
 - **Headless QA:** none: factory mode has no QA Delegation. The engine runs QA as its own Stage.
 - **Effort:** none: the engine sets the Chief of Staff's model and effort from `AGENT_KIT_BUILD_MODEL` and `AGENT_KIT_BUILD_EFFORT`, never from the skill.
-- **Facts from:** [ADR 0039](../../../../docs/adr/0039-the-orchestrate-engine-is-a-trusted-host-its-agents-reach-github-through-a-snapshot-and-an-outbox.md) and [ADR 0040](../../../../docs/adr/0040-in-factory-mode-the-chief-of-staff-never-waits-on-a-human.md), and `cli/src/factory/` (`snapshot/`, `outbox/`, `build/`), read on 2026-12-03.
+- **Facts from:** ADR 0039 (`docs/adr/0039-the-orchestrate-engine-is-a-trusted-host-its-agents-reach-github-through-a-snapshot-and-an-outbox.md`) and ADR 0040 (`docs/adr/0040-in-factory-mode-the-chief-of-staff-never-waits-on-a-human.md`), and `cli/src/factory/` (`snapshot/`, `outbox/`, `build/`), read on 2026-12-03.
 - **Notify:** none: nobody is in chat. A question the Chief of Staff cannot rule on ends the Stage as a Decision Request on the tracker, which the engine posts.
 
 [FACTORY.md](../FACTORY.md) is the skill's own file for this mode. This file says what the four verbs mean there.
