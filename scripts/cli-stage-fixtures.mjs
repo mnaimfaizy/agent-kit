@@ -49,6 +49,18 @@ export const BRIEF = "# The audit brief the trusted step built\n\nBRIEF-MARKER\n
 
 const fileTar = (name, text) => tarOf([{ path: name, data: Buffer.from(text) }]).toString("base64");
 
+/** The fake's key for the archive of what crosses from setup's container (ADR 0047). */
+export const CARRY = "~exec tar -c -f - --exclude=workspace/.git";
+
+/** What setup leaves to cross, as the setup container's `tar` writes it. */
+export const carryTar = (
+  entries = [
+    { path: "workspace", dir: true },
+    { path: "workspace/node_modules", dir: true },
+    { path: "workspace/node_modules/dep.js", data: Buffer.from("SETUP-INSTALLED\n") },
+  ],
+) => tarOf(entries).toString("base64");
+
 export const COPY_TRANSCRIPT = "~tar -c -f - -C /agent-kit/logs agent.log";
 export const COPY_ERRORS = "~tar -c -f - -C /agent-kit/logs agent.err";
 
@@ -67,6 +79,7 @@ export function stageHost({
         : { status: 0, base64: fileTar(resultName, report) },
     [COPY_TRANSCRIPT]: { status: 0, base64: fileTar("agent.log", TRANSCRIPT) },
     [COPY_ERRORS]: { status: 0, base64: fileTar("agent.err", ERROR_OUTPUT) },
+    [CARRY]: { status: 0, base64: carryTar() },
     // The writing Stage's git bundle (null: none).
     ...(bundle === undefined
       ? {}
