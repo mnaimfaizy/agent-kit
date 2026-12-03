@@ -33,7 +33,8 @@ Every Factory Stage run on the Workflow engine leaves one `run-record/2` in the 
 | `stage_check`                                                  | the newest `factory/<stage>` commit status on the head that the engine's own identity (`github-actions[bot]`) wrote; none for plan and build, which have no Stage check ([ADR 0035](../adr/0035-the-stage-check-is-a-commit-status-written-by-the-engine.md)) |
 | `exit`                                                         | the Launcher's exit code and usage: `completed`, `turn-cap`, `wall-clock`, `token-cap`, `crashed`, or `no-result` when the Launcher never ran. QA has no agent: its exit comes from its check                                                                 |
 | `tokens`                                                       | the model proxy's count from the Launcher's usage file (`agent-kit stage --usage`). Absent, not zero, when there is none                                                                                                                                      |
-| `parent_run_id`                                                | the run that started this one. The Dispatcher passes no run id in its dispatch inputs, so it is `null` until it does                                                                                                                                          |
+| `parent_run_id`                                                | the run that started this one. The Dispatcher passes no run id in its dispatch inputs, so it is `null` until it does; on the Orchestrate engine, a Delegation's record names its build run                                                                    |
+| `raw_upload` (optional)                                        | the Orchestrate engine only: whether `--upload-raw` was given at engine start                                                                                                                                                                                 |
 | `model_requests`, `denials`, `duration_seconds` (all optional) | the Launcher's and Guards' own counts. The schema takes them; no Launcher writes them yet, so they are absent                                                                                                                                                 |
 
 The safe-field check (`checkRecord` in `.claude/skills/orchestrate/records.mjs`) takes exactly these fields and refuses any other: a cost, a tool-call count, a transcript or any text. A `run-record/2` record is checked against the Stage schema; every other record against `run-record/1`, as before.
@@ -49,6 +50,10 @@ Each Stage Caller (`factory-{plan,build,review,qa,security}.yml`, and its copy i
 - **No transcript.** Nothing in the job reads one, and no Caller uploads an artifact. A security transcript goes only where the audit sends it today; the record code has no raw-folder Sink.
 
 The record is written create-only at `records/github.com/<owner>/<repo>/github-actions/gha-<run_id>-<run_attempt>.json`. The sink repository must be private: there is no override. Identical bytes already there count as written; different bytes stop the write.
+
+## On the Orchestrate engine
+
+The Orchestrate engine writes the same record itself at every Stage run's teardown ([engine.md](engine.md#run-folders-and-run-records)). It differs in these values only: `engine` is `orchestrate`; `id` is `orc-<Claim nonce>`; the Sink path is `records/github.com/<owner>/<repo>/<PAT's login>/<id>.json`; and **`raw_upload`** (an optional boolean, absent on the Workflow engine, which never uploads raw) says whether `--upload-raw` was given at engine start. A build run's Delegations each have a record with `stage: build` and `parent_run_id` the build run's id; `parent_run_id` is non-null for them alone. The Sink credential is held in memory only and goes only in an Authorization header. `scripts/factory-record-engine.test.mjs` holds the two engines' records for one Stage to the same fields and meaning.
 
 ## The dashboard
 

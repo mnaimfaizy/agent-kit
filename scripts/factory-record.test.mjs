@@ -303,3 +303,26 @@ test("the job never throws: a bad input or a failed sink is one summary line", a
   assert.equal(down.status, "error");
   assert.match(summary.join("\n"), /no Run Record was kept/);
 });
+
+test("the record check takes raw_upload (a boolean) and ties each id form to its engine (#523)", () => {
+  const base = buildStageRecord(input());
+  const on = structuredClone(base);
+  on.run.raw_upload = true;
+  assert.deepEqual(checkStageRecord(on), []);
+  assert.deepEqual(checkRecord(on), []);
+  const wrong = structuredClone(base);
+  wrong.run.raw_upload = "yes";
+  assert.ok(checkStageRecord(wrong).length > 0);
+  assert.ok(checkRecord(wrong).length > 0);
+  // The Workflow engine's record keeps its gha- ids, and an Orchestrate one is `orc-`.
+  const orc = structuredClone(base);
+  orc.run.engine = "orchestrate";
+  assert.ok(checkStageRecord(orc).length > 0, "engine orchestrate with a gha id");
+  orc.run.id = "orc-523-1-ab12cd34";
+  assert.deepEqual(checkStageRecord(orc), []);
+  const swapped = structuredClone(base);
+  swapped.run.id = "orc-523-1-ab12cd34";
+  assert.ok(checkStageRecord(swapped).length > 0, "engine workflow with an orc id");
+  // The Workflow engine's own output carries no raw_upload: it behaves as before.
+  assert.equal("raw_upload" in base.run, false);
+});

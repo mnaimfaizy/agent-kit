@@ -18,6 +18,8 @@ A non-factory implement run is unchanged: `factory` is off by default, the three
 
 The Orchestrate engine builds differently: one **Chief of Staff** per build Stage run, in a sandbox, reading a Snapshot and writing an Outbox the engine checks, with Delegations as sibling sandboxes ([orchestrate.md](orchestrate.md)). The ends are the same ones the sweep reads above: a verified head (the engine's own `pull request closes the issue, CI green, re-gate passed` check, then the release comment), a **failure note** (one failed Attempt), or a **questions** Decision Request tied to the Claim (`<!-- factory:build-questions claim=<nonce> -->`), which the sweep moves to `factory:needs-decision` and releases `question`, never an Attempt. The pull request text is `build-pr`'s, plus the engine's trusted **Rulings block** after `Closes #<issue>`.
 
+The engine writes the build run's `run-record/2` itself, and one for each Delegation with `parent_run_id` set to the build run's id, so the Chief of Staff's run is the parent of its Delegations; each Delegation's folder and transcript are kept under its own run id. See [engine.md](engine.md#run-folders-and-run-records).
+
 ## The Allowed paths check
 
 `cli/src/factory/checks/allowed-paths.mjs` is a pure function: the plan's Allowed paths and the changed paths in, `{ ok, outside }` out. Its fixtures are `scripts/fixtures/factory/allowed-paths/`.

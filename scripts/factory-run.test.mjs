@@ -482,3 +482,126 @@ test("--once waits for its Stages, and a Ctrl-C meanwhile drains them: the cut S
   assert.match(out, /draining/);
   assert.match(out, /drain: released plan Claim .* on #7 \(stopped\)/);
 });
+
+// --- #523: Run Records and `--upload-raw`
+
+const RAW_ENV = {
+  ...GOOD_ENV,
+  AGENT_KIT_RAW_SINK_ENDPOINT: "https://s3.example.test",
+  AGENT_KIT_RAW_SINK_BUCKET: "raw-bucket",
+  AGENT_KIT_RAW_SINK_REGION: "us-east-1",
+  ORCHESTRATE_S3_ACCESS_KEY_ID: "AKIAFAKEKEYID",
+  ORCHESTRATE_S3_SECRET_ACCESS_KEY: "fakeSecretAccessKey",
+};
+
+test("--upload-raw without its settings refuses the start with exit 2, naming what is missing", async () => {
+  const { code, err, github } = await runCli(["factory", "run", "--repo", "o/r", "--upload-raw"]);
+  assert.equal(code, 2);
+  assert.match(err, /--upload-raw needs AGENT_KIT_RAW_SINK_ENDPOINT/);
+  assert.match(err, /ORCHESTRATE_S3_SECRET_ACCESS_KEY/);
+  assert.equal(github.calls.length, 0);
+});
+
+test("the startup line says whether raw upload is on, and no request reaches the bucket either way", async () => {
+  const sent = [];
+  const fetch = async (url) => {
+    sent.push(String(url));
+    return new Response("{}", { status: 404 });
+  };
+  const on = await runCli(["factory", "run", "--once", "--repo", "o/r", "--upload-raw"], {
+    env: RAW_ENV,
+    host: { fetch },
+  });
+  assert.equal(on.code, 0);
+  assert.match(on.out, /raw upload on/);
+  const off = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    env: RAW_ENV,
+    host: { fetch },
+  });
+  assert.equal(off.code, 0);
+  assert.match(off.out, /raw upload off/);
+  assert.match(off.out, /notice: no Run Record will be kept: AGENT_KIT_RECORDS_SINK is not set/);
+  assert.deepEqual(sent, [], "nothing ran, so nothing was sent");
+  assert.ok(!`${on.out}${on.err}${off.out}${off.err}`.includes("fakeSecretAccessKey"));
+});
+
+test("the other subcommands refuse --upload-raw", async () => {
+  const sweep = await runCli(["factory", "sweep", "--upload-raw"]);
+  assert.equal(sweep.code, 2);
+  assert.match(sweep.err, /factory sweep does not take --upload-raw/);
+});
+
+test("a Stage the engine runs leaves its own Run Record in the Sink and its folder under the home directory", async () => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } = await import("node:fs");
+  const nodeFs = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "d523home-"));
+  try {
+    const written = [];
+    const headers = [];
+    const fetch = async (url, init = {}) => {
+      headers.push(init.headers?.authorization);
+      const u = new URL(url);
+      if (u.pathname === "/repos/o/sink") return Response.json({ private: true });
+      if ((init.method ?? "GET") === "GET") return new Response("{}", { status: 404 });
+      written.push([
+        decodeURIComponent(u.pathname),
+        JSON.parse(Buffer.from(JSON.parse(init.body).content, "base64").toString()),
+      ]);
+      return Response.json({}, { status: 201 });
+    };
+    const github = fakeGithub({
+      issues: [{ number: 7, labels: ["factory:queued", "ready-for-agent"] }],
+    });
+    const { code, err, out } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+      github,
+      env: {
+        ...GOOD_ENV,
+        AGENT_KIT_RECORDS_SINK: "o/sink",
+        AGENT_KIT_RECORDS_TOKEN: "ghp_SINKSECRET",
+      },
+      host: {
+        home,
+        fs: nodeFs,
+        fetch,
+        nonce: undefined,
+        pipelines: {
+          plan: async (ctx) => {
+            const dir = ctx.runDir(ctx.claim);
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(join(dir, "session.log"), "transcript");
+            writeFileSync(join(dir, "usage.json"), '{"tokens":321,"stopped":null}');
+            ctx.trace.launcherCode = 0;
+            return { outcome: "done" };
+          },
+        },
+      },
+    });
+    assert.equal(code, 0, err);
+    assert.equal(written.length, 1);
+    const [path, record] = written[0];
+    assert.match(
+      path,
+      /^\/repos\/o\/sink\/contents\/records\/github\.com\/o\/r\/dev-user\/orc-7-1-[0-9a-f]{8}\.json$/,
+    );
+    assert.equal(record.run.engine, "orchestrate");
+    assert.equal(record.run.stage, "plan");
+    assert.equal(record.run.task, 7);
+    assert.equal(record.run.tokens, 321);
+    assert.equal(record.run.exit, "completed");
+    assert.equal(record.run.raw_upload, false);
+    const runId = record.run.id;
+    assert.ok(
+      existsSync(join(home, ".agent-kit", "factory", "o", "r", "runs", runId, "session.log")),
+    );
+    assert.ok(headers.every((h) => h === undefined || h === "Bearer ghp_SINKSECRET"));
+    assert.ok(!`${out}${err}`.includes("SINKSECRET"), "the token is in no log line");
+    assert.ok(
+      !github.calls.some((c) => JSON.stringify(c).includes("SINKSECRET")),
+      "and in no gh call: it is not the PAT",
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

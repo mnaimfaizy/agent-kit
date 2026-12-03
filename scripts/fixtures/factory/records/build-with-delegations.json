@@ -1,0 +1,69 @@
+{
+  "claim": "523-1-ab12cd34",
+  "build": { "usage": "{\"tokens\":9000,\"stopped\":null}" },
+  "delegations": [
+    { "id": "d1", "code": 0, "usage": "{\"tokens\":4000,\"stopped\":null}" },
+    { "id": "d2", "code": 3, "usage": "{\"tokens\":2000,\"stopped\":\"tokens\"}" }
+  ],
+  "expected": {
+    "parent": {
+      "schema": "run-record/2",
+      "run": {
+        "id": "orc-523-1-ab12cd34",
+        "repo": "github.com/mnaimfaizy/agent-kit",
+        "kind": "stage",
+        "engine": "orchestrate",
+        "stage": "build",
+        "task": 523,
+        "head_sha": "0123456789abcdef0123456789abcdef01234567",
+        "attempt": 1,
+        "parent_run_id": null,
+        "stage_check": null,
+        "recorded_at": "2026-12-03T10:00:00Z",
+        "exit": "completed",
+        "tokens": 9000,
+        "raw_upload": false
+      }
+    },
+    "children": [
+      {
+        "schema": "run-record/2",
+        "run": {
+          "id": "orc-523-1-ab12cd34-d1",
+          "repo": "github.com/mnaimfaizy/agent-kit",
+          "kind": "stage",
+          "engine": "orchestrate",
+          "stage": "build",
+          "task": 523,
+          "head_sha": null,
+          "attempt": 1,
+          "parent_run_id": "orc-523-1-ab12cd34",
+          "stage_check": null,
+          "recorded_at": "2026-12-03T10:00:00Z",
+          "exit": "completed",
+          "tokens": 4000,
+          "raw_upload": false
+        }
+      },
+      {
+        "schema": "run-record/2",
+        "run": {
+          "id": "orc-523-1-ab12cd34-d2",
+          "repo": "github.com/mnaimfaizy/agent-kit",
+          "kind": "stage",
+          "engine": "orchestrate",
+          "stage": "build",
+          "task": 523,
+          "head_sha": null,
+          "attempt": 1,
+          "parent_run_id": "orc-523-1-ab12cd34",
+          "stage_check": null,
+          "recorded_at": "2026-12-03T10:00:00Z",
+          "exit": "token-cap",
+          "tokens": 2000,
+          "raw_upload": false
+        }
+      }
+    ]
+  }
+}

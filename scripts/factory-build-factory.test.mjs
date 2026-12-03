@@ -119,7 +119,9 @@ function run(w, chief, { signal = new AbortController().signal } = {}) {
     step,
     pumpMs: 1,
   });
+  const trace = {};
   const ctx = {
+    trace,
     repo: "o/r",
     issue: 7,
     stage: "build",
@@ -144,14 +146,14 @@ function run(w, chief, { signal = new AbortController().signal } = {}) {
       return 0;
     },
   };
-  return build(ctx).then((out) => ({ out, releases }));
+  return build(ctx).then((out) => ({ out, releases, trace }));
 }
 
 test("a build ends on a verified head: Delegations as sibling sandboxes, Rulings in the pull request body", async () => {
   const w = world();
   const sha = "a".repeat(40);
   const evidence = `docs/adr/0040.md:3@${sha}`;
-  const { out, releases } = await run(w, async () => {
+  const { out, releases, trace } = await run(w, async () => {
     await waitFor(w, 1);
     write(w, { kind: "delegate", id: "d1", brief: "Write the page." });
     write(w, {
@@ -207,6 +209,12 @@ test("a build ends on a verified head: Delegations as sibling sandboxes, Rulings
     ["R1"],
   );
   assert.equal(w.comments.length, 0, "a verified head leaves no failure note");
+  // What the Run Record reads: the Delegations (children of this run), the head, the exit.
+  assert.deepEqual(trace, {
+    delegations: [{ id: "d1", code: 0 }],
+    head: HEAD,
+    launcherCode: 0,
+  });
 });
 
 test("a Ruling made after the pull request is opened rebuilds its body", async () => {
@@ -298,7 +306,7 @@ test("done is checked again by the engine after the Chief of Staff exits", async
 test("a cancelled Stage writes no note and no release, and tears its Delegations down", async () => {
   const w = world();
   const controller = new AbortController();
-  const { out, releases } = await run(
+  const { out, releases, trace } = await run(
     w,
     async (opts) => {
       await waitFor(w, 1);
@@ -314,6 +322,12 @@ test("a cancelled Stage writes no note and no release, and tears its Delegations
   assert.equal(out.outcome, "cancelled");
   assert.equal(releases.length, 0);
   assert.equal(w.comments.length, 0);
+  // Its Delegations are still the run's children for the record; the Launcher gave no answer.
+  assert.deepEqual(
+    trace.delegations.map((d) => d.id),
+    ["d1"],
+  );
+  assert.equal(trace.launcherCode, undefined);
 });
 
 test("an unreadable Outbox file is refused, never thrown", async () => {

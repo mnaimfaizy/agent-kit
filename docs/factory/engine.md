@@ -8,12 +8,13 @@
 agent-kit factory run [--repo owner/name] [--once] [--drain <dur>] [--poll <dur>]
 ```
 
-| Option          | Meaning                                                                                                          |
-| --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `--repo <o/r>`  | The repository (default `GITHUB_REPOSITORY`, else the clone's, through the token).                               |
-| `--once`        | One sweep, then wait for the Stages it started and exit. For a scheduled task.                                   |
-| `--drain <dur>` | How long a first Ctrl-C lets running Stages finish before they are cancelled. Default `10m`; `90s`, `10m`, `2h`. |
-| `--poll <dur>`  | The time between sweeps. Default `60s`; at least `30s`.                                                          |
+| Option          | Meaning                                                                                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `--repo <o/r>`  | The repository (default `GITHUB_REPOSITORY`, else the clone's, through the token).                                                  |
+| `--once`        | One sweep, then wait for the Stages it started and exit. For a scheduled task.                                                      |
+| `--drain <dur>` | How long a first Ctrl-C lets running Stages finish before they are cancelled. Default `10m`; `90s`, `10m`, `2h`.                    |
+| `--poll <dur>`  | The time between sweeps. Default `60s`; at least `30s`.                                                                             |
+| `--upload-raw`  | Also upload each collected run folder to the S3 raw-folder Sink. Off unless given. See [Run folders](#run-folders-and-run-records). |
 
 Exit codes: `0` drained or swept, `1` refused (token, lease, lockfile) or the lease was lost, `2` usage error or a missing secret, `130` stopped at once.
 
@@ -46,7 +47,7 @@ The engine runs these Stages: **plan, review, QA and security**. It runs **build
 
 Review and security have their place in the engine (the pipeline seam in `cli/src/factory/run/pipelines.mjs`) but not their brief builders or publish steps: they are a follow-up ticket. **Keep the merge gate off (`mode: off` or `shadow`) on this engine until then.** A task gets no further than review.
 
-The release comment for each Stage run, the Run Record and the run folder collected under the home directory are not written by this engine yet (Run Records are #517 on the Workflow engine and a later ticket here); `--upload-raw` is not accepted.
+The release comment for each Stage run, its Run Record and its collected run folder are written at every teardown: see below.
 
 ## Starting, stopping and sleeping
 
@@ -55,14 +56,46 @@ The release comment for each Stage run, the Run Record and the run folder collec
 - **A second signal** stops at once: every Stage cancelled and its sandbox destroyed, nothing written to the tracker. The Claims expire or are released `engine-restart` by the next start.
 - **Keep-awake.** While a Stage run (a Claim) is held the engine asks the OS to stay awake: `caffeinate` on macOS, `systemd-inhibit` on Linux, nothing elsewhere. It is best effort, logged, and let go when the last Claim is released.
 
+## Run folders and Run Records
+
+When a Stage run ends the engine does three things, each on its own so one failing cannot stop the next. Which of five **teardown kinds** ended it is in the log line: `result` (the pipeline returned), `expiry` (the sweep cancelled it and its Claim had run out), `cancel` (the sweep cancelled it for another reason, such as a pause), `drain` (the drain's time ran out, or the second Ctrl-C), and `restart` (the next start found the folder of a dead run).
+
+1. **It collects the run folder.** The working folder, `~/.agent-kit/factory/<owner>/<repo>/runs/<claim>/`, moves to `runs/orc-<claim>/`, user-only (folders `0700`, files `0600`). Each Delegation's folder, with its transcript, moves to its own `runs/orc-<claim>-<delegation id>/`. A link is never copied. Collected folders (the `orc-` ones) are removed after **30 days**, when the engine next starts; a working folder never is.
+2. **With `--upload-raw` only, it uploads it** (below).
+3. **It writes the Stage's [`run-record/2`](records.md)**, and one for each Delegation, to the records Sink. The records are the same as the Workflow engine's, with `engine: orchestrate`, the id `orc-<Claim nonce>` and `raw_upload` saying whether `--upload-raw` was given. The build run is the **parent** of its Delegations: each Delegation's record has `parent_run_id` set to the build run's id.
+
+A restart collects every working folder a dead run left, and writes a `no-result` record for each whose Claim it released. A folder with no open Claim is kept without a record.
+
+### The Sinks
+
+Set in the environment, like the token: a literal or an `op://` reference, read once into memory, never written to a file, an argument, a log line or a record.
+
+| Variable                                                                                                                | Meaning                                                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_KIT_RECORDS_SINK`, `AGENT_KIT_RECORDS_TOKEN`                                                                     | The private repository (`owner/name`) and its fine-grained token (Contents write). The same names as the Workflow engine's record job. Without them the engine keeps no record and says so at start. |
+| `AGENT_KIT_RAW_SINK_ENDPOINT`, `_BUCKET`, `_REGION`, `ORCHESTRATE_S3_ACCESS_KEY_ID`, `ORCHESTRATE_S3_SECRET_ACCESS_KEY` | The S3 raw-folder Sink, read only with `--upload-raw`, which refuses to start (exit `2`) naming any that is missing. The endpoint is `https` (`http` only for `localhost`), with no path.            |
+
+The record is written create-only at `records/github.com/<owner>/<repo>/<PAT's login>/orc-<claim>.json`; the sink repository must be private, with no override. A missing Sink never fails a run.
+
+### `--upload-raw`
+
+Without it **nothing raw leaves the machine**: no request is made to the bucket. With it, after collecting, each folder goes to `raw/github.com/<owner>/<repo>/<login>/<run id>/<path>` (lowercase, create-only, one object per file) and only when:
+
+- the bucket answers a signed request and refuses an unsigned listing (so it is private), **and**
+- its own lifecycle has an enabled rule that expires all of `raw/` by age. The engine reads the lifecycle on every upload and never writes bucket configuration.
+
+It sends text files only: a bundle or other binary stays on the machine, and the log says so. **The security Stage never uploads**, flag or not. A raw folder may quote private issue text, command output and file contents; the bucket's own rule deletes it. The key pair needs `s3:PutObject`, `s3:GetObject` and `s3:ListBucket` on the bucket and `s3:GetLifecycleConfiguration`.
+
 ## Where it lives
 
-| Part                                        | File                                                                                       |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| The engine (start, cancel, drain, identity) | `cli/src/factory/engine/local-engine.mjs`                                                  |
-| The Engine lease, the lockfile              | `cli/src/factory/engine/lease.mjs`, `lockfile.mjs`                                         |
-| The command and its loop                    | `cli/src/factory/run/command.mjs`                                                          |
-| Secrets, the token's reach, `gh`            | `cli/src/factory/run/secrets.mjs`, `token.mjs`, `gh.mjs`                                   |
-| Stage pipelines, the Launcher               | `cli/src/factory/run/pipelines.mjs`, `launch.mjs`                                          |
-| Restart and drain clean-up, keep-awake      | `cli/src/factory/run/restart.mjs`, `awake.mjs`                                             |
-| Tests and fixtures                          | `scripts/factory-engine.test.mjs`, `factory-run.test.mjs`, `factory-engine-build.test.mjs` |
+| Part                                        | File                                                                                                                                                                                     |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The engine (start, cancel, drain, identity) | `cli/src/factory/engine/local-engine.mjs`                                                                                                                                                |
+| The Engine lease, the lockfile              | `cli/src/factory/engine/lease.mjs`, `lockfile.mjs`                                                                                                                                       |
+| The command and its loop                    | `cli/src/factory/run/command.mjs`                                                                                                                                                        |
+| Secrets, the token's reach, `gh`            | `cli/src/factory/run/secrets.mjs`, `token.mjs`, `gh.mjs`                                                                                                                                 |
+| Stage pipelines, the Launcher               | `cli/src/factory/run/pipelines.mjs`, `launch.mjs`                                                                                                                                        |
+| Restart and drain clean-up, keep-awake      | `cli/src/factory/run/restart.mjs`, `awake.mjs`                                                                                                                                           |
+| Run folders, teardown, Sink settings        | `cli/src/factory/run/collect.mjs`, `teardown.mjs`, `secrets.mjs` (`readSinks`)                                                                                                           |
+| The engine's record, S3 client, raw upload  | `cli/src/factory/records/engine-record.mjs`, `s3.mjs`, `raw.mjs`                                                                                                                         |
+| Tests and fixtures                          | `scripts/factory-engine.test.mjs`, `factory-run.test.mjs`, `factory-run-collect.test.mjs`, `factory-run-raw.test.mjs`, `factory-record-engine.test.mjs`, `factory-engine-build.test.mjs` |
