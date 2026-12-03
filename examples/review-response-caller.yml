@@ -75,7 +75,7 @@ jobs:
       #   npx prettier --write --log-level warn .
       # setup_commands installs your toolchain and dependencies before the
       # agent runs, with npm, pnpm and Yarn 2+ install scripts always off. On
-      # codex and gemini (the Launcher path) it runs in the sandbox, in
+      # the Launcher's path it runs in the sandbox, in
       # sandbox_image, before the network cut, and reaches only the hosts
       # setup_registries names, one per line (none: no network); the agent and
       # your checks then run there with no network. sandbox_image is glibc

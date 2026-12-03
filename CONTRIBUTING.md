@@ -158,22 +158,16 @@ gh variable set AGENT_KIT_AGENT_FLOW_ENABLED --body true
 gh variable set AGENT_KIT_REVIEW_RESPONSE_ENABLED --body true
 
 # Optional: harness, model and effort for every dogfood run, from
-# AGENT_KIT_HARNESS, AGENT_KIT_MODEL and AGENT_KIT_EFFORT (unset: claude-code,
-# the only harness that runs every Stage so far, though a Deep scan also runs
-# on codex, gemini, antigravity and opencode; claude-opus-5-5, which the
-# reusable workflow fills in; no --effort). A per-Stage override is
-# AGENT_KIT_<STAGE>_HARNESS, _MODEL or _EFFORT, with PLAN, IMPLEMENT, REVIEW,
-# REVIEW_RESPONSE or SECURITY_AUDIT.
+# AGENT_KIT_HARNESS, AGENT_KIT_MODEL and AGENT_KIT_EFFORT (unset: claude-code;
+# claude-opus-5-5, which the reusable workflow fills in; no --effort). A
+# per-Stage override is AGENT_KIT_<STAGE>_HARNESS, _MODEL or _EFFORT, with
+# PLAN, IMPLEMENT, REVIEW, REVIEW_RESPONSE or SECURITY_AUDIT. The harnesses
+# each Stage runs on: docs/harnesses.md#which-harness-runs-each-stage.
 # AGENT_KIT_<STAGE>_ENABLED=false turns one Agent flow Stage off.
-# Beside claude-code, the security audit runs on codex
-# (AGENT_KIT_SECURITY_AUDIT_HARNESS=codex, with OPENAI_API_KEY, and no Claude
-# model in AGENT_KIT_SECURITY_AUDIT_MODEL, such as the one set below). In this
-# repository it runs through the Launcher on either harness, as a Proving run:
-# under gVisor, with the CLI from the trusted commit.
-# The plan and the review run on codex or gemini too (AGENT_KIT_PLAN_HARNESS,
-# AGENT_KIT_REVIEW_HARNESS, with that provider's key). In this repository their
-# claude-code runs also go through the Launcher, as Proving runs, once the
-# trusted commit holds the Stage.
+# Another harness needs its provider's key, and no Claude model in that
+# Stage's _MODEL (such as the security audit's below). In this repository its
+# claude-code runs also go through the Launcher, as Proving runs, under gVisor
+# with the CLI from the trusted commit, once the trusted commit holds the Stage.
 gh variable set AGENT_KIT_MODEL --body claude-opus-5-5
 gh variable set AGENT_KIT_SECURITY_AUDIT_MODEL --body claude-fable-5-2
 gh variable set AGENT_KIT_PLAN_EFFORT --body low
@@ -192,7 +186,7 @@ The dogfood implement and Review response Callers also pass [your own GitHub App
 
 A dogfood Deep scan runs on your machine, not in CI: `npx @mnaimfaizy/agent-kit deep-scan` from a checkout of `main` reads [.security/scan-recipe.yml](.security/scan-recipe.yml) and the Threat pack in `security/` (see [Running a deep scan](docs/security-audit.md#running-a-deep-scan)). Its entry points use the test-only shims and fixtures in [security/deep-scan/](security/deep-scan/README.md); run one with `node security/deep-scan/drive.mjs <fixture>`. When you change a guard, a delivery script or the CLI, update its fixture cases.
 
-The dogfood Review response runs on the Launcher on `codex` and `gemini`, and on `claude-code` once the default branch holds `cli/src/stage/review-response.mjs`: set `AGENT_KIT_REVIEW_RESPONSE_HARNESS` (or `AGENT_KIT_HARNESS`) and the matching secret, as for the implement Caller. Its `setup_commands` run in the sandbox on the kit's image, with `setup_registries` naming the hosts they reach.
+The dogfood Review response runs on the Launcher on [every harness it runs on](docs/harnesses.md#which-harness-runs-each-stage), `claude-code` included once the default branch holds `cli/src/stage/review-response.mjs`: set `AGENT_KIT_REVIEW_RESPONSE_HARNESS` (or `AGENT_KIT_HARNESS`) and the matching secret, as for the implement Caller. Its `setup_commands` run in the sandbox on the kit's image, with `setup_registries` naming the hosts they reach.
 
 The Allowlist in every dogfood Caller is `mnaimfaizy`; edit it to add maintainers. For Review response, also edit `response_allowlist_actors` in `dogfood-agent-pipeline.yml`'s review job, so it stays equal to `dogfood-review-response.yml`'s `allowlist_actors`.
 

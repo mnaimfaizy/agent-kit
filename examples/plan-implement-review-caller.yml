@@ -94,7 +94,7 @@ jobs:
       # DATABASE_PASSWORD, even with a throwaway test value, sets off
       # secret scanners. Export non-secret settings only.
       # setup_commands installs the Consumer toolchain and dependencies. On
-      # codex and gemini (the Launcher's path) it runs in the sandbox before
+      # the Launcher's path it runs in the sandbox before
       # the network cut, for the implementer and again before verify_commands,
       # and reaches only the hosts setup_registries names, one per line (none:
       # no network). sandbox_image is the image it all runs in: glibc Linux with
@@ -111,7 +111,7 @@ jobs:
       # setup_commands: |
       #   set -euo pipefail
       #   ...
-      # On the Launcher's path (codex, gemini) the draft pull request is opened
+      # On the Launcher's path the draft pull request is opened
       # with the job token, and GitHub holds its CI runs for approval. Name the
       # one workflow, with a pull_request trigger, whose held run for the pushed
       # commit this flow may start; unset, approve it from the pull request.

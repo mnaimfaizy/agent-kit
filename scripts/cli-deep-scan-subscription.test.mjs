@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
 import { startModelProxy } from "../cli/src/deep-scan/model-proxy.mjs";
+import { FORWARDED_HEADERS } from "../cli/src/model-proxy/profiles/anthropic.mjs";
 import {
   VALID,
   tmp,
@@ -55,7 +56,7 @@ describe("the model proxy on the subscription path swaps only the bearer value",
     await api.close();
   });
 
-  it("sends Authorization: Bearer <the real token>, never x-api-key, and passes every other header on", async () => {
+  it("sends Authorization: Bearer <the real token>, never x-api-key, and passes on only the anthropic profile's named headers", async () => {
     const res = await fetch(`http://127.0.0.1:${proxy.port}/v1/messages?beta=true`, {
       method: "POST",
       headers: {
@@ -65,6 +66,9 @@ describe("the model proxy on the subscription path swaps only the bearer value",
         "anthropic-version": "2023-06-01",
         "x-app": "cli",
         "content-type": "application/json",
+        "anthropic-dangerous-direct-browser-access": "true",
+        "x-stainless-os": "Linux",
+        "x-unknown": "dropped",
       },
       body: '{"model":"m","messages":[]}',
     });
@@ -73,10 +77,16 @@ describe("the model proxy on the subscription path swaps only the bearer value",
     const got = api.seen.at(-1);
     assert.equal(got.headers.authorization, `Bearer ${REAL_OAUTH}`);
     assert.equal(got.headers["x-api-key"], undefined, "x-api-key is never sent on this path");
-    // The headers the proxy need not know are passed on as the sandbox sent them.
+    // Passed on as the sandbox sent them: the beta header whole, the OAuth beta
+    // among its values, the API version, and who is calling.
     assert.equal(got.headers["anthropic-beta"], "oauth-2025-04-20,an-unpublished-beta");
     assert.equal(got.headers["anthropic-version"], "2023-06-01");
     assert.equal(got.headers["x-app"], "cli");
+    assert.equal(got.headers["content-type"], "application/json");
+    // Dropped: a browser's CORS opt-in, the SDK's telemetry, and any header not named.
+    assert.equal(got.headers["anthropic-dangerous-direct-browser-access"], undefined);
+    assert.equal(got.headers["x-stainless-os"], undefined);
+    assert.equal(got.headers["x-unknown"], undefined);
     assert.equal(got.body, '{"model":"m","messages":[]}');
     assert.ok(!JSON.stringify(got.headers).includes(OAUTH_PLACEHOLDER));
   });
@@ -433,6 +443,23 @@ describe("the subscription path's docs carry every caveat", () => {
     }
     assert.ok(!section.includes("not built yet"));
     assert.ok(!text.includes("(not available yet)"));
+  });
+
+  it("in docs/security-audit.md, naming exactly the headers the anthropic profile passes on, and those it drops", () => {
+    const text = read("docs", "security-audit.md");
+    // The page's list must be the constant's, in its order: a header added to
+    // or removed from FORWARDED_HEADERS fails here until the page follows.
+    const names = FORWARDED_HEADERS.map((h) => `\`${h}\``);
+    const list = `(${names.slice(0, -1).join(", ")} and ${names.at(-1)})`;
+    assert.ok(text.includes(list), `security-audit.md lists exactly ${list}`);
+    const listed = [...text.matchAll(/passes on only the request headers [^(]*(\([^)]*\))/g)];
+    assert.ok(listed.length > 0);
+    for (const [, found] of listed) assert.equal(found, list);
+    for (const header of ["x-stainless-*", "anthropic-dangerous-direct-browser-access"]) {
+      assert.ok(text.includes(`\`${header}\``), `security-audit.md names ${header} as dropped`);
+    }
+    assert.ok(!text.includes("passes every other header on"));
+    assert.match(text, /drops any other/);
   });
 
   it("in cli/README.md and docs/adopt.md", () => {

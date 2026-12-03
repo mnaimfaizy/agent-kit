@@ -58,8 +58,8 @@ function hasGitSegment(rel) {
 }
 
 // Claude Code reads permission rules and MCP servers from these, and a running
-// session can pick up a changed permission rule. Skills and other files under
-// .claude/ stay writable: a plan may ask the implementer to change them.
+// session can pick up a changed permission rule. This hook does not deny
+// skill files merely for being under .claude/; the harness can still refuse.
 const PROJECT_SETTINGS = new Set([
   ".claude/settings.json",
   ".claude/settings.local.json",

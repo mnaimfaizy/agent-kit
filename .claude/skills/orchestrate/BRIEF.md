@@ -38,6 +38,7 @@ A QA Delegation's brief carries the same eight items, filled for QA. It tests on
 
 **A scoped QA brief.** When the human answers a scenarios-left-for-a-person Decision Request (or `"QA held for you"` entry) by choosing **a new QA Delegation**, `d<issue>-qa<k>` (next unused suffix) runs on a scoped QA brief on the Executor the human named in the answer (one that has the missing driver, such as a Live Session with a browser). It is not a re-QA of a new head and never re-composes the QA Plan. Instead, it runs only the listed scenarios (`S<n>`, …) on the **same `<head>`** and the **same delivered QA Plan**:
 
+- **Surface answer:** When scenarios were held by a Surface question, carry the human-selected Surface and exact affected IDs as a run-only answer. Apply it only to those IDs; preserve the delivered plan and committed config. Recheck all independent needs, host confirmations, roles and drivers.
 - **Read first** includes the earlier QA Delegation's `qa-plan.md` and `qa-report.md` in the run folder.
 - **Phase 1 (Pin the head)** pins `<head>` as below, copies the earlier Delegation's delivered `qa-plan.md` into `<working_dir>/qa-plan-pr-<n>.md` (and `qa-run.json` on the brief route), and skips composing the QA Plan.
 - **Phase 2 (Run the listed scenarios)** runs `manual-qa` on `<working_dir>/qa-plan-pr-<n>.md` for only the listed scenarios (leaving every other scenario from the earlier QA Report untouched), holding the QA Stack only if those scenarios use a `stack` target.

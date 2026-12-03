@@ -393,6 +393,33 @@ const surfaceNeed = (text, config = STACK_RUN.join("\n")) => {
   return readiness.needs.filter((n) => n.startsWith("run.surface:"));
 };
 
+test("a held Surface question identifies moving and unaffected scenarios without hiding other needs", () => {
+  const mixed = API_PLAN.replace(
+    "- **Signs in as:** `admin`\n",
+    "- **Signs in as:** `admin`\n- **Surface:** `api`\n",
+  ).replace("- **Signs in as:** nobody\n", "- **Signs in as:** nobody\n- **Surface:** `desktop`\n");
+  const config = STACK_RUN.join("\n").replace('    print: "npm run seed:qa -- --print"', "");
+  const readiness = runReadiness(
+    readQaConfig(reader({ "qa.config.yml": config })),
+    validatePlan(mixed).plan,
+  );
+  assert.equal(readiness.ready, false);
+  assert.deepEqual(readiness.surfaceQuestion.moving, ["S1"]);
+  assert.deepEqual(readiness.surfaceQuestion.unaffected, ["S2"]);
+  assert.ok(readiness.needs.some((need) => need.startsWith("run.accounts.print:")));
+});
+
+test("an all-moving Surface dispute holds every scenario", () => {
+  const readiness = runReadiness(
+    readQaConfig(reader({ "qa.config.yml": STACK_RUN.join("\n") })),
+    validatePlan(API_PLAN).plan,
+  );
+  assert.equal(readiness.ready, false);
+  assert.deepEqual(readiness.surfaceQuestion.moving, ["S1", "S2"]);
+  assert.deepEqual(readiness.surfaceQuestion.unaffected, []);
+  assert.deepEqual(readiness.surfaceQuestion.choices, ["web", "api"]);
+});
+
 test("the surface question offers the two surfaces in dispute and names the scenarios that move", () => {
   assert.deepEqual(surfaceNeed(API_PLAN), [
     "run.surface: the config says `web` but the plan's Run brief says `api`; say which this run " +
@@ -419,11 +446,23 @@ test("the surface question names a scenario that keeps its own Surface", () => {
     "- **Signs in as:** `admin`\n- **Surface:** `api`\n",
     "- **Signs in as:** `admin`\n- **Surface:** `mobile`\n",
   );
-  assert.deepEqual(surfaceNeed(allOwn), [
-    "run.surface: the config says `web` but the plan's Run brief says `api`; say which this run " +
-      "uses, `web` or `api`. No scenario drives the Run brief's surface, so neither answer moves " +
-      "one. S1 (`mobile`) and S2 (`desktop`) keep their own **Surface:** whatever the answer.",
-  ]);
+  assert.deepEqual(surfaceNeed(allOwn), []);
+  const readiness = runReadiness(
+    readQaConfig(reader({ "qa.config.yml": STACK_RUN.join("\n") })),
+    validatePlan(allOwn).plan,
+  );
+  assert.ok(readiness.notes.some((note) => note.includes("neither answer moves one")));
+  assert.equal(readiness.ready, true);
+  let toolsChecked = false;
+  runReadiness(
+    readQaConfig(reader({ "qa.config.yml": STACK_RUN.join("\n") })),
+    validatePlan(allOwn).plan,
+    () => {
+      toolsChecked = true;
+      return { chromium: false, ffmpeg: false };
+    },
+  );
+  assert.equal(toolsChecked, false);
 });
 
 test("no surface question when the config agrees with the plan or gives no surface", () => {
@@ -503,6 +542,11 @@ test("with a `run.surface` list and a Run brief outside it, the surface need off
     "- **Signs in as:** nobody\n",
     "- **Signs in as:** nobody\n- **Surface:** `mobile`\n",
   );
+  const readiness = runReadiness(
+    readQaConfig(reader({ "qa.config.yml": listConfig })),
+    validatePlan(desktopPlan).plan,
+  );
+  assert.deepEqual(readiness.surfaceQuestion.choices, ["desktop", "api", "web"]);
   const needs = surfaceNeed(desktopPlan, listConfig);
   assert.equal(needs.length, 1);
   assert.match(needs[0], /^run\.surface:/);

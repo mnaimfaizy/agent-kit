@@ -54,6 +54,27 @@ STAGE_LEVEL_NAMES = {
     "security-audit": "static security audit",
     "review-response": "Review response",
 }
+# Each Stage's reusable workflow, and the doc section on its Launcher path (from docs/harnesses.md).
+STAGE_WORKFLOWS = {
+    "deep-scan": "deep-scan-reusable.yml",
+    "security-audit": "security-audit-reusable.yml",
+    "review": "agent-review-reusable.yml",
+    "plan": "agent-plan-reusable.yml",
+    "implement": "agent-implement-reusable.yml",
+    "review-response": "agent-review-response-reusable.yml",
+}
+STAGE_LAUNCHER_DOCS = {
+    "deep-scan": "security-audit.md#deep-mode",
+    "security-audit": "security-audit.md#the-audit-through-the-launcher",
+    "review": "plan-implement-review.md#the-review-through-the-launcher",
+    "plan": "plan-implement-review.md#the-plan-through-the-launcher",
+    "implement": "plan-implement-review.md#the-implementer-through-the-launcher",
+    "review-response": "review-response.md#the-responder-through-the-launcher",
+}
+# A reusable workflow's check step: the harnesses it sends through the Launcher, and the one it runs on
+# claude-code-action outside the kit's own repository.
+LAUNCHER_CASE = re.compile(r"^\s*([a-z0-9| -]+)\) launcher=true ;;$", re.MULTILINE)
+ACTION_CASE = re.compile(r'^\s*([a-z0-9-]+)\) launcher="\$\{KIT_REPOSITORY:-false\}" ;;$', re.MULTILINE)
 # The example Callers, whose jobs pass each Stage's settings as GitHub expressions.
 CALLERS = "examples/*-caller.yml"
 # The reusable workflows, whose check step fills an empty model with the harness's default.
@@ -354,10 +375,7 @@ def deep_scan_recipe_fields(sources: Sources) -> str:
 
 def support_levels(sources: Sources) -> str:
     """The Support Level table of cli/harnesses.json: a row per Stage, a column per harness (ADR 0028)."""
-    path = sources.root / HARNESSES_FILE
-    if not path.is_file():
-        raise SystemExit(f"{HARNESSES_FILE} is missing: run node scripts/gen_harnesses.mjs")
-    facts = json.loads(path.read_text(encoding="utf-8"))
+    facts = _harness_facts(sources)
 
     def cell(entry: dict) -> str:
         if entry["level"] is None:
@@ -372,6 +390,56 @@ def support_levels(sources: Sources) -> str:
     return _table(["Stage", *(h["displayName"] for h in harnesses)], rows)
 
 
+def _harness_facts(sources: Sources) -> dict:
+    path = sources.root / HARNESSES_FILE
+    if not path.is_file():
+        raise SystemExit(f"{HARNESSES_FILE} is missing: run node scripts/gen_harnesses.mjs")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _launcher_cases(sources: Sources, stage: str, wired: list[str]) -> tuple[list[str], list[str]]:
+    """The wired harnesses a Stage's reusable workflow sends through the Launcher, and those it does not.
+
+    A workflow that decides per harness has a `case` with `<names>) launcher=true ;;` for the Launcher and
+    `<name>) launcher="${KIT_REPOSITORY:-false}" ;;` for `claude-code-action` (the Launcher only in the kit's
+    own repository). A workflow with no such lines runs every harness through the Launcher.
+    """
+    path = sources.root / ".github" / "workflows" / STAGE_WORKFLOWS[stage]
+    label = path.relative_to(sources.root).as_posix()
+    if not path.is_file():
+        raise SystemExit(f"{label} is missing: the {stage} Stage's reusable workflow")
+    text = path.read_text(encoding="utf-8")
+    launcher = [name for names in LAUNCHER_CASE.findall(text) for name in re.split(r"\s*\|\s*", names.strip())]
+    action = ACTION_CASE.findall(text)
+    if not launcher and not action:
+        return wired, []
+    if sorted(launcher + action) != sorted(wired):
+        raise SystemExit(
+            f"{label}: its `launcher=` cases name {sorted(launcher + action)}, but {HARNESSES_FILE} wires"
+            f" {sorted(wired)} for the {stage} Stage; make them agree"
+        )
+    return [name for name in wired if name in launcher], [name for name in wired if name in action]
+
+
+def stage_harnesses(sources: Sources) -> str:
+    """Which harnesses run each Stage (`wired` in cli/harnesses.json), and which of them go through the Launcher."""
+    facts = _harness_facts(sources)
+    rows = []
+    for stage in facts["stages"]:
+        wired = [name for name, h in facts["harnesses"].items() if h["supportLevels"][stage]["wired"]]
+        launcher, action = _launcher_cases(sources, stage, wired)
+        name = STAGE_LEVEL_NAMES.get(stage, stage)
+        rows.append(
+            [
+                f"[{name}]({STAGE_LAUNCHER_DOCS[stage]})",
+                _code(wired, "or"),
+                "every one" if launcher == wired else _code(launcher) if launcher else "none",
+                _code(action) if action else "none",
+            ]
+        )
+    return _table(["Stage", "Runs on", "Through the Launcher", "On `claude-code-action`"], rows)
+
+
 # Each fact's name, as its markers spell it, and the function that writes its block.
 FACTS: dict[str, Callable[[Sources], str]] = {
     "review-response-protected-paths": review_response_protected_paths,
@@ -381,6 +449,7 @@ FACTS: dict[str, Callable[[Sources], str]] = {
     "deep-scan-limits": deep_scan_limits,
     "deep-scan-recipe-fields": deep_scan_recipe_fields,
     "support-levels": support_levels,
+    "stage-harnesses": stage_harnesses,
 }
 
 

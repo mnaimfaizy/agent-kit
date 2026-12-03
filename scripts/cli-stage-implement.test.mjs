@@ -61,14 +61,15 @@ describe("agent-kit stage implement: completion", () => {
     ["claude-code", undefined],
     ["codex", CODEX],
     ["gemini", { PATH: "/usr/bin", GEMINI_API_KEY: "AIza-TEST-not-a-key-000000000000" }],
+    ["antigravity", { PATH: "/usr/bin", GEMINI_API_KEY: "AIza-TEST-not-a-key-000000000000" }],
   ]) {
     it(`runs on ${harness} and writes the result and the bundle`, async () => {
       const res = await implement(["--harness", harness], env ? { env } : {});
       assert.equal(res.code, 0, res.text);
       assert.equal(res.result.toString("utf8"), RESULT);
       assert.equal(res.bundle.toString("utf8"), BUNDLE);
-      // Codex CLI and Claude Code are at tried (their recorded runs): no warning.
-      if (["codex", "claude-code"].includes(harness))
+      // Codex CLI, Claude Code, Gemini CLI and Antigravity CLI are at tried (their recorded runs): no warning.
+      if (["codex", "claude-code", "gemini", "antigravity"].includes(harness))
         assert.doesNotMatch(res.err, /Support Level documented/);
       else assert.match(res.err, /implement Stage is at Support Level documented/);
       assert.ok(lifecycle(res).some(isAgentStep));

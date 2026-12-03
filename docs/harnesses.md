@@ -1,6 +1,23 @@
 # Harnesses and Support Levels
 
-A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). A Deep scan runs on `claude-code`, `codex` (Codex CLI, [what differs](security-audit.md#codex-cli)), `gemini` (Gemini CLI, [what differs](security-audit.md#gemini-cli)), `antigravity` (Antigravity CLI, [what differs](security-audit.md#antigravity-cli)) or `opencode` (opencode 2.x, [what differs](security-audit.md#opencode)). The static security audit runs on `claude-code` or `codex` ([the audit through the Launcher](security-audit.md#the-audit-through-the-launcher)), and the plan, the implement Stage and the review on `claude-code`, `codex`, `gemini` or `cursor` ([Cursor CLI](#cursor-cli); [the plan](plan-implement-review.md#the-plan-through-the-launcher), [the implementer](plan-implement-review.md#the-implementer-through-the-launcher) and [the review through the Launcher](plan-implement-review.md#the-review-through-the-launcher)); every other Stage runs on `claude-code` only so far.
+A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). [Which harness runs each Stage](#which-harness-runs-each-stage) lists the harnesses each Stage runs on, and which of them go through the Launcher.
+
+## Which harness runs each Stage
+
+A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`cli/harnesses.json`](#harnessesjson)); its workflow refuses any other. Every harness but `claude-code` runs through Agent-kit's Launcher ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)); `claude-code` runs on `claude-code-action`, except on the Deep scan and in the kit's own repository, where it runs through the Launcher too. Each Stage links to its Launcher path; [Cursor CLI](#cursor-cli) runs there in a weaker form of the Guards.
+
+<!-- generated:stage-harnesses -->
+
+| Stage                                                                      | Runs on                                                       | Through the Launcher                          | On `claude-code-action` |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------- | ----------------------- |
+| [Deep scan](security-audit.md#deep-mode)                                   | `claude-code`, `codex`, `gemini`, `antigravity` or `opencode` | every one                                     | none                    |
+| [static security audit](security-audit.md#the-audit-through-the-launcher)  | `claude-code` or `codex`                                      | `codex`                                       | `claude-code`           |
+| [review](plan-implement-review.md#the-review-through-the-launcher)         | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
+| [plan](plan-implement-review.md#the-plan-through-the-launcher)             | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
+| [implement](plan-implement-review.md#the-implementer-through-the-launcher) | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
+| [Review response](review-response.md#the-responder-through-the-launcher)   | `claude-code`, `codex`, `gemini` or `antigravity`             | `codex`, `gemini` and `antigravity`           | `claude-code`           |
+
+<!-- /generated:stage-harnesses -->
 
 ## Support Levels
 
@@ -14,14 +31,14 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 
 <!-- generated:support-levels -->
 
-| Stage                 | Claude Code                                                                           | Codex CLI                                                                   | Gemini CLI   | Antigravity CLI | opencode     | Cursor CLI   |
-| --------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------ | --------------- | ------------ | ------------ |
-| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented`                                                                | `documented` | `documented`    | `documented` | `documented` |
-| static security audit | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46854989738)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46844164694) | `documented` | `documented`    | `documented` | `documented` |
-| review                | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46853470393)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46835416383) | `documented` | `documented`    | `documented` | `documented` |
-| plan                  | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46849892166)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46826363622) | `documented` | `documented`    | `documented` | `documented` |
-| implement             | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46850644168)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256) | `documented` | `documented`    | `documented` | `documented` |
-| Review response       | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46853902574)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839) | `documented` | `documented`    | `documented` | `documented` |
+| Stage                 | Claude Code                                                                           | Codex CLI                                                                   | Gemini CLI                                                                  | Antigravity CLI                                                             | opencode     | Cursor CLI   |
+| --------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------ | ------------ |
+| Deep scan             | [`tried`](https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732) | `documented`                                                                | `documented`                                                                | `documented`                                                                | `documented` | `documented` |
+| static security audit | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46854989738)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46844164694) | `documented`                                                                | `documented`                                                                | `documented` | `documented` |
+| review                | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46853470393)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46835416383) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47025534828) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47069605427) | `documented` | `documented` |
+| plan                  | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46849892166)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46826363622) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47022825316) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47068109902) | `documented` | `documented` |
+| implement             | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46850644168)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47023347347) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47068557808) | `documented` | `documented` |
+| Review response       | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46853902574)           | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47027665621) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47070131711) | `documented` | `documented` |
 
 <!-- /generated:support-levels -->
 
@@ -30,8 +47,8 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 ## What a level allows
 
 - **The Deep scan** is refused on a pair below `tried`, before anything runs, unless the run is a Proving run. Every run prints the harness, its Support Level and whether it is a Proving run, and in GitHub Actions writes that line to the run summary. The [Deep scan workflow](security-audit.md#deep-scan-in-ci) never makes a Proving run, so while its pair is below `tried` its scan is refused.
-- **The static security audit** is a security Stage too. On `codex` it runs through the [Launcher](security-audit.md#the-audit-through-the-launcher), which refuses a pair below `tried`, before any sandbox starts, unless the run is a Proving run. On `claude-code` it still runs on `claude-code-action`, which is not refused at any level: its run summary names the level, with a warning at `documented`.
-- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher. Plan, implement and review also run on `cursor` through the Launcher, in [a weaker form of the key and network Guards](#cursor-cli); each of the others runs on `codex` and `gemini` through the Launcher (for the Review response, see [the responder through the Launcher](review-response.md#the-responder-through-the-launcher)).
+- **The static security audit** is a security Stage too. Through the [Launcher](security-audit.md#the-audit-through-the-launcher) it is refused on a pair below `tried`, before any sandbox starts, unless the run is a Proving run. On `claude-code-action` it is not refused at any level: its run summary names the level, with a warning at `documented`.
+- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher ([which harness runs each Stage](#which-harness-runs-each-stage)). On `cursor` they run in [a weaker form of the key and network Guards](#cursor-cli).
 
 ### Proving runs
 
@@ -46,7 +63,7 @@ A Stage's effort is written in its harness's own words and passed through as it 
 
 ## Cursor CLI
 
-Cursor CLI (`cursor`) runs the **plan, implement and review** Stages, through the Launcher, in a weaker form of the key and network Guards ([ADR 0025](adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md)). The [model proxy](security-audit.md) cannot front it: every model request goes through Cursor's own backend, so the proxy has nothing to swap a key in, and no way to count tokens. Instead:
+Cursor CLI (`cursor`) runs [the Stages wired for it](#which-harness-runs-each-stage) through the Launcher, in a weaker form of the key and network Guards ([ADR 0025](adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md)). The [model proxy](security-audit.md) cannot front it: every model request goes through Cursor's own backend, so the proxy has nothing to swap a key in, and no way to count tokens. Instead:
 
 - **Network.** The sandbox reaches Cursor's hosts and nothing else, through the Launcher's allowlist proxy: `api2.cursor.sh`, `api3.cursor.sh`, `api4.cursor.sh`, `api5.cursor.sh` and `repo42.cursor.sh`, port 443 ([Cursor's network configuration](https://cursor.com/docs/enterprise/network-configuration) lists them; the list is in `cli/src/harness/cursor.mjs`). The update host, `downloads.cursor.com`, is not on it. The Launcher checks from the host that nothing else is open before the agent starts.
 - **Key.** The `cursor_api_key` secret (`CURSOR_API_KEY`) is the one secret passed in, and it **sits in the sandbox** for the run: the agent holds the real key, not a placeholder. Use a key from an account with its own spend limit; get one in the [Cursor dashboard](https://cursor.com/dashboard).

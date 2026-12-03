@@ -55,9 +55,12 @@ describe("agent-kit stage plan: completion", () => {
     ["claude-code", { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY }],
     ["codex", CODEX],
     ["gemini", GEMINI],
+    ["antigravity", GEMINI],
   ]) {
-    // Codex CLI and Claude Code are at tried (their recorded runs); the others warn at documented.
-    const level = ["codex", "claude-code"].includes(harness) ? "tried" : "documented";
+    // Codex CLI, Claude Code, Gemini CLI and Antigravity CLI are at tried (their recorded runs); the others warn at documented.
+    const level = ["codex", "claude-code", "gemini", "antigravity"].includes(harness)
+      ? "tried"
+      : "documented";
     it(`runs on ${harness} at ${level} and writes the result`, async () => {
       const res = await plan(["--harness", harness], { env });
       assert.equal(res.code, 0, res.text);
