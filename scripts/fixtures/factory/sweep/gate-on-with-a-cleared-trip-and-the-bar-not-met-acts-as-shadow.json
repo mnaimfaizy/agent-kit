@@ -1,5 +1,5 @@
 {
-  "note": "gate mode on acts as shadow and says so",
+  "note": "gate on with a cleared trip and the shadow bar not met acts as shadow",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {
@@ -84,20 +84,26 @@
           "conflict": false
         }
       }
+    },
+    "trip": {
+      "state": "cleared",
+      "at": 1,
+      "barMet": false,
+      "controlIssue": 3
     }
   },
   "expect": [
     {
       "type": "notice",
-      "code": "merge-mode-on-acts-as-shadow",
-      "message": "merge.mode is on: the real merge is not built yet, so the gate acts as shadow."
+      "code": "merge-gate-trip",
+      "message": "the merge gate's trip is cleared; it acts as shadow (the shadow bar is not met since the trip)"
     },
     {
       "type": "gate-comment",
       "issue": 7,
       "pull": 9,
       "commentId": null,
-      "body": "<!-- factory:gate v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n**Merge gate** (shadow) for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nRisk tier: low.\nWould merge at `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`.\n"
+      "body": "<!-- factory:gate v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n**Merge gate** (shadow) for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nRisk tier: low.\nWould merge at `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`.\nThe gate is tripped (shadow bar not met since the trip): it acts as shadow and merges nothing.\n"
     }
   ]
 }

@@ -16,7 +16,8 @@
 // and `security-check` are the security Stage's (the `factory-security` Caller's
 // own jobs): see cli/src/factory/security/command.mjs. `stage-limits` and
 // `stage-release` bound and measure every Stage run: see
-// cli/src/factory/claims/command.mjs.
+// cli/src/factory/claims/command.mjs. `merge-run` and `merge-record` are the merge
+// gate's two steps (the `factory-merge` Caller): see cli/src/factory/merge/command.mjs.
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -24,6 +25,7 @@ import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
 import { runBuildCheck, runBuildPlan, runBuildPr } from "../build/command.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
+import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
 import { runQaCheck, runQaStart, runQaTarget } from "../qa/command.mjs";
 import { runReviewCheck, runReviewStart, runReviewTarget } from "../review/command.mjs";
@@ -103,9 +105,13 @@ if (command === undefined) {
   process.exitCode = runStageLimits({ ...io, args: rest, appendOutput });
 } else if (command === "stage-release") {
   process.exitCode = runStageRelease({ ...io, args: rest, readFile });
+} else if (command === "merge-run") {
+  process.exitCode = runMergeRun({ ...io, args: rest });
+} else if (command === "merge-record") {
+  process.exitCode = runMergeRecord({ ...io, args: rest });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-check, security-target, security-start, security-check, stage-limits or stage-release`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-check, security-target, security-start, security-check, stage-limits, stage-release, merge-run or merge-record`,
   );
   process.exitCode = 2;
 }

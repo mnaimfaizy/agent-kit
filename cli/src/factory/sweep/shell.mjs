@@ -9,6 +9,7 @@
 
 import { latestDecisionRequest } from "../decision/answers.mjs";
 import { attachGateFacts } from "../gate/reads.mjs";
+import { attachTrip } from "../gate/trip-reads.mjs";
 import { moverLogins } from "../labels/timeline.mjs";
 import { renderVoidedClaim } from "./markers.mjs";
 import { claimsOf, sweep } from "./sweep-core.mjs";
@@ -34,6 +35,7 @@ export function winningClaim(comments, engine, nowMs) {
  *   nonce: (issue: number, attempt: number) => string,
  *   dryRun?: boolean,
  *   log?: (line: string) => void,
+ *   readTripEvidence?: () => { issues: object[] },
  * }} deps
  * @returns {{ actions: object[], results: Array<{ action: object, status: "done" | "failed" | "skipped" | "planned", error?: string }> }}
  */
@@ -47,6 +49,7 @@ export function runSweep({
   nonce,
   dryRun = false,
   log = () => {},
+  readTripEvidence,
 }) {
   // The Kill switch drains before any read: a sweep that is off reads nothing.
   const off = killSwitch !== "true";
@@ -72,6 +75,19 @@ export function runSweep({
     if (heads.length) read.statuses = tracker.readHeadStatuses(heads);
   }
   if (!off && tracker.readPull) attachGateFacts(read, tracker, engine, log);
+  // The gate's trip, only where the gate can merge (`on`); elsewhere nothing is read.
+  if (!off && config?.merge?.mode === "on") {
+    if (tracker.readControl && readTripEvidence) {
+      attachTrip(read, {
+        tracker,
+        engine,
+        readEvidence: readTripEvidence,
+        autoTiers: config.merge.auto_tiers ?? ["low"],
+        now: clock(),
+        log,
+      });
+    }
+  }
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
   const actions = sweep({
@@ -150,6 +166,10 @@ function apply(action, { tracker, engine, clock }) {
     case "copy-stage-checks":
       for (const check of action.checks) tracker.writeStageCheck(action.head, check);
       return;
+    case "merge":
+      return engine.startMerge(action);
+    case "trip-marker":
+      return tracker.postComment(action.issue, action.body);
     case "start-stage":
       return engine.startStage(action);
     case "cancel-stage":

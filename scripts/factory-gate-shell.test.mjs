@@ -1,7 +1,7 @@
 // The merge gate over a fake tracker: the reads that become facts (a failed read
 // is an unreadable fact), the actions the shell applies, the gate comment kept
-// as one edited comment, the config's `merge` block, and the promise that this
-// slice merges nothing.
+// as one edited comment, the config's `merge` block, and the promise that `off`
+// and `shadow` merge nothing (`on` is scripts/factory-gate-merge.test.mjs).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";

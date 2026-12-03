@@ -1,6 +1,6 @@
 // The Workflow engine's side of the engine interface (spec #500, Engine
-// interface): an engine supplies exactly three things to the sweep's shell,
-// start-a-Stage, cancel-a-Stage and its identity. On the Workflow engine a
+// interface): an engine supplies to the sweep's shell start-a-Stage,
+// cancel-a-Stage, start-a-merge (the merge gate's `on`) and its identity. On the Workflow engine a
 // Stage starts by `workflow_dispatch` of that Stage's Caller, with `issue`,
 // `attempt` and `claim` inputs; the Caller puts the nonce in its `run-name`,
 // which is how a later ticket finds the run to cancel. Its identity is
@@ -8,6 +8,9 @@
 
 export const WORKFLOW_ENGINE_NAME = "workflow";
 export const WORKFLOW_IDENTITY = "github-actions[bot]";
+
+/** The merge gate's Caller. */
+export const MERGE_CALLER = "factory-merge.yml";
 
 /** The Caller file of a Stage: `factory-plan.yml`, `factory-build.yml`, ... */
 export const callerFile = (stage) => `factory-${stage}.yml`;
@@ -41,6 +44,40 @@ export function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTI
         );
       }
     },
+    /**
+     * Starts the merge gate's `factory-merge` job for one pull request at one head: the
+     * Caller holds the App token, merges with `--match-head-commit <head>` and writes
+     * "merged at <head>" in the gate comment (docs/factory/merge-gate.md). A sweep
+     * dispatches at most one per run.
+     */
+    startMerge({ issue, pull, head, method }) {
+      if (!/^[0-9a-f]{40}$/.test(String(head))) throw new Error(`not a commit: ${head}`);
+      if (!["squash", "merge", "rebase"].includes(method)) {
+        throw new Error(`not a merge method: ${JSON.stringify(method)}`);
+      }
+      const result = gh([
+        "api",
+        "-X",
+        "POST",
+        `repos/${repo}/actions/workflows/${MERGE_CALLER}/dispatches`,
+        "-f",
+        `ref=${ref()}`,
+        "-f",
+        `inputs[issue]=${Number(issue)}`,
+        "-f",
+        `inputs[pull]=${Number(pull)}`,
+        "-f",
+        `inputs[head]=${head}`,
+        "-f",
+        `inputs[method]=${method}`,
+      ]);
+      if (result.status !== 0) {
+        throw new Error(
+          `dispatching ${MERGE_CALLER} failed: ${String(result.stderr).trim().slice(0, 300)}`,
+        );
+      }
+    },
+
     /**
      * Cancels the Stage run whose run-name ends `claim=<nonce>`: the Caller's
      * runs that are queued or running are listed, and only an exact nonce

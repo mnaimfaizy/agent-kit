@@ -1,0 +1,178 @@
+// The merge gate's two trusted steps (#513): `merge-run` merges at the exact head with
+// the configured method and nothing else, `merge-record` writes "merged at <sha>" in the
+// engine's gate comment. Over a fake `gh`: nothing reaches GitHub.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { renderGateComment, renderMergedComment } from "../cli/src/factory/gate/comment.mjs";
+import { runMergeRecord, runMergeRun } from "../cli/src/factory/merge/command.mjs";
+
+const BOT = "github-actions[bot]";
+const H = "a".repeat(40);
+const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
+const pullJson = (state, head = H, merged = false) =>
+  JSON.stringify({ number: 9, state, merged, head: { sha: head } });
+
+function fakeGh({ pull = pullJson("open"), merge = ok(), comments = [], edit = ok() } = {}) {
+  const calls = [];
+  const gh = (args) => {
+    calls.push(args);
+    const cmd = args.join(" ");
+    if (args[0] === "pr") return merge;
+    if (/PATCH/.test(cmd)) return edit;
+    if (/issues\/9\/comments/.test(cmd)) return ok(JSON.stringify([comments]));
+    if (/pulls\/9$/.test(cmd)) return ok(pull);
+    return { status: 1, stdout: "", stderr: `unexpected ${cmd}` };
+  };
+  return { gh, calls };
+}
+const io = () => {
+  const out = [];
+  const err = [];
+  return { out, err, o: (l) => out.push(l), e: (l) => err.push(l) };
+};
+const args = (extra = []) => ["--pull", "9", "--head", H, "--method", "squash", ...extra];
+const run = (fn, g, a = args(), env = { GITHUB_REPOSITORY: "o/r" }) => {
+  const sink = io();
+  const code = fn({ gh: g.gh, env, args: a, out: sink.o, err: sink.e });
+  return { code, ...sink };
+};
+
+test("merge-run merges at the exact head with the configured method, and nothing else", () => {
+  const g = fakeGh();
+  const r = run(runMergeRun, g);
+  assert.equal(r.code, 0);
+  assert.deepEqual(g.calls.at(-1), [
+    "pr",
+    "merge",
+    "9",
+    "--repo",
+    "o/r",
+    "--match-head-commit",
+    H,
+    "--squash",
+  ]);
+  for (const call of g.calls) {
+    assert.ok(!call.includes("--admin") && !call.includes("--auto"), call.join(" "));
+  }
+});
+
+test("merge-run passes merge and rebase through as the method flag", () => {
+  for (const method of ["merge", "rebase"]) {
+    const g = fakeGh();
+    run(runMergeRun, g, ["--pull", "9", "--head", H, "--method", method]);
+    assert.equal(g.calls.at(-1).at(-1), `--${method}`);
+  }
+});
+
+test("merge-run refuses a head that moved, and does not call gh pr merge", () => {
+  const g = fakeGh({ pull: pullJson("open", "b".repeat(40)) });
+  const r = run(runMergeRun, g);
+  assert.equal(r.code, 1);
+  assert.match(r.err[0], /refused/);
+  assert.equal(
+    g.calls.some((c) => c[0] === "pr"),
+    false,
+  );
+});
+
+test("merge-run refuses a pull request that is closed", () => {
+  const g = fakeGh({ pull: pullJson("closed") });
+  assert.equal(run(runMergeRun, g).code, 1);
+  assert.equal(
+    g.calls.some((c) => c[0] === "pr"),
+    false,
+  );
+});
+
+test("merge-run finds a pull request already merged at that head and leaves it alone", () => {
+  const g = fakeGh({ pull: pullJson("closed", H, true) });
+  const r = run(runMergeRun, g);
+  assert.equal(r.code, 0);
+  assert.match(r.out[0], /already merged/);
+  assert.equal(
+    g.calls.some((c) => c[0] === "pr"),
+    false,
+  );
+});
+
+test("merge-run fails when GitHub refuses the merge (the head moved between read and merge)", () => {
+  const g = fakeGh({ merge: { status: 1, stdout: "", stderr: "Head branch was modified" } });
+  const r = run(runMergeRun, g);
+  assert.equal(r.code, 1);
+  assert.match(r.err[0], /Head branch was modified/);
+});
+
+test("both steps refuse bad input before calling gh", () => {
+  for (const fn of [runMergeRun, runMergeRecord]) {
+    for (const bad of [
+      ["--pull", "x", "--head", H, "--method", "squash"],
+      ["--pull", "9", "--head", "abc123", "--method", "squash"],
+      ["--pull", "9", "--head", `${H}; rm -rf /`, "--method", "squash"],
+      ["stray"],
+    ]) {
+      const g = fakeGh();
+      assert.equal(run(fn, g, bad).code, 2, JSON.stringify(bad));
+      assert.equal(g.calls.length, 0);
+    }
+  }
+  const g = fakeGh();
+  assert.equal(run(runMergeRun, g, ["--pull", "9", "--head", H, "--method", "ff"]).code, 2);
+  assert.equal(run(runMergeRun, g, args(), {}).code, 2, "no repository");
+});
+
+const pending = (head = H) =>
+  renderGateComment({
+    mode: "on",
+    head,
+    decision: { decision: "merge", head, tier: "low", tierReasons: [], mode: "on" },
+  });
+
+test("merge-record rewrites the engine's gate comment to `merged at <sha>`", () => {
+  const g = fakeGh({
+    pull: pullJson("closed", H, true),
+    comments: [
+      { id: 5, user: { login: "someone" }, body: pending(), created_at: "x" },
+      { id: 6, user: { login: BOT }, body: pending(), created_at: "x" },
+    ],
+  });
+  const r = run(runMergeRecord, g);
+  assert.equal(r.code, 0, r.err.join());
+  const patch = g.calls.find((c) => c.join(" ").includes("PATCH"));
+  assert.ok(patch.join(" ").includes("issues/comments/6"));
+});
+
+test("merge-record writes nothing when the pull request is not merged at that head", () => {
+  const g = fakeGh({ pull: pullJson("open"), comments: [] });
+  const r = run(runMergeRecord, g);
+  assert.equal(r.code, 1);
+  assert.equal(
+    g.calls.some((c) => c.join(" ").includes("PATCH")),
+    false,
+  );
+});
+
+test("merge-record writes nothing when no engine comment judges that head", () => {
+  const g = fakeGh({
+    pull: pullJson("closed", H, true),
+    comments: [{ id: 5, user: { login: "someone" }, body: pending(), created_at: "x" }],
+  });
+  assert.equal(run(runMergeRecord, g).code, 1);
+  assert.equal(
+    g.calls.some((c) => c.join(" ").includes("PATCH")),
+    false,
+  );
+});
+
+test("merge-record on a comment that already says merged changes nothing", () => {
+  const merged = renderMergedComment(pending(), H);
+  const g = fakeGh({
+    pull: pullJson("closed", H, true),
+    comments: [{ id: 6, user: { login: BOT }, body: merged, created_at: "x" }],
+  });
+  assert.equal(run(runMergeRecord, g).code, 0);
+  assert.equal(
+    g.calls.some((c) => c.join(" ").includes("PATCH")),
+    false,
+  );
+});

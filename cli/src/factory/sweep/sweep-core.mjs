@@ -82,10 +82,12 @@
 // actions (so a Claim that is not read back never moves the issue).
 //
 //   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
-//                                 copy-stage-checks, set-state merged or checking
+//                                 copy-stage-checks, merge (`on` only), set-state merged or checking
+//   merge.mode on              -> the trip (gate/trip.mjs), as the shell read it into `read.trip`:
+//                                 a new one writes its marker on the control issue (trip-marker)
 //
 // Actions: claim, release, set-state, comment, post-decision-request, start-stage,
-// cancel-stage, gate-comment, gate-update, copy-stage-checks, notice.
+// cancel-stage, gate-comment, gate-update, copy-stage-checks, merge, trip-marker, notice.
 
 import { buildFailureFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
@@ -115,7 +117,7 @@ import {
   stateOfLabel,
 } from "./states.mjs";
 
-const bare = (login) =>
+const sweepBare = (login) =>
   String(login ?? "")
     .replace(/\[bot\]$/, "")
     .toLowerCase();
@@ -200,7 +202,7 @@ export function effectiveConfig(config = {}) {
 export function claimsOf(issue, engine) {
   const out = [];
   for (const comment of issue.comments ?? []) {
-    if (bare(comment.author) !== bare(engine.identity)) continue;
+    if (sweepBare(comment.author) !== sweepBare(engine.identity)) continue;
     const claim = parseClaim(comment.body);
     if (!claim || claim.engine !== engine.name) continue;
     // Evidence last edited by someone else is void: a voided Claim is expired.
@@ -269,13 +271,32 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   });
 
   let mergeTaken = false;
-  let warnedOn = false;
+  // The gate's trip (merge.mode on): a new one is written on the control issue, and any
+  // trip that stands is said once in the log.
+  const trip = cfg.merge.mode === "on" ? (read.trip ?? { state: "unreadable" }) : undefined;
+  if (trip?.write && trip.controlIssue) {
+    actions.push({
+      type: "trip-marker",
+      issue: trip.controlIssue,
+      body: trip.body,
+    });
+  }
+  if (trip && trip.state !== "none") {
+    actions.push({
+      type: "notice",
+      code: "merge-gate-trip",
+      message:
+        trip.state === "cleared"
+          ? `the merge gate's trip is cleared; it acts as ${trip.barMet === true ? "on" : "shadow"} (the shadow bar is ${trip.barMet === true ? "met" : "not met"} since the trip)`
+          : `the merge gate is tripped${trip.why ? ` (${trip.why})` : ""}: it acts as shadow`,
+    });
+  }
   // A paused task is frozen, not running: it holds no `max_running` slot.
   let running = issues.filter(
     (i) => RUNNING_STATES.includes(stateOf(i)) && !(i.labels ?? []).includes(PAUSED_LABEL),
   ).length;
 
-  const isEngine = (login) => bare(login) === bare(ctx.engine.identity);
+  const isEngine = (login) => sweepBare(login) === sweepBare(ctx.engine.identity);
 
   for (const rawIssue of issues) {
     // Evidence last edited by someone other than its writer is void.
@@ -1009,15 +1030,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
       );
       const pull = onBranch.find((p) => p.state === "OPEN") ?? onBranch[0];
-      if (cfg.merge.mode === "on" && !warnedOn) {
-        warnedOn = true;
-        actions.push({
-          type: "notice",
-          code: "merge-mode-on-acts-as-shadow",
-          message: "merge.mode is on: the real merge is not built yet, so the gate acts as shadow.",
-        });
-      }
-      const gate = gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine, mergeTaken });
+      const gate = gateActions({
+        issue,
+        pull,
+        mergedPull,
+        read,
+        cfg,
+        ctx,
+        isEngine,
+        mergeTaken,
+        trip,
+      });
       actions.push(...gate.actions);
       if (gate.merges) mergeTaken = true;
       continue;
@@ -1040,7 +1063,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // Only the engine's own note counts: anyone can type the marker.
       const noted =
         last &&
-        bare(last.author) === bare(ctx.engine.identity) &&
+        sweepBare(last.author) === sweepBare(ctx.engine.identity) &&
         String(last.body).includes(marker);
       if (!noted) {
         actions.push({

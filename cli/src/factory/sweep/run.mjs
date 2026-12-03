@@ -5,12 +5,15 @@
 
 import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
+import { TRIP_EVIDENCE_DAYS } from "../gate/trip-reads.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
+import { readTracker } from "../report/reads.mjs";
+import { DAY } from "../report/facts.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { runSweep } from "./shell.mjs";
 
 /** Where the factory config lives, read from the default branch. */
-export const FACTORY_CONFIG_PATH = ".github/factory/config.json";
+export const SWEEP_CONFIG_PATH = ".github/factory/config.json";
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -61,11 +64,9 @@ export function runFromEnvironment({
   const killOn = env.AGENT_KIT_FACTORY_ENABLED === "true";
   if (killOn) {
     try {
-      configText = tracker.readFile(FACTORY_CONFIG_PATH, tracker.defaultBranch());
+      configText = tracker.readFile(SWEEP_CONFIG_PATH, tracker.defaultBranch());
     } catch (error) {
-      out(
-        `notice: ${FACTORY_CONFIG_PATH} could not be read (${error.message}): every plan is held`,
-      );
+      out(`notice: ${SWEEP_CONFIG_PATH} could not be read (${error.message}): every plan is held`);
       configText = UNREADABLE;
     }
   }
@@ -87,6 +88,16 @@ export function runFromEnvironment({
       ((issue, attempt) => `${issue}-${attempt}-${globalThis.crypto.randomUUID().slice(0, 8)}`),
     dryRun,
     log: out,
+    // The evidence of a revert or a regression: the report's own read of the closed tasks.
+    readTripEvidence: () =>
+      readTracker({
+        gh,
+        repo: slug,
+        since: clock() - TRIP_EVIDENCE_DAYS * DAY,
+        env,
+        identity: engine.identity,
+        log: () => {},
+      }),
   });
   for (const { action, status, error } of results) {
     if (action.type === "notice") continue;
@@ -114,6 +125,10 @@ function describe(action) {
     case "gate-update":
     case "gate-comment":
       return ` pull #${action.pull}`;
+    case "merge":
+      return ` pull #${action.pull} at ${action.head.slice(0, 7)} (${action.method})`;
+    case "trip-marker":
+      return " (the merge gate tripped)";
     case "copy-stage-checks":
       return ` to ${action.head.slice(0, 7)} from ${action.from.slice(0, 7)}`;
     case "claim":
