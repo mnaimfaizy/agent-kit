@@ -47,7 +47,7 @@ The Cursor CLI the kit runs, `cursor-agent`, is **not renamed**. The docs now ca
 
 **Open:**
 
-- Whether the pinned `5c6ebdc` package's `cursor-agent` contains the switch code (reads `grok-switch.json`, offers `update --channel`): **UNCONFIRMED**. The package was not downloaded. The installer's handling makes it likely for any build from 2026-12-02.
+- Whether the pinned package's `cursor-agent` (`5c6ebdc` on the read date, `8b70b6c` since the pin follow-up) contains the switch code (reads `grok-switch.json`, offers `update --channel`): **UNCONFIRMED**. The package was not downloaded. The installer's handling makes it likely for any build from 2026-12-02.
 - **Secondary only:** a 2026-11-19 Cursor CLI build "reportedly" pulled a Grok Build 2.0 prerelease from a shared update channel without the user choosing ([enjoy.dev](https://enjoy.dev/blog/cursor-is-now-grok-build/), citing a TeslaNorth report of 2026-11-21; [crow#1571](https://github.com/corveil/crow/issues/1571) marks it "not first-party, verify"). No primary source confirms it. The kit's image cannot update (its files are root-owned and no update host is on the allowlist), so this matters only for how the image is built.
 
 ## 2. Does the install or download host change?
@@ -155,7 +155,7 @@ The 2.0.5 Cursor CLI compatibility aliases are named in full as `resume`, `ls`, 
 
 ## Open questions
 
-1. Does the pinned `2026.12.02-5c6ebdc` package's `cursor-agent` contain the switch code, and does a headless run with a fresh `CURSOR_CONFIG_DIR` and no update host ever try to switch? Check by running `cursor-agent --version` and `cursor-agent update --help` in the built image, or by the live workflow.
+1. Does the pinned `2026.12.02-8b70b6c` package's `cursor-agent` contain the switch code, and does a headless run with a fresh `CURSOR_CONFIG_DIR` and no update host ever try to switch? Check by running `cursor-agent --version` and `cursor-agent update --help` in the built image, or by the live workflow.
 2. Does the legacy CLI still read `CURSOR_API_KEY`? No current page names it.
 3. Does the legacy CLI need any of the new `agent*.api5.cursor.sh` subdomains, or a sign-in host, for a headless API-key run?
 4. Do `--force`, `--trust` and `--output-format text` still work on the legacy CLI? No current page documents them. And does `--model auto` still resolve?
@@ -174,7 +174,7 @@ None of this is forced today: the pinned package is a legacy-channel Cursor CLI 
   - **`FACTS.secrets[0].whereToGet`:** keys are now made at `https://grok.com/dashboard/api-keys`, as a personal or team key with the permission "Sign in to the Cursor CLI and SDK". An existing "Cursor (legacy)" key keeps working.
   - **`FACTS.displayName`:** consider "Cursor CLI (legacy)" or "Cursor CLI (Grok Build legacy channel)", so users do not take it for `grok`.
   - **Header comment:** say the binary is the legacy Cursor-channel CLI, that `cursor-agent update --channel grok` would replace it with a different product, and why the image cannot do that (root-owned files, no `downloads.cursor.com`, `x.ai` or `storage.googleapis.com` on the allowlist, and a fresh `CURSOR_CONFIG_DIR`, so no `grok-switch.json`).
-  - **`VERSION`:** `2026.12.02-5c6ebdc` is post-rebrand and still served. `2026.12.02-8b70b6c` is what cursor.com/install now installs. A bump is optional and goes through the usual pin PR.
+  - **`VERSION`:** `2026.12.02-5c6ebdc` is post-rebrand and still served. `2026.12.02-8b70b6c` is what cursor.com/install now installs. A bump is optional and goes through the usual pin PR. **Done** in the pin follow-up: the pin is `2026.12.02-8b70b6c`, and the Dockerfile and the live workflow check its dated `--version`.
 - **`docker/harness-images/cursor.Dockerfile`**
   - Keep the `downloads.cursor.com/lab/...` fetch.
   - Strengthen the version check so a `grok` 2.x binary can never pass: `cursor-agent --version` must match the dated `YYYY.MM.DD-hash` form and must not start with `2.` or `grok`.

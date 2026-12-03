@@ -122,6 +122,11 @@ describe("the Cursor CLI launch plan", () => {
     assert.doesNotMatch("2.0.9", VERSION_FORM);
     assert.match("2.0.9", GROK_VERSION);
     assert.doesNotMatch(plan.identity.version, GROK_VERSION);
+    assert.deepEqual(
+      plan.launch.files.map((f) => f.path),
+      ["/agent-kit/cursor/cli-config.json"],
+      "the run's CURSOR_CONFIG_DIR holds no grok-switch.json",
+    );
   });
 
   it("checks the image build with the same version patterns", () => {
@@ -142,11 +147,6 @@ describe("the Cursor CLI launch plan", () => {
     assert.deepEqual(
       named("security/threat-model.md", "egress reaching anything but", "on port 443"),
       [...HOSTS],
-    );
-    assert.deepEqual(
-      plan.launch.files.map((f) => f.path),
-      ["/agent-kit/cursor/cli-config.json"],
-      "the run's CURSOR_CONFIG_DIR holds no grok-switch.json",
     );
   });
 });

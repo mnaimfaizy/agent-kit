@@ -25,7 +25,10 @@ export function versionProblems(output, pinned) {
   const text = output.trim();
   return [
     ...(VERSION_FORM.test(pinned) ? [] : [`the pin ${pinned} is not a dated Cursor CLI version`]),
-    ...(GROK_VERSION.test(text) ? [`it prints a grok 2.x version: ${text}`] : []),
+    // Each line, as the image build's grep tests it.
+    ...(text.split(/\r?\n/).some((l) => GROK_VERSION.test(l.trim()))
+      ? [`it prints a grok 2.x version: ${text}`]
+      : []),
     ...(text.includes(pinned) ? [] : [`it does not print the pin ${pinned}: ${text}`]),
   ];
 }

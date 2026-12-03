@@ -133,6 +133,7 @@ describe("the check that the image runs the legacy Cursor CLI", () => {
   it("fails a grok 2.x binary, another version, or a pin that is not dated", () => {
     assert.match(versionProblems("2.0.9", PIN).join("\n"), /grok 2\.x/);
     assert.match(versionProblems("grok 2.0.9", PIN).join("\n"), /grok 2\.x/);
+    assert.match(versionProblems("Grok Build\n2.0.9", PIN).join("\n"), /grok 2\.x/);
     assert.match(versionProblems("2026.12.02-5c6ebdc", PIN).join("\n"), /does not print the pin/);
     assert.match(versionProblems("2.0.9", "2.0.9").join("\n"), /not a dated/);
   });
