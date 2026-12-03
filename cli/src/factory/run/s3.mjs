@@ -184,8 +184,8 @@ export function createS3({
       if (made.status >= 200 && made.status < 300) return { status: "created" };
       if (made.status === 412) {
         // Someone created it between the read and the write: the bytes there decide.
-        const now = await request("GET", key);
-        if (now.status === 200) return { status: now.text === text ? "already" : "different" };
+        const again = await request("GET", key);
+        if (again.status === 200) return { status: again.text === text ? "already" : "different" };
       }
       return { status: "error", detail: detail(made) };
     },

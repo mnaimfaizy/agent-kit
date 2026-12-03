@@ -29,6 +29,8 @@ export const TEARDOWN_KINDS = Object.freeze(["result", "expiry", "cancel", "drai
 const SHA = /^[0-9a-f]{40}$/;
 const CHECKED = ["review", "qa", "security"];
 
+/** The working folder's name for a Claim nonce, as `runDir` makes it. */
+const folderOf = (claim) => String(claim).replace(/[^A-Za-z0-9._-]/g, "_");
 const message = (error) => (error instanceof Error ? error.message : "failed");
 
 /**
@@ -85,8 +87,8 @@ export function createTeardown({
   }
 
   /**
-   * Ends one run. `end` is what the engine gives `onTeardown`; `claimStage` is for a
-   * restart, which has the Claim but no pipeline result.
+   * Ends one run. `end` is what the engine gives `onTeardown`; a restart gives one
+   * with the Claim's stage and no pipeline result.
    */
   async function teardown(end) {
     const { issue, stage, attempt, claim, kind, result, trace = {} } = end;
@@ -98,7 +100,7 @@ export function createTeardown({
       log(`${tag}: no run id (${message(error)}): the folder stays where it is`);
       return;
     }
-    const working = join(runsDir, String(claim).replace(/[^A-Za-z0-9._-]/g, "_"));
+    const working = join(runsDir, folderOf(claim));
     const delegations = (trace.delegations ?? []).flatMap((d) => {
       try {
         return [
@@ -126,7 +128,7 @@ export function createTeardown({
         folders = [
           { runId, dir: got.folder },
           ...delegations
-            .filter((d) => got.delegations.some((p) => p.endsWith(d.runId)))
+            .filter((d) => got.delegations.includes(join(runsDir, d.runId)))
             .map((d) => ({ runId: d.runId, dir: join(runsDir, d.runId) })),
         ];
         log(`${tag}: run folder kept at ${got.folder}`);
@@ -182,7 +184,7 @@ export function createTeardown({
    */
   async function restart({ left }) {
     for (const name of leftoverFolders({ fs, root: runsDir })) {
-      const claim = left.find((c) => String(c.claim).replace(/[^A-Za-z0-9._-]/g, "_") === name);
+      const claim = left.find((c) => folderOf(c.claim) === name);
       const delegations = [];
       try {
         const dir = join(runsDir, name, "delegations");

@@ -31,6 +31,9 @@ export function runIdOf(claim) {
 
 /** The run id of a Delegation: `orc-<nonce>-<delegation id>`. */
 export function delegationRunIdOf(claim, delegation) {
+  // A name that is not a plain word could walk out of the run folder (`..`).
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,30}$/.test(String(delegation)))
+    throw new Error("the Delegation id is not a plain name");
   const id = `${runIdOf(claim)}-${delegation}`;
   if (!ORC_ID.test(id)) throw new Error("the Delegation id is not a plain run id");
   return id;

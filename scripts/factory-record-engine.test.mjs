@@ -266,3 +266,9 @@ test("the Sink token goes only in an Authorization header, and nothing returned 
   assert.ok(!JSON.stringify(done).includes("SECRETTOKEN"));
   assert.ok(![...files.values()].some((body) => body.includes("SECRETTOKEN")));
 });
+
+test("a Delegation id that could walk out of its folder is refused", () => {
+  for (const bad of ["..", ".", "a/b", "", "x".repeat(40)])
+    assert.throws(() => delegationRunIdOf("523-1-ab12cd34", bad), /plain name/, bad);
+  assert.equal(delegationRunIdOf("523-1-ab12cd34", "d1"), "orc-523-1-ab12cd34-d1");
+});

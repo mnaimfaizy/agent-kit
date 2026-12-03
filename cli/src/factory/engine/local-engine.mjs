@@ -26,7 +26,7 @@ export const LOCAL_ENGINE_NAME = "orchestrate";
  *   cancelled it; `classifyCancel` says which), or `drain` (the drain or the second signal). The run is
  *   still counted until it returns, so `idle()` waits for it. `trace` is an object the pipeline fills
  *   (`delegations`, `head`, `launcherCode`) for the Run Record.
- *  `pipelines[stage](ctx)` gets `{ issue, stage, attempt, claim, signal }` and
+ *   `pipelines[stage](ctx)` gets `{ issue, stage, attempt, claim, signal }` and
  *   what `context()` returns (the PAT's `gh`, the tracker, the Launcher, the paths).
  */
 export function createLocalEngine({
@@ -106,6 +106,7 @@ export function createLocalEngine({
         })
         .finally(() => {
           runs.delete(claim);
+          why.delete(claim);
           if (!controller.signal.aborted) finished.add(claim);
           onRunsChanged(runs.size);
         });
