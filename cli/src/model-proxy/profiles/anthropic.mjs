@@ -1,18 +1,20 @@
 // The `anthropic` provider profile (ADR 0023): everything the model proxy's
 // core (../core.mjs) knows about the Anthropic API. The real credential goes
 // in as `x-api-key` for an API key, or, on the subscription path (#375), as
-// the bearer value of `Authorization` and nothing else, so every other header
-// Claude Code sends (its OAuth beta header among them) passes on as it is and
-// need not be known here.
+// the bearer value of `Authorization`.
 //
-// What it lets through is only what the sandboxed Claude Code needs:
+// Claude Code calls through it, and so does opencode on an `anthropic/` model.
+// What it lets through is only what those sandboxed harnesses need:
 // - only `POST` to the Messages API's own two paths (FORWARDED);
+// - only the request headers the pinned harnesses' Messages API calls send
+//   and need (FORWARDED_HEADERS), on either of Claude Code's credential paths;
+//   any other is dropped;
 // - only a body with nothing that makes the model API act outside the sandbox:
 //   no server-side tool (any `tools` entry but a client tool with an
 //   `input_schema`), no `mcp_servers` or `container`, and no content that
 //   names a file or URL for the API to fetch. Every beta feature that acts on
 //   the API's side is turned on through one of those body fields, so the beta
-//   header itself passes as Claude Code sent it.
+//   header itself passes as the harness sent it.
 
 /** The model API every forwarded request goes to. */
 export const MODEL_API = "https://api.anthropic.com";
@@ -60,10 +62,32 @@ export const COUNTED_USAGE = Object.freeze([
 const API_KEY_HEADER = "x-api-key";
 
 /**
- * The request headers never passed on, beyond the hop-by-hop and standard
- * credential headers the core drops itself. Every other header passes.
+ * The request headers passed on, by name: those the pinned Claude Code (on both
+ * credential paths) and the pinned opencode send on their Messages API calls,
+ * that the calls need. The core drops the hop-by-hop and credential headers,
+ * `host` and `cookie` before this list is asked, and writes `content-length`
+ * and `accept-encoding` itself. Their other headers are dropped: Claude Code's
+ * SDK telemetry (`x-stainless-*`) and `anthropic-dangerous-direct-browser-access`,
+ * which only a browser's request needs; opencode's tracing (`b3`,
+ * `traceparent`) and its own client, project and session headers
+ * (`x-opencode-*`, `x-session-id`, `x-session-affinity`), which the Messages
+ * API does not read. The captures each name came from, and the reason for
+ * each, are recorded on #555; a bump of either pin captures them again.
  */
-const NEVER_FORWARDED = Object.freeze([API_KEY_HEADER]);
+export const FORWARDED_HEADERS = Object.freeze([
+  // The body's type, and the answer's: JSON, or a stream.
+  "accept",
+  "content-type",
+  // The API version, and the betas Claude Code's body uses (the OAuth beta on
+  // the subscription path among them).
+  "anthropic-beta",
+  "anthropic-version",
+  // Who is calling, as the harness names itself (`x-app` and the session id are
+  // Claude Code's).
+  "user-agent",
+  "x-app",
+  "x-claude-code-session-id",
+]);
 
 /** The Messages API's error type for each of the proxy's own refusals. */
 const ERROR_TYPES = Object.freeze({
@@ -174,7 +198,7 @@ export const anthropic = Object.freeze({
     subscription: (credential) => ["authorization", `Bearer ${credential}`],
   }),
   keyHeaders: Object.freeze([API_KEY_HEADER]),
-  forwardsHeader: (header) => !NEVER_FORWARDED.includes(header),
+  forwardsHeader: (header) => FORWARDED_HEADERS.includes(header),
   inScope: (path, decoded) =>
     MODEL_PATH.test(path) && MODEL_PATH.test(decoded) && !UNCOUNTED_PATH.test(decoded),
   routes: ROUTES,

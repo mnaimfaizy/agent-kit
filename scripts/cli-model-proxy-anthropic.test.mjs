@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { describe, it } from "node:test";
 import { startProxy } from "../cli/src/model-proxy/core.mjs";
-import { anthropic } from "../cli/src/model-proxy/profiles/anthropic.mjs";
+import { anthropic, FORWARDED_HEADERS } from "../cli/src/model-proxy/profiles/anthropic.mjs";
 
 const REAL = "sk-ant-api03-fake-real-key-for-profile-tests";
 const SSE = "text/event-stream";
@@ -33,9 +33,10 @@ async function withProxy({ type = JSON_TYPE, text = "{}", ...opts }, body) {
     upstream: `http://127.0.0.1:${api.address().port}`,
     ...opts,
   });
-  const send = ({ method = "POST", path = "/v1/messages", request = TURN } = {}) =>
+  const send = ({ method = "POST", path = "/v1/messages", request = TURN, headers } = {}) =>
     fetch(`http://127.0.0.1:${proxy.port}${path}`, {
       method,
+      headers,
       ...(method === "GET" ? {} : { body: JSON.stringify(request) }),
     });
   try {
@@ -50,13 +51,6 @@ describe("the anthropic profile's upstream, credentials and routes", () => {
   it("is a frozen description of the Messages API at api.anthropic.com", () => {
     assert.equal(anthropic.upstream, "https://api.anthropic.com");
     assert.ok(Object.isFrozen(anthropic));
-  });
-
-  it("passes on every header but its own credential header, an unknown one among them", () => {
-    assert.equal(anthropic.forwardsHeader("x-api-key"), false);
-    for (const header of ["anthropic-beta", "anthropic-version", "x-app", "x-unknown"]) {
-      assert.equal(anthropic.forwardsHeader(header), true, header);
-    }
   });
 
   it("writes an API key as x-api-key and a subscription token as a bearer value", () => {
@@ -84,6 +78,195 @@ describe("the anthropic profile's upstream, credentials and routes", () => {
         ["/v1/messages?beta=true", "/v1/messages/count_tokens"],
       );
     }));
+});
+
+// Every header the pinned Claude Code (2.1.328) sent the stub model on its
+// Messages API calls, on each credential path, with the value it sent: the
+// API-key path (`--bare`) and the subscription path send the same headers but
+// for their credential and their betas. `x-claude-code-session-id` and the
+// `x-stainless-*` values depend on the run and its machine; the rest are as
+// captured. The decision for each is recorded on #555; a pin bump captures
+// them again.
+const CAPTURED_BETAS = Object.freeze({
+  "api-key": [
+    "claude-code-20250219",
+    "interleaved-thinking-2025-05-14",
+    "context-management-2025-06-27",
+    "per-turn-control-2026-07-01",
+    "thinking-token-count-2026-05-13",
+    "effort-2025-11-24",
+  ].join(","),
+  subscription: [
+    "claude-code-20250219",
+    "oauth-2025-04-20",
+    "interleaved-thinking-2025-05-14",
+    "context-management-2025-06-27",
+    "per-turn-control-2026-07-01",
+    "mid-conversation-tool-changes-2026-07-01",
+    "thinking-token-count-2026-05-13",
+    "effort-2025-11-24",
+    "extended-cache-ttl-2025-04-11",
+  ].join(","),
+});
+const claudeCodeHeaders = (kind) => ({
+  ...CLAUDE_CODE_HEADERS,
+  "anthropic-beta": CAPTURED_BETAS[kind],
+});
+const CLAUDE_CODE_HEADERS = Object.freeze({
+  accept: "application/json",
+  "content-type": "application/json",
+  "anthropic-beta": CAPTURED_BETAS.subscription,
+  "anthropic-version": "2023-06-01",
+  "user-agent": "claude-cli/2.1.328 (external, sdk-cli)",
+  "x-app": "cli",
+  "x-claude-code-session-id": "4ef41b36-c4b3-47da-821e-70f5843182f3",
+  "anthropic-dangerous-direct-browser-access": "true",
+  "x-stainless-arch": "x64",
+  "x-stainless-lang": "js",
+  "x-stainless-os": "Linux",
+  "x-stainless-package-version": "0.128.0",
+  "x-stainless-retry-count": "0",
+  "x-stainless-runtime": "node",
+  "x-stainless-runtime-version": "v26.12.1",
+  "x-stainless-timeout": "600",
+});
+
+/** Passed on: the call's own shape, its API version and betas, and who is calling. */
+const PASSED = Object.freeze([
+  "accept",
+  "content-type",
+  "anthropic-beta",
+  "anthropic-version",
+  "user-agent",
+  "x-app",
+  "x-claude-code-session-id",
+]);
+
+/** Dropped, each for a reason: none of them is needed by the Messages API. */
+// Every header the pinned opencode (2.4.3) sent the stub model on an
+// `anthropic/` model, with the value it sent; the trace and session ids
+// change on every run.
+const OPENCODE_HEADERS = Object.freeze({
+  accept: "*/*",
+  "content-type": "application/json",
+  "anthropic-beta": "interleaved-thinking-2025-05-14,thinking-binding-controls-2026-08-01",
+  "anthropic-version": "2023-06-01",
+  "user-agent": "opencode/latest/2.4.3/cli",
+  b3: "fe9fb9cd2f78c8b82667a87c53ae14ec-ef9b041f22e84eec-1-20bfdd51d2899209",
+  traceparent: "00-fe9fb9cd2f78c8b82667a87c53ae14ec-ef9b041f22e84eec-01",
+  "x-opencode-client": "cli",
+  "x-opencode-project": "619422aaad69e4d1fb0eb3c5e2dc480865a6f7c9",
+  "x-opencode-session": "ses_dc2113326ffeBiR5X43R2RuXzP",
+  "x-opencode-session-id": "ses_dc2113326ffeBiR5X43R2RuXzP",
+  "x-session-affinity": "ses_dc2113326ffeBiR5X43R2RuXzP",
+  "x-session-id": "ses_dc2113326ffeBiR5X43R2RuXzP",
+});
+
+const DROPPED = Object.freeze({
+  // Only a request from a browser, which sends an Origin, needs CORS allowed.
+  "anthropic-dangerous-direct-browser-access": "a browser's request only",
+  // The SDK's telemetry: the sandbox's platform and the SDK's own retry and timeout.
+  "x-stainless-arch": "SDK telemetry",
+  "x-stainless-lang": "SDK telemetry",
+  "x-stainless-os": "SDK telemetry",
+  "x-stainless-package-version": "SDK telemetry",
+  "x-stainless-retry-count": "SDK telemetry",
+  "x-stainless-runtime": "SDK telemetry",
+  "x-stainless-runtime-version": "SDK telemetry",
+  "x-stainless-timeout": "SDK telemetry",
+  // opencode's tracing, and its own headers, for its own services: the Messages
+  // API reads none of them, and the project header names the checkout.
+  b3: "tracing",
+  traceparent: "tracing",
+  "x-opencode-client": "opencode's own",
+  "x-opencode-project": "opencode's own, naming the project",
+  "x-opencode-session": "opencode's own",
+  "x-opencode-session-id": "opencode's own",
+  "x-session-affinity": "opencode's own",
+  "x-session-id": "opencode's own",
+});
+
+describe("the anthropic profile passes on only the headers it names", () => {
+  it("names exactly the headers it passes on", () => {
+    assert.deepEqual([...FORWARDED_HEADERS].sort(), [...PASSED].sort());
+    assert.ok(Object.isFrozen(FORWARDED_HEADERS));
+  });
+
+  it("has a decision for every header the pinned Claude Code and opencode send", () => {
+    for (const header of Object.keys({ ...CLAUDE_CODE_HEADERS, ...OPENCODE_HEADERS })) {
+      assert.ok(PASSED.includes(header) !== Object.hasOwn(DROPPED, header), header);
+    }
+  });
+
+  for (const header of PASSED) {
+    it(`passes on ${header}`, () => assert.equal(anthropic.forwardsHeader(header), true));
+  }
+  for (const [header, why] of Object.entries(DROPPED)) {
+    it(`drops ${header} (${why})`, () => assert.equal(anthropic.forwardsHeader(header), false));
+  }
+
+  it("drops its own credential header, an unknown header, and headers that pick an account", () => {
+    for (const header of [
+      "x-api-key",
+      "x-unknown",
+      "anthropic-client-platform",
+      "anthropic-organization-id",
+      "anthropic-workspace-id",
+      "x-forwarded-for",
+      "origin",
+    ]) {
+      assert.equal(anthropic.forwardsHeader(header), false, header);
+    }
+  });
+
+  it("sends the fake upstream only opencode's headers that are named, and the key", () =>
+    withProxy({}, async ({ seen, send }) => {
+      const res = await send({
+        headers: { ...OPENCODE_HEADERS, "x-api-key": "sk-ant-api03-the-sandbox-placeholder" },
+      });
+      assert.equal(res.status, 200);
+      await res.text();
+      const got = seen.at(-1).headers;
+      const named = PASSED.filter((h) => Object.hasOwn(OPENCODE_HEADERS, h));
+      const expected = [...named, "x-api-key", "content-length", "accept-encoding", "host"];
+      const sent = Object.keys(got).filter((h) => h !== "connection");
+      assert.deepEqual(sent.sort(), expected.sort());
+      for (const header of named) assert.equal(got[header], OPENCODE_HEADERS[header], header);
+      assert.equal(got["x-api-key"], REAL);
+    }));
+
+  for (const kind of ["api-key", "subscription"]) {
+    it(`sends the fake upstream only the named headers and the credential, on the ${kind} path`, () =>
+      withProxy({ kind }, async ({ seen, send }) => {
+        const res = await send({
+          headers: {
+            ...claudeCodeHeaders(kind),
+            "x-api-key": "sk-ant-api03-the-sandbox-placeholder",
+            authorization: "Bearer sk-ant-oat01-the-sandbox-placeholder",
+            "x-unknown": "dropped",
+            cookie: "dropped=1",
+          },
+        });
+        assert.equal(res.status, 200);
+        await res.text();
+        const got = seen.at(-1).headers;
+        const credential = kind === "api-key" ? "x-api-key" : "authorization";
+        const expected = [...PASSED, credential, "content-length", "accept-encoding", "host"];
+        // Node's client adds `connection` on its own.
+        const sent = Object.keys(got).filter((h) => h !== "connection");
+        assert.deepEqual(sent.sort(), expected.sort());
+        for (const header of PASSED) {
+          assert.equal(got[header], claudeCodeHeaders(kind)[header], header);
+        }
+        assert.equal(
+          got[credential],
+          kind === "api-key" ? REAL : `Bearer ${REAL}`,
+          "the real credential, never the sandbox's",
+        );
+        assert.equal(got["accept-encoding"], "identity");
+        assert.equal(got["x-unknown"], undefined);
+      }));
+  }
 });
 
 describe("the anthropic profile's body filter lets only client tools through", () => {
