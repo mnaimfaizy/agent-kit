@@ -68,7 +68,11 @@ export function acquireLease({ tracker, id, host, now, pollMs }) {
   if (standing && standing.id !== id) return { refused: standing };
   const expires = iso(now() + leaseMs(pollMs));
   const body = renderLease({ id, host, expires });
-  const own = leasesOf(control.comments).find((l) => l.id === id);
+  // Its own comment from this run, else one left by a run that has ended (let go or
+  // expired): reused, so the control issue does not collect a lease comment per start.
+  const own =
+    leasesOf(control.comments).find((l) => l.id === id) ??
+    leasesOf(control.comments).find((l) => !live(l, now()));
   let commentId;
   if (own) {
     tracker.editComment(own.commentId, body);

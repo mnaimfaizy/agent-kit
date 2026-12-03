@@ -5,6 +5,9 @@
 
 import { join } from "node:path";
 
+/** Where an engine's state lives for one repository: `<home>/.agent-kit/factory/<owner>/<repo>`. */
+export const stateDirOf = (home, slug) => join(home, ".agent-kit", "factory", ...slug.split("/"));
+
 /**
  * @param {{
  *   dir: string,

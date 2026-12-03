@@ -7468,8 +7468,10 @@ function withoutUnsupportedStages(actions, stages) {
         message: `this engine does not run the ${stage} Stage: the task waits`,
       });
     }
-    if (lacks) dropped.add(action.issue);
-    if (lacks) continue;
+    if (lacks) {
+      dropped.add(action.issue);
+      continue;
+    }
     if (dropped.has(action.issue) && ["claim", "set-state", "start-stage"].includes(action.type)) {
       continue;
     }

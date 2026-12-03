@@ -85,7 +85,18 @@ function fakeGithub({
               number: n.number,
               title: "t",
               labels: { nodes: n.labels.map((name) => ({ name })) },
-              comments: { nodes: n.comments ?? [] },
+              comments: {
+                nodes: [
+                  ...(n.comments ?? []),
+                  ...(posted.get(String(n.number)) ?? []).map((c) => ({
+                    databaseId: c.id,
+                    author: { login: c.user.login },
+                    editor: null,
+                    body: c.body,
+                    createdAt: c.created_at,
+                  })),
+                ],
+              },
               closedByPullRequestsReferences: { nodes: [] },
             })),
         };
@@ -167,6 +178,7 @@ async function runCli(argv, { github = fakeGithub(), env = GOOD_ENV, host = {}, 
 function memoryFs() {
   const files = new Map();
   return {
+    files,
     mkdirSync() {},
     writeFileSync(path, body, { flag } = {}) {
       if (flag === "wx" && files.has(path))
@@ -343,13 +355,18 @@ test("the first signal drains and exits 0; the second stops at once with 130", a
     on: (name, fn) => handlers.set(name, fn),
     off: (name) => handlers.delete(name),
   };
-  // The loop naps; the test sends the signal while it does.
+  // The loop naps; the test sends the signal while it does (once: the drain's lease
+  // keep-alive naps too).
+  let sent = false;
   const first = await runCli(["factory", "run", "--repo", "o/r"], {
     signals,
     host: {
       sleep: async (ms, signal) => {
-        if (ms === 60_000) handlers.get("SIGINT")();
-        else await new Promise((resolve) => signal?.addEventListener("abort", resolve));
+        if (ms === 60_000 && !sent) {
+          sent = true;
+          handlers.get("SIGINT")();
+        } else if (ms !== 60_000)
+          await new Promise((resolve) => signal?.addEventListener("abort", resolve));
       },
     },
   });
@@ -402,4 +419,61 @@ test("the runner `factory run` gets may run the engine's tools and nothing else"
   }
   assert.ok(!list.includes("sh") && !list.includes("bash"));
   assert.deepEqual(allowedCommands("doctor"), ["git", "gh"]);
+});
+
+test("a Ctrl-C while the engine starts up still drains: no sweep, the lease let go, the lock removed", async () => {
+  const handlers = new Map();
+  const signals = {
+    on: (name, fn) => handlers.set(name, fn),
+    off: (name) => handlers.delete(name),
+  };
+  const github = fakeGithub();
+  const inner = github.runner;
+  let fired = false;
+  github.runner = Object.assign(
+    (cmd, args, opts) => {
+      if (!fired && args.join(" ") === "api -i user") {
+        fired = true;
+        handlers.get("SIGINT")();
+      }
+      return inner(cmd, args, opts);
+    },
+    { start: inner.start },
+  );
+  const fs = memoryFs();
+  const { code, out } = await runCli(["factory", "run", "--repo", "o/r"], {
+    github,
+    signals,
+    host: { fs },
+  });
+  assert.equal(code, 0);
+  assert.match(out, /draining/);
+  assert.doesNotMatch(out, /factory sweep:/);
+  assert.match(github.comments[0].body, /released=1/);
+  assert.equal(fs.files.size, 0);
+});
+
+test("--once waits for its Stages, and a Ctrl-C meanwhile drains them: the cut Stage's Claim is released stopped", async () => {
+  const handlers = new Map();
+  const signals = {
+    on: (name, fn) => handlers.set(name, fn),
+    off: (name) => handlers.delete(name),
+  };
+  const github = fakeGithub({
+    issues: [{ number: 7, labels: ["factory:queued", "ready-for-agent"] }],
+  });
+  // The Stage never finishes on its own: it ends when its run is cancelled.
+  const plan = ({ signal }) =>
+    new Promise((resolve) => {
+      setImmediate(() => handlers.get("SIGINT")());
+      signal.addEventListener("abort", () => resolve({ outcome: "cancelled" }));
+    });
+  const { code, out } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    github,
+    signals,
+    host: { pipelines: { plan } },
+  });
+  assert.equal(code, 0);
+  assert.match(out, /draining/);
+  assert.match(out, /drain: released plan Claim .* on #7 \(stopped\)/);
 });

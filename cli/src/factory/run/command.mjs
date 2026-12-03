@@ -19,8 +19,8 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
 import { createLocalEngine, LOCAL_ENGINE_NAME } from "../engine/local-engine.mjs";
-import { acquireLease, releaseLease, renewLease } from "../engine/lease.mjs";
-import { acquireLock } from "../engine/lockfile.mjs";
+import { acquireLease, leaseMs, releaseLease, renewLease } from "../engine/lease.mjs";
+import { acquireLock, stateDirOf } from "../engine/lockfile.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { runFromEnvironment } from "../sweep/run.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
@@ -29,7 +29,7 @@ import { createGh } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
 import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
-import { readSecrets, TOKEN_VAR } from "./secrets.mjs";
+import { readSecrets } from "./secrets.mjs";
 import { checkToken } from "./token.mjs";
 
 export const DEFAULT_POLL_MS = 60_000;
@@ -37,6 +37,7 @@ export const MIN_POLL_MS = 30_000;
 export const DEFAULT_DRAIN_MS = 10 * 60_000;
 export const PREVIEW = "preview";
 
+const STAGE_SETTING = /^AGENT_KIT_(?:(?:PLAN|REVIEW|QA|SECURITY|BUILD)_)?(?:HARNESS|MODEL|EFFORT)$/;
 const SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** `90s`, `10m`, `2h` or a bare number of seconds, in milliseconds; null when it is not one. */
@@ -96,29 +97,68 @@ const alivePid = (pid) => {
  * }} io  Everything past `runner`, `env`, the options and `out`/`err` is a seam for tests.
  * @returns {Promise<number>}
  */
-export async function runFactoryRun({
-  runner,
-  env,
-  repo,
-  once = false,
-  drainMs = DEFAULT_DRAIN_MS,
-  pollMs = DEFAULT_POLL_MS,
-  cwd = process.cwd(),
-  clock = Date.now,
-  sleep = realSleep,
-  signals = process,
-  host = hostname(),
-  pid = process.pid,
-  platform = process.platform,
-  home = homedir(),
-  fs = { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync },
-  alive = alivePid,
-  uuid = () => globalThis.crypto.randomUUID(),
-  nonce,
-  launch,
-  out,
-  err,
-}) {
+export async function runFactoryRun(params) {
+  // The signal handlers go in first, so a Ctrl-C while the engine starts up is taken as a
+  // drain too (the loop never begins, and the lease and lockfile are let go), not as the
+  // default kill that would leave them behind.
+  const ctl = {
+    stops: 0,
+    nap: new AbortController(),
+    engine: null,
+    first: null,
+    onFirst: () => {},
+  };
+  ctl.first = new Promise((resolve) => {
+    ctl.onFirst = resolve;
+  });
+  const signals = params.signals ?? process;
+  const onSignal = () => {
+    ctl.stops += 1;
+    if (ctl.stops === 1) {
+      params.out(
+        "factory run: draining: no new Claims; running Stages finish up to the drain time (Ctrl-C again stops at once)",
+      );
+      ctl.onFirst();
+    } else params.out("factory run: stopping at once");
+    if (ctl.stops >= 2) ctl.engine?.cancelAll();
+    ctl.nap.abort();
+  };
+  signals.on("SIGINT", onSignal);
+  signals.on("SIGTERM", onSignal);
+  try {
+    return await runEngine(params, ctl);
+  } finally {
+    signals.off("SIGINT", onSignal);
+    signals.off("SIGTERM", onSignal);
+  }
+}
+
+async function runEngine(
+  {
+    runner,
+    env,
+    repo,
+    once = false,
+    drainMs = DEFAULT_DRAIN_MS,
+    pollMs = DEFAULT_POLL_MS,
+    cwd = process.cwd(),
+    clock = Date.now,
+    sleep = realSleep,
+    host = hostname(),
+    pid = process.pid,
+    platform = process.platform,
+    home = homedir(),
+    fs = { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync },
+    alive = alivePid,
+    uuid = () => globalThis.crypto.randomUUID(),
+    nonce,
+    launch,
+    pipelines = createPipelines(),
+    out,
+    err,
+  },
+  ctl,
+) {
   out(
     `Orchestrate engine (${PREVIEW}): not yet proven on a second Consumer; keep the merge gate off until review and security run here (docs/factory/engine.md).`,
   );
@@ -158,7 +198,7 @@ export async function runFactoryRun({
   const identity = token.login;
 
   // One engine per repository: the local lockfile, then the lease on the tracker.
-  const stateDir = join(home, ".agent-kit", "factory", ...slug.split("/"));
+  const stateDir = stateDirOf(home, slug);
   const lock = acquireLock({ dir: stateDir, fs, pid, host, alive, now: clock });
   if (lock.refused) {
     err(
@@ -192,11 +232,10 @@ export async function runFactoryRun({
 
   const log = (line) => out(line);
   const awake = createKeepAwake({ runner, platform, log });
+  // The Launcher's environment: the model keys and the harness settings, nothing else.
   const stageEnv = {
     ...secrets.modelEnv,
-    ...Object.fromEntries(
-      Object.entries(env).filter(([k, v]) => k.startsWith("AGENT_KIT_") && k !== TOKEN_VAR && v),
-    ),
+    ...Object.fromEntries(Object.entries(env).filter(([k, v]) => STAGE_SETTING.test(k) && v)),
     ...(env.PATH ? { PATH: env.PATH } : {}),
     ...(env.HOME ? { HOME: env.HOME } : {}),
   };
@@ -205,7 +244,7 @@ export async function runFactoryRun({
   const bundleEnv = { GITHUB_REPOSITORY: slug, AGENT_KIT_FACTORY_IDENTITY: identity };
   const engine = createLocalEngine({
     identity,
-    pipelines: createPipelines(),
+    pipelines,
     context: () => ({
       repo: slug,
       identity,
@@ -245,6 +284,7 @@ export async function runFactoryRun({
     onRunsChanged: (running) => awake.update(running),
     log,
   });
+  ctl.engine = engine;
   const claimEngine = { name: LOCAL_ENGINE_NAME, identity };
 
   // Start-up clean-up: sandboxes a dead run left, and its own open Claims.
@@ -256,22 +296,6 @@ export async function runFactoryRun({
   out(
     `factory run: ${slug} as ${identity} on ${host}; polling every ${pollMs / 1000}s${once ? " (once)" : ""}`,
   );
-
-  // Stopping: the first signal drains, the second stops at once.
-  let stops = 0;
-  let nap = new AbortController();
-  const onSignal = () => {
-    stops += 1;
-    if (stops === 1)
-      out(
-        "factory run: draining: no new Claims; running Stages finish up to the drain time (Ctrl-C again stops at once)",
-      );
-    else out("factory run: stopping at once");
-    if (stops >= 2) engine.cancelAll();
-    nap.abort();
-  };
-  signals.on("SIGINT", onSignal);
-  signals.on("SIGTERM", onSignal);
 
   let exit = 0;
   const killSwitch = () => {
@@ -285,9 +309,26 @@ export async function runFactoryRun({
     return variable.status === 0 ? variable.stdout.replace(/\n$/, "") : undefined;
   };
   try {
-    while (stops === 0) {
+    let lastRenewed = clock();
+    while (ctl.stops === 0) {
       try {
-        const renewed = renewLease({ ...leaseDeps, commentId: lease.commentId });
+        let renewed;
+        try {
+          renewed = renewLease({ ...leaseDeps, commentId: lease.commentId });
+          lastRenewed = clock();
+        } catch (error) {
+          // No claiming without a lease: skip this sweep, and stop before the lease can lapse.
+          err(`factory run: the Engine lease could not be renewed: ${error.message}`);
+          if (clock() - lastRenewed >= leaseMs(pollMs) - pollMs) {
+            err("factory run: the Engine lease is about to lapse: stopping");
+            exit = 1;
+            break;
+          }
+          if (once) break;
+          ctl.nap = new AbortController();
+          await sleep(pollMs, ctl.nap.signal);
+          continue;
+        }
         if (renewed.lost) {
           err(`factory run: the Engine lease is now held by ${renewed.lost.host}: stopping`);
           exit = 1;
@@ -312,20 +353,37 @@ export async function runFactoryRun({
         err(`factory run: a sweep failed: ${error instanceof Error ? error.message : error}`);
       }
       if (once) {
-        await engine.idle();
+        // Wait for the Stages it started; a Ctrl-C meanwhile drains them as it does anywhere.
+        await Promise.race([engine.idle(), ctl.first]);
         break;
       }
-      nap = new AbortController();
-      await sleep(pollMs, nap.signal);
+      ctl.nap = new AbortController();
+      await sleep(pollMs, ctl.nap.signal);
     }
-    if (stops >= 1) {
+    if (ctl.stops >= 1) {
       // Drain: Stages finish up to `--drain`; the second signal cancels them at once.
-      if (stops === 1) {
+      if (ctl.stops === 1) {
+        // The drain can outlast the lease (10 minutes against 5 sweeps): keep renewing it.
+        const keepAlive = new AbortController();
+        const keeping = (async () => {
+          while (!keepAlive.signal.aborted) {
+            await sleep(pollMs, keepAlive.signal);
+            await new Promise((resolve) => setImmediate(resolve));
+            if (keepAlive.signal.aborted) break;
+            try {
+              renewLease({ ...leaseDeps, commentId: lease.commentId });
+            } catch (error) {
+              err(`factory run: the Engine lease could not be renewed: ${error.message}`);
+            }
+          }
+        })();
         await engine.drain({ timeoutMs: drainMs, wait: (ms, signal) => sleep(ms, signal) });
+        keepAlive.abort();
+        await keeping;
       } else {
         await engine.idle();
       }
-      if (stops === 1) {
+      if (ctl.stops === 1) {
         // Claims of runs the drain cut short: released `stopped`, no Attempt, tasks moved back.
         const cut = releaseOwnClaims({
           tracker,
@@ -338,12 +396,10 @@ export async function runFactoryRun({
         for (const r of cut)
           log(`drain: released ${r.stage} Claim ${r.claim} on #${r.issue} (stopped)`);
       }
-      exit = stops >= 2 ? 130 : exit;
+      exit = ctl.stops >= 2 ? 130 : exit;
     }
   } finally {
     awake.release();
-    signals.off("SIGINT", onSignal);
-    signals.off("SIGTERM", onSignal);
     try {
       releaseLease({ ...leaseDeps, commentId: lease.commentId });
     } catch (error) {

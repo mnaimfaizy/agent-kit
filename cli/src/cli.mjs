@@ -8,13 +8,12 @@
 
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
 import { runFactoryReport } from "./factory/report/command.mjs";
 import { parseDuration, runFactoryRun } from "./factory/run/command.mjs";
 import { runFactorySetup } from "./factory/setup/command.mjs";
-import { readLock } from "./factory/engine/lockfile.mjs";
+import { readLock, stateDirOf } from "./factory/engine/lockfile.mjs";
 import { runFactoryStop } from "./factory/stop/command.mjs";
 import { runFactorySweep } from "./factory/sweep/command.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
@@ -780,7 +779,7 @@ export async function main(argv, io) {
       local: io.localEngine ?? {
         holder: (slug) =>
           readLock({
-            dir: join(homedir(), ".agent-kit", "factory", ...slug.split("/")),
+            dir: stateDirOf(homedir(), slug),
             fs: { readFileSync },
           }),
         host: hostname(),

@@ -183,6 +183,28 @@ test("a lease that is let go at teardown frees the repository at once", () => {
   assert.ok(acquireLease({ tracker, id: "b", host: "beta", now: () => T0 + 1, pollMs: POLL }).held);
 });
 
+test("a new start reuses the comment of a lease that ended, so the control issue does not collect one per run", () => {
+  const tracker = fakeTracker([]);
+  const a = acquireLease({ tracker, id: "a", host: "alpha", now: () => T0, pollMs: POLL });
+  releaseLease({
+    tracker,
+    id: "a",
+    host: "alpha",
+    commentId: a.commentId,
+    now: () => T0,
+    pollMs: POLL,
+  });
+  const b = acquireLease({ tracker, id: "b", host: "beta", now: () => T0 + 1, pollMs: POLL });
+  assert.ok(b.held);
+  assert.equal(b.commentId, a.commentId);
+  assert.equal(tracker.controlIssue.comments.length, 1);
+  // A lease that expired without being let go is reused the same way.
+  const later = T0 + 2 * leaseMs(POLL);
+  const c = acquireLease({ tracker, id: "c", host: "gamma", now: () => later, pollMs: POLL });
+  assert.equal(c.commentId, a.commentId);
+  assert.equal(parseLease(tracker.controlIssue.comments[0].body).id, "c");
+});
+
 // ---- the lockfile ----
 
 function memoryFs() {
