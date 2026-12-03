@@ -26,6 +26,8 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
  *   dryRun?: boolean,
  *   clock?: () => number,
  *   nonce?: (issue: number, attempt: number) => string,
+ *   tracker?: object,
+ *   engine?: object,
  *   out: (line: string) => void,
  *   err: (line: string) => void,
  * }} io
@@ -39,6 +41,8 @@ export function runFromEnvironment({
   dryRun = false,
   clock = Date.now,
   nonce,
+  tracker: givenTracker,
+  engine: givenEngine,
   out,
   err,
 }) {
@@ -49,14 +53,17 @@ export function runFromEnvironment({
     );
     return 2;
   }
-  const tracker = createGithubTracker({ gh, repo: slug });
+  const tracker = givenTracker ?? createGithubTracker({ gh, repo: slug });
   let ref;
-  const engine = createWorkflowEngine({
-    gh,
-    repo: slug,
-    ref: () => (ref ??= tracker.defaultBranch()),
-    identity: identity ?? env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY,
-  });
+  // The Orchestrate engine host hands in its own engine (and its tracker over the PAT).
+  const engine =
+    givenEngine ??
+    createWorkflowEngine({
+      gh,
+      repo: slug,
+      ref: () => (ref ??= tracker.defaultBranch()),
+      identity: identity ?? env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY,
+    });
   // The factory config, from the default branch alone (a Guarded path): of it the
   // sweep reads `plan_approval` and nothing else yet. A file it cannot read holds
   // every plan, and says so.

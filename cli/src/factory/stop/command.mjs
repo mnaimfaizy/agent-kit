@@ -31,12 +31,13 @@ const short = (text) => String(text).trim().slice(0, 300);
  *   gh: (args: string[]) => { status: number | null, stdout: string, stderr: string },
  *   repo?: string,
  *   env: Record<string, string | undefined>,
+ *   local?: { holder: (slug: string) => { pid: number, host: string } | null, host: string, kill: (pid: number) => void },
  *   out: (line: string) => void,
  *   err: (line: string) => void,
  * }} io
  * @returns {number} 0 stopped (or nothing to stop), 1 a read or a cancel failed, 2 not runnable
  */
-export function runFactoryStop({ gh, repo, env, out, err }) {
+export function runFactoryStop({ gh, repo, env, local, out, err }) {
   let slug = repo ?? env.GITHUB_REPOSITORY;
   if (!slug) {
     const view = gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
@@ -103,6 +104,18 @@ export function runFactoryStop({ gh, repo, env, out, err }) {
       ? `factory stop: nothing was running in ${slug}`
       : `factory stop: ${cancelled} ${cancelled === 1 ? "run" : "runs"} cancelled in ${slug}${failed ? `, ${failed} failed` : ""}`,
   );
+  // An engine running here (`factory run`, its lockfile) is asked to drain: the signal it
+  // takes for Ctrl-C. A second `factory stop` is its second signal, which stops it at once.
+  const holder = local?.holder(slug);
+  if (holder && holder.host === local.host) {
+    try {
+      local.kill(holder.pid);
+      out(`factory stop: asked the engine on this machine (process ${holder.pid}) to drain`);
+    } catch (error) {
+      err(`factory stop: could not signal process ${holder.pid}: ${error.message}`);
+      failed += 1;
+    }
+  }
   // The Kill switch: the environment first, else the repository variable, as a sweep reads it.
   let enabled = env.AGENT_KIT_FACTORY_ENABLED;
   if (enabled === undefined) {

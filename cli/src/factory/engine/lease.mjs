@@ -1,0 +1,107 @@
+// The Engine lease (spec #500, ADR 0039): one engine sweeps a repository. It is a
+// comment on the Factory control issue,
+//
+//   <!-- factory:engine id=<uuid> host=<name> expires=<ISO> [released=1] -->
+//
+// written when `factory run` starts, read back like a Claim (the oldest live lease
+// wins), renewed every sweep and let go at teardown. A lease that is not renewed
+// expires after LEASE_MISSED_SWEEPS sweeps, so a crashed engine does not hold the
+// repository for ever. Labels have no compare-and-swap; this stands in for the
+// Workflow engine's concurrency group. A pure reader plus three operations over a
+// tracker (`readControl`, `postComment`, `editComment`).
+
+/** A lease expires after this many sweeps without a renewal. */
+export const LEASE_MISSED_SWEEPS = 5;
+
+const VALUE = "[A-Za-z0-9._:+-]+";
+const LEASE = new RegExp(
+  `<!-- factory:engine id=(${VALUE}) host=(${VALUE}) expires=(${VALUE})( released=1)? -->`,
+);
+
+/** The host name as it can sit in the marker: anything else becomes `-`. */
+export const plainHost = (host) =>
+  String(host ?? "").replace(/[^A-Za-z0-9._:+-]/g, "-") || "unknown";
+
+/** The lease comment for an engine. */
+export function renderLease({ id, host, expires, released = false }) {
+  const marker = `<!-- factory:engine id=${id} host=${plainHost(host)} expires=${expires}${released ? " released=1" : ""} -->`;
+  return `${marker}\nFactory engine lease: ${plainHost(host)}${released ? " let go." : `, until ${expires}.`}`;
+}
+
+/** The lease in a comment body, or null. */
+export function parseLease(body) {
+  const match = LEASE.exec(String(body ?? ""));
+  if (!match || Number.isNaN(Date.parse(match[3]))) return null;
+  return { id: match[1], host: match[2], expires: match[3], released: match[4] !== undefined };
+}
+
+/** The leases on the control issue's comments, oldest first, with their comment ids. */
+export function leasesOf(comments) {
+  return (comments ?? [])
+    .map((c) => ({ ...parseLease(c.body), commentId: c.id, author: c.author }))
+    .filter((l) => l.id !== undefined)
+    .sort((a, b) => Number(a.commentId) - Number(b.commentId));
+}
+
+const live = (lease, nowMs) => !lease.released && Date.parse(lease.expires) > nowMs;
+
+/** The lease that stands: the oldest one that is not let go and has not expired. */
+export const standingLease = (comments, nowMs) =>
+  leasesOf(comments).find((l) => live(l, nowMs)) ?? null;
+
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** How long a lease lasts from a renewal: five sweeps. */
+export const leaseMs = (pollMs) => LEASE_MISSED_SWEEPS * pollMs;
+
+/**
+ * Takes the lease. `{ held, commentId }` when this engine stands, else
+ * `{ refused: <lease> }` naming the host that holds it.
+ * @param {{ tracker: { readControl: Function, postComment: Function, editComment: Function }, id: string, host: string, now: () => number, pollMs: number }} deps
+ */
+export function acquireLease({ tracker, id, host, now, pollMs }) {
+  const control = tracker.readControl();
+  if (!control) {
+    return { missing: true };
+  }
+  const standing = standingLease(control.comments, now());
+  if (standing && standing.id !== id) return { refused: standing };
+  const expires = iso(now() + leaseMs(pollMs));
+  const body = renderLease({ id, host, expires });
+  const own = leasesOf(control.comments).find((l) => l.id === id);
+  let commentId;
+  if (own) {
+    tracker.editComment(own.commentId, body);
+    commentId = own.commentId;
+  } else {
+    commentId = tracker.postComment(control.number, body).id;
+  }
+  // Read it back, fresh: the lease stands only if ours is the oldest live one.
+  const again = tracker.readControl();
+  const winner = standingLease(again?.comments ?? [], now());
+  if (!winner || winner.id !== id) {
+    tracker.editComment(commentId, renderLease({ id, host, expires, released: true }));
+    return { refused: winner ?? standing ?? { id: "?", host: "another engine", expires } };
+  }
+  return { held: true, commentId, control: control.number };
+}
+
+/**
+ * Renews the lease: false when it is no longer ours (another engine stands, or it
+ * was let go), in which case the engine must stop.
+ */
+export function renewLease({ tracker, id, host, commentId, now, pollMs }) {
+  const control = tracker.readControl();
+  const standing = standingLease(control?.comments ?? [], now());
+  if (standing && standing.id !== id) return { lost: standing };
+  tracker.editComment(commentId, renderLease({ id, host, expires: iso(now() + leaseMs(pollMs)) }));
+  return { renewed: true };
+}
+
+/** Lets the lease go, so the next engine starts at once. */
+export function releaseLease({ tracker, id, host, commentId, now, pollMs }) {
+  tracker.editComment(
+    commentId,
+    renderLease({ id, host, expires: iso(now() + leaseMs(pollMs)), released: true }),
+  );
+}

@@ -29,6 +29,14 @@ const ALLOWLISTS = Object.freeze({
   upgrade: Object.freeze(["git", "gh"]),
   doctor: Object.freeze(["git", "gh"]),
   "deep-scan": Object.freeze(["git", ...RUNTIME_CLIS, ...SECRET_MANAGER_CLIS]),
+  "factory-run": Object.freeze([
+    "git",
+    "gh",
+    ...SECRET_MANAGER_CLIS,
+    ...RUNTIME_CLIS,
+    "caffeinate",
+    "systemd-inhibit",
+  ]),
 });
 
 /**

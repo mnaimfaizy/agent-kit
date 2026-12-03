@@ -119,6 +119,11 @@ export const OPERATIONS = Object.freeze({
     github:
       "REST `GET repos/{r}/issues?state=open` to find the issue by its marker, then a GraphQL `issue.comments(last: 100)` for the editors.",
   },
+  "add-assignee": {
+    implemented: true,
+    does: "Assign an issue to a login (the Orchestrate engine's Claims also assign the user).",
+    github: "REST `POST repos/{r}/issues/{n}/assignees`.",
+  },
   "create-sub-issue": {
     implemented: false,
     does: "Create an issue under a parent (a plan's split).",

@@ -14,7 +14,7 @@ const CLAIM = new RegExp(
   `<!-- factory:claim(?: v=(${VALUE}))? engine=(${VALUE}) claim=(${VALUE}) stage=(${VALUE}) attempt=(${VALUE}) run=(${VALUE}) expires=(${VALUE})(?: released=(${VALUE}))? -->`,
 );
 
-/** Release reasons the sweep writes. Others (`question`, `stopped`, ...) belong to later tickets. */
+/** Release reasons the sweep writes. Others (`question`, ...) belong to later tickets. */
 export const RELEASE_REASONS = Object.freeze([
   "done",
   "expired",
@@ -22,6 +22,8 @@ export const RELEASE_REASONS = Object.freeze([
   "error",
   "lost-race",
   "paused",
+  "stopped",
+  "engine-restart",
 ]);
 
 /**

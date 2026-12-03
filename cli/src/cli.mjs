@@ -6,10 +6,15 @@
 // tearing the sandbox down), 130 or 143 one was interrupted by SIGINT or
 // SIGTERM (likewise).
 
+import { readFileSync } from "node:fs";
+import { homedir, hostname } from "node:os";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
 import { runFactoryReport } from "./factory/report/command.mjs";
+import { parseDuration, runFactoryRun } from "./factory/run/command.mjs";
 import { runFactorySetup } from "./factory/setup/command.mjs";
+import { readLock } from "./factory/engine/lockfile.mjs";
 import { runFactoryStop } from "./factory/stop/command.mjs";
 import { runFactorySweep } from "./factory/sweep/command.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
@@ -77,6 +82,11 @@ Commands:
              factory stop: stops the Factory at once, as gh run cancel would:
              cancels every queued or running run of the Dispatcher and the
              Stage Callers. Releases no Claim; never sets the Kill switch.
+             On a machine running factory run it also asks that engine to drain.
+             factory run: the Orchestrate engine (preview): the same sweep, run
+             from this machine in a loop, with Stages in Launcher sandboxes.
+             Needs AGENT_KIT_GITHUB_TOKEN (a fine-grained token for this one
+             repository, or an op:// reference) and a model key.
   harness    harness test custom:<name>: run the live probe suite on your
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
@@ -300,6 +310,17 @@ Options for factory sweep:
   --dry-run       Read the tracker and print the actions, write nothing.
 Exit codes: 0 swept or drained, 1 an action failed, 2 usage error.
 
+Options for factory run (the Orchestrate engine, preview; one engine per repository):
+  --repo <o/r>    The repository to run (default: GITHUB_REPOSITORY, else gh's
+                  choice for the current directory).
+  --once          Run one sweep, wait for the Stages it started, and exit.
+  --drain <dur>   How long a first Ctrl-C lets running Stages finish before it
+                  cancels them (default 10m; 90s, 10m, 2h). A second Ctrl-C
+                  stops at once.
+  --poll <dur>    The time between sweeps (default 60s, at least 30s).
+Exit codes: 0 drained or swept, 1 refused (token, lease, lock), 2 usage error
+or a missing secret, 130 stopped at once.
+
 Options for factory stop (cancels workflow runs only; needs a gh login with
 actions write):
   --repo <o/r>    The repository to stop (default: GITHUB_REPOSITORY, else
@@ -328,7 +349,7 @@ Options for upgrade:
 
 const COMMAND_OPTIONS = {
   doctor: ["ci", "strict", "repo"],
-  factory: ["repo", "dry-run", "engine", "since", "json", "gate"],
+  factory: ["repo", "dry-run", "engine", "since", "json", "gate", "once", "drain", "poll"],
   harness: ["trusted-ref", "default-branch"],
   init: [
     "tag",
@@ -438,6 +459,9 @@ export async function main(argv, io) {
         since: { type: "string" },
         json: { type: "boolean" },
         gate: { type: "boolean" },
+        once: { type: "boolean" },
+        drain: { type: "string" },
+        poll: { type: "string" },
         factory: { type: "boolean" },
         engine: { type: "string" },
         codeowners: { type: "string" },
@@ -512,8 +536,15 @@ export async function main(argv, io) {
       return 2;
     }
   } else if (command === "factory") {
-    if (rest.length !== 1 || !["sweep", "setup", "report", "stop"].includes(rest[0])) {
-      stderr("factory takes `sweep`, `setup`, `report` or `stop`, as in: agent-kit factory setup");
+    if (rest.length !== 1 || !["sweep", "setup", "report", "stop", "run"].includes(rest[0])) {
+      stderr(
+        "factory takes `sweep`, `setup`, `report`, `stop` or `run`, as in: agent-kit factory setup",
+      );
+      return 2;
+    }
+    const runOnly = rest[0] === "run" ? [] : ["once", "drain", "poll"].filter((k) => values[k] !== undefined);
+    if (runOnly.length) {
+      stderr(`factory ${rest[0]} does not take ${runOnly.map((k) => `--${k}`).join(", ")}`);
       return 2;
     }
     const own =
@@ -547,7 +578,9 @@ export async function main(argv, io) {
       command === "stage" || command === "harness"
         ? "deep-scan"
         : command === "factory"
-          ? "doctor"
+          ? rest[0] === "run"
+            ? "factory-run"
+            : "doctor"
           : command,
       {
         ...(io.spawn ? { spawn: io.spawn } : {}),
@@ -670,6 +703,42 @@ export async function main(argv, io) {
       err: stderr,
     });
   }
+  if (command === "factory" && rest[0] === "run") {
+    const unfit = ["dry-run", "engine", "since", "json", "gate"].filter(
+      (k) => values[k] !== undefined,
+    );
+    if (unfit.length) {
+      stderr(`factory run does not take ${unfit.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    const drainMs = values.drain === undefined ? undefined : parseDuration(values.drain);
+    const pollMs = values.poll === undefined ? undefined : parseDuration(values.poll);
+    if (drainMs === null || pollMs === null) {
+      stderr(`${drainMs === null ? "--drain" : "--poll"} is a duration such as 90s, 10m or 2h`);
+      return 2;
+    }
+    stdout(`agent-kit factory run ${VERSION}`);
+    return runFactoryRun({
+      runner,
+      env: io.env ?? process.env,
+      repo: values.repo,
+      once: Boolean(values.once),
+      cwd,
+      ...(drainMs === undefined ? {} : { drainMs }),
+      ...(pollMs === undefined ? {} : { pollMs }),
+      ...(io.clock ? { clock: io.clock } : {}),
+      ...(io.nonce ? { nonce: io.nonce } : {}),
+      ...(io.signals ? { signals: io.signals } : {}),
+      ...(io.platform ? { platform: io.platform } : {}),
+      ...(io.engineHost ?? {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
   if (command === "factory" && rest[0] === "report") {
     const unfit = ["dry-run", "engine"].filter((k) => values[k] !== undefined);
     if (unfit.length) {
@@ -707,6 +776,15 @@ export async function main(argv, io) {
       gh: (args) => runner("gh", args),
       env: io.env ?? process.env,
       repo: values.repo,
+      local: io.localEngine ?? {
+        holder: (slug) =>
+          readLock({
+            dir: join(homedir(), ".agent-kit", "factory", ...slug.split("/")),
+            fs: { readFileSync },
+          }),
+        host: hostname(),
+        kill: (pid) => process.kill(pid, "SIGTERM"),
+      },
       out: stdout,
       err: stderr,
     });

@@ -393,7 +393,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       let streak = 0;
       for (const c of claims) {
         if (c.stage !== stage || !afterRequest(c)) continue;
-        const outcome = outcomeOf(c);
+        // An engine restart that released the Claim is an `error` (docs/factory/engine.md).
+        const raw = outcomeOf(c);
+        const outcome = raw === "engine-restart" ? "error" : raw;
         if (
           ["error", "expired", "failed"].includes(outcome) &&
           stoppedRuns.has(`${c.stage}:${c.claim}`)

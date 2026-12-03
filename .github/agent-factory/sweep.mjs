@@ -920,6 +920,11 @@ const OPERATIONS = Object.freeze({
     github:
       "REST `GET repos/{r}/issues?state=open` to find the issue by its marker, then a GraphQL `issue.comments(last: 100)` for the editors.",
   },
+  "add-assignee": {
+    implemented: true,
+    does: "Assign an issue to a login (the Orchestrate engine's Claims also assign the user).",
+    github: "REST `POST repos/{r}/issues/{n}/assignees`.",
+  },
   "create-sub-issue": {
     implemented: false,
     does: "Create an issue under a parent (a plan's split).",
@@ -1023,7 +1028,7 @@ const CLAIM = new RegExp(
   `<!-- factory:claim(?: v=(${VALUE}))? engine=(${VALUE}) claim=(${VALUE}) stage=(${VALUE}) attempt=(${VALUE}) run=(${VALUE}) expires=(${VALUE})(?: released=(${VALUE}))? -->`,
 );
 
-/** Release reasons the sweep writes. Others (`question`, `stopped`, ...) belong to later tickets. */
+/** Release reasons the sweep writes. Others (`question`, ...) belong to later tickets. */
 const RELEASE_REASONS = Object.freeze([
   "done",
   "expired",
@@ -1031,6 +1036,8 @@ const RELEASE_REASONS = Object.freeze([
   "error",
   "lost-race",
   "paused",
+  "stopped",
+  "engine-restart",
 ]);
 
 /**
@@ -1584,6 +1591,14 @@ function createGithubTracker({ gh, repo }) {
       if (result.status !== 0 && !/HTTP 404|Label does not exist/i.test(String(result.stderr))) {
         throw new Error(`gh api labels failed: ${String(result.stderr).trim().slice(0, 300)}`);
       }
+    },
+
+    /** Adds one login to an issue's assignees (the Orchestrate engine's Claims, spec #500). */
+    addAssignee(issue, login) {
+      if (!/^[A-Za-z0-9-]+$/.test(String(login))) {
+        throw new Error(`not a login: ${JSON.stringify(login)}`);
+      }
+      run(["api", "-X", "POST", `${issuePath(issue)}/assignees`, "-f", `assignees[]=${login}`]);
     },
 
     /** Writes a Claim comment; returns its id. */
@@ -6597,7 +6612,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       let streak = 0;
       for (const c of claims) {
         if (c.stage !== stage || !afterRequest(c)) continue;
-        const outcome = outcomeOf(c);
+        // An engine restart that released the Claim is an `error` (docs/factory/engine.md).
+        const raw = outcomeOf(c);
+        const outcome = raw === "engine-restart" ? "error" : raw;
         if (
           ["error", "expired", "failed"].includes(outcome) &&
           stoppedRuns.has(`${c.stage}:${c.claim}`)
@@ -7429,6 +7446,41 @@ function sweep({ read, config, killSwitch, now, ctx }) {
 
 class ClaimLost extends Error {}
 
+/**
+ * An engine that runs only some Stages (`engine.stages`) never claims the others:
+ * a `claim` or `start-stage` of a Stage it lacks is dropped, with the `set-state` and
+ * `start-stage` that follow it for the same issue, and one notice says so. The task stays
+ * where it is, so no Attempt is spent on a Stage nothing can run.
+ */
+function withoutUnsupportedStages(actions, stages) {
+  if (!Array.isArray(stages)) return actions;
+  const dropped = new Set();
+  const kept = [];
+  for (const action of actions) {
+    const stage = action.type === "claim" ? action.claim.stage : action.stage;
+    const lacks =
+      (action.type === "claim" || action.type === "start-stage") && !stages.includes(stage);
+    if (lacks && !dropped.has(action.issue)) {
+      kept.push({
+        type: "notice",
+        issue: action.issue,
+        code: "stage-unsupported",
+        message: `this engine does not run the ${stage} Stage: the task waits`,
+      });
+    }
+    if (lacks) dropped.add(action.issue);
+    if (lacks) continue;
+    if (
+      dropped.has(action.issue) &&
+      ["claim", "set-state", "start-stage"].includes(action.type)
+    ) {
+      continue;
+    }
+    kept.push(action);
+  }
+  return kept;
+}
+
 /** Which Claim stands for an issue: the oldest one that is live and unexpired. */
 function winningClaim(comments, engine, nowMs) {
   const claims = claimsOf({ comments }, engine)
@@ -7440,7 +7492,7 @@ function winningClaim(comments, engine, nowMs) {
 /**
  * @param {{
  *   tracker: { readState: Function, readHeadStatuses?: Function, readWriters?: Function, setState: Function, claim: Function, readClaim: Function, release: Function, comment: Function },
- *   engine: { name: string, identity: string, startStage: Function },
+ *   engine: { name: string, identity: string, startStage: Function, stages?: string[], assignee?: string },
  *   config?: object,
  *   killSwitch?: string | undefined,
  *   clock: () => number,
@@ -7503,13 +7555,14 @@ function runSweep({
   }
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
-  const actions = sweep({
+  const planned = sweep({
     read,
     config,
     killSwitch,
     now: clock(),
     ctx: { engine: { name: engine.name, identity: engine.identity }, run, nonce },
   });
+  const actions = withoutUnsupportedStages(planned, engine.stages);
 
   const results = [];
   const failed = new Set();
@@ -7528,7 +7581,7 @@ function runSweep({
       continue;
     }
     try {
-      apply(action, { tracker, engine, clock });
+      apply(action, { tracker, engine, clock, log });
       results.push({ action, status: "done" });
     } catch (err) {
       // A cancel that fails does not hold the Claim: the run may already be
@@ -7542,7 +7595,7 @@ function runSweep({
   return { actions, results };
 }
 
-function apply(action, { tracker, engine, clock }) {
+function apply(action, { tracker, engine, clock, log }) {
   switch (action.type) {
     case "claim": {
       const id = tracker.claim(action.issue, action.body);
@@ -7551,6 +7604,17 @@ function apply(action, { tracker, engine, clock }) {
       if (!winner || winner.claim !== action.claim.claim) {
         tracker.release(id, "lost-race");
         throw new ClaimLost(`Claim ${action.claim.claim} was not read back as the winner`);
+      }
+      // An engine that works as a person (the Orchestrate engine) also assigns the
+      // task to them. Best effort: a refused assignment does not undo the Claim.
+      if (engine.assignee && tracker.addAssignee) {
+        try {
+          tracker.addAssignee(action.issue, engine.assignee);
+        } catch (error) {
+          log(
+            `notice #${action.issue}: could not assign ${engine.assignee} (${error instanceof Error ? error.message : error})`,
+          );
+        }
       }
       return;
     }
@@ -7662,6 +7726,8 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
  *   dryRun?: boolean,
  *   clock?: () => number,
  *   nonce?: (issue: number, attempt: number) => string,
+ *   tracker?: object,
+ *   engine?: object,
  *   out: (line: string) => void,
  *   err: (line: string) => void,
  * }} io
@@ -7675,6 +7741,8 @@ function runFromEnvironment({
   dryRun = false,
   clock = Date.now,
   nonce,
+  tracker: givenTracker,
+  engine: givenEngine,
   out,
   err,
 }) {
@@ -7685,14 +7753,17 @@ function runFromEnvironment({
     );
     return 2;
   }
-  const tracker = createGithubTracker({ gh, repo: slug });
+  const tracker = givenTracker ?? createGithubTracker({ gh, repo: slug });
   let ref;
-  const engine = createWorkflowEngine({
-    gh,
-    repo: slug,
-    ref: () => (ref ??= tracker.defaultBranch()),
-    identity: identity ?? env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY,
-  });
+  // The Orchestrate engine host hands in its own engine (and its tracker over the PAT).
+  const engine =
+    givenEngine ??
+    createWorkflowEngine({
+      gh,
+      repo: slug,
+      ref: () => (ref ??= tracker.defaultBranch()),
+      identity: identity ?? env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY,
+    });
   // The factory config, from the default branch alone (a Guarded path): of it the
   // sweep reads `plan_approval` and nothing else yet. A file it cannot read holds
   // every plan, and says so.

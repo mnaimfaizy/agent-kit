@@ -388,6 +388,14 @@ export function createGithubTracker({ gh, repo }) {
       }
     },
 
+    /** Adds one login to an issue's assignees (the Orchestrate engine's Claims, spec #500). */
+    addAssignee(issue, login) {
+      if (!/^[A-Za-z0-9-]+$/.test(String(login))) {
+        throw new Error(`not a login: ${JSON.stringify(login)}`);
+      }
+      run(["api", "-X", "POST", `${issuePath(issue)}/assignees`, "-f", `assignees[]=${login}`]);
+    },
+
     /** Writes a Claim comment; returns its id. */
     claim(issue, body) {
       return tracker.comment(issue, body);

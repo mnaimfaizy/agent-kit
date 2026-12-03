@@ -16,6 +16,38 @@ import { claimsOf, sweep } from "./sweep-core.mjs";
 
 class ClaimLost extends Error {}
 
+/**
+ * An engine that runs only some Stages (`engine.stages`) never claims the others:
+ * a `claim` or `start-stage` of a Stage it lacks is dropped, with the `set-state` and
+ * `start-stage` that follow it for the same issue, and one notice says so. The task stays
+ * where it is, so no Attempt is spent on a Stage nothing can run.
+ */
+export function withoutUnsupportedStages(actions, stages) {
+  if (!Array.isArray(stages)) return actions;
+  const dropped = new Set();
+  const kept = [];
+  for (const action of actions) {
+    const stage = action.type === "claim" ? action.claim.stage : action.stage;
+    const lacks =
+      (action.type === "claim" || action.type === "start-stage") && !stages.includes(stage);
+    if (lacks && !dropped.has(action.issue)) {
+      kept.push({
+        type: "notice",
+        issue: action.issue,
+        code: "stage-unsupported",
+        message: `this engine does not run the ${stage} Stage: the task waits`,
+      });
+    }
+    if (lacks) dropped.add(action.issue);
+    if (lacks) continue;
+    if (dropped.has(action.issue) && ["claim", "set-state", "start-stage"].includes(action.type)) {
+      continue;
+    }
+    kept.push(action);
+  }
+  return kept;
+}
+
 /** Which Claim stands for an issue: the oldest one that is live and unexpired. */
 export function winningClaim(comments, engine, nowMs) {
   const claims = claimsOf({ comments }, engine)
@@ -27,7 +59,7 @@ export function winningClaim(comments, engine, nowMs) {
 /**
  * @param {{
  *   tracker: { readState: Function, readHeadStatuses?: Function, readWriters?: Function, setState: Function, claim: Function, readClaim: Function, release: Function, comment: Function },
- *   engine: { name: string, identity: string, startStage: Function },
+ *   engine: { name: string, identity: string, startStage: Function, stages?: string[], assignee?: string },
  *   config?: object,
  *   killSwitch?: string | undefined,
  *   clock: () => number,
@@ -90,13 +122,14 @@ export function runSweep({
   }
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
-  const actions = sweep({
+  const planned = sweep({
     read,
     config,
     killSwitch,
     now: clock(),
     ctx: { engine: { name: engine.name, identity: engine.identity }, run, nonce },
   });
+  const actions = withoutUnsupportedStages(planned, engine.stages);
 
   const results = [];
   const failed = new Set();
@@ -115,7 +148,7 @@ export function runSweep({
       continue;
     }
     try {
-      apply(action, { tracker, engine, clock });
+      apply(action, { tracker, engine, clock, log });
       results.push({ action, status: "done" });
     } catch (err) {
       // A cancel that fails does not hold the Claim: the run may already be
@@ -129,7 +162,7 @@ export function runSweep({
   return { actions, results };
 }
 
-function apply(action, { tracker, engine, clock }) {
+function apply(action, { tracker, engine, clock, log }) {
   switch (action.type) {
     case "claim": {
       const id = tracker.claim(action.issue, action.body);
@@ -138,6 +171,17 @@ function apply(action, { tracker, engine, clock }) {
       if (!winner || winner.claim !== action.claim.claim) {
         tracker.release(id, "lost-race");
         throw new ClaimLost(`Claim ${action.claim.claim} was not read back as the winner`);
+      }
+      // An engine that works as a person (the Orchestrate engine) also assigns the
+      // task to them. Best effort: a refused assignment does not undo the Claim.
+      if (engine.assignee && tracker.addAssignee) {
+        try {
+          tracker.addAssignee(action.issue, engine.assignee);
+        } catch (error) {
+          log(
+            `notice #${action.issue}: could not assign ${engine.assignee} (${error instanceof Error ? error.message : error})`,
+          );
+        }
       }
       return;
     }
