@@ -6198,6 +6198,8 @@ describe("the safe-field check reads run-record/2", () => {
     const optional = stageRecord({}, { model_requests: 3, denials: 0, duration_seconds: 90 });
     assert.deepEqual(checkRecord(optional), []);
     assert.deepEqual(checkRecord(stageRecord({}, { head_sha: null, stage_check: null })), []);
+    assert.deepEqual(checkRecord(stageRecord({}, { engine: "orchestrate", raw_upload: true })), []);
+    assert.ok(checkRecord(stageRecord({}, { raw_upload: "yes" })).length > 0);
     for (const [name, record] of [
       ["cost", stageRecord({}, { cost: 1 })],
       ["a tool-call count", stageRecord({}, { tool_calls: 4 })],

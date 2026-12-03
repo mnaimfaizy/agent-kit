@@ -393,6 +393,7 @@ export const STAGE_RECORD_SCHEMA = t.object({
     "model_requests?": t.int,
     "denials?": t.int,
     "duration_seconds?": t.int,
+    "raw_upload?": t.bool,
   }),
 });
 
