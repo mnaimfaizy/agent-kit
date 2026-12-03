@@ -111,10 +111,22 @@ const LEVELS = {
   gemini: {
     "deep-scan": documented(),
     "security-audit": documented(),
-    review: documented(),
-    plan: documented(),
-    implement: documented(),
-    "review-response": documented(),
+    review: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47025534828",
+    },
+    plan: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47022825316",
+    },
+    implement: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47023347347",
+    },
+    "review-response": {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47027665621",
+    },
   },
   antigravity: {
     "deep-scan": documented(),

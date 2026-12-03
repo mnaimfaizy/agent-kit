@@ -117,23 +117,23 @@
           "wired": false
         },
         "review": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/47025534828",
           "wired": true
         },
         "plan": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/47022825316",
           "wired": true
         },
         "implement": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/47023347347",
           "wired": true
         },
         "review-response": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/47027665621",
           "wired": true
         }
       }
