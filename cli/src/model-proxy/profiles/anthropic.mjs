@@ -1,12 +1,13 @@
 // The `anthropic` provider profile (ADR 0023): everything the model proxy's
 // core (../core.mjs) knows about the Anthropic API. The real credential goes
 // in as `x-api-key` for an API key, or, on the subscription path (#375), as
-// the bearer value of `Authorization` and nothing else, so every other header
-// Claude Code sends (its OAuth beta header among them) passes on as it is and
-// need not be known here.
+// the bearer value of `Authorization`.
 //
 // What it lets through is only what the sandboxed Claude Code needs:
 // - only `POST` to the Messages API's own two paths (FORWARDED);
+// - only the request headers the pinned Claude Code's Messages API calls send
+//   and need (FORWARDED_HEADERS), on either credential path; any other is
+//   dropped;
 // - only a body with nothing that makes the model API act outside the sandbox:
 //   no server-side tool (any `tools` entry but a client tool with an
 //   `input_schema`), no `mcp_servers` or `container`, and no content that
@@ -60,10 +61,28 @@ export const COUNTED_USAGE = Object.freeze([
 const API_KEY_HEADER = "x-api-key";
 
 /**
- * The request headers never passed on, beyond the hop-by-hop and standard
- * credential headers the core drops itself. Every other header passes.
+ * The request headers passed on, by name: those the pinned Claude Code sends on
+ * its Messages API calls, on both credential paths, that the calls need. The
+ * core drops the hop-by-hop and credential headers, `host` and `cookie` before
+ * this list is asked, and writes `content-length` and `accept-encoding` itself.
+ * Claude Code's other headers are dropped: the SDK's `x-stainless-*`
+ * telemetry, and `anthropic-dangerous-direct-browser-access`, which only a
+ * browser's request needs. The capture each name came from, and the reason for
+ * each, are recorded on #555; a pin bump captures them again.
  */
-const NEVER_FORWARDED = Object.freeze([API_KEY_HEADER]);
+export const FORWARDED_HEADERS = Object.freeze([
+  // The body's type, and the answer's: JSON, or a stream.
+  "accept",
+  "content-type",
+  // The API version, and the betas Claude Code's body uses (the OAuth beta on
+  // the subscription path among them).
+  "anthropic-beta",
+  "anthropic-version",
+  // Who is calling: Claude Code, as it names itself.
+  "user-agent",
+  "x-app",
+  "x-claude-code-session-id",
+]);
 
 /** The Messages API's error type for each of the proxy's own refusals. */
 const ERROR_TYPES = Object.freeze({
@@ -174,7 +193,7 @@ export const anthropic = Object.freeze({
     subscription: (credential) => ["authorization", `Bearer ${credential}`],
   }),
   keyHeaders: Object.freeze([API_KEY_HEADER]),
-  forwardsHeader: (header) => !NEVER_FORWARDED.includes(header),
+  forwardsHeader: (header) => FORWARDED_HEADERS.includes(header),
   inScope: (path, decoded) =>
     MODEL_PATH.test(path) && MODEL_PATH.test(decoded) && !UNCOUNTED_PATH.test(decoded),
   routes: ROUTES,
