@@ -146,3 +146,12 @@ test("it never sets the Kill switch or touches a label", () => {
     !g.calls.some((c) => c[0] === "variable" || c.includes("issue") || c.includes("PATCH")),
   );
 });
+
+test("a 404 that is not a missing workflow is an error, not 'nothing running'", () => {
+  const gh = (args) =>
+    args[1] === "list" ? { status: 1, stdout: "", stderr: "HTTP 404: Not Found" } : ok("false\n");
+  const r = run({ gh });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /HTTP 404/);
+  assert.doesNotMatch(r.out, /nothing was running/);
+});

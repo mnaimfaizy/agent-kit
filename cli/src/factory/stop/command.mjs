@@ -67,7 +67,7 @@ export function runFactoryStop({ gh, repo, env, out, err }) {
       ]);
       if (listed.status !== 0) {
         // A Consumer that has no such Caller has nothing of that Stage to stop.
-        if (/could not find any workflows|HTTP 404/i.test(String(listed.stderr))) break;
+        if (/could not find any workflows/i.test(String(listed.stderr))) break;
         err(`factory stop: listing ${workflow} runs failed: ${short(listed.stderr)}`);
         failed += 1;
         break;

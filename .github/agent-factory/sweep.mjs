@@ -981,7 +981,14 @@ const CLAIM = new RegExp(
 );
 
 /** Release reasons the sweep writes. Others (`question`, `stopped`, ...) belong to later tickets. */
-const RELEASE_REASONS = Object.freeze(["done", "expired", "failed", "error", "lost-race"]);
+const RELEASE_REASONS = Object.freeze([
+  "done",
+  "expired",
+  "failed",
+  "error",
+  "lost-race",
+  "paused",
+]);
 
 /**
  * @typedef {{ engine: string, claim: string, stage: string, attempt: number, run: string, expires: string, released?: string }} Claim
@@ -5275,7 +5282,7 @@ const failedCheckHeads = (issue, isEngine) =>
  * with that reason. Cancelling first means a run that is still going cannot
  * answer a Claim that is gone; one that already ended is not an error.
  */
-const expire = (issue, claim, reason = "expired") => [
+const cancelAndRelease = (issue, claim, reason = "expired") => [
   { type: "cancel-stage", issue: issue.number, stage: claim.stage, claim: claim.claim },
   {
     type: "release",
@@ -5439,7 +5446,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     // `paused`. That is never an Attempt (only `expired`, `failed` and `error`
     // are), whatever the Claim's expiry says. Nothing else starts or moves.
     if (labels.includes(PAUSED_LABEL)) {
-      for (const claim of live) actions.push(...expire(issue, claim, "paused"));
+      for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "paused"));
       continue;
     }
     const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
@@ -5680,7 +5687,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         }
       }
       for (const claim of expiredNow) {
-        actions.push(...expire(issue, claim));
+        actions.push(...cancelAndRelease(issue, claim));
       }
       if (expiredNow.length && unexpired.length === 0) {
         actions.push({
@@ -5710,7 +5717,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       for (const claim of expiredNow) {
-        actions.push(...expire(issue, claim));
+        actions.push(...cancelAndRelease(issue, claim));
       }
       // A build Claim this engine wrote, still live, on an issue that is still
       // planned: a sweep ended between the Claim and the move. Carry on with it.
@@ -5846,7 +5853,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         }
       }
       for (const claim of expiredNow) {
-        actions.push(...expire(issue, claim));
+        actions.push(...cancelAndRelease(issue, claim));
       }
       if (expiredNow.length && unexpired.length === 0) {
         actions.push({
@@ -5982,7 +5989,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       }
       const reviewExpired = expiredNow.filter((c) => c.stage === "review");
       for (const claim of reviewExpired) {
-        actions.push(...expire(issue, claim));
+        actions.push(...cancelAndRelease(issue, claim));
       }
       if (unexpired.some((c) => c.stage === "review" && !erroredNow.has(c))) continue;
       const failedReviews = failedOf("review");
@@ -6248,7 +6255,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     }
 
     for (const claim of expiredNow) {
-      actions.push(...expire(issue, claim));
+      actions.push(...cancelAndRelease(issue, claim));
     }
 
     // A Claim this engine wrote, still live, on an issue that is still queued:
