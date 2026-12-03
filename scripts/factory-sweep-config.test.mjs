@@ -6,9 +6,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import {
+  DEFAULT_STAGE_LIMITS,
+  LIMIT_STAGES,
+  TASK_SIZES,
+} from "../cli/src/factory/limits/limits.mjs";
 import { sweepKnobsFromConfig } from "../cli/src/factory/sweep/knobs.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
-import { DEFAULT_CONFIG } from "../cli/src/factory/sweep/states.mjs";
+import { DEFAULT_CONFIG, STAGE_OF_STATE } from "../cli/src/factory/sweep/states.mjs";
 import { effectiveConfig, sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const BOT = "github-actions[bot]";
@@ -42,9 +47,26 @@ test("a config value overrides each default, and a missing key keeps it", () => 
   assert.equal(cfg.limits.build.l.minutes, 120);
 });
 
-test("QA and security have a row, so a Claim for them has an expiry", () => {
-  assert.equal(DEFAULT_CONFIG.limits.qa.minutes, 45);
-  assert.equal(DEFAULT_CONFIG.limits.security.minutes, 45);
+test("every Stage has a minutes row, so a Claim for QA or security has an expiry and cannot throw", () => {
+  const cfg = effectiveConfig({});
+  for (const stage of LIMIT_STAGES) {
+    if (stage === "build") {
+      for (const size of TASK_SIZES) assert.ok(cfg.limits.build[size].minutes > 0, size);
+    } else {
+      assert.ok(cfg.limits[stage].minutes > 0, stage);
+    }
+  }
+  // The minutes are the spec's: the same rows as the example config and the Launcher's limits.
+  for (const stage of ["plan", "review", "qa", "security"]) {
+    assert.equal(cfg.limits[stage].minutes, DEFAULT_STAGE_LIMITS[stage].minutes, stage);
+  }
+  for (const size of TASK_SIZES) {
+    assert.equal(cfg.limits.build[size].minutes, DEFAULT_STAGE_LIMITS.build[size].minutes, size);
+  }
+  assert.ok(
+    Object.keys(STAGE_OF_STATE).every((state) => cfg.limits[STAGE_OF_STATE[state]]),
+    "every Stage a running state names has a row",
+  );
 });
 
 test("a key that is present but wrong keeps its default and is named", () => {
@@ -86,10 +108,7 @@ const FIXTURE = new URL(
 const planned = (size) => {
   const { read } = JSON.parse(readFileSync(FIXTURE, "utf8"));
   const [issue] = read.issues;
-  issue.comments[1].body = issue.comments[1].body.replace(
-    '"size": "s"',
-    `"size": "${size}"`,
-  );
+  issue.comments[1].body = issue.comments[1].body.replace('"size": "s"', `"size": "${size}"`);
   return issue;
 };
 

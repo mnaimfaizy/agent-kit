@@ -56,7 +56,7 @@ const STATE_OF_RANK = Object.freeze({
   8: "merged",
 });
 
-const STAGE_RANK = Object.freeze({ plan: 2, build: 4, review: 5 });
+const STAGE_RANK = Object.freeze({ plan: 2, build: 4, review: 5, qa: 6, security: 6 });
 
 const NOT_READY = new RegExp(
   `<!-- factory:note${VERSION_PATTERN} reason=(?:not-ready|empty-answer) -->`,
