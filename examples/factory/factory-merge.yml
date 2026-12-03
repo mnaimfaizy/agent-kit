@@ -74,10 +74,11 @@ jobs:
       - name: Merge at the exact head
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE: ${{ inputs.issue }}
           PULL: ${{ inputs.pull }}
           HEAD_SHA: ${{ inputs.head }}
           METHOD: ${{ inputs.method }}
-        run: node .github/agent-factory/sweep.mjs merge-run --pull "$PULL" --head "$HEAD_SHA" --method "$METHOD"
+        run: node .github/agent-factory/sweep.mjs merge-run --issue "$ISSUE" --pull "$PULL" --head "$HEAD_SHA" --method "$METHOD"
 
   record:
     needs: merge
@@ -95,6 +96,7 @@ jobs:
       - name: Write "merged at" in the gate comment
         env:
           GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
           PULL: ${{ inputs.pull }}
           HEAD_SHA: ${{ inputs.head }}
-        run: node .github/agent-factory/sweep.mjs merge-record --pull "$PULL" --head "$HEAD_SHA"
+        run: node .github/agent-factory/sweep.mjs merge-record --issue "$ISSUE" --pull "$PULL" --head "$HEAD_SHA"

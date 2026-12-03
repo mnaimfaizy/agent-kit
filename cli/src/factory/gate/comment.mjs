@@ -25,6 +25,9 @@ export function renderGateMarker({ head, updating = false, carriedFrom = null })
   return `<!-- factory:gate v=1 head=${head}${updating ? " updating=1" : ""}${carriedFrom ? ` carried-from=${carriedFrom}` : ""} -->`;
 }
 
+/** What the gate's comment says when it has decided to merge in `on`; the merge job checks for it. */
+export const MERGING_TEXT = "the merge job merges that exact head";
+
 const code = (sha) => `\`${sha}\``;
 
 /**
@@ -48,7 +51,7 @@ export function renderGateComment({ mode, decision, head, updating = false, carr
         mode === "shadow"
           ? `Would merge at ${code(decision.head)}.`
           : mode === "on"
-            ? `Every fact holds at ${code(decision.head)}: the merge job merges that exact head.`
+            ? `Every fact holds at ${code(decision.head)}: ${MERGING_TEXT}.`
             : `Every fact holds at ${code(decision.head)}. A person merges.`;
       break;
     default: {

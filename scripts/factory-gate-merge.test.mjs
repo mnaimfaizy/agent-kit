@@ -254,6 +254,15 @@ test("the bar is read from the marker's own trip time even when the evidence has
   assert.equal(none.trip.barMet, false);
 });
 
+test("a `high` in auto_tiers never makes the bar unreachable: it is not a tier the gate merges", () => {
+  const comments = [{ id: 7, author: BOT, editor: "maintainer", body: marker("cleared") }];
+  const { trip } = attach(fakeControl({ comments }), { autoTiers: ["low", "high"] });
+  assert.equal(trip.state, "cleared");
+  assert.equal(trip.barMet, false, "judged on low alone: the fixture's low bar is not met");
+  const only = attach(fakeControl({ comments }), { autoTiers: ["high"] });
+  assert.equal(only.trip.barMet, false, "no tier the gate merges is no bar met");
+});
+
 test("a person without write access who edits the marker does not clear it", () => {
   const comments = [{ id: 7, author: BOT, editor: "stranger", body: marker("cleared") }];
   const { trip } = attach(fakeControl({ comments }));

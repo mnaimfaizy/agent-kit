@@ -7,6 +7,7 @@
 //
 //   read.trip = { state, at, barMet?, why?, write?, controlIssue, body? }
 
+import { autoTiersOf } from "./gate-core.mjs";
 import { isoOf } from "../report/facts.mjs";
 import { shadowBarOf } from "../report/gate-section.mjs";
 import { renderTripComment, tripState } from "./trip.mjs";
@@ -62,8 +63,9 @@ export function attachTrip(read, { tracker, engine, readEvidence, autoTiers, now
   const facts = { evidenceAt: seen?.at ?? null, comments, writers, isEngine, barMet: null };
   let state = tripState(facts);
   if (state.state === "cleared") {
-    const met = autoTiers.length
-      ? autoTiers.every((t) => bar(state.at).section.tiers[t]?.met === true)
+    const tiers = autoTiersOf(autoTiers);
+    const met = tiers.length
+      ? tiers.every((t) => bar(state.at).section.tiers[t]?.met === true)
       : false;
     state = tripState({ ...facts, barMet: met });
   }

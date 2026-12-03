@@ -10,10 +10,17 @@ import { runMergeRecord, runMergeRun } from "../cli/src/factory/merge/command.mj
 const BOT = "github-actions[bot]";
 const H = "a".repeat(40);
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
-const pullJson = (state, head = H, merged = false) =>
-  JSON.stringify({ number: 9, state, merged, head: { sha: head } });
+const pullJson = (state, head = H, merged = false, o = {}) =>
+  JSON.stringify({
+    number: 9,
+    state,
+    merged,
+    head: { sha: head, ref: o.ref ?? "factory/7/attempt-1" },
+    merged_by: merged ? { login: o.by ?? "app[bot]", type: o.type ?? "Bot" } : null,
+  });
 
-function fakeGh({ pull = pullJson("open"), merge = ok(), comments = [], edit = ok() } = {}) {
+function fakeGh({ pull = pullJson("open"), merge = ok(), comments = null, edit = ok() } = {}) {
+  comments ??= [{ id: 6, user: { login: BOT }, body: pending(), created_at: "x" }];
   const calls = [];
   const gh = (args) => {
     calls.push(args);
@@ -31,7 +38,17 @@ const io = () => {
   const err = [];
   return { out, err, o: (l) => out.push(l), e: (l) => err.push(l) };
 };
-const args = (extra = []) => ["--pull", "9", "--head", H, "--method", "squash", ...extra];
+const args = (extra = []) => [
+  "--issue",
+  "7",
+  "--pull",
+  "9",
+  "--head",
+  H,
+  "--method",
+  "squash",
+  ...extra,
+];
 const run = (fn, g, a = args(), env = { GITHUB_REPOSITORY: "o/r" }) => {
   const sink = io();
   const code = fn({ gh: g.gh, env, args: a, out: sink.o, err: sink.e });
@@ -60,7 +77,7 @@ test("merge-run merges at the exact head with the configured method, and nothing
 test("merge-run passes merge and rebase through as the method flag", () => {
   for (const method of ["merge", "rebase"]) {
     const g = fakeGh();
-    run(runMergeRun, g, ["--pull", "9", "--head", H, "--method", method]);
+    run(runMergeRun, g, ["--issue", "7", "--pull", "9", "--head", H, "--method", method]);
     assert.equal(g.calls.at(-1).at(-1), `--${method}`);
   }
 });
@@ -106,9 +123,10 @@ test("merge-run fails when GitHub refuses the merge (the head moved between read
 test("both steps refuse bad input before calling gh", () => {
   for (const fn of [runMergeRun, runMergeRecord]) {
     for (const bad of [
-      ["--pull", "x", "--head", H, "--method", "squash"],
-      ["--pull", "9", "--head", "abc123", "--method", "squash"],
-      ["--pull", "9", "--head", `${H}; rm -rf /`, "--method", "squash"],
+      ["--issue", "7", "--pull", "x", "--head", H, "--method", "squash"],
+      ["--pull", "9", "--head", H, "--method", "squash"],
+      ["--issue", "7", "--pull", "9", "--head", "abc123", "--method", "squash"],
+      ["--issue", "7", "--pull", "9", "--head", `${H}; rm -rf /`, "--method", "squash"],
       ["stray"],
     ]) {
       const g = fakeGh();
@@ -117,11 +135,17 @@ test("both steps refuse bad input before calling gh", () => {
     }
   }
   const g = fakeGh();
-  assert.equal(run(runMergeRun, g, ["--pull", "9", "--head", H, "--method", "ff"]).code, 2);
+  assert.equal(
+    run(runMergeRun, g, ["--issue", "7", "--pull", "9", "--head", H, "--method", "ff"]).code,
+    2,
+  );
   assert.equal(run(runMergeRun, g, args(), {}).code, 2, "no repository");
 });
 
-const pending = (head = H) =>
+function pending(head = H) {
+  return pendingBody(head);
+}
+const pendingBody = (head = H) =>
   renderGateComment({
     mode: "on",
     head,
@@ -171,6 +195,49 @@ test("merge-record on a comment that already says merged changes nothing", () =>
     comments: [{ id: 6, user: { login: BOT }, body: merged, created_at: "x" }],
   });
   assert.equal(run(runMergeRecord, g).code, 0);
+  assert.equal(
+    g.calls.some((c) => c.join(" ").includes("PATCH")),
+    false,
+  );
+});
+
+test("merge-run refuses a pull request that is not the task's own build branch", () => {
+  const g = fakeGh({ pull: pullJson("open", H, false, { ref: "feature/x" }) });
+  const r = run(runMergeRun, g);
+  assert.equal(r.code, 1);
+  assert.match(r.err[0], /not a build branch of #7/);
+  assert.equal(
+    g.calls.some((c) => c[0] === "pr"),
+    false,
+  );
+});
+
+test("merge-run refuses unless the engine's gate comment says it merges that head", () => {
+  const shadow = renderGateComment({
+    mode: "shadow",
+    head: H,
+    decision: { decision: "merge", head: H, tier: "low", tierReasons: [], mode: "shadow" },
+  });
+  for (const comments of [
+    [],
+    [{ id: 6, user: { login: "someone" }, body: pending(), created_at: "x" }],
+    [{ id: 6, user: { login: BOT }, body: shadow, created_at: "x" }],
+    [{ id: 6, user: { login: BOT }, body: pending("b".repeat(40)), created_at: "x" }],
+  ]) {
+    const g = fakeGh({ comments });
+    assert.equal(run(runMergeRun, g).code, 1);
+    assert.equal(
+      g.calls.some((c) => c[0] === "pr"),
+      false,
+    );
+  }
+});
+
+test("merge-record leaves a person's merge a person's", () => {
+  const g = fakeGh({ pull: pullJson("closed", H, true, { by: "maintainer", type: "User" }) });
+  const r = run(runMergeRecord, g);
+  assert.equal(r.code, 1);
+  assert.match(r.err[0], /not merged by the App/);
   assert.equal(
     g.calls.some((c) => c.join(" ").includes("PATCH")),
     false,

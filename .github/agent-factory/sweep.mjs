@@ -3006,6 +3006,9 @@ function renderGateMarker({ head, updating = false, carriedFrom = null }) {
   return `<!-- factory:gate v=1 head=${head}${updating ? " updating=1" : ""}${carriedFrom ? ` carried-from=${carriedFrom}` : ""} -->`;
 }
 
+/** What the gate's comment says when it has decided to merge in `on`; the merge job checks for it. */
+const MERGING_TEXT = "the merge job merges that exact head";
+
 const code = (sha) => `\`${sha}\``;
 
 /**
@@ -3029,7 +3032,7 @@ function renderGateComment({ mode, decision, head, updating = false, carriedFrom
         mode === "shadow"
           ? `Would merge at ${code(decision.head)}.`
           : mode === "on"
-            ? `Every fact holds at ${code(decision.head)}: the merge job merges that exact head.`
+            ? `Every fact holds at ${code(decision.head)}: ${MERGING_TEXT}.`
             : `Every fact holds at ${code(decision.head)}. A person merges.`;
       break;
     default: {
@@ -3105,6 +3108,7 @@ function mergeTarget({ args, env, err, name }) {
   }
   const repo = flags.repo ?? env.GITHUB_REPOSITORY;
   const pull = Number(flags.pull);
+  const issue = Number(flags.issue);
   if (!repo || !MERGE_REPO.test(repo)) return (err(`${name}: no repository`), null);
   if (!Number.isInteger(pull) || pull < 1) return (err(`${name}: --pull is a number`), null);
   if (!MERGE_SHA.test(String(flags.head)))
@@ -3112,7 +3116,8 @@ function mergeTarget({ args, env, err, name }) {
   if (name === "merge-run" && !MERGE_METHODS.includes(flags.method)) {
     return (err(`${name}: --method is one of ${MERGE_METHODS.join(", ")}`), null);
   }
-  return { repo, pull, head: flags.head, method: flags.method };
+  if (!Number.isInteger(issue) || issue < 1) return (err(`${name}: --issue is a number`), null);
+  return { repo, pull, issue, head: flags.head, method: flags.method };
 }
 
 const mergePullOf = (gh, repo, pull) => {
@@ -3120,8 +3125,31 @@ const mergePullOf = (gh, repo, pull) => {
   if (r.status !== 0)
     throw new Error(`reading #${pull} failed: ${String(r.stderr).trim().slice(0, 300)}`);
   const d = JSON.parse(r.stdout);
-  return { state: d.merged ? "MERGED" : d.state === "open" ? "OPEN" : "CLOSED", head: d.head?.sha };
+  return {
+    state: d.merged ? "MERGED" : d.state === "open" ? "OPEN" : "CLOSED",
+    head: d.head?.sha,
+    branch: d.head?.ref ?? "",
+    // The gate merges with the App's token, so its merge is a bot's; a person's is not.
+    mergedByBot: d.merged_by?.type === "Bot",
+  };
 };
+
+const loginKey = (login) =>
+  String(login ?? "")
+    .toLowerCase()
+    .replace(/\[bot\]$/, "");
+
+/** The engine's newest gate comment judging `head`, or null. */
+function gateCommentFor({ gh, env, t }) {
+  const tracker = createGithubTracker({ gh, repo: t.repo });
+  const identity = loginKey(env.AGENT_KIT_FACTORY_IDENTITY || "github-actions[bot]");
+  return (
+    tracker
+      .readComments(t.pull)
+      .filter((c) => loginKey(c.author) === identity && parseGateComment(c.body)?.head === t.head)
+      .at(-1) ?? null
+  );
+}
 
 /** @returns {number} 0 merged (or already merged at that head), 1 refused or failed, 2 bad input */
 function runMergeRun({ gh, env, args, out, err }) {
@@ -3137,6 +3165,23 @@ function runMergeRun({ gh, env, args, out, err }) {
   if (pull.state === "MERGED" && pull.head === t.head) {
     out(`merge-run: #${t.pull} is already merged at ${t.head}`);
     return 0;
+  }
+  // The job never trusts its inputs: the pull request must be this task's own build branch,
+  // and the engine's gate comment must say it decided to merge exactly this head.
+  if (!new RegExp(`^factory/${t.issue}/attempt-\\d+$`).test(pull.branch)) {
+    err(`merge-run: refused: #${t.pull} is on ${pull.branch}, not a build branch of #${t.issue}`);
+    return 1;
+  }
+  let decided;
+  try {
+    decided = gateCommentFor({ gh, env, t });
+  } catch (error) {
+    err(`merge-run: ${error.message}`);
+    return 1;
+  }
+  if (!decided || !decided.body.includes(MERGING_TEXT)) {
+    err(`merge-run: refused: the gate's comment on #${t.pull} does not say it merges ${t.head}`);
+    return 1;
   }
   if (pull.state !== "OPEN" || pull.head !== t.head) {
     err(
@@ -3172,16 +3217,14 @@ function runMergeRecord({ gh, env, args, out, err }) {
       err(`merge-record: #${t.pull} is not merged at ${t.head}: nothing recorded`);
       return 1;
     }
+    // A person's merge stays a person's: only a merge made with the App's token is the gate's.
+    if (!pull.mergedByBot) {
+      err(`merge-record: #${t.pull} was not merged by the App: nothing recorded`);
+      return 1;
+    }
     const tracker = createGithubTracker({ gh, repo: t.repo });
-    const identity = String(env.AGENT_KIT_FACTORY_IDENTITY || "github-actions[bot]").toLowerCase();
-    const bare = (login) =>
-      String(login)
-        .toLowerCase()
-        .replace(/\[bot\]$/, "");
-    const mine = tracker
-      .readComments(t.pull)
-      .filter((c) => bare(c.author) === bare(identity) && renderMergedComment(c.body, t.head));
-    const comment = mine.at(-1);
+    const mine = gateCommentFor({ gh, env, t });
+    const comment = mine && renderMergedComment(mine.body, t.head) ? mine : null;
     if (!comment) {
       err(`merge-record: no gate comment of the engine's judges ${t.head}: nothing recorded`);
       return 1;
@@ -4982,8 +5025,9 @@ function attachTrip(read, { tracker, engine, readEvidence, autoTiers, now, log }
   const facts = { evidenceAt: seen?.at ?? null, comments, writers, isEngine, barMet: null };
   let state = tripState(facts);
   if (state.state === "cleared") {
-    const met = autoTiers.length
-      ? autoTiers.every((t) => bar(state.at).section.tiers[t]?.met === true)
+    const tiers = autoTiersOf(autoTiers);
+    const met = tiers.length
+      ? tiers.every((t) => bar(state.at).section.tiers[t]?.met === true)
       : false;
     state = tripState({ ...facts, barMet: met });
   }
