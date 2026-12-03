@@ -29,3 +29,18 @@ export function createGh({ runner, token, tmp = tmpdir() }) {
     }
   };
 }
+
+/**
+ * The environment of the engine's one `git push`: git reads its settings from
+ * `GIT_CONFIG_*`, so the token travels in the child's environment and never in an
+ * argument (a process list shows arguments), a file or a log.
+ */
+export function gitPushEnv(token) {
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return {
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
+  };
+}

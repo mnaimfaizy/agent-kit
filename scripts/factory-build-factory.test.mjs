@@ -1,0 +1,330 @@
+// The factory-mode build Stage (#522): one Chief of Staff, a Snapshot rewritten every
+// pump, an Outbox checked entry by entry, Delegations as sibling sandboxes, Rulings in
+// the pull request body, and an ending only on a verified head or a questions result.
+// Everything runs over fakes: no Launcher, no sandbox, no agent, no `gh`.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { createFactoryBuild } from "../cli/src/factory/build/factory.mjs";
+import { parseRulingsBlock } from "../cli/src/factory/outbox/rulings.mjs";
+import { parseDecisionRequest } from "../cli/src/factory/decision/request.mjs";
+
+const BASE = "1".repeat(40);
+const HEAD = "2".repeat(40);
+const RUN = "/runs/c1";
+const OUT = `${RUN}/outbox`;
+const SNAP = `${RUN}/snapshot`;
+const PLAN = {
+  n: 1,
+  header: {
+    plan_version: 1,
+    risk: "low",
+    risk_reason: "docs",
+    allowed_paths: ["docs/**"],
+    size: "s",
+    qa: "none",
+    test_plan: [{ criterion: "c", check: "unit", how: "h" }],
+  },
+  prose: "Do it.",
+};
+
+function world({ ci = "PENDING" } = {}) {
+  const files = new Map();
+  const w = {
+    files,
+    comments: [],
+    releases: [],
+    pushes: [],
+    pulls: [],
+    edits: [],
+    replies: [],
+    launches: [],
+    ci,
+    bundles: {
+      "good.bundle": ["docs/a.md"],
+      "wide.bundle": ["docs/a.md", ".github/workflows/x.yml"],
+    },
+    pull: null,
+  };
+  const fs = {
+    mkdir() {},
+    writeFiles(dir, f) {
+      for (const [name, text] of Object.entries(f)) files.set(`${dir}/${name}`, text);
+    },
+    list: (dir) =>
+      [...files.keys()]
+        .filter((k) => k.startsWith(`${dir}/`) && !k.slice(dir.length + 1).includes("/"))
+        .map((k) => k.slice(dir.length + 1)),
+    read: (path) => files.get(path) ?? null,
+    copy: (from, to) => files.set(to, files.get(from)),
+    remove: (path) => files.delete(path),
+  };
+  w.host = {
+    fs,
+    readPlan: () => PLAN,
+    readIssue: () => ({ number: 7, title: "Add the page", body: "Add it." }),
+    findings: () => "",
+    base: () => ({ branch: "main", sha: BASE }),
+    pull: () => (w.pull ? { ...w.pull, ci: w.ci } : null),
+    threads: () => [
+      { id: "T1", path: "docs/a.md", line: 1, author: "r", resolved: false, body: "rename" },
+    ],
+    bundlePaths: (path) => w.bundles[path.split("/").pop()] ?? null,
+    push: (p) => {
+      w.pushes.push(p);
+      return true;
+    },
+    openPull: (p) => {
+      w.pulls.push(p);
+      w.pull = {
+        number: 9,
+        url: "https://github.com/o/r/pull/9",
+        head: HEAD,
+        state: "OPEN",
+        body: p.body,
+        checks: [],
+      };
+    },
+    editPullBody: (number, body) => {
+      w.edits.push({ number, body });
+      w.pull.body = body;
+    },
+    reply: (r) => w.replies.push(r),
+    postComment: (body) => w.comments.push(body),
+  };
+  return w;
+}
+
+const waitFor = async (w, n) => {
+  while (
+    JSON.parse(w.files.get(`${SNAP}/snapshot.json`) ?? '{"sweep":{"number":0}}').sweep.number < n
+  )
+    await new Promise((r) => setImmediate(r));
+};
+let seq = 0;
+const write = (w, entry) =>
+  w.files.set(`${OUT}/${String(++seq).padStart(3, "0")}-${entry.kind}.json`, JSON.stringify(entry));
+
+function run(w, chief, { signal = new AbortController().signal } = {}) {
+  seq = 0;
+  const releases = [];
+  const step = (command, _ctx, args) => {
+    if (command === "limits") return { code: 0, outputs: { flags: "--max-turns 5" }, lines: [] };
+    releases.push(args);
+    return { code: 0, outputs: {}, lines: [] };
+  };
+  const build = createFactoryBuild({
+    commands: { limits: "limits", release: "release" },
+    makeHost: () => w.host,
+    step,
+    pumpMs: 1,
+  });
+  const ctx = {
+    repo: "o/r",
+    issue: 7,
+    stage: "build",
+    attempt: 1,
+    claim: "c1",
+    signal,
+    env: {},
+    runDir: () => RUN,
+    sleep: () => new Promise((r) => setImmediate(r)),
+    graceMs: 1,
+    log: () => {},
+    launch: async (opts) => {
+      w.launches.push(opts);
+      if (opts.stage === "build") {
+        try {
+          return await chief(opts);
+        } catch (error) {
+          w.chiefError = error;
+          throw error;
+        }
+      }
+      return 0;
+    },
+  };
+  return build(ctx).then((out) => ({ out, releases }));
+}
+
+test("a build ends on a verified head: Delegations as sibling sandboxes, Rulings in the pull request body", async () => {
+  const w = world();
+  const sha = "a".repeat(40);
+  const evidence = `docs/adr/0040.md:3@${sha}`;
+  const { out, releases } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "delegate", id: "d1", brief: "Write the page." });
+    write(w, {
+      kind: "ruling",
+      id: "R1",
+      question: "Which page?",
+      options: ["a", "b"],
+      choice: "a",
+      reason: "ADR.",
+      evidence: [evidence],
+    });
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "push", bundle: "wide.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "pr", title: "Add the page", body: "Done." });
+    // No pull request is open yet at this read, so this `done` is refused.
+    write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
+    await waitFor(w, 3);
+    let facts = JSON.parse(w.files.get(`${SNAP}/snapshot.json`));
+    assert.ok(
+      facts.refusals.some(
+        (r) => r.kind === "push" && /outside the plan's Allowed paths/.test(r.reason),
+      ),
+    );
+    assert.ok(
+      facts.refusals.some((r) => r.kind === "result" && /open pull request/.test(r.reason)),
+    );
+    assert.deepEqual(facts.rulings, ["R1"]);
+    // Now the pull request is open but CI is not green: refused again, and the refusal comes back.
+    write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
+    await waitFor(w, 5);
+    facts = JSON.parse(w.files.get(`${SNAP}/snapshot.json`));
+    assert.ok(
+      facts.refusals.some(
+        (r) => r.kind === "result" && /green CI on the head, and it is PENDING/.test(r.reason),
+      ),
+    );
+    w.ci = "SUCCESS";
+    write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
+    return 0;
+  });
+  assert.ifError(w.chiefError);
+  assert.equal(out.outcome, "done", w.comments.join("|"));
+  assert.deepEqual(releases.at(-1).slice(-2), ["--exit-code", "0"]);
+  // The Delegation was its own sandbox, started by the engine.
+  assert.equal(w.launches.filter((l) => l.stage === "implement").length, 1);
+  assert.equal(w.launches.find((l) => l.stage === "build").factory, true);
+  // Only the good push went out; the wide one never reached git.
+  assert.equal(w.pushes.length, 1);
+  assert.equal(w.pulls[0].branch, "factory/7/attempt-1");
+  assert.ok(w.pulls[0].body.startsWith("Closes #7\n\n"));
+  assert.deepEqual(
+    parseRulingsBlock(w.pulls[0].body).map((r) => r.id),
+    ["R1"],
+  );
+  assert.equal(w.comments.length, 0, "a verified head leaves no failure note");
+});
+
+test("a Ruling made after the pull request is opened rebuilds its body", async () => {
+  const w = world();
+  const sha = "a".repeat(40);
+  const { out } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "pr", title: "t", body: "b" });
+    await waitFor(w, 3);
+    write(w, {
+      kind: "ruling",
+      id: "R1",
+      question: "q",
+      options: ["a", "b"],
+      choice: "b",
+      reason: "r",
+      evidence: [`a.md:1@${sha}`],
+    });
+    await waitFor(w, 5);
+    write(w, { kind: "result", result: "failed" });
+    return 0;
+  });
+  assert.equal(out.outcome, "failed");
+  assert.equal(w.edits.length, 1);
+  assert.deepEqual(
+    parseRulingsBlock(w.edits[0].body).map((r) => r.id),
+    ["R1"],
+  );
+});
+
+test("result: questions ends the Stage as a Decision Request tied to the Claim, released as a done run, never a failure", async () => {
+  const w = world();
+  const { out, releases } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, {
+      kind: "result",
+      result: "questions",
+      questions: [
+        {
+          question: "Which store?",
+          options: ["file", "db"],
+          recommendation: "file",
+          evidence: "docs/a.md:1@" + "a".repeat(40),
+        },
+      ],
+    });
+    return 0;
+  });
+  assert.equal(out.outcome, "questions");
+  assert.equal(w.comments.length, 1);
+  assert.match(w.comments[0], /<!-- factory:build-questions claim=c1 -->/);
+  assert.equal(parseDecisionRequest(w.comments[0]).kinds[0], "questions");
+  assert.doesNotMatch(w.comments[0], /factory:build-failed/);
+  assert.deepEqual(releases.at(-1).slice(-2), ["--exit-code", "0"]);
+});
+
+test("a Chief of Staff that ends with no result is one failed Attempt", async () => {
+  const w = world();
+  const { out, releases } = await run(w, async () => 0);
+  assert.equal(out.outcome, "failed");
+  assert.match(w.comments[0], /<!-- factory:build-failed claim=c1 -->/);
+  assert.deepEqual(releases.at(-1).slice(-2), ["--exit-code", "1"]);
+});
+
+test("a sandbox that fails keeps its exit code, a fired limit included", async () => {
+  const w = world();
+  const { releases } = await run(w, async () => 3);
+  assert.deepEqual(releases.at(-1).slice(-2), ["--exit-code", "3"]);
+});
+
+test("done is checked again by the engine after the Chief of Staff exits", async () => {
+  const w = world({ ci: "SUCCESS" });
+  const { out } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "pr", title: "t", body: "b" });
+    await waitFor(w, 3);
+    write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
+    await waitFor(w, 4);
+    // The head moves after the result was accepted: it is no longer the verified head.
+    w.pull.head = "3".repeat(40);
+    return 0;
+  });
+  assert.equal(out.outcome, "failed");
+  assert.match(w.comments[0], /not a verified head/);
+});
+
+test("a cancelled Stage writes no note and no release, and tears its Delegations down", async () => {
+  const w = world();
+  const controller = new AbortController();
+  const { out, releases } = await run(
+    w,
+    async (opts) => {
+      await waitFor(w, 1);
+      write(w, { kind: "delegate", id: "d1", brief: "x" });
+      await waitFor(w, 3);
+      controller.abort();
+      if (!opts.signal.aborted)
+        await new Promise((r) => opts.signal.addEventListener("abort", r, { once: true }));
+      return 130;
+    },
+    { signal: controller.signal },
+  );
+  assert.equal(out.outcome, "cancelled");
+  assert.equal(releases.length, 0);
+  assert.equal(w.comments.length, 0);
+});
+
+test("an unreadable Outbox file is refused, never thrown", async () => {
+  const w = world();
+  await run(w, async () => {
+    await waitFor(w, 1);
+    w.files.set(`${OUT}/001-x.json`, "{not json");
+    await waitFor(w, 3);
+    const facts = JSON.parse(w.files.get(`${SNAP}/snapshot.json`));
+    assert.equal(facts.refusals[0].kind, "unreadable");
+    write(w, { kind: "result", result: "failed" });
+    return 0;
+  });
+});

@@ -24,7 +24,7 @@ export const MAX_RULINGS = 40;
 
 const PATH_AT_SHA =
   /^([A-Za-z0-9._@+-]+(?:\/[A-Za-z0-9._@+-]+)*):([1-9][0-9]{0,6})(?:-([1-9][0-9]{0,6}))?@([0-9a-f]{40})$/;
-const SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const RULING_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /**
  * The form one piece of evidence takes, or null when it is no evidence GitHub still shows.
@@ -43,7 +43,7 @@ export function evidenceForm(text, { repo, earlier = [] }) {
     if (at[3] !== undefined && Number(at[3]) < Number(at[2])) return null;
     return "path-line";
   }
-  if (!SLUG.test(repo ?? "")) return null;
+  if (!RULING_REPO.test(repo ?? "")) return null;
   const slug = repo.replace(/[.]/g, "\\.");
   const base = `https://github\\.com/${slug}`;
   if (
@@ -63,7 +63,7 @@ export function evidenceForm(text, { repo, earlier = [] }) {
   return null;
 }
 
-const text = (value, cap) => (typeof value === "string" ? untrustedText(value, cap) : "");
+const rulingText = (value, cap) => (typeof value === "string" ? untrustedText(value, cap) : "");
 
 /**
  * Checks a Ruling entry's own fields. Returns the reasons it is refused (none when it holds).
@@ -112,7 +112,7 @@ export function rulingProblems(ruling, where) {
 /** Evidence was checked on its way in; a piece with a space or markup in it is dropped here, never passed through untrustedText (an `@` before a SHA would be broken). */
 const plainEvidence = (e) => (/^[^\s<>`]{1,300}$/.test(String(e)) ? String(e) : "[not shown]");
 
-const oneLine = (value, cap) => text(value, cap).replace(/\s+/g, " ");
+const oneLine = (value, cap) => rulingText(value, cap).replace(/\s+/g, " ");
 
 /**
  * The trusted Rulings block for a pull request body. The engine alone writes it.

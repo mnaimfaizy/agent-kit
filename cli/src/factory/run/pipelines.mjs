@@ -8,6 +8,8 @@
 //   qa        qa-target, qa-start, qa-check, stage-release. QA runs no agent yet.
 //   review    review-target, review-start, review-check, stage-release.
 //   security  security-target, security-start, security-check, stage-release.
+//   build     (only with a Launcher that runs a Chief of Staff) the factory-mode Stage of
+//             build/factory.mjs: a Snapshot, an Outbox, sibling sandboxes for Delegations.
 //
 // Review and security have the seam but no brief builder and no publish step yet (their
 // briefs and the review threads, the audit verdict, are built in the reusable workflows):
@@ -18,6 +20,8 @@
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { createBuildHost } from "../build/host.mjs";
+import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
@@ -41,6 +45,8 @@ export const COMMANDS = Object.freeze({
   securityStart: runSecurityStart,
   securityCheck: runSecurityCheck,
 });
+
+export { limitFlagsOf };
 
 const PLANNER_PROMPT = ".github/agent-pipeline/planner-prompt.md";
 const HEADER_PROMPT = ".github/agent-factory/planner-header-prompt.md";
@@ -83,18 +89,6 @@ function readBytes(path) {
   } catch {
     return null;
   }
-}
-
-/** `--max-turns 5 --max-tokens 9` as the Launcher's `limitFlags` record. */
-export function limitFlagsOf(text) {
-  const words = String(text ?? "")
-    .split(/\s+/)
-    .filter(Boolean);
-  const flags = {};
-  for (let i = 0; i + 1 < words.length; i += 2) {
-    if (words[i].startsWith("--")) flags[words[i].slice(2)] = words[i + 1];
-  }
-  return flags;
 }
 
 /** The planner's brief: the prompts, the fenced issue text and the answers block. */
@@ -219,9 +213,22 @@ function checked(stage, { target, start, check, checkEnv = () => ({}), needsRun 
  * the run: `{ repo, identity, gh, tracker, env, launch, runDir, readTrusted, writeFile, runId, log,
  * issue, stage, attempt, claim, signal }`.
  */
-export function createPipelines(overrides = {}) {
+export function createPipelines(overrides = {}, { factory = false, pumpMs } = {}) {
   const c = { ...COMMANDS, ...overrides };
   return {
+    // The build Stage is the Chief of Staff's factory mode (docs/factory/orchestrate.md).
+    // It is offered only when the Launcher can run one (`launch.factory`): the sweep never
+    // claims a Stage the engine lacks, so a task is never built without one.
+    ...(factory
+      ? {
+          build: createFactoryBuild({
+            commands: { limits: c.limits, release: c.release },
+            makeHost: createBuildHost,
+            step,
+            pumpMs,
+          }),
+        }
+      : {}),
     plan: (ctx) => plan(ctx, c),
     qa: checked("qa", { target: c.qaTarget, start: c.qaStart, check: c.qaCheck }, c),
     review: checked(

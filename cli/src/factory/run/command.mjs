@@ -25,7 +25,7 @@ import { createGithubTracker } from "../tracker/github.mjs";
 import { runFromEnvironment } from "../sweep/run.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
-import { createGh } from "./gh.mjs";
+import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
 import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
@@ -153,7 +153,7 @@ async function runEngine(
     uuid = () => globalThis.crypto.randomUUID(),
     nonce,
     launch,
-    pipelines = createPipelines(),
+    pipelines,
     out,
     err,
   },
@@ -240,11 +240,12 @@ async function runEngine(
     ...(env.HOME ? { HOME: env.HOME } : {}),
   };
   const realLaunch = launch ?? createLauncher({ runner, env: stageEnv, cwd, platform, log });
+  const stagePipelines = pipelines ?? createPipelines({}, { factory: realLaunch.factory === true });
   const runsDir = join(stateDir, "runs");
   const bundleEnv = { GITHUB_REPOSITORY: slug, AGENT_KIT_FACTORY_IDENTITY: identity };
   const engine = createLocalEngine({
     identity,
-    pipelines,
+    pipelines: stagePipelines,
     context: () => ({
       repo: slug,
       identity,
@@ -252,6 +253,11 @@ async function runEngine(
       tracker,
       env: stageEnv,
       launch: realLaunch,
+      git: (args, opts = {}) =>
+        runner("git", args, { cwd, ...(opts.push ? { env: gitPushEnv(secrets.token) } : {}) }),
+      tmpDir: stateDir,
+      now: clock,
+      sleep,
       runDir: (name) => join(runsDir, String(name).replace(/[^A-Za-z0-9._-]/g, "_")),
       readTrusted: (path) => {
         const shown = runner("git", ["show", `HEAD:${path}`], { cwd });

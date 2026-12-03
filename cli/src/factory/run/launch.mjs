@@ -28,7 +28,7 @@ export function signalsOf(signal) {
  * @returns {(opts: object) => Promise<number>} runs one Stage; resolves to the Launcher's exit code
  */
 export function createLauncher({ runner, env, cwd, platform = process.platform, log }) {
-  return ({ signal, ...opts }) =>
+  const launch = ({ signal, ...opts }) =>
     runStage({
       ...opts,
       cwd,
@@ -39,4 +39,9 @@ export function createLauncher({ runner, env, cwd, platform = process.platform, 
       out: (line) => log(`launcher: ${line}`),
       err: (line) => log(`launcher: ${line}`),
     });
+  // The Launcher has no Stage for a factory-mode Chief of Staff yet (a Snapshot mounted
+  // read-only, an Outbox written live): the engine does not offer the build Stage until a
+  // launcher sets this (docs/factory/orchestrate.md, "What is not here yet").
+  launch.factory = false;
+  return launch;
 }
