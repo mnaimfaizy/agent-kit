@@ -270,7 +270,9 @@ def execution_file(tmp_path: Path, final: str) -> Path:
     return path
 
 
-def run_collect(tmp_path: Path, report: str | None, execution: Path | None) -> tuple[subprocess.CompletedProcess, str]:
+def run_collect(
+    tmp_path: Path, report: str | None, execution: Path | None, extra_env: dict | None = None
+) -> tuple[subprocess.CompletedProcess, str]:
     report_path = tmp_path / ".tmp" / "security-audit-report.md"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     if report is None:
@@ -286,6 +288,7 @@ def run_collect(tmp_path: Path, report: str | None, execution: Path | None) -> t
         "EXECUTION_FILE": str(execution) if execution else "",
         "GITHUB_ENV": str(tmp_path / "github_env"),
         "GITHUB_OUTPUT": str(github_output),
+        **(extra_env or {}),
     }
     result = run_bash(
         audit_step("Collect transcript")["run"],
@@ -751,6 +754,93 @@ def test_security_response_requires_security_finding_triage() -> None:
     assert "security-finding-triage" in first_line(text, "- `triage <target>`"), "triage mode must name the skill"
 
 
+# The Factory's security Stage (docs/factory/security.md): the `factory` input is
+# off by default, and with it on nothing public carries a finding's count or severity.
+
+
+def workflow_call() -> dict:
+    data = yaml.safe_load(read(WORKFLOW))
+    return (data[True] if True in data else data["on"])["workflow_call"]
+
+
+def test_the_factory_input_is_off_by_default_and_the_result_output_is_a_bare_verdict() -> None:
+    call = workflow_call()
+    assert call["inputs"]["factory"]["default"] is False
+    assert call["inputs"]["factory"]["required"] is False
+    assert call["outputs"]["result"]["value"] == "${{ jobs.security_audit.outputs.result }}"
+    job = yaml.safe_load(read(WORKFLOW))["jobs"]["security_audit"]
+    assert job["outputs"] == {"result": "${{ steps.factory_result.outputs.result }}"}
+    assert audit_step("Factory result (a bare verdict)")["if"] == "${{ always() && inputs.factory }}"
+
+
+def test_with_factory_no_comment_carries_the_count() -> None:
+    # The counts-only comment and the Launcher path's status comment are off. The
+    # outcome edit has no comment to edit, since it needs the status step's comment id.
+    for name in ("PR comment (counts only)", "Post the status comment"):
+        assert "!inputs.factory" in audit_step(name)["if"], name
+    assert "steps.status.outputs.comment_id != ''" in audit_step("Edit the status comment to the outcome")["if"]
+
+
+def test_with_factory_the_publisher_prints_nothing_to_the_log() -> None:
+    publish = audit_step("Publish draft GHSA (required private delivery)")
+    assert publish["env"]["FACTORY"] == "${{ inputs.factory }}"
+    assert '"$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null' in publish["run"]
+
+
+def test_with_factory_collect_logs_no_final_line_and_no_report_metadata(tmp_path: Path) -> None:
+    report = "- **Mode:** pr\n- **Max severity:** high\n- **Finding count:** 3\n\n### F1 — x\n"
+    result, outputs = run_collect(
+        tmp_path, report, execution_file(tmp_path, "audit complete: 3 findings"), {"FACTORY": "true"}
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    log = result.stdout + result.stderr
+    for leak in ("Final line", "findings", "Max severity", "Finding count", "F-heading", "high"):
+        assert leak not in log.replace("bytes", ""), leak
+    # The empty-report flag still reaches the private delivery.
+    result, outputs = run_collect(tmp_path, None, None, {"FACTORY": "true"})
+    assert result.returncode != 0 and "empty_report=true" in outputs
+
+
+def test_without_factory_collect_logs_what_it_always_did(tmp_path: Path) -> None:
+    result, _ = run_collect(tmp_path, REPORT, execution_file(tmp_path, "audit complete: 0 findings"))
+    assert "Final line: matched (0 findings)" in result.stdout
+    assert "Finding count: 0" in result.stdout
+
+
+def run_factory_result(tmp_path: Path, **env: str) -> str:
+    out = tmp_path / "factory_output"
+    out.write_text("", encoding="utf-8")
+    base = {"LAUNCHER": "true", "STAGE_CODE": "0", "SCAN": "skipped", "EMPTY_REPORT": "",
+            "PUBLISHED": "success", "MISMATCH": "false", "COUNT": "0"}
+    result = run_bash(
+        audit_step("Factory result (a bare verdict)")["run"],
+        env={**os.environ, **base, **env, "GITHUB_OUTPUT": str(out)},
+        capture_output=True, text=True, check=False, cwd=tmp_path,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "" and result.stderr == ""
+    return out.read_text(encoding="utf-8").strip()
+
+
+def test_the_factory_result_is_clean_only_for_a_completed_filed_audit_with_no_finding(tmp_path: Path) -> None:
+    assert run_factory_result(tmp_path) == "result=clean"
+    assert run_factory_result(tmp_path, LAUNCHER="", SCAN="success", STAGE_CODE="") == "result=clean"
+    for change in (
+        {"COUNT": "2"},
+        {"COUNT": ""},
+        {"COUNT": "0 "},
+        {"PUBLISHED": "failure"},
+        {"PUBLISHED": "skipped"},
+        {"MISMATCH": "true"},
+        {"EMPTY_REPORT": "true"},
+        {"STAGE_CODE": "3"},
+        {"STAGE_CODE": ""},
+        {"LAUNCHER": "", "SCAN": "failure", "STAGE_CODE": ""},
+        {"LAUNCHER": "", "SCAN": "skipped", "STAGE_CODE": ""},
+    ):
+        assert run_factory_result(tmp_path, **change) == "result=held", change
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -793,4 +883,10 @@ if __name__ == "__main__":
     test_security_audit_stops_first_without_a_threat_pack()
     test_security_audit_says_who_files_the_draft_advisory()
     test_security_response_requires_security_finding_triage()
+    test_the_factory_input_is_off_by_default_and_the_result_output_is_a_bare_verdict()
+    test_with_factory_no_comment_carries_the_count()
+    test_with_factory_the_publisher_prints_nothing_to_the_log()
+    test_with_factory_collect_logs_no_final_line_and_no_report_metadata(Path(tempfile.mkdtemp()))
+    test_without_factory_collect_logs_what_it_always_did(Path(tempfile.mkdtemp()))
+    test_the_factory_result_is_clean_only_for_a_completed_filed_audit_with_no_finding(Path(tempfile.mkdtemp()))
     print("security-audit contract seam tests passed")

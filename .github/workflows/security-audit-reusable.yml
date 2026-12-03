@@ -121,6 +121,15 @@ on:
         required: false
         type: boolean
         default: false
+      factory:
+        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no counts-only or status comment, no report metadata in the job log), and the `result` output says only `clean` or `held`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      result:
+        description: "With `factory`: `clean` when the audit completed, its draft advisory was filed and it reported no finding; `held` otherwise. Empty without `factory` or when the audit did not run. Never a count or a severity."
+        value: ${{ jobs.security_audit.outputs.result }}
     secrets:
       advisories_token:
         description: "Token with repository security advisories write. Not exposed to the agent."
@@ -178,6 +187,8 @@ jobs:
     # them, or a job killed at its timeout would lose the transcript. The
     # claude-code-action path keeps 45.
     timeout-minutes: ${{ (inputs.harness == 'codex' || github.repository == 'mnaimfaizy/agent-kit') && 70 || 45 }}
+    outputs:
+      result: ${{ steps.factory_result.outputs.result }}
     env:
       MODE: ${{ inputs.mode }}
       THREAT_MODEL_PATH: ${{ inputs.threat_model_path }}
@@ -613,7 +624,7 @@ jobs:
       # The Launcher path's status comment, posted as the run starts (ADR 0026).
       - name: Post the status comment
         id: status
-        if: ${{ steps.settings.outputs.launcher == 'true' && inputs.mode == 'pr' && inputs.pr_number != '' }}
+        if: ${{ steps.settings.outputs.launcher == 'true' && inputs.mode == 'pr' && inputs.pr_number != '' && !inputs.factory }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
@@ -1122,6 +1133,9 @@ jobs:
           EXECUTION_FILE: ${{ steps.scan.outputs.execution_file }}
           LAUNCHER: ${{ steps.settings.outputs.launcher }}
           STAGE_CODE: ${{ steps.launch.outputs.code }}
+          # The Factory's security Stage logs no report metadata: a count or a
+          # severity in this public log would leak what a status must not.
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1157,19 +1171,22 @@ jobs:
 
             # Whether the agent believed it wrote a report. Its final message is
             # agent-authored, so log only a whole-message match of the closed
-            # pattern the prompt asks for, and never the message itself.
-            FINAL=""
-            if [ -n "${EXECUTION_FILE:-}" ] && [ -f "$EXECUTION_FILE" ]; then
-              FINAL="$(jq -rs 'flatten | map(select(type == "object" and .type? == "result")) | last | .result // empty' \
-                "$EXECUTION_FILE" 2>/dev/null || true)"
-            fi
-            FINAL="$(printf '%s' "$FINAL" | sed -e 's/[[:space:]]*$//')"
-            if [ -z "$FINAL" ]; then
-              echo "Final line: (absent)"
-            elif [[ "$FINAL" != *$'\n'* ]] && [[ "$FINAL" =~ ^audit\ complete:\ ([0-9]{1,6})\ findings$ ]]; then
-              echo "Final line: matched (${BASH_REMATCH[1]} findings)"
-            else
-              echo "Final line: (unrecognized)"
+            # pattern the prompt asks for, and never the message itself. The
+            # Factory logs none of it: the matched line carries the count.
+            if [ "${FACTORY:-}" != true ]; then
+              FINAL=""
+              if [ -n "${EXECUTION_FILE:-}" ] && [ -f "$EXECUTION_FILE" ]; then
+                FINAL="$(jq -rs 'flatten | map(select(type == "object" and .type? == "result")) | last | .result // empty' \
+                  "$EXECUTION_FILE" 2>/dev/null || true)"
+              fi
+              FINAL="$(printf '%s' "$FINAL" | sed -e 's/[[:space:]]*$//')"
+              if [ -z "$FINAL" ]; then
+                echo "Final line: (absent)"
+              elif [[ "$FINAL" != *$'\n'* ]] && [[ "$FINAL" =~ ^audit\ complete:\ ([0-9]{1,6})\ findings$ ]]; then
+                echo "Final line: matched (${BASH_REMATCH[1]} findings)"
+              else
+                echo "Final line: (unrecognized)"
+              fi
             fi
           fi
 
@@ -1183,6 +1200,9 @@ jobs:
 
           echo "Report bytes: $(wc -c < "$REPORT" | tr -d '[:space:]')"
           echo "Session transcript bytes: $(wc -c < "$SESSION" | tr -d '[:space:]')"
+          # The Factory stops here: the metadata below names the count and the
+          # severity, and the Stage check says nothing but `passed` or `held`.
+          if [ "${FACTORY:-}" = true ]; then exit 0; fi
           # The report is written by the agent step and this log is world-readable,
           # so no line of the report may reach stdout. Read one key at a time and
           # emit its value only when the whole value matches a closed pattern.
@@ -1233,6 +1253,7 @@ jobs:
           SECURITY_AUDIT_MODE: ${{ inputs.mode }}
           SCRIPT_SHA256: ${{ steps.stage.outputs.publisher_sha256 }}
           STAGED_DIR: ${{ steps.stage.outputs.dir }}
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1243,10 +1264,16 @@ jobs:
           # Staged before the scan from a trusted commit; never the workspace copy.
           SCRIPT="$STAGED_DIR/publish-draft-advisory.sh"
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
-          "$SCRIPT" \
-            "$REPORT_PATH" \
-            "$cli_log" \
-            "$session"
+          # The Factory's run prints none of the script's report metadata
+          # (count, severity): it reaches GITHUB_OUTPUT, not the log.
+          if [ "${FACTORY:-}" = true ]; then
+            "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null
+          else
+            "$SCRIPT" \
+              "$REPORT_PATH" \
+              "$cli_log" \
+              "$session"
+          fi
 
       - name: Optional email notification
         if: ${{ success() && inputs.notify_email }}
@@ -1365,7 +1392,7 @@ jobs:
 
       # The status comment carries the count on the Launcher path.
       - name: PR comment (counts only)
-        if: ${{ success() && steps.settings.outputs.launcher != 'true' && inputs.mode == 'pr' && steps.finding_count.outputs.count != '0' && inputs.pr_number != '' }}
+        if: ${{ success() && steps.settings.outputs.launcher != 'true' && inputs.mode == 'pr' && steps.finding_count.outputs.count != '0' && inputs.pr_number != '' && !inputs.factory }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
@@ -1397,3 +1424,33 @@ jobs:
           SCRIPT="$STAGED_DIR/status-comment.sh"
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
           "$SCRIPT" finish "$COMMENT_ID"
+
+      # The Factory's security Stage reads one bare word from this audit: clean
+      # or held. Clean needs the agent to have completed, its report to have been
+      # filed as a private draft advisory, and no finding in it. Anything else
+      # (a failed or skipped step, a format mismatch, a missing count) is held.
+      # The word never carries a count or a severity.
+      - name: Factory result (a bare verdict)
+        id: factory_result
+        if: ${{ always() && inputs.factory }}
+        env:
+          LAUNCHER: ${{ steps.settings.outputs.launcher }}
+          STAGE_CODE: ${{ steps.launch.outputs.code }}
+          SCAN: ${{ steps.scan.outcome }}
+          EMPTY_REPORT: ${{ steps.collect.outputs.empty_report }}
+          PUBLISHED: ${{ steps.publish.outcome }}
+          MISMATCH: ${{ steps.publish.outputs.format_mismatch }}
+          COUNT: ${{ steps.finding_count.outputs.count }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          result=held
+          if [ "$PUBLISHED" = success ] && [ "${COUNT:-}" = 0 ] && [ "${MISMATCH:-}" != true ] \
+            && [ "${EMPTY_REPORT:-}" != true ]; then
+            if [ "${LAUNCHER:-}" = true ]; then
+              [ "${STAGE_CODE:-}" = 0 ] && result=clean
+            else
+              [ "$SCAN" = success ] && result=clean
+            fi
+          fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
