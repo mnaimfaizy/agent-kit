@@ -1824,7 +1824,7 @@ jobs:
             else
               reason="the push or the pull request failed"
             fi
-            body="$(printf '<!-- factory:build-failed claim=%s -->\nThe build Stage'"'"'s attempt %s ended without a verified head, so nothing was merged forward and the task is built again. It counts as one failed Attempt.\n\n- %s\n' "$CLAIM" "$ATTEMPT" "$reason")"
+            body="$(printf '<!-- factory:build-failed v=1 claim=%s -->\nThe build Stage'"'"'s attempt %s ended without a verified head, so nothing was merged forward and the task is built again. It counts as one failed Attempt.\n\n- %s\n' "$CLAIM" "$ATTEMPT" "$reason")"
           fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="$body" > /dev/null
           echo "Recorded how the build Stage ended."

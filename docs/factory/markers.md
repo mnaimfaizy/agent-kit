@@ -42,7 +42,7 @@ The `agent-kit-review` and `qa-report` markers are a Stage's own report on a pul
 
 Every marker above that had no version before this Kit is read in both forms. The contract tests are `scripts/factory-markers.test.mjs` (each marker: the writer names `v=1`, the unversioned text reads back the same, an unknown version is not read; and a scan that fails when the Kit writes a marker the table does not name) and the sweep-core fixtures in `scripts/fixtures/factory/sweep/`, among them `claim-of-the-previous-unversioned-form-is-read.json` and `claim-of-an-unknown-version-is-ignored.json`.
 
-**One writer is not versioned yet.** The build workflow's fallback note for a build that left nothing (`.github/workflows/agent-implement-reusable.yml`, the step "Record how the build Stage ended") still writes `<!-- factory:build-failed claim=<n> -->`, the previous form, which the sweep reads. Moving it to `v=1` is a decision request of ticket #520, pending.
+The build workflow's fallback note for a build that left nothing (`.github/workflows/agent-implement-reusable.yml`, the step "Record how the build Stage ended") writes `<!-- factory:build-failed v=1 claim=<n> -->` too.
 
 ## Adding or changing a marker
 

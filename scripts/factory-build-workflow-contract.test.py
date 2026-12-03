@@ -292,7 +292,7 @@ def test_the_report_posts_the_note_the_check_left_and_a_note_for_a_stage_that_le
     assert done.returncode == 0 and calls == []
     # The check's own note (a refused diff, or a wider-paths request), as the trusted step wrote it.
     for ending in ("failed", "wider-paths"):
-        note = f"<!-- factory:build-failed claim=b7 -->\nmulti\nline {ending}"
+        note = f"<!-- factory:build-failed v=1 claim=b7 -->\nmulti\nline {ending}"
         done, calls = run_record({"ENDING": ending, "NOTE": b64(note), "PUBLISH": "failure", "PR_URL": ""})
         assert done.returncode == 0, done.stdout + done.stderr
         assert calls == [["api", "-X", "POST", "repos/o/r/issues/7/comments", "-f", f"body={note}"]]
@@ -306,11 +306,11 @@ def test_the_report_posts_the_note_the_check_left_and_a_note_for_a_stage_that_le
         assert done.returncode == 0, done.stdout + done.stderr
         assert len(calls) == 1 and calls[0][:5] == ["api", "-X", "POST", "repos/o/r/issues/7/comments", "-f"]
         body = calls[0][5].removeprefix("body=")
-        assert body.startswith("<!-- factory:build-failed claim=b7 -->\n") and said in body and "attempt 2" in body
+        assert body.startswith("<!-- factory:build-failed v=1 claim=b7 -->\n") and said in body and "attempt 2" in body
     # The sweep reads that marker back for exactly this Claim, from the engine alone.
     read = node_eval(
         'import { buildFailureFor } from "./cli/src/factory/build/notes.mjs";'
-        'const body = "<!-- factory:build-failed claim=b7 -->\\nx";'
+        'const body = "<!-- factory:build-failed v=1 claim=b7 -->\\nx";'
         'const bot = "github-actions[bot]";'
         "console.log(JSON.stringify(buildFailureFor([{ id: 1, author: bot, body }], (l) => l === bot, 'b7')));"
     )
