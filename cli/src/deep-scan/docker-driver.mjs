@@ -32,6 +32,7 @@
 // scan's only route to the internet.
 
 import { isIPv4 } from "node:net";
+import { firstLine } from "../exec.mjs";
 import { layerDockerfile, pinnedHarnessImage } from "../harness/install-layer.mjs";
 import { startEgressProxy } from "./egress.mjs";
 import { refuseMusl } from "./preflight.mjs";
@@ -195,30 +196,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         throw new StepFailed([`FAILED  the setup network is not isolated: ${why}.`, ENDS_HERE]);
       }
       resources.push(["container", name]);
-      must(
-        await docker([
-          "run",
-          "--detach",
-          "--init",
-          "--name",
-          name,
-          "--label",
-          label,
-          ...(runtime.dockerRuntime ? ["--runtime", runtime.dockerRuntime] : []),
-          "--network",
-          network,
-          "--security-opt",
-          "no-new-privileges",
-          "--workdir",
-          "/workspace",
-          "--entrypoint",
-          "tail",
-          sandboxImage,
-          "-f",
-          "/dev/null",
-        ]),
-        "starting the sandbox",
-      );
+      await runSandbox("starting the sandbox");
       await onAlone(network, "the setup network");
       return {
         isolation: setupRelay
@@ -244,6 +222,36 @@ export function dockerDriver({ runtime, id, call, plan }) {
 
     /** The harness is already in the image. */
     async installAgent() {},
+
+    /**
+     * The archive `script` writes to its output, run as root in the sandbox
+     * (ADR 0047). Through `docker exec`, never `docker cp`, which under gVisor
+     * cannot read what the sandbox wrote (#404).
+     */
+    async carryOut(script, { maxBytes }) {
+      const r = await docker(
+        ["exec", "--user", "0:0", "--workdir", "/", name, "sh", "-c", script],
+        { maxOutput: maxBytes },
+      );
+      if (r.truncated) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };
+      if (r.status !== 0) {
+        return {
+          error: `tar exited ${r.status ?? "abnormally"}: ${firstLine(r.stderr) || "no output"}`,
+        };
+      }
+      return { data: r.stdout };
+    },
+
+    /**
+     * Remove the sandbox, and every process in it, and start a fresh one from
+     * the same image on the same network, which the cut left with nothing to
+     * reach (ADR 0047). It keeps the sandbox's name.
+     */
+    async renew() {
+      must(await docker(["rm", "--force", name]), "removing the setup container");
+      await runSandbox("starting the agent's container");
+      await onAlone(network, "its network");
+    },
 
     /** The setup egress was opened with the network: the proxy's variables. */
     async openSetupEgress(registries) {
@@ -391,6 +399,34 @@ export function dockerDriver({ runtime, id, call, plan }) {
       }));
     },
   };
+
+  /** `docker run` of the sandbox, on its one network, idle until a step execs. */
+  async function runSandbox(what) {
+    must(
+      await docker([
+        "run",
+        "--detach",
+        "--init",
+        "--name",
+        name,
+        "--label",
+        label,
+        ...(runtime.dockerRuntime ? ["--runtime", runtime.dockerRuntime] : []),
+        "--network",
+        network,
+        "--security-opt",
+        "no-new-privileges",
+        "--workdir",
+        "/workspace",
+        "--entrypoint",
+        "tail",
+        sandboxImage,
+        "-f",
+        "/dev/null",
+      ]),
+      what,
+    );
+  }
 
   async function closeProxy() {
     if (proxy) {

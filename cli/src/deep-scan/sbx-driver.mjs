@@ -370,24 +370,7 @@ export function sbxDriver({ id, call, plan }) {
     },
 
     async start() {
-      created = true;
-      must(
-        await sbx([
-          "create",
-          "--name",
-          name,
-          "--no-progress",
-          "--pull",
-          "never",
-          "-t",
-          template,
-          ...plan.installLayer.env.flatMap((v) => ["-e", v]),
-          "shell",
-        ]),
-        "creating the sandbox",
-        { showOutput: true },
-      );
-      if (plan.installLayer.npm !== undefined) await installPackage(plan.installLayer);
+      await create("creating the sandbox");
     },
 
     async copyIn(tar, what) {
@@ -414,6 +397,54 @@ export function sbxDriver({ id, call, plan }) {
 
     /** The harness is in the sandbox already: nothing to install. */
     async installAgent() {},
+
+    /**
+     * The archive `script` writes, run as root in the sandbox into a file
+     * there, checked for size, then copied to a private host folder with
+     * `sbx cp` and read (ADR 0047).
+     */
+    async carryOut(script, { maxBytes }) {
+      const inside = "/tmp/agent-kit-carry.tar";
+      const made = await exec(
+        `( ${script} ) > ${inside} || exit 3; [ "$(wc -c < ${inside})" -le ${maxBytes} ] || exit 5`,
+        { user: "root", workdir: null },
+      );
+      if (made.status === 5) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };
+      if (made.status !== 0) {
+        return {
+          error: `tar exited ${made.status ?? "abnormally"}: ${firstLine(made.stderr) || "no output"}`,
+        };
+      }
+      const into = mkdtempSync(join(hostDir(), "carry-"));
+      try {
+        const r = await sbx(["cp", `${name}:${inside}`, "."], { cwd: into });
+        if (r.status !== 0)
+          return { error: `sbx cp failed: ${firstLine(r.stderr) || `exit ${r.status}`}` };
+        const entries = readdirSync(into);
+        const file = entries.length === 1 ? join(into, entries[0]) : null;
+        if (file === null || !lstatSync(file).isFile()) return { error: "sbx cp gave no one file" };
+        if (lstatSync(file).size > maxBytes) {
+          return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };
+        }
+        return { data: readFileSync(file) };
+      } finally {
+        rmSync(into, { recursive: true, force: true });
+      }
+    },
+
+    /**
+     * Remove the sandbox, and every process in it, and create a fresh one
+     * from the same template, by the same name, then check from the host that
+     * it has no network rule (ADR 0047). The cut removed every rule first.
+     */
+    async renew() {
+      must(await sbx(["rm", "--force", name]), "removing the setup sandbox");
+      await create("creating the agent's sandbox");
+      const left = await this.egressLeft();
+      if (left !== null) {
+        throw new StepFailed([`FAILED  the agent's sandbox has a network: ${left}.`, ENDS_HERE]);
+      }
+    },
 
     async openSetupEgress(registries) {
       const resources = sbxResources(registries);
@@ -555,6 +586,31 @@ export function sbxDriver({ id, call, plan }) {
       if (host) rmSync(host, { recursive: true, force: true });
     },
   };
+
+  /**
+   * `sbx create` of the sandbox from the template; a Custom harness's package
+   * is installed in it before anything is copied in.
+   */
+  async function create(what) {
+    created = true;
+    must(
+      await sbx([
+        "create",
+        "--name",
+        name,
+        "--no-progress",
+        "--pull",
+        "never",
+        "-t",
+        template,
+        ...plan.installLayer.env.flatMap((v) => ["-e", v]),
+        "shell",
+      ]),
+      what,
+      { showOutput: true },
+    );
+    if (plan.installLayer.npm !== undefined) await installPackage(plan.installLayer);
+  }
 
   function sandboxTeardown() {
     return [

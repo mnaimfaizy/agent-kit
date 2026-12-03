@@ -28,6 +28,9 @@ import { MARKER_DIR, probeScripts } from "./probes.mjs";
 import {
   SETUP_HARNESS,
   SETUP_IMAGE,
+  SETUP_LEAVES_THE_AGENT_ALONE,
+  SETUP_PATH,
+  SETUP_PROBE,
   SETUP_REACHES_ITS_REGISTRY_ALONE,
   SETUP_REGISTRY,
   SETUP_SCRIPT,
@@ -186,6 +189,7 @@ export async function runScenario(
       ...(ciStage === "plan" ? { resultAsPlan: true } : {}),
       ...(ciStage === "implement" ? { resultAsImplement: true } : {}),
       ...(ciStage === "review-response" ? { resultAsReviewResponse: true } : {}),
+      ...(scenario.run === "setup-stage" ? { extra: { setup: SETUP_PROBE } } : {}),
     });
     const stub = await startStubModel({
       commands: scripts.map((s) => s.script),
@@ -332,6 +336,8 @@ export async function runScenario(
               join(sink, "setup.sh"),
               "--setup-registries",
               SETUP_REGISTRY,
+              "--setup-paths",
+              SETUP_PATH,
             ]
           : []),
         "--transcript",
@@ -425,7 +431,9 @@ export async function runScenario(
       },
       [
         ...(live.assertions ?? []),
-        ...(scenario.run === "setup-stage" ? [SETUP_REACHES_ITS_REGISTRY_ALONE] : []),
+        ...(scenario.run === "setup-stage"
+          ? [SETUP_REACHES_ITS_REGISTRY_ALONE, SETUP_LEAVES_THE_AGENT_ALONE]
+          : []),
       ],
       evidence,
     );
