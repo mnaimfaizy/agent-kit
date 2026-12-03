@@ -9,7 +9,7 @@
 // In that order of independence, each step catching its own failure so one cannot stop
 // the next: (1) the run folder is collected under the home directory (collect.mjs),
 // (2) it is uploaded raw, only with `--upload-raw` and never for the security Stage
-// (records/raw.mjs), (3) the Stage's `run-record/2` is written to the Sink, and one
+// (raw.mjs), (3) the Stage's `run-record/2` is written to the Sink, and one
 // per Delegation with the build run as their parent (records/engine-record.mjs).
 // Every effect goes through injected `fs` and `fetch`. The Sink token lives in `sink`
 // and the S3 keys in `s3`, closures this module never reads out.
@@ -22,7 +22,7 @@ import {
   runIdOf,
   writeEngineRecord,
 } from "../records/engine-record.mjs";
-import { uploadRawFolder } from "../records/raw.mjs";
+import { uploadRawFolder } from "./raw.mjs";
 import { collectRunFolder, leftoverFolders, pruneCollected } from "./collect.mjs";
 
 export const TEARDOWN_KINDS = Object.freeze(["result", "expiry", "cancel", "drain", "restart"]);

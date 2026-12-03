@@ -33,7 +33,7 @@ import { acquireLock, stateDirOf } from "../engine/lockfile.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { runFromEnvironment } from "../sweep/run.mjs";
 import { claimsOf } from "../sweep/sweep-core.mjs";
-import { createS3 } from "../records/s3.mjs";
+import { createS3 } from "./s3.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
