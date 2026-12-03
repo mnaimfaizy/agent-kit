@@ -1,0 +1,85 @@
+# Label ownership by evidence
+
+People can always steer, and a wrong label never skips a Stage. Every sweep derives what each factory issue's evidence supports, lets a person with write access make one of six **Human moves**, and reverts anything else. There is no guard workflow and no list of who owns a label: the decision is [ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md), and the sweep is [the Dispatcher](dispatcher.md).
+
+## The six Human moves
+
+A person with write access (`admin` or `write`, read from the repository) may:
+
+| Move           | The label change                                       | What the sweep does                                                                         |
+| -------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Enter          | add `factory:queued` to an issue with no Factory state | Releases any older live Claim, writes the restart marker, plans as normal                   |
+| Pause, unpause | add or remove `factory:paused`                         | Nothing starts while it stays; moves apply at once                                          |
+| Needs decision | set `factory:needs-decision` from any state            | Cancels the Stage run and releases the live Claim `stopped`                                 |
+| Answer         | swap `factory:needs-decision` for `factory:queued`     | Reads the answers as [Decision Requests](decisions.md) say                                  |
+| Restart        | set `factory:queued` from any non-terminal state       | Releases the live Claim, writes the restart marker: the [Attempts](attempts.md) start again |
+| Withdraw       | remove every factory label                             | See the limits below                                                                        |
+
+No forward jump is a Human move: a person who wants to merge merges, and the gate records `merged`. `factory:merged` is terminal: nothing leaves it. A Triage-only user has no moves.
+
+## The actor
+
+The actor of a move comes from the issue's timeline, never from the event that woke the sweep. The tracker read carries each issue's labeled and unlabeled events and each comment's last editor; the sweep takes the latest event that added each state label now on the issue, and the state label in force just before it is where the move came from (a person who removes the old label in the web UI and then adds the new one, within two minutes, still moved from the old). The sweep reads the repository permission of each distinct mover once per run. If it cannot read them it judges no label that run and says so.
+
+## What the evidence supports
+
+Each state rests on what its trusted writer left (the engine's identity for Claims, Plan headers and Decision Requests; a write user for replies; the engine for Stage checks, [ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md)):
+
+| State            | Supported by                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planning`       | a plan Claim                                                                                                                                             |
+| `planned`        | a valid Plan header, or a plan Claim released `done`                                                                                                     |
+| `building`       | a build Claim                                                                                                                                            |
+| `reviewing`      | a build Claim released `done`, a review Claim, or the build Attempt's pull request with green CI                                                         |
+| `checking`       | a review Claim released `done`, or the engine's `factory/review` success on the head                                                                     |
+| `ready-to-merge` | the same: [the merge gate](merge-gate.md) itself checks QA, security and the head, and sends the task back                                               |
+| `merged`         | a merged pull request on one of the task's own branches                                                                                                  |
+| `needs-decision` | the engine asked (a Decision Request, a not-ready or empty-answer note) and no Claim was written since                                                   |
+| `queued`         | the engine's own return (the newest Claim is a plan Claim released `failed`, `expired`, `error` or `lost-race`), or a live Claim written after the label |
+
+A label ranked above its evidence is a forward jump. A label below it is the sweep's own to move (a failed Attempt goes back to `planned`), unless a Stage runs under a live Claim of a later state. A label the evidence supports is left alone whoever set it; one it does not support is a Human move or a wrong move.
+
+## Evidence that someone else edited is void
+
+A comment the engine wrote counts only while the engine is also its last editor.
+
+- **A Claim** edited by anyone else is treated as expired: the Stage run is cancelled by its nonce, the comment is rewritten as released `expired`, and it counts as one failed Attempt. Until then its label is not judged.
+- **A Plan header** edited by anyone else is a plan the sweep cannot read: one failed Attempt, as for a malformed plan.
+- **Any other engine comment** (a Decision Request, a release comment, a note) edited by anyone else is not there as a question or an answer target. That the engine asked still stands for `needs-decision`, so an edit cannot make a question skippable.
+- **A reply** with `A<n>:` answers, edited by someone other than its author, is not read.
+
+## A wrong move is reverted
+
+The sweep puts the label back to the state the evidence supports (where the engine asked and nothing has run since, that is `needs-decision`, which restores it rather than escalating), or takes the label off when the evidence supports no state. It leaves one comment per issue per wrong label, found by its marker, edited in place with a count and the latest actor:
+
+```
+<!-- factory:revert label=factory:merged count=2 actor=bob at=2026-12-02T09:00:00Z -->
+```
+
+`at` is the offending event's time, so a revert whose label write failed and is retried is not counted twice. A revert is never an Attempt (no Claim is released as failed), never a Decision Request, and never starts a Stage in the same sweep.
+
+Two state labels at once: the newest move wins when it is an allowed Human move; otherwise the evidence-backed label stays and the other comes off. When both are backed by evidence (a sweep that stopped between its two writes), the newer stays and the older comes off with no comment. `factory:paused` is judged on its own: only a write user adds or removes it, and the sweep's own reversal of a pause move is not read as a move.
+
+## Trigger labels
+
+An `agent:*` label (a pipeline Trigger label) on an issue that carries a factory label is taken off with one comment, `<!-- factory:trigger-refused -->`, said once. The Factory runs its own Stages, so a stray trigger starts nothing here. This needs no timeline.
+
+## Limits
+
+- **Withdraw** removes every factory label, so a label read no longer finds the issue and its Claim is not released then. A task entered again later releases it (enter releases any older live Claim), and a late Stage result is ignored by its nonce. A withdraw by a person without write access is not reverted: nothing finds the issue.
+- A label with no event in the newest 100 timeline events (or no timeline at all, as in an older read) is not judged.
+- A backward move to a state the evidence still supports and that no live Claim contradicts is the sweep's own kind of move and is not reverted.
+- A pipeline workflow that wakes on the Trigger label still starts before the sweep takes the label off; refusing it there is outside the Factory's files.
+
+## Where it lives
+
+| Part                                          | File                                          |
+| --------------------------------------------- | --------------------------------------------- |
+| Voided evidence                               | `cli/src/factory/labels/voided.mjs`           |
+| The timeline: movers and where they came from | `cli/src/factory/labels/timeline.mjs`         |
+| The six moves                                 | `cli/src/factory/labels/moves.mjs`            |
+| What the evidence supports                    | `cli/src/factory/labels/evidence.mjs`         |
+| The comments and their markers                | `cli/src/factory/labels/revert.mjs`           |
+| Reconciling one issue                         | `cli/src/factory/labels/reconcile.mjs`        |
+| The tracker's timeline and editor read        | `cli/src/factory/tracker/github.mjs`          |
+| Fixtures                                      | `scripts/fixtures/factory/sweep/label-*.json` |

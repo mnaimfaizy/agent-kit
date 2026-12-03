@@ -4,7 +4,7 @@ A hung, failed or flaky Stage never blocks a task forever and never loops. The s
 
 ## The Claim carries the count
 
-A Claim is `<!-- factory:claim v=1 engine=… claim=<nonce> stage=<s> attempt=<n> run=<id> expires=<ISO> -->`. The newest Claim comment holds the Attempt number `n`, and the Claims before it hold the outcome of each earlier try (`released=done | failed | expired | error | question | stopped`). The sweep counts nothing anywhere else. A Decision Request that a person answered starts the count again: only Claims written after it count.
+A Claim is `<!-- factory:claim v=1 engine=… claim=<nonce> stage=<s> attempt=<n> run=<id> expires=<ISO> -->`. The newest Claim comment holds the Attempt number `n`, and the Claims before it hold the outcome of each earlier try (`released=done | failed | expired | error | question | stopped`). The sweep counts nothing anywhere else. A Decision Request that a person answered starts the count again: only Claims written after it count. So does a restart or an enter, a [Human move](labels.md): only Claims written after its `factory:restart` comment count. A Claim someone else edited is void and counts as an expired one.
 
 A Claim expires the Stage job's timeout plus 15 minutes after it is written (`limits.<stage>.minutes` plus the grace).
 
