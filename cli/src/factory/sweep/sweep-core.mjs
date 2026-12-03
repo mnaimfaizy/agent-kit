@@ -240,10 +240,15 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // A Decision Request starts the Attempt count again: only Claims written
     // after the latest one count, so an answered task gets a fresh set.
     const lastRequest = latestDecisionRequest(issue.comments, isEngine);
-    // An `attempts` request resets the count only once a person re-queues the
-    // task: while the task is still in a running state, its request posted but
-    // the move not landed, the failed Attempts still stand.
-    const resets = lastRequest && (state === "queued" || !lastRequest.kinds.includes("attempts"));
+    // An `attempts` request resets the count once a person re-queues the task
+    // (it is queued, or a Claim was written after the request). Only while its
+    // request is posted and the move to `needs-decision` has not landed do the
+    // failed Attempts still stand.
+    const resets =
+      lastRequest &&
+      (state === "queued" ||
+        !lastRequest.kinds.includes("attempts") ||
+        claims.some((c) => Number(c.commentId) > Number(lastRequest.commentId)));
     const afterRequest = (c) => !resets || Number(c.commentId) > Number(lastRequest.commentId);
     // A Claim whose Stage check said `error` in this sweep (it is released below).
     const erroredNow = new Set();

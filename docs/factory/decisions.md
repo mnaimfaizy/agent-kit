@@ -22,7 +22,7 @@ Then the sweep posts the request, moves the task to `factory:needs-decision` and
 
 ````text
 <!-- factory:decision-request attempt=<n> -->
-<!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria,...> -->
+<!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts,...> -->
 ## Decision Request: <title>
 
 ### Q1: <question>
