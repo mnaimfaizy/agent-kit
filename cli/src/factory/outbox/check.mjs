@@ -11,6 +11,7 @@
 // scripts/fixtures/factory/outbox/.
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
+import { STAGE_SHA } from "../checks/stage-check.mjs";
 import { rulingProblems } from "./rulings.mjs";
 
 export const OUTBOX_KINDS = Object.freeze([
@@ -36,7 +37,7 @@ export const MAX_DELEGATIONS = 8;
 export const MAX_QUESTIONS = 12;
 
 const DELEGATION_ID = /^d[1-9][0-9]{0,2}$/;
-const FULL_SHA = /^[0-9a-f]{40}$/;
+const FULL_SHA = STAGE_SHA;
 const THREAD_ID = /^[A-Za-z0-9_=-]{1,128}$/;
 const KEYS = {
   delegate: ["kind", "id", "brief"],

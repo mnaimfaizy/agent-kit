@@ -20,12 +20,8 @@ import { dirname, join } from "node:path";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { bundleChangedPaths } from "./command.mjs";
+import { bare } from "../report/facts.mjs";
 import { earlierFindings } from "./findings.mjs";
-
-const bare = (login) =>
-  String(login ?? "")
-    .replace(/\[bot\]$/, "")
-    .toLowerCase();
 
 /** The disk as the pipeline uses it: user-only files, written whole and renamed into place. */
 export function createFsx() {
