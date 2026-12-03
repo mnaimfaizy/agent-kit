@@ -20,10 +20,11 @@ on:
     - cron: "*/15 * * * *"
 
 permissions:
-  contents: read
+  contents: write
   issues: write
   pull-requests: write
   actions: write
+  statuses: write
 
 jobs:
   dispatcher:

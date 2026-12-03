@@ -11,6 +11,7 @@
 import { OPERATIONS } from "./operations.mjs";
 import { STATES, stateLabel } from "../sweep/states.mjs";
 import { releaseClaimBody } from "../sweep/markers.mjs";
+import { writeStageCheck } from "../checks/stage-check.mjs";
 
 const PAGE = 100;
 
@@ -18,7 +19,9 @@ const PAGE = 100;
 export function buildReadQuery() {
   const fields = STATES.map(
     (state, i) =>
-      `s${i}: issues(first: ${PAGE}, states: OPEN, labels: [${JSON.stringify(stateLabel(state))}]) { pageInfo { hasNextPage } nodes { ...F } }`,
+      // `ready-to-merge` also reads closed issues, newest first: a pull request a person
+      // merged closes its issue, and the gate records that as `merged`.
+      `s${i}: issues(first: ${PAGE}, ${state === "ready-to-merge" ? "states: [OPEN, CLOSED], orderBy: { field: UPDATED_AT, direction: DESC }" : "states: OPEN"}, labels: [${JSON.stringify(stateLabel(state))}]) { pageInfo { hasNextPage } nodes { ...F } }`,
   ).join("\n    ");
   return `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -28,10 +31,11 @@ export function buildReadQuery() {
 fragment F on Issue {
   number
   title
+  state
   body
   labels(first: 50) { nodes { name } }
   comments(last: ${PAGE}) { totalCount nodes { databaseId author { login } body createdAt } }
-  closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
 
@@ -50,6 +54,7 @@ export function parseReadResponse(data) {
       byNumber.set(node.number, {
         number: node.number,
         title: node.title ?? "",
+        state: node.state ?? "OPEN",
         body: node.body ?? "",
         labels: (node.labels?.nodes ?? []).map((l) => l.name),
         commentsTruncated: (node.comments?.totalCount ?? 0) > PAGE,
@@ -166,6 +171,137 @@ export function createGithubTracker({ gh, repo }) {
         }
       }
       return writers;
+    },
+
+    /**
+     * What the merge gate reads of one pull request: its state (`MERGED` when a
+     * person merged it), head, base branch, every changed path (a rename counts
+     * both names), the changed lines and whether GitHub can merge it cleanly
+     * (`true`, `false`, or `null` while GitHub still works it out). A diff cut
+     * short by GitHub's limit throws, so a partial diff is never judged.
+     */
+    readPull(number) {
+      const d = json(["api", `repos/${repo}/pulls/${Number(number)}`]);
+      const pages =
+        json([
+          "api",
+          `repos/${repo}/pulls/${Number(number)}/files?per_page=100`,
+          "--paginate",
+          "--slurp",
+        ]) ?? [];
+      const files = pages.flat();
+      if (files.length < (d.changed_files ?? 0))
+        throw new Error(`only ${files.length} of ${d.changed_files} files were returned`);
+      return {
+        number: d.number,
+        state: d.merged ? "MERGED" : d.state === "open" ? "OPEN" : "CLOSED",
+        head: d.head?.sha,
+        base: d.base?.ref,
+        mergeable: d.mergeable === true || d.mergeable === false ? d.mergeable : null,
+        files: [
+          ...new Set(files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean))),
+        ],
+        lines: (d.additions ?? 0) + (d.deletions ?? 0),
+      };
+    },
+
+    /** `base...head`: how far `head` is ahead of and behind `base`, and the files that differ. */
+    readCompare(base, head) {
+      const d = json([
+        "api",
+        `repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
+      ]);
+      const files = d?.files ?? [];
+      // The compare API lists at most 300 files: more than that is not a whole diff.
+      if (files.length >= 300) throw new Error("the comparison lists 300 files or more");
+      return {
+        aheadBy: d.ahead_by,
+        behindBy: d.behind_by,
+        files: [
+          ...new Set(files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean))),
+        ],
+      };
+    },
+
+    /** The status contexts the ruleset on a branch requires (a `factory/*` context is never one). */
+    readRequiredContexts(branch) {
+      const rules = json(["api", `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`]);
+      if (!Array.isArray(rules)) throw new Error("the ruleset read is not a list");
+      return [
+        ...new Set(
+          rules
+            .filter((r) => r.type === "required_status_checks")
+            .flatMap((r) => (r.parameters?.required_status_checks ?? []).map((c) => c.context)),
+        ),
+      ].filter((c) => typeof c === "string" && !c.startsWith("factory/"));
+    },
+
+    /**
+     * The checks and statuses on a commit, by name: `{ state, contexts: [{ name, state }] }` with each
+     * state `success`, `failure` or `pending`. `expression` is a sha or a ref such as `refs/heads/main`.
+     */
+    readChecks(expression) {
+      const data = json([
+        "api",
+        "graphql",
+        "-f",
+        `query=query($owner: String!, $name: String!, $expr: String!) { repository(owner: $owner, name: $name) { object(expression: $expr) { ... on Commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } }`,
+        "-f",
+        `owner=${owner}`,
+        "-f",
+        `name=${name}`,
+        "-f",
+        `expr=${expression}`,
+      ]);
+      const rollup = data?.data?.repository?.object?.statusCheckRollup;
+      if (!rollup) throw new Error(`no checks are recorded on ${expression}`);
+      if (rollup.contexts?.pageInfo?.hasNextPage)
+        throw new Error(`${expression} has more than 100 checks`);
+      const norm = (done, ok) => (!done ? "pending" : ok ? "success" : "failure");
+      const contexts = (rollup.contexts?.nodes ?? []).map((n) =>
+        n.__typename === "CheckRun"
+          ? {
+              name: n.name,
+              state: norm(
+                n.status === "COMPLETED",
+                ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(n.conclusion),
+              ),
+            }
+          : {
+              name: n.context,
+              state:
+                n.state === "SUCCESS"
+                  ? "success"
+                  : n.state === "PENDING" || n.state === "EXPECTED"
+                    ? "pending"
+                    : "failure",
+            },
+      );
+      return {
+        state:
+          rollup.state === "SUCCESS"
+            ? "success"
+            : rollup.state === "PENDING" || rollup.state === "EXPECTED"
+              ? "pending"
+              : "failure",
+        contexts,
+      };
+    },
+
+    /** Asks GitHub to merge the base into a pull request's branch, only if the head is still `expectedHead`. */
+    updateBranch(number, expectedHead) {
+      api(
+        `repos/${repo}/pulls/${Number(number)}/update-branch`,
+        "-X",
+        "PUT",
+        "-f",
+        `expected_head_sha=${expectedHead}`,
+      );
+    },
+
+    /** Writes one Stage check on a commit (the gate's carry-over). */
+    writeStageCheck(sha, check) {
+      writeStageCheck({ gh: (args) => gh(args), repo, sha, check });
     },
 
     setState(issue, from, to) {

@@ -50,6 +50,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   max_attempts: 3,
   // The lowest Risk tier whose plans wait for a person (`none | low | medium | high`).
   plan_approval: "high",
+  // The merge gate: `off` until a person changes the factory config.
+  merge: Object.freeze({ mode: "off", auto_tiers: Object.freeze(["low"]), method: "squash" }),
   // Minutes a Stage's job may run, by Stage. The Claim expires this long after
   // it is written, plus CLAIM_GRACE_MINUTES.
   limits: Object.freeze({

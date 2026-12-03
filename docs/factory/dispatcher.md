@@ -17,6 +17,7 @@ With the Kill switch on, one sweep reads every open issue that carries a `factor
 | `factory:planned` with a valid plan, a slot free                         | Writes a build Claim, reads it back, moves to `factory:building` and starts `factory-build`; a verified head moves it on to `factory:reviewing`: [the build Stage](build.md).                                                                                                |
 | `factory:reviewing`                                                      | Starts `factory-review` under a review Claim, then moves to `factory:checking` on the engine's `factory/review` success, or back to `factory:building` on its failure: [the review Stage](review.md).                                                                        |
 | `factory:checking`                                                       | Moves to `factory:ready-to-merge` when the engine's `factory/qa` and `factory/security` both pass on the pull request's head, or back to `factory:building` when either fails: [the security Stage](security.md).                                                            |
+| `factory:ready-to-merge`                                                 | Runs the merge gate: one edited comment on the pull request, a behind branch updated and the Stage checks carried over in `shadow`, back to `factory:checking` when the head moved, `factory:merged` when a person merged: [the merge gate](merge-gate.md).                  |
 | Two state labels, or `planning` with no Claim of this engine             | Left alone, with a notice in the log.                                                                                                                                                                                                                                        |
 | `factory:paused`, or a state the sweep does not own yet                  | Left alone.                                                                                                                                                                                                                                                                  |
 
@@ -42,7 +43,7 @@ A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with
 
 ## The Dispatcher workflow
 
-`examples/factory/factory-dispatcher.yml` is the blueprint Caller you copy. It wakes on `issues` (labeled, unlabeled, closed), `pull_request` closed, `workflow_dispatch` and a 15-minute `schedule`, and calls `factory-dispatcher-reusable.yml`, pinned to one Agent-kit tag. Leave its `permissions:` as they are (`contents: read`; `issues`, `pull-requests` and `actions` write) and add no `concurrency:` to it.
+`examples/factory/factory-dispatcher.yml` is the blueprint Caller you copy. It wakes on `issues` (labeled, unlabeled, closed), `pull_request` closed, `workflow_dispatch` and a 15-minute `schedule`, and calls `factory-dispatcher-reusable.yml`, pinned to one Agent-kit tag. Leave its `permissions:` as they are (`contents`, `issues`, `pull-requests`, `actions` and `statuses` write: the last two serve the [merge gate](merge-gate.md)) and add no `concurrency:` to it.
 
 The reusable holds:
 
@@ -78,9 +79,9 @@ Runs one sweep from the same module, over your `gh` login, and prints each actio
 - A `start-stage` dispatch that fails after the move to `factory:planning` leaves a live Claim and no run. The sweep waits for the Claim to expire (the Stage timeout plus 15 minutes) and retries, and that counts as an Attempt.
 - A resumed Claim (a sweep that ended between the Claim and the move) is not held back by `max_running`.
 - A state with more than 100 issues, or an issue with more than 100 comments, is read in part and noted in the log; the "oldest first" order holds only within the part read.
-- The sweep reads three Stage checks by their creator: `factory/review` ([the review Stage](review.md)), and `factory/qa` and `factory/security` ([the security Stage](security.md)); the merge gate reads them again in its own ticket. The build Stage reads each pull request's branch and its head's check rollup in the same GraphQL query.
+- The sweep reads three Stage checks by their creator: `factory/review` ([the review Stage](review.md)), and `factory/qa` and `factory/security` ([the security Stage](security.md)); the merge gate reads them again for the exact head ([the merge gate](merge-gate.md)). The build Stage reads each pull request's branch and its head's check rollup in the same GraphQL query.
 - A queued issue without `ready-for-agent` has any live Claim of the engine released as `stopped` before it moves to `factory:needs-decision`.
 
 ## Not built yet
 
-Starting the QA and security Stages from `factory:checking` (the sweep reads their checks and moves the task, but starts neither), the merge gate, the Daily cap, the Orchestrate engine and `factory setup` belong to later tickets of spec #500.
+Starting the QA and security Stages from `factory:checking` (the sweep reads their checks and moves the task, but starts neither), the real merge, the Daily cap, the Orchestrate engine and `factory setup` belong to later tickets of spec #500.

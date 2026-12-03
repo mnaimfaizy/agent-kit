@@ -33,10 +33,11 @@ concurrency:
   queue: max
 
 permissions:
-  contents: read
+  contents: write
   issues: write
   pull-requests: write
   actions: write
+  statuses: write
 
 jobs:
   sweep:

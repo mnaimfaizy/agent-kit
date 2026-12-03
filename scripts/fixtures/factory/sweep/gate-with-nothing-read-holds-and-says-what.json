@@ -1,0 +1,74 @@
+{
+  "note": "gate with nothing read holds and says what",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "merge": {
+      "mode": "shadow"
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:ready-to-merge"],
+        "comments": [
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/review",
+          "state": "success",
+          "description": "review passed",
+          "creator": "github-actions[bot]"
+        },
+        {
+          "context": "factory/qa",
+          "state": "success",
+          "description": "passed",
+          "creator": "github-actions[bot]"
+        },
+        {
+          "context": "factory/security",
+          "state": "success",
+          "description": "passed",
+          "creator": "github-actions[bot]"
+        }
+      ]
+    },
+    "gate": {
+      "byIssue": {}
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "gate-pull-unreadable",
+      "message": "The pull request's head could not be read: the merge gate holds and writes no comment."
+    }
+  ]
+}

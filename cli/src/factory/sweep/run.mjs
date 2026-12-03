@@ -4,6 +4,7 @@
 // the `gh` function it is given, and runs the shell once.
 
 import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
+import { mergeFromConfig } from "../gate/config.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { runSweep } from "./shell.mjs";
@@ -70,11 +71,14 @@ export function runFromEnvironment({
   }
   const approval = planApprovalFromConfig(configText);
   if (approval.problem) out(`notice: ${approval.problem}: every plan is held for approval`);
+  // `merge` from the same file: `off` unless it says otherwise, and `off` when it cannot be read.
+  const merge = mergeFromConfig(configText);
+  if (merge.problem) out(`notice: ${merge.problem}: the merge gate stays off`);
   const run = env.GITHUB_RUN_ID ?? `local-${Math.floor(clock() / 1000)}`;
   const { results } = runSweep({
     tracker,
     engine,
-    config: { plan_approval: approval.value },
+    config: { plan_approval: approval.value, merge: merge.value },
     killSwitch: env.AGENT_KIT_FACTORY_ENABLED,
     clock,
     run,
@@ -107,6 +111,12 @@ function describe(action) {
       return ` ${action.stage} claim ${action.claim}`;
     case "post-decision-request":
       return "";
+    case "gate-update":
+      return ` pull #${action.pull}`;
+    case "gate-comment":
+      return ` pull #${action.pull}`;
+    case "copy-stage-checks":
+      return ` to ${action.head.slice(0, 7)} from ${action.from.slice(0, 7)}`;
     case "claim":
       return ` ${action.claim.stage} attempt ${action.claim.attempt}`;
     default:

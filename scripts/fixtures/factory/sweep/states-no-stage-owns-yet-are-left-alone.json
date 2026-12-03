@@ -1,5 +1,5 @@
 {
-  "note": "ready-to-merge and needs-decision yield no action: the gate and Decision Requests are later tickets.",
+  "note": "needs-decision yields no action, and a ready-to-merge task with no pull request is noted and left alone.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {},
@@ -19,5 +19,12 @@
       }
     ]
   },
-  "expect": []
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 3,
+      "code": "ready-to-merge-without-a-pull-request",
+      "message": "In factory:ready-to-merge with no pull request on the build Attempt's branch: left alone."
+    }
+  ]
 }

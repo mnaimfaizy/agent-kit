@@ -275,6 +275,12 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "edit-comment",
     "read-file",
     "read-writers",
+    "read-pull",
+    "read-compare",
+    "read-required-contexts",
+    "read-checks",
+    "update-branch",
+    "write-stage-check",
     "create-sub-issue",
   ]);
   for (const name of OPERATION_NAMES)

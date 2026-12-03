@@ -30,7 +30,15 @@ PLAN_BLUEPRINT = ROOT / "examples" / "factory" / "factory-plan.yml"
 PLAN_DOGFOOD = WORKFLOWS / "factory-plan.yml"
 CLI_PACKAGE = ROOT / "cli" / "package.json"
 
-PERMISSIONS = {"contents": "read", "issues": "write", "pull-requests": "write", "actions": "write"}
+# `contents` and `statuses` write are the merge gate's: it updates a behind branch
+# and copies Stage checks to the new head (docs/factory/merge-gate.md).
+PERMISSIONS = {
+    "contents": "write",
+    "issues": "write",
+    "pull-requests": "write",
+    "actions": "write",
+    "statuses": "write",
+}
 WAKES = {"issues", "pull_request", "workflow_dispatch", "schedule"}
 
 

@@ -69,8 +69,11 @@
 // the shell must apply them. If one fails, the shell skips that issue's later
 // actions (so a Claim that is not read back never moves the issue).
 //
+//   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
+//                                 copy-stage-checks, set-state merged or checking
+//
 // Actions: claim, release, set-state, comment, post-decision-request, start-stage,
-// cancel-stage, notice.
+// cancel-stage, gate-comment, gate-update, copy-stage-checks, notice.
 
 import { buildFailureFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
@@ -82,6 +85,7 @@ import { latestPlan, planFailureFor } from "../plan/comment.mjs";
 import { latestDecisionRequest, nameAnswers, readAnswers } from "../decision/answers.mjs";
 import { decisionForPlan } from "../decision/plan.mjs";
 import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
+import { gateActions } from "../gate/task.mjs";
 import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
@@ -152,6 +156,7 @@ export function effectiveConfig(config = {}) {
     ...DEFAULT_CONFIG,
     ...config,
     limits: { ...DEFAULT_CONFIG.limits, ...(config.limits ?? {}) },
+    merge: { ...DEFAULT_CONFIG.merge, ...(config.merge ?? {}) },
   };
 }
 
@@ -214,6 +219,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     ),
   });
 
+  let mergeTaken = false;
+  let warnedOn = false;
   let running = issues.filter((i) => RUNNING_STATES.includes(stateOf(i))).length;
 
   for (const issue of issues) {
@@ -869,6 +876,30 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         attempt,
         claim: claim.claim,
       });
+      continue;
+    }
+
+    if (state === "ready-to-merge") {
+      // The merge gate (docs/factory/merge-gate.md). A hand merge shows as a
+      // merged pull request on the build Attempt's branch, on an issue that
+      // GitHub has closed, so that is read here whatever the pull's state was.
+      const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
+      const onBranch = (issue.pulls ?? []).filter(
+        (p) => lastBuild && p.branch === buildBranch(issue.number, lastBuild.attempt),
+      );
+      const mergedPull = onBranch.some((p) => p.state === "MERGED");
+      const pull = onBranch.find((p) => p.state === "OPEN") ?? onBranch[0];
+      if (cfg.merge.mode === "on" && !warnedOn) {
+        warnedOn = true;
+        actions.push({
+          type: "notice",
+          code: "merge-mode-on-acts-as-shadow",
+          message: "merge.mode is on: the real merge is not built yet, so the gate acts as shadow.",
+        });
+      }
+      const gate = gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine, mergeTaken });
+      actions.push(...gate.actions);
+      if (gate.merges) mergeTaken = true;
       continue;
     }
 

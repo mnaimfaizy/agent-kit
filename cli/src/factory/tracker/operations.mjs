@@ -73,6 +73,36 @@ export const OPERATIONS = Object.freeze({
     github:
       "REST `GET repos/{r}/collaborators/{login}/permission`, one call per distinct login: `admin` and `write` count; a 404 is not a writer; any other failure throws.",
   },
+  "read-pull": {
+    implemented: true,
+    does: "A pull request's state, head, base, changed paths and lines, and whether it merges cleanly (the merge gate).",
+    github: "REST `GET repos/{r}/pulls/{n}` and `.../files` (paginated); a diff cut short throws.",
+  },
+  "read-compare": {
+    implemented: true,
+    does: "How far one ref is ahead of and behind another, and the files that differ.",
+    github: "REST `GET repos/{r}/compare/{base}...{head}`; 300 files or more throws.",
+  },
+  "read-required-contexts": {
+    implemented: true,
+    does: "The status contexts the ruleset on a branch requires.",
+    github: "REST `GET repos/{r}/rules/branches/{branch}`: the `required_status_checks` rules.",
+  },
+  "read-checks": {
+    implemented: true,
+    does: "The checks and statuses on a commit or branch tip, by name, each success, failure or pending.",
+    github: "GraphQL `object(expression:) { ... on Commit { statusCheckRollup } }`.",
+  },
+  "update-branch": {
+    implemented: true,
+    does: "Merge the base into a pull request's branch, only if its head is the one the gate read.",
+    github: "REST `PUT repos/{r}/pulls/{n}/update-branch` with `expected_head_sha`.",
+  },
+  "write-stage-check": {
+    implemented: true,
+    does: "Write one Stage check on a commit (the gate's carry-over).",
+    github: "REST `POST repos/{r}/statuses/{sha}`, through the shared Stage check writer.",
+  },
   "create-sub-issue": {
     implemented: false,
     does: "Create an issue under a parent (a plan's split).",

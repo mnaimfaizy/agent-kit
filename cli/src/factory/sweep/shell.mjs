@@ -8,6 +8,7 @@
 // read back as the winner fails the same way, so the issue is never moved.
 
 import { latestDecisionRequest } from "../decision/answers.mjs";
+import { attachGateFacts } from "../gate/reads.mjs";
 import { claimsOf, sweep } from "./sweep-core.mjs";
 
 class ClaimLost extends Error {}
@@ -59,9 +60,16 @@ export function runSweep({
     }
   }
   if (!off && tracker.readHeadStatuses) {
-    const heads = read.issues.flatMap((i) => (i.pulls ?? []).map((p) => p.head)).filter(Boolean);
+    const heads = read.issues
+      .flatMap((i) =>
+        (i.pulls ?? [])
+          .filter((p) => p.state !== "CLOSED" && p.state !== "MERGED")
+          .map((p) => p.head),
+      )
+      .filter(Boolean);
     if (heads.length) read.statuses = tracker.readHeadStatuses(heads);
   }
+  if (!off && tracker.readPull) attachGateFacts(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   const actions = sweep({
     read,
@@ -121,6 +129,15 @@ function apply(action, { tracker, engine, clock }) {
     case "comment":
     case "post-decision-request":
       return tracker.comment(action.issue, action.body);
+    case "gate-comment":
+      return action.commentId
+        ? tracker.editComment(action.commentId, action.body)
+        : tracker.postComment(action.pull, action.body);
+    case "gate-update":
+      return tracker.updateBranch(action.pull, action.head);
+    case "copy-stage-checks":
+      for (const check of action.checks) tracker.writeStageCheck(action.head, check);
+      return;
     case "start-stage":
       return engine.startStage(action);
     case "cancel-stage":
