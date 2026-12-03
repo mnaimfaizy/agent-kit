@@ -6,13 +6,16 @@
 // scripts/fixtures/factory/gate/.
 //
 // Decisions:
-//   { decision: "merge", head }        every fact holds (acted on only in `on`, a later ticket)
+//   { decision: "merge", head }        every fact holds (acted on only in `on`: the sweep dispatches factory-merge)
 //   { decision: "update" }             only the branch being behind stands in the way
 //   { decision: "hold", reasons }      at least one fact fails or is unreadable
 //   { decision: "back-to-checking" }   the head has no passing QA and security checks: it moved
 //   { decision: "merged" }             a person merged the pull request
-// Every decision also carries `tier` and `tierReasons`; a hold or a merge carries
-// `tierOnly` when the Risk tier is the only thing in the way.
+// Every decision also carries `tier` and `tierReasons`, and `mode`: the mode the
+// gate acted in, which is `shadow` for a configured `on` while the gate is tripped
+// (a revert or regression of one of its merges), or has left the trip by a cleared
+// marker but not yet met the shadow bar again, or cannot read the trip (ADR 0041).
+// A hold or a merge carries `tierOnly` when the Risk tier is the only thing in the way.
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { QA_CONTEXT } from "../checks/qa.mjs";
@@ -23,10 +26,33 @@ import { parseRiskRules, riskTier } from "../plan/risk.mjs";
 import { guardedTouched } from "./guarded.mjs";
 
 export const MERGE_MODES = Object.freeze(["off", "shadow", "on"]);
-export const TIERS = Object.freeze(["low", "medium", "high"]);
+export const RISK_TIERS = Object.freeze(["low", "medium", "high"]);
 export const DEFAULT_AUTO_TIERS = Object.freeze(["low"]);
 
-const rank = (tier) => TIERS.indexOf(tier);
+/**
+ * The mode the gate acts in. `off` and `shadow` are themselves. `on` needs the trip
+ * fact: `none` (no trip on the control issue and none in the evidence), or `cleared`
+ * with the shadow bar met again counted from the trip. A trip that stands, a cleared
+ * one whose bar is not met, and a trip that could not be read all act as `shadow`.
+ * @param {string | null | undefined} mode
+ * @param {{ state: string, barMet?: boolean | null } | null | undefined} trip
+ * @returns {{ mode: string | null | undefined, why: string | null }}
+ */
+export function gateMode(mode, trip) {
+  if (mode !== "on") return { mode, why: null };
+  if (!trip || !["none", "tripped", "cleared"].includes(trip.state)) {
+    return { mode: "shadow", why: "trip unreadable" };
+  }
+  if (trip.state === "none") return { mode: "on", why: null };
+  if (trip.state === "tripped") return { mode: "shadow", why: "tripped" };
+  if (trip.barMet === true) return { mode: "on", why: null };
+  return {
+    mode: "shadow",
+    why: trip.barMet === false ? "shadow bar not met since the trip" : "shadow bar unreadable",
+  };
+}
+
+const rank = (tier) => RISK_TIERS.indexOf(tier);
 const known = (v) => v !== null && v !== undefined;
 
 /** The tiers the gate may merge: `high` is never one, whatever the config says. */
@@ -55,7 +81,8 @@ export function stripCarried(description, carriedFrom) {
  */
 export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
   const reasons = [];
-  if (!plan || !TIERS.includes(plan.risk)) return { tier: "high", reasons: ["plan unreadable"] };
+  if (!plan || !RISK_TIERS.includes(plan.risk))
+    return { tier: "high", reasons: ["plan unreadable"] };
   let tier = plan.risk;
   const raise = (to, why) => {
     if (rank(to) > rank(tier)) tier = to;
@@ -71,7 +98,7 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
     labels,
   });
   raise(ruled.risk, ruled.raisedBy.length ? `rules ${ruled.raisedBy.join(", ")}` : null);
-  for (const t of TIERS) if (labels.includes(`risk:${t}`)) raise(t, `label risk:${t}`);
+  for (const t of RISK_TIERS) if (labels.includes(`risk:${t}`)) raise(t, `label risk:${t}`);
   if (!known(files)) raise("high", "diff unreadable");
   // Guarded paths are always `high` (spec #500), whatever the rules file says.
   else if (guardedTouched(files).length) raise("high", "Guarded path");
@@ -82,6 +109,7 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
 /**
  * @param {{
  *   mode: string | null | undefined,
+ *   trip?: { state: "none" | "tripped" | "cleared", barMet?: boolean | null } | null,
  *   autoTiers?: string[] | null,
  *   killSwitch?: string,
  *   paused?: boolean,
@@ -103,7 +131,9 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
  * }} facts
  */
 export function decideGate(facts) {
-  const { pull, mode } = facts;
+  const { pull } = facts;
+  const acting = gateMode(facts.mode, facts.trip);
+  const mode = acting.mode;
   const labels = facts.labels ?? [];
   const { tier, reasons: tierReasons } = gateTier({
     plan: facts.plan,
@@ -112,7 +142,7 @@ export function decideGate(facts) {
     lines: facts.lines,
     labels,
   });
-  const base = { tier, tierReasons };
+  const base = { tier, tierReasons, mode, ...(acting.why ? { tripped: acting.why } : {}) };
   if (pull?.state === "MERGED") return { ...base, decision: "merged" };
   const hold = (reasons) => ({ ...base, decision: "hold", reasons });
   if (!pull || pull.state !== "OPEN" || !/^[0-9a-f]{40}$/.test(pull.head ?? "")) {

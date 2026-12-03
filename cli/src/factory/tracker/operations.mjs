@@ -113,6 +113,12 @@ export const OPERATIONS = Object.freeze({
     does: "Take one label off an issue (a Trigger label on a Factory issue).",
     github: "REST `DELETE repos/{r}/issues/{n}/labels/{name}`; a label already gone is done.",
   },
+  "read-control": {
+    implemented: true,
+    does: "The Factory control issue and its comments with who last edited each (the merge gate's trip marker).",
+    github:
+      "REST `GET repos/{r}/issues?state=open` to find the issue by its marker, then a GraphQL `issue.comments(last: 100)` for the editors.",
+  },
   "create-sub-issue": {
     implemented: false,
     does: "Create an issue under a parent (a plan's split).",

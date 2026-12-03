@@ -1,0 +1,15 @@
+{
+  "note": "a tripped gate acts as shadow: it would merge, a person merges",
+  "facts": {
+    "mode": "on",
+    "trip": {
+      "state": "tripped"
+    }
+  },
+  "expect": {
+    "decision": "merge",
+    "mode": "shadow",
+    "tripped": "tripped",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

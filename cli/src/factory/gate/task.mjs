@@ -5,7 +5,9 @@
 //   merged            -> set-state merged (a person merged it)
 //   back-to-checking  -> gate-comment, set-state checking
 //   update            -> gate-comment (updating), gate-update   (shadow only)
-//   merge, hold       -> gate-comment (edited in place; unchanged text is not written)
+//   hold              -> gate-comment (edited in place; unchanged text is not written)
+//   merge             -> gate-comment, then in `on` a `merge` action (the sweep dispatches the
+//                        factory-merge job); in `shadow` the comment alone ("would merge")
 //
 // And before the decision, the carry-over (ADR 0035, ADR 0041): a head the gate
 // itself asked GitHub to update, with no Stage checks of its own, gets the old
@@ -14,7 +16,9 @@
 // pull request's files. Anything else has no checks, so the decision is
 // `back-to-checking` and all three Stages run again.
 //
-// `on` acts as `shadow` here: the real merge is a later ticket.
+// `on` merges only while the gate is not tripped: a trip that stands, a cleared one
+// whose shadow bar is not met again, or a trip that cannot be read act as `shadow`
+// (gate-core `gateMode`, ADR 0041). The decision carries the mode it acted in.
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { QA_CONTEXT } from "../checks/qa.mjs";
@@ -45,7 +49,17 @@ export function carriedChecks({ marker, head, carry, isEngine }) {
 /**
  * @returns {{ actions: object[], merges: boolean }} `merges` is true when this task took the sweep's one merge
  */
-export function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine, mergeTaken }) {
+export function gateActions({
+  issue,
+  pull,
+  mergedPull,
+  read,
+  cfg,
+  ctx,
+  isEngine,
+  mergeTaken,
+  trip,
+}) {
   const n = issue.number;
   const actions = [];
   if (mergedPull || pull?.state === "MERGED") {
@@ -75,7 +89,6 @@ export function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine,
   // The facts must be of the pull request the sweep is judging; otherwise they are unread.
   const facts = g.pull && g.pull.number === pull.number ? g.pull : null;
   const head = facts?.head ?? null;
-  const mode = cfg.merge.mode === "on" ? "shadow" : cfg.merge.mode;
   const marker = g.gateComment ? parseGateComment(g.gateComment.body) : null;
 
   let statuses = head ? (read.statuses?.[head] ?? null) : null;
@@ -99,7 +112,8 @@ export function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine,
   const plan = latestPlan(issue.comments, isEngine);
   const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
   const decision = decideGate({
-    mode,
+    mode: cfg.merge.mode,
+    trip: cfg.merge.mode === "on" ? trip : undefined,
     autoTiers: cfg.merge.auto_tiers,
     killSwitch: "true",
     paused: false,
@@ -148,7 +162,7 @@ export function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine,
   }
   const updating = decision.decision === "update";
   const body = renderGateComment({
-    mode: mode === "shadow" ? "shadow" : "off",
+    mode: decision.mode === "shadow" || decision.mode === "on" ? decision.mode : "off",
     decision,
     head,
     updating,
@@ -174,5 +188,15 @@ export function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine,
   } else if (updating) {
     actions.push({ type: "gate-update", issue: n, pull: facts.number ?? pull.number, head });
   }
-  return { actions, merges: decision.decision === "merge" && cfg.merge.mode === "on" };
+  const merges = decision.decision === "merge" && decision.mode === "on";
+  if (merges) {
+    actions.push({
+      type: "merge",
+      issue: n,
+      pull: facts.number ?? pull.number,
+      head,
+      method: cfg.merge.method,
+    });
+  }
+  return { actions, merges };
 }

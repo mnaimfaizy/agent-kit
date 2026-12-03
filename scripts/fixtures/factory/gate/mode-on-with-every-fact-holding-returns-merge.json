@@ -1,10 +1,14 @@
 {
   "note": "mode on with every fact holding returns merge",
   "facts": {
-    "mode": "on"
+    "mode": "on",
+    "trip": {
+      "state": "none"
+    }
   },
   "expect": {
     "decision": "merge",
-    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mode": "on"
   }
 }

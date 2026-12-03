@@ -1,0 +1,20 @@
+{
+  "note": "mode on with medium in auto tiers merges a medium task",
+  "facts": {
+    "mode": "on",
+    "trip": {
+      "state": "none"
+    },
+    "autoTiers": ["low", "medium"],
+    "plan": {
+      "risk": "medium",
+      "allowed_paths": ["src/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "decision": "merge",
+    "mode": "on",
+    "tier": "medium"
+  }
+}

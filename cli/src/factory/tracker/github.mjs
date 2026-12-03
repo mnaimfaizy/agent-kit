@@ -13,7 +13,9 @@ import { STATES, stateLabel } from "../sweep/states.mjs";
 import { releaseClaimBody } from "../sweep/markers.mjs";
 import { writeStageCheck } from "../checks/stage-check.mjs";
 
-const PAGE = 100;
+const TRACKER_PAGE = 100;
+/** The marker the Factory control issue's body carries (the same text as init's CONTROL_MARKER). */
+const CONTROL_MARKER = "<!-- factory:control -->";
 
 /** The one read: an aliased `issues(labels:)` field per state, so no search index lags a fresh label. */
 export function buildReadQuery() {
@@ -21,7 +23,7 @@ export function buildReadQuery() {
     (state, i) =>
       // `ready-to-merge` also reads closed issues, newest first: a pull request a person
       // merged closes its issue, and the gate records that as `merged`.
-      `s${i}: issues(first: ${PAGE}, ${state === "ready-to-merge" ? "states: [OPEN, CLOSED], orderBy: { field: UPDATED_AT, direction: DESC }" : "states: OPEN"}, labels: [${JSON.stringify(stateLabel(state))}]) { pageInfo { hasNextPage } nodes { ...F } }`,
+      `s${i}: issues(first: ${TRACKER_PAGE}, ${state === "ready-to-merge" ? "states: [OPEN, CLOSED], orderBy: { field: UPDATED_AT, direction: DESC }" : "states: OPEN"}, labels: [${JSON.stringify(stateLabel(state))}]) { pageInfo { hasNextPage } nodes { ...F } }`,
   ).join("\n    ");
   return `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -34,8 +36,8 @@ fragment F on Issue {
   state
   body
   labels(first: 50) { nodes { name } }
-  comments(last: ${PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
-  timelineItems(last: ${PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
+  comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
+  timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
   closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
@@ -58,7 +60,7 @@ export function parseReadResponse(data) {
         state: node.state ?? "OPEN",
         body: node.body ?? "",
         labels: (node.labels?.nodes ?? []).map((l) => l.name),
-        commentsTruncated: (node.comments?.totalCount ?? 0) > PAGE,
+        commentsTruncated: (node.comments?.totalCount ?? 0) > TRACKER_PAGE,
         comments: (node.comments?.nodes ?? []).map((c) => ({
           id: c.databaseId,
           author: c.author?.login ?? "",
@@ -301,6 +303,46 @@ export function createGithubTracker({ gh, repo }) {
               ? "pending"
               : "failure",
         contexts,
+      };
+    },
+
+    /**
+     * The Factory control issue and its comments, each with who last edited it (a person
+     * clearing the gate's trip marker is the editor): `{ number, comments: [{ id, author,
+     * editor, body, createdAt }] }`, or null when no open issue carries the control marker.
+     * The newest 100 comments are read. A failed read throws.
+     */
+    readControl() {
+      const pages =
+        json(["api", `repos/${repo}/issues?state=open&per_page=100`, "--paginate", "--slurp"]) ??
+        [];
+      const control = pages
+        .flat()
+        .find((i) => !i.pull_request && String(i.body ?? "").includes(CONTROL_MARKER));
+      if (!control) return null;
+      const data = json([
+        "api",
+        "graphql",
+        "-f",
+        "query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { comments(last: 100) { nodes { databaseId author { login } editor { login } body createdAt } } } } }",
+        "-f",
+        `owner=${owner}`,
+        "-f",
+        `name=${name}`,
+        "-F",
+        `number=${Number(control.number)}`,
+      ]);
+      const nodes = data?.data?.repository?.issue?.comments?.nodes;
+      if (!Array.isArray(nodes)) throw new Error("the control issue's comments could not be read");
+      return {
+        number: control.number,
+        comments: nodes.map((c) => ({
+          id: c.databaseId,
+          author: c.author?.login ?? "",
+          editor: c.editor?.login ?? null,
+          body: c.body ?? "",
+          createdAt: c.createdAt,
+        })),
       };
     },
 

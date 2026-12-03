@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { CONTROL_MARKER } from "../cli/src/factory/init/blueprint.mjs";
 import {
   createGithubTracker,
   buildReadQuery,
@@ -193,4 +194,68 @@ test("the read also asks for closed ready-to-merge issues and closed pull reques
     nodes: [{ number: 3, state: "CLOSED", labels: { nodes: [] }, comments: { nodes: [] } }],
   };
   assert.equal(parseReadResponse({ data: { repository } }).issues[0].state, "CLOSED");
+});
+
+test("readControl finds the control issue by its marker and reads each comment's last editor", () => {
+  const { t, calls } = tracker((cmd) =>
+    /graphql/.test(cmd)
+      ? out({
+          data: {
+            repository: {
+              issue: {
+                comments: {
+                  nodes: [
+                    {
+                      databaseId: 7,
+                      author: { login: "github-actions" },
+                      editor: { login: "maintainer" },
+                      body: "b",
+                      createdAt: "t",
+                    },
+                    { databaseId: 8, author: null, editor: null, body: null, createdAt: "t" },
+                  ],
+                },
+              },
+            },
+          },
+        })
+      : out([
+          [
+            { number: 2, body: "no marker" },
+            { number: 3, pull_request: {}, body: "<!-- factory:control -->" },
+            { number: 4, body: "x <!-- factory:control --> y" },
+          ],
+        ]),
+  );
+  assert.equal(
+    CONTROL_MARKER,
+    "<!-- factory:control -->",
+    "the marker setup writes is the one read",
+  );
+  assert.deepEqual(t.readControl(), {
+    number: 4,
+    comments: [
+      { id: 7, author: "github-actions", editor: "maintainer", body: "b", createdAt: "t" },
+      { id: 8, author: "", editor: null, body: "", createdAt: "t" },
+    ],
+  });
+  assert.ok(
+    calls.every((c) => !c.args.includes("-X")),
+    "reads only",
+  );
+  assert.ok(calls.at(-1).args.includes("number=4"));
+});
+
+test("readControl is null with no control issue, and a failed or partial read throws", () => {
+  assert.equal(tracker(() => out([[{ number: 2, body: "x" }]])).t.readControl(), null);
+  assert.throws(
+    () => tracker(() => ({ status: 1, stdout: "", stderr: "HTTP 403" })).t.readControl(),
+    /HTTP 403/,
+  );
+  const partial = tracker((cmd) =>
+    /graphql/.test(cmd)
+      ? out({ data: null })
+      : out([[{ number: 4, body: "<!-- factory:control -->" }]]),
+  );
+  assert.throws(() => partial.t.readControl(), /could not be read/);
 });

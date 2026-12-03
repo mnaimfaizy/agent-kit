@@ -29,7 +29,7 @@ const code = (sha) => `\`${sha}\``;
 
 /**
  * The comment's text for one decision.
- * @param {{ mode: "off" | "shadow", decision: object, head: string, updating?: boolean, carriedFrom?: string | null }} input
+ * @param {{ mode: "off" | "shadow" | "on", decision: object, head: string, updating?: boolean, carriedFrom?: string | null }} input
  */
 export function renderGateComment({ mode, decision, head, updating = false, carriedFrom = null }) {
   const marker = renderGateMarker({ head, updating, carriedFrom });
@@ -47,7 +47,9 @@ export function renderGateComment({ mode, decision, head, updating = false, carr
       line =
         mode === "shadow"
           ? `Would merge at ${code(decision.head)}.`
-          : `Every fact holds at ${code(decision.head)}. A person merges.`;
+          : mode === "on"
+            ? `Every fact holds at ${code(decision.head)}: the merge job merges that exact head.`
+            : `Every fact holds at ${code(decision.head)}. A person merges.`;
       break;
     default: {
       const reasons = decision.reasons ?? [];
@@ -61,5 +63,23 @@ export function renderGateComment({ mode, decision, head, updating = false, carr
       }
     }
   }
-  return `${marker}\n${title} for ${code(head)}\n${tier}\n${line}\n`;
+  const tripped = decision.tripped
+    ? `The gate is tripped${decision.tripped === "tripped" ? "" : ` (${decision.tripped})`}: it acts as shadow and merges nothing.\n`
+    : "";
+  return `${marker}\n${title} for ${code(head)}\n${tier}\n${line}\n${tripped}`;
+}
+
+/**
+ * The gate comment once the merge job has merged the head: the marker, title and
+ * tier lines stay (the report reads the tier and the head from them), and the
+ * decision line becomes "merged at `<sha>`". Null when the comment is not the
+ * gate's own for that head.
+ */
+export function renderMergedComment(oldBody, sha) {
+  const marker = parseGateComment(oldBody);
+  if (!marker || marker.head !== sha) return null;
+  const lines = String(oldBody).split("\n");
+  const keep = lines.slice(0, lines.findIndex((l) => /^Risk tier: /.test(l)) + 1);
+  if (keep.length < 3) return null;
+  return `${keep.join("\n")}\nAuto-merged: merged at ${code(sha)} by the merge gate.\n`;
 }

@@ -14,7 +14,7 @@
 // Counting starts at the latest **trip**: a revert, or a `regression` issue, within
 // 7 days of a merge the gate made. Decisions confirmed before it do not count.
 
-import { DAY, isoOf, REVERT_DAYS } from "./facts.mjs";
+import { DAY, gateDecisions, isoOf, REVERT_DAYS } from "./facts.mjs";
 
 export const SHADOW_BAR = Object.freeze({ decisions: 20, days: 14, revert_days: REVERT_DAYS });
 export const GATE_TIERS = Object.freeze(["low", "medium"]);
@@ -27,6 +27,16 @@ export function latestTrip(decisions) {
   return times.length ? Math.max(...times) : null;
 }
 
+/** The latest trip with the pull request that caused it: `{ at, pull }`, or null. */
+export function latestTripOf(decisions) {
+  const at = latestTrip(decisions);
+  if (at === null) return null;
+  const hit = decisions.find(
+    (d) => d.state === "merged" && d.mergePath === "gate" && d.revertedAt === at,
+  );
+  return { at, pull: hit?.pull ?? null };
+}
+
 /** The tier a decision is a record for: its tier-only hold's tier, else the comment's own. */
 const tierOf = (d) => d.gate?.tierOnly ?? d.gate?.tier ?? null;
 
@@ -34,10 +44,13 @@ const isDecision = (d) => d.gate && ["would-merge", "tier-only-hold"].includes(d
 
 /**
  * @param {object[]} decisions from `gateDecisions`, for every task in the window
- * @param {{ now: number, bar?: typeof SHADOW_BAR }} input
+ * @param {{ now: number, bar?: typeof SHADOW_BAR, tripAt?: number | null }} input
+ *   `tripAt` is a trip the gate remembers on the control issue: counting starts at the later of it and the
+ *   evidence's own latest trip, so a trip older than the window still resets the bar.
  */
-export function gateSection(decisions, { now, bar = SHADOW_BAR }) {
-  const trip = latestTrip(decisions);
+export function gateSection(decisions, { now, bar = SHADOW_BAR, tripAt = null }) {
+  const seen = latestTrip(decisions);
+  const trip = seen === null ? tripAt : tripAt === null ? seen : Math.max(seen, tripAt);
   const tiers = {};
   for (const tier of GATE_TIERS) {
     const mine = decisions.filter((d) => isDecision(d) && tierOf(d) === tier);
@@ -88,4 +101,22 @@ export function gateSection(decisions, { now, bar = SHADOW_BAR }) {
     latest_trip: trip === null ? null : isoOf(trip),
     tiers,
   };
+}
+
+/**
+ * The gate section for the tasks the report reads: the one function `factory report --gate` and the merge
+ * gate's trip both call (ADR 0041). `issues` are the tracker's closed Factory issues; the terminal ones in the
+ * window are judged, as the report judges them.
+ * @param {object[]} issues
+ * @param {{ isEngine: (login: string) => boolean }} ctx
+ * @param {{ now: number, days: number, tripAt?: number | null }} options
+ */
+export function shadowBarOf(issues, ctx, { now, days, tripAt = null }) {
+  const since = now - days * DAY;
+  const terminal = issues.filter((i) => {
+    const closed = Date.parse(i.closedAt);
+    return i.state === "CLOSED" && closed >= since && closed <= now;
+  });
+  const decisions = terminal.flatMap((i) => gateDecisions(i, ctx));
+  return { section: gateSection(decisions, { now, tripAt }), trip: latestTripOf(decisions) };
 }

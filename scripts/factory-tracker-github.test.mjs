@@ -283,6 +283,7 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "write-stage-check",
     "revert-label",
     "remove-label",
+    "read-control",
     "create-sub-issue",
   ]);
   for (const name of OPERATION_NAMES)
@@ -315,6 +316,49 @@ test("the Workflow engine dispatches a Stage's Caller and refuses a Stage name t
   assert.throws(
     () => engine.startStage({ issue: 5, stage: "../x", attempt: 1, claim: "a" }),
     /not a Stage name/,
+  );
+});
+
+test("the Workflow engine dispatches the merge Caller with the pull request, the exact head and the method", () => {
+  const calls = [];
+  const engine = createWorkflowEngine({
+    repo: "o/r",
+    ref: () => "main",
+    gh: (a) => (calls.push(a), ok()),
+  });
+  const head = "a".repeat(40);
+  engine.startMerge({ issue: 7, pull: 9, head, method: "squash" });
+  assert.deepEqual(calls[0], [
+    "api",
+    "-X",
+    "POST",
+    "repos/o/r/actions/workflows/factory-merge.yml/dispatches",
+    "-f",
+    "ref=main",
+    "-f",
+    "inputs[issue]=7",
+    "-f",
+    "inputs[pull]=9",
+    "-f",
+    `inputs[head]=${head}`,
+    "-f",
+    "inputs[method]=squash",
+  ]);
+  for (const bad of [
+    { head: "abc", method: "squash" },
+    { head, method: "ff-only" },
+    { head: `${head};x`, method: "merge" },
+  ]) {
+    assert.throws(() => engine.startMerge({ issue: 7, pull: 9, ...bad }), /not a/);
+  }
+  const refused = createWorkflowEngine({
+    repo: "o/r",
+    ref: () => "main",
+    gh: () => ({ status: 1, stdout: "", stderr: "HTTP 404" }),
+  });
+  assert.throws(
+    () => refused.startMerge({ issue: 7, pull: 9, head, method: "squash" }),
+    /dispatching factory-merge\.yml failed/,
   );
 });
 
