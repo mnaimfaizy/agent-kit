@@ -1,0 +1,1 @@
+{ "note": "Skipped (the reusable's kill switch): held.", "input": { "jobResult": "skipped", "auditResult": "" }, "expect": { "context": "factory/security", "state": "failure", "description": "held for a maintainer" } }

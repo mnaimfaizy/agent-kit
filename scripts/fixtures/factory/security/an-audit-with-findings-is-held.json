@@ -1,0 +1,1 @@
+{ "note": "Findings: held. The text carries no count, severity or link.", "input": { "jobResult": "success", "auditResult": "held" }, "expect": { "context": "factory/security", "state": "failure", "description": "held for a maintainer" } }
