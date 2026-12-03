@@ -15,7 +15,7 @@ const CLAIM = new RegExp(
 );
 
 /** Release reasons the sweep writes. Others (`question`, `stopped`, ...) belong to later tickets. */
-export const RELEASE_REASONS = Object.freeze(["done", "expired", "lost-race"]);
+export const RELEASE_REASONS = Object.freeze(["done", "expired", "failed", "error", "lost-race"]);
 
 /**
  * @typedef {{ engine: string, claim: string, stage: string, attempt: number, run: string, expires: string, released?: string }} Claim

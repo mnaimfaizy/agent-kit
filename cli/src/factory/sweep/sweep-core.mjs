@@ -148,7 +148,8 @@ export function claimsOf(issue, engine) {
   for (const comment of issue.comments ?? []) {
     if (bare(comment.author) !== bare(engine.identity)) continue;
     const claim = parseClaim(comment.body);
-    if (claim && claim.engine === engine.name) out.push({ ...claim, commentId: comment.id });
+    if (claim && claim.engine === engine.name)
+      out.push({ ...claim, commentId: comment.id, createdAt: comment.createdAt });
   }
   return out;
 }
@@ -228,13 +229,29 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // after the latest one count, so an answered task gets a fresh set.
     const lastRequest = latestDecisionRequest(issue.comments, isEngine);
     const afterRequest = (c) => !lastRequest || Number(c.commentId) > Number(lastRequest.commentId);
-    const failedOf = (stage) =>
-      claims.filter(
-        (c) =>
-          c.stage === stage &&
-          afterRequest(c) &&
-          (c.released === "expired" || c.released === "failed"),
-      ).length + expiredNow.filter((c) => c.stage === stage && afterRequest(c)).length;
+    // A Claim whose Stage check said `error` in this sweep (it is released below).
+    const erroredNow = new Set();
+    const outcomeOf = (c) =>
+      c.released ?? (expiredNow.includes(c) ? "expired" : erroredNow.has(c) ? "error" : null);
+    // Failed Attempts of one Stage, after the latest Decision Request. A Claim
+    // that expired or was released `failed` is one. An `error` (no valid result)
+    // is free the first time in a row; each `error` that follows one counts.
+    const failedOf = (stage) => {
+      let count = 0;
+      let streak = 0;
+      for (const c of claims) {
+        if (c.stage !== stage || !afterRequest(c)) continue;
+        const outcome = outcomeOf(c);
+        if (outcome === "error") {
+          streak += 1;
+          if (streak >= 2) count += 1;
+          continue;
+        }
+        streak = 0;
+        if (outcome === "expired" || outcome === "failed") count += 1;
+      }
+      return count;
+    };
     const failed = failedOf("plan");
 
     if (state === "planning") {
@@ -631,11 +648,28 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // without a result. A Claim that is still live is waited for; the Claim's
       // expiry is what retries an `error` (a stale `error` stays on the head
       // until the next run writes `pending`, so it is not read as an answer).
+      // An `error` newer than the live review Claim's own comment is that run's
+      // answer (an older one is a leftover of an earlier run): the Claim is
+      // released `error` and the review starts again, free the first time.
+      const liveReview = unexpired.filter((c) => c.stage === "review").at(-1);
+      if (
+        check?.state === "error" &&
+        liveReview &&
+        Date.parse(check.createdAt) >= Date.parse(liveReview.createdAt)
+      ) {
+        erroredNow.add(liveReview);
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: liveReview.commentId,
+          reason: "error",
+        });
+      }
       const reviewExpired = expiredNow.filter((c) => c.stage === "review");
       for (const claim of reviewExpired) {
         actions.push(...expire(issue, claim));
       }
-      if (unexpired.some((c) => c.stage === "review")) continue;
+      if (unexpired.some((c) => c.stage === "review" && !erroredNow.has(c))) continue;
       const failedReviews = failedOf("review");
       if (failedReviews >= cfg.max_attempts) {
         actions.push({
@@ -655,7 +689,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
-      const attempt = lastAttempt(claims, "review") + 1;
+      const attempt = failedReviews + 1;
       const claim = newClaim("review", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
       actions.push({

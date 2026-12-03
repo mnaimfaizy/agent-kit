@@ -239,6 +239,7 @@ test("head statuses are read once per distinct head", () => {
             state: "success",
             description: "passed",
             creator: { login: "github-actions[bot]" },
+            created_at: "2026-12-02T09:45:00Z",
           },
         ],
       ])
@@ -252,6 +253,7 @@ test("head statuses are read once per distinct head", () => {
       state: "success",
       description: "passed",
       creator: "github-actions[bot]",
+      createdAt: "2026-12-02T09:45:00Z",
     },
   ]);
   assert.match(calls[0].join(" "), /commits\/a{40}\/statuses\?per_page=100/);

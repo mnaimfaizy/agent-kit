@@ -72,14 +72,18 @@ export function writeStageCheck({ gh, repo, sha, check, targetUrl }) {
  * `context` whose creator is the engine's identity. A status of that context
  * from anyone else is ignored, as if it were not there. `statuses` is the
  * tracker's read for the head, `[{ context, state, creator }]`, newest first.
- * @returns {{ state: string, description: string } | null}
+ * @returns {{ state: string, description: string, createdAt?: string } | null}
  */
 export function engineStageCheck(statuses, context, isEngine) {
   for (const status of statuses ?? []) {
     if (status?.context !== context) continue;
     if (!isEngine(status.creator)) continue;
     if (!STAGE_CHECK_STATES.includes(status.state)) return null;
-    return { state: status.state, description: String(status.description ?? "") };
+    return {
+      state: status.state,
+      description: String(status.description ?? ""),
+      ...(status.createdAt === undefined ? {} : { createdAt: status.createdAt }),
+    };
   }
   return null;
 }

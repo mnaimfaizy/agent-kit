@@ -114,7 +114,7 @@ export function createGithubTracker({ gh, repo }) {
     },
 
     /**
-     * `{ [sha]: [{ context, state, description, creator }] }` for each distinct
+     * `{ [sha]: [{ context, state, description, creator, createdAt }] }` for each distinct
      * head, newest first, every status and not just the latest of each context:
      * a status that someone else writes after the engine's must not hide it.
      */
@@ -134,6 +134,7 @@ export function createGithubTracker({ gh, repo }) {
           state: s.state,
           description: s.description ?? "",
           creator: s.creator?.login ?? "",
+          createdAt: s.created_at,
         }));
       }
       return out;

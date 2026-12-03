@@ -554,8 +554,47 @@ function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTITY }) {
         );
       }
     },
-    cancelStage() {
-      throw new Error("cancel-a-Stage is not implemented yet");
+    /**
+     * Cancels the Stage run whose run-name ends `claim=<nonce>`: the Caller's
+     * runs that are queued or running are listed, and only an exact nonce
+     * matches (`claim=abc` is not `claim=abcd`). No such run, or one that
+     * ended meanwhile, is done. Returns the ids it cancelled.
+     */
+    cancelStage({ stage, claim }) {
+      if (!/^[a-z]+$/.test(stage)) throw new Error(`not a Stage name: ${JSON.stringify(stage)}`);
+      if (!/^[A-Za-z0-9._:+-]+$/.test(String(claim))) {
+        throw new Error(`not a plain nonce: ${JSON.stringify(claim)}`);
+      }
+      const suffix = ` claim=${claim}`;
+      const cancelled = [];
+      for (const status of ["queued", "in_progress"]) {
+        const listed = gh([
+          "api",
+          `repos/${repo}/actions/workflows/${callerFile(stage)}/runs?status=${status}&per_page=100`,
+        ]);
+        if (listed.status !== 0) {
+          throw new Error(
+            `listing ${callerFile(stage)} runs failed: ${String(listed.stderr).trim().slice(0, 300)}`,
+          );
+        }
+        for (const run of JSON.parse(listed.stdout || "{}").workflow_runs ?? []) {
+          if (!String(run.display_title ?? "").endsWith(suffix)) continue;
+          const result = gh([
+            "api",
+            `repos/${repo}/actions/runs/${Number(run.id)}/cancel`,
+            "-X",
+            "POST",
+          ]);
+          if (result.status === 0) {
+            cancelled.push(run.id);
+          } else if (!/\b409\b/.test(String(result.stderr))) {
+            throw new Error(
+              `cancelling run ${run.id} failed: ${String(result.stderr).trim().slice(0, 300)}`,
+            );
+          }
+        }
+      }
+      return cancelled;
     },
   };
 }
@@ -890,7 +929,7 @@ const CLAIM = new RegExp(
 );
 
 /** Release reasons the sweep writes. Others (`question`, `stopped`, ...) belong to later tickets. */
-const RELEASE_REASONS = Object.freeze(["done", "expired", "lost-race"]);
+const RELEASE_REASONS = Object.freeze(["done", "expired", "failed", "error", "lost-race"]);
 
 /**
  * @typedef {{ engine: string, claim: string, stage: string, attempt: number, run: string, expires: string, released?: string }} Claim
@@ -1070,7 +1109,7 @@ function createGithubTracker({ gh, repo }) {
     },
 
     /**
-     * `{ [sha]: [{ context, state, description, creator }] }` for each distinct
+     * `{ [sha]: [{ context, state, description, creator, createdAt }] }` for each distinct
      * head, newest first, every status and not just the latest of each context:
      * a status that someone else writes after the engine's must not hide it.
      */
@@ -1090,6 +1129,7 @@ function createGithubTracker({ gh, repo }) {
           state: s.state,
           description: s.description ?? "",
           creator: s.creator?.login ?? "",
+          createdAt: s.created_at,
         }));
       }
       return out;
@@ -2298,14 +2338,18 @@ function writeStageCheck({ gh, repo, sha, check, targetUrl }) {
  * `context` whose creator is the engine's identity. A status of that context
  * from anyone else is ignored, as if it were not there. `statuses` is the
  * tracker's read for the head, `[{ context, state, creator }]`, newest first.
- * @returns {{ state: string, description: string } | null}
+ * @returns {{ state: string, description: string, createdAt?: string } | null}
  */
 function engineStageCheck(statuses, context, isEngine) {
   for (const status of statuses ?? []) {
     if (status?.context !== context) continue;
     if (!isEngine(status.creator)) continue;
     if (!STAGE_CHECK_STATES.includes(status.state)) return null;
-    return { state: status.state, description: String(status.description ?? "") };
+    return {
+      state: status.state,
+      description: String(status.description ?? ""),
+      ...(status.createdAt === undefined ? {} : { createdAt: status.createdAt }),
+    };
   }
   return null;
 }
@@ -3195,6 +3239,16 @@ const failedCheckHeads = (issue, isEngine) =>
       ),
   );
 
+/**
+ * An expired Claim: the Stage run is cancelled by its nonce, then the Claim is
+ * released `expired`. Cancelling first means a run that is still going cannot
+ * answer a Claim that is gone; one that already ended is not an error.
+ */
+const expire = (issue, claim) => [
+  { type: "cancel-stage", issue: issue.number, stage: claim.stage, claim: claim.claim },
+  { type: "release", issue: issue.number, commentId: claim.commentId, reason: "expired" },
+];
+
 const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
 
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
@@ -3214,7 +3268,8 @@ function claimsOf(issue, engine) {
   for (const comment of issue.comments ?? []) {
     if (bare(comment.author) !== bare(engine.identity)) continue;
     const claim = parseClaim(comment.body);
-    if (claim && claim.engine === engine.name) out.push({ ...claim, commentId: comment.id });
+    if (claim && claim.engine === engine.name)
+      out.push({ ...claim, commentId: comment.id, createdAt: comment.createdAt });
   }
   return out;
 }
@@ -3294,13 +3349,29 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     // after the latest one count, so an answered task gets a fresh set.
     const lastRequest = latestDecisionRequest(issue.comments, isEngine);
     const afterRequest = (c) => !lastRequest || Number(c.commentId) > Number(lastRequest.commentId);
-    const failedOf = (stage) =>
-      claims.filter(
-        (c) =>
-          c.stage === stage &&
-          afterRequest(c) &&
-          (c.released === "expired" || c.released === "failed"),
-      ).length + expiredNow.filter((c) => c.stage === stage && afterRequest(c)).length;
+    // A Claim whose Stage check said `error` in this sweep (it is released below).
+    const erroredNow = new Set();
+    const outcomeOf = (c) =>
+      c.released ?? (expiredNow.includes(c) ? "expired" : erroredNow.has(c) ? "error" : null);
+    // Failed Attempts of one Stage, after the latest Decision Request. A Claim
+    // that expired or was released `failed` is one. An `error` (no valid result)
+    // is free the first time in a row; each `error` that follows one counts.
+    const failedOf = (stage) => {
+      let count = 0;
+      let streak = 0;
+      for (const c of claims) {
+        if (c.stage !== stage || !afterRequest(c)) continue;
+        const outcome = outcomeOf(c);
+        if (outcome === "error") {
+          streak += 1;
+          if (streak >= 2) count += 1;
+          continue;
+        }
+        streak = 0;
+        if (outcome === "expired" || outcome === "failed") count += 1;
+      }
+      return count;
+    };
     const failed = failedOf("plan");
 
     if (state === "planning") {
@@ -3424,12 +3495,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         }
       }
       for (const claim of expiredNow) {
-        actions.push({
-          type: "release",
-          issue: issue.number,
-          commentId: claim.commentId,
-          reason: "expired",
-        });
+        actions.push(...expire(issue, claim));
       }
       if (expiredNow.length && unexpired.length === 0) {
         actions.push({
@@ -3459,12 +3525,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       for (const claim of expiredNow) {
-        actions.push({
-          type: "release",
-          issue: issue.number,
-          commentId: claim.commentId,
-          reason: "expired",
-        });
+        actions.push(...expire(issue, claim));
       }
       // A build Claim this engine wrote, still live, on an issue that is still
       // planned: a sweep ended between the Claim and the move. Carry on with it.
@@ -3590,12 +3651,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         }
       }
       for (const claim of expiredNow) {
-        actions.push({
-          type: "release",
-          issue: issue.number,
-          commentId: claim.commentId,
-          reason: "expired",
-        });
+        actions.push(...expire(issue, claim));
       }
       if (expiredNow.length && unexpired.length === 0) {
         actions.push({
@@ -3712,16 +3768,28 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // without a result. A Claim that is still live is waited for; the Claim's
       // expiry is what retries an `error` (a stale `error` stays on the head
       // until the next run writes `pending`, so it is not read as an answer).
-      const reviewExpired = expiredNow.filter((c) => c.stage === "review");
-      for (const claim of reviewExpired) {
+      // An `error` newer than the live review Claim's own comment is that run's
+      // answer (an older one is a leftover of an earlier run): the Claim is
+      // released `error` and the review starts again, free the first time.
+      const liveReview = unexpired.filter((c) => c.stage === "review").at(-1);
+      if (
+        check?.state === "error" &&
+        liveReview &&
+        Date.parse(check.createdAt) >= Date.parse(liveReview.createdAt)
+      ) {
+        erroredNow.add(liveReview);
         actions.push({
           type: "release",
           issue: issue.number,
-          commentId: claim.commentId,
-          reason: "expired",
+          commentId: liveReview.commentId,
+          reason: "error",
         });
       }
-      if (unexpired.some((c) => c.stage === "review")) continue;
+      const reviewExpired = expiredNow.filter((c) => c.stage === "review");
+      for (const claim of reviewExpired) {
+        actions.push(...expire(issue, claim));
+      }
+      if (unexpired.some((c) => c.stage === "review" && !erroredNow.has(c))) continue;
       const failedReviews = failedOf("review");
       if (failedReviews >= cfg.max_attempts) {
         actions.push({
@@ -3741,7 +3809,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
-      const attempt = lastAttempt(claims, "review") + 1;
+      const attempt = failedReviews + 1;
       const claim = newClaim("review", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
       actions.push({
@@ -3956,12 +4024,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     }
 
     for (const claim of expiredNow) {
-      actions.push({
-        type: "release",
-        issue: issue.number,
-        commentId: claim.commentId,
-        reason: "expired",
-      });
+      actions.push(...expire(issue, claim));
     }
 
     // A Claim this engine wrote, still live, on an issue that is still queued:
@@ -4115,7 +4178,9 @@ function runSweep({
       apply(action, { tracker, engine, clock });
       results.push({ action, status: "done" });
     } catch (err) {
-      failed.add(action.issue);
+      // A cancel that fails does not hold the Claim: the run may already be
+      // gone, and a result it still posts is ignored by its nonce.
+      if (action.type !== "cancel-stage") failed.add(action.issue);
       const message = err instanceof Error ? err.message : String(err);
       log(`#${action.issue} ${action.type} failed: ${message}`);
       results.push({ action, status: "failed", error: message });
@@ -4145,6 +4210,8 @@ function apply(action, { tracker, engine, clock }) {
       return tracker.comment(action.issue, action.body);
     case "start-stage":
       return engine.startStage(action);
+    case "cancel-stage":
+      return engine.cancelStage(action);
     default:
       throw new Error(`unknown action type ${JSON.stringify(action.type)}`);
   }
@@ -4282,6 +4349,8 @@ function describe(action) {
       return ` ${action.from} -> ${action.to}`;
     case "start-stage":
       return ` ${action.stage} attempt ${action.attempt}`;
+    case "cancel-stage":
+      return ` ${action.stage} claim ${action.claim}`;
     case "post-decision-request":
       return "";
     case "claim":
