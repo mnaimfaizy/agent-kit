@@ -6162,3 +6162,162 @@ it("derives the review Delegation and its completion into the Run Record", async
   assert.equal(review.kind, "review");
   assert.equal(review.outcome, "review-delivered");
 });
+
+// --- run-record/2: a Stage run's record, read beside the v1 records (#517).
+
+const stageRecord = (over = {}, run = {}) => ({
+  schema: "run-record/2",
+  ...over,
+  run: {
+    id: "gha-9001-1",
+    repo: NS_A,
+    kind: "stage",
+    engine: "workflow",
+    stage: "review",
+    task: 517,
+    head_sha: "0123456789abcdef0123456789abcdef01234567",
+    attempt: 1,
+    parent_run_id: null,
+    stage_check: "success",
+    recorded_at: "2026-11-24T10:00:00Z",
+    exit: "completed",
+    tokens: 1500,
+    ...run,
+  },
+});
+const stageFile = (repo, id) => `records/${repo}/github-actions/${id}.json`;
+const putStage = (files, repo, run, over) =>
+  files.set(
+    stageFile(repo, run.id),
+    `${JSON.stringify(stageRecord(over, { ...run, repo }), null, 2)}\n`,
+  );
+
+describe("the safe-field check reads run-record/2", () => {
+  it("accepts a Stage record and rejects an unknown field, a cost field and free text", () => {
+    assert.deepEqual(checkRecord(stageRecord()), []);
+    const optional = stageRecord({}, { model_requests: 3, denials: 0, duration_seconds: 90 });
+    assert.deepEqual(checkRecord(optional), []);
+    assert.deepEqual(checkRecord(stageRecord({}, { head_sha: null, stage_check: null })), []);
+    for (const [name, record] of [
+      ["cost", stageRecord({}, { cost: 1 })],
+      ["a tool-call count", stageRecord({}, { tool_calls: 4 })],
+      ["a transcript", stageRecord({}, { transcript: "hi" })],
+      ["a top-level key", stageRecord({ delegations: [] })],
+    ])
+      assert.ok(
+        checkRecord(record).some((p) => /outside the schema/.test(p)),
+        name,
+      );
+    for (const run of [{ stage: "plan it" }, { exit: "fine" }, { task: -1 }, { engine: "x" }])
+      assert.ok(checkRecord(stageRecord({}, run)).length > 0, JSON.stringify(run));
+  });
+
+  it("still answers a v1 record and an unknown schema as before", () => {
+    assert.deepEqual(checkRecord({ ...stageRecord(), schema: "run-record/3" }).slice(0, 1), [
+      "schema: must be one of run-record/1",
+    ]);
+  });
+});
+
+describe("dashboard: Stage runs under their task", () => {
+  async function withStages() {
+    const ready = await readyToRead();
+    const { files } = ready;
+    putStage(files, NS_A, { id: "gha-9001-1", stage: "review", task: 517, attempt: 1 });
+    putStage(files, NS_A, {
+      id: "gha-9002-1",
+      stage: "plan",
+      task: 517,
+      attempt: 1,
+      head_sha: null,
+      stage_check: null,
+    });
+    putStage(files, NS_A, {
+      id: "gha-9003-1",
+      stage: "build",
+      task: 518,
+      attempt: 2,
+      exit: "token-cap",
+    });
+    // The same task number in another repository is another task.
+    putStage(files, NS_B, { id: "gha-9004-1", stage: "review", task: 517, attempt: 1 });
+    return ready;
+  }
+  const stagePanel = (html, repo) =>
+    section(html, `/repo/${repo}`).split('data-panel="stage-runs"')[1] ?? "";
+
+  it("reads both schema versions into one page", async () => {
+    const { dir, transport } = await withStages();
+    const result = await build(dir, transport);
+    assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /built the dashboard from 8 Run Records/);
+    assert.doesNotMatch(result.out, /skipped.*gha-/);
+  });
+
+  it("groups Stage runs by (repo, task) with no metric tiles", async () => {
+    const { dir, transport } = await withStages();
+    await build(dir, transport);
+    const html = page(dir);
+    const a = stagePanel(html, NS_A);
+    assert.ok(a, "the repository page has a Stage runs panel");
+    assert.deepEqual(
+      [...a.matchAll(/data-task="(\d+)"/g)].map((m) => m[1]),
+      ["517", "518"],
+    );
+    const task517 = a.split('data-task="517"')[1].split('data-task="518"')[0];
+    assert.match(task517, />plan</);
+    assert.match(task517, />review</);
+    assert.doesNotMatch(task517, /build/);
+    assert.match(a.split('data-task="518"')[1], /token-cap/);
+    assert.doesNotMatch(a, /class="kpi/);
+    const b = stagePanel(html, NS_B);
+    assert.deepEqual(
+      [...b.matchAll(/data-task="(\d+)"/g)].map((m) => m[1]),
+      ["517"],
+    );
+  });
+
+  it("keeps Stage runs out of the v1 tiles, charts, people and run pages", async () => {
+    const plain = await readyToRead();
+    await build(plain.dir, plain.transport);
+    const before = section(page(plain.dir), `/repo/${NS_A}`).split(
+      '<div class="panel" data-panel="stage-runs"',
+    )[0];
+    const { dir, transport } = await withStages();
+    await build(dir, transport);
+    const html = page(dir);
+    const after = section(html, `/repo/${NS_A}`).split(
+      '<div class="panel" data-panel="stage-runs"',
+    )[0];
+    assert.equal(after, before, "the v1 part of the repository page is the same");
+    assert.doesNotMatch(html, /id="\/run\/gha-9001-1/);
+  });
+
+  it("shows a repository that holds only Stage runs, and counts it on the All page", async () => {
+    const { dir, transport, files } = await readyToRead();
+    for (const key of [...files.keys()]) files.delete(key);
+    putStage(files, NS_A, { id: "gha-1-1" });
+    const result = await build(dir, transport);
+    assert.equal(result.code, 0, result.out);
+    const html = page(dir);
+    assert.match(html, new RegExp(`id="/repo/${NS_A}"`));
+    assert.match(stagePanel(html, NS_A), /data-task="517"/);
+    assert.match(section(html, "/"), /1 Run Record/);
+  });
+
+  it("skips a Stage record that holds an unknown field, and says so", async () => {
+    const { dir, transport, files } = await withStages();
+    files.set(
+      stageFile(NS_A, "gha-9005-1"),
+      JSON.stringify(stageRecord({}, { id: "gha-9005-1", cost: 3 })),
+    );
+    const result = await build(dir, transport);
+    assert.match(result.out, /skipped records\/.*gha-9005-1\.json: fails the safe-field check/);
+  });
+
+  it("builds no Stage panel when no Stage record is read", async () => {
+    const { dir, transport } = await readyToRead();
+    await build(dir, transport);
+    assert.doesNotMatch(page(dir), /data-panel="stage-runs"/);
+  });
+});

@@ -51,7 +51,7 @@ def test_the_callers_wrap_the_audit_in_four_jobs_with_the_factory_input() -> Non
     }
     for path, uses in expected.items():
         doc = load(path)
-        assert list(doc["jobs"]) == ["target", "start", "security", "check", "release"], path.name
+        assert list(doc["jobs"]) == ["target", "start", "security", "check", "release", "record"], path.name
         assert doc["permissions"] == {"contents": "read"}
         security = doc["jobs"]["security"]
         assert security["uses"] == uses, path.name
