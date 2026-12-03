@@ -55,6 +55,7 @@ jobs:
       head_sha: ${{ steps.target.outputs.head_sha }}
       base_sha: ${{ steps.target.outputs.base_sha }}
       base_ref: ${{ steps.target.outputs.base_ref }}
+      limit_flags: ${{ steps.limits.outputs.flags }}
     steps:
       # The bundle always comes from the default branch's tip.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,6 +68,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
         run: node .github/agent-factory/sweep.mjs review-target --issue "$ISSUE"
+      # The Stage's limits (`limits.review` of the factory config on the default
+      # branch), and a harness the model proxy cannot front is refused before the agent starts.
+      - name: Read the Factory's limits
+        id: limits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HARNESS: ${{ vars.AGENT_KIT_REVIEW_HARNESS || vars.AGENT_KIT_HARNESS || 'codex' }}
+        run: node .github/agent-factory/sweep.mjs stage-limits --stage review --harness "$HARNESS"
 
   start:
     needs: target
@@ -99,6 +108,8 @@ jobs:
     with:
       kill_switch: ${{ vars.AGENT_KIT_FACTORY_ENABLED != 'true' }}
       factory: true
+      # The Stage's limits, from the trusted `target` job; the Launcher enforces them.
+      factory_flags: ${{ needs.target.outputs.limit_flags }}
       # The Dispatcher moves the Factory state; there is no trigger label to consume.
       trigger_label: ""
       # The Launcher runs this Stage: codex, gemini or cursor.
@@ -142,3 +153,37 @@ jobs:
           HEAD_SHA: ${{ needs.target.outputs.head_sha }}
           RUN_ID: ${{ github.run_id }}
         run: node .github/agent-factory/sweep.mjs review-check --pr "$PR" --sha "$HEAD_SHA" --run-id "$RUN_ID"
+
+  # The Claim's release comment (#515): stage, attempt, outcome and the proxy's
+  # tokens, written by the Kit-owned step from the Launcher's exit code and usage
+  # file. Its own job: no agent runs in it, and it holds `issues: write` alone
+  # beside the read of the bundle.
+  release:
+    needs: [target, review]
+    if: ${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' && needs.target.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Write the Claim's release comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          CLAIM: ${{ inputs.claim }}
+          ATTEMPT: ${{ inputs.attempt }}
+          STAGE_CODE: ${{ needs.review.outputs.stage_code }}
+          STAGE_USAGE: ${{ needs.review.outputs.stage_usage }}
+        run: |
+          code="${STAGE_CODE:-1}"
+          args=(--issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --stage review --exit-code "$code")
+          if [ -n "$STAGE_USAGE" ]; then
+            printf '%s' "$STAGE_USAGE" > "$RUNNER_TEMP/usage.json"
+            args+=(--usage "$RUNNER_TEMP/usage.json")
+          fi
+          node .github/agent-factory/sweep.mjs stage-release "${args[@]}" || true

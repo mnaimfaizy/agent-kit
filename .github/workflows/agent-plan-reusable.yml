@@ -67,6 +67,13 @@ on:
         required: false
         type: string
         default: ""
+    outputs:
+      stage_code:
+        description: "With `factory`: the Launcher's exit code (0 completed, 3 a limit stopped it). Empty when the Launcher did not run."
+        value: ${{ jobs.plan.outputs.stage_code }}
+      stage_usage:
+        description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. Two numbers, never agent text. Empty when the Launcher wrote none.'
+        value: ${{ jobs.plan.outputs.stage_usage }}
     secrets:
       claude_code_oauth_token:
         description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
@@ -110,6 +117,8 @@ jobs:
       trusted_sha: ${{ steps.path.outputs.trusted_sha }}
       status_comment: ${{ steps.status.outputs.comment_id }}
       stage_code: ${{ steps.launch.outputs.code }}
+      # The Launcher's usage (`{"tokens":n,"stopped":...}`), Factory runs only: two numbers, no agent text.
+      stage_usage: ${{ steps.launch.outputs.usage }}
       result_0: ${{ steps.launch.outputs.result_0 }}
       result_1: ${{ steps.launch.outputs.result_1 }}
       result_2: ${{ steps.launch.outputs.result_2 }}
@@ -642,6 +651,20 @@ jobs:
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 
+      # The Factory's limits for this Stage (`limits.plan` of the factory config on
+      # the default branch), and a harness the model proxy cannot front is
+      # refused here, before the agent starts. Factory runs only.
+      - name: Read the Factory's limits
+        id: limits
+        if: ${{ steps.path.outputs.launcher == 'true' && inputs.factory }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-factory/sweep.mjs stage-limits --stage plan --harness "$HARNESS"
+
       - name: Run planner (agent-kit stage plan)
         id: launch
         if: steps.path.outputs.launcher == 'true'
@@ -662,6 +685,9 @@ jobs:
           TRUSTED_SHA: ${{ steps.path.outputs.trusted_sha }}
           # Agent-kit's own repository alone makes a Proving run (ADR 0028).
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          FACTORY: ${{ inputs.factory }}
+          # The Factory's limits as the Launcher's flags (a trusted step's numbers).
+          FACTORY_FLAGS: ${{ steps.limits.outputs.flags }}
         shell: bash
         run: |
           set -euo pipefail
@@ -690,11 +716,18 @@ jobs:
           # An empty effort leaves --effort off, so the harness's default applies.
           if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          # The Factory bounds the run (turns, minutes, tokens, enforced from outside
+          # the sandbox) and has the Launcher write its usage for the release comment.
+          if [ "${FACTORY:-false}" = true ]; then
+            read -r -a limit_flags <<< "$FACTORY_FLAGS"
+            args+=("${limit_flags[@]}" --usage "$OUT/usage.json")
+          fi
           set +e
           "$AGENT_KIT" stage plan "${args[@]}"
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
           # Only a completed run's result goes to the publish job.
           if [ "$code" != 0 ]; then exit "$code"; fi
           # In four parts: one environment variable holds at most 128 KiB, and a

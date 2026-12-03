@@ -1548,7 +1548,7 @@ function outcomeOf({ exitCode, usageText }) {
 // the Kit-owned bundle (`node .github/agent-factory/sweep.mjs <command>`), run
 // by the four reusables when their `factory` input is on and by the QA Caller.
 //
-//   stage-limits   --stage <s> --harness <h> [--issue <n>]
+//   stage-limits   --stage <s> [--harness <h>] [--issue <n>]
 //                  reads `limits.<stage>` from the factory config on the default
 //                  branch (the Guarded copy, never the pull request's) and prints
 //                  `flags=` (the Launcher's `--max-turns --max-tokens
@@ -1556,7 +1556,8 @@ function outcomeOf({ exitCode, usageText }) {
 //                  build, `size=` to GITHUB_OUTPUT. A build's row is the one the
 //                  latest plan's Task size names, raised only by a write user's
 //                  `A<n>: size m|l` answer. A harness the model proxy cannot front
-//                  is refused first, with its reason. Exit 1 refused, 2 usage.
+//                  is refused first, with its reason (QA has no agent yet, so it takes no
+//                  harness). Exit 1 refused, 2 usage.
 //   stage-release  --issue <n> --claim <nonce> --attempt <n> --stage <s>
 //                  (--exit-code <n> [--usage <file>] | --outcome <o> for qa)
 //                  posts the Claim's release comment: stage, attempt, outcome and
@@ -1603,11 +1604,13 @@ function runStageLimits({ gh, env, args, out, err, appendOutput, tracker }) {
   const repo = env.GITHUB_REPOSITORY ?? "";
   const stage = option("stage");
   const harness = option("harness");
-  if (!CLAIMS_SLUG.test(repo) || !stage || harness === undefined) {
+  // QA runs no agent yet, so it has no harness to check: its limits are read
+  // and checked, and the Launcher run lands with the QA reusable ticket.
+  if (!CLAIMS_SLUG.test(repo) || !stage || (harness === undefined && stage !== "qa")) {
     err("usage: stage-limits --stage <s> --harness <h> [--issue <n>] (with GITHUB_REPOSITORY set)");
     return 2;
   }
-  const checked = checkFactoryHarness(harness);
+  const checked = harness === undefined ? { ok: true } : checkFactoryHarness(harness);
   if (!checked.ok) {
     err(`::error title=Harness refused for a Factory Stage::${checked.reason}`);
     return 1;

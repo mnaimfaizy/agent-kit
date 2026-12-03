@@ -121,12 +121,23 @@ on:
         required: false
         type: boolean
         default: false
+      factory_flags:
+        description: "With `factory`: the Launcher's limit flags for this Stage (`--max-turns <n> --max-tokens <n> --scan-minutes <n>`), from the Caller's own `stage-limits` step on `limits.security` of the factory config. The Launcher enforces them from outside the sandbox; a fired limit ends the run `stopped`. Anything but those three flags with whole numbers fails the run before the agent starts. Ignored without `factory`."
+        required: false
+        type: string
+        default: ""
       factory:
         description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no counts-only or status comment, no report metadata in the job log), and the `result` output says only `clean` or `held`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
         required: false
         type: boolean
         default: false
     outputs:
+      stage_code:
+        description: "With `factory`: the Launcher's exit code (0 completed, 3 a limit stopped it). Empty when the Launcher did not run."
+        value: ${{ jobs.security_audit.outputs.stage_code }}
+      stage_usage:
+        description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. Two numbers, never agent text. Empty when the Launcher wrote none.'
+        value: ${{ jobs.security_audit.outputs.stage_usage }}
       result:
         description: "With `factory`: `clean` when the audit completed, its draft advisory was filed and it reported no finding; `held` otherwise. Empty without `factory` or when the audit did not run. Never a count or a severity."
         value: ${{ jobs.security_audit.outputs.result }}
@@ -189,6 +200,8 @@ jobs:
     timeout-minutes: ${{ (inputs.harness == 'codex' || github.repository == 'mnaimfaizy/agent-kit') && 70 || 45 }}
     outputs:
       result: ${{ steps.factory_result.outputs.result }}
+      stage_code: ${{ steps.launch.outputs.code }}
+      stage_usage: ${{ steps.launch.outputs.usage }}
     env:
       MODE: ${{ inputs.mode }}
       THREAT_MODEL_PATH: ${{ inputs.threat_model_path }}
@@ -1094,6 +1107,8 @@ jobs:
           TRUSTED_SHA: ${{ inputs.mode == 'pr' && (steps.restore.outputs.runtime_sha || '0000000000000000000000000000000000000000') || github.sha }}
           # Agent-kit's own repository alone makes a Proving run (ADR 0028).
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          FACTORY: ${{ inputs.factory }}
+          FACTORY_FLAGS: ${{ inputs.factory_flags }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1116,11 +1131,26 @@ jobs:
           # fetch wrote into the checkout.
           if [ "$MODE" = full ]; then args+=(--untracked); fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          # The Factory's limits, from the Caller's trusted step, only as the three
+          # flags with whole numbers: nothing else reaches the Launcher.
+          if [ "${FACTORY:-false}" = true ]; then
+            flags_re='^--max-turns [0-9]+ --max-tokens [0-9]+ --scan-minutes [0-9]+$'
+            if [[ ! "$FACTORY_FLAGS" =~ $flags_re ]]; then
+              echo "::error title=Factory limits missing::factory_flags must be --max-turns <n> --max-tokens <n> --scan-minutes <n>."
+              exit 1
+            fi
+            read -r -a limit_flags <<< "$FACTORY_FLAGS"
+            OUT="$RUNNER_TEMP/security-stage"
+            rm -rf "$OUT"
+            mkdir -m 700 "$OUT"
+            args+=("${limit_flags[@]}" --usage "$OUT/usage.json")
+          fi
           set +e
           "$AGENT_KIT" stage audit "${args[@]}"
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "${FACTORY:-false}" = true ] && [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
           # With no transcript file the agent never ran: nothing to deliver. An
           # empty one still goes on, since the error output may say why.
           if [ "$code" != 0 ] && [ ! -e "$SESSION" ]; then

@@ -69,7 +69,7 @@ def test_the_callers_wrap_the_reusable_in_four_jobs_with_the_factory_input() -> 
     }
     for path, uses in expected.items():
         doc = load(path)
-        assert list(doc["jobs"]) == ["target", "start", "review", "check"], path.name
+        assert list(doc["jobs"]) == ["target", "start", "review", "check", "release"], path.name
         assert doc["permissions"] == {"contents": "read"}
         review = doc["jobs"]["review"]
         assert review["uses"] == uses, path.name

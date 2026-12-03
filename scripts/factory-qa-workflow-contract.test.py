@@ -17,7 +17,12 @@ ROOT = Path(__file__).resolve().parents[1]
 BLUEPRINT = ROOT / "examples" / "factory" / "factory-qa.yml"
 DOGFOOD = ROOT / ".github" / "workflows" / "factory-qa.yml"
 WRITERS = {"start", "check"}
-COMMANDS = {"target": "qa-target", "start": "qa-start", "check": "qa-check"}
+COMMANDS = {
+    "target": "qa-target",
+    "start": "qa-start",
+    "check": "qa-check",
+    "release": "stage-release",
+}
 
 
 def load(path: Path) -> dict:
@@ -32,7 +37,7 @@ def triggers(doc: dict) -> dict:
 def test_the_caller_has_three_jobs_and_calls_no_reusable() -> None:
     for path in (BLUEPRINT, DOGFOOD):
         doc = load(path)
-        assert list(doc["jobs"]) == ["target", "start", "check"], path.name
+        assert list(doc["jobs"]) == ["target", "start", "check", "release"], path.name
         assert doc["permissions"] == {"contents": "read"}
         for name, job in doc["jobs"].items():
             assert "uses" not in job, (path.name, name)

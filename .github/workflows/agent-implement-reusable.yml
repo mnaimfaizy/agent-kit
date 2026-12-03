@@ -145,6 +145,16 @@ on:
         required: false
         type: string
         default: ""
+    outputs:
+      stage_code:
+        description: "With `factory`: the Launcher's exit code (0 completed, 3 a limit stopped it). Empty when the Launcher did not run."
+        value: ${{ jobs.launch.outputs.stage_code }}
+      stage_usage:
+        description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. Two numbers, never agent text. Empty when the Launcher wrote none.'
+        value: ${{ jobs.launch.outputs.stage_usage }}
+      factory_ending:
+        description: "With `factory`: how the Allowed paths check ended (`ok`, `wider-paths` or `failed`). Empty when the publish job did not run."
+        value: ${{ jobs.publish.outputs.factory_ending }}
     secrets:
       claude_code_oauth_token:
         description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
@@ -1038,11 +1048,17 @@ jobs:
     needs: prepare
     if: ${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # A Factory build runs up to `limits.build.minutes` (120 at size l) after its
+    # setup, so it gets the room; the Claim and the Launcher's own clock end it.
+    timeout-minutes: ${{ inputs.factory && 150 || 90 }}
     permissions:
       contents: read
       issues: read
       packages: read
+    outputs:
+      # Factory runs only: the Launcher's exit code and usage (two numbers, no agent text).
+      stage_code: ${{ steps.launch.outputs.code }}
+      stage_usage: ${{ steps.launch.outputs.usage }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1241,7 +1257,23 @@ jobs:
           fi
           docker pull --quiet "$IMAGE"
 
+      # The Factory's limits for the build (`limits.build` at the Task size of the
+      # latest plan, raised only by a person's answer), and a harness the model
+      # proxy cannot front is refused here, before the agent starts.
+      - name: Read the Factory's limits
+        id: limits
+        if: inputs.factory
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          HARNESS: ${{ needs.prepare.outputs.harness }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-factory/sweep.mjs stage-limits --stage build --harness "$HARNESS" --issue "$ISSUE"
+
       - name: Run the implementer (agent-kit stage implement)
+        id: launch
         env:
           # The model credential: this step alone. The Launcher keeps it in its
           # model proxy, removes it from every command it runs, and refuses to
@@ -1261,6 +1293,9 @@ jobs:
           SANDBOX_IMAGE: ${{ needs.prepare.outputs.sandbox_image }}
           # Agent-kit's own repository alone makes a Proving run (ADR 0028).
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          FACTORY: ${{ inputs.factory }}
+          # The Factory's limits as the Launcher's flags (a trusted step's numbers).
+          FACTORY_FLAGS: ${{ steps.limits.outputs.flags }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1297,6 +1332,19 @@ jobs:
           # An empty effort leaves --effort off, so the harness's default applies.
           if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          if [ "${FACTORY:-false}" = true ]; then
+            # Bounded (turns, minutes, tokens, from outside the sandbox) and measured:
+            # the Launcher writes its usage, and the code and usage reach the release comment.
+            read -r -a limit_flags <<< "$FACTORY_FLAGS"
+            args+=("${limit_flags[@]}" --usage "$OUT/usage.json")
+            set +e
+            "$AGENT_KIT" stage implement "${args[@]}"
+            code=$?
+            set -e
+            echo "code=$code" >> "$GITHUB_OUTPUT"
+            if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
+            exit "$code"
+          fi
           "$AGENT_KIT" stage implement "${args[@]}"
 
       - name: Hand over the Stage result and the bundle

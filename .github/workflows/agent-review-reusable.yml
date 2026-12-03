@@ -114,6 +114,11 @@ on:
         required: false
         type: boolean
         default: false
+      factory_flags:
+        description: "With `factory`: the Launcher's limit flags for this Stage (`--max-turns <n> --max-tokens <n> --scan-minutes <n>`), from the Caller's own `stage-limits` step on `limits.review` of the factory config. The Launcher enforces them from outside the sandbox; a fired limit ends the run `stopped`. Anything but those three flags with whole numbers fails the run before the agent starts. Ignored without `factory`."
+        required: false
+        type: string
+        default: ""
       response_mode:
         description: "Callers pass `vars.AGENT_KIT_REVIEW_RESPONSE_MODE`. Exactly `auto` hands a finished review that left findings to the Review response flow (the Handoff), at most two rounds per pull request. Anything else, or empty, is manual: nothing is handed off."
         required: false
@@ -134,6 +139,13 @@ on:
         required: false
         type: string
         default: "[]"
+    outputs:
+      stage_code:
+        description: "With `factory`: the Launcher's exit code (0 completed, 3 a limit stopped it). Empty when the Launcher did not run."
+        value: ${{ jobs.review.outputs.stage_code }}
+      stage_usage:
+        description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. Two numbers, never agent text. Empty when the Launcher wrote none.'
+        value: ${{ jobs.review.outputs.stage_usage }}
     secrets:
       claude_code_oauth_token:
         description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
@@ -193,6 +205,7 @@ jobs:
       runtime_sha: ${{ steps.restore.outputs.runtime_sha }}
       status_comment: ${{ steps.status.outputs.comment_id }}
       stage_code: ${{ steps.launch.outputs.code }}
+      stage_usage: ${{ steps.launch.outputs.usage }}
       result_0: ${{ steps.launch.outputs.result_0 }}
       result_1: ${{ steps.launch.outputs.result_1 }}
       result_2: ${{ steps.launch.outputs.result_2 }}
@@ -1245,6 +1258,8 @@ jobs:
           TRUSTED_SHA: ${{ steps.restore.outputs.runtime_sha }}
           # Agent-kit's own repository alone makes a Proving run (ADR 0028).
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          FACTORY: ${{ inputs.factory }}
+          FACTORY_FLAGS: ${{ inputs.factory_flags }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1274,11 +1289,23 @@ jobs:
           # An empty effort leaves --effort off, so the harness's default applies.
           if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          # The Factory's limits, from the Caller's trusted step, only as the three
+          # flags with whole numbers: nothing else reaches the Launcher.
+          if [ "${FACTORY:-false}" = true ]; then
+            flags_re='^--max-turns [0-9]+ --max-tokens [0-9]+ --scan-minutes [0-9]+$'
+            if [[ ! "$FACTORY_FLAGS" =~ $flags_re ]]; then
+              echo "::error title=Factory limits missing::factory_flags must be --max-turns <n> --max-tokens <n> --scan-minutes <n>."
+              exit 1
+            fi
+            read -r -a limit_flags <<< "$FACTORY_FLAGS"
+            args+=("${limit_flags[@]}" --usage "$OUT/usage.json")
+          fi
           set +e
           "$AGENT_KIT" stage review "${args[@]}"
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
           # Only a completed run's result goes to the publish job.
           if [ "$code" != 0 ]; then exit "$code"; fi
           # In four parts: one environment variable holds at most 128 KiB, and a
