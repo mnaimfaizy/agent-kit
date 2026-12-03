@@ -270,3 +270,11 @@ test("no marker is written that this suite does not name, and each writes `v=1` 
   }
   for (const name of found) assert.ok(MARKERS[name], `${name} is written but not named in MARKERS`);
 });
+
+test("docs/factory/markers.md names every marker the Kit writes", () => {
+  const doc = readFileSync(join(SRC, "..", "..", "docs", "factory", "markers.md"), "utf8");
+  for (const name of Object.keys(MARKERS)) {
+    if (name === "agent-kit-review" || name === "qa-report") continue;
+    assert.ok(doc.includes(`\`${name}`), `markers.md does not name ${name}`);
+  }
+});
