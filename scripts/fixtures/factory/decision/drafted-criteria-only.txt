@@ -1,0 +1,26 @@
+<!-- factory:decision-request attempt=1 -->
+<!-- factory:decision-context v=1 plan=1 kinds=criteria -->
+## Decision Request: plan 1 waits for you
+
+Plan 1 is ready and the Factory is holding it. Answer Q1; the task builds once you set it to queued.
+
+### Q1: The issue lists no acceptance criteria. Use these drafted ones?
+
+**Options:**
+
+1. Yes: use them.
+2. No: plan again, with my criteria in the answer.
+
+**Evidence:**
+
+> Drafted from plan 1's test plan:
+> - Login still works
+> - Logout clears the session
+
+**Recommendation:** Yes, if they say what done means for this issue.
+
+**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.
+
+```text
+A1:
+```

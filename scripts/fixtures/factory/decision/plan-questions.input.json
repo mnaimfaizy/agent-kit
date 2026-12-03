@@ -1,0 +1,40 @@
+{
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Touches the auth module.",
+    "allowed_paths": ["cli/src/auth/**", "docs/**"],
+    "size": "m",
+    "qa": "none",
+    "test_plan": [
+      {
+        "criterion": "Login still works",
+        "check": "unit",
+        "how": "Run the tests."
+      },
+      {
+        "criterion": "Logout clears the session",
+        "check": "unit",
+        "how": "Run the tests."
+      }
+    ],
+    "questions": [
+      {
+        "question": "Which store holds the session?",
+        "options": ["Cookie", "Server memory"],
+        "recommendation": "Cookie",
+        "evidence": "The app has no server memory shared between instances."
+      },
+      {
+        "question": "Keep the old route?",
+        "options": ["Yes", "No"],
+        "recommendation": "No",
+        "evidence": "Nothing links to it.\nThe docs name the new one."
+      }
+    ]
+  },
+  "planNumber": 1,
+  "planApproval": "high",
+  "criteria": ["Login still works"],
+  "attempt": 1
+}

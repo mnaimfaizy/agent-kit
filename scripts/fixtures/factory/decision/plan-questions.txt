@@ -1,0 +1,39 @@
+<!-- factory:decision-request attempt=1 -->
+<!-- factory:decision-context v=1 plan=1 kinds=questions -->
+## Decision Request: plan 1 needs your answers
+
+The planner could not finish plan 1 without these answers. The task plans again with them once you set it to queued.
+
+### Q1: Which store holds the session?
+
+**Options:**
+
+1. Cookie
+2. Server memory
+
+**Evidence:**
+
+> The app has no server memory shared between instances.
+
+**Recommendation:** Cookie
+
+### Q2: Keep the old route?
+
+**Options:**
+
+1. Yes
+2. No
+
+**Evidence:**
+
+> Nothing links to it.
+> The docs name the new one.
+
+**Recommendation:** No
+
+**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.
+
+```text
+A1:
+A2:
+```

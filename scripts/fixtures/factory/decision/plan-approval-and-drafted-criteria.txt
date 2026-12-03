@@ -1,0 +1,43 @@
+<!-- factory:decision-request attempt=2 -->
+<!-- factory:decision-context v=1 plan=3 kinds=approval,criteria -->
+## Decision Request: plan 3 waits for you
+
+Plan 3 is ready and the Factory is holding it. Answer each question; the task builds once you set it to queued.
+
+### Q1: Build this plan?
+
+**Options:**
+
+1. Yes: build it as planned.
+2. No: plan again, with my answer as the feedback.
+
+**Evidence:**
+
+> Plan 3: risk high (Touches the auth module.), size m, held because plan_approval is low.
+> Allowed paths:
+> - `cli/src/auth/**`
+> - `docs/**`
+
+**Recommendation:** Yes, if the Allowed paths and the test plan are what you want built.
+
+### Q2: The issue lists no acceptance criteria. Use these drafted ones?
+
+**Options:**
+
+1. Yes: use them.
+2. No: plan again, with my criteria in the answer.
+
+**Evidence:**
+
+> Drafted from plan 3's test plan:
+> - Login still works
+> - Logout clears the session
+
+**Recommendation:** Yes, if they say what done means for this issue.
+
+**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.
+
+```text
+A1:
+A2:
+```
