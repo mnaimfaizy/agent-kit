@@ -28,11 +28,6 @@ const BUDGET_DAY_MS = 86_400_000;
 const BUDGET_WHOLE = /^[1-9][0-9]{0,14}$/;
 const BUDGET_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
-const budgetBare = (login) =>
-  String(login ?? "")
-    .replace(/\[bot\]$/, "")
-    .toLowerCase();
-
 const budgetIsObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** Midnight UTC that starts the day `ms` falls in. */
@@ -182,9 +177,7 @@ export function todaysReleases({ comments, isEngine, nowMs }) {
  */
 export function tokensSpent({ releases, missing, capFor }) {
   let spent = 0;
-  const full = (stage, issue) => {
-    return capFor(stage, issue);
-  };
+  const full = capFor;
   for (const release of releases.values()) {
     if (release.tokens === "unknown") {
       const cap = full(release.stage, release.issue);

@@ -4207,11 +4207,6 @@ const BUDGET_DAY_MS = 86_400_000;
 const BUDGET_WHOLE = /^[1-9][0-9]{0,14}$/;
 const BUDGET_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
-const budgetBare = (login) =>
-  String(login ?? "")
-    .replace(/\[bot\]$/, "")
-    .toLowerCase();
-
 const budgetIsObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** Midnight UTC that starts the day `ms` falls in. */
@@ -4361,9 +4356,7 @@ function todaysReleases({ comments, isEngine, nowMs }) {
  */
 function tokensSpent({ releases, missing, capFor }) {
   let spent = 0;
-  const full = (stage, issue) => {
-    return capFor(stage, issue);
-  };
+  const full = capFor;
   for (const release of releases.values()) {
     if (release.tokens === "unknown") {
       const cap = full(release.stage, release.issue);
@@ -6849,13 +6842,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     const views = new Map(issues.map((i) => [i.number, applyVoid(i, isEngine)]));
     const sizes = new Map();
     const sizeFor = (number) => {
-      if (!sizes.has(number)) sizes.set(number, taskSizeFor(views.get(number)));
+      // A release on an issue the sweep did not read (a closed one) has no plan to read: the
+      // largest size stands.
+      if (!sizes.has(number)) {
+        sizes.set(number, views.has(number) ? taskSizeFor(views.get(number)) : undefined);
+      }
       return sizes.get(number);
     };
     const capFor = (stage, number) =>
       budgetStageCap({ limits, stage, size: stage === "build" ? sizeFor(number) : undefined });
     state.capFor = capFor;
-    state.sizeFor = (issue) => taskSizeFor(applyVoid(issue, isEngine));
     const releases = todaysReleases({ comments: read.spend.comments, isEngine, nowMs });
     const dayStart = budgetDayStart(nowMs);
     const missing = [];
@@ -6931,9 +6927,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
 
   /**
    * Whether `stage` may start for `issue` under the Daily cap, and if it may, reserved for it
-   * (replacing what the task held: a Claim reached here is the one that follows a release).
+   * (replacing what the task held, unless `keepHeld`).
    */
-  const admit = (issue, stage) => {
+  const admit = (issue, stage, { keepHeld = false } = {}) => {
     if (!budget) return true;
     const wait = (message) => {
       actions.push({
@@ -6948,7 +6944,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     const own = budget.capFor(stage, issue.number);
     if (own === null) return wait(`the ${stage} Stage's token cap is not readable: the task waits`);
     const held = budget.reservedBy.get(issue.number) ?? 0;
-    const reserved = budget.reservedTotal - held;
+    const reserved = budget.reservedTotal - (keepHeld ? 0 : held);
     if (!budgetFits({ cap: budget.cap, spent: budget.spent, reserved, own })) {
       return wait(
         budget.spent >= budget.cap
@@ -6956,8 +6952,11 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           : `the ${stage} Stage (cap ${own}) does not fit the Daily cap: ${budget.spent} spent + ${reserved} reserved of ${budget.cap} tokens (${budget.source}): the task waits`,
       );
     }
-    budget.reservedBy.set(issue.number, own);
-    budget.reservedTotal += own - held;
+    // The reservation a Claim reaches here replaces is the one its release ended; in `checking`
+    // the other Stage check may still be running, so its reservation stays.
+    const next = keepHeld ? held + own : own;
+    budget.reservedBy.set(issue.number, next);
+    budget.reservedTotal += next - held;
     return true;
   };
 
@@ -7699,7 +7698,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
-      if (!admit(issue, "build")) continue;
+      if (!admit(issue, "build", { keepHeld: true })) continue;
       const attempt = lastAttempt(claims, "build") + 1;
       const claim = newClaim("build", issue.number, attempt);
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });

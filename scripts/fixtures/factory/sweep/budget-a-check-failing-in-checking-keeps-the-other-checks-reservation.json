@@ -1,0 +1,88 @@
+{
+  "note": "#6 is in checking: QA failed, security is still pending (2000000 reserved). The next build (s, 2000000) must fit beside it: 2000000 reserved + 2000000 + 1500000 spent = 5500000 > 5000000, so it waits instead of dropping security's reservation.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 5000000,
+      "notify": ["alice", "bob"]
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b6 stage=build attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=b6 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ],
+        "pulls": [
+          {
+            "number": 60,
+            "state": "OPEN",
+            "branch": "factory/6/attempt-1",
+            "head": "cccccccccccccccccccccccccccccccccccccccc",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "cccccccccccccccccccccccccccccccccccccccc": [
+        {
+          "context": "factory/qa",
+          "state": "failure",
+          "description": "failed",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:30:00Z"
+        },
+        {
+          "context": "factory/security",
+          "state": "pending",
+          "description": "",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:30:00Z"
+        }
+      ]
+    },
+    "spend": {
+      "comments": [
+        {
+          "issue": 9,
+          "id": 50,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:release v=1 claim=x1 stage=build attempt=1 outcome=done tokens=1500000 -->\nFactory release.",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:00:00Z"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 6,
+      "body": "<!-- factory:check-failed stage=qa head=cccccccccccccccccccccccccccccccccccccccc -->\nThe QA Stage failed on pull request #60. The next build Attempt works on a new head."
+    },
+    {
+      "type": "notice",
+      "issue": 6,
+      "code": "daily-cap-wait",
+      "message": "the build Stage (cap 2000000) does not fit the Daily cap: 1500000 spent + 2000000 reserved of 5000000 tokens (budget.daily_tokens): the task waits"
+    }
+  ]
+}

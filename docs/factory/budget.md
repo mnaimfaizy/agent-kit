@@ -73,6 +73,8 @@ The Factory takes no new Claim once the cap is reached, and starts again at 00:0
 ## Known limits of this slice
 
 - A Stage that ends before its trusted step runs leaves no release comment: its Claim counts at its full cap for the rest of the day.
+- A Claim whose run left no release comment counts at its full cap only while its issue is open and the Claim was written today; one on an issue since closed, or written before midnight, is not counted.
+- The variable is read at repository level: an organization-level variable is not seen by a local engine (the dispatcher passes the value in, whatever its level).
 - QA writes `tokens=0` until the QA Launcher run lands, so its spend is its reservation while it runs and nothing after.
 - A day's release comments are read with one paginated REST read; a repository with a very large number of comments in a day makes that read slow, not wrong.
 - `doctor` refusing a per-run cap above the daily cap, and `factory setup` creating the control issue, are other tickets of spec #500.
