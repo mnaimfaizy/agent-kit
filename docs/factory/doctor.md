@@ -13,7 +13,7 @@ There are two kinds of check.
 - **File checks** read the checkout alone. They run in `--ci` mode (and in `agent-kit upgrade`, which runs them after it writes).
 - **Local checks** read GitHub with an admin `gh` login. In CI mode they are listed as **skipped**, never as passed.
 
-The engine decides which checks apply. A checkout with `factory-*.yml` Callers is the Workflow engine. One with `.github/factory/` and no Caller is the Orchestrate engine, which runs from the CLI with a PAT: it has no Callers, App, environment or client ID, so those checks are skipped and say why.
+The engine decides which checks apply. A checkout with `factory-*.yml` Callers is the Workflow engine. One with `.github/factory/` and no Caller is the Orchestrate engine, which runs from the CLI with a PAT: it has no Callers, App, environment or client ID, so those checks are skipped and say why, and it has the two token checks below.
 
 ## File checks
 
@@ -40,6 +40,17 @@ The engine decides which checks apply. A checkout with `factory-*.yml` Callers i
 | `factory-required-context` | No active ruleset and no branch protection requires a `factory/*` status check. The merge gate checks the Stage checks itself, by creator; a required context would block every pull request that is not a factory one ([ADR 0041](../adr/0041-auto-merge-exists-only-in-the-factory-behind-its-merge-gate.md)). |
 
 **gh cannot list which repositories an App installed on "selected" repositories covers.** `factory-app` passes on the permissions and the selection, and its detail line says to check by hand that only this repository is selected.
+
+## The Orchestrate engine's own checks
+
+On the Orchestrate engine (a Factory with no Caller) `doctor` adds two local checks for the PAT, in place of the App checks it skips. They read **through the token itself**, `GET` only, and only where `doctor` can read the token: a literal `AGENT_KIT_GITHUB_TOKEN` in its own environment. The token is never printed. A Workflow checkout lists neither.
+
+| Check id              | Passes when                                                                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `factory-token`       | The token is fine-grained and reaches this repository only: the same test `factory run` makes before it starts ([engine](engine.md)). A classic token, or one that reaches another repository, fails. A reach `doctor` cannot read is a warning. |
+| `factory-token-reads` | The token can read this repository's Contents, Issues, Pull requests, Commit statuses and Variables. It names each it cannot. Skipped when the reach check did not pass.                                                                         |
+
+Both are **skipped, never passed**, where `doctor` cannot read the token: unset in its environment (run it with the unit's environment file loaded, see [the host recipe](host.md)), or an `op://` reference (`doctor` runs no `op`; `agent-kit factory run --once` shows the engine resolving it). A write permission cannot be tested without writing, and on a public repository GitHub lets any token read all but Variables, so Variables read is the read that proves itself. The two checks run in a local `doctor` only: in `--ci` mode they are not listed.
 
 ## Reports, never failures
 

@@ -25,6 +25,8 @@ Exit codes: `0` drained or swept, `1` refused (token, lease, lockfile) or the le
 - **The token's reach.** The engine refuses a token it can tell reaches more than this repository: a classic token (`ghp_`, or any answer carrying `X-OAuth-Scopes`), or a fine-grained one whose `GET /user/repos` lists more than this repository, or not this one. A reach it cannot read is let through with a notice.
 - **Its identity** is the token's user. Its Claims are written as that user, with `engine=orchestrate`, and **also assign the user** to the task.
 
+To run it unattended on a machine of your own (a systemd unit and timer, and a secret source that needs no person), see [the host recipe](host.md): Linux is the proving OS, Windows and macOS are documented but unproven. `agent-kit init --factory --engine orchestrate` and `factory setup --engine orchestrate` adopt the engine ([setup](setup.md)); `doctor` checks it ([doctor](doctor.md)).
+
 ## One engine per repository
 
 Two things, both taken before the first sweep:

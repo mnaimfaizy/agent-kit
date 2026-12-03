@@ -10,6 +10,7 @@ import { factoryFileChecks, factoryPresent } from "./files.mjs";
 
 export { FACTORY_FILE_CHECKS, factoryFileChecks, engineOf, factoryPresent } from "./files.mjs";
 export { FACTORY_LOCAL_CHECKS, factoryLocalChecks } from "./local.mjs";
+export { ORCHESTRATE_LOCAL_CHECKS } from "./orchestrate.mjs";
 
 /** Reads a checkout's files: a regular file's text or null, a folder's file names. */
 export function diskReads(root) {

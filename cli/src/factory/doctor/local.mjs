@@ -25,6 +25,7 @@ import { standingLease } from "../engine/lease.mjs";
 import { isControlBody } from "../init/blueprint.mjs";
 import { APP_PERMISSIONS } from "../setup/app.mjs";
 import { SETUP_LABELS } from "../setup/labels.mjs";
+import { orchestrateLocalChecks } from "./orchestrate.mjs";
 import {
   APP_SECRET,
   APP_VARIABLE,
@@ -428,9 +429,18 @@ function reportCapOverride({ github, repo, ownerType }) {
 
 /**
  * The Factory's local checks. `guard(id, run, title)` turns a throw into a failed check.
- * @param {{ github: object, runner: Function, cwd: string, info: { repo: string, owner: string, ownerType: string, host?: string|null, defaultBranch: string }, engine: "workflow"|"orchestrate", guard: Function, now?: () => number }} input
+ * @param {{ github: object, runner: Function, cwd: string, info: { repo: string, owner: string, ownerType: string, host?: string|null, defaultBranch: string }, engine: "workflow"|"orchestrate", guard: Function, now?: () => number, env?: Record<string, string|undefined> }} input
  */
-export function factoryLocalChecks({ github, runner, cwd, info, engine, guard, now = Date.now }) {
+export function factoryLocalChecks({
+  github,
+  runner,
+  cwd,
+  info,
+  engine,
+  guard,
+  now = Date.now,
+  env = process.env,
+}) {
   const { repo, owner, ownerType, defaultBranch } = info;
   const host = info.host ?? null;
   const base = { github, runner, cwd, repo, owner, ownerType, host, engine, now, defaultBranch };
@@ -457,5 +467,6 @@ export function factoryLocalChecks({ github, runner, cwd, info, engine, guard, n
       : skip("factory-required-context", rulesetError),
     g("factory-kill-switch", () => reportKillSwitch(base)),
     g("factory-cap-override", () => reportCapOverride(base)),
+    ...(engine === "orchestrate" ? orchestrateLocalChecks({ runner, cwd, info, guard, env }) : []),
   ];
 }
