@@ -88,4 +88,8 @@ Runs one sweep from the same module, over your `gh` login, and prints each actio
 
 ## Not built yet
 
-Starting the QA and security Stages from `factory:checking` (the sweep reads their checks and moves the task, but starts neither), the Daily cap, the Orchestrate engine and `factory setup` belong to later tickets of spec #500.
+Starting the QA and security Stages from `factory:checking` (the sweep reads their checks and moves the task, but starts neither), the Daily cap and `factory setup` belong to later tickets of spec #500.
+
+## The engine interface
+
+An engine supplies exactly what the sweep's shell cannot: start-a-Stage, cancel-a-Stage, start-a-merge and its identity. The Workflow engine does it by `workflow_dispatch` of a Caller; the Orchestrate engine ([`factory run`](engine.md)) by a pipeline in a Launcher sandbox. Two optional fields let an engine say more. `assignee` is a login the sweep adds to a task when it writes that engine's Claim (best effort: a refused assignment does not undo the Claim). `stages` lists the Stages the engine can run: the shell drops a `claim` or `start-stage` of any other Stage, with the moves that follow it, and says so once, so the task waits instead of spending an Attempt. A Claim released `engine-restart` (the Orchestrate engine, at its start) reads as an `error`.

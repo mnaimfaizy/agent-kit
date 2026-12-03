@@ -542,7 +542,8 @@ export async function main(argv, io) {
       );
       return 2;
     }
-    const runOnly = rest[0] === "run" ? [] : ["once", "drain", "poll"].filter((k) => values[k] !== undefined);
+    const runOnly =
+      rest[0] === "run" ? [] : ["once", "drain", "poll"].filter((k) => values[k] !== undefined);
     if (runOnly.length) {
       stderr(`factory ${rest[0]} does not take ${runOnly.map((k) => `--${k}`).join(", ")}`);
       return 2;

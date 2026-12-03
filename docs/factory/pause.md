@@ -68,3 +68,7 @@ Exit codes: 0 stopped (including nothing to stop), 1 a cancel failed, 2 usage er
 | Evidence for the resume move           | `cli/src/factory/labels/evidence.mjs`                            |
 | `factory stop`                         | `cli/src/factory/stop/command.mjs`                               |
 | Fixtures                               | `scripts/fixtures/factory/sweep/paused-*`, `resume-*`, `drain-*` |
+
+## On the Orchestrate engine
+
+`factory run` ([the engine](engine.md)) drains on its first Ctrl-C and on `factory stop` on the same machine: no new Claims, running Stages finish for up to `--drain`, the rest are cancelled and their Claims released `stopped` (no Attempt), their tasks moved back (`planning` to `queued`). A second signal stops at once and writes nothing to the tracker.

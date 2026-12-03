@@ -156,3 +156,51 @@ test("a 404 that is not a missing workflow is an error, not 'nothing running'", 
   assert.match(r.err, /HTTP 404/);
   assert.doesNotMatch(r.out, /nothing was running/);
 });
+
+test("an engine running on this machine is asked to drain; one on another host is left alone", () => {
+  for (const [host, signalled] of [
+    ["alpha", [4242]],
+    ["beta", []],
+  ]) {
+    const sent = [];
+    const out = [];
+    const code = runFactoryStop({
+      gh: fake().gh,
+      repo: "o/r",
+      env: {},
+      local: {
+        holder: (slug) => (slug === "o/r" ? { pid: 4242, host } : null),
+        host: "alpha",
+        kill: (pid) => sent.push(pid),
+      },
+      out: (l) => out.push(l),
+      err: () => {},
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(sent, signalled);
+    assert.equal(
+      out.some((l) => /asked the engine on this machine \(process 4242\) to drain/.test(l)),
+      signalled.length === 1,
+    );
+  }
+});
+
+test("a signal that cannot be sent is a failed stop", () => {
+  const err = [];
+  const code = runFactoryStop({
+    gh: fake().gh,
+    repo: "o/r",
+    env: {},
+    local: {
+      holder: () => ({ pid: 1, host: "alpha" }),
+      host: "alpha",
+      kill: () => {
+        throw new Error("EPERM");
+      },
+    },
+    out: () => {},
+    err: (l) => err.push(l),
+  });
+  assert.equal(code, 1);
+  assert.match(err.join("\n"), /could not signal process 1/);
+});

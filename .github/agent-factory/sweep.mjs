@@ -7470,10 +7470,7 @@ function withoutUnsupportedStages(actions, stages) {
     }
     if (lacks) dropped.add(action.issue);
     if (lacks) continue;
-    if (
-      dropped.has(action.issue) &&
-      ["claim", "set-state", "start-stage"].includes(action.type)
-    ) {
+    if (dropped.has(action.issue) && ["claim", "set-state", "start-stage"].includes(action.type)) {
       continue;
     }
     kept.push(action);
