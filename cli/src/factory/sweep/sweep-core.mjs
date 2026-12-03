@@ -32,6 +32,12 @@
 //                              -> comment the findings, release (failed),
 //                                 claim build, set-state building, start-stage build
 //                                 (or needs-decision once Attempts run out)
+//   checking + the engine's `factory/qa` success and `factory/security` `passed`
+//     on the PR's head       -> set-state ready-to-merge
+//   checking + either the engine's check a failure
+//                              -> comment (no findings), claim build,
+//                                 set-state building, start-stage build
+//                                 (or needs-decision once Attempts run out)
 //   A Stage check counts only when its creator is the engine's identity
 //   (ADR 0035): a status from anyone else is ignored, as if it were not there.
 //
@@ -44,7 +50,9 @@
 
 import { buildFailureFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
+import { QA_CONTEXT } from "../checks/qa.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
+import { SECURITY_CONTEXT, securityPassed } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
 import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
@@ -67,6 +75,34 @@ const bare = (login) =>
 /** The highest Attempt number among the Claims of one Stage, or 0. */
 const lastAttempt = (claims, stage) =>
   Math.max(0, ...claims.filter((c) => c.stage === stage).map((c) => c.attempt));
+
+/** The open pull request of the task's newest build Attempt, on that Attempt's own branch. */
+const buildPullOf = (issue, claims) => {
+  const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
+  return lastBuild
+    ? (issue.pulls ?? []).find(
+        (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
+      )
+    : undefined;
+};
+
+/** The marker of the engine's note that a Stage check failed on a head. */
+const checkFailedMarker = (stage, head) =>
+  `<!-- factory:check-failed stage=${stage} head=${head} -->`;
+
+/** The heads the engine has noted a failed QA or security check on. */
+const failedCheckHeads = (issue, isEngine) =>
+  new Set(
+    (issue.comments ?? [])
+      .filter((c) => isEngine(c.author))
+      .flatMap((c) =>
+        [
+          ...String(c.body).matchAll(
+            /<!-- factory:check-failed stage=(?:qa|security) head=([0-9a-f]{40}) -->/g,
+          ),
+        ].map((m) => m[1]),
+      ),
+  );
 
 const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
 
@@ -311,7 +347,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       // A review that asked for changes is a failed Attempt too, and every
       // build Attempt has its own branch, so the next number follows the last.
-      const failedBuilds = failedOf("build") + failedOf("review");
+      const failedBuilds =
+        failedOf("build") + failedOf("review") + failedCheckHeads(issue, isEngine).size;
       const lastBuild = lastAttempt(claims, "build");
       if (failedBuilds >= cfg.max_attempts) {
         actions.push({
@@ -422,13 +459,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     }
 
     if (state === "reviewing") {
-      const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
       // The pull request the build Attempt opened, on that Attempt's own branch.
-      const pull = lastBuild
-        ? (issue.pulls ?? []).find(
-            (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
-          )
-        : undefined;
+      const pull = buildPullOf(issue, claims);
       if (!pull?.head) {
         actions.push({
           type: "notice",
@@ -564,6 +596,102 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         type: "start-stage",
         issue: issue.number,
         stage: "review",
+        attempt,
+        claim: claim.claim,
+      });
+      continue;
+    }
+
+    if (state === "checking") {
+      const pull = buildPullOf(issue, claims);
+      if (!pull?.head) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "checking-without-a-pull-request",
+          message:
+            "In factory:checking with no open pull request on the build Attempt's branch: left alone.",
+        });
+        continue;
+      }
+      // Both Stage checks on the pull request's current head, read only when
+      // the engine wrote them. A new head has neither, so it is checked again.
+      const statuses = read.statuses?.[pull.head];
+      const qa = engineStageCheck(statuses, QA_CONTEXT, isEngine);
+      const security = engineStageCheck(statuses, SECURITY_CONTEXT, isEngine);
+      const failedStages = [
+        qa?.state === "failure" ? "qa" : null,
+        security?.state === "failure" ? "security" : null,
+      ].filter(Boolean);
+      if (failedStages.length === 0) {
+        if (qa?.state === "success" && securityPassed(security)) {
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "checking",
+            to: "ready-to-merge",
+            reason: "checks-passed",
+          });
+          running -= 1;
+        }
+        // No check yet, `pending`, or `error`: the Stage has not answered. There
+        // is no Claim to expire in `checking` yet, so the sweep only waits.
+        continue;
+      }
+      // Either check failing sends the task back to building. The note names
+      // the Stage and never what it found: a security hold's findings are in
+      // the private draft advisory only.
+      const notes = {
+        qa: `The QA Stage failed on pull request #${pull.number}.`,
+        security: `The security Stage held pull request #${pull.number} for a maintainer. Anything it found is in the private draft advisory only.`,
+      };
+      for (const stage of failedStages) {
+        const marker = checkFailedMarker(stage, pull.head);
+        if ((issue.comments ?? []).some((c) => isEngine(c.author) && c.body.includes(marker))) {
+          continue;
+        }
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body: `${marker}\n${notes[stage]} The next build Attempt works on a new head.`,
+        });
+      }
+      // One failed Attempt: the earlier failed builds and reviews, the heads
+      // noted failed before this one, and this head.
+      const earlier = [...failedCheckHeads(issue, isEngine)].filter((h) => h !== pull.head).length;
+      const failedAttempts = failedOf("build") + failedOf("review") + earlier + 1;
+      if (failedAttempts >= cfg.max_attempts) {
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body:
+            `${noteMarker("attempts-exhausted")}\nThe build, review and check Stages ran ${failedAttempts} times without passing every check, ` +
+            `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
+        });
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "checking",
+          to: "needs-decision",
+          reason: "attempts-exhausted",
+        });
+        running -= 1;
+        continue;
+      }
+      const attempt = lastAttempt(claims, "build") + 1;
+      const claim = newClaim("build", issue.number, attempt);
+      actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "checking",
+        to: "building",
+        reason: "checks-failed",
+      });
+      actions.push({
+        type: "start-stage",
+        issue: issue.number,
+        stage: "build",
         attempt,
         claim: claim.claim,
       });

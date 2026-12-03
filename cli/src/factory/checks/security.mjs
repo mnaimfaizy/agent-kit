@@ -35,3 +35,16 @@ export function securityStageCheck({ started = false, jobResult, auditResult } =
   if (jobResult === "success" && auditResult === "clean") return check("success", SECURITY_PASSED);
   return check("failure", SECURITY_HELD);
 }
+
+/**
+ * Whether a Stage check the sweep read (`engineStageCheck`) is a security pass:
+ * the engine's `success` whose description is exactly `passed`, or `passed` with
+ * the carry-over suffix (ADR 0035). A success with any other text is not one.
+ * @param {{ state: string, description: string } | null | undefined} check
+ */
+export function securityPassed(check) {
+  return (
+    check?.state === "success" &&
+    /^passed(?: \(carried from [0-9a-f]{7}\))?$/.test(check.description)
+  );
+}

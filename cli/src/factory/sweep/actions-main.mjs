@@ -12,7 +12,9 @@
 // `review-check` are the review Stage's trusted steps (the `factory-review`
 // Caller's own jobs): see cli/src/factory/review/command.mjs. `qa-target`,
 // `qa-start` and `qa-check` are the QA Stage's (the `factory-qa` Caller's own
-// jobs): see cli/src/factory/qa/command.mjs.
+// jobs): see cli/src/factory/qa/command.mjs. `security-target`, `security-start`
+// and `security-check` are the security Stage's (the `factory-security` Caller's
+// own jobs): see cli/src/factory/security/command.mjs.
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -21,6 +23,7 @@ import { runBuildCheck, runBuildPlan, runBuildPr } from "../build/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
 import { runQaCheck, runQaStart, runQaTarget } from "../qa/command.mjs";
 import { runReviewCheck, runReviewStart, runReviewTarget } from "../review/command.mjs";
+import { runSecurityCheck, runSecurityStart, runSecurityTarget } from "../security/command.mjs";
 import { runFromEnvironment } from "./run.mjs";
 
 const gh = (args, input) => {
@@ -84,9 +87,15 @@ if (command === undefined) {
   process.exitCode = runQaStart({ ...io, args: rest });
 } else if (command === "qa-check") {
   process.exitCode = runQaCheck({ ...io, args: rest, appendOutput });
+} else if (command === "security-target") {
+  process.exitCode = runSecurityTarget({ ...io, args: rest, appendOutput });
+} else if (command === "security-start") {
+  process.exitCode = runSecurityStart({ ...io, args: rest });
+} else if (command === "security-check") {
+  process.exitCode = runSecurityCheck({ ...io, args: rest, appendOutput });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start or qa-check`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-check, security-target, security-start or security-check`,
   );
   process.exitCode = 2;
 }

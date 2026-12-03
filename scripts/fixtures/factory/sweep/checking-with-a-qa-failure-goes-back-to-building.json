@@ -1,0 +1,81 @@
+{
+  "note": "The engine's QA failure: a note, a build claim, back to building.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/qa",
+          "state": "failure",
+          "creator": "github-actions[bot]",
+          "description": "failed"
+        },
+        {
+          "context": "factory/security",
+          "state": "success",
+          "creator": "github-actions[bot]",
+          "description": "passed"
+        }
+      ]
+    }
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:check-failed stage=qa head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe QA Stage failed on pull request #9. The next build Attempt works on a new head."
+    },
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a2",
+        "stage": "build",
+        "attempt": 2,
+        "run": "1001",
+        "expires": "2026-12-02T12:15:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a2 stage=build attempt=2 run=1001 expires=2026-12-02T12:15:00Z -->\nFactory claim: build stage, attempt 2, run 1001. Expires 2026-12-02T12:15:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "checking",
+      "to": "building",
+      "reason": "checks-failed"
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "build",
+      "attempt": 2,
+      "claim": "n7a2"
+    }
+  ]
+}
