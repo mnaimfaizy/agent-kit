@@ -24,8 +24,8 @@ A task waits with a `waiting-on-overlap` notice, and builds on a later sweep onc
 
 ## Native blockers
 
-A task with an open native blocker (GitHub's "blocked by" relationship) is not planned: it stays `factory:queued` with a `blocked` notice and takes no slot. The sweep reads up to 50 blockers of each task, each with its state, with GET-only GraphQL; once every blocker is closed, the next sweep plans the task. If a task has more blockers than were read, the sweep cannot tell that none is open, so it waits too. Only native edges count: a "Blocked by" list in an issue body is not read here.
+A task with an open native blocker (GitHub's "blocked by" relationship) is not planned: it stays `factory:queued` with a `blocked` notice and takes no slot. The sweep reads up to 50 blockers of each task, each with its state, with a read-only GraphQL query (no mutation); once every blocker is closed, the next sweep plans the task. If a task has more blockers than were read, the sweep cannot tell that none is open, so it waits too. Only native edges count: a "Blocked by" list in an issue body is not read here.
 
 ## A spec issue is never a task
 
-A spec issue, the parent that lists the work, is not a Factory task. The sweep treats an issue that has sub-issues of its own, and on which the engine has written no Claim, as one: it is left out of every rule above, holds no slot, is never claimed or moved, and if it carries a Factory state label the sweep says so in a `spec-issue-is-not-a-task` notice and leaves the label.
+A spec issue, the parent that lists the work, is not a Factory task. The sweep treats an issue that has sub-issues of its own, and on which the engine has written no Claim, as one: it is left out of every rule above, holds no slot, is never claimed or moved, and if it carries a Factory state label the sweep says so in a `spec-issue-is-not-a-task` notice (each sweep) and leaves the label.

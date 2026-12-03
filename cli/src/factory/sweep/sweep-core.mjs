@@ -291,7 +291,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
 
   // A spec issue is never a Factory task (#507): one with sub-issues of its own, on
   // which the engine has written no Claim, is left out of everything below. It holds
-  // no slot, is never claimed or moved, and a Factory label on it is said once.
+  // no slot, is never claimed or moved, and a Factory label on it gets a notice each sweep.
   const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
   const specIssues = numbered.filter(
     (i) => (i.subIssueCount ?? 0) > 0 && claimsOf(i, ctx.engine).length === 0,
