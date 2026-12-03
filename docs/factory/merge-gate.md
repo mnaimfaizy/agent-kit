@@ -1,6 +1,6 @@
-# The merge gate (off and shadow)
+# The merge gate
 
-The merge gate decides, for each `factory:ready-to-merge` task, what it would do with the pull request's **exact head**, and says so in one comment. In `off` and `shadow` it merges nothing: the real merge (`on`) is a later ticket of [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500), as are the Daily cap and Run Records. The hard calls are ADRs [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) and [0041](../adr/0041-auto-merge-exists-only-in-the-factory-behind-its-merge-gate.md). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
+The merge gate decides, for each `factory:ready-to-merge` task, what it would do with the pull request's **exact head**, and says so in one comment. In `off` and `shadow` it merges nothing. In `on`, a task whose every fact holds and whose tier is in `auto_tiers` is merged by a dispatched `factory-merge` job, at the exact head, and a bad merge trips the gate back to `shadow` ([the trip](#the-trip)). The Daily cap and the local engine host are later tickets of [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500). The hard calls are ADRs [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) and [0041](../adr/0041-auto-merge-exists-only-in-the-factory-behind-its-merge-gate.md). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
 
 ## `merge` in the factory config
 
@@ -8,19 +8,19 @@ The merge gate decides, for each `factory:ready-to-merge` task, what it would do
 "merge": { "mode": "off", "auto_tiers": ["low"], "method": "squash" }
 ```
 
-`mode` is `off` (default), `shadow` or `on`. The config is a Guarded path and the sweep reads it from the default branch. A missing file or key is `off`; a file or value the sweep cannot read keeps the mode `off` and says why in the log, so a typo never turns the gate on. `auto_tiers` takes `low` and `medium`; `high` is dropped whatever the file says. `on` acts as `shadow` until the merge ticket lands, and the sweep notes that.
+`mode` is `off` (default), `shadow` or `on`; `method` is the merge method `factory-merge` uses (`squash` by default, or `merge` or `rebase`). The config is a Guarded path and the sweep reads it from the default branch. A missing file or key is `off`; a file or value the sweep cannot read keeps the mode `off` and says why in the log, so a typo never turns the gate on. `auto_tiers` defaults to `[low]`, takes `medium` too, and `high` is dropped whatever the file says, so the riskiest work always has a person merge it. `on` merges only while the gate is not tripped.
 
 ## The decision
 
 `cli/src/factory/gate/gate-core.mjs` is a pure function from facts to one decision. Its suite is `scripts/factory-gate-core.test.mjs`, one fixture per fact holding and failing (`scripts/fixtures/factory/gate/`).
 
-| Decision           | When                                                                                          |
-| ------------------ | --------------------------------------------------------------------------------------------- |
-| `merge <head>`     | Every fact holds. In `shadow` the comment says "would merge"; at most one per sweep in `on`.  |
-| `update`           | The only thing in the way is that the branch is behind the base, with no conflict (`shadow`). |
-| `hold <reasons>`   | At least one fact fails, or cannot be read.                                                   |
-| `back to checking` | The head has no passing QA and security check by the engine: the head moved.                  |
-| `merged`           | A person merged the pull request: the task is recorded as `merged`.                           |
+| Decision           | When                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `merge <head>`     | Every fact holds. In `shadow` the comment says "would merge"; in `on` the sweep dispatches `factory-merge`, at most one per sweep. |
+| `update`           | The only thing in the way is that the branch is behind the base, with no conflict (`shadow` and `on`).                             |
+| `hold <reasons>`   | At least one fact fails, or cannot be read.                                                                                        |
+| `back to checking` | The head has no passing QA and security check by the engine: the head moved.                                                       |
+| `merged`           | A person merged the pull request: the task is recorded as `merged`.                                                                |
 
 The facts, each read for the exact head:
 
@@ -33,12 +33,38 @@ The facts, each read for the exact head:
 
 A fact the shell cannot read (a failed read, a diff GitHub cut short, a mergeability GitHub is still computing) arrives as unknown and **holds**: the gate fails closed. A paused task is frozen by the sweep before the gate is reached, as every Stage is. A drained Factory (a Kill switch that is not exactly `true`) holds every decision: no gate comment, no update, no merge ([pausing](pause.md)).
 
+## Merging in `on`
+
+When the decision is `merge` and the gate acts as `on`, the sweep writes the gate comment ("Every fact holds at `<sha>`: the merge job merges that exact head.") and dispatches the `factory-merge` Caller (`examples/factory/factory-merge.yml`) with `issue`, `pull`, `head` and `method`. At most one merge is dispatched per sweep, so merges are serial.
+
+The Caller has two jobs, and nothing runs unless `AGENT_KIT_FACTORY_ENABLED` is exactly `true`:
+
+1. **`merge`** mints the Factory App's one-hour token for this repository alone (Contents and Pull requests write, from `AGENT_KIT_APP_ID` and `AGENT_KIT_APP_PRIVATE_KEY`, the App `factory-build` already uses) and runs `node .github/agent-factory/sweep.mjs merge-run`. That step re-reads the pull request, refuses unless it is open at the head the gate judged, then runs `gh pr merge <n> --match-head-commit <sha> --<method>`. GitHub itself refuses the merge if the head moved between the read and the merge. There is no `--admin`, no `--auto` (GitHub's native auto-merge) and no merge queue, and a workflow contract test (`scripts/factory-merge-workflow-contract.test.py`) holds all three. The App's token is why the merge starts the base branch's `push` workflows, which a `GITHUB_TOKEN` merge would not.
+2. **`record`** holds `GITHUB_TOKEN` alone and runs `merge-record`: once GitHub says the pull request merged at that head, the engine's gate comment is rewritten to read "merged at `<sha>`". Statuses and comments stay on one identity, the engine's, which is how the report tells a gate merge from a person's.
+
+Merges are queued in one concurrency group and never cancelled. A second dispatch for the same decision finds the pull request already merged and only records it. The next sweep reads the merged pull request and records the task as `merged`.
+
+## The trip
+
+A **revert** of a pull request the gate merged, or a **`regression` issue** that links one, within 7 days of that merge, trips the gate. While it is tripped the gate acts as `shadow`: its comments say "Would merge" and a person merges. The evidence is read by the same code `factory report` uses, from the closed Factory issues of the last 30 days.
+
+The trip is remembered on the **Factory control issue** (the one `factory setup` pins), as a comment the engine writes:
+
+```text
+<!-- factory:trip v=1 at=<time of the revert or regression> state=tripped -->
+```
+
+To leave the trip, a person with write access edits that comment and changes `state=tripped` to `state=cleared`. That alone does not turn the gate back on: it returns to `on` only when the **shadow bar is also met again, counted from the trip**, for every tier in `auto_tiers`. The bar is `gateSection` in `cli/src/factory/report/gate-section.mjs`, the function `factory report --gate` prints, given the trip's time so that decisions confirmed before it do not count. Until then the gate keeps acting as `shadow`, and its comments are the record that builds the bar.
+
+A clearing by the engine, by someone without write access, or one the gate could not check leaves the trip standing. A newer revert or regression than the marker's `at` trips the gate again, whatever the old marker says. Any read the gate cannot make (the control issue, the evidence, who has write access) leaves it acting as `shadow`: it fails closed.
+
 ## The comment
 
 One comment per pull request, found by `<!-- factory:gate v=1 head=<sha> ... -->` among the engine's own comments, edited in place, and not written again when its text is unchanged.
 
 - `off`: the tier, the holds (or "No holds"), and "Mode is off: a person merges."
-- `shadow`: "Would merge at `<sha>`", or "Held: ..." with the reasons.
+- `shadow`: "Would merge at `<sha>`", or "Held: ..." with the reasons. While the gate is tripped, a line says so.
+- `on`: "Every fact holds at `<sha>`: the merge job merges that exact head", then "merged at `<sha>`" once it has; or "Held: ...". A task whose tier is its only hold reads `Held: tier <t> only (would merge at <sha>)` in `shadow` and `on` alike, so a tier outside `auto_tiers` builds its own shadow record.
 
 `off` writes only this comment: it never updates a branch or writes a status.
 
@@ -54,7 +80,9 @@ Anything else, a conflict included, leaves the new head with no checks, so it go
 
 ## Known limits
 
-- The Workflow engine's sweep runs as `github-actions[bot]`. A branch update made with `GITHUB_TOKEN` starts no workflows, so the updated head's CI does not run and the gate holds on required CI. The App token that fixes this belongs to the merge ticket (ADR 0041).
+- The Workflow engine's sweep runs as `github-actions[bot]`. A branch update made with `GITHUB_TOKEN` starts no workflows, so the updated head's CI does not run and the gate holds on required CI: only the merge itself uses the App token, so a person pushes or re-runs CI on an updated head.
+- A merge GitHub refuses for a reason the gate cannot see (a ruleset it cannot read, a head that moved) fails the job, and the next sweep judges the pull request again: it dispatches again for a head that is still every-fact-holding. The failed run's log says why.
+- The merge dispatch waits for a sweep: a gate that is `on` merges within one 15-minute schedule or the next event wake, not at the instant CI turns green.
 - The dispatcher workflows gain `contents: write` (update-branch) and `statuses: write` (the carry-over). The sweep still checks out the default branch with no credentials persisted.
 - A task whose pull request a person merged is read from its closed issue: the `ready-to-merge` read also takes closed issues, newest first, 100 at most.
 - A `ready-to-merge` task that goes back to `checking` waits there: starting the Stages again on a new head is the Dispatcher's later work.

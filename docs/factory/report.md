@@ -47,7 +47,7 @@ The shadow-to-on bar from [the merge gate](merge-gate.md)'s comments, for `low` 
 - **Counting starts at the latest trip**: a revert, or a `regression` issue, within 7 days of a merge the gate made. Decisions confirmed on or before it are not counted; the report prints the trip's time.
 - The bar is met when, since the trip: at least 20 decisions are confirmed, over at least 14 days, none diverged, and none reverted or fixed within 7 days. Each check is printed with its value.
 
-The control issue's trip marker is the gate's, and a gate that merges (`on`) is a later ticket: until it lands there are no gate merges, so no trip, and the report reads only what the tracker shows.
+The trip's marker on the control issue is the gate's own, written when it merges in `on` ([the trip](merge-gate.md#the-trip)). The gate checks its bar with the same function, `gateSection`, given the marker's time, so the report and the gate cannot disagree about the bar.
 
 ## The Rollout phase
 
@@ -151,7 +151,7 @@ Each `tiers.<tier>` holds the same keys as `overall`. `gate` is present only wit
 - **An empty tier meets no revert bar:** "revert rate 0" needs at least one merged task.
 - **A raised Task size is not read:** a missing total is charged at the plan's size's cap, which a person's `size:` answer could have raised.
 - **A Stage check that was rewritten** is read as its newest status per head, so a `failure` replaced by a `success` on the same head is not seen. The engine writes one per head.
-- **No trip marker, no Daily cap.** The control issue's marker is read by the gate (a later ticket); the Daily cap is #516.
+- **The report does not read the trip marker.** The marker on the control issue is read by the gate ([the merge gate](merge-gate.md#the-trip)); the report counts from the latest revert or regression it sees. There is no Daily cap yet: that is #516.
 
 ## Where it lives
 
