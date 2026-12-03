@@ -58,6 +58,8 @@ export function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine,
     });
     return { actions, merges: false };
   }
+  // A closed issue with no merged pull request is not a task to judge.
+  if (issue.state === "CLOSED") return { actions, merges: false };
   if (!pull) {
     actions.push({
       type: "notice",
@@ -68,10 +70,10 @@ export function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine,
     });
     return { actions, merges: false };
   }
-  if (issue.state === "CLOSED") return { actions, merges: false };
 
   const g = read.gate?.byIssue?.[n] ?? {};
-  const facts = g.pull ?? null;
+  // The facts must be of the pull request the sweep is judging; otherwise they are unread.
+  const facts = g.pull && g.pull.number === pull.number ? g.pull : null;
   const head = facts?.head ?? null;
   const mode = cfg.merge.mode === "on" ? "shadow" : cfg.merge.mode;
   const marker = g.gateComment ? parseGateComment(g.gateComment.body) : null;

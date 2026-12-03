@@ -73,6 +73,8 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
   raise(ruled.risk, ruled.raisedBy.length ? `rules ${ruled.raisedBy.join(", ")}` : null);
   for (const t of TIERS) if (labels.includes(`risk:${t}`)) raise(t, `label risk:${t}`);
   if (!known(files)) raise("high", "diff unreadable");
+  // Guarded paths are always `high` (spec #500), whatever the rules file says.
+  else if (guardedTouched(files).length) raise("high", "Guarded path");
   if (!known(lines)) raise("high", "diff size unreadable");
   return { tier, reasons };
 }

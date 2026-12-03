@@ -887,7 +887,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const onBranch = (issue.pulls ?? []).filter(
         (p) => lastBuild && p.branch === buildBranch(issue.number, lastBuild.attempt),
       );
-      const mergedPull = onBranch.some((p) => p.state === "MERGED");
+      // Any merged pull request of this task's own branches counts, whichever Attempt wrote it.
+      const mergedPull = (issue.pulls ?? []).some(
+        (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
+      );
       const pull = onBranch.find((p) => p.state === "OPEN") ?? onBranch[0];
       if (cfg.merge.mode === "on" && !warnedOn) {
         warnedOn = true;

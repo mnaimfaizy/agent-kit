@@ -29,7 +29,7 @@ const code = (sha) => `\`${sha}\``;
 
 /**
  * The comment's text for one decision.
- * @param {{ mode: "off" | "shadow", decision: object, head: string, updating?: boolean, carriedFrom?: string | null, carried?: boolean }} input
+ * @param {{ mode: "off" | "shadow", decision: object, head: string, updating?: boolean, carriedFrom?: string | null }} input
  */
 export function renderGateComment({ mode, decision, head, updating = false, carriedFrom = null }) {
   const marker = renderGateMarker({ head, updating, carriedFrom });

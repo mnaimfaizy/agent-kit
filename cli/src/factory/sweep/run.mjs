@@ -112,7 +112,6 @@ function describe(action) {
     case "post-decision-request":
       return "";
     case "gate-update":
-      return ` pull #${action.pull}`;
     case "gate-comment":
       return ` pull #${action.pull}`;
     case "copy-stage-checks":

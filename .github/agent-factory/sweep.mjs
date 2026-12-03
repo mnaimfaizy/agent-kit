@@ -3904,6 +3904,8 @@ function gateTier({ plan, rulesText, files, lines, labels = [] }) {
   raise(ruled.risk, ruled.raisedBy.length ? `rules ${ruled.raisedBy.join(", ")}` : null);
   for (const t of TIERS) if (labels.includes(`risk:${t}`)) raise(t, `label risk:${t}`);
   if (!known(files)) raise("high", "diff unreadable");
+  // Guarded paths are always `high` (spec #500), whatever the rules file says.
+  else if (guardedTouched(files).length) raise("high", "Guarded path");
   if (!known(lines)) raise("high", "diff size unreadable");
   return { tier, reasons };
 }
@@ -4120,7 +4122,7 @@ const code = (sha) => `\`${sha}\``;
 
 /**
  * The comment's text for one decision.
- * @param {{ mode: "off" | "shadow", decision: object, head: string, updating?: boolean, carriedFrom?: string | null, carried?: boolean }} input
+ * @param {{ mode: "off" | "shadow", decision: object, head: string, updating?: boolean, carriedFrom?: string | null }} input
  */
 function renderGateComment({ mode, decision, head, updating = false, carriedFrom = null }) {
   const marker = renderGateMarker({ head, updating, carriedFrom });
@@ -4312,6 +4314,8 @@ function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine, mergeT
     });
     return { actions, merges: false };
   }
+  // A closed issue with no merged pull request is not a task to judge.
+  if (issue.state === "CLOSED") return { actions, merges: false };
   if (!pull) {
     actions.push({
       type: "notice",
@@ -4322,10 +4326,10 @@ function gateActions({ issue, pull, mergedPull, read, cfg, ctx, isEngine, mergeT
     });
     return { actions, merges: false };
   }
-  if (issue.state === "CLOSED") return { actions, merges: false };
 
   const g = read.gate?.byIssue?.[n] ?? {};
-  const facts = g.pull ?? null;
+  // The facts must be of the pull request the sweep is judging; otherwise they are unread.
+  const facts = g.pull && g.pull.number === pull.number ? g.pull : null;
   const head = facts?.head ?? null;
   const mode = cfg.merge.mode === "on" ? "shadow" : cfg.merge.mode;
   const marker = g.gateComment ? parseGateComment(g.gateComment.body) : null;
@@ -5295,7 +5299,10 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const onBranch = (issue.pulls ?? []).filter(
         (p) => lastBuild && p.branch === buildBranch(issue.number, lastBuild.attempt),
       );
-      const mergedPull = onBranch.some((p) => p.state === "MERGED");
+      // Any merged pull request of this task's own branches counts, whichever Attempt wrote it.
+      const mergedPull = (issue.pulls ?? []).some(
+        (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
+      );
       const pull = onBranch.find((p) => p.state === "OPEN") ?? onBranch[0];
       if (cfg.merge.mode === "on" && !warnedOn) {
         warnedOn = true;
@@ -5764,7 +5771,6 @@ function describe(action) {
     case "post-decision-request":
       return "";
     case "gate-update":
-      return ` pull #${action.pull}`;
     case "gate-comment":
       return ` pull #${action.pull}`;
     case "copy-stage-checks":

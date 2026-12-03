@@ -92,7 +92,7 @@
       "issue": 7,
       "pull": 9,
       "commentId": null,
-      "body": "<!-- factory:gate v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n**Merge gate** (shadow) for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nRisk tier: high (rules workflows).\nHeld: outside Allowed paths: .github/workflows/ci.yml; Guarded path: .github/workflows/ci.yml; tier high.\n"
+      "body": "<!-- factory:gate v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n**Merge gate** (shadow) for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nRisk tier: high (rules workflows; Guarded path).\nHeld: outside Allowed paths: .github/workflows/ci.yml; Guarded path: .github/workflows/ci.yml; tier high.\n"
     }
   ]
 }
