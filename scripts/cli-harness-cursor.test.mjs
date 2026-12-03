@@ -14,7 +14,7 @@ import { agentScript } from "../cli/src/deep-scan/agent.mjs";
 import { dockerDriver } from "../cli/src/deep-scan/docker-driver.mjs";
 import { sbxDriver } from "../cli/src/deep-scan/sbx-driver.mjs";
 import { ADAPTERS } from "../cli/src/harness/adapters.mjs";
-import { cursor, FACTS, HOSTS } from "../cli/src/harness/cursor.mjs";
+import { cursor, FACTS, HOSTS, VERSION_FORM } from "../cli/src/harness/cursor.mjs";
 import { withoutCredentials } from "../cli/src/deep-scan/credential.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { buildHarnesses, readHarnesses } from "../cli/src/harness/facts.mjs";
@@ -62,6 +62,10 @@ describe("the Cursor CLI launch plan", () => {
       "exact Cursor hosts, no wildcard",
     );
     assert.ok(!HOSTS.includes("downloads.cursor.com"), "no update host");
+    assert.ok(
+      HOSTS.every((h) => !/(^|\.)(x\.ai|grok\.com|spacexsi\.com)$/.test(h)),
+      "no host of grok 2.x or of browser sign-in",
+    );
     assert.equal(egressHosts(ADAPTERS.gemini({})), null);
   });
 
@@ -107,8 +111,20 @@ describe("the Cursor CLI launch plan", () => {
     assert.match(script, /cursor\/cli-config\.json/);
   });
 
-  it("publishes a secret with where to get it", () => {
-    assert.match(FACTS.secrets[0].whereToGet, /^Create .*https:\/\/cursor\.com\//);
+  it("publishes a secret with where to get it, on the Grok Build dashboard", () => {
+    const { whereToGet } = FACTS.secrets[0];
+    assert.match(whereToGet, /^Create .*https:\/\/grok\.com\/dashboard\/api-keys/);
+    assert.match(whereToGet, /"Sign in to the Cursor CLI and SDK"/);
+  });
+
+  it("pins the legacy Cursor CLI, never grok 2.x, and leaves no channel switch record", () => {
+    assert.match(plan.identity.version, VERSION_FORM);
+    assert.doesNotMatch("2.0.9", VERSION_FORM);
+    assert.deepEqual(
+      plan.launch.files.map((f) => f.path),
+      ["/agent-kit/cursor/cli-config.json"],
+      "the run's CURSOR_CONFIG_DIR holds no grok-switch.json",
+    );
   });
 });
 

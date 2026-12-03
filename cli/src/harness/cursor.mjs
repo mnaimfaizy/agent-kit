@@ -22,9 +22,17 @@
 // (ADR 0028): Cursor's backend changes behind the pinned binary.
 //
 // The CLI: one pinned version, in `/opt/agent-kit` of the kit's Harness image
-// (ADR 0029), pinned by digest. Cursor documents no switch for its updater;
-// the image is root-owned and `downloads.cursor.com` is not an allowed host,
-// so an update can neither be fetched nor written. The launch: headless
+// (ADR 0029), pinned by digest. Cursor became Grok Build on 2026-11-30; this
+// is the legacy Cursor CLI (`cursor-agent`, dated versions like
+// `2026.12.02-8b70b6c`), not xAI's `grok` 2.x CLI (versions `2.…`), which
+// takes other flags, another key and other hosts
+// (docs/research/cursor-grok-build.md). `cursor-agent update --channel grok`
+// would replace it with `grok`, recorded in `grok-switch.json` in
+// `CURSOR_CONFIG_DIR`. None of that can happen here: the image is
+// root-owned, no update host (`downloads.cursor.com`, `x.ai`,
+// `storage.googleapis.com`) is allowed, `CURSOR_CONFIG_DIR` is the run's own
+// fresh directory with no switch record, and the image build and the live
+// workflow fail unless `--version` prints this dated pin (VERSION_FORM). The launch: headless
 // (`-p`), every tool approved (`--force`) since the Launcher's sandbox reaches
 // the Guards, the prompt as the one argument (the brief is a file it names).
 // The checkout's Cursor config (`.cursor/`, `.cursorrules`, `.agents/skills`,
@@ -33,7 +41,10 @@
 // permission rules allow it.
 
 /** The Cursor CLI version every sandbox runs, pinned (a `lab/<version>` package). */
-const VERSION = "2026.12.02-5c6ebdc";
+const VERSION = "2026.12.02-8b70b6c";
+
+/** The legacy Cursor CLI's version form; `grok` 2.x prints `2.…` instead. */
+export const VERSION_FORM = /^[0-9]{4}[.][0-9]{2}[.][0-9]{2}-[0-9a-f]{7,}$/;
 
 /**
  * The Harness image that holds that version. The `harness-images` workflow
@@ -56,7 +67,7 @@ export const FACTS = Object.freeze({
     {
       name: "cursor_api_key",
       whereToGet:
-        "Create a user API key in the Cursor dashboard, under Integrations: https://cursor.com/dashboard. It sits in the sandbox for the run, so use one from an account with its own spend limit.",
+        'Create an API key with the permission "Sign in to the Cursor CLI and SDK" in the Grok Build dashboard (Cursor is now Grok Build): https://grok.com/dashboard/api-keys. An existing Cursor (legacy) key keeps working. It sits in the sandbox for the run, so use one from an account with its own spend limit.',
     },
   ]),
   effortValues: Object.freeze([]),
@@ -69,7 +80,12 @@ export const FACTS = Object.freeze({
  * requests, `api5` for agent requests, `api3`, `api4` and `repo42` for tab
  * and codebase search). Exact names, no wildcard: the allowlist proxy takes
  * none, and `downloads.cursor.com` (updates) is left out on purpose.
- * Source: https://cursor.com/docs/enterprise/network-configuration
+ * Left out too: the page's `agent*.api5.cursor.sh` subdomains, which it gives
+ * only for "network access layer (NAL) requests" and ties to no client, until
+ * a live run shows the CLI needs one; its sign-in hosts (an API key opens no
+ * sign-in page); and every `x.ai`, `grok.com` or `spacexsi.com` host, which
+ * serve `grok` 2.x or browser sign-in, not this CLI.
+ * Source: https://docs.grok.com/build/agents-window/enterprise/network-configuration
  */
 export const HOSTS = Object.freeze([
   "api2.cursor.sh",

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { cursorRefusals } from "../cli/src/harness-live/cursor.mjs";
 import { assess, BRIEF, main, OFF_LIST_HOST } from "../cli/src/harness-live/cursor-real.mjs";
+import { main as mainVersion, versionProblems } from "../cli/src/harness-live/cursor-version.mjs";
 import { report } from "../cli/src/harness-live/run.mjs";
 
 const KEY = "crsr_0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -118,5 +119,42 @@ describe("the real-backend run's output", () => {
     assert.match(out, /network: /);
     assert.ok(!out.includes("evil.example"));
     assert.ok(!out.includes(ROUTE));
+  });
+});
+
+describe("the check that the image runs the legacy Cursor CLI", () => {
+  const PIN = "2026.12.02-8b70b6c";
+
+  it("passes the dated pin, alone or in a sentence", () => {
+    assert.deepEqual(versionProblems(`${PIN}\n`, PIN), []);
+    assert.deepEqual(versionProblems(`Cursor CLI ${PIN}`, PIN), []);
+  });
+
+  it("fails a grok 2.x binary, another version, or a pin that is not dated", () => {
+    assert.match(versionProblems("2.0.9", PIN).join("\n"), /grok 2\.x/);
+    assert.match(versionProblems("grok 2.0.9", PIN).join("\n"), /grok 2\.x/);
+    assert.match(versionProblems("2026.12.02-5c6ebdc", PIN).join("\n"), /does not print the pin/);
+    assert.match(versionProblems("2.0.9", "2.0.9").join("\n"), /not a dated/);
+  });
+
+  it("runs the pinned image's cursor-agent with no network, and fails when it fails", () => {
+    const calls = [];
+    const log = () => {};
+    const ok = mainVersion({
+      run: (cmd, args) => (calls.push([cmd, ...args]), { status: 0, stdout: `${PIN}\n` }),
+      log,
+    });
+    assert.equal(ok, 0);
+    assert.deepEqual(calls[0].slice(0, 6), [
+      "docker",
+      "run",
+      "--rm",
+      "--network",
+      "none",
+      "--entrypoint",
+    ]);
+    assert.match(calls[0].at(-2), /^ghcr\.io\/mnaimfaizy\/agent-kit-sandbox-cursor@sha256:/);
+    assert.equal(mainVersion({ run: () => ({ status: 0, stdout: "2.0.9" }), log }), 1);
+    assert.equal(mainVersion({ run: () => ({ status: 1, stderr: "no" }), log }), 1);
   });
 });

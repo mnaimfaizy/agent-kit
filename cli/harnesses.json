@@ -242,7 +242,7 @@
       "secrets": [
         {
           "name": "cursor_api_key",
-          "whereToGet": "Create a user API key in the Cursor dashboard, under Integrations: https://cursor.com/dashboard. It sits in the sandbox for the run, so use one from an account with its own spend limit."
+          "whereToGet": "Create an API key with the permission \"Sign in to the Cursor CLI and SDK\" in the Grok Build dashboard (Cursor is now Grok Build): https://grok.com/dashboard/api-keys. An existing Cursor (legacy) key keeps working. It sits in the sandbox for the run, so use one from an account with its own spend limit."
         }
       ],
       "effortValues": [],

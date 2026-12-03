@@ -8,9 +8,13 @@
 # Cursor CLI is not on npm: its installer (https://cursor.com/install) fetches
 # `agent-cli-package.tar.gz` of one version from downloads.cursor.com, which
 # this does with the version pinned, so a rebuild never takes a newer CLI. The
-# package holds its own runtime. Cursor documents no switch for its updater:
-# the files are root-owned, and the sandbox's egress allowlist leaves
-# downloads.cursor.com out.
+# package holds its own runtime. Cursor became Grok Build on 2026-11-30: this
+# is the legacy Cursor CLI, whose versions are dated (2026.12.02-8b70b6c), not
+# xAI's grok 2.x CLI, whose versions start with 2. and which
+# `cursor-agent update --channel grok` would install
+# (docs/research/cursor-grok-build.md). The files are root-owned, the
+# sandbox's egress allowlist leaves every update host out, and both stages
+# below fail unless the version is the dated pin.
 #
 # The monthly refresh (harness-images-refresh.yml) moves the FROM digest and
 # REFRESHED, so a rebuild takes Debian's current packages.
@@ -20,7 +24,7 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 ARG CLI_VERSION
 ARG TARGETARCH
 RUN set -eu; \
-  test -n "$CLI_VERSION"; \
+  printf '%s\n' "$CLI_VERSION" | grep -Eqx '[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7,}'; \
   apt-get update; \
   DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends ca-certificates curl; \
   case "$TARGETARCH" in amd64) arch=x64 ;; arm64) arch=arm64 ;; *) echo "unsupported arch $TARGETARCH" >&2; exit 1 ;; esac; \
@@ -56,6 +60,11 @@ COPY --from=harness /opt/agent-kit /opt/agent-kit
 ENV PATH="/opt/agent-kit/bin:${PATH}"
 # The adapter's install layer, as it runs on another image.
 RUN ln -sf /opt/agent-kit/bin/cursor-agent /usr/local/bin/cursor-agent
-# The build fails unless the CLI that runs is the pinned one.
-RUN cursor-agent --version | grep -F "$CLI_VERSION"
+# The build fails unless the CLI that runs is the pinned legacy Cursor CLI,
+# never a grok 2.x binary.
+RUN set -eu; \
+  out="$(cursor-agent --version)"; \
+  echo "$out"; \
+  printf '%s\n' "$out" | grep -qF "$CLI_VERSION"; \
+  if printf '%s\n' "$out" | grep -Eqi '^(grok[^ ]* +)?v?2\.[0-9]'; then echo "a grok 2.x CLI, not Cursor CLI" >&2; exit 1; fi
 WORKDIR /workspace
