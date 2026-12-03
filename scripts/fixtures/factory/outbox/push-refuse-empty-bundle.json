@@ -1,0 +1,20 @@
+{
+  "note": "a bundle that changes nothing",
+  "entries": [
+    {
+      "kind": "push",
+      "bundle": "empty.bundle",
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "push",
+        "reason": "changes no file"
+      }
+    ]
+  }
+}

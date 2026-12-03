@@ -1,0 +1,20 @@
+{
+  "note": "a bundle path that leaves the outbox",
+  "entries": [
+    {
+      "kind": "push",
+      "bundle": "../x.bundle",
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "push",
+        "reason": "relative path"
+      }
+    ]
+  }
+}

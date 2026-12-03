@@ -1,0 +1,24 @@
+{
+  "note": "a choice that is not among the options",
+  "entries": [
+    {
+      "kind": "ruling",
+      "id": "R2",
+      "question": "Which order?",
+      "options": ["a", "b"],
+      "choice": "c",
+      "reason": "The ADR says a.",
+      "evidence": ["cli/src/factory/outbox/check.mjs:12@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "ruling",
+        "reason": "not one of the options"
+      }
+    ]
+  }
+}

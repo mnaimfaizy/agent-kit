@@ -1,0 +1,24 @@
+{
+  "note": "a ruling resting on command output",
+  "entries": [
+    {
+      "kind": "ruling",
+      "id": "R2",
+      "question": "Which order?",
+      "options": ["a", "b"],
+      "choice": "a",
+      "reason": "The ADR says a.",
+      "evidence": ["npm test passed locally"]
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "ruling",
+        "reason": "not path:line@SHA"
+      }
+    ]
+  }
+}

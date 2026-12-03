@@ -1,0 +1,24 @@
+{
+  "note": "done with no pull request",
+  "entries": [
+    {
+      "kind": "push",
+      "bundle": "build.bundle",
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "kind": "result",
+      "result": "done"
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": [
+      {
+        "index": 1,
+        "kind": "result",
+        "reason": "follows a pull request"
+      }
+    ]
+  }
+}

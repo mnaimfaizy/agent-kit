@@ -1,0 +1,21 @@
+{
+  "note": "a ruling citing path:line@SHA and an earlier ruling",
+  "entries": [
+    {
+      "kind": "ruling",
+      "id": "R2",
+      "question": "Which order?",
+      "options": ["a", "b"],
+      "choice": "a",
+      "reason": "The ADR says a.",
+      "evidence": [
+        "cli/src/factory/outbox/check.mjs:12@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "R1"
+      ]
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}

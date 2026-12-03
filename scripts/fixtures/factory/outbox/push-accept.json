@@ -1,0 +1,14 @@
+{
+  "note": "a bundle inside the Allowed paths",
+  "entries": [
+    {
+      "kind": "push",
+      "bundle": "build.bundle",
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}

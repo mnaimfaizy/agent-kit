@@ -1,0 +1,19 @@
+{
+  "note": "a kind that would merge",
+  "entries": [
+    {
+      "kind": "merge",
+      "pull": 1
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "merge",
+        "reason": "is not one of"
+      }
+    ]
+  }
+}

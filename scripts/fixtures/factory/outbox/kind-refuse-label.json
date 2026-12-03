@@ -1,0 +1,19 @@
+{
+  "note": "a kind that would write a label",
+  "entries": [
+    {
+      "kind": "label",
+      "name": "factory:done"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "label",
+        "reason": "is not one of"
+      }
+    ]
+  }
+}

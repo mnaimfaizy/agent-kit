@@ -1,0 +1,21 @@
+{
+  "note": "an update of this task's own open pull request",
+  "context": {
+    "pull": {
+      "number": 77
+    },
+    "pushed": true
+  },
+  "entries": [
+    {
+      "kind": "pr",
+      "number": 77,
+      "title": "Add factory mode",
+      "body": "More."
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}

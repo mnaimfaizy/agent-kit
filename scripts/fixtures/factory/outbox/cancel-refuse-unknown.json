@@ -1,0 +1,19 @@
+{
+  "note": "cancelling one that never existed",
+  "entries": [
+    {
+      "kind": "cancel",
+      "id": "d9"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "cancel",
+        "reason": "not a running delegation"
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "note": "a pr entry for a pull request that is not this task's",
+  "context": {
+    "pull": {
+      "number": 77
+    },
+    "pushed": true
+  },
+  "entries": [
+    {
+      "kind": "pr",
+      "number": 12,
+      "title": "x",
+      "body": "y"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "pr",
+        "reason": "own pull request only"
+      }
+    ]
+  }
+}

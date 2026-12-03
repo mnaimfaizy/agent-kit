@@ -11,6 +11,7 @@
 // remains, whatever `result` says. Fixtures: scripts/fixtures/factory/review/;
 // contract suite: scripts/factory-check-review.test.mjs.
 
+import { rulingFindings } from "../outbox/rulings.mjs";
 import { STAGE_CHECK_CONTEXTS } from "./stage-check.mjs";
 
 export const REVIEW_CONTEXT = STAGE_CHECK_CONTEXTS.review;
@@ -39,20 +40,34 @@ const plural = (n) => `${n} open finding${n === 1 ? "" : "s"} above nit`;
 
 /**
  * The review Stage check.
- * @param {{ started?: boolean, report?: string | null, head?: string }} input
+ * @param {{ started?: boolean, report?: string | null, head?: string, unheld?: number }} input
  *   `started`: the Stage has just begun, no result yet. Otherwise `report` is
  *   the Review report's text (or null when the Stage left none) and `head` the
- *   commit the check is for.
+ *   commit the check is for. `unheld` (factory mode, ADR 0040): the Rulings in
+ *   the pull request's trusted block that do not hold against the evidence they
+ *   cite (`unheldRulings`); each is a Finding above nit, so any fails the check.
  * @returns {{ context: string, state: "pending" | "success" | "failure" | "error", description: string }}
  */
-export function reviewStageCheck({ started = false, report = null, head = "" } = {}) {
+export function reviewStageCheck({ started = false, report = null, head = "", unheld = 0 } = {}) {
   const check = (state, description) => ({ context: REVIEW_CONTEXT, state, description });
   if (started) return check("pending", "review started");
   const header = parseReviewHeader(report);
   if (!header) return check("error", "no valid review result");
   // A header for another commit judged something else: no result for this head.
   if (header.head !== head) return check("error", "review result is for another commit");
-  if (header.blocking > 0) return check("failure", `changes requested: ${plural(header.blocking)}`);
+  const open = header.blocking + (Number.isInteger(unheld) && unheld > 0 ? unheld : 0);
+  if (open > 0) return check("failure", `changes requested: ${plural(open)}`);
   if (header.result === "fail") return check("failure", "changes requested");
   return check("success", "passed");
+}
+
+/**
+ * The Rulings a pull request body carries in its trusted block that do not hold
+ * against the evidence they cite: the count the review Stage adds to `blocking`.
+ * A Ruling is unheld once, however many of its pieces of evidence fail.
+ * @param {string} prBody
+ * @param {string} repo `owner/name`
+ */
+export function unheldRulings(prBody, repo) {
+  return new Set(rulingFindings(prBody, { repo }).map((f) => f.id)).size;
 }

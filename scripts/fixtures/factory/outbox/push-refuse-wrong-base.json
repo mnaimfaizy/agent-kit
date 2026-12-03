@@ -1,0 +1,20 @@
+{
+  "note": "a bundle cut from another commit",
+  "entries": [
+    {
+      "kind": "push",
+      "bundle": "build.bundle",
+      "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "push",
+        "reason": "starts from"
+      }
+    ]
+  }
+}

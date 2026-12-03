@@ -1,0 +1,24 @@
+{
+  "note": "done after a push and a pull request",
+  "entries": [
+    {
+      "kind": "push",
+      "bundle": "build.bundle",
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "kind": "pr",
+      "title": "t",
+      "body": "b"
+    },
+    {
+      "kind": "result",
+      "result": "done",
+      "summary": "Built."
+    }
+  ],
+  "expect": {
+    "accepted": [0, 1, 2],
+    "refused": []
+  }
+}

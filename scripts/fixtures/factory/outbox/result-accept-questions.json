@@ -1,0 +1,21 @@
+{
+  "note": "questions need no push",
+  "entries": [
+    {
+      "kind": "result",
+      "result": "questions",
+      "questions": [
+        {
+          "question": "Which store?",
+          "options": ["file", "db"],
+          "recommendation": "file",
+          "evidence": "docs/x.md:1@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}
