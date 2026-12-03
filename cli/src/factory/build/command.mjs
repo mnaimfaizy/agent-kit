@@ -26,6 +26,7 @@
 // is run with the App's token, and it writes no comment: the notes are posted
 // by the report job, with the job's `GITHUB_TOKEN`.
 
+import { earlierFindings } from "./findings.mjs";
 import { createHash } from "node:crypto";
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
@@ -90,12 +91,14 @@ export function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
     return 2;
   }
   try {
-    const { plan } = readPlan(c.tracker, c.issue, c.isEngine);
+    const { plan, comments } = readPlan(c.tracker, c.issue, c.isEngine);
     if (!plan) {
       err("::error title=No verified plan::The issue has no valid plan comment of the engine's.");
       return 1;
     }
-    writeFile(c.option("plan-out"), `${plan.body}\n`);
+    // The earlier Attempts' findings follow the plan, so the next builder reads them.
+    const findings = earlierFindings(comments, c.isEngine);
+    writeFile(c.option("plan-out"), `${plan.body}\n${findings ? `\n${findings}` : ""}`);
     writeFile(c.option("paths-out"), `${plan.header.allowed_paths.join("\n")}\n`);
     out(`Plan ${plan.n}: ${plan.header.allowed_paths.length} Allowed path(s).`);
     return 0;
