@@ -29,7 +29,7 @@ It writes only local files, from the tag you name. It asks for `--tag`, `--codeo
 
 The config is written with the Kill switch off, which is Phase 0 of the rollout. A file that already exists stops the command and nothing is written, unless you pass `--force`; Kit-owned paths that already match the tag are left as they are. `upgrade` later replaces only the bundle and the Callers' pins.
 
-`init --factory --engine orchestrate` writes no Callers and no bundle.
+`init --factory --engine orchestrate` writes the same files without the Callers and the bundle, and nothing for the App. Its printed steps name the PAT and link [the host recipe](host.md).
 
 Then it prints the next steps: review and push, `factory setup`, and last the Kill switch command.
 
@@ -54,7 +54,15 @@ An App that is half set (the variable without the key, or the key without the va
 
 > **Known gap.** The build's publish job reads `AGENT_KIT_APP_PRIVATE_KEY` as a repository secret until it names the environment `factory-publish`. A key stored only in the environment is not found by that job yet. `factory setup` says so when it stores one.
 
-On the Orchestrate engine it writes the labels, the control issue and the ruleset, and creates no App and no environment. It prints the PAT's permissions instead: fine-grained, one repository, Contents, Issues, Pull requests and Statuses write, Variables read, read from `AGENT_KIT_GITHUB_TOKEN` or an `op://` reference, never `gh auth token`. The engine itself (`factory run`) is a later ticket.
+On the Orchestrate engine it writes the labels, the control issue and the ruleset, in that order, and creates no App, no environment, no variable and no secret. It prints the PAT's steps instead:
+
+1. Create a fine-grained token at `github.com/settings/personal-access-tokens/new`.
+2. Repository access: **Only select repositories**, this one alone. The engine refuses a token that reaches more.
+3. Repository permissions, and nothing else: **Contents**, **Issues**, **Pull requests** and **Commit statuses** (Statuses) read and write, **Variables** read-only.
+4. Give it to `factory run` as `AGENT_KIT_GITHUB_TOKEN`: the token itself, or an `op://` reference read with `op read`. Never `gh auth token`.
+5. Run the engine unattended from [the host recipe](host.md): a Linux systemd unit and timer, with Windows and macOS documented but unproven.
+
+The engine itself is [`factory run`](engine.md). `agent-kit doctor` checks the token's reach and what it can read, where it can see it ([doctor](doctor.md)).
 
 ## The Kill switch
 

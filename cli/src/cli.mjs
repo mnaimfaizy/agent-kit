@@ -97,13 +97,17 @@ Options for doctor:
   --strict        Treat warnings as failures.
   --repo <o/r>    The GitHub repository to check (default: gh's choice for
                   the current directory).
+On the Orchestrate engine doctor also checks the PAT's reach and reads, through
+AGENT_KIT_GITHUB_TOKEN where it holds a literal (not an op:// reference).
 
 Options for init --factory (adopt the Factory blueprint; local files only; each answer is asked
 for when missing, on a terminal; --tag and --yes and --force work as below):
   --factory               Write the Factory blueprint instead of the flows: the
                           Callers, the factory config, the risk rules, CODEOWNERS
                           lines, a ruleset JSON and the Kit-owned bundle.
-  --engine <e>            workflow (default) or orchestrate (no Callers, no bundle).
+  --engine <e>            workflow (default) or orchestrate (no Callers, no bundle,
+                          nothing for the App; the steps printed name the PAT and
+                          the host recipe, docs/factory/host.md).
   --codeowners <owners>   Who approves changes to the Guarded paths (@login or
                           @org/team, comma-separated).
   --ci-checks <names>     Your CI's check names, which the ruleset requires
@@ -300,8 +304,10 @@ asks before each write; safe to run again; never sets the Kill switch):
   --repo <o/r>    The repository to set up (default: gh's choice for the
                   current directory).
   --engine <e>    workflow (default: labels, the pinned control issue, the
-                  GitHub App and its key, the ruleset) or orchestrate (no
-                  App; prints the PAT's permissions).
+                  GitHub App and its key, the ruleset) or orchestrate (labels,
+                  control issue and ruleset; no App; prints the PAT's steps:
+                  one repository, Contents, Issues, Pull requests and Statuses
+                  write, Variables read).
 
 Options for factory sweep:
   --repo <o/r>    The repository to sweep (default: GITHUB_REPOSITORY, else
