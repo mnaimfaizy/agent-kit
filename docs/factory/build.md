@@ -69,7 +69,7 @@ The Factory's App is the optional Consumer App of [#469](https://github.com/mnai
 | `factory:building` whose Claim expired                                          | Releases it `expired`, back to `factory:planned`. A late pull request does not rescue the Attempt. |
 | `factory:building` with no Claim of this engine                                 | Left alone, with a notice.                                                                         |
 
-Failed Attempts are counted per Stage: a failed plan does not count against the build. The build Stage's Claim lasts 120 minutes plus the 15-minute grace (`limits.build.minutes`), which covers the implementer and the wait for CI.
+Failed Attempts are counted per Stage: a failed plan does not count against the build. The build Stage's Claim lasts the minutes of its Task size's row (`limits.build.<s|m|l>.minutes`, 60, 90 or 120 by default) plus the 15-minute grace, which covers the implementer and the wait for CI.
 
 **What "verified head" means here.** The pull request is on `factory/<issue>/attempt-<n>`, is open, and the head commit's checks and statuses together (`statusCheckRollup`) are `SUCCESS`. The re-gate is not the Dispatcher's to run: on the Workflow engine CI is the check, and on the Orchestrate engine the Chief of Staff attests it and the engine re-reads GitHub ([orchestrate](orchestrate.md)). The Stage checks that follow are [review](review.md), [QA](qa.md) and [security](security.md).
 
