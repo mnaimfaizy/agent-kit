@@ -75,6 +75,11 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 - **Only the plan asks.** Attempts exhausted, a closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
 - **The collaborators read** needs the job token to see a login's permission. The fake-`gh` suites test its shape only: try a re-queue once on a scratch repository before relying on it.
 
+- **Criteria are asked once.** After a request that asked for drafted criteria, later plans of the task do not ask again, whatever the answer was; the answer then reaches the planner's brief.
+- **A "no" to approval plans again and holds the new plan again.** Each re-queue resets the Attempt count, so `max_attempts` does not bound that loop; the person ends it.
+- **The approved shortcut** (`queued` straight to `planned`) skips a second planning run, as a choice of this ticket: the plan the person approved is the one built.
+- **The latest request on an issue stays in force**, so a later restart is judged against its answers; restarts belong to the label-ownership ticket.
+
 ## Where it lives
 
 | Part                              | File                                                                                                                 |

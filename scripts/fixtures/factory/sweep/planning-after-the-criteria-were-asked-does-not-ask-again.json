@@ -1,0 +1,63 @@
+{
+  "note": "Once the drafted criteria were asked, an answer settles it: the next plan is not held for them again.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:planning"],
+        "body": "Make a page.",
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z released=question -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:decision-request attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=criteria -->\n## Decision Request: plan 1 waits for you\n\nPlan 1 is ready and the Factory is holding it. Answer Q1; the task builds once you set it to queued.\n\n### Q1: The issue lists no acceptance criteria. Use these drafted ones?\n\n**Options:**\n\n1. Yes: use them.\n2. No: plan again, with my criteria in the answer.\n\n**Evidence:**\n\n> Drafted from plan 1's test plan:\n> - The page exists\n\n**Recommendation:** Yes, if they say what done means for this issue.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+          },
+          {
+            "id": 4,
+            "author": "maintainer",
+            "body": "A1: no, mine"
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=d7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          },
+          {
+            "id": 6,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=2 claim=d7 -->**Plan 2**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "planning",
+      "to": "planned",
+      "reason": "plan-valid"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 5,
+      "reason": "done"
+    }
+  ]
+}

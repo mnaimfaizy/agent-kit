@@ -9,6 +9,9 @@ import { RISKS } from "../checks/plan-header.mjs";
 export const PLAN_APPROVALS = Object.freeze(["none", "low", "medium", "high"]);
 export const DEFAULT_PLAN_APPROVAL = "high";
 
+/** Stands for a config file that exists and could not be read. */
+export const UNREADABLE = Symbol("unreadable factory config");
+
 /** The question a held plan asks. */
 export const APPROVAL_QUESTION = "Build this plan?";
 
@@ -20,6 +23,7 @@ export const APPROVAL_QUESTION = "Build this plan?";
  */
 export function planApprovalFromConfig(text) {
   if (text === null || text === undefined) return { value: DEFAULT_PLAN_APPROVAL };
+  if (text === UNREADABLE) return { value: "low", problem: "the factory config could not be read" };
   let data;
   try {
     data = JSON.parse(String(text));

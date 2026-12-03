@@ -5,7 +5,7 @@
 //
 //   <!-- factory:decision-request attempt=<n> -->
 //   <!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria,...> -->
-//   ### Decision Request: <title>
+//   ## Decision Request: <title>
 //   ### Q1: <question>          options, evidence, recommendation
 //   ...
 //   ```text

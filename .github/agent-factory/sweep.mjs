@@ -1748,7 +1748,7 @@ function runBuildPr({ gh, env, args, readFile, appendOutput, out, err }) {
 //
 //   <!-- factory:decision-request attempt=<n> -->
 //   <!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria,...> -->
-//   ### Decision Request: <title>
+//   ## Decision Request: <title>
 //   ### Q1: <question>          options, evidence, recommendation
 //   ...
 //   ```text
@@ -3006,6 +3006,9 @@ function runSecurityCheck({ gh, env, args, out, err, appendOutput }) {
 const PLAN_APPROVALS = Object.freeze(["none", "low", "medium", "high"]);
 const DEFAULT_PLAN_APPROVAL = "high";
 
+/** Stands for a config file that exists and could not be read. */
+const UNREADABLE = Symbol("unreadable factory config");
+
 /** The question a held plan asks. */
 const APPROVAL_QUESTION = "Build this plan?";
 
@@ -3017,6 +3020,7 @@ const APPROVAL_QUESTION = "Build this plan?";
  */
 function planApprovalFromConfig(text) {
   if (text === null || text === undefined) return { value: DEFAULT_PLAN_APPROVAL };
+  if (text === UNREADABLE) return { value: "low", problem: "the factory config could not be read" };
   let data;
   try {
     data = JSON.parse(String(text));
@@ -3152,7 +3156,7 @@ function decisionForPlan({ header, planNumber, planApproval, criteria }) {
 // the shell must apply them. If one fails, the shell skips that issue's later
 // actions (so a Claim that is not read back never moves the issue).
 //
-// Actions: claim, release, set-state, comment, start-stage, notice.
+// Actions: claim, release, set-state, comment, post-decision-request, start-stage, notice.
 
 const bare = (login) =>
   String(login ?? "")
@@ -3323,7 +3327,15 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             planNumber: plan.n,
             planApproval: cfg.plan_approval,
             // null when this read did not carry the issue's text: no criteria rule then.
-            criteria: typeof issue.body === "string" ? acceptanceCriteria(issue.body) : null,
+            // Nor once criteria were asked: an answer settles it, so it is not asked again.
+            criteria:
+              typeof issue.body === "string" &&
+              !(issue.comments ?? []).some(
+                (c) =>
+                  isEngine(c.author) && parseDecisionRequest(c.body)?.kinds.includes("criteria"),
+              )
+                ? acceptanceCriteria(issue.body)
+                : null,
           });
           if (want) {
             // One request for the plan, posted once: a sweep that ended after
@@ -4232,7 +4244,7 @@ function runFromEnvironment({
       out(
         `notice: ${FACTORY_CONFIG_PATH} could not be read (${error.message}): every plan is held`,
       );
-      configText = "{unreadable";
+      configText = UNREADABLE;
     }
   }
   const approval = planApprovalFromConfig(configText);

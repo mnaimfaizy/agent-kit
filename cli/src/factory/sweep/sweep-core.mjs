@@ -58,7 +58,7 @@
 // the shell must apply them. If one fails, the shell skips that issue's later
 // actions (so a Claim that is not read back never moves the issue).
 //
-// Actions: claim, release, set-state, comment, start-stage, notice.
+// Actions: claim, release, set-state, comment, post-decision-request, start-stage, notice.
 
 import { buildFailureFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
@@ -251,7 +251,15 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             planNumber: plan.n,
             planApproval: cfg.plan_approval,
             // null when this read did not carry the issue's text: no criteria rule then.
-            criteria: typeof issue.body === "string" ? acceptanceCriteria(issue.body) : null,
+            // Nor once criteria were asked: an answer settles it, so it is not asked again.
+            criteria:
+              typeof issue.body === "string" &&
+              !(issue.comments ?? []).some(
+                (c) =>
+                  isEngine(c.author) && parseDecisionRequest(c.body)?.kinds.includes("criteria"),
+              )
+                ? acceptanceCriteria(issue.body)
+                : null,
           });
           if (want) {
             // One request for the plan, posted once: a sweep that ended after

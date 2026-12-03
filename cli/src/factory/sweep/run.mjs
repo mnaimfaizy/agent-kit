@@ -3,7 +3,7 @@
 // switch and the clock, builds the GitHub tracker and the Workflow engine over
 // the `gh` function it is given, and runs the shell once.
 
-import { planApprovalFromConfig } from "../decision/plan.mjs";
+import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { runSweep } from "./shell.mjs";
@@ -65,7 +65,7 @@ export function runFromEnvironment({
       out(
         `notice: ${FACTORY_CONFIG_PATH} could not be read (${error.message}): every plan is held`,
       );
-      configText = "{unreadable";
+      configText = UNREADABLE;
     }
   }
   const approval = planApprovalFromConfig(configText);
