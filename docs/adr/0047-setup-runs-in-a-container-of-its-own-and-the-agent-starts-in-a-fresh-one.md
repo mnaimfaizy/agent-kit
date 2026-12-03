@@ -8,7 +8,7 @@ On the implement Stage and the Review response, the Caller's `setup_commands` ru
 
 So setup now runs in a **setup container** of its own, and the agent runs in a new container started from the same Sandbox image. Only the following crosses from one to the other:
 
-- **The workspace**, with the dependency folders setup left in it (`node_modules/`, `.venv/` and the like). Its checkout is then restored from the trusted commit, as before: each harness's checkout-config paths and instruction files are removed and the commit's files are copied over.
+- **The workspace**, with the dependency folders setup left in it (`node_modules/`, `.venv/` and the like). Its checkout is then restored from the trusted commit, as before: each harness's checkout-config paths and instruction files are removed, and so is every symbolic link setup left where the checkout has a file or a folder, which the copy would otherwise be written through as root; then the commit's files are copied over.
 - **`.git/` from the trusted commit**, never setup's: the workspace crosses without `.git/`, and the Launcher makes the repository again in the agent's container.
 - **The paths the Caller declares in `setup_paths`**, outside the workspace.
 

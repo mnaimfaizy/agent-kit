@@ -9,6 +9,7 @@ import { tarOf } from "../cli/src/deep-scan/tar.mjs";
 import {
   carryScript,
   checkCarry,
+  pathsIn,
   REFUSED_IN_HOME,
   REFUSED_PATHS,
   setupPathsOf,
@@ -240,6 +241,31 @@ describe("the host's check of the archive", () => {
     assert.match(checkCarry(archive([WS]).subarray(0, 512), []).error, /end blocks/);
     const long = archive([WS, file("workspace/a", "abc")], { 1: [[124, "77777777777\0"]] });
     assert.match(checkCarry(long, []).error, /past the end/);
+  });
+});
+
+describe("the paths a restore writes", () => {
+  it("names each entry and every folder above it, a long name included", () => {
+    const long = `workspace/${"d".repeat(120)}/f.txt`;
+    const paths = pathsIn(
+      tarOf([
+        { path: "workspace", dir: true },
+        { path: "workspace/src/app.js", data: Buffer.from("x") },
+        { path: "workspace/link", link: "src" },
+        { path: long, data: Buffer.from("y") },
+      ]),
+    );
+    for (const path of [
+      "workspace",
+      "workspace/src",
+      "workspace/src/app.js",
+      "workspace/link",
+      `workspace/${"d".repeat(120)}`,
+      long,
+    ]) {
+      assert.ok(paths.has(path), path);
+    }
+    assert.ok(!paths.has("workspace/node_modules"));
   });
 });
 

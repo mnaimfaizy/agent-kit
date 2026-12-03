@@ -10,7 +10,7 @@ import { readFileSync, statSync } from "node:fs";
 import { StepFailed } from "../../deep-scan/steps.mjs";
 import { tarOf } from "../../deep-scan/tar.mjs";
 import { firstLine } from "../../exec.mjs";
-import { carryScript, checkCarry, MAX_CARRY_BYTES, setupPathsOf } from "./carry.mjs";
+import { carryScript, checkCarry, MAX_CARRY_BYTES, pathsIn, setupPathsOf } from "./carry.mjs";
 
 /** Where the sandbox holds the Caller's commands. */
 const FOLDER = "/agent-kit/setup";
@@ -235,6 +235,26 @@ export async function restoreCheckout({ driver, shape, workspace, root }) {
       `cd ${root} && find . -path ./.git -prune -o \\( ${matches} \\) -prune -exec rm -rf {} +`,
       { workdir: null },
     );
+    if (r.status !== 0) {
+      throw new StepFailed(["FAILED  the sandbox's copy could not be cleared after setup."]);
+    }
+  }
+  // A link setup left where the checkout has a file or a folder would have
+  // the copy written through it, as root, to wherever it points: each goes.
+  const links = await driver.exec(
+    `if [ -L ${root} ]; then printf '%s\\0' ${root}; fi; find ${root} -path ${root}/.git -prune -o -type l -print0`,
+    { workdir: null },
+  );
+  if (links.status !== 0) {
+    throw new StepFailed(["FAILED  the sandbox's copy could not be checked after setup."]);
+  }
+  const written = pathsIn(workspace.tar);
+  const through = links.stdout
+    .toString("utf8")
+    .split("\0")
+    .filter((path) => path && written.has(path.slice(1)));
+  if (through.length) {
+    const r = await driver.exec(`rm -f -- ${through.map(quote).join(" ")}`, { workdir: null });
     if (r.status !== 0) {
       throw new StepFailed(["FAILED  the sandbox's copy could not be cleared after setup."]);
     }

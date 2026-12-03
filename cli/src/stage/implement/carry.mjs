@@ -187,6 +187,34 @@ function paxOf(data) {
 }
 
 /**
+ * The names in an archive the Launcher built with `tarOf`, without a trailing
+ * `/`, and every folder above each: the paths a restore writes, or writes
+ * through.
+ * @param {Buffer} archive
+ * @returns {Set<string>}
+ */
+export function pathsIn(archive) {
+  const paths = new Set();
+  let long = null;
+  for (let o = 0; o + 512 <= archive.length;) {
+    const h = archive.subarray(o, o + 512);
+    if (h.every((b) => b === 0)) break;
+    const size = octal(h, 124, 12);
+    const start = o + 512;
+    o = start + Math.ceil(size / 512) * 512;
+    const type = h[156] === 0 ? "0" : String.fromCharCode(h[156]);
+    if (type === "x") {
+      long = paxOf(archive.subarray(start, start + size))?.path ?? null;
+      continue;
+    }
+    const parts = (long ?? text(h, 0, 100)).replace(/\/+$/, "").split("/");
+    long = null;
+    for (let i = 1; i <= parts.length; i++) paths.add(parts.slice(0, i).join("/"));
+  }
+  return paths;
+}
+
+/**
  * Check the archive that came out of the setup container, and clear the
  * setuid, setgid and sticky bits in it, in place. Every entry must lie under
  * `workspace/` or one declared path, none under `workspace/.git`, none under

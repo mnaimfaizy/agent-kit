@@ -302,6 +302,41 @@ describe("setup in a container of its own (ADR 0047)", () => {
     assert.match(res.out, /^Restored: the checkout from [0-9a-f]{12}, its harness config/m);
   });
 
+  it("removes a carried link on a tracked path before the checkout goes back in, and no other", async () => {
+    // setup replaced the tracked folder src/ with a link to the harness's
+    // config; the restore would write src/app.js through it, as root.
+    const res = await implement(setup(), {
+      host: host({
+        "~-type l -print0": {
+          status: 0,
+          stdout: "/workspace/src\0/workspace/node_modules/.bin/tool\0",
+        },
+      }),
+    });
+    assert.equal(res.code, 0, res.text);
+    const removal = at(res, "rm -f -- ");
+    assert.ok(removal !== -1, "the link is removed");
+    assert.equal(scripts(res)[removal], "rm -f -- '/workspace/src'");
+    const calls = lifecycle(res);
+    const removedAt = calls.findIndex((a) => a[0] === "exec" && a.at(-1).startsWith("rm -f -- "));
+    const copies = copiedIn(res);
+    assert.ok(copies.some((e) => e.name === "workspace/src/app.js"));
+    // Before the checkout is put back.
+    const restoreCopy = calls.findLastIndex(
+      (a, i) => i > removedAt && a[0] === "exec" && a.includes("tar") && a.includes("-x"),
+    );
+    assert.ok(restoreCopy > removedAt, `${removedAt} ${restoreCopy}`);
+  });
+
+  it("stops the run when the copy cannot be checked for links", async () => {
+    const res = await implement(setup(), {
+      host: host({ "~-type l -print0": { status: 1, stdout: "" } }),
+    });
+    assert.notEqual(res.code, 0);
+    assert.match(res.text, /could not be checked after setup/);
+    assert.equal(lifecycle(res).findIndex(isAgentStep), -1);
+  });
+
   it("takes the declared paths beside the workspace", async () => {
     const res = await implement(
       setup(["--setup-paths", "/root/.cache/ms-playwright\n/opt/flutter/\n"]),
