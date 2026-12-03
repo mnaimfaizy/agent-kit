@@ -1,6 +1,6 @@
 # Limits, Task size and release comments
 
-Every Factory Stage runs its agent through the Launcher behind the model proxy ([ADR 0024](../adr/0024-every-stage-runs-through-agent-kits-launcher.md), [ADR 0023](../adr/0023-a-deep-scan-runs-only-on-a-harness-a-model-proxy-can-front.md)), so its spend is bounded and measured. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); a Stage's counts come only from what the kit runs, never the transcript ([ADR 0036](../adr/0036-a-stages-run-record-counts-only-what-the-kit-runs.md)). The Daily cap (#516), Run Records (#517) and `factory report` (#518) read what this page writes; they are not built here.
+Every Factory Stage runs its agent through the Launcher behind the model proxy ([ADR 0024](../adr/0024-every-stage-runs-through-agent-kits-launcher.md), [ADR 0023](../adr/0023-a-deep-scan-runs-only-on-a-harness-a-model-proxy-can-front.md)), so its spend is bounded and measured. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); a Stage's counts come only from what the kit runs, never the transcript ([ADR 0036](../adr/0036-a-stages-run-record-counts-only-what-the-kit-runs.md)). [The Daily cap](budget.md), Run Records ([records](records.md)) and `factory report` ([report](report.md)) read what this page writes.
 
 ## `limits.<stage>`
 
@@ -59,7 +59,7 @@ No QA agent exists yet ([qa](qa.md)): the Launcher run lands with the QA reusabl
 ## Known limits of this slice
 
 - **Factory runs need a release and a pin bump before tokens are recorded.** The reusables install the published `@mnaimfaizy/agent-kit@1.0.0-beta.14`, whose `agent-kit stage` has no `--usage`. The reusables here pass it, so a Factory run on that pin stops at the Launcher's usage error; a release carrying `--usage` and a bump of the pin are the Chief of Staff's. Non-factory runs pass no new flag and are unchanged. Inside Agent-kit's own repository, runs of the trusted commit's CLI see the flag at once.
-- Nothing reads `tokens` yet: the Daily cap is #516, Run Records are #517 and `factory report` is #518.
+- The Daily cap sums `tokens` today ([the Daily cap](budget.md)); Run Records and `factory report` read them too.
 - A Stage that ends before its trusted step runs leaves no release comment; its Claim expires and counts as an Attempt, as before.
 - A Task size raise is read from the latest answered request that follows the plan; a person who wants to raise it writes the answer `size: m` or `size: l` to a request the Factory posted.
 

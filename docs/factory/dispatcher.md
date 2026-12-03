@@ -25,7 +25,7 @@ With the Kill switch on, one sweep reads every open issue that carries a `factor
 
 Before any of that, the sweep reconciles each issue's labels with its evidence: it allows a write user's six Human moves, reverts anything else with one edited comment, treats evidence that someone else edited as void, and takes an `agent:*` Trigger label off a factory issue: [label ownership](labels.md).
 
-The sweep never reads the event that woke it: every run re-derives each issue from the tracker, so a dropped or reordered event heals on the next run. It claims oldest issue first, up to `max_running` (3) Claims at once.
+The sweep never reads the event that woke it: every run re-derives each issue from the tracker, so a dropped or reordered event heals on the next run. It claims oldest issue first, up to `max_running` (3) Claims at once, and only while the day's tokens allow: a Stage whose cap does not fit the Daily cap waits, and a smaller one may start first ([the Daily cap](budget.md)).
 
 **The Kill switch** is the repository variable `AGENT_KIT_FACTORY_ENABLED`, and only exactly `true` turns the Factory on. Unset, empty, `TRUE`, `true ` or anything else drains it: the sweep reads nothing, claims nothing, moves nothing and merges nothing, and a Stage that is running finishes and is read from its evidence once the switch is on again: [pausing, the drain and `factory stop`](pause.md). No command sets it.
 
@@ -88,7 +88,7 @@ Runs one sweep from the same module, over your `gh` login, and prints each actio
 
 ## Not built yet
 
-Starting the QA and security Stages from `factory:checking` (the sweep reads their checks and moves the task, but starts neither), the Daily cap and `factory setup` belong to later tickets of spec #500.
+Starting the QA and security Stages from `factory:checking` (the sweep reads their checks and moves the task, but starts neither) belongs to a later ticket of spec #500.
 
 ## The engine interface
 
