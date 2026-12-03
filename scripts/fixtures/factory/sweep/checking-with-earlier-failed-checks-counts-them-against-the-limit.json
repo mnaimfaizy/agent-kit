@@ -63,9 +63,9 @@
       "body": "<!-- factory:check-failed stage=security head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe security Stage held pull request #9 for a maintainer. Anything it found is in the private draft advisory only. The next build Attempt works on a new head."
     },
     {
-      "type": "comment",
+      "type": "post-decision-request",
       "issue": 7,
-      "body": "<!-- factory:note reason=attempts-exhausted -->\nThe build, review and check Stages ran 2 times without passing every check, the limit (`max_attempts`). The Factory moved this issue to `factory:needs-decision`."
+      "body": "<!-- factory:decision-request attempt=2 -->\n<!-- factory:decision-context v=1 plan=1 kinds=attempts -->\n## Decision Request: The Factory stopped after repeated failed Attempts\n\nThe build, review and check Stages ran 2 times without passing every check, the limit (max_attempts is 2). The task is moved to factory:needs-decision so that it does not loop.\n\n### Q1: Should the Factory plan and build this task again?\n\n**Options:**\n\n1. Yes: the task is queued again, its Attempts start again and the plan Stage runs again.\n2. No: leave the task here, or withdraw it.\n\n**Evidence:**\n\n> The build, review and check Stages ran 2 times without passing every check. Failed Attempts in this round: 2.\n\n**Recommendation:** 1, after you have looked at why the Attempts failed: the Stage notes and runs on this issue name each one.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
     },
     {
       "type": "set-state",

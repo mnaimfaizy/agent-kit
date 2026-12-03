@@ -17,8 +17,8 @@
 
 import { untrustedText } from "../checks/plan-header.mjs";
 
-/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria. */
-export const DECISION_KINDS = Object.freeze(["questions", "approval", "criteria"]);
+/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, or whether to go on after `max_attempts` failed Attempts. */
+export const DECISION_KINDS = Object.freeze(["questions", "approval", "criteria", "attempts"]);
 
 export const REQUEST_MARKER = /^<!-- factory:decision-request attempt=([1-9][0-9]*) -->/;
 const CONTEXT_MARKER =

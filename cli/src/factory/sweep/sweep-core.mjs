@@ -228,7 +228,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // A Decision Request starts the Attempt count again: only Claims written
     // after the latest one count, so an answered task gets a fresh set.
     const lastRequest = latestDecisionRequest(issue.comments, isEngine);
-    const afterRequest = (c) => !lastRequest || Number(c.commentId) > Number(lastRequest.commentId);
+    // An `attempts` request resets the count only once a person re-queues the
+    // task: while the task is still in a running state, its request posted but
+    // the move not landed, the failed Attempts still stand.
+    const resets = lastRequest && (state === "queued" || !lastRequest.kinds.includes("attempts"));
+    const afterRequest = (c) => !resets || Number(c.commentId) > Number(lastRequest.commentId);
     // A Claim whose Stage check said `error` in this sweep (it is released below).
     const erroredNow = new Set();
     const outcomeOf = (c) =>
@@ -253,6 +257,40 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       return count;
     };
     const failed = failedOf("plan");
+
+    // `max_attempts` failed Attempts: one Decision Request through the shared
+    // renderer, posted once (a sweep that ended after the comment finds it
+    // again and only moves the task). Answering it re-queues the task and the
+    // Attempt count starts again; the plan Stage runs again.
+    const askAfterAttempts = (target, what, count) => {
+      const newestClaim = Math.max(0, ...claims.map((c) => Number(c.commentId)));
+      if (lastRequest && Number(lastRequest.commentId) > newestClaim) return [];
+      return [
+        {
+          type: "post-decision-request",
+          issue: target.number,
+          body: renderDecisionRequest({
+            attempt: count,
+            plan: latestPlan(target.comments, isEngine)?.n ?? 1,
+            kinds: ["attempts"],
+            title: "The Factory stopped after repeated failed Attempts",
+            intro: `${what}, the limit (max_attempts is ${cfg.max_attempts}). The task is moved to ${stateLabel("needs-decision")} so that it does not loop.`,
+            questions: [
+              {
+                question: "Should the Factory plan and build this task again?",
+                options: [
+                  "Yes: the task is queued again, its Attempts start again and the plan Stage runs again.",
+                  "No: leave the task here, or withdraw it.",
+                ],
+                recommendation:
+                  "1, after you have looked at why the Attempts failed: the Stage notes and runs on this issue name each one.",
+                evidence: `${what}. Failed Attempts in this round: ${count}.`,
+              },
+            ],
+          }),
+        },
+      ];
+    };
 
     if (state === "planning") {
       if (live.length === 0) {
@@ -444,13 +482,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         failedOf("build") + failedOf("review") + failedCheckHeads(issue, isEngine).size;
       const lastBuild = lastAttempt(claims, "build");
       if (failedBuilds >= cfg.max_attempts) {
-        actions.push({
-          type: "comment",
-          issue: issue.number,
-          body:
-            `${noteMarker("attempts-exhausted")}\nThe build Stage ran ${failedBuilds} times without a verified head, ` +
-            `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
-        });
+        actions.push(
+          ...askAfterAttempts(
+            issue,
+            `The build Stage ran ${failedBuilds} times without a verified head`,
+            failedBuilds,
+          ),
+        );
         actions.push({
           type: "set-state",
           issue: issue.number,
@@ -603,13 +641,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }
         actions.push(...releaseReviews("failed"));
         if (failedAttempts >= cfg.max_attempts) {
-          actions.push({
-            type: "comment",
-            issue: issue.number,
-            body:
-              `${noteMarker("attempts-exhausted")}\nThe build and review Stages ran ${failedAttempts} times without a passing review, ` +
-              `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
-          });
+          actions.push(
+            ...askAfterAttempts(
+              issue,
+              `The build and review Stages ran ${failedAttempts} times without a passing review`,
+              failedAttempts,
+            ),
+          );
           actions.push({
             type: "set-state",
             issue: issue.number,
@@ -672,13 +710,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       if (unexpired.some((c) => c.stage === "review" && !erroredNow.has(c))) continue;
       const failedReviews = failedOf("review");
       if (failedReviews >= cfg.max_attempts) {
-        actions.push({
-          type: "comment",
-          issue: issue.number,
-          body:
-            `${noteMarker("attempts-exhausted")}\nThe review Stage ran ${failedReviews} times without a result, ` +
-            `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
-        });
+        actions.push(
+          ...askAfterAttempts(
+            issue,
+            `The review Stage ran ${failedReviews} times without a result`,
+            failedReviews,
+          ),
+        );
         actions.push({
           type: "set-state",
           issue: issue.number,
@@ -761,13 +799,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const earlier = [...failedCheckHeads(issue, isEngine)].filter((h) => h !== pull.head).length;
       const failedAttempts = failedOf("build") + failedOf("review") + earlier + 1;
       if (failedAttempts >= cfg.max_attempts) {
-        actions.push({
-          type: "comment",
-          issue: issue.number,
-          body:
-            `${noteMarker("attempts-exhausted")}\nThe build, review and check Stages ran ${failedAttempts} times without passing every check, ` +
-            `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
-        });
+        actions.push(
+          ...askAfterAttempts(
+            issue,
+            `The build, review and check Stages ran ${failedAttempts} times without passing every check`,
+            failedAttempts,
+          ),
+        );
         actions.push({
           type: "set-state",
           issue: issue.number,
@@ -880,6 +918,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         answered.affirmative &&
         answered.request.kinds.length > 0 &&
         !answered.request.kinds.includes("questions") &&
+        // A "try again" after failed Attempts approves no plan: the plan Stage runs again.
+        !answered.request.kinds.includes("attempts") &&
         plan !== null &&
         plan.n === answered.request.plan &&
         checkPlanHeader(plan.data, { trusted: true }).ok;
@@ -931,13 +971,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     }
 
     if (failed >= cfg.max_attempts) {
-      actions.push({
-        type: "comment",
-        issue: issue.number,
-        body:
-          `${noteMarker("attempts-exhausted")}\nThe plan Stage ran ${failed} times without a result, ` +
-          `the limit (\`max_attempts\`). The Factory moved this issue to \`${stateLabel("needs-decision")}\`.`,
-      });
+      actions.push(
+        ...askAfterAttempts(issue, `The plan Stage ran ${failed} times without a result`, failed),
+      );
       actions.push({
         type: "set-state",
         issue: issue.number,

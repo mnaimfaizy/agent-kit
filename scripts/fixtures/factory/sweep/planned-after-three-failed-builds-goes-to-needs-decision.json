@@ -36,9 +36,9 @@
   },
   "expect": [
     {
-      "type": "comment",
+      "type": "post-decision-request",
       "issue": 7,
-      "body": "<!-- factory:note reason=attempts-exhausted -->\nThe build Stage ran 3 times without a verified head, the limit (`max_attempts`). The Factory moved this issue to `factory:needs-decision`."
+      "body": "<!-- factory:decision-request attempt=3 -->\n<!-- factory:decision-context v=1 plan=1 kinds=attempts -->\n## Decision Request: The Factory stopped after repeated failed Attempts\n\nThe build Stage ran 3 times without a verified head, the limit (max_attempts is 3). The task is moved to factory:needs-decision so that it does not loop.\n\n### Q1: Should the Factory plan and build this task again?\n\n**Options:**\n\n1. Yes: the task is queued again, its Attempts start again and the plan Stage runs again.\n2. No: leave the task here, or withdraw it.\n\n**Evidence:**\n\n> The build Stage ran 3 times without a verified head. Failed Attempts in this round: 3.\n\n**Recommendation:** 1, after you have looked at why the Attempts failed: the Stage notes and runs on this issue name each one.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
     },
     {
       "type": "set-state",
