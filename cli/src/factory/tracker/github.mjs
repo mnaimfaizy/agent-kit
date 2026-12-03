@@ -38,6 +38,7 @@ fragment F on Issue {
   title
   state
   body
+  author { login }
   labels(first: 50) { nodes { name } }
   blockedBy(first: ${BLOCKERS_PAGE}) { totalCount nodes { number state } }
   subIssues(first: 1) { totalCount }
@@ -64,6 +65,7 @@ export function parseReadResponse(data) {
         title: node.title ?? "",
         state: node.state ?? "OPEN",
         body: node.body ?? "",
+        ...(node.author?.login ? { author: node.author.login } : {}),
         labels: (node.labels?.nodes ?? []).map((l) => l.name),
         // GitHub's native "blocked by" edges, each with its state (#507). Omitted when the
         // read did not ask; `blockedByTruncated` when the issue has more than were read.
@@ -613,10 +615,11 @@ export function createGithubTracker({ gh, repo }) {
       };
     },
 
-    /** Closes an issue as completed, after one comment saying why. */
+    /** Closes an issue as completed, then says why in one comment. */
     closeIssue(issue, comment) {
-      tracker.comment(issue, comment);
+      // Closed first: a close that fails is tried again by the next sweep without a second comment.
       api(issuePath(issue), "-X", "PATCH", "-f", "state=closed", "-f", "state_reason=completed");
+      tracker.comment(issue, comment);
     },
 
     defaultBranch() {

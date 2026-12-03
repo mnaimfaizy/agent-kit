@@ -549,13 +549,13 @@ test("a split parent is read with its list's editors and each sub-issue's merged
   assert.throws(() => tracker.readSplitParent(7), /more than 100 sub-issues/);
 });
 
-test("closing an issue comments, then closes it as completed", () => {
+test("closing an issue closes it as completed, then comments", () => {
   const calls = [];
   const tracker = createGithubTracker({
     repo: "o/r",
     gh: (args) => (calls.push(args), ok({ id: 1 })),
   });
   tracker.closeIssue(7, "done");
-  assert.match(calls[0].join(" "), /issues\/7\/comments/);
-  assert.ok(calls[1].includes("state=closed") && calls[1].includes("state_reason=completed"));
+  assert.match(calls[1].join(" "), /issues\/7\/comments/);
+  assert.ok(calls[0].includes("state=closed") && calls[0].includes("state_reason=completed"));
 });

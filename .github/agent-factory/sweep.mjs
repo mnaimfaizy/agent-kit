@@ -1295,6 +1295,7 @@ fragment F on Issue {
   title
   state
   body
+  author { login }
   labels(first: 50) { nodes { name } }
   blockedBy(first: ${BLOCKERS_PAGE}) { totalCount nodes { number state } }
   subIssues(first: 1) { totalCount }
@@ -1321,6 +1322,7 @@ function parseReadResponse(data) {
         title: node.title ?? "",
         state: node.state ?? "OPEN",
         body: node.body ?? "",
+        ...(node.author?.login ? { author: node.author.login } : {}),
         labels: (node.labels?.nodes ?? []).map((l) => l.name),
         // GitHub's native "blocked by" edges, each with its state (#507). Omitted when the
         // read did not ask; `blockedByTruncated` when the issue has more than were read.
@@ -1870,10 +1872,11 @@ function createGithubTracker({ gh, repo }) {
       };
     },
 
-    /** Closes an issue as completed, after one comment saying why. */
+    /** Closes an issue as completed, then says why in one comment. */
     closeIssue(issue, comment) {
-      tracker.comment(issue, comment);
+      // Closed first: a close that fails is tried again by the next sweep without a second comment.
       api(issuePath(issue), "-X", "PATCH", "-f", "state=closed", "-f", "state_reason=completed");
+      tracker.comment(issue, comment);
     },
 
     defaultBranch() {
@@ -7450,7 +7453,13 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const existing = new Map();
       for (const other of numbered) {
         const mark = childOf(other);
-        if (mark && mark.parent === issue.number && mark.plan === plan.n) {
+        // Only an issue the engine made: a person can type the marker, but not be the author.
+        if (
+          mark &&
+          mark.parent === issue.number &&
+          mark.plan === plan.n &&
+          (other.author === undefined || isEngine(other.author))
+        ) {
           existing.set(mark.index, other.number);
         }
       }

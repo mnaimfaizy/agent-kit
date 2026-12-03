@@ -409,7 +409,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const existing = new Map();
       for (const other of numbered) {
         const mark = childOf(other);
-        if (mark && mark.parent === issue.number && mark.plan === plan.n) {
+        // Only an issue the engine made: a person can type the marker, but not be the author.
+        if (
+          mark &&
+          mark.parent === issue.number &&
+          mark.plan === plan.n &&
+          (other.author === undefined || isEngine(other.author))
+        ) {
           existing.set(mark.index, other.number);
         }
       }
