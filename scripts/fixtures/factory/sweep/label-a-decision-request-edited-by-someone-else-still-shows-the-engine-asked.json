@@ -1,0 +1,46 @@
+{
+  "note": "The Dispatcher's Decision Request was last edited by a person: void as a question, but that the engine asked stands, so needs-decision stays and nothing skips the question.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:needs-decision"],
+        "comments": [
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:05:00Z"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=93 expires=2026-12-02T08:45:00Z released=question -->"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:decision-request attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=questions -->\n## Decision Request: Questions\n\nQuestions.\n\n### Q1: Which way?\n\n**Options:**\n\n1. a\n2. b\n\n**Evidence:**\n\n> plan\n\n**Recommendation:** 1\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```",
+            "editor": "mallory"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:needs-decision",
+            "actor": "github-actions",
+            "at": "2026-12-02T08:50:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": []
+}

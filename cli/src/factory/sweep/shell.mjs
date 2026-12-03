@@ -9,6 +9,8 @@
 
 import { latestDecisionRequest } from "../decision/answers.mjs";
 import { attachGateFacts } from "../gate/reads.mjs";
+import { moverLogins } from "../labels/timeline.mjs";
+import { renderVoidedClaim } from "./markers.mjs";
 import { claimsOf, sweep } from "./sweep-core.mjs";
 
 class ClaimLost extends Error {}
@@ -71,6 +73,7 @@ export function runSweep({
   }
   if (!off && tracker.readPull) attachGateFacts(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
+  if (!off && tracker.readWriters) attachMovers(read, tracker, log);
   const actions = sweep({
     read,
     config,
@@ -123,7 +126,16 @@ function apply(action, { tracker, engine, clock }) {
       return;
     }
     case "release":
-      return tracker.release(action.commentId, action.reason);
+      // A voided Claim is rewritten whole, so the engine is its last editor again.
+      return action.voided
+        ? tracker.editComment(action.commentId, renderVoidedClaim(action.claimData, action.reason))
+        : tracker.release(action.commentId, action.reason);
+    case "edit-comment":
+      return tracker.editComment(action.commentId, action.body);
+    case "revert-label":
+      return tracker.revertLabels(action.issue, { add: action.add, remove: action.remove });
+    case "remove-label":
+      return tracker.removeLabel(action.issue, action.label);
     case "set-state":
       return tracker.setState(action.issue, action.from, action.to);
     case "comment":
@@ -175,5 +187,24 @@ function attachWriters(read, tracker, engine, log) {
         `notice #${issue.number}: write access could not be read (${error instanceof Error ? error.message : error}); its Decision Request is not judged this sweep`,
       );
     }
+  }
+}
+
+/**
+ * Who has write access, among the people who moved the labels now on each issue
+ * (read from its timeline): a label move is a Human move only by one of them
+ * (ADR 0038). A failed read leaves `writers` unset, which the core reads as
+ * "cannot judge yet".
+ */
+function attachMovers(read, tracker, log) {
+  const timed = (read.issues ?? []).filter((i) => Array.isArray(i.timeline));
+  if (timed.length === 0) return;
+  const logins = [...new Set(timed.flatMap(moverLogins))];
+  try {
+    read.writers = logins.length ? tracker.readWriters(logins) : [];
+  } catch (error) {
+    log(
+      `notice: write access of the people who moved labels could not be read (${error instanceof Error ? error.message : error}); labels are not judged this sweep`,
+    );
   }
 }

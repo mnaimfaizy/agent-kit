@@ -86,6 +86,10 @@ import { latestDecisionRequest, nameAnswers, readAnswers } from "../decision/ans
 import { decisionForPlan } from "../decision/plan.mjs";
 import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
 import { gateActions } from "../gate/task.mjs";
+import { evidenceOf } from "../labels/evidence.mjs";
+import { reconcileIssue } from "../labels/reconcile.mjs";
+import { restartsOf } from "../labels/revert.mjs";
+import { applyVoid } from "../labels/voided.mjs";
 import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
@@ -143,7 +147,26 @@ const failedCheckHeads = (issue, isEngine) =>
  */
 const expire = (issue, claim) => [
   { type: "cancel-stage", issue: issue.number, stage: claim.stage, claim: claim.claim },
-  { type: "release", issue: issue.number, commentId: claim.commentId, reason: "expired" },
+  {
+    type: "release",
+    issue: issue.number,
+    commentId: claim.commentId,
+    reason: "expired",
+    // A voided Claim is rewritten, not just edited: its text may already say released.
+    ...(claim.voided
+      ? {
+          voided: true,
+          claimData: {
+            engine: claim.engine,
+            claim: claim.claim,
+            stage: claim.stage,
+            attempt: claim.attempt,
+            run: claim.run,
+            expires: claim.originalExpires,
+          },
+        }
+      : {}),
+  },
 ];
 
 const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
@@ -166,8 +189,21 @@ export function claimsOf(issue, engine) {
   for (const comment of issue.comments ?? []) {
     if (bare(comment.author) !== bare(engine.identity)) continue;
     const claim = parseClaim(comment.body);
-    if (claim && claim.engine === engine.name)
-      out.push({ ...claim, commentId: comment.id, createdAt: comment.createdAt });
+    if (!claim || claim.engine !== engine.name) continue;
+    // Evidence last edited by someone else is void: a voided Claim is expired.
+    if (comment.voided) {
+      const { released: _released, ...rest } = claim;
+      out.push({
+        ...rest,
+        originalExpires: claim.expires,
+        expires: "1970-01-01T00:00:00Z",
+        voided: true,
+        commentId: comment.id,
+        createdAt: comment.createdAt,
+      });
+      continue;
+    }
+    out.push({ ...claim, commentId: comment.id, createdAt: comment.createdAt });
   }
   return out;
 }
@@ -223,10 +259,33 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   let warnedOn = false;
   let running = issues.filter((i) => RUNNING_STATES.includes(stateOf(i))).length;
 
-  for (const issue of issues) {
+  const isEngine = (login) => bare(login) === bare(ctx.engine.identity);
+
+  for (const rawIssue of issues) {
+    // Evidence last edited by someone other than its writer is void.
+    const issue = applyVoid(rawIssue, isEngine);
     const labels = issue.labels ?? [];
     const states = stateLabels(issue);
     if (states.length === 0) continue;
+    // Label ownership by evidence (docs/factory/labels.md): Trigger labels, Human
+    // moves, reverts, two state labels. Without a timeline only Trigger labels.
+    const claimsRead = claimsOf(issue, ctx.engine);
+    const reconciled = reconcileIssue({
+      issue,
+      claims: claimsRead,
+      evidence: evidenceOf({
+        issue,
+        rawComments: rawIssue.comments,
+        claims: claimsRead,
+        statuses: read.statuses,
+        isEngine,
+        nowMs,
+      }),
+      isEngine,
+      writers: read.writers,
+    });
+    actions.push(...reconciled.actions);
+    if (reconciled.stop) continue;
     if (states.length > 1) {
       actions.push({
         type: "notice",
@@ -238,13 +297,21 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     }
     if (labels.includes(PAUSED_LABEL)) continue;
     const state = stateOfLabel(states[0]);
-    const claims = claimsOf(issue, ctx.engine);
+    // Claims a Human move released in this sweep are released for the rest of it.
+    const claims = claimsRead.map((c) =>
+      reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
+    );
     const live = claims.filter((c) => c.released === undefined);
     const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
     const unexpired = live.filter((c) => Date.parse(c.expires) > nowMs);
     // Failed Attempts of one Stage: its Claims released `expired` or `failed`,
     // and those that have expired since.
-    const isEngine = (login) => bare(login) === bare(ctx.engine.identity);
+    // A restart (a Human move) starts the Attempts again: only Claims written
+    // after its comment count, and after every comment already read when the
+    // restart is taken in this very sweep.
+    const restartFloor = reconciled.restartPending
+      ? Math.max(0, ...(issue.comments ?? []).map((c) => Number(c.id)))
+      : Math.max(0, ...restartsOf(issue.comments, isEngine).map((r) => Number(r.commentId)));
     // A Decision Request starts the Attempt count again: only Claims written
     // after the latest one count, so an answered task gets a fresh set.
     const lastRequest = latestDecisionRequest(issue.comments, isEngine);
@@ -257,7 +324,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       (state === "queued" ||
         !lastRequest.kinds.includes("attempts") ||
         claims.some((c) => Number(c.commentId) > Number(lastRequest.commentId)));
-    const afterRequest = (c) => !resets || Number(c.commentId) > Number(lastRequest.commentId);
+    const afterRequest = (c) =>
+      Number(c.commentId) > restartFloor &&
+      (!resets || Number(c.commentId) > Number(lastRequest.commentId));
     // A Claim whose Stage check said `error` in this sweep (it is released below).
     const erroredNow = new Set();
     const outcomeOf = (c) =>

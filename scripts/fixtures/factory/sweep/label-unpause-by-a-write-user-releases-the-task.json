@@ -1,0 +1,73 @@
+{
+  "note": "A write user removes factory:paused: a Human move, the task is claimed as normal.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:planned"],
+        "comments": [
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:05:00Z"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:planned",
+            "actor": "github-actions",
+            "at": "2026-12-02T08:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:paused",
+            "actor": "mallory",
+            "at": "2026-12-02T08:30:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:paused",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a1",
+        "stage": "build",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T12:15:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=build attempt=1 run=1001 expires=2026-12-02T12:15:00Z -->\nFactory claim: build stage, attempt 1, run 1001. Expires 2026-12-02T12:15:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "planned",
+      "to": "building"
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "build",
+      "attempt": 1,
+      "claim": "n7a1"
+    }
+  ]
+}

@@ -8,7 +8,7 @@
 export const OPERATIONS = Object.freeze({
   "read-state": {
     implemented: true,
-    does: "Every open issue carrying a factory:* state label, with labels, comments and linked pull requests.",
+    does: "Every open issue carrying a factory:* state label, with labels, the label timeline, comments (and who last edited each) and linked pull requests.",
     github: "One GraphQL query, one aliased `issues(labels:)` field per state; then head statuses.",
   },
   "read-head-statuses": {
@@ -102,6 +102,16 @@ export const OPERATIONS = Object.freeze({
     implemented: true,
     does: "Write one Stage check on a commit (the gate's carry-over).",
     github: "REST `POST repos/{r}/statuses/{sha}`, through the shared Stage check writer.",
+  },
+  "revert-label": {
+    implemented: true,
+    does: "Put an issue's labels back: add the state the evidence supports, then remove the wrong one.",
+    github: "REST `POST` then `DELETE repos/{r}/issues/{n}/labels`; a label already gone is done.",
+  },
+  "remove-label": {
+    implemented: true,
+    does: "Take one label off an issue (a Trigger label on a Factory issue).",
+    github: "REST `DELETE repos/{r}/issues/{n}/labels/{name}`; a label already gone is done.",
   },
   "create-sub-issue": {
     implemented: false,

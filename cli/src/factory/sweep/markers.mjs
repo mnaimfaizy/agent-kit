@@ -81,3 +81,14 @@ export function releaseClaimBody(body, reason) {
 
 /** The marker of a plain note the sweep leaves, so it is not left twice. */
 export const noteMarker = (reason) => `<!-- factory:note reason=${reason} -->`;
+
+/**
+ * The body a voided Claim is rewritten to when the sweep releases it: the same
+ * marker, released, and a line saying why. Writing it makes the engine the
+ * comment's last editor again, so the void is not read twice.
+ */
+export function renderVoidedClaim(claim, reason) {
+  check(claim);
+  const { engine, claim: nonce, stage, attempt, run, expires } = claim;
+  return `<!-- factory:claim v=${CLAIM_VERSION} engine=${engine} claim=${nonce} stage=${stage} attempt=${attempt} run=${run} expires=${expires} released=${reason} -->\nFactory claim voided: the comment was edited by someone other than its writer, so it counts as expired.`;
+}

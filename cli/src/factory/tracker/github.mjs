@@ -34,7 +34,8 @@ fragment F on Issue {
   state
   body
   labels(first: 50) { nodes { name } }
-  comments(last: ${PAGE}) { totalCount nodes { databaseId author { login } body createdAt } }
+  comments(last: ${PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
+  timelineItems(last: ${PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
   closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
@@ -63,7 +64,22 @@ export function parseReadResponse(data) {
           author: c.author?.login ?? "",
           body: c.body ?? "",
           createdAt: c.createdAt,
+          // The last person to edit it, when anyone did (ADR 0038: edited evidence is void).
+          ...(c.editor?.login ? { editor: c.editor.login } : {}),
         })),
+        // Who added and removed each label, oldest first (ADR 0038): the actor of a move.
+        ...(node.timelineItems
+          ? {
+              timeline: (node.timelineItems.nodes ?? [])
+                .filter((e) => e?.label?.name)
+                .map((e) => ({
+                  kind: e.__typename === "UnlabeledEvent" ? "unlabeled" : "labeled",
+                  label: e.label.name,
+                  actor: e.actor?.login ?? "",
+                  at: e.createdAt,
+                })),
+            }
+          : {}),
         pulls: (node.closedByPullRequestsReferences?.nodes ?? []).map((p) => ({
           number: p.number,
           state: p.state,
@@ -307,6 +323,30 @@ export function createGithubTracker({ gh, repo }) {
     setState(issue, from, to) {
       api(`${issuePath(issue)}/labels`, "-X", "POST", "-f", `labels[]=${stateLabel(to)}`);
       api(`${issuePath(issue)}/labels/${encodeURIComponent(stateLabel(from))}`, "-X", "DELETE");
+    },
+
+    /** Adds, then removes, labels in one revert: the issue is never left with none. */
+    revertLabels(issue, { add = [], remove = [] }) {
+      for (const label of add) {
+        api(`${issuePath(issue)}/labels`, "-X", "POST", "-f", `labels[]=${label}`);
+      }
+      for (const label of remove) tracker.removeLabel(issue, label);
+    },
+
+    /** Removes one label; a label that is not there is done. */
+    removeLabel(issue, label) {
+      const result = gh([
+        "api",
+        "-X",
+        "DELETE",
+        `${issuePath(issue)}/labels/${encodeURIComponent(label)}`,
+      ]);
+      if (
+        result.status !== 0 &&
+        !/\b404\b|Not Found|Label does not exist/i.test(String(result.stderr))
+      ) {
+        throw new Error(`gh api labels failed: ${String(result.stderr).trim().slice(0, 300)}`);
+      }
     },
 
     /** Writes a Claim comment; returns its id. */

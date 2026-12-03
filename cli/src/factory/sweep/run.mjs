@@ -118,6 +118,13 @@ function describe(action) {
       return ` to ${action.head.slice(0, 7)} from ${action.from.slice(0, 7)}`;
     case "claim":
       return ` ${action.claim.stage} attempt ${action.claim.attempt}`;
+    case "revert-label":
+      return ` ${action.remove
+        .map((l) => `-${l}`)
+        .concat(action.add.map((l) => `+${l}`))
+        .join(" ")} (by ${action.actor})`;
+    case "remove-label":
+      return ` ${action.label}`;
     default:
       return "";
   }

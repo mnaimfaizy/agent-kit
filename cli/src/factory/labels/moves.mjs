@@ -1,0 +1,30 @@
+// The six Human moves (ADR 0038). A person with write access may move a Factory
+// label in exactly these ways; every other move is reverted. Pure.
+//
+//   enter               add `factory:queued` to an issue with no Factory state
+//   pause / unpause     add or remove `factory:paused`
+//   needs-decision      set `factory:needs-decision` from any state (Claim released)
+//   answer              `factory:needs-decision` -> `factory:queued`
+//   restart             `factory:queued` from any non-terminal state
+//                       (Claim released, Attempts reset)
+//   withdraw            remove every factory label (Claim released)
+//
+// No forward jump is a Human move: a person who wants to merge merges.
+
+/** Moves a person may make to a state label, by the state they came from. */
+export function humanMoveKind({ from, to, terminal = false }) {
+  if (to === "needs-decision")
+    return from === null || from === "merged" || terminal ? null : "needs-decision";
+  if (to !== "queued") return null;
+  if (terminal || from === "merged") return null;
+  if (from === null) return "enter";
+  if (from === "needs-decision") return "answer";
+  return "restart";
+}
+
+/** The words of the allowed moves, for the revert comment. */
+export const ALLOWED_MOVES =
+  "A person with write access may: add `factory:queued` to an issue with no Factory state; " +
+  "add or remove `factory:paused`; set `factory:needs-decision`; swap `factory:needs-decision` " +
+  "for `factory:queued` once answered; set `factory:queued` to restart (Attempts start again); " +
+  "or remove every factory label to withdraw.";

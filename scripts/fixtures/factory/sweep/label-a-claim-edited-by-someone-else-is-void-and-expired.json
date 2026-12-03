@@ -1,0 +1,64 @@
+{
+  "note": "A live plan Claim last edited by a person: void, treated as expired. The run is cancelled, the Claim rewritten as released and the task goes back to queued.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:planning"],
+        "comments": [
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=93 expires=2026-12-02T12:15:00Z -->",
+            "editor": "mallory"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "github-actions",
+            "at": "2026-12-02T08:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "cancel-stage",
+      "issue": 7,
+      "stage": "plan",
+      "claim": "c7"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 3,
+      "reason": "expired",
+      "voided": true,
+      "claimData": {
+        "engine": "workflow",
+        "claim": "c7",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "93",
+        "expires": "2026-12-02T12:15:00Z"
+      }
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "planning",
+      "to": "queued",
+      "reason": "claim-expired"
+    }
+  ]
+}

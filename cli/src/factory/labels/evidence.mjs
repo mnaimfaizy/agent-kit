@@ -1,0 +1,158 @@
+// What the evidence on an issue supports (ADR 0038). Pure: the issue, its
+// engine Claims (a voided Claim is left out), the head statuses and the clock
+// in; the highest state the evidence reaches, and whether one label is
+// supported, out.
+//
+// Evidence by state, each from its trusted writer only:
+//
+//   planning          an engine plan Claim
+//   planned           a valid engine Plan header, or a plan Claim released `done`
+//   building          an engine build Claim
+//   reviewing         a build Claim released `done`, a review Claim, or the build
+//                     Attempt's pull request with green CI
+//   checking          a review Claim released `done`, or the engine's `factory/review`
+//                     success on the pull request's head
+//   ready-to-merge    as checking: the merge gate itself checks QA, security and the
+//                     head, and sends the task back when they do not hold
+//   merged            a merged pull request on one of the task's own branches
+//
+// Two states rest on more than rank:
+//
+//   needs-decision    the engine asked: a Decision Request, a not-ready or
+//                     empty-answer note or a wider-paths request, newer than every Claim
+//   queued            the engine's own return (the newest Claim is a plan Claim
+//                     released failed, expired, error or lost-race), or a live Claim
+//                     written after the label (a sweep ended before the move)
+//
+// A label ranked above the evidence is a forward jump. A label below it is the
+// sweep's own to move (a failed Attempt goes back), unless a Stage runs under a
+// live Claim of a later state.
+
+import { checkPlanHeader } from "../checks/plan-header.mjs";
+import { REVIEW_CONTEXT } from "../checks/review.mjs";
+import { engineStageCheck } from "../checks/stage-check.mjs";
+import { parseDecisionRequest } from "../decision/request.mjs";
+import { latestPlan } from "../plan/comment.mjs";
+import { buildBranch } from "../sweep/states.mjs";
+
+/** The evidence rank a label needs; `queued` and `needs-decision` rest on their own rules. */
+export const NEEDS = Object.freeze({
+  planning: 2,
+  planned: 3,
+  building: 4,
+  reviewing: 5,
+  checking: 6,
+  "ready-to-merge": 6,
+  merged: 8,
+});
+
+const STATE_OF_RANK = Object.freeze({
+  2: "planning",
+  3: "planned",
+  4: "building",
+  5: "reviewing",
+  6: "checking",
+  8: "merged",
+});
+
+const STAGE_RANK = Object.freeze({ plan: 2, build: 4, review: 5 });
+
+const NOT_READY = /<!-- factory:note reason=(?:not-ready|empty-answer) -->/;
+
+/**
+ * @param {{
+ *   issue: { number: number, comments?: object[], pulls?: object[] },
+ *   rawComments?: object[],   // the comments before voiding: that the engine asked is not undone by an edit
+ *   claims: Array<{ stage: string, attempt: number, released?: string, expires: string, commentId: string|number, createdAt?: string, voided?: boolean }>,
+ *   statuses?: Record<string, object[]>,
+ *   isEngine: (login: string) => boolean,
+ *   nowMs: number,
+ * }} input
+ */
+export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, nowMs }) {
+  const trusted = claims.filter((c) => !c.voided);
+  const of = (stage) => trusted.filter((c) => c.stage === stage);
+  const plan = latestPlan(issue.comments, isEngine);
+  const validPlan = plan !== null && checkPlanHeader(plan.data, { trusted: true }).ok;
+  const lastBuild = of("build").at(-1);
+  const pull = lastBuild
+    ? (issue.pulls ?? []).find(
+        (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
+      )
+    : undefined;
+  const mergedPull = (issue.pulls ?? []).some(
+    (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
+  );
+
+  let rank = 0;
+  if (of("plan").length) rank = 2;
+  if (validPlan || of("plan").some((c) => c.released === "done")) rank = 3;
+  if (of("build").length) rank = 4;
+  if (
+    of("build").some((c) => c.released === "done") ||
+    of("review").length ||
+    pull?.ci === "SUCCESS"
+  )
+    rank = 5;
+  if (
+    of("review").some((c) => c.released === "done") ||
+    (pull?.head &&
+      engineStageCheck(statuses?.[pull.head], REVIEW_CONTEXT, isEngine)?.state === "success")
+  )
+    rank = 6;
+  if (mergedPull) rank = 8;
+
+  const newestClaim = Math.max(0, ...claims.map((c) => Number(c.commentId)));
+  const asked = (rawComments ?? issue.comments ?? []).some(
+    (c) =>
+      isEngine(c.author) &&
+      Number(c.id) > newestClaim &&
+      (parseDecisionRequest(c.body) !== null || NOT_READY.test(String(c.body))),
+  );
+  const live = trusted.filter((c) => c.released === undefined);
+  const running = live.filter((c) => Date.parse(c.expires) > nowMs);
+
+  return {
+    rank,
+    // The state to put a wrong label back to. Where the engine asked and nothing has
+    // run since, that is needs-decision: restoring it, not escalating.
+    target: asked ? "needs-decision" : (STATE_OF_RANK[rank] ?? null),
+    asked,
+    // A Claim of the engine's was edited by someone else: the sweep expires it, and
+    // the label is not judged until it has.
+    voided: claims.some((c) => c.voided),
+
+    /** Whether the evidence supports `state` as the issue's label, set at `at`. */
+    supports(state, at) {
+      if (state === "needs-decision") return asked || wider(issue, isEngine, newestClaim);
+      const written = (c) => (c.createdAt ? Date.parse(c.createdAt) : 0);
+      if (state === "queued") {
+        // A live Claim older than the label means a Stage is running: not the engine's move.
+        if (at !== undefined && running.some((c) => written(c) <= Date.parse(at))) return false;
+        if (running.length) return true;
+        const newest = claims.at(-1);
+        return (
+          newest !== undefined &&
+          newest.stage === "plan" &&
+          ["failed", "expired", "error", "lost-race"].includes(
+            newest.voided ? "expired" : (newest.released ?? ""),
+          )
+        );
+      }
+      const need = NEEDS[state];
+      if (need === undefined || rank < need) return false;
+      // A Stage running under a live Claim of a later state: the label is behind it.
+      return !running.some((c) => (STAGE_RANK[c.stage] ?? 0) > need);
+    },
+  };
+}
+
+/** A wider-paths request the engine wrote after the newest Claim. */
+function wider(issue, isEngine, newestClaim) {
+  return (issue.comments ?? []).some(
+    (c) =>
+      isEngine(c.author) &&
+      Number(c.id) > newestClaim &&
+      /^<!-- factory:decision-request kind=wider-paths /.test(String(c.body)),
+  );
+}

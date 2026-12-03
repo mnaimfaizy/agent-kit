@@ -1,0 +1,114 @@
+{
+  "note": "A write user sets factory:queued on a building task with a live Claim and three failed plan Attempts: restart. The Claim is cancelled and released, the restart marker is written and the new Claim is Attempt 1.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [
+          {
+            "id": 10,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p1 stage=plan attempt=1 run=910 expires=2026-12-02T06:45:00Z released=failed -->"
+          },
+          {
+            "id": 11,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p2 stage=plan attempt=2 run=911 expires=2026-12-02T07:00:00Z released=failed -->"
+          },
+          {
+            "id": 12,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p3 stage=plan attempt=3 run=912 expires=2026-12-02T07:15:00Z released=failed -->"
+          },
+          {
+            "id": 13,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:05:00Z"
+          },
+          {
+            "id": 14,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:30:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=914 expires=2026-12-02T12:15:00Z -->"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:building",
+            "actor": "github-actions",
+            "at": "2026-12-02T08:30:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:queued",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:building",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:01Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "cancel-stage",
+      "issue": 7,
+      "stage": "build",
+      "claim": "b7"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 14,
+      "reason": "stopped"
+    },
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:restart at=2026-12-02T09:00:00Z kind=restart actor=alice -->\nThe Factory took a restart by alice as a Human move: its Claims are released and its Attempts start again."
+    },
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n7a1"
+    }
+  ]
+}
