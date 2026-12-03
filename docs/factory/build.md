@@ -53,7 +53,7 @@ The Factory's App is the optional Consumer App of [#469](https://github.com/mnai
 | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `factory:planned`, a valid plan, a free slot                                    | Writes a build Claim, reads it back, moves to `factory:building`, starts `factory-build`.          |
 | `factory:planned` with no valid plan of the engine's                            | Left alone, with a notice.                                                                         |
-| `factory:planned` after `max_attempts` failed builds                            | Comments, then moves to `factory:needs-decision`.                                                  |
+| `factory:planned` after `max_attempts` failed builds                            | Posts a Decision Request, then moves to `factory:needs-decision`.                                  |
 | `factory:planned` with a live build Claim (a sweep ended after the Claim)       | Carries on with that Claim: moves to `factory:building` and starts the Stage.                      |
 | `factory:building`, an open pull request on this Attempt's branch, CI `SUCCESS` | Moves to `factory:reviewing`, then releases the Claim `done`.                                      |
 | the same, CI `FAILURE` or `ERROR`                                               | Releases the Claim `failed`, back to `factory:planned`: one failed Attempt.                        |

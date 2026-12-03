@@ -3249,12 +3249,24 @@ function decisionForPlan({ header, planNumber, planApproval, criteria }) {
 //                                 (the answers reach its brief). Answering alone moves
 //                                 nothing: `needs-decision` is left only by a person.
 //
+// Expiry, `error` and the limit (docs/factory/attempts.md):
+//
+//   an expired Claim           -> cancel-stage (by its nonce), release (expired)
+//   reviewing + an `error` check newer than the live review Claim
+//                              -> release (error), claim review again: free the
+//                                 first time in a row, one failed Attempt each
+//                                 `error` after it
+//   max_attempts failed Attempts
+//                              -> post-decision-request (kind `attempts`, once),
+//                                 set-state needs-decision
+//
 // Every other state is observed only: its issue yields no action. The ordered
 // list holds, per issue and in ascending issue number, the actions in the order
 // the shell must apply them. If one fails, the shell skips that issue's later
 // actions (so a Claim that is not read back never moves the issue).
 //
-// Actions: claim, release, set-state, comment, post-decision-request, start-stage, notice.
+// Actions: claim, release, set-state, comment, post-decision-request, start-stage,
+// cancel-stage, notice.
 
 const bare = (login) =>
   String(login ?? "")
