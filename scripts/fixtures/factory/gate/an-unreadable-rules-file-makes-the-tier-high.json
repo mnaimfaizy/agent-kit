@@ -1,0 +1,10 @@
+{
+  "note": "an unreadable rules file makes the tier high",
+  "facts": {
+    "rulesText": "{nope"
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high"
+  }
+}

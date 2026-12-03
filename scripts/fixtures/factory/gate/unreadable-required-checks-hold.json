@@ -1,0 +1,10 @@
+{
+  "note": "unreadable required checks hold",
+  "facts": {
+    "required": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["required CI unreadable"]
+  }
+}

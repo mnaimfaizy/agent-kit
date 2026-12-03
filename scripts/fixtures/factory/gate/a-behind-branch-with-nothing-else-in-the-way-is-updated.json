@@ -1,0 +1,10 @@
+{
+  "note": "a behind branch with nothing else in the way is updated",
+  "facts": {
+    "behind": true
+  },
+  "expect": {
+    "decision": "update",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

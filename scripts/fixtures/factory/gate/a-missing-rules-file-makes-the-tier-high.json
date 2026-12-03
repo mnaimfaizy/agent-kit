@@ -1,0 +1,11 @@
+{
+  "note": "a missing rules file makes the tier high",
+  "facts": {
+    "rulesText": null
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high",
+    "tierOnly": true
+  }
+}

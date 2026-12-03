@@ -1,0 +1,28 @@
+{
+  "note": "a security failure sends it back to checking",
+  "facts": {
+    "statuses": [
+      {
+        "context": "factory/review",
+        "state": "success",
+        "description": "review passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/qa",
+        "state": "success",
+        "description": "passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/security",
+        "state": "failure",
+        "description": "held for a maintainer",
+        "creator": "github-actions[bot]"
+      }
+    ]
+  },
+  "expect": {
+    "decision": "back-to-checking"
+  }
+}

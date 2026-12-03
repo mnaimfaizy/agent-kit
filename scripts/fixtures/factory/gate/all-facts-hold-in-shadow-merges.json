@@ -1,0 +1,9 @@
+{
+  "note": "all facts hold in shadow merges",
+  "facts": {},
+  "expect": {
+    "decision": "merge",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tier": "low"
+  }
+}

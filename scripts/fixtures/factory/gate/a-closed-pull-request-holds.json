@@ -1,0 +1,13 @@
+{
+  "note": "a closed pull request holds",
+  "facts": {
+    "pull": {
+      "state": "CLOSED",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["pull request unreadable"]
+  }
+}

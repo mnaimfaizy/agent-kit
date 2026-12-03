@@ -1,0 +1,10 @@
+{
+  "note": "mode off holds and says a person merges",
+  "facts": {
+    "mode": "off"
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["mode off"]
+  }
+}

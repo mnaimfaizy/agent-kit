@@ -1,0 +1,28 @@
+{
+  "note": "a pending security check sends it back to checking",
+  "facts": {
+    "statuses": [
+      {
+        "context": "factory/review",
+        "state": "success",
+        "description": "review passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/qa",
+        "state": "success",
+        "description": "passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/security",
+        "state": "pending",
+        "description": "security started",
+        "creator": "github-actions[bot]"
+      }
+    ]
+  },
+  "expect": {
+    "decision": "back-to-checking"
+  }
+}

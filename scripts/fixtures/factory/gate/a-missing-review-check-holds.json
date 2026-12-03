@@ -1,0 +1,23 @@
+{
+  "note": "a missing review check holds",
+  "facts": {
+    "statuses": [
+      {
+        "context": "factory/qa",
+        "state": "success",
+        "description": "passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/security",
+        "state": "success",
+        "description": "passed",
+        "creator": "github-actions[bot]"
+      }
+    ]
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["review not passed"]
+  }
+}

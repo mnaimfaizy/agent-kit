@@ -1,0 +1,11 @@
+{
+  "note": "a behind branch in off mode is not updated",
+  "facts": {
+    "behind": true,
+    "mode": "off"
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["behind the base", "mode off"]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "note": "unreadable statuses hold",
+  "facts": {
+    "statuses": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["Stage checks unreadable"]
+  }
+}

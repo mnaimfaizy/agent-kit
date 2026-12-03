@@ -1,0 +1,10 @@
+{
+  "note": "an unreadable diff size makes the tier high",
+  "facts": {
+    "lines": null
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "a plan that cannot be read makes the tier high",
+  "facts": {
+    "plan": null
+  },
+  "expect": {
+    "tier": "high"
+  }
+}

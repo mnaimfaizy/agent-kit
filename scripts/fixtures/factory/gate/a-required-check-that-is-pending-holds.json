@@ -1,0 +1,14 @@
+{
+  "note": "a required check that is pending holds",
+  "facts": {
+    "headChecks": [
+      {
+        "name": "ci",
+        "state": "pending"
+      }
+    ]
+  },
+  "expect": {
+    "decision": "hold"
+  }
+}

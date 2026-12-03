@@ -1,0 +1,14 @@
+{
+  "note": "a risk label never lowers the tier",
+  "facts": {
+    "labels": ["risk:low"],
+    "plan": {
+      "risk": "medium",
+      "allowed_paths": ["src/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "tier": "medium"
+  }
+}

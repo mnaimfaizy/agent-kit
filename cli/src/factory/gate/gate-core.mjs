@@ -1,0 +1,201 @@
+// The merge gate's decision core (spec #500, Merge gate specifics; ADR 0035,
+// ADR 0041): a pure function from the facts read for one `ready-to-merge`
+// task's exact head to one decision. It does no IO. A fact the shell could not
+// read arrives as `null` or `undefined`, and an unreadable fact holds: the gate
+// fails closed. Contract suite: scripts/factory-gate-core.test.mjs over
+// scripts/fixtures/factory/gate/.
+//
+// Decisions:
+//   { decision: "merge", head }        every fact holds (acted on only in `on`, a later ticket)
+//   { decision: "update" }             only the branch being behind stands in the way
+//   { decision: "hold", reasons }      at least one fact fails or is unreadable
+//   { decision: "back-to-checking" }   the head has no passing QA and security checks: it moved
+//   { decision: "merged" }             a person merged the pull request
+// Every decision also carries `tier` and `tierReasons`; a hold or a merge carries
+// `tierOnly` when the Risk tier is the only thing in the way.
+
+import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
+import { QA_CONTEXT } from "../checks/qa.mjs";
+import { REVIEW_CONTEXT } from "../checks/review.mjs";
+import { SECURITY_CONTEXT } from "../checks/security.mjs";
+import { engineStageCheck } from "../checks/stage-check.mjs";
+import { parseRiskRules, riskTier } from "../plan/risk.mjs";
+import { guardedTouched } from "./guarded.mjs";
+
+export const MERGE_MODES = Object.freeze(["off", "shadow", "on"]);
+export const TIERS = Object.freeze(["low", "medium", "high"]);
+export const DEFAULT_AUTO_TIERS = Object.freeze(["low"]);
+
+const rank = (tier) => TIERS.indexOf(tier);
+const known = (v) => v !== null && v !== undefined;
+
+/** The tiers the gate may merge: `high` is never one, whatever the config says. */
+export const autoTiersOf = (tiers) =>
+  Array.isArray(tiers)
+    ? tiers.filter((t) => t === "low" || t === "medium")
+    : [...DEFAULT_AUTO_TIERS];
+
+/**
+ * A Stage check's description with one trailing ` (carried from <sha7>)` removed,
+ * and only when that sha7 is the head the gate itself updated from (ADR 0035).
+ * Any other suffix is left on, so the description then matches nothing.
+ */
+export function stripCarried(description, carriedFrom) {
+  const m = /^(.*) \(carried from ([0-9a-f]{7})\)$/.exec(String(description));
+  if (!m) return String(description);
+  return carriedFrom && carriedFrom.startsWith(m[2]) && /^[0-9a-f]{40}$/.test(carriedFrom)
+    ? m[1]
+    : String(description);
+}
+
+/**
+ * The Risk tier: the highest of the plan's, the risk rules on the final diff (the
+ * rules file as the base branch has it) and a person's `risk:<tier>` label. A
+ * missing or unreadable rules file, or a plan that cannot be read, is `high`.
+ */
+export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
+  const reasons = [];
+  if (!plan || !TIERS.includes(plan.risk)) return { tier: "high", reasons: ["plan unreadable"] };
+  let tier = plan.risk;
+  const raise = (to, why) => {
+    if (rank(to) > rank(tier)) tier = to;
+    if (rank(to) >= rank(plan.risk) && why) reasons.push(why);
+  };
+  const ruled = riskTier({
+    planner: plan.risk,
+    parsed: parseRiskRules(rulesText),
+    // The final diff's real paths, or the plan's Allowed paths when it was not read.
+    allowedPaths: known(files) ? files : (plan.allowed_paths ?? []),
+    // The plan's Task size, or `l` when the real diff is over 400 lines (the gate measures it).
+    size: known(lines) && lines > 400 ? "l" : plan.size,
+    labels,
+  });
+  raise(ruled.risk, ruled.raisedBy.length ? `rules ${ruled.raisedBy.join(", ")}` : null);
+  for (const t of TIERS) if (labels.includes(`risk:${t}`)) raise(t, `label risk:${t}`);
+  if (!known(files)) raise("high", "diff unreadable");
+  if (!known(lines)) raise("high", "diff size unreadable");
+  return { tier, reasons };
+}
+
+/**
+ * @param {{
+ *   mode: string | null | undefined,
+ *   autoTiers?: string[] | null,
+ *   killSwitch?: string,
+ *   paused?: boolean,
+ *   mergeTaken?: boolean,
+ *   pull: { state: string, head: string } | null | undefined,
+ *   isEngine: (login: string) => boolean,
+ *   statuses: object[] | null | undefined,
+ *   carriedFrom?: string | null,
+ *   plan: { risk: string, allowed_paths: string[], size?: string } | null | undefined,
+ *   rulesText: string | null | undefined,
+ *   labels?: string[],
+ *   files: string[] | null | undefined,
+ *   lines: number | null | undefined,
+ *   required: string[] | null | undefined,
+ *   headChecks: Array<{ name: string, state: string }> | null | undefined,
+ *   baseGreen: boolean | null | undefined,
+ *   behind: boolean | null | undefined,
+ *   conflict: boolean | null | undefined,
+ * }} facts
+ */
+export function decideGate(facts) {
+  const { pull, mode } = facts;
+  const labels = facts.labels ?? [];
+  const { tier, reasons: tierReasons } = gateTier({
+    plan: facts.plan,
+    rulesText: facts.rulesText,
+    files: facts.files,
+    lines: facts.lines,
+    labels,
+  });
+  const base = { tier, tierReasons };
+  if (pull?.state === "MERGED") return { ...base, decision: "merged" };
+  const hold = (reasons) => ({ ...base, decision: "hold", reasons });
+  if (!pull || pull.state !== "OPEN" || !/^[0-9a-f]{40}$/.test(pull.head ?? "")) {
+    return hold(["pull request unreadable"]);
+  }
+  const head = pull.head;
+  if (!known(facts.statuses)) return hold(["Stage checks unreadable"]);
+
+  // The three Stage checks, by creator. A head with none that passes has moved.
+  const review = engineStageCheck(facts.statuses, REVIEW_CONTEXT, facts.isEngine);
+  const qa = engineStageCheck(facts.statuses, QA_CONTEXT, facts.isEngine);
+  const security = engineStageCheck(facts.statuses, SECURITY_CONTEXT, facts.isEngine);
+  // QA and security are what take a task out of `checking`, so one that is not a
+  // success sends it back there; a review that is not a success only holds (the
+  // sweep would otherwise move the task straight out of `checking` again).
+  if (qa?.state !== "success" || security?.state !== "success") {
+    return { ...base, decision: "back-to-checking" };
+  }
+
+  const reasons = [];
+  if (review?.state !== "success") reasons.push("review not passed");
+  const carriedFrom = facts.carriedFrom ?? null;
+  const qaText = stripCarried(qa.description, carriedFrom);
+  if (qaText !== "passed") {
+    const held = /^passed; held ([0-9]+)$/.exec(qaText);
+    reasons.push(held ? `qa held ${held[1]}` : "qa not exactly passed");
+  }
+  if (stripCarried(security.description, carriedFrom) !== "passed") {
+    reasons.push("security not passed");
+  }
+
+  if (!known(facts.required)) reasons.push("required CI unreadable");
+  else if (facts.required.length === 0) reasons.push("no required CI in the ruleset");
+  else if (!known(facts.headChecks)) reasons.push("CI on the head unreadable");
+  else {
+    const bad = facts.required.filter(
+      (name) => facts.headChecks.find((c) => c.name === name)?.state !== "success",
+    );
+    if (bad.length) reasons.push(`required CI not green: ${bad.join(", ")}`);
+  }
+  if (!known(facts.baseGreen)) reasons.push("base CI unreadable");
+  else if (!facts.baseGreen) reasons.push("base not green");
+
+  const changed = facts.files;
+  if (known(changed)) {
+    const allowed = facts.plan?.allowed_paths;
+    if (!Array.isArray(allowed)) reasons.push("Allowed paths unreadable");
+    else {
+      const outside = checkAllowedPaths({ allowedPaths: allowed, changedPaths: changed }).outside;
+      if (outside.length) reasons.push(`outside Allowed paths: ${outside.join(", ")}`);
+    }
+    const guarded = guardedTouched(changed);
+    if (guarded.length) reasons.push(`Guarded path: ${guarded.join(", ")}`);
+  } else reasons.push("changed files unreadable");
+
+  if (facts.paused) reasons.push("paused");
+  if (facts.killSwitch !== undefined && facts.killSwitch !== "true")
+    reasons.push("Kill switch off");
+
+  const tierBlocks =
+    mode !== "off" && !autoTiersOf(facts.autoTiers).includes(tier) ? `tier ${tier}` : null;
+  const behindReason = !known(facts.behind)
+    ? "up to date unreadable"
+    : facts.behind
+      ? facts.conflict === true
+        ? "behind with a conflict"
+        : !known(facts.conflict)
+          ? "conflict unreadable"
+          : "behind the base"
+      : null;
+  const modeReason = !MERGE_MODES.includes(mode)
+    ? "mode unreadable"
+    : mode === "off"
+      ? "mode off"
+      : null;
+
+  const all = [...reasons, ...[tierBlocks, behindReason, modeReason].filter(Boolean)];
+  // Only the branch being behind, with no conflict, is mended by an update.
+  if (behindReason === "behind the base" && reasons.length === 0 && !tierBlocks && !modeReason) {
+    return { ...base, decision: "update", head };
+  }
+  if (all.length === 0) {
+    if (facts.mergeTaken) return hold(["another merge goes first in this sweep"]);
+    return { ...base, decision: "merge", head };
+  }
+  const tierOnly = tierBlocks !== null && all.length === 1;
+  return { ...hold(all), head, ...(tierOnly ? { tierOnly: true } : {}) };
+}

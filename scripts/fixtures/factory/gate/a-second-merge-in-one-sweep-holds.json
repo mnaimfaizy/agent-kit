@@ -1,0 +1,11 @@
+{
+  "note": "a second merge in one sweep holds",
+  "facts": {
+    "mode": "on",
+    "mergeTaken": true
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["another merge goes first in this sweep"]
+  }
+}

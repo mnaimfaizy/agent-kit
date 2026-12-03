@@ -1,0 +1,10 @@
+{
+  "note": "a red base holds",
+  "facts": {
+    "baseGreen": false
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["base not green"]
+  }
+}

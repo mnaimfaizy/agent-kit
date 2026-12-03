@@ -1,0 +1,10 @@
+{
+  "note": "an unreadable diff holds",
+  "facts": {
+    "files": null
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high"
+  }
+}

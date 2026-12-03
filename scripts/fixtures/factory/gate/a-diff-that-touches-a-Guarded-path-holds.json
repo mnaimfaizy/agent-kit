@@ -1,0 +1,15 @@
+{
+  "note": "a diff that touches a Guarded path holds",
+  "facts": {
+    "plan": {
+      "risk": "low",
+      "allowed_paths": ["**"],
+      "size": "s"
+    },
+    "files": [".github/factory/config.json"]
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high"
+  }
+}

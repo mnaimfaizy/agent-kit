@@ -1,0 +1,10 @@
+{
+  "note": "an unreadable up to date fact holds",
+  "facts": {
+    "behind": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["up to date unreadable"]
+  }
+}
