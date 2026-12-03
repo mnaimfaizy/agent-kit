@@ -33,6 +33,7 @@ function guidePhases() {
     .map(([phase, kill, plan, mode, tiers]) => ({
       phase: Number(phase.split(" ")[0]),
       name: phase.replace(/^\d /, ""),
+      // The guide says on/off; the code holds the variable's value as a string.
       kill: kill === "on" ? "true" : kill === "off" ? "false" : kill,
       plan: plan.replaceAll("`", ""),
       mode: mode.replaceAll("`", ""),
@@ -108,7 +109,7 @@ describe("the guide's bars", () => {
 
   it("names who moves a phase and what sends it back", () => {
     assert.match(guide, /Guarded-path approver/);
-    assert.match(guide, /owner/);
+    assert.match(guide, /\*\*The owner\*\* turns the Kill switch on/);
     assert.match(guide, /trailing 30-day/);
     assert.match(guide, /only the trip demotes by itself/i);
   });
@@ -119,32 +120,40 @@ describe("the Agent-kit page", () => {
     .map(cells)
     .filter((c) => /^\d to \d$/.test(c[0]));
 
-  it("has a row per bar, each linking its factory report --json output, and no result filled in", () => {
+  it("has a row per bar, each naming its factory report --json command", () => {
     assert.deepEqual(
       table.map((c) => c[0]),
       ["0 to 1", "1 to 2", "2 to 3", "3 to 4"],
     );
     for (const c of table) {
       assert.match(c[1], /factory report .*--json/, `${c[0]} names its command`);
-      assert.match(c[1], /--since/, `${c[0]} names its window`);
-      assert.ok(
-        c.slice(2).every((x) => x === ""),
-        `${c[0]} is ready to fill`,
-      );
+      // 0 to 1 has no bar and no window; the others name the window `--since` stands in for.
+      if (c[0] !== "0 to 1") assert.match(c[1], /--since/, `${c[0]} names its window`);
     }
   });
 
   it("writes out the fastapi_rbac proving plan", () => {
     for (const re of [
       /fastapi_rbac/,
-      /Linux/,
-      /Phase 3/,
+      /on Linux with \[the host recipe\]/,
+      /Reached Phase 3\*\* on Linux/,
       /at least 5 gate merges/,
       /structural parity/i,
       /preview marker/,
     ]) {
       assert.match(agentKit, re);
     }
+  });
+
+  it("keeps the columns a maintainer fills in", () => {
+    const header = rows(agentKit)
+      .map(cells)
+      .find((c) => c[0] === "Bar");
+    assert.deepEqual(header.slice(2), [
+      "Date reached",
+      "`factory report --json` output",
+      "Pull request that moved the phase",
+    ]);
   });
 
   it("lists the seven drills as a checklist", () => {

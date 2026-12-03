@@ -6,11 +6,11 @@ On Agent-kit the maintainer queues only issues expected to be `low`, two to thre
 
 ## The rollout table
 
-One row per bar. Before a phase pull request, run the command in the row's second column, save its output where the pull request can link it, and fill the row. A bar is met only when `next.met` is `true` in the output. `--since` is the days since Phase 1 began (`7d`, `30d` or `90d`).
+One row per bar. Before a phase pull request, run the command in the row's second column, save its output where the pull request can link it, and fill the row. From 1 to 2 on, a bar is met only when `rollout.next.met` is `true` in the output; 0 to 1 has no bar, its `met` is `null`, and the row records the date the owner turned the Kill switch on. `--since` is the number of days since Phase 1 began, such as `30d`.
 
 | Bar    | Command                                              | Date reached | `factory report --json` output | Pull request that moved the phase |
 | ------ | ---------------------------------------------------- | ------------ | ------------------------------ | --------------------------------- |
-| 0 to 1 | `agent-kit factory report --json --since 7d`         |              |                                |                                   |
+| 0 to 1 | `agent-kit factory report --json`                    |              |                                |                                   |
 | 1 to 2 | `agent-kit factory report --json --since 30d`        |              |                                |                                   |
 | 2 to 3 | `agent-kit factory report --json --gate --since 30d` |              |                                |                                   |
 | 3 to 4 | `agent-kit factory report --json --gate --since 30d` |              |                                |                                   |
@@ -19,7 +19,7 @@ Phase 3 on the Workflow engine is what makes v1 done. The 3 to 4 row is optional
 
 ## The `fastapi_rbac` proving plan
 
-The Orchestrate engine ships as **preview** ([the engine](engine.md)). It is proven on a second Consumer, `fastapi_rbac`, on Linux with [the host recipe](host.md). Passing the plan below removes the preview marker: the engine's startup line and the docs that say preview. The Windows and macOS recipes stay documented but unproven in v1.
+The Orchestrate engine ships as **preview** ([the engine](engine.md)). It is proven on a second Consumer, `fastapi_rbac`, on Linux with [the host recipe](host.md). Passing the plan below removes the preview marker: the `PREVIEW` constant and startup line in `cli/src/factory/run/command.mjs`, and the preview notes in [the engine](engine.md) and [the host recipe](host.md). The Windows and macOS recipes stay documented but unproven in v1.
 
 `fastapi_rbac` must have:
 
@@ -27,19 +27,19 @@ The Orchestrate engine ships as **preview** ([the engine](engine.md)). It is pro
 2. **Passed the seven drills** below, each with evidence on the tracker.
 3. **Shown structural parity:** a schema-valid record for every Stage run, Delegations linked by `parent_run_id`, complete release comments, and `factory report` unchanged with zero missing or edited token totals (`token_totals` in the `--json` output).
 
-| Result                                | Value |
-| ------------------------------------- | ----- |
-| Date Phase 3 was reached              |       |
-| Gate merges with the PAT (at least 5) |       |
-| Reverted within 7 days (none)         |       |
-| Missing or edited token totals (zero) |       |
-| Date the preview marker came off      |       |
+| Result                                                                                          | Value |
+| ----------------------------------------------------------------------------------------------- | ----- |
+| Date Phase 3 was reached                                                                        |       |
+| Gate merges with the PAT (at least 5; a gate merge is one whose gate comment reads "merged at") |       |
+| Reverted within 7 days (none)                                                                   |       |
+| Missing or edited token totals (zero)                                                           |       |
+| Date the preview marker came off                                                                |       |
 
 ## The seven drills
 
 Each drill is done on `fastapi_rbac`, on Linux, and its evidence is a link to the issue, comment, label history or Run Record that shows it. A drill whose evidence is only the host's log has not passed.
 
-- [ ] **Drill 1: restart mid-build.** Stop the engine hard during a build and start it again. Evidence: the dead run's Claim is released `engine-restart` and costs no Attempt; the build starts again at the same Attempt ([the engine](engine.md#starting-stopping-and-sleeping)).
+- [ ] **Drill 1: restart mid-build.** Stop the engine hard during a build (a second Ctrl-C, or `kill -9`) and start it again. Evidence: the dead run's Claim is released `engine-restart` and costs no Attempt; the build starts again at the same Attempt ([the engine](engine.md#starting-stopping-and-sleeping)).
 - [ ] **Drill 2: sleep during a Claim.** Suspend the host while a Stage holds a Claim, then wake it. Evidence: the Claim expired or finished as the evidence says, with the right Attempt count, and nothing ran twice ([attempts](attempts.md)).
 - [ ] **Drill 3: drain on stop.** Send the first Ctrl-C, or run `agent-kit factory stop`, with Stages running. Evidence: running Stages finished or were cancelled within `--drain`; their Claims are released `stopped` (never an Attempt) and their tasks moved back ([pause](pause.md)).
 - [ ] **Drill 4: Engine lease refusal.** Start a second engine on the same repository. Evidence: it refuses, names the host that holds the lease, and the first engine carries on ([the Engine lease](engine.md#one-engine-per-repository)).

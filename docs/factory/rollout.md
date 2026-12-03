@@ -12,7 +12,7 @@ A Consumer walks the Factory in steps, each entered only once a measured bar is 
 | 3 Auto-merge low     | on          | `high`          | `on`         | `[low]`         |
 | 4 Auto-merge medium  | on          | `high`          | `on`         | `[low, medium]` |
 
-Phase 4 is optional. The Kill switch is `AGENT_KIT_FACTORY_ENABLED` (see [the Kill switch](setup.md#the-kill-switch)); `plan_approval`, `merge.mode` and `merge.auto_tiers` are keys of the factory config, `.github/factory/config.json`, a Guarded path. The Daily cap (`budget.daily_tokens`) is small in Phases 0 and 1 and the Consumer's choice after; it is not part of a phase and the report does not compare it.
+Phase 4 is optional. The Kill switch is `AGENT_KIT_FACTORY_ENABLED` (see [the Kill switch](setup.md#the-kill-switch)); `plan_approval`, `merge.mode` and `merge.auto_tiers` are keys of the factory config, `.github/factory/config.json`, a Guarded path. The Daily cap (`budget.daily_tokens`) is small in Phases 0 and 1 (`init` writes 8,000,000 tokens, the cap of one `l` build; raise it to cover that build's review, QA and security caps) and the Consumer's choice after; it is not part of a phase and the report does not compare it.
 
 `init --factory` writes the config with Phase 1's values and leaves the Kill switch off, which is Phase 0. Both Phase 0 and Phase 1 are the same config; only the Kill switch differs, so a report that cannot read the variable cannot tell them apart and names no phase.
 
@@ -28,13 +28,13 @@ What each phase does:
 
 Each bar is a reading of `factory report --json` (see [the report](report.md)); the bar is met when every check on it is. A Consumer may tighten them. The report uses these defaults.
 
-- **0 to 1:** none. The owner turns the Kill switch on.
+- **0 to 1:** none. The owner turns the Kill switch on; the report's `met` is `null` for this step.
 - **1 to 2:** over `low` and `medium` terminal tasks since Phase 1 began, at least 10 terminal tasks over at least 7 days, merge rate at least 70%, first-pass success at least 50%, escalation rate at most 30%, revert rate 0.
 - **2 to 3:** the shadow bar on `low`: at least 20 decisions confirmed by a person over at least 14 days, none diverged, none reverted or fixed within 7 days; plus a `low` revert rate of 0. Phase 1's shadow comments count.
 - **3 to 4:** the same for `medium`: at least 20 decisions confirmed by a person over at least 14 days, none diverged, none reverted or fixed within 7 days, and a `medium` revert rate of 0, counted from tier-only holds (`Held: tier medium only`).
 - **4:** none.
 
-The tracker does not say when Phase 1 began, so `--since` stands in for it: pass the days since it did (`7d`, `30d` or `90d`). The shadow bar is [`factory report --gate`](report.md#the-gate-section---gate); the merge gate checks it with the same function ([the trip](merge-gate.md#the-trip)).
+[The report](report.md#the-rollout-phase) explains that the tracker does not say when Phase 1 began, so `--since` stands in for it: pass the days since it did, as a number of days such as `7d`, `30d` or `90d`. The shadow bar is [`factory report --gate`](report.md#the-gate-section---gate); the merge gate checks it with the same function ([the trip](merge-gate.md#the-trip)).
 
 ## Who moves a phase
 
