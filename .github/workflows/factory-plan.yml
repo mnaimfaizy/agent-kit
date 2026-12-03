@@ -3,7 +3,7 @@ name: factory-plan
 # Dogfood: the same Caller as examples/factory/factory-plan.yml, on this commit's
 # local reusable. The plan Stage's Caller, on the Workflow engine. The Dispatcher starts it by
 # workflow_dispatch with the issue, the Attempt and the Claim nonce, and the
-# nonce is in the run's name so a later ticket can find the run to cancel. It
+# nonce is in the run's name so `factory stop` finds the run to cancel. It
 # wraps the plan reusable with `factory: true`: the planner writes the plan and
 # its Plan header in a Launcher sandbox that holds no GitHub token, and the
 # publish job's Kit-owned step (.github/agent-factory/sweep.mjs plan-publish) checks

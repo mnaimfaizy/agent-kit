@@ -43,7 +43,7 @@ export function stateOfLabel(label) {
   return STATES.includes(name) ? name : null;
 }
 
-/** The Stage that works in each running state. */
+/** The Stage that works in each running state: planning, building, reviewing and checking (QA; security runs beside it). */
 export const STAGE_OF_STATE = Object.freeze({
   planning: "plan",
   building: "build",

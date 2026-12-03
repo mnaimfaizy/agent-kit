@@ -25,6 +25,20 @@ import { engineStageCheck } from "../checks/stage-check.mjs";
 import { parseRiskRules, riskTier } from "../plan/risk.mjs";
 import { guardedTouched } from "./guarded.mjs";
 
+/**
+ * The newest check of `name` among a head's checks. A re-run adds a check of the same name, so the
+ * first one found may be an older failure that a newer success has replaced: the one with the
+ * latest `at` stands, and where `at` is missing or equal the later one in the list does.
+ */
+export function newestCheck(checks, name) {
+  let best;
+  for (const check of checks) {
+    if (check.name !== name) continue;
+    if (best === undefined || !(Date.parse(best.at) > Date.parse(check.at))) best = check;
+  }
+  return best;
+}
+
 export const MERGE_MODES = Object.freeze(["off", "shadow", "on"]);
 export const RISK_TIERS = Object.freeze(["low", "medium", "high"]);
 export const DEFAULT_AUTO_TIERS = Object.freeze(["low"]);
@@ -179,7 +193,7 @@ export function decideGate(facts) {
   else if (!known(facts.headChecks)) reasons.push("CI on the head unreadable");
   else {
     const bad = facts.required.filter(
-      (name) => facts.headChecks.find((c) => c.name === name)?.state !== "success",
+      (name) => newestCheck(facts.headChecks, name)?.state !== "success",
     );
     if (bad.length) reasons.push(`required CI not green: ${bad.join(", ")}`);
   }

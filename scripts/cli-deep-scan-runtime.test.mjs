@@ -291,7 +291,7 @@ describe("pre-flight: a stray credential refuses the run before any runtime is t
   });
 });
 
-describe("the process allowlist widens for deep-scan alone", () => {
+describe("the process allowlist widens for deep-scan and factory-run only", () => {
   const recordingSpawn = (seen) => (cmd, args) => {
     seen.push([cmd, ...args]);
     return { status: 0, stdout: Buffer.from(""), stderr: Buffer.from("") };

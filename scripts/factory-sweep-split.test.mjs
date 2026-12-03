@@ -559,3 +559,29 @@ test("closing an issue closes it as completed, then comments", () => {
   assert.match(calls[1].join(" "), /issues\/7\/comments/);
   assert.ok(calls[0].includes("state=closed") && calls[0].includes("state_reason=completed"));
 });
+
+test("siblings that share a title are each a blocker of the entries that name it", () => {
+  const tracker = fakeTracker();
+  tracker.add(7, { labels: ["factory:planning"] });
+  tracker.comment_(
+    7,
+    BOT,
+    "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->",
+  );
+  const twins = [
+    { title: "Migrate", summary: "One.", allowed_paths: ["a/**"], blocked_by: [] },
+    { title: "Migrate", summary: "Two.", allowed_paths: ["b/**"], blocked_by: [] },
+    { title: "Verify", summary: "Check.", allowed_paths: ["c/**"], blocked_by: ["Migrate"] },
+  ];
+  tracker.comment_(
+    7,
+    BOT,
+    renderPlanComment({ n: 1, claim: "c7", header: header(twins), prose: "Do it." }),
+  );
+  const { results } = sweepOnce(tracker);
+  assert.equal(results[0].status, "done", results[0].error);
+  assert.deepEqual(tracker.edges, [
+    [12, 10],
+    [12, 11],
+  ]);
+});

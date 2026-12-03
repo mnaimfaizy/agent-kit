@@ -4,7 +4,7 @@
 //
 //   merged            -> set-state merged (a person merged it)
 //   back-to-checking  -> gate-comment, set-state checking
-//   update            -> gate-comment (updating), gate-update   (shadow only)
+//   update            -> gate-comment (updating), gate-update   (in `shadow` and `on`, never `off`)
 //   hold              -> gate-comment (edited in place; unchanged text is not written)
 //   merge             -> gate-comment, then in `on` a `merge` action (the sweep dispatches the
 //                        factory-merge job); in `shadow` the comment alone ("would merge")

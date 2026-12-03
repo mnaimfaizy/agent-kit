@@ -2,8 +2,9 @@
 // `github` mapping realises each one. The sweep and its shell speak only these
 // names; a second tracker would add a mapping beside `github`, not change them.
 //
-// `implemented: false` marks an operation a later ticket fills in: calling it
-// on the adapter throws, so a sweep that needs it fails loudly.
+// `implemented` says whether the adapter realises the operation; every one does today. An
+// operation marked `implemented: false` would throw when called, so a sweep that needs it
+// fails loudly.
 
 export const OPERATIONS = Object.freeze({
   "read-state": {

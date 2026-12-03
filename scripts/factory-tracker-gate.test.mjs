@@ -103,21 +103,26 @@ test("readCompare gives ahead, behind and the files, and refuses a 300 file list
   assert.throws(() => big.t.readCompare("main", H), /300 files/);
 });
 
-test("readRequiredContexts gathers the ruleset's contexts and never a factory one", () => {
-  const { t } = tracker(() =>
+test("readRequiredContexts gathers the ruleset's contexts and never a factory one, over every page", () => {
+  const { t, calls } = tracker(() =>
     out([
-      {
-        type: "required_status_checks",
-        parameters: { required_status_checks: [{ context: "ci" }, { context: "factory/qa" }] },
-      },
-      {
-        type: "required_status_checks",
-        parameters: { required_status_checks: [{ context: "lint" }, { context: "ci" }] },
-      },
-      { type: "pull_request", parameters: {} },
+      [
+        {
+          type: "required_status_checks",
+          parameters: { required_status_checks: [{ context: "ci" }, { context: "factory/qa" }] },
+        },
+        { type: "pull_request", parameters: {} },
+      ],
+      [
+        {
+          type: "required_status_checks",
+          parameters: { required_status_checks: [{ context: "lint" }, { context: "ci" }] },
+        },
+      ],
     ]),
   );
   assert.deepEqual(t.readRequiredContexts("main"), ["ci", "lint"]);
+  assert.deepEqual(calls[0].args.slice(-2), ["--paginate", "--slurp"], "past 30 rules too");
   assert.throws(
     () => tracker(() => out({ message: "x" })).t.readRequiredContexts("main"),
     /not a list/,
@@ -258,4 +263,52 @@ test("readControl is null with no control issue, and a failed or partial read th
       : out([[{ number: 4, body: "<!-- factory:control -->" }]]),
   );
   assert.throws(() => partial.t.readControl(), /could not be read/);
+});
+
+test("readChecks keeps when each check started, so the newest of a name can be told", () => {
+  const { t, calls } = tracker(() =>
+    out({
+      data: {
+        repository: {
+          object: {
+            statusCheckRollup: {
+              state: "SUCCESS",
+              contexts: {
+                pageInfo: { hasNextPage: false },
+                nodes: [
+                  {
+                    __typename: "CheckRun",
+                    name: "ci",
+                    status: "COMPLETED",
+                    conclusion: "FAILURE",
+                    startedAt: "2026-12-02T09:00:00Z",
+                  },
+                  {
+                    __typename: "CheckRun",
+                    name: "ci",
+                    status: "COMPLETED",
+                    conclusion: "SUCCESS",
+                    startedAt: "2026-12-02T09:30:00Z",
+                  },
+                  {
+                    __typename: "StatusContext",
+                    context: "ext",
+                    state: "SUCCESS",
+                    createdAt: "2026-12-02T09:10:00Z",
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    }),
+  );
+  assert.deepEqual(t.readChecks(H).contexts, [
+    { name: "ci", state: "failure", at: "2026-12-02T09:00:00Z" },
+    { name: "ci", state: "success", at: "2026-12-02T09:30:00Z" },
+    { name: "ext", state: "success", at: "2026-12-02T09:10:00Z" },
+  ]);
+  assert.match(calls[0].args.join(" "), /startedAt/);
+  assert.match(calls[0].args.join(" "), /createdAt/);
 });

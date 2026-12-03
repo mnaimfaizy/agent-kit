@@ -9,8 +9,8 @@
 
 import { LIMIT_STAGES, TASK_SIZES } from "../limits/limits.mjs";
 
-const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const whole = (v) => Number.isSafeInteger(v) && v >= 1;
+const knobIsObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const knobWhole = (v) => Number.isSafeInteger(v) && v >= 1;
 
 /**
  * @param {string | null | undefined | symbol} text the config file's text; null or undefined when it is missing
@@ -28,22 +28,22 @@ export function sweepKnobsFromConfig(text) {
   } catch {
     return none;
   }
-  if (!isObject(data)) return none;
+  if (!knobIsObject(data)) return none;
   const value = {};
   const problems = [];
   for (const key of ["max_running", "max_attempts"]) {
     if (!(key in data)) continue;
-    if (whole(data[key])) value[key] = data[key];
+    if (knobWhole(data[key])) value[key] = data[key];
     else problems.push(`${key} is ${JSON.stringify(data[key])}, not a whole number of 1 or more`);
   }
   if ("limits" in data) {
-    if (!isObject(data.limits)) {
+    if (!knobIsObject(data.limits)) {
       problems.push("limits is not an object");
     } else {
       const limits = {};
       const minutesOf = (row, where) => {
-        if (!isObject(row) || !("minutes" in row)) return undefined;
-        if (whole(row.minutes)) return { minutes: row.minutes };
+        if (!knobIsObject(row) || !("minutes" in row)) return undefined;
+        if (knobWhole(row.minutes)) return { minutes: row.minutes };
         problems.push(
           `${where}.minutes is ${JSON.stringify(row.minutes)}, not a whole number of 1 or more`,
         );
@@ -56,7 +56,7 @@ export function sweepKnobsFromConfig(text) {
           if (row) limits[stage] = row;
           continue;
         }
-        if (!isObject(data.limits.build)) {
+        if (!knobIsObject(data.limits.build)) {
           problems.push("limits.build is not an object");
           continue;
         }

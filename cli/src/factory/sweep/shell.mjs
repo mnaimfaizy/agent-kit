@@ -260,16 +260,22 @@ function applySplit(action, tracker) {
     // A child made by an earlier sweep may not be attached yet.
     if (entry.existing !== undefined) tracker.addSubIssue(action.issue, entry.existing);
   }
+  // Siblings can share a title (the plan header does not forbid it), so a title names every
+  // sibling that carries it: an entry that is blocked by that title waits on all of them, and
+  // none is dropped. An entry never waits on itself.
   const byTitle = new Map();
   for (const entry of action.entries) {
-    if (!byTitle.has(entry.title)) byTitle.set(entry.title, numbers.get(entry.index));
+    byTitle.set(entry.title, [...(byTitle.get(entry.title) ?? []), numbers.get(entry.index)]);
   }
   for (const entry of action.entries) {
     for (const title of entry.blocked_by) {
-      const blocker = byTitle.get(title);
-      if (blocker === undefined)
+      const blockers = byTitle.get(title);
+      if (blockers === undefined)
         throw new Error(`blocked_by names no sibling titled ${JSON.stringify(title)}`);
-      tracker.addBlockedBy(numbers.get(entry.index), blocker);
+      for (const blocker of blockers) {
+        if (blocker !== numbers.get(entry.index))
+          tracker.addBlockedBy(numbers.get(entry.index), blocker);
+      }
     }
   }
   tracker.postComment(
