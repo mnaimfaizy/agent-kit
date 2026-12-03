@@ -1150,7 +1150,7 @@ jobs:
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          if [ "${FACTORY:-false}" = true ] && [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
+          if [ "${FACTORY:-false}" = true ] && [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\r\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
           # With no transcript file the agent never ran: nothing to deliver. An
           # empty one still goes on, since the error output may say why.
           if [ "$code" != 0 ] && [ ! -e "$SESSION" ]; then

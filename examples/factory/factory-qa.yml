@@ -117,7 +117,7 @@ jobs:
   # outcome is the check's. Its own job: no agent runs in it.
   release:
     needs: [target, check]
-    if: ${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' && needs.target.result == 'success' }}
+    if: ${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' && contains(fromJSON('["success","failure"]'), needs.check.result) && needs.target.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

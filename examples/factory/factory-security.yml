@@ -160,7 +160,7 @@ jobs:
   # beside the read of the bundle.
   release:
     needs: [target, security]
-    if: ${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' && needs.target.result == 'success' }}
+    if: ${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' && contains(fromJSON('["success","failure"]'), needs.security.result) && needs.target.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

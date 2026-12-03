@@ -727,7 +727,7 @@ jobs:
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
+          if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\r\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
           # Only a completed run's result goes to the publish job.
           if [ "$code" != 0 ]; then exit "$code"; fi
           # In four parts: one environment variable holds at most 128 KiB, and a

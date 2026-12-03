@@ -169,14 +169,10 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
   try {
     const t = tracker ?? createGithubTracker({ gh, repo });
     const identity = claimsBare(env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY);
-    const there = t
-      .readComments(issue)
-      .some(
-        (c) =>
-          claimsBare(c.author) === identity &&
-          parseReleaseComment(c.body)?.claim === claim &&
-          parseReleaseComment(c.body)?.stage === stage,
-      );
+    const there = t.readComments(issue).some((c) => {
+      const posted = parseReleaseComment(c.body);
+      return claimsBare(c.author) === identity && posted?.claim === claim && posted.stage === stage;
+    });
     if (there) {
       out(`The ${stage} Claim's release is already on the issue.`);
       return 0;

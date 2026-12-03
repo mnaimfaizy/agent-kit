@@ -35,6 +35,9 @@ LAUNCH_JOB = {"plan": "plan", "build": "launch", "review": "review", "security":
 CALLERS = ["plan", "build", "review", "security", "qa"]
 
 
+LAUNCH_JOB_IN_CALLER = {"plan": "plan", "build": "build", "review": "review", "security": "security"}
+
+
 def load(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
@@ -133,6 +136,14 @@ def test_each_caller_writes_the_release_in_a_job_with_no_agent() -> None:
             assert checkout["with"]["persist-credentials"] is False
 
 
+def test_a_release_is_written_only_for_a_stage_that_ran() -> None:
+    for base in (WORKFLOWS, EXAMPLES):
+        for stage, job in {**LAUNCH_JOB_IN_CALLER, "qa": "check"}.items():
+            condition = load(base / f"factory-{stage}.yml")["jobs"]["release"]["if"]
+            # A skipped or cancelled run (a pause) is no Attempt: it leaves no release.
+            assert f"""contains(fromJSON('["success","failure"]'), needs.{job}.result)""" in condition
+
+
 def test_qa_has_no_agent_so_its_tokens_are_zero_and_its_outcome_the_checks() -> None:
     for base in (WORKFLOWS, EXAMPLES):
         job = load(base / "factory-qa.yml")["jobs"]["release"]
@@ -148,9 +159,6 @@ def test_the_other_callers_pass_the_launchers_code_and_usage() -> None:
             job = LAUNCH_JOB_IN_CALLER[stage]
             assert env["STAGE_CODE"] == f"${{{{ needs.{job}.outputs.stage_code }}}}"
             assert env["STAGE_USAGE"] == f"${{{{ needs.{job}.outputs.stage_usage }}}}"
-
-
-LAUNCH_JOB_IN_CALLER = {"plan": "plan", "build": "build", "review": "review", "security": "security"}
 
 
 def test_the_bundle_has_the_two_commands() -> None:

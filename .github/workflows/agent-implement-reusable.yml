@@ -1342,7 +1342,7 @@ jobs:
             code=$?
             set -e
             echo "code=$code" >> "$GITHUB_OUTPUT"
-            if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
+            if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\r\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
             exit "$code"
           fi
           "$AGENT_KIT" stage implement "${args[@]}"
