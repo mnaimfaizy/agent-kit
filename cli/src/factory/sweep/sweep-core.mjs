@@ -83,6 +83,7 @@ import { latestDecisionRequest, nameAnswers, readAnswers } from "../decision/ans
 import { decisionForPlan } from "../decision/plan.mjs";
 import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
 import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import { parseReleaseComment } from "../claims/release.mjs";
 import {
   CLAIM_GRACE_MINUTES,
   DEFAULT_CONFIG,
@@ -257,12 +258,30 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // Failed Attempts of one Stage, after the latest Decision Request. A Claim
     // that expired or was released `failed` is one. An `error` (no valid result)
     // is free the first time in a row; each `error` that follows one counts.
+    // A Claim whose release comment says a limit stopped the run (`stopped:turns`,
+    // `stopped:minutes`, `stopped:tokens`) is one failed Attempt whatever else
+    // ended it, and never a free `error`.
+    const stoppedRuns = new Set(
+      (issue.comments ?? [])
+        .filter((comment) => isEngine(comment.author))
+        .map((comment) => parseReleaseComment(comment.body))
+        .filter((release) => release?.outcome.startsWith("stopped:"))
+        .map((release) => `${release.stage}:${release.claim}`),
+    );
     const failedOf = (stage) => {
       let count = 0;
       let streak = 0;
       for (const c of claims) {
         if (c.stage !== stage || !afterRequest(c)) continue;
         const outcome = outcomeOf(c);
+        if (
+          ["error", "expired", "failed"].includes(outcome) &&
+          stoppedRuns.has(`${c.stage}:${c.claim}`)
+        ) {
+          streak = 0;
+          count += 1;
+          continue;
+        }
         if (outcome === "error") {
           streak += 1;
           if (streak >= 2) count += 1;

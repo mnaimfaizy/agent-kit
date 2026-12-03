@@ -14,11 +14,14 @@
 // `qa-start` and `qa-check` are the QA Stage's (the `factory-qa` Caller's own
 // jobs): see cli/src/factory/qa/command.mjs. `security-target`, `security-start`
 // and `security-check` are the security Stage's (the `factory-security` Caller's
-// own jobs): see cli/src/factory/security/command.mjs.
+// own jobs): see cli/src/factory/security/command.mjs. `stage-limits` and
+// `stage-release` bound and measure every Stage run: see
+// cli/src/factory/claims/command.mjs.
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
+import { runStageLimits, runStageRelease } from "../claims/command.mjs";
 import { runBuildCheck, runBuildPlan, runBuildPr } from "../build/command.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
@@ -96,9 +99,13 @@ if (command === undefined) {
   process.exitCode = runSecurityStart({ ...io, args: rest });
 } else if (command === "security-check") {
   process.exitCode = runSecurityCheck({ ...io, args: rest, appendOutput });
+} else if (command === "stage-limits") {
+  process.exitCode = runStageLimits({ ...io, args: rest, appendOutput });
+} else if (command === "stage-release") {
+  process.exitCode = runStageRelease({ ...io, args: rest, readFile });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-check, security-target, security-start or security-check`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-check, security-target, security-start, security-check, stage-limits or stage-release`,
   );
   process.exitCode = 2;
 }
