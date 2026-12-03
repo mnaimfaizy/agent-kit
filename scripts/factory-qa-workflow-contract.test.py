@@ -84,7 +84,7 @@ def test_untrusted_values_reach_the_shell_only_through_env() -> None:
 
 def test_the_dogfood_caller_is_the_blueprint() -> None:
     blueprint, dogfood = load(BLUEPRINT), load(DOGFOOD)
-    assert dogfood.pop("name") == "factory-qa"
+    assert dogfood.pop("name") == blueprint.pop("name") == "factory-qa"
     assert dogfood == blueprint
 
 

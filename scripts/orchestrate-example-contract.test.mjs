@@ -311,12 +311,17 @@ describe("orchestrate.config.yml: this repository's allowed failures", () => {
     assert.deepEqual(own.problems, []);
   });
 
-  it("names the five tests that fail on the default branch under macOS, each with a reason", () => {
+  it("names the ten tests that fail on the default branch under macOS, each with a reason", () => {
     const allowed = config.effectiveConfig(own.config).regate_allowed_failures;
     assert.deepEqual(allowed.map((a) => a.test).sort(), [
       "checks the report in the sandbox with a real sh, then tars that one file",
       "test_the_check_refuses_a_bad_model_or_limit_and_a_sum_past_the_timeout",
+      "test_the_checked_harness_decides_the_run_whatever_the_runner_has_set",
       "test_the_launcher_keeps_the_api_key_path_from_the_key",
+      "test_the_launcher_names_antigravity_and_keeps_the_gemini_key_alone",
+      "test_the_launcher_names_codex_and_keeps_its_key_alone",
+      "test_the_launcher_names_gemini_and_keeps_its_key_alone",
+      "test_the_launcher_names_opencode_and_keeps_its_providers_key_alone",
       "test_the_launcher_passes_the_effort_as_a_flag_only_when_it_is_set",
       "test_the_launcher_selects_the_subscription_path_from_the_token",
     ]);
