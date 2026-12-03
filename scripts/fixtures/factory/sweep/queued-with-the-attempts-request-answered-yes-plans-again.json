@@ -8,14 +8,9 @@
       {
         "number": 7,
         "title": "Issue 7",
-        "labels": [
-          "factory:queued",
-          "ready-for-agent"
-        ],
+        "labels": ["factory:queued", "ready-for-agent"],
         "body": "## Acceptance criteria\n\n- [ ] The page exists\n",
-        "writers": [
-          "maintainer"
-        ],
+        "writers": ["maintainer"],
         "comments": [
           {
             "id": 1,
