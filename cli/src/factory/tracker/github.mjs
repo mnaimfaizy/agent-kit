@@ -17,6 +17,9 @@ const TRACKER_PAGE = 100;
 /** What the Factory control issue's body carries: init's marker (CONTROL_MARKER_PATTERN in init/blueprint.mjs), or the previous version's with no `v`. */
 const CONTROL_MARKER = /<!-- factory:control(?: v=1)? -->/;
 
+/** How many native blockers (GitHub's "blocked by") the read takes of one issue. */
+const BLOCKERS_PAGE = 50;
+
 /** The one read: an aliased `issues(labels:)` field per state, so no search index lags a fresh label. */
 export function buildReadQuery() {
   const fields = STATES.map(
@@ -36,6 +39,8 @@ fragment F on Issue {
   state
   body
   labels(first: 50) { nodes { name } }
+  blockedBy(first: ${BLOCKERS_PAGE}) { totalCount nodes { number state } }
+  subIssues(first: 1) { totalCount }
   comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
   timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
   closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
@@ -60,6 +65,21 @@ export function parseReadResponse(data) {
         state: node.state ?? "OPEN",
         body: node.body ?? "",
         labels: (node.labels?.nodes ?? []).map((l) => l.name),
+        // GitHub's native "blocked by" edges, each with its state (#507). Omitted when the
+        // read did not ask; `blockedByTruncated` when the issue has more than were read.
+        ...(node.blockedBy
+          ? {
+              blockedBy: (node.blockedBy.nodes ?? []).map((b) => ({
+                number: b.number,
+                state: b.state ?? "OPEN",
+              })),
+              ...((node.blockedBy.totalCount ?? 0) > (node.blockedBy.nodes ?? []).length
+                ? { blockedByTruncated: true }
+                : {}),
+            }
+          : {}),
+        // How many sub-issues the issue has: a spec issue has them (#507).
+        ...(node.subIssues ? { subIssueCount: node.subIssues.totalCount ?? 0 } : {}),
         commentsTruncated: (node.comments?.totalCount ?? 0) > TRACKER_PAGE,
         comments: (node.comments?.nodes ?? []).map((c) => ({
           id: c.databaseId,

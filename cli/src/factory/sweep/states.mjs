@@ -20,6 +20,12 @@ export const STATES = Object.freeze([
 /** The states in which a Stage runs under a Claim, so a slot is in use. */
 export const RUNNING_STATES = Object.freeze(["planning", "building", "reviewing", "checking"]);
 
+/**
+ * The states in which a task holds a build: its Allowed paths keep any planned task
+ * with an overlapping path from building (#507).
+ */
+export const HELD_STATES = Object.freeze(["building", "reviewing", "checking", "ready-to-merge"]);
+
 /** The modifier a person sets to freeze one task. */
 export const PAUSED_LABEL = "factory:paused";
 export const READY_LABEL = "ready-for-agent";
