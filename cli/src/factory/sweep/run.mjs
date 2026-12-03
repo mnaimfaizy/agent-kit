@@ -3,9 +3,13 @@
 // switch and the clock, builds the GitHub tracker and the Workflow engine over
 // the `gh` function it is given, and runs the shell once.
 
+import { planApprovalFromConfig } from "../decision/plan.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { runSweep } from "./shell.mjs";
+
+/** Where the factory config lives, read from the default branch. */
+export const FACTORY_CONFIG_PATH = ".github/factory/config.json";
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -49,10 +53,28 @@ export function runFromEnvironment({
     ref: () => (ref ??= tracker.defaultBranch()),
     identity: identity ?? env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY,
   });
+  // The factory config, from the default branch alone (a Guarded path): of it the
+  // sweep reads `plan_approval` and nothing else yet. A file it cannot read holds
+  // every plan, and says so.
+  let configText = null;
+  const killOn = env.AGENT_KIT_FACTORY_ENABLED === "true";
+  if (killOn) {
+    try {
+      configText = tracker.readFile(FACTORY_CONFIG_PATH, tracker.defaultBranch());
+    } catch (error) {
+      out(
+        `notice: ${FACTORY_CONFIG_PATH} could not be read (${error.message}): every plan is held`,
+      );
+      configText = "{unreadable";
+    }
+  }
+  const approval = planApprovalFromConfig(configText);
+  if (approval.problem) out(`notice: ${approval.problem}: every plan is held for approval`);
   const run = env.GITHUB_RUN_ID ?? `local-${Math.floor(clock() / 1000)}`;
   const { results } = runSweep({
     tracker,
     engine,
+    config: { plan_approval: approval.value },
     killSwitch: env.AGENT_KIT_FACTORY_ENABLED,
     clock,
     run,
@@ -81,6 +103,8 @@ function describe(action) {
       return ` ${action.from} -> ${action.to}`;
     case "start-stage":
       return ` ${action.stage} attempt ${action.attempt}`;
+    case "post-decision-request":
+      return "";
     case "claim":
       return ` ${action.claim.stage} attempt ${action.claim.attempt}`;
     default:

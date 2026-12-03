@@ -67,6 +67,12 @@ export const OPERATIONS = Object.freeze({
     does: "A file's text on the base branch, or null when it is not there (the risk rules).",
     github: "REST `GET repos/{r}/contents/{path}?ref={branch}`, raw media type.",
   },
+  "read-writers": {
+    implemented: true,
+    does: "Which of some logins have write access, so only their replies to a Decision Request count.",
+    github:
+      "REST `GET repos/{r}/collaborators/{login}/permission`, one call per distinct login: `admin` and `write` count; a 404 is not a writer; any other failure throws.",
+  },
   "create-sub-issue": {
     implemented: false,
     does: "Create an issue under a parent (a plan's split).",

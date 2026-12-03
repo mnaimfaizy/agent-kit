@@ -48,6 +48,8 @@ export const STAGE_OF_STATE = Object.freeze({
 export const DEFAULT_CONFIG = Object.freeze({
   max_running: 3,
   max_attempts: 3,
+  // The lowest Risk tier whose plans wait for a person (`none | low | medium | high`).
+  plan_approval: "high",
   // Minutes a Stage's job may run, by Stage. The Claim expires this long after
   // it is written, plus CLAIM_GRACE_MINUTES.
   limits: Object.freeze({

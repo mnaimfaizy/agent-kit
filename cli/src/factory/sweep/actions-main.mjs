@@ -20,6 +20,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
 import { runBuildCheck, runBuildPlan, runBuildPr } from "../build/command.mjs";
+import { runPlanAnswers } from "../decision/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
 import { runQaCheck, runQaStart, runQaTarget } from "../qa/command.mjs";
 import { runReviewCheck, runReviewStart, runReviewTarget } from "../review/command.mjs";
@@ -69,6 +70,8 @@ if (command === undefined) {
   process.exitCode = runFromEnvironment(io);
 } else if (command === "plan-publish") {
   process.exitCode = runPlanPublish({ ...io, args: rest, readResult: readFile });
+} else if (command === "plan-answers") {
+  process.exitCode = runPlanAnswers({ ...io, args: rest });
 } else if (command === "build-plan") {
   process.exitCode = runBuildPlan({ ...io, args: rest, writeFile: writeFileSync });
 } else if (command === "build-check") {
@@ -95,7 +98,7 @@ if (command === undefined) {
   process.exitCode = runSecurityCheck({ ...io, args: rest, appendOutput });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-check, security-target, security-start or security-check`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-check, security-target, security-start or security-check`,
   );
   process.exitCode = 2;
 }

@@ -1,0 +1,48 @@
+{
+  "note": "The swap with no reply: the same.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "body": "## Acceptance criteria\n\n- [ ] The page exists\n",
+        "writers": ["maintainer"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z released=question -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:decision-request attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=approval -->\n## Decision Request: plan 1 waits for you\n\nPlan 1 is ready and the Factory is holding it. Answer Q1; the task builds once you set it to queued.\n\n### Q1: Build this plan?\n\n**Options:**\n\n1. Yes: build it as planned.\n2. No: plan again, with my answer as the feedback.\n\n**Evidence:**\n\n> Plan 1: risk low (Docs only.), size s, held because plan_approval is low.\n> Allowed paths:\n> - `docs/**`\n\n**Recommendation:** Yes, if the Allowed paths and the test plan are what you want built.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:note reason=empty-answer -->\nThis task was set to `factory:queued`, but A1 is empty in the replies from people with write access, so the Factory moved it back to `factory:needs-decision`. Reply to the Decision Request with every `A<n>:` filled in, then set `factory:queued` again."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "queued",
+      "to": "needs-decision",
+      "reason": "empty-answer"
+    }
+  ]
+}

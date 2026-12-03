@@ -1,0 +1,50 @@
+{
+  "note": "Approval is Q1 and the drafted criteria are Q2, in one request.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "plan_approval": "low"
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:planning"],
+        "body": "Make a page.",
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "post-decision-request",
+      "issue": 7,
+      "body": "<!-- factory:decision-request attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=approval,criteria -->\n## Decision Request: plan 1 waits for you\n\nPlan 1 is ready and the Factory is holding it. Answer each question; the task builds once you set it to queued.\n\n### Q1: Build this plan?\n\n**Options:**\n\n1. Yes: build it as planned.\n2. No: plan again, with my answer as the feedback.\n\n**Evidence:**\n\n> Plan 1: risk low (Docs only.), size s, held because plan_approval is low.\n> Allowed paths:\n> - `docs/**`\n\n**Recommendation:** Yes, if the Allowed paths and the test plan are what you want built.\n\n### Q2: The issue lists no acceptance criteria. Use these drafted ones?\n\n**Options:**\n\n1. Yes: use them.\n2. No: plan again, with my criteria in the answer.\n\n**Evidence:**\n\n> Drafted from plan 1's test plan:\n> - The page exists\n\n**Recommendation:** Yes, if they say what done means for this issue.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\nA2:\n```"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "planning",
+      "to": "needs-decision",
+      "reason": "decision-request:approval+criteria"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 1,
+      "reason": "question"
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 // are skipped, and the sweep goes on with the next issue. A Claim that is not
 // read back as the winner fails the same way, so the issue is never moved.
 
+import { latestDecisionRequest } from "../decision/answers.mjs";
 import { claimsOf, sweep } from "./sweep-core.mjs";
 
 class ClaimLost extends Error {}
@@ -21,7 +22,7 @@ export function winningClaim(comments, engine, nowMs) {
 
 /**
  * @param {{
- *   tracker: { readState: Function, readHeadStatuses?: Function, setState: Function, claim: Function, readClaim: Function, release: Function, comment: Function },
+ *   tracker: { readState: Function, readHeadStatuses?: Function, readWriters?: Function, setState: Function, claim: Function, readClaim: Function, release: Function, comment: Function },
  *   engine: { name: string, identity: string, startStage: Function },
  *   config?: object,
  *   killSwitch?: string | undefined,
@@ -61,6 +62,7 @@ export function runSweep({
     const heads = read.issues.flatMap((i) => (i.pulls ?? []).map((p) => p.head)).filter(Boolean);
     if (heads.length) read.statuses = tracker.readHeadStatuses(heads);
   }
+  if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   const actions = sweep({
     read,
     config,
@@ -115,10 +117,42 @@ function apply(action, { tracker, engine, clock }) {
     case "set-state":
       return tracker.setState(action.issue, action.from, action.to);
     case "comment":
+    case "post-decision-request":
       return tracker.comment(action.issue, action.body);
     case "start-stage":
       return engine.startStage(action);
     default:
       throw new Error(`unknown action type ${JSON.stringify(action.type)}`);
+  }
+}
+
+const lower = (login) => String(login ?? "").toLowerCase();
+
+/**
+ * Who has write access, for each queued issue that holds a Decision Request:
+ * the sweep counts a reply only from them. A queued issue is the one a person
+ * just re-queued, so it is the only one whose replies are judged. A failed
+ * read leaves `writers` unset, which the core reads as "cannot judge yet".
+ */
+function attachWriters(read, tracker, engine, log) {
+  const isEngine = (login) =>
+    lower(login).replace(/\[bot\]$/, "") === lower(engine.identity).replace(/\[bot\]$/, "");
+  const cache = new Map();
+  for (const issue of read.issues ?? []) {
+    if (!(issue.labels ?? []).includes("factory:queued")) continue;
+    if (!latestDecisionRequest(issue.comments, isEngine)) continue;
+    const logins = [
+      ...new Set((issue.comments ?? []).map((c) => c.author).filter((a) => a && !isEngine(a))),
+    ];
+    try {
+      const unknown = logins.filter((l) => !cache.has(lower(l)));
+      const writers = new Set(tracker.readWriters(unknown).map(lower));
+      for (const login of unknown) cache.set(lower(login), writers.has(lower(login)));
+      issue.writers = logins.filter((l) => cache.get(lower(l)));
+    } catch (error) {
+      log(
+        `notice #${issue.number}: write access could not be read (${error instanceof Error ? error.message : error}); its Decision Request is not judged this sweep`,
+      );
+    }
   }
 }

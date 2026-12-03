@@ -41,6 +41,18 @@
 //   A Stage check counts only when its creator is the engine's identity
 //   (ADR 0035): a status from anyone else is ignored, as if it were not there.
 //
+//   planning + a valid plan with questions, or held by plan_approval, or for an
+//     issue with no acceptance criteria
+//                              -> post-decision-request, release (question),
+//                                 set-state needs-decision
+//   queued + a Decision Request with an empty answer
+//                              -> comment naming it, set-state needs-decision
+//   queued + an answered Decision Request
+//                              -> the Attempt count starts again from it; an approved plan
+//                                 goes straight to planned, else the plan Stage runs again
+//                                 (the answers reach its brief). Answering alone moves
+//                                 nothing: `needs-decision` is left only by a person.
+//
 // Every other state is observed only: its issue yields no action. The ordered
 // list holds, per issue and in ascending issue number, the actions in the order
 // the shell must apply them. If one fails, the shell skips that issue's later
@@ -49,12 +61,15 @@
 // Actions: claim, release, set-state, comment, start-stage, notice.
 
 import { buildFailureFor, widerPathsRequestFor } from "../build/notes.mjs";
-import { checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
+import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
 import { QA_CONTEXT } from "../checks/qa.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import { SECURITY_CONTEXT, securityPassed } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
+import { latestDecisionRequest, nameAnswers, readAnswers } from "../decision/answers.mjs";
+import { decisionForPlan } from "../decision/plan.mjs";
+import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
 import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
 import {
   CLAIM_GRACE_MINUTES,
@@ -198,12 +213,19 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     const unexpired = live.filter((c) => Date.parse(c.expires) > nowMs);
     // Failed Attempts of one Stage: its Claims released `expired` or `failed`,
     // and those that have expired since.
+    const isEngine = (login) => bare(login) === bare(ctx.engine.identity);
+    // A Decision Request starts the Attempt count again: only Claims written
+    // after the latest one count, so an answered task gets a fresh set.
+    const lastRequest = latestDecisionRequest(issue.comments, isEngine);
+    const afterRequest = (c) => !lastRequest || Number(c.commentId) > Number(lastRequest.commentId);
     const failedOf = (stage) =>
       claims.filter(
-        (c) => c.stage === stage && (c.released === "expired" || c.released === "failed"),
-      ).length + expiredNow.filter((c) => c.stage === stage).length;
+        (c) =>
+          c.stage === stage &&
+          afterRequest(c) &&
+          (c.released === "expired" || c.released === "failed"),
+      ).length + expiredNow.filter((c) => c.stage === stage && afterRequest(c)).length;
     const failed = failedOf("plan");
-    const isEngine = (login) => bare(login) === bare(ctx.engine.identity);
 
     if (state === "planning") {
       if (live.length === 0) {
@@ -223,13 +245,59 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         const answered = plan && plan.claim === current.claim;
         const checked = answered ? checkPlanHeader(plan.data, { trusted: true }) : null;
         if (checked?.ok) {
-          const { questions, split } = checked.header;
-          if (questions?.length || split?.length) {
+          const { split } = checked.header;
+          const want = decisionForPlan({
+            header: checked.header,
+            planNumber: plan.n,
+            planApproval: cfg.plan_approval,
+            // null when this read did not carry the issue's text: no criteria rule then.
+            criteria: typeof issue.body === "string" ? acceptanceCriteria(issue.body) : null,
+          });
+          if (want) {
+            // One request for the plan, posted once: a sweep that ended after
+            // the comment finds it again and only moves the task.
+            const posted = (issue.comments ?? []).slice(
+              (issue.comments ?? []).findIndex((c) => c.id === plan.commentId) + 1,
+            );
+            const already = posted.some(
+              (c) => isEngine(c.author) && parseDecisionRequest(c.body)?.plan === plan.n,
+            );
+            if (!already) {
+              actions.push({
+                type: "post-decision-request",
+                issue: issue.number,
+                body: renderDecisionRequest({
+                  attempt: current.attempt,
+                  plan: plan.n,
+                  kinds: want.kinds,
+                  title: want.title,
+                  intro: want.intro,
+                  questions: want.questions,
+                }),
+              });
+            }
+            actions.push({
+              type: "set-state",
+              issue: issue.number,
+              from: "planning",
+              to: "needs-decision",
+              reason: `decision-request:${want.kinds.join("+")}`,
+            });
+            actions.push({
+              type: "release",
+              issue: issue.number,
+              commentId: current.commentId,
+              reason: "question",
+            });
+            running -= 1;
+            continue;
+          }
+          if (split?.length) {
             actions.push({
               type: "notice",
               issue: issue.number,
-              code: "plan-asks-or-splits",
-              message: `Plan ${plan.n} has ${questions?.length ? "questions" : "a split"}: a later ticket turns that into a Decision Request or sub-issues, so the plan is not moved on.`,
+              code: "plan-splits",
+              message: `Plan ${plan.n} has a split: a later ticket turns that into sub-issues, so the plan is not moved on.`,
             });
             continue;
           }
@@ -733,6 +801,72 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         from: "queued",
         to: "needs-decision",
         reason: "missing-ready-for-agent",
+      });
+      continue;
+    }
+
+    // A person swapped `needs-decision` for `queued` after a Decision Request:
+    // the swap is the re-queue, and it needs the answer to be there.
+    let approved = false;
+    if (lastRequest) {
+      const answered = readAnswers(issue.comments, { isEngine, writers: issue.writers });
+      if (answered.status === "unknown") {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "answer-unreadable",
+          message:
+            "The Decision Request's replies cannot be judged: who has write access could not be read. Left queued until the next sweep.",
+        });
+        continue;
+      }
+      if (answered.status === "empty") {
+        const marker = noteMarker("empty-answer");
+        const body =
+          `${marker}\nThis task was set to \`${stateLabel("queued")}\`, but ${nameAnswers(answered.empty)} ` +
+          `${answered.empty.length === 1 ? "is" : "are"} empty in the replies from people with write access, ` +
+          `so the Factory moved it back to \`${stateLabel("needs-decision")}\`. ` +
+          "Reply to the Decision Request with every `A<n>:` filled in, then set `" +
+          `${stateLabel("queued")}\` again.`;
+        const last = (issue.comments ?? []).at(-1);
+        if (!(last && isEngine(last.author) && last.body === body)) {
+          actions.push({ type: "comment", issue: issue.number, body });
+        }
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "queued",
+          to: "needs-decision",
+          reason: "empty-answer",
+        });
+        continue;
+      }
+      // Approval or drafted criteria, answered yes for the plan still on the issue:
+      // that plan stands, so the task goes on to build without planning again.
+      const plan = latestPlan(issue.comments, isEngine);
+      approved =
+        answered.affirmative &&
+        answered.request.kinds.length > 0 &&
+        !answered.request.kinds.includes("questions") &&
+        plan !== null &&
+        plan.n === answered.request.plan &&
+        checkPlanHeader(plan.data, { trusted: true }).ok;
+    }
+    if (approved) {
+      for (const claim of live) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "stopped",
+        });
+      }
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "queued",
+        to: "planned",
+        reason: "plan-approved",
       });
       continue;
     }

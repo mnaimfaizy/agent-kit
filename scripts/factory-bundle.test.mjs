@@ -121,8 +121,9 @@ test("run by node alone, with the Kill switch on, the bundle makes one GraphQL r
     GITHUB_RUN_ID: "5",
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.calls.match(/^api /gm).length, 1);
-  assert.match(r.calls, /^api graphql /);
+  assert.equal(r.calls.match(/^api graphql /gm).length, 1, "one GraphQL read");
+  // The rest: the default branch, and the factory config read from it.
+  assert.ok(r.calls.match(/^api /gm).length <= 3, r.calls);
   assert.match(r.stdout, /0 actions, 0 failed/);
 });
 

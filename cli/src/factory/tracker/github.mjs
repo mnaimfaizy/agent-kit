@@ -28,6 +28,7 @@ export function buildReadQuery() {
 fragment F on Issue {
   number
   title
+  body
   labels(first: 50) { nodes { name } }
   comments(last: ${PAGE}) { totalCount nodes { databaseId author { login } body createdAt } }
   closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
@@ -49,6 +50,7 @@ export function parseReadResponse(data) {
       byNumber.set(node.number, {
         number: node.number,
         title: node.title ?? "",
+        body: node.body ?? "",
         labels: (node.labels?.nodes ?? []).map((l) => l.name),
         commentsTruncated: (node.comments?.totalCount ?? 0) > PAGE,
         comments: (node.comments?.nodes ?? []).map((c) => ({
@@ -135,6 +137,34 @@ export function createGithubTracker({ gh, repo }) {
         }));
       }
       return out;
+    },
+
+    /**
+     * The logins among `logins` that have write access to the repository
+     * (admin or write; maintain counts as write there): the people whose
+     * reply to a Decision Request counts. A login GitHub does not know as a
+     * collaborator (a bot, a stranger) is not one; any other failure throws,
+     * so a flaky read is never taken for "no write access".
+     */
+    readWriters(logins) {
+      const writers = [];
+      for (const login of [...new Set(logins)]) {
+        if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(login)) continue;
+        const result = gh([
+          "api",
+          `repos/${repo}/collaborators/${login}/permission`,
+          "--jq",
+          ".permission",
+        ]);
+        if (result.status === 0) {
+          if (["admin", "write"].includes(result.stdout.trim())) writers.push(login);
+        } else if (!/\b404\b|Not Found|not a user/i.test(String(result.stderr))) {
+          throw new Error(
+            `gh api collaborators failed: ${String(result.stderr).trim().slice(0, 300)}`,
+          );
+        }
+      }
+      return writers;
     },
 
     setState(issue, from, to) {

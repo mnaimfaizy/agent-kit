@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
 import { createWorkflowEngine } from "../cli/src/factory/engine/workflow-engine.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import { OPERATIONS, OPERATION_NAMES } from "../cli/src/factory/tracker/operations.mjs";
@@ -78,6 +79,25 @@ function fakeGh(repoState) {
       issue.labels = issue.labels.filter((l) => l !== decodeURIComponent(m[2]));
       return ok([]);
     }
+    if ((m = /^api repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)( -X PATCH)?/.exec(joined))) {
+      const comment = repoState.issues
+        .flatMap((i) => i.comments)
+        .find((c) => c.id === Number(m[1]));
+      if (m[2]) comment.body = args.at(-1).replace(/^body=/, "");
+      return ok({ id: comment.id, body: comment.body });
+    }
+    if ((m = /repos\/[^/]+\/[^/]+\/contents\/(.+)\?ref=/.exec(joined))) {
+      if (m[1] === ".github/factory/config.json" && repoState.config !== undefined) {
+        return ok(repoState.config);
+      }
+      return { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
+    }
+    if ((m = /collaborators\/([^/]+)\/permission/.exec(joined))) {
+      const permission = repoState.permissions?.[m[1]];
+      return permission
+        ? ok(`${permission}\n`)
+        : { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
+    }
     if (/actions\/workflows\/.+\/dispatches/.test(joined)) {
       repoState.dispatches.push(args);
       return ok();
@@ -89,6 +109,7 @@ function fakeGh(repoState) {
 const graphqlNode = (i) => ({
   number: i.number,
   title: "t",
+  body: i.body ?? "",
   labels: { nodes: i.labels.map((name) => ({ name })) },
   comments: {
     nodes: i.comments.map((c) => ({
@@ -251,6 +272,7 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "post-comment",
     "edit-comment",
     "read-file",
+    "read-writers",
     "create-sub-issue",
   ]);
   for (const name of OPERATION_NAMES)
@@ -378,4 +400,164 @@ test("a linked pull request is read with its branch, head and the head's check s
 test("the read asks for each pull request's branch and its head commit's rollup state", () => {
   const query = buildReadQuery();
   for (const field of ["headRefName", "statusCheckRollup"]) assert.ok(query.includes(field));
+});
+
+const PLAN_HEADER = {
+  plan_version: 1,
+  risk: "low",
+  risk_reason: "Docs only.",
+  allowed_paths: ["docs/**"],
+  size: "s",
+  qa: "none",
+  test_plan: [{ criterion: "The page exists", check: "manual", how: "Open it." }],
+};
+const planningIssue = (header) => ({
+  number: 7,
+  body: "## Acceptance criteria\n\n- [ ] The page exists\n",
+  labels: ["factory:planning"],
+  comments: [
+    {
+      id: 1,
+      author: "github-actions",
+      body: "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->",
+    },
+    {
+      id: 2,
+      author: "github-actions",
+      body: renderPlanComment({ n: 1, claim: "c7", header, prose: "## Agent plan\n\nDo it." }),
+    },
+  ],
+});
+const sweepOnce = (repoState) => {
+  const { gh, calls } = fakeGh(repoState);
+  const lines = [];
+  const code = runFromEnvironment({
+    gh,
+    env: { GITHUB_REPOSITORY: "o/r", AGENT_KIT_FACTORY_ENABLED: "true", GITHUB_RUN_ID: "42" },
+    identity: "github-actions",
+    clock: () => NOW,
+    nonce: () => "nonce7",
+    out: (l) => lines.push(l),
+    err: (l) => lines.push(l),
+  });
+  return { code, calls, lines };
+};
+
+test("plan_approval comes from the config on the default branch, and low holds a low plan", () => {
+  const repoState = {
+    dispatches: [],
+    config: JSON.stringify({ plan_approval: "low" }),
+    issues: [planningIssue(PLAN_HEADER)],
+  };
+  const { code, lines } = sweepOnce(repoState);
+  assert.equal(code, 0, lines.join("\n"));
+  const issue = repoState.issues[0];
+  assert.deepEqual(issue.labels, ["factory:needs-decision"]);
+  const request = issue.comments.find((c) => c.body.startsWith("<!-- factory:decision-request"));
+  assert.match(request.body, /### Q1: Build this plan\?/);
+});
+
+test("with no config file the default holds only high plans", () => {
+  const repoState = { dispatches: [], issues: [planningIssue(PLAN_HEADER)] };
+  const { code, lines } = sweepOnce(repoState);
+  assert.equal(code, 0, lines.join("\n"));
+  assert.deepEqual(repoState.issues[0].labels, ["factory:planned"]);
+});
+
+test("a config that cannot be read holds every plan, and the sweep says so", () => {
+  const repoState = {
+    dispatches: [],
+    config: '{"plan_approval":"sometimes"}',
+    issues: [planningIssue(PLAN_HEADER)],
+  };
+  const { lines } = sweepOnce(repoState);
+  assert.deepEqual(repoState.issues[0].labels, ["factory:needs-decision"]);
+  assert.ok(
+    lines.some((l) => /plan_approval is "sometimes"/.test(l)),
+    lines.join("\n"),
+  );
+});
+
+test("a re-queued task is judged on the replies of people the repository says have write access", () => {
+  const first = planningIssue(PLAN_HEADER);
+  const repoState = {
+    dispatches: [],
+    config: JSON.stringify({ plan_approval: "low" }),
+    permissions: { maintainer: "write", reader: "read" },
+    issues: [first],
+  };
+  assert.equal(sweepOnce(repoState).code, 0);
+  const issue = repoState.issues[0];
+  // the person answers, and swaps needs-decision for queued; a reader also replies
+  issue.comments.push({ id: 100, author: "reader", body: "A1: no" });
+  issue.comments.push({ id: 101, author: "maintainer", body: "A1: yes" });
+  issue.labels = ["factory:queued", "ready-for-agent"];
+  const { code, lines } = sweepOnce(repoState);
+  assert.equal(code, 0, lines.join("\n"));
+  assert.deepEqual(issue.labels.sort(), ["factory:planned", "ready-for-agent"]);
+});
+
+test("a re-queue with only a stranger's answer goes back to needs-decision, naming the answer", () => {
+  const repoState = {
+    dispatches: [],
+    config: JSON.stringify({ plan_approval: "low" }),
+    permissions: { maintainer: "write" },
+    issues: [planningIssue(PLAN_HEADER)],
+  };
+  assert.equal(sweepOnce(repoState).code, 0);
+  const issue = repoState.issues[0];
+  issue.comments.push({ id: 100, author: "stranger", body: "A1: yes" });
+  issue.labels = ["factory:queued", "ready-for-agent"];
+  assert.equal(sweepOnce(repoState).code, 0);
+  assert.deepEqual(issue.labels.sort(), ["factory:needs-decision", "ready-for-agent"]);
+  assert.match(issue.comments.at(-1).body, /A1 is empty/);
+});
+
+test("readWriters counts admin and write, not read or an unknown login, and a flaky read throws", () => {
+  const calls = [];
+  const gh = (args) => {
+    calls.push(args);
+    const login = /collaborators\/([^/]+)\//.exec(args.join(" "))[1];
+    if (login === "boom") return { status: 1, stdout: "", stderr: "HTTP 502 Bad Gateway" };
+    const permission = { a: "admin", w: "write", r: "read", n: "none" }[login];
+    return permission
+      ? ok(`${permission}\n`)
+      : { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
+  };
+  const tracker = createGithubTracker({ repo: "o/r", gh });
+  assert.deepEqual(tracker.readWriters(["a", "w", "r", "n", "ghost", "w"]), ["a", "w"]);
+  assert.equal(calls.length, 5, "one call per distinct login");
+  assert.throws(() => tracker.readWriters(["boom"]), /collaborators failed/);
+  assert.deepEqual(
+    tracker.readWriters(["not a login!"]),
+    [],
+    "a malformed login is never sent to gh",
+  );
+});
+
+test("the read carries each issue's body", () => {
+  const data = {
+    data: {
+      repository: Object.fromEntries(
+        [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [
+          `s${i}`,
+          {
+            pageInfo: { hasNextPage: false },
+            nodes:
+              i === 0
+                ? [
+                    graphqlNode({
+                      number: 3,
+                      body: "Make it.",
+                      labels: ["factory:queued"],
+                      comments: [],
+                    }),
+                  ]
+                : [],
+          },
+        ]),
+      ),
+    },
+  };
+  assert.equal(parseReadResponse(data).issues[0].body, "Make it.");
 });
