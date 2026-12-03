@@ -257,7 +257,7 @@ function checkCallers({ engine, list, read, tag }) {
     return make(
       "factory-callers",
       "skip",
-      "The Orchestrate engine runs from the CLI: it has no Callers and no bundle.",
+      "The Orchestrate engine runs from the CLI: it has no Callers (its prompt files come with the Kit-owned bundle folder).",
     );
   }
   const have = new Set(

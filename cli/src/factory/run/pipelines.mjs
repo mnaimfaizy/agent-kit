@@ -50,6 +50,12 @@ export { limitFlagsOf };
 
 const PLANNER_PROMPT = ".github/agent-pipeline/planner-prompt.md";
 const HEADER_PROMPT = ".github/agent-factory/planner-header-prompt.md";
+/**
+ * Every path the engine reads through `ctx.readTrusted` (`git show HEAD:<path>`): each must be
+ * in the checked-out commit, so `init --factory --engine orchestrate` writes them all (they are
+ * under the Kit-owned paths `.github/agent-pipeline/` and `.github/agent-factory/`).
+ */
+export const TRUSTED_READS = Object.freeze([PLANNER_PROMPT, HEADER_PROMPT]);
 
 /** One bundle command, run in this process: its exit code, its `key=value` outputs, its lines. */
 function step(command, ctx, args, extraEnv = {}, extra = {}) {
