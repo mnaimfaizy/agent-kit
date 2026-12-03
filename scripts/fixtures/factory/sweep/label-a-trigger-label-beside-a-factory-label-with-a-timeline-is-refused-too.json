@@ -42,7 +42,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:trigger-refused -->\nThis issue carries a Factory label, so the Factory runs its Stages itself and takes a pipeline Trigger label off: `agent:review` was removed and started nothing here. To run a pipeline flow by hand, use an issue without a `factory:*` label."
+      "body": "<!-- factory:trigger-refused v=1 -->\nThis issue carries a Factory label, so the Factory runs its Stages itself and takes a pipeline Trigger label off: `agent:review` was removed and started nothing here. To run a pipeline flow by hand, use an issue without a `factory:*` label."
     }
   ]
 }

@@ -14,8 +14,8 @@ import { releaseClaimBody } from "../sweep/markers.mjs";
 import { writeStageCheck } from "../checks/stage-check.mjs";
 
 const TRACKER_PAGE = 100;
-/** The marker the Factory control issue's body carries (the same text as init's CONTROL_MARKER). */
-const CONTROL_MARKER = "<!-- factory:control -->";
+/** The marker the Factory control issue's body carries (init's CONTROL_MARKER, or the previous version's with no `v`). */
+const CONTROL_MARKER = /<!-- factory:control(?: v=1)? -->/;
 
 /** The one read: an aliased `issues(labels:)` field per state, so no search index lags a fresh label. */
 export function buildReadQuery() {
@@ -318,7 +318,7 @@ export function createGithubTracker({ gh, repo }) {
         [];
       const control = pages
         .flat()
-        .find((i) => !i.pull_request && String(i.body ?? "").includes(CONTROL_MARKER));
+        .find((i) => !i.pull_request && CONTROL_MARKER.test(String(i.body ?? "")));
       if (!control) return null;
       const data = json([
         "api",

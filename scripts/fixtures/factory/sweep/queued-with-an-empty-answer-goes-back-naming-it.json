@@ -40,7 +40,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:note reason=empty-answer -->\nThis task was set to `factory:queued`, but A1 is empty in the replies from people with write access, so the Factory moved it back to `factory:needs-decision`. Reply to the Decision Request with every `A<n>:` filled in, then set `factory:queued` again."
+      "body": "<!-- factory:note v=1 reason=empty-answer -->\nThis task was set to `factory:queued`, but A1 is empty in the replies from people with write access, so the Factory moved it back to `factory:needs-decision`. Reply to the Decision Request with every `A<n>:` filled in, then set `factory:queued` again."
     },
     {
       "type": "set-state",

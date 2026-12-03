@@ -1,7 +1,7 @@
 // The Engine lease (spec #500, ADR 0039): one engine sweeps a repository. It is a
 // comment on the Factory control issue,
 //
-//   <!-- factory:engine id=<uuid> host=<name> expires=<ISO> [released=1] -->
+//   <!-- factory:engine v=1 id=<uuid> host=<name> expires=<ISO> [released=1] -->
 //
 // written when `factory run` starts, read back like a Claim (the oldest live lease
 // wins), renewed every sweep and let go at teardown. A lease that is not renewed
@@ -10,12 +10,14 @@
 // Workflow engine's concurrency group. A pure reader plus three operations over a
 // tracker (`readControl`, `postComment`, `editComment`).
 
+import { VERSION_PATTERN, VERSION_TOKEN } from "../sweep/marker-version.mjs";
+
 /** A lease expires after this many sweeps without a renewal. */
 export const LEASE_MISSED_SWEEPS = 5;
 
 const VALUE = "[A-Za-z0-9._:+-]+";
 const LEASE = new RegExp(
-  `<!-- factory:engine id=(${VALUE}) host=(${VALUE}) expires=(${VALUE})( released=1)? -->`,
+  `<!-- factory:engine${VERSION_PATTERN} id=(${VALUE}) host=(${VALUE}) expires=(${VALUE})( released=1)? -->`,
 );
 
 /** The host name as it can sit in the marker: anything else becomes `-`. */
@@ -24,7 +26,7 @@ export const plainHost = (host) =>
 
 /** The lease comment for an engine. */
 export function renderLease({ id, host, expires, released = false }) {
-  const marker = `<!-- factory:engine id=${id} host=${plainHost(host)} expires=${expires}${released ? " released=1" : ""} -->`;
+  const marker = `<!-- factory:engine${VERSION_TOKEN} id=${id} host=${plainHost(host)} expires=${expires}${released ? " released=1" : ""} -->`;
   return `${marker}\nFactory engine lease: ${plainHost(host)}${released ? " let go." : `, until ${expires}.`}`;
 }
 

@@ -1,4 +1,4 @@
-<!-- factory:decision-request attempt=1 -->
+<!-- factory:decision-request v=1 attempt=1 -->
 <!-- factory:decision-context v=1 plan=2 kinds=approval -->
 ## Decision Request: plan 2 waits for you
 

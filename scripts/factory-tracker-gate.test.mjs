@@ -223,13 +223,13 @@ test("readControl finds the control issue by its marker and reads each comment's
           [
             { number: 2, body: "no marker" },
             { number: 3, pull_request: {}, body: "<!-- factory:control -->" },
-            { number: 4, body: "x <!-- factory:control --> y" },
+            { number: 4, body: "x <!-- factory:control --> y" }, // the previous version, with no `v`
           ],
         ]),
   );
   assert.equal(
     CONTROL_MARKER,
-    "<!-- factory:control -->",
+    "<!-- factory:control v=1 -->",
     "the marker setup writes is the one read",
   );
   assert.deepEqual(t.readControl(), {

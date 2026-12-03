@@ -7,7 +7,9 @@
 //
 // A release edits the marker in place, adding ` released=<reason>` before `-->`.
 
-export const CLAIM_VERSION = 1;
+import { MARKER_VERSION, VERSION_TOKEN } from "./marker-version.mjs";
+
+export const CLAIM_VERSION = MARKER_VERSION;
 
 const VALUE = "[A-Za-z0-9._:+-]+";
 const CLAIM = new RegExp(
@@ -89,7 +91,13 @@ export function releaseClaimBody(body, reason) {
 }
 
 /** The marker of a plain note the sweep leaves, so it is not left twice. */
-export const noteMarker = (reason) => `<!-- factory:note reason=${reason} -->`;
+export const noteMarker = (reason) => `<!-- factory:note${VERSION_TOKEN} reason=${reason} -->`;
+
+/** Whether a body holds the note for `reason`, of this version or the previous one (no `v`). */
+export const hasNote = (body, reason) =>
+  [noteMarker(reason), noteMarker(reason).replace(VERSION_TOKEN, "")].some((m) =>
+    String(body ?? "").includes(m),
+  );
 
 /**
  * The body a voided Claim is rewritten to when the sweep releases it: the same

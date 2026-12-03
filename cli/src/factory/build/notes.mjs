@@ -5,8 +5,8 @@
 // Two comments, both written as the engine and both tied to the Claim they
 // answer by its nonce:
 //
-//   <!-- factory:build-failed claim=<nonce> -->            one failed Attempt
-//   <!-- factory:decision-request kind=wider-paths claim=<nonce> -->
+//   <!-- factory:build-failed v=1 claim=<nonce> -->            one failed Attempt
+//   <!-- factory:decision-request v=1 kind=wider-paths claim=<nonce> -->
 //                                                         the builder needs wider paths
 //
 // The wider-paths request itself comes from the builder as data: the Stage's
@@ -18,11 +18,19 @@
 
 import { untrustedText } from "../checks/plan-header.mjs";
 import { renderDecisionRequest } from "../decision/request.mjs";
+import { VERSION_PATTERN, VERSION_TOKEN } from "../sweep/marker-version.mjs";
 
-const BUILD_FAILURE_MARKER = /^<!-- factory:build-failed claim=([A-Za-z0-9._:+-]+) -->/;
-const WIDER_PATHS_MARKER =
-  /^<!-- factory:decision-request kind=wider-paths claim=([A-Za-z0-9._:+-]+) -->/;
-const BUILD_QUESTIONS_MARKER = /^<!-- factory:build-questions claim=([A-Za-z0-9._:+-]+) -->$/m;
+const BUILD_FAILURE_MARKER = new RegExp(
+  `^<!-- factory:build-failed${VERSION_PATTERN} claim=([A-Za-z0-9._:+-]+) -->`,
+);
+const WIDER_PATHS_MARKER = new RegExp(
+  `^<!-- factory:decision-request${VERSION_PATTERN} kind=wider-paths claim=([A-Za-z0-9._:+-]+) -->`,
+);
+const BUILD_QUESTIONS_MARKER = new RegExp(
+  `^<!-- factory:build-questions${VERSION_PATTERN} claim=([A-Za-z0-9._:+-]+) -->$`,
+  "m",
+);
+const REQUEST_START = new RegExp(`^<!-- factory:decision-request${VERSION_PATTERN} attempt=`);
 const WIDER_PATHS_BLOCK = /^```agent-kit-wider-paths[ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;
 
 export const WIDER_PATHS_TITLE = /^\s*wider-paths:/i;
@@ -36,7 +44,7 @@ export function renderBuildFailure({ claim, attempt, reasons }) {
     .slice(0, 20)
     .map((r) => `- ${untrustedText(String(r).replace(/`/g, "'"), 240)}`);
   return [
-    `<!-- factory:build-failed claim=${claim} -->`,
+    `<!-- factory:build-failed${VERSION_TOKEN} claim=${claim} -->`,
     `The build Stage's attempt ${attempt} ended without a verified head, so nothing was merged forward and the task is built again. It counts as one failed Attempt.`,
     "",
     ...lines,
@@ -119,7 +127,7 @@ export function parseWiderPathsRequest(result) {
 export function renderWiderPathsRequest({ claim, attempt, currentPaths, request }) {
   const list = (paths) => paths.map((p) => `  - \`${p}\``);
   return [
-    `<!-- factory:decision-request kind=wider-paths claim=${claim} -->`,
+    `<!-- factory:decision-request${VERSION_TOKEN} kind=wider-paths claim=${claim} -->`,
     "### Decision Request: widen the Allowed paths of this build?",
     "",
     `**Task:** build Stage, attempt ${attempt}. The builder could not finish inside the plan's Allowed paths and stopped; nothing was pushed.`,
@@ -153,7 +161,7 @@ export function buildQuestionsFor(comments, isEngine, claim) {
   for (const comment of comments ?? []) {
     if (!isEngine(comment.author)) continue;
     const body = String(comment.body ?? "");
-    if (!body.startsWith("<!-- factory:decision-request attempt=")) continue;
+    if (!REQUEST_START.test(body)) continue;
     const match = BUILD_QUESTIONS_MARKER.exec(body);
     if (match && match[1] === claim) return { commentId: comment.id };
   }
@@ -177,5 +185,7 @@ export function renderBuildQuestions({ claim, attempt, plan, questions }) {
     questions,
   });
   const [first, ...rest] = request.split("\n");
-  return [first, `<!-- factory:build-questions claim=${claim} -->`, ...rest].join("\n");
+  return [first, `<!-- factory:build-questions${VERSION_TOKEN} claim=${claim} -->`, ...rest].join(
+    "\n",
+  );
 }

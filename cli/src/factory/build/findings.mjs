@@ -8,9 +8,12 @@
 // line is defused and cut: the text reaches an agent's brief.
 
 import { untrustedText } from "../checks/plan-header.mjs";
+import { VERSION_PATTERN } from "../sweep/marker-version.mjs";
 
-const FINDING_NOTE =
-  /^<!-- factory:(build-failed claim=[A-Za-z0-9._:+-]+|review-findings head=[0-9a-f]{40}|check-failed stage=(?:qa|security) head=[0-9a-f]{40}) -->\n?/;
+const V = VERSION_PATTERN;
+const FINDING_NOTE = new RegExp(
+  `^<!-- factory:(?:build-failed${V} claim=[A-Za-z0-9._:+-]+|review-findings${V} head=[0-9a-f]{40}|check-failed${V} stage=(?:qa|security) head=[0-9a-f]{40}) -->\\n?`,
+);
 
 /** The most notes the brief carries, newest last, and the most text of each. */
 export const MAX_FINDINGS = 5;

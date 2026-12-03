@@ -46,7 +46,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:revert label=factory:queued count=1 actor=mallory at=2026-12-02T09:00:00Z -->\nThe Factory reverted a label move: `factory:queued` was set by mallory and the evidence on this issue does not support it, so it was moved back to `factory:building`. Reverted 1 time; this comment shows the latest actor.\n\nA person with write access may: add `factory:queued` to an issue with no Factory state; add or remove `factory:paused`; set `factory:needs-decision`; swap `factory:needs-decision` for `factory:queued` once answered; set `factory:queued` to restart (Attempts start again); or remove every factory label to withdraw."
+      "body": "<!-- factory:revert v=1 label=factory:queued count=1 actor=mallory at=2026-12-02T09:00:00Z -->\nThe Factory reverted a label move: `factory:queued` was set by mallory and the evidence on this issue does not support it, so it was moved back to `factory:building`. Reverted 1 time; this comment shows the latest actor.\n\nA person with write access may: add `factory:queued` to an issue with no Factory state; add or remove `factory:paused`; set `factory:needs-decision`; swap `factory:needs-decision` for `factory:queued` once answered; set `factory:queued` to restart (Attempts start again); or remove every factory label to withdraw."
     },
     {
       "type": "revert-label",

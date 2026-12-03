@@ -82,7 +82,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:restart at=2026-12-02T09:00:00Z kind=restart actor=alice -->\nThe Factory took a restart by alice as a Human move: its Claims are released and its Attempts start again."
+      "body": "<!-- factory:restart v=1 at=2026-12-02T09:00:00Z kind=restart actor=alice -->\nThe Factory took a restart by alice as a Human move: its Claims are released and its Attempts start again."
     },
     {
       "type": "claim",

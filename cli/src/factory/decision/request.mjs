@@ -3,7 +3,7 @@
 // exact text (scripts/factory-decision-request.test.mjs over
 // scripts/fixtures/factory/decision/).
 //
-//   <!-- factory:decision-request attempt=<n> -->
+//   <!-- factory:decision-request v=1 attempt=<n> -->
 //   <!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria,...> -->
 //   ## Decision Request: <title>
 //   ### Q1: <question>          options, evidence, recommendation
@@ -16,11 +16,14 @@
 // the person's own reply, and only a write user's reply counts (answers.mjs).
 
 import { untrustedText } from "../checks/plan-header.mjs";
+import { VERSION_PATTERN, VERSION_TOKEN } from "../sweep/marker-version.mjs";
 
 /** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, or whether to go on after `max_attempts` failed Attempts. */
 export const DECISION_KINDS = Object.freeze(["questions", "approval", "criteria", "attempts"]);
 
-export const REQUEST_MARKER = /^<!-- factory:decision-request attempt=([1-9][0-9]*) -->/;
+export const REQUEST_MARKER = new RegExp(
+  `^<!-- factory:decision-request${VERSION_PATTERN} attempt=([1-9][0-9]*) -->`,
+);
 const CONTEXT_MARKER =
   /^<!-- factory:decision-context v=1 plan=([1-9][0-9]*) kinds=([a-z,]+) -->$/m;
 const QUESTION_HEADING = /^### Q([1-9][0-9]*): (.*)$/gm;
@@ -73,7 +76,7 @@ export function renderDecisionRequest({ attempt, plan, kinds, title, intro, ques
     ];
   });
   return [
-    `<!-- factory:decision-request attempt=${attempt} -->`,
+    `<!-- factory:decision-request${VERSION_TOKEN} attempt=${attempt} -->`,
     `<!-- factory:decision-context v=1 plan=${plan} kinds=${kinds.join(",")} -->`,
     `## Decision Request: ${line(title, 200)}`,
     "",

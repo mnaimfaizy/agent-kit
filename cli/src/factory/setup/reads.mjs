@@ -3,7 +3,7 @@
 // setup never writes on a guess.
 
 import { REPO_PATTERN } from "../../checks/result.mjs";
-import { CONTROL_MARKER } from "../init/blueprint.mjs";
+import { isControlBody } from "../init/blueprint.mjs";
 
 export class ReadError extends Error {}
 
@@ -74,7 +74,7 @@ export async function readControlIssue(gh, repo) {
     ["issue", "list", "--repo", repo, "--state", "open", "--limit", "500", "--json", "number,body"],
     "gh issue list",
   );
-  return issues.find((i) => String(i.body ?? "").includes(CONTROL_MARKER))?.number ?? null;
+  return issues.find((i) => isControlBody(i.body))?.number ?? null;
 }
 
 export async function readPinned(gh, repo) {

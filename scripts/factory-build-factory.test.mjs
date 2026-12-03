@@ -258,7 +258,7 @@ test("result: questions ends the Stage as a Decision Request tied to the Claim, 
   });
   assert.equal(out.outcome, "questions");
   assert.equal(w.comments.length, 1);
-  assert.match(w.comments[0], /<!-- factory:build-questions claim=c1 -->/);
+  assert.match(w.comments[0], /<!-- factory:build-questions v=1 claim=c1 -->/);
   assert.equal(parseDecisionRequest(w.comments[0]).kinds[0], "questions");
   assert.doesNotMatch(w.comments[0], /factory:build-failed/);
   assert.deepEqual(releases.at(-1).slice(-2), ["--exit-code", "0"]);
@@ -268,7 +268,7 @@ test("a Chief of Staff that ends with no result is one failed Attempt", async ()
   const w = world();
   const { out, releases } = await run(w, async () => 0);
   assert.equal(out.outcome, "failed");
-  assert.match(w.comments[0], /<!-- factory:build-failed claim=c1 -->/);
+  assert.match(w.comments[0], /<!-- factory:build-failed v=1 claim=c1 -->/);
   assert.deepEqual(releases.at(-1).slice(-2), ["--exit-code", "1"]);
 });
 

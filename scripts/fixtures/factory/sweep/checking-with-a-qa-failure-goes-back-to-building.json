@@ -48,7 +48,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:check-failed stage=qa head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe QA Stage failed on pull request #9. The next build Attempt works on a new head."
+      "body": "<!-- factory:check-failed v=1 stage=qa head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe QA Stage failed on pull request #9. The next build Attempt works on a new head."
     },
     {
       "type": "claim",

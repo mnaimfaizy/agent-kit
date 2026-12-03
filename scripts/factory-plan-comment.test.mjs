@@ -34,7 +34,7 @@ const body = (n = 1, claim = "c1", prose = "## Agent plan\n\nDo it.") =>
 test("a plan comment is the marker with plan=n, the fenced header, then the prose", () => {
   const text = body(2, "c9");
   const lines = text.split("\n");
-  assert.equal(lines[0], "<!-- agent-kit-plan plan=2 claim=c9 -->**Plan 2**");
+  assert.equal(lines[0], "<!-- agent-kit-plan v=1 plan=2 claim=c9 -->**Plan 2**");
   assert.equal(lines[1], "```agent-kit-plan");
   assert.ok(lines.indexOf("```", 2) > 2);
   assert.ok(text.endsWith("## Agent plan\n\nDo it."));
@@ -103,7 +103,7 @@ test("a new plan marks the previous comment superseded in its first line, with a
   const next = supersededBody(old, 2, url);
   assert.equal(
     next.split("\n")[0],
-    `<!-- agent-kit-plan plan=1 claim=c1 superseded_by=2 -->[Superseded by plan 2](${url})`,
+    `<!-- agent-kit-plan v=1 plan=1 claim=c1 superseded_by=2 -->[Superseded by plan 2](${url})`,
   );
   const parsed = parsePlanComment(next);
   assert.equal(parsed.n, 1);

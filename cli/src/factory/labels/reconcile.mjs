@@ -24,13 +24,13 @@ import { PAUSED_LABEL, stateLabel, stateOfLabel } from "../sweep/states.mjs";
 import { humanMoveKind } from "./moves.mjs";
 import {
   findRevert,
+  isTriggerRefused,
   parseRevert,
   plain,
   renderRestart,
   renderRevert,
   renderTriggerRefused,
   restartsOf,
-  TRIGGER_REFUSED_MARKER,
 } from "./revert.mjs";
 import { pausedMove, stateMoves } from "./timeline.mjs";
 
@@ -60,9 +60,7 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers }) {
   if (triggers.length) {
     for (const label of triggers)
       actions.push({ type: "remove-label", issue: n, label, reason: "trigger-label" });
-    const said = (issue.comments ?? []).some(
-      (c) => isEngine(c.author) && String(c.body).startsWith(TRIGGER_REFUSED_MARKER),
-    );
+    const said = (issue.comments ?? []).some((c) => isEngine(c.author) && isTriggerRefused(c.body));
     if (!said) actions.push({ type: "comment", issue: n, body: renderTriggerRefused(triggers) });
   }
 

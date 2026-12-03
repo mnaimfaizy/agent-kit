@@ -452,7 +452,7 @@ test("a reviewing task is reviewed: the Stage starts once, only the engine's Sta
     claim: "n7a2",
   });
   const bodies = tracker.state.get(7).comments.map((c) => c.body);
-  assert.ok(bodies.some((b) => b.includes(`factory:review-findings head=${HEAD}`)));
+  assert.ok(bodies.some((b) => b.includes(`factory:review-findings v=1 head=${HEAD}`)));
   assert.equal(parseClaim(bodies.find((b) => b.includes("claim=n7a1"))).released, "failed");
 
   // A pass, on a task back in reviewing, moves it to checking.

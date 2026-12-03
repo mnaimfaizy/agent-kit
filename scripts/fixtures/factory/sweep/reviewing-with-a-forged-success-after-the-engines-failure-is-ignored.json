@@ -53,7 +53,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:review-findings head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe review Stage asked for changes on pull request #9 (changes requested). The findings are its open review threads, which the next build Attempt works from."
+      "body": "<!-- factory:review-findings v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe review Stage asked for changes on pull request #9 (changes requested). The findings are its open review threads, which the next build Attempt works from."
     },
     {
       "type": "release",

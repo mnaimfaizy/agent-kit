@@ -184,7 +184,7 @@ test("a new plan is plan n+1, and the previous comment's first line becomes a li
   assert.equal(patch.path, "repos/o/r/issues/comments/5");
   assert.equal(
     patch.body.split("\n")[0],
-    "<!-- agent-kit-plan plan=1 claim=c0 superseded_by=2 -->[Superseded by plan 2](https://github.com/o/r/issues/7#issuecomment-1000)",
+    "<!-- agent-kit-plan v=1 plan=1 claim=c0 superseded_by=2 -->[Superseded by plan 2](https://github.com/o/r/issues/7#issuecomment-1000)",
   );
 });
 
@@ -194,7 +194,7 @@ test("a malformed header is one failure note and no plan", () => {
   assert.equal(out.outcome, "failed");
   assert.equal(posted(github).length, 1);
   const note = posted(github)[0].body;
-  assert.match(note, /^<!-- factory:plan-failed claim=c7 -->/);
+  assert.match(note, /^<!-- factory:plan-failed v=1 claim=c7 -->/);
   assert.doesNotMatch(note, /agent-kit-plan plan=/);
   assert.match(note, /unknown key/);
 });
@@ -209,7 +209,7 @@ test("no result, a result with no header block, and a result that is too big eac
     const github = fakeGithub();
     assert.equal(run(github, { result }).outcome, "failed");
     assert.equal(posted(github).length, 1);
-    assert.match(posted(github)[0].body, /^<!-- factory:plan-failed claim=c7 -->/);
+    assert.match(posted(github)[0].body, /^<!-- factory:plan-failed v=1 claim=c7 -->/);
   }
 });
 
@@ -333,7 +333,7 @@ process.stdout.write(args.includes("POST") ? JSON.stringify({ id: 1, html_url: "
     .map((l) => JSON.parse(l))
     .filter((c) => c.args.includes("POST"));
   assert.equal(posts.length, 1);
-  assert.match(JSON.parse(posts[0].input).body, /^<!-- factory:plan-failed claim=c7 -->/);
+  assert.match(JSON.parse(posts[0].input).body, /^<!-- factory:plan-failed v=1 claim=c7 -->/);
 });
 
 test("the command refuses a missing repository and a bad option before any write", async () => {

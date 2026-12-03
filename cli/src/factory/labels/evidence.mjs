@@ -33,6 +33,7 @@ import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { parseDecisionRequest } from "../decision/request.mjs";
 import { latestPlan } from "../plan/comment.mjs";
+import { VERSION_PATTERN } from "../sweep/marker-version.mjs";
 import { buildBranch } from "../sweep/states.mjs";
 
 /** The evidence rank a label needs; `queued` and `needs-decision` rest on their own rules. */
@@ -57,7 +58,12 @@ const STATE_OF_RANK = Object.freeze({
 
 const STAGE_RANK = Object.freeze({ plan: 2, build: 4, review: 5 });
 
-const NOT_READY = /<!-- factory:note reason=(?:not-ready|empty-answer) -->/;
+const NOT_READY = new RegExp(
+  `<!-- factory:note${VERSION_PATTERN} reason=(?:not-ready|empty-answer) -->`,
+);
+const WIDER_PATHS_REQUEST = new RegExp(
+  `^<!-- factory:decision-request${VERSION_PATTERN} kind=wider-paths `,
+);
 
 /**
  * @param {{
@@ -151,8 +157,6 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
 function wider(issue, isEngine, newestClaim) {
   return (issue.comments ?? []).some(
     (c) =>
-      isEngine(c.author) &&
-      Number(c.id) > newestClaim &&
-      /^<!-- factory:decision-request kind=wider-paths /.test(String(c.body)),
+      isEngine(c.author) && Number(c.id) > newestClaim && WIDER_PATHS_REQUEST.test(String(c.body)),
   );
 }

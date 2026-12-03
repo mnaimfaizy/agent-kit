@@ -76,7 +76,7 @@
     {
       "type": "comment",
       "issue": 6,
-      "body": "<!-- factory:check-failed stage=qa head=cccccccccccccccccccccccccccccccccccccccc -->\nThe QA Stage failed on pull request #60. The next build Attempt works on a new head."
+      "body": "<!-- factory:check-failed v=1 stage=qa head=cccccccccccccccccccccccccccccccccccccccc -->\nThe QA Stage failed on pull request #60. The next build Attempt works on a new head."
     },
     {
       "type": "notice",

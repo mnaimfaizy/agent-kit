@@ -142,7 +142,7 @@ test("a diff outside the Allowed paths is one failed Attempt: a note for the Cla
   const r = check({ files: { "docs/a.md": "a\n", "cli/x.mjs": "x\n" } });
   assert.equal(r.code, 1);
   assert.ok(r.outputs.includes("ending=failed"));
-  assert.match(r.note, /^<!-- factory:build-failed claim=b7 -->/);
+  assert.match(r.note, /^<!-- factory:build-failed v=1 claim=b7 -->/);
   assert.match(r.note, /1 path\(s\) outside the plan's Allowed paths/);
   assert.match(r.note, /cli\/x\.mjs/);
   assert.doesNotMatch(r.note, /docs\/a\.md/);
@@ -193,7 +193,7 @@ test("a wider-paths result leaves one Decision Request for the Claim, pushes not
   const r = check({ files: {}, result });
   assert.equal(r.code, 0, r.errs.join("\n"));
   assert.ok(r.outputs.includes("ending=wider-paths"));
-  assert.match(r.note, /^<!-- factory:decision-request kind=wider-paths claim=b7 -->/);
+  assert.match(r.note, /^<!-- factory:decision-request v=1 kind=wider-paths claim=b7 -->/);
   assert.match(r.note, /cli\/src\/schema\/\*\*/);
   assert.match(r.note, /docs\/\*\*/);
   const comments = [{ id: 1, author: BOT, body: r.note }];
@@ -240,7 +240,7 @@ test("build-plan writes the latest plan and its Allowed paths", () => {
   });
   assert.equal(code, 0);
   assert.equal(files["paths.txt"], "cli/**\n");
-  assert.match(files["plan.md"], /^<!-- agent-kit-plan plan=2 claim=c1 -->/);
+  assert.match(files["plan.md"], /^<!-- agent-kit-plan v=1 plan=2 claim=c1 -->/);
 });
 
 test("build-plan with no valid plan exits 1", () => {
@@ -293,7 +293,7 @@ test("build-plan hands the next Attempt the engine's own failure notes, defused,
       `<!-- factory:review-findings head=${head} -->\nThe review Stage asked for changes on pull request #9 (a test is missing).`,
     ),
   ]);
-  assert.match(out, /^<!-- agent-kit-plan plan=1 claim=c1 -->/);
+  assert.match(out, /^<!-- agent-kit-plan v=1 plan=1 claim=c1 -->/);
   assert.match(out, /## Findings from earlier Attempts/);
   assert.match(out, /leaves the Allowed paths/);
   assert.match(out, /a test is missing/);

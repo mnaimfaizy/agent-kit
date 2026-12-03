@@ -132,7 +132,8 @@ import { evidenceOf } from "../labels/evidence.mjs";
 import { reconcileIssue } from "../labels/reconcile.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { applyVoid } from "../labels/voided.mjs";
-import { noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import { hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
   CLAIM_GRACE_MINUTES,
@@ -166,7 +167,7 @@ const buildPullOf = (issue, claims) => {
 
 /** The marker of the engine's note that a Stage check failed on a head. */
 const checkFailedMarker = (stage, head) =>
-  `<!-- factory:check-failed stage=${stage} head=${head} -->`;
+  `<!-- factory:check-failed${VERSION_TOKEN} stage=${stage} head=${head} -->`;
 
 /** The heads the engine has noted a failed QA or security check on. */
 const failedCheckHeads = (issue, isEngine) =>
@@ -176,7 +177,10 @@ const failedCheckHeads = (issue, isEngine) =>
       .flatMap((c) =>
         [
           ...String(c.body).matchAll(
-            /<!-- factory:check-failed stage=(?:qa|security) head=([0-9a-f]{40}) -->/g,
+            new RegExp(
+              `<!-- factory:check-failed${VERSION_PATTERN} stage=(?:qa|security) head=([0-9a-f]{40}) -->`,
+              "g",
+            ),
           ),
         ].map((m) => m[1]),
       ),
@@ -1020,9 +1024,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         // Under the Daily cap a task that cannot start its next build waits as it is: nothing
         // is released or noted yet, so the Attempt is counted once, when the build starts.
         if (failedAttempts < cfg.max_attempts && !admit(issue, "build")) continue;
-        const note = `<!-- factory:review-findings head=${pull.head} -->`;
+        const note = `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->`;
+        const previousNote = note.replace(VERSION_TOKEN, "");
         const last = (issue.comments ?? []).filter(
-          (c) => isEngine(c.author) && c.body.includes(note),
+          (c) => isEngine(c.author) && (c.body.includes(note) || c.body.includes(previousNote)),
         );
         if (last.length === 0) {
           actions.push({
@@ -1181,7 +1186,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       };
       for (const stage of failedStages) {
         const marker = checkFailedMarker(stage, pull.head);
-        if ((issue.comments ?? []).some((c) => isEngine(c.author) && c.body.includes(marker))) {
+        if (
+          (issue.comments ?? []).some(
+            (c) =>
+              isEngine(c.author) &&
+              (c.body.includes(marker) || c.body.includes(marker.replace(VERSION_TOKEN, ""))),
+          )
+        ) {
           continue;
         }
         actions.push({
@@ -1280,7 +1291,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const noted =
         last &&
         sweepBare(last.author) === sweepBare(ctx.engine.identity) &&
-        String(last.body).includes(marker);
+        hasNote(last.body, "not-ready");
       if (!noted) {
         actions.push({
           type: "comment",
@@ -1325,7 +1336,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           "Reply to the Decision Request with every `A<n>:` filled in, then set `" +
           `${stateLabel("queued")}\` again.`;
         const last = (issue.comments ?? []).at(-1);
-        if (!(last && isEngine(last.author) && last.body === body)) {
+        // The same note written by the previous version (no `v` in its marker) is the same note.
+        const sameBody = (text) => text === body || text === body.replace(VERSION_TOKEN, "");
+        if (!(last && isEngine(last.author) && sameBody(last.body))) {
           actions.push({ type: "comment", issue: issue.number, body });
         }
         actions.push({

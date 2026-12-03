@@ -66,7 +66,7 @@ test("the request starts with its marker, and the parser reads it back", () => {
     readFileSync(new URL("plan-approval-and-drafted-criteria.input.json", DIR), "utf8"),
   );
   const body = render(input);
-  assert.ok(body.startsWith("<!-- factory:decision-request attempt=2 -->\n"));
+  assert.ok(body.startsWith("<!-- factory:decision-request v=1 attempt=2 -->\n"));
   const parsed = parseDecisionRequest(body);
   assert.equal(parsed.attempt, 2);
   assert.equal(parsed.plan, 3);

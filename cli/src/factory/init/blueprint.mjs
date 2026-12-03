@@ -12,7 +12,10 @@ export const CONFIG_EXAMPLE = "examples/factory/factory-config.json";
 export const RISK_RULES_EXAMPLE = "examples/factory/risk-rules.json";
 export const CALLERS_DIR = "examples/factory/";
 export const RULESET_NAME = "Agent-kit Factory: default branch";
-export const CONTROL_MARKER = "<!-- factory:control -->";
+export const CONTROL_MARKER = "<!-- factory:control v=1 -->";
+/** The control issue's body marker, of this version or the previous one (no `v`). */
+export const CONTROL_MARKER_PATTERN = /<!-- factory:control(?: v=1)? -->/;
+export const isControlBody = (body) => CONTROL_MARKER_PATTERN.test(String(body ?? ""));
 
 const CALLER_NAME = /^factory-[a-z][a-z0-9-]*\.yml$/;
 const KIT_PIN =

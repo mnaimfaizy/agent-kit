@@ -6,31 +6,35 @@
 // highest `n` is read. Pure: no IO. Contract suite:
 // scripts/factory-plan-comment.test.mjs.
 //
-//   <!-- agent-kit-plan plan=2 claim=<nonce> -->**Plan 2**
+//   <!-- agent-kit-plan v=1 plan=2 claim=<nonce> -->**Plan 2**
 //   ```agent-kit-plan
 //   { ...the header, as JSON... }
 //   ```
 //   <the prose>
 //
 // A superseded comment's first line is
-// `<!-- agent-kit-plan plan=1 claim=<nonce> superseded_by=2 -->[Superseded by plan 2](<url>)`,
+// `<!-- agent-kit-plan v=1 plan=1 claim=<nonce> superseded_by=2 -->[Superseded by plan 2](<url>)`,
 // and its header gains `superseded_by`.
 
 import { checkPlanHeader, parseHeaderBlock, untrustedText } from "../checks/plan-header.mjs";
+import { VERSION_PATTERN, VERSION_TOKEN } from "../sweep/marker-version.mjs";
 
 /** The plan comment's marker, the existing planner marker with the plan number and the Claim it answers. */
-const PLAN_MARKER =
-  /^<!-- agent-kit-plan plan=([1-9][0-9]*) claim=([A-Za-z0-9._:+-]+)(?: superseded_by=([1-9][0-9]*))? -->/;
+const PLAN_MARKER = new RegExp(
+  `^<!-- agent-kit-plan${VERSION_PATTERN} plan=([1-9][0-9]*) claim=([A-Za-z0-9._:+-]+)(?: superseded_by=([1-9][0-9]*))? -->`,
+);
 
 /** The note the trusted step leaves when a Stage ends with no usable plan: one failed Attempt. */
-const FAILURE_MARKER = /^<!-- factory:plan-failed claim=([A-Za-z0-9._:+-]+) -->/;
+const FAILURE_MARKER = new RegExp(
+  `^<!-- factory:plan-failed${VERSION_PATTERN} claim=([A-Za-z0-9._:+-]+) -->`,
+);
 
 /** The most the plan comment holds, as GitHub caps a comment at 65536 characters. */
 export const PLAN_COMMENT_CAP = 65_536;
 export const PROSE_CAP = 55_000;
 
 const planMarker = (n, claim, supersededBy) =>
-  `<!-- agent-kit-plan plan=${n} claim=${claim}${supersededBy ? ` superseded_by=${supersededBy}` : ""} -->`;
+  `<!-- agent-kit-plan${VERSION_TOKEN} plan=${n} claim=${claim}${supersededBy ? ` superseded_by=${supersededBy}` : ""} -->`;
 
 /** The header as JSON that cannot close its own fence or open markup. */
 function headerJson(header) {
@@ -120,7 +124,7 @@ export function renderPlanFailure({ claim, attempt, reasons }) {
     .slice(0, 10)
     .map((r) => `- ${untrustedText(String(r).replace(/`/g, "'"), 200)}`);
   return [
-    `<!-- factory:plan-failed claim=${claim} -->`,
+    `<!-- factory:plan-failed${VERSION_TOKEN} claim=${claim} -->`,
     `The plan Stage's attempt ${attempt} left no usable plan, so nothing was published and planning runs again. It counts as one failed Attempt.`,
     "",
     ...lines,

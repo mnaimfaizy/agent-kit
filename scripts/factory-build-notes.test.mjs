@@ -75,7 +75,7 @@ test("the Decision Request carries the request, its Claim marker and the current
     currentPaths: ["docs/**"],
     request: { paths: ["cli/src/**"], reason: "line one\nline two" },
   });
-  assert.match(body, /^<!-- factory:decision-request kind=wider-paths claim=n7 -->/);
+  assert.match(body, /^<!-- factory:decision-request v=1 kind=wider-paths claim=n7 -->/);
   assert.match(body, /\*\*Q1\.\*\*/);
   assert.match(body, /`cli\/src\/\*\*`/);
   assert.match(body, /`docs\/\*\*`/);
