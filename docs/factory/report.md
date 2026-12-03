@@ -71,7 +71,7 @@ The next bar:
 - **3 to 4:** the same for `medium`, counted from tier-only holds.
 - **4:** none.
 
-The tracker does not say when Phase 1 began, so the window `--since` stands in for "since Phase 1 began": pass the days since it did. A Consumer may tighten the bars; the report uses the spec defaults. Phases are never moved by the report: people change autonomy, by a pull request.
+The tracker does not say when Phase 1 began, so the window `--since` stands in for "since Phase 1 began": pass the days since it did. A Consumer may tighten the bars; the report uses the spec defaults. Phases are never moved by the report: people change autonomy, by a pull request. The path from Phase 0 to 3 is in [Rollout phases](rollout.md).
 
 ## The `--json` shape
 

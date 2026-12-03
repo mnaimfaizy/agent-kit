@@ -27,7 +27,7 @@ It writes only local files, from the tag you name. It asks for `--tag`, `--codeo
 | `.github/CODEOWNERS` (or `CODEOWNERS`) | One line each for `/.github/workflows/`, `/.github/factory/` and `/.github/agent-factory/`, owned by `--codeowners`. Added to the file you have; a path that already has a line is left, and no line is changed.                       |
 | Kit-owned paths                        | Copied whole from the tag, as `init` does, `.github/agent-factory/` (the sweep, bundled) among them. On the Orchestrate engine the CLI carries the sweep, so that one path is not written.                                             |
 
-The config is written with the Kill switch off, which is Phase 0 of the rollout. A file that already exists stops the command and nothing is written, unless you pass `--force`; Kit-owned paths that already match the tag are left as they are. `upgrade` later replaces only the bundle and the Callers' pins.
+The config is written with the Kill switch off, which is Phase 0 of the [rollout](rollout.md). A file that already exists stops the command and nothing is written, unless you pass `--force`; Kit-owned paths that already match the tag are left as they are. `upgrade` later replaces only the bundle and the Callers' pins.
 
 `init --factory --engine orchestrate` writes the same files without the Callers and the bundle, and nothing for the App. Its printed steps name the PAT and link [the host recipe](host.md).
 

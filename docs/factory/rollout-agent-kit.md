@@ -1,0 +1,50 @@
+# Agent-kit's rollout, and the `fastapi_rbac` proving plan
+
+Agent-kit is the first Factory, on the Workflow engine, and its rollout is the worked case for [Rollout phases](rollout.md). This page is **ready to fill**: the maintainer records each date and links each bar's output as the phase is reached. Nothing here is a result yet. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500) (Definition of done).
+
+On Agent-kit the maintainer queues only issues expected to be `low`, two to three a week, with a Daily cap of one `l` build plus its review, QA and security caps.
+
+## The rollout table
+
+One row per bar. Before a phase pull request, run the command in the row's second column, save its output where the pull request can link it, and fill the row. A bar is met only when `next.met` is `true` in the output. `--since` is the days since Phase 1 began (`7d`, `30d` or `90d`).
+
+| Bar    | Command                                              | Date reached | `factory report --json` output | Pull request that moved the phase |
+| ------ | ---------------------------------------------------- | ------------ | ------------------------------ | --------------------------------- |
+| 0 to 1 | `agent-kit factory report --json --since 7d`         |              |                                |                                   |
+| 1 to 2 | `agent-kit factory report --json --since 30d`        |              |                                |                                   |
+| 2 to 3 | `agent-kit factory report --json --gate --since 30d` |              |                                |                                   |
+| 3 to 4 | `agent-kit factory report --json --gate --since 30d` |              |                                |                                   |
+
+Phase 3 on the Workflow engine is what makes v1 done. The 3 to 4 row is optional and may stay empty.
+
+## The `fastapi_rbac` proving plan
+
+The Orchestrate engine ships as **preview** ([the engine](engine.md)). It is proven on a second Consumer, `fastapi_rbac`, on Linux with [the host recipe](host.md). Passing the plan below removes the preview marker: the engine's startup line and the docs that say preview. The Windows and macOS recipes stay documented but unproven in v1.
+
+`fastapi_rbac` must have:
+
+1. **Reached Phase 3** on Linux, by [the same phases and bars](rollout.md), with **at least 5 gate merges** made with the PAT, none reverted within 7 days.
+2. **Passed the seven drills** below, each with evidence on the tracker.
+3. **Shown structural parity:** a schema-valid record for every Stage run, Delegations linked by `parent_run_id`, complete release comments, and `factory report` unchanged with zero missing or edited token totals (`token_totals` in the `--json` output).
+
+| Result                                | Value |
+| ------------------------------------- | ----- |
+| Date Phase 3 was reached              |       |
+| Gate merges with the PAT (at least 5) |       |
+| Reverted within 7 days (none)         |       |
+| Missing or edited token totals (zero) |       |
+| Date the preview marker came off      |       |
+
+## The seven drills
+
+Each drill is done on `fastapi_rbac`, on Linux, and its evidence is a link to the issue, comment, label history or Run Record that shows it. A drill whose evidence is only the host's log has not passed.
+
+- [ ] **Drill 1: restart mid-build.** Stop the engine hard during a build and start it again. Evidence: the dead run's Claim is released `engine-restart` and costs no Attempt; the build starts again at the same Attempt ([the engine](engine.md#starting-stopping-and-sleeping)).
+- [ ] **Drill 2: sleep during a Claim.** Suspend the host while a Stage holds a Claim, then wake it. Evidence: the Claim expired or finished as the evidence says, with the right Attempt count, and nothing ran twice ([attempts](attempts.md)).
+- [ ] **Drill 3: drain on stop.** Send the first Ctrl-C, or run `agent-kit factory stop`, with Stages running. Evidence: running Stages finished or were cancelled within `--drain`; their Claims are released `stopped` (never an Attempt) and their tasks moved back ([pause](pause.md)).
+- [ ] **Drill 4: Engine lease refusal.** Start a second engine on the same repository. Evidence: it refuses, names the host that holds the lease, and the first engine carries on ([the Engine lease](engine.md#one-engine-per-repository)).
+- [ ] **Drill 5: an answered Decision Request.** Let a plan ask, answer with `A<n>:` lines. Evidence: one Decision Request, the answer comment, and the task resumed from it ([Decision Requests](decisions.md)).
+- [ ] **Drill 6: Kill switch drain.** Set `AGENT_KIT_FACTORY_ENABLED` to anything but `true` while Stages run. Evidence: nothing new started or moved, running Stages finished, and turning it back on resumed the work ([pause](pause.md)).
+- [ ] **Drill 7: `factory:paused` cancel.** Add `factory:paused` to a task with a live Claim. Evidence: the Stage was cancelled, the Claim released `paused` with no Attempt used, and removing the label resumed the task ([pause](pause.md#factorypaused)).
+
+When all three of the plan's parts hold, the maintainer removes the preview marker by pull request and records the date above.
