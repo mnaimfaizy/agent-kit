@@ -3,9 +3,7 @@
   "now": "2026-12-03T00:00:00Z",
   "days": 30,
   "read": {
-    "writers": [
-      "maintainer"
-    ],
+    "writers": ["maintainer"],
     "configText": null,
     "configProblem": null,
     "killSwitch": "true",
@@ -16,9 +14,7 @@
         "state": "CLOSED",
         "closedAt": "2026-11-12T00:00:00Z",
         "createdAt": "2026-11-01T00:00:00Z",
-        "labels": [
-          "factory:merged"
-        ],
+        "labels": ["factory:merged"],
         "comments": [],
         "events": [
           {
@@ -33,9 +29,7 @@
             "kind": "issue",
             "number": 900,
             "createdAt": "2026-11-14T00:00:00Z",
-            "labels": [
-              "regression"
-            ]
+            "labels": ["regression"]
           }
         ],
         "pulls": [
@@ -66,9 +60,7 @@
         "state": "CLOSED",
         "closedAt": "2026-11-05T00:00:00Z",
         "createdAt": "2026-11-01T00:00:00Z",
-        "labels": [
-          "factory:merged"
-        ],
+        "labels": ["factory:merged"],
         "comments": [],
         "events": [],
         "refs": [],
@@ -100,9 +92,7 @@
         "state": "CLOSED",
         "closedAt": "2026-11-20T00:00:00Z",
         "createdAt": "2026-11-01T00:00:00Z",
-        "labels": [
-          "factory:merged"
-        ],
+        "labels": ["factory:merged"],
         "comments": [],
         "events": [],
         "refs": [],
@@ -134,9 +124,7 @@
         "state": "CLOSED",
         "closedAt": "2026-11-21T00:00:00Z",
         "createdAt": "2026-11-01T00:00:00Z",
-        "labels": [
-          "factory:merged"
-        ],
+        "labels": ["factory:merged"],
         "comments": [],
         "events": [],
         "refs": [],
@@ -168,9 +156,7 @@
         "state": "CLOSED",
         "closedAt": "2026-11-22T00:00:00Z",
         "createdAt": "2026-11-01T00:00:00Z",
-        "labels": [
-          "factory:needs-decision"
-        ],
+        "labels": ["factory:needs-decision"],
         "comments": [],
         "events": [],
         "refs": [],
@@ -202,9 +188,7 @@
         "state": "CLOSED",
         "closedAt": "2026-11-23T00:00:00Z",
         "createdAt": "2026-11-01T00:00:00Z",
-        "labels": [
-          "factory:merged"
-        ],
+        "labels": ["factory:merged"],
         "comments": [],
         "events": [],
         "refs": [],
