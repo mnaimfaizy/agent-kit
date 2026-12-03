@@ -117,7 +117,7 @@ jobs:
           STAGE: plan
           TASK: ${{ inputs.issue }}
           ATTEMPT: ${{ inputs.attempt }}
-          HEAD_SHA: ${{ github.sha }}
+          # A plan runs on no head: its record has none.
           STAGE_CODE: ${{ needs.plan.outputs.stage_code }}
           STAGE_USAGE: ${{ needs.plan.outputs.stage_usage }}
           AGENT_KIT_RECORDS_SINK: ${{ vars.AGENT_KIT_RECORDS_SINK }}

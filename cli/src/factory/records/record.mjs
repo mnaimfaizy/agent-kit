@@ -161,7 +161,8 @@ const RUN_KEYS = Object.freeze([
   "denials",
   "duration_seconds",
 ]);
-const REQUIRED = RUN_KEYS.slice(0, 12);
+const OPTIONAL = Object.freeze(["tokens", "model_requests", "denials", "duration_seconds"]);
+const REQUIRED = RUN_KEYS.filter((key) => !OPTIONAL.includes(key));
 
 /** This job's copy of the safe-field check for a Stage record: a closed shape of ids, numbers and enums. */
 export function checkStageRecord(record) {
@@ -186,7 +187,7 @@ export function checkStageRecord(record) {
     typeof run.repo === "string" && REPO.test(run.repo) && run.repo === run.repo.toLowerCase(),
   );
   bad("kind", run.kind === "stage");
-  bad("engine", run.engine === "workflow");
+  bad("engine", run.engine === "workflow" || run.engine === "orchestrate");
   bad("stage", STAGES.includes(run.stage));
   bad("task", int(run.task) && run.task >= 1);
   bad(
