@@ -22,7 +22,7 @@ How each Caller gets the flags:
 - **Review and security** read them in the Caller's trusted `target` job and pass them as the reusable's `factory_flags` input, which the Launcher step accepts only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>` with whole numbers.
 - **QA** has no agent yet (below): its Caller reads and checks `limits.qa` and no more.
 
-`minutes` bounds the agent step. The sandbox's setup runs on its own clock before it (10 minutes for a plan, 20 for a build), and the Claim expires `minutes` plus 15 minutes after it is written, so a Stage that uses its whole `minutes` and a long setup can outlast its Claim. The sweep then cancels the run and counts an expired Attempt. A build's job timeout is 150 minutes in a Factory run, so the largest `limits.build.minutes` (120, size `l`) is the Launcher's to end.
+`minutes` bounds the agent step. The sandbox's setup runs on its own clock before it (10 minutes for a plan, 20 for a build), and the Claim expires the Stage's `minutes` plus 15 minutes after it is written (for the build, the `minutes` of the row its [Task size](#task-size-and-the-builds-cap) names: `s`, `m` or `l`), so a Stage that uses its whole `minutes` and a long setup can outlast its Claim. The sweep then cancels the run and counts an expired Attempt. A build's job timeout is 150 minutes in a Factory run, so the largest `limits.build.minutes` (120, size `l`) is the Launcher's to end.
 
 ## Task size and the build's cap
 

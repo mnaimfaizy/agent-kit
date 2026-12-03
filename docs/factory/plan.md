@@ -70,6 +70,8 @@ A plan that is valid for the Claim but written by anyone but `github-actions[bot
 - The Stage's own timeout is the Claim's expiry: a plan job that never reaches its publish job leaves no note, and the Claim expires (the Stage timeout plus 15 minutes) before planning runs again.
 - The planner's risk proposal is checked for shape, not for sense: the rules and the gate carry the safety.
 
+The Orchestrate engine reads the planner's header prompt, `.github/agent-factory/planner-header-prompt.md`, from the checked-out commit, so `init --factory --engine orchestrate` writes it ([setup](setup.md)).
+
 ## Where it lives
 
 | Part                              | File                                                                               |

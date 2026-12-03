@@ -28,6 +28,15 @@ Implement must use only a verified plan produced by the trusted plan job (truste
 
 This repository's own [threat model](../security/threat-model.md) lists the assets, trust boundaries, and attack paths the dogfood audit walks. Consumers keep their own Threat pack.
 
+## The Factory's trust model
+
+The opt-in [Factory](factory/rollout.md) adds trust decisions the flows above do not make. Each is held by the code, not by an agent's good behaviour.
+
+- **The engine is a trusted host.** On the Orchestrate engine, `agent-kit factory run` is a process on your own machine. It alone holds the GitHub token (a fine-grained token for one repository) and the model keys, and it runs the Launcher and the Dispatcher. Every agent it starts, the Chief of Staff and each Delegation, runs in a Launcher sandbox ([ADR 0039](adr/0039-the-orchestrate-engine-is-a-trusted-host-its-agents-reach-github-through-a-snapshot-and-an-outbox.md)).
+- **No agent holds a GitHub credential.** A Factory agent reads GitHub through a Snapshot the engine writes into its sandbox, and asks for a write or a new Delegation through an Outbox the engine checks entry by entry and acts on ([Factory mode in `orchestrate`](factory/orchestrate.md)). On the Workflow engine, every GitHub write is a trusted step working from the Stage result, as for the flows ([ADR 0026](adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md)).
+- **The merge token belongs to one job.** The merge gate, off unless a Consumer turns it on, merges only in a dispatched `factory-merge` job that holds the Consumer's GitHub App token, at the exact head the gate judged, never with `--admin` and never with GitHub's own auto-merge ([the merge gate](factory/merge-gate.md), [ADR 0041](adr/0041-auto-merge-exists-only-in-the-factory-behind-its-merge-gate.md)).
+- **Only the engine's own identity counts.** The Engine lease and the control issue count only when written by the engine's own identity, as do its Claims, plans, Stage checks and gate comments; anyone else's comment or issue holding a marker is nothing, and evidence the engine wrote but someone else edited is void ([markers](factory/markers.md), [labels](factory/labels.md)).
+
 ## Runner seam
 
 Runner seam is explicit and narrow:

@@ -286,6 +286,10 @@ jobs:
 
 Pin the CLI version as you pin actions; any CLI version checks any tag from `v1.0.0-alpha.11`. Tags before that have no `kit-owned-paths.txt`, and the CLI refuses them: follow that tag's own `docs/adopt.md` instead.
 
+## The Factory (optional)
+
+Once the flows above run, the opt-in Agentic Software Factory can drive them from your issue tracker: `agent-kit init --factory`, then `agent-kit factory setup`, then the [rollout phases](factory/rollout.md), from an installed Factory with the Kill switch off to an opt-in merge gate. Read [the Factory's setup](factory/setup.md) first. Nothing in this guide turns it on.
+
 ## Troubleshooting
 
 | Symptom                                                                                       | Cause and fix                                                                                                                                                                                                                                                                                                                                  |

@@ -19,7 +19,7 @@ The reservation is pessimistic: a busy day stops starting work before the tokens
 
 ## Waiting, skipping ahead and the midnight reset
 
-The sweep walks issues in ascending number. A task whose Stage does not fit **waits where it is** (a notice in the log, `daily-cap-wait`), keeps its state and spends no Attempt, and a later, smaller one that does fit may start before it. A failed review whose next build does not fit stays in `factory:reviewing` with nothing released or noted yet, so the Attempt is counted once, when the build starts.
+The sweep walks the queued tasks oldest-queued first, the order of [slots](slots.md). A task whose Stage does not fit **waits where it is** (a notice in the log, `daily-cap-wait`), keeps its state and spends no Attempt, and a later, smaller one that does fit may start before it. A failed review whose next build does not fit stays in `factory:reviewing` with nothing released or noted yet, so the Attempt is counted once, when the build starts.
 
 At 00:00 UTC what was spent is no longer today's: the same walk, oldest first, starts the oldest task first.
 
