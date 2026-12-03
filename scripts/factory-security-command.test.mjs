@@ -52,7 +52,12 @@ test("security-target prints the newest build Attempt's pull request, head and b
     gh: () => ({ status: 0, stdout: JSON.stringify([[pull(1), pull(2)]]), stderr: "" }),
   });
   assert.equal(r.code, 0, r.err.join("\n"));
-  assert.deepEqual(r.output, ["pr_number=12", `head_sha=${HEAD}`, `base_sha=${BASE}`, "base_ref=main"]);
+  assert.deepEqual(r.output, [
+    "pr_number=12",
+    `head_sha=${HEAD}`,
+    `base_sha=${BASE}`,
+    "base_ref=main",
+  ]);
 });
 
 test("security-target fails with no pull request, and refuses a bad usage", () => {

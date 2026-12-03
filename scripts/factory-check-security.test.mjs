@@ -47,10 +47,7 @@ test("a result's description is exactly `passed` or `held for a maintainer`, wit
   const results = fixtures.filter((f) => !f.input.started);
   assert.ok(results.length > 0);
   for (const fixture of results) {
-    assert.ok(
-      [SECURITY_PASSED, SECURITY_HELD].includes(fixture.expect.description),
-      fixture.file,
-    );
+    assert.ok([SECURITY_PASSED, SECURITY_HELD].includes(fixture.expect.description), fixture.file);
     assert.doesNotMatch(fixture.expect.description, /[0-9]|https?:|critical|high|medium|low/i);
   }
 });

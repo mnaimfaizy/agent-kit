@@ -1,1 +1,9 @@
-{ "note": "Only the exact word clean passes.", "input": { "jobResult": "success", "auditResult": "Clean " }, "expect": { "context": "factory/security", "state": "failure", "description": "held for a maintainer" } }
+{
+  "note": "Only the exact word clean passes.",
+  "input": { "jobResult": "success", "auditResult": "Clean " },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "held for a maintainer"
+  }
+}

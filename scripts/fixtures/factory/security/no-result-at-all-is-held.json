@@ -1,1 +1,9 @@
-{ "note": "No input: the audit cannot be shown to have run, so held.", "input": {}, "expect": { "context": "factory/security", "state": "failure", "description": "held for a maintainer" } }
+{
+  "note": "No input: the audit cannot be shown to have run, so held.",
+  "input": {},
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "held for a maintainer"
+  }
+}

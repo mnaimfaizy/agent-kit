@@ -1,1 +1,9 @@
-{ "note": "A cancelled audit cannot run: held.", "input": { "jobResult": "cancelled", "auditResult": "" }, "expect": { "context": "factory/security", "state": "failure", "description": "held for a maintainer" } }
+{
+  "note": "A cancelled audit cannot run: held.",
+  "input": { "jobResult": "cancelled", "auditResult": "" },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "held for a maintainer"
+  }
+}
