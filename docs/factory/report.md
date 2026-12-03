@@ -1,0 +1,164 @@
+# `agent-kit factory report`
+
+A maintainer judges the Factory from the tracker with their own `gh` login ([ADR 0044](../adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)). `factory report` reads the tracker and prints how the Factory is doing, which Rollout phase the config matches and whether the next bar is met. It **reads and never posts**: nothing goes to the control issue, a pull request or any other issue, and every `gh` call is a `GET` or a GraphQL query (a test fails on any `-X`, `--method`, `--input` or mutation). The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500) (Metrics, Rollout phases). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
+
+```bash
+agent-kit factory report [--repo owner/name] [--since 30d] [--json] [--gate]
+```
+
+| Option    | Does                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| `--repo`  | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).       |
+| `--since` | The window, in days, of tasks that reached a terminal state: `7d`, `30d` (default), `90d`.        |
+| `--json`  | Print the [`factory-report/1`](#the---json-shape) object alone on stdout, with nothing before it. |
+| `--gate`  | Add the shadow-to-on bar per tier from the merge gate's comments (the `gate` key in `--json`).    |
+
+Exit codes: `0` reported, `1` a read failed (no numbers are printed), `2` usage error.
+
+The engine's login is `github-actions[bot]` (the Workflow engine), or `AGENT_KIT_FACTORY_IDENTITY` when the Factory runs as another login. It is not your own: the report trusts Claims, release comments, plans and gate comments only when that login wrote them.
+
+## What is counted
+
+**Tasks.** A task is one Factory issue. The report counts those that reached a terminal state inside the window: the issue is closed, carries a `factory:*` state label and closed within `--since`. A pull request merged by anyone is **merged**; a task closed without one (withdrawn, or closed unmerged) is not. **A restart is the same task**: it is the same issue, so a task queued, escalated, answered and queued again is counted once, with its Stage runs, tokens and label moves together.
+
+**Risk tier.** The highest of the engine's latest valid plan header, a person's `risk:<tier>` label and the engine's gate comment (`Risk tier:`). A task that never had a valid plan is in the `unplanned` bucket.
+
+| Metric               | Definition                                                                                                                                                                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Merge rate           | Merged tasks over terminal tasks.                                                                                                                                                                                                                              |
+| First-pass success   | Terminal tasks with exactly one build Stage run (one build Claim, a lost race not counted) and no `failure` Stage check by the engine (`factory/review`, `factory/qa`, `factory/security`) on any head of its pull requests, over terminal tasks.              |
+| Lead time            | From the first evidence-backed `factory:queued` (a label the engine, or someone with write access, added) to the merge, over merged tasks. Median (the mean of the two middle values for an even count) and p90 (nearest rank), in seconds.                    |
+| Escalation rate      | Terminal tasks that entered `factory:needs-decision` at least once (by the engine or a writer), over terminal tasks.                                                                                                                                           |
+| Revert rate (7 days) | Merged tasks that a merged `Revert ...` pull request (or one whose body starts `Reverts `), or an issue labelled `regression`, named within 7 days of the merge, over merged tasks. `window_open` counts merges under 7 days old, whose revert may still come. |
+| Tokens per merged PR | The sum, over every Stage run of the task, failed Attempts included, of the engine's release comments (see below); median and total over merged tasks.                                                                                                         |
+
+**Tokens.** A Stage run is a Claim the engine wrote (a Claim released `lost-race` ran nothing). Its tokens are those of the engine's release comment for that Claim's nonce ([limits](limits.md)). A run with **no release comment, an edited one, or `tokens=unknown`** is charged at the Stage's full cap from `limits.<stage>.tokens` (the factory config on the default branch, else the starting values; a build's by the plan's Task size), as the Daily cap does ([ADR 0042](../adr/0042-the-daily-token-cap-is-a-reservation-summed-from-the-tracker.md)). `token_totals` says how many of the merged tasks' runs were counted, missing or edited.
+
+**Merge path.** `gate` when the engine's gate comment on the merged pull request reads "merged at `<head>`" for that pull request's head; otherwise `person`. Revert rate and lead time are also shown by merge path.
+
+Everything is by Risk tier as well as overall.
+
+## The gate section (`--gate`)
+
+The shadow-to-on bar from [the merge gate](merge-gate.md)'s comments, for `low` and `medium` (`high` never auto-merges). A pull request carries one gate comment, edited in place, so its last text is the gate's last word.
+
+- A **decision** on a tier is a pull request whose gate comment reads `Would merge at <sha>` (the tier is in `auto_tiers`) or `Held: tier <t> only (would merge at <sha>)` (it is not). `would_merge` and `tier_only_holds` count each, per tier; both build that tier's record, which is how `medium` builds its own while the gate is `on` for `low`.
+- A decision is **confirmed** when a person merged the pull request at the very head the comment judged. One a person closed unmerged, or merged at another head, is **diverged**. A pull request the gate merged itself is not a shadow decision.
+- **Counting starts at the latest trip**: a revert, or a `regression` issue, within 7 days of a merge the gate made. Decisions confirmed on or before it are not counted; the report prints the trip's time.
+- The bar is met when, since the trip: at least 20 decisions are confirmed, over at least 14 days, none diverged, and none reverted or fixed within 7 days. Each check is printed with its value.
+
+The control issue's trip marker is the gate's, and a gate that merges (`on`) is a later ticket: until it lands there are no gate merges, so no trip, and the report reads only what the tracker shows.
+
+## The Rollout phase
+
+The report reads the effective config (the factory config on the default branch, with the defaults the sweep uses) and the Kill switch (`AGENT_KIT_FACTORY_ENABLED` from the environment, else the repository variable), and names the phase whose row it matches.
+
+| Phase                | Kill switch | `plan_approval` | `merge.mode` | `auto_tiers`    |
+| -------------------- | ----------- | --------------- | ------------ | --------------- |
+| 0 Installed          | off         | `low`           | `shadow`     | `[low]`         |
+| 1 Staged             | on          | `low`           | `shadow`     | `[low]`         |
+| 2 Unsupervised plans | on          | `high`          | `shadow`     | `[low]`         |
+| 3 Auto-merge low     | on          | `high`          | `on`         | `[low]`         |
+| 4 Auto-merge medium  | on          | `high`          | `on`         | `[low, medium]` |
+
+The Daily cap is the Consumer's choice in every phase and is not compared. A config that matches no row says so, and so does one it cannot read: the phase is then `null` with the reasons in `problems`. When the Kill switch variable cannot be read, Phase 0 and Phase 1 are the same config, so `candidates` is `[0, 1]` and the phase is `null`.
+
+The next bar:
+
+- **0 to 1:** none. The owner turns the Kill switch on.
+- **1 to 2:** over `low` and `medium` terminal tasks in the window, at least 10 over at least 7 days (first queued to last close), merge rate at least 70%, first-pass success at least 50%, escalation rate at most 30%, revert rate 0.
+- **2 to 3:** the shadow bar on `low`, and a `low` revert rate of 0. Phase 1's shadow comments count.
+- **3 to 4:** the same for `medium`, counted from tier-only holds.
+- **4:** none.
+
+The tracker does not say when Phase 1 began, so the window `--since` stands in for "since Phase 1 began": pass the days since it did. A Consumer may tighten the bars; the report uses the spec defaults. Phases are never moved by the report: people change autonomy, by a pull request.
+
+## The `--json` shape
+
+`schema` is `factory-report/1`. A field is added only with a new schema version; a reader of `/1` can rely on every key below, in this order. A rate with nothing under it is `null`, never `0`. Times are ISO 8601 UTC; durations are whole seconds.
+
+```json
+{
+  "schema": "factory-report/1",
+  "repo": "owner/name",
+  "generated_at": "2026-12-03T00:00:00Z",
+  "window": { "since": "2026-11-03T00:00:00Z", "until": "2026-12-03T00:00:00Z", "days": 30 },
+  "overall": {
+    "terminal": 5,
+    "merged": 4,
+    "not_merged": 1,
+    "merge_rate": 0.8,
+    "first_pass": { "tasks": 2, "rate": 0.4 },
+    "lead_time_seconds": { "tasks": 4, "unknown": 0, "median": 64800, "p90": 86400 },
+    "escalation": { "tasks": 2, "rate": 0.4 },
+    "revert": { "merged": 4, "reverted": 1, "rate": 0.25, "window_open": 3 },
+    "tokens": { "merged_tasks": 4, "median": 1200, "total": 3003800 }
+  },
+  "tiers": { "low": {}, "medium": {}, "high": {}, "unplanned": {} },
+  "merge_paths": {
+    "person": { "merged": 3, "lead_time_seconds": {}, "revert": {} },
+    "gate": { "merged": 1, "lead_time_seconds": {}, "revert": {} }
+  },
+  "token_totals": { "stage_runs": 12, "counted": 10, "missing": 1, "edited": 1 },
+  "rollout": {
+    "phase": 1,
+    "name": "Staged",
+    "candidates": [1],
+    "effective": {
+      "kill_switch": "true",
+      "plan_approval": "low",
+      "merge_mode": "shadow",
+      "auto_tiers": ["low"]
+    },
+    "next": {
+      "phase": 2,
+      "bar": "10 terminal tasks over 7 days on low and medium; merge rate 70%, first-pass 50%, escalation 30%, revert 0",
+      "met": false,
+      "checks": [{ "name": "terminal tasks", "value": 4, "met": false, "want": "at least 10" }]
+    },
+    "problems": []
+  },
+  "gate": {
+    "bar": { "decisions": 20, "days": 14, "revert_days": 7 },
+    "latest_trip": null,
+    "tiers": {
+      "low": {
+        "would_merge": 0,
+        "tier_only_holds": 0,
+        "confirmed": 0,
+        "pending": 0,
+        "diverged": 0,
+        "reverted": 0,
+        "days": 0,
+        "met": false,
+        "checks": [{ "name": "at least 20 decisions", "value": 0, "met": false }]
+      },
+      "medium": {}
+    }
+  },
+  "warnings": []
+}
+```
+
+Each `tiers.<tier>` holds the same keys as `overall`. `gate` is present only with `--gate`. `rollout.next` is `null` when there is no next phase or the phase is unknown; `met` is `null` for 0 to 1. `warnings` lists what the report could not read (a page cut at the search limit, a thread of more than 100 comments, a pull request's checks, who has write access, the config): a number printed beside a warning may be low.
+
+## Known limits
+
+- **Only issues the tracker still shows.** The read is a search for closed issues by state label, 500 at most per label, and the first 100 comments and timeline events of each. A longer task is flagged in `warnings`.
+- **The Phase 1 start is not on the tracker**, so `--since` stands in for it (above).
+- **A raised Task size is not read:** a missing total is charged at the plan's size's cap, which a person's `size:` answer could have raised.
+- **A Stage check that was rewritten** is read as its newest status per head, so a `failure` replaced by a `success` on the same head is not seen. The engine writes one per head.
+- **No trip marker, no Daily cap.** The control issue's marker is read by the gate (a later ticket); the Daily cap is #516.
+
+## Where it lives
+
+| Part                                          | File                                                                                                              |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| One task's facts, from the tracker's evidence | `cli/src/factory/report/facts.mjs`                                                                                |
+| The six metrics, by tier and merge path       | `cli/src/factory/report/metrics.mjs`                                                                              |
+| The shadow-to-on bar                          | `cli/src/factory/report/gate-section.mjs`                                                                         |
+| The phases and the next bar                   | `cli/src/factory/report/rollout.mjs`                                                                              |
+| The report object                             | `cli/src/factory/report/build.mjs`                                                                                |
+| The `gh` reads                                | `cli/src/factory/report/reads.mjs`                                                                                |
+| Text, JSON and the command                    | `cli/src/factory/report/render.mjs`, `command.mjs`; routed in `cli/src/cli.mjs`                                   |
+| Tests                                         | `scripts/factory-report.test.mjs`, `scripts/factory-cli.test.mjs`, fixtures in `scripts/fixtures/factory/report/` |
