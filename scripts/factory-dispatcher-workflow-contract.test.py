@@ -56,7 +56,11 @@ def test_the_reusable_holds_github_token_only_with_scoped_permissions() -> None:
     assert doc["permissions"] == PERMISSIONS
     call = triggers(doc)["workflow_call"]
     assert "secrets" not in call, "the Dispatcher takes no secret: GITHUB_TOKEN only"
-    assert list(call["inputs"]) == ["factory_enabled"]
+    assert list(call["inputs"]) == ["factory_enabled", "daily_tokens"]
+    # The owner's Daily cap override reaches the sweep as a plain environment value (#516).
+    env = doc["jobs"]["sweep"]["env"]
+    assert env["AGENT_KIT_FACTORY_DAILY_TOKENS"] == "${{ inputs.daily_tokens }}"
+    assert env["AGENT_KIT_FACTORY_ENABLED"] == "${{ inputs.factory_enabled }}"
     text = REUSABLE.read_text(encoding="utf-8")
     assert "secrets." not in text and "id-token" not in text and "create-github-app-token" not in text
     assert doc["jobs"]["sweep"].get("permissions") is None, "the job takes the workflow's permissions"
@@ -90,7 +94,10 @@ def test_the_callers_grant_what_the_reusable_asks_and_pass_the_kill_switch_uncha
         doc = load(path)
         assert doc["permissions"] == PERMISSIONS
         job = doc["jobs"]["dispatcher"]
-        assert job["with"] == {"factory_enabled": "${{ vars.AGENT_KIT_FACTORY_ENABLED }}"}
+        assert job["with"] == {
+            "factory_enabled": "${{ vars.AGENT_KIT_FACTORY_ENABLED }}",
+            "daily_tokens": "${{ vars.AGENT_KIT_FACTORY_DAILY_TOKENS }}",
+        }
         assert "secrets" not in job
         # A fork's pull request has a read-only token and nothing to sweep.
         assert "head.repo.full_name == github.repository" in job["if"]

@@ -26,6 +26,11 @@ on:
         required: false
         type: string
         default: ""
+      daily_tokens:
+        description: "The repository variable AGENT_KIT_FACTORY_DAILY_TOKENS, passed as it is: the owner's override of budget.daily_tokens (the Daily cap, in tokens). Empty means no override; a value that is not a whole number stops new Claims."
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: factory-dispatcher-${{ github.repository }}
@@ -46,6 +51,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       AGENT_KIT_FACTORY_ENABLED: ${{ inputs.factory_enabled }}
+      AGENT_KIT_FACTORY_DAILY_TOKENS: ${{ inputs.daily_tokens }}
     steps:
       # A person's event is acted on only when the sender may write. The sweep
       # re-derives everything from the tracker, so an event it skips here is
