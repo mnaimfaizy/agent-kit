@@ -11,7 +11,7 @@ Skeleton to copy: [`examples/patterns/merge-train/`](../../examples/patterns/mer
 - [`SKILL.md`](../../examples/patterns/merge-train/SKILL.md): the skill that asks for the order, shows it, and runs the train on the user's go-ahead.
 - [`auto-merge-mode.json`](../../examples/patterns/merge-train/auto-merge-mode.json): the mode setting for the optional auto-merge, starting `off`.
 
-This guide does not change Agent-kit's own flows. They promise that nothing auto-merges, and they keep that promise. The train, and its auto-merge mode most of all, is a practice you may choose for your own repository.
+This guide does not change Agent-kit's own flows. They promise that nothing auto-merges outside the Factory's opt-in merge gate ([ADR 0041](../adr/0041-auto-merge-exists-only-in-the-factory-behind-its-merge-gate.md)), and they keep that promise. The train, and its auto-merge mode most of all, is a practice you may choose for your own repository.
 
 ## The problem
 

@@ -1,3 +1,5 @@
+name: factory-qa
+
 # The QA Stage's Caller, on the Workflow engine. The Dispatcher starts it by
 # workflow_dispatch with the issue, the Attempt and the Claim nonce, and the
 # nonce is in the run's name so a later ticket can find the run to cancel. It

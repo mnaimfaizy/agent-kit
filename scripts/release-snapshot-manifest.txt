@@ -73,6 +73,8 @@ examples/threat-pack/findings-ledger.md
 examples/qa.config.yml
 examples/qa-hazards/sign-in.md
 examples/orchestrate.config.yml
+examples/factory/factory-config.json
+examples/factory/risk-rules.json
 examples/patterns/commit-pipeline/
 examples/patterns/pr-pipeline/
 examples/patterns/tiered-quality-gates/

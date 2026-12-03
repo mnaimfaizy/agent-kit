@@ -2,6 +2,8 @@
 
 The review Stage judges every new head of a task's pull request, and its result becomes the `factory/review` commit status, the first **Stage check**. The Dispatcher moves `factory:reviewing` to `factory:checking` on a `success`, or back to `factory:building` on a `failure`. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0011](../adr/0011-every-review-finding-is-a-thread.md), [0026](../adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md), [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md). The Dispatcher is in [dispatcher.md](dispatcher.md), the build Stage in [build.md](build.md); vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
 
+**The review Stage runs on the Workflow engine only.** On the Orchestrate engine it has no brief builder or publish step yet ([the engine](engine.md)), so its `factory/review` check ends `error` there.
+
 ## How a head is reviewed
 
 1. The build Stage's verified head moves the task to `factory:reviewing` and releases the build Claim. The next sweep finds no review Claim, writes one (`stage=review`), reads it back and starts the `factory-review` Caller with `issue`, `attempt` and `claim`. The task keeps its slot: `reviewing` is a running state.

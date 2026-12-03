@@ -158,7 +158,7 @@ The Stage checks read the pinned tag's `cli/harnesses.json` as data; doctor runs
 
 ## Adopting the Factory
 
-To adopt the Factory (the Dispatcher, the Stage Callers and the merge gate's blueprint), run `agent-kit init --factory`, then `agent-kit factory setup`: see [Adopting the Factory](factory/setup.md).
+To adopt the Factory (the Dispatcher, the Stage Callers and the merge gate's blueprint), run `agent-kit init --factory`, then `agent-kit factory setup`: see [Adopting the Factory](factory/setup.md). `init --factory` reads its blueprint from the tag's `examples/factory/` (`factory-config.json`, `risk-rules.json` and the `factory-*.yml` Callers), so a tag must carry them.
 
 ## Upgrading
 

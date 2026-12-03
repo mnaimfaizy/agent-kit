@@ -4,8 +4,8 @@
  * `buildPages(entries, context)` returns the page list, the header links and
  * the Repository switcher; `renderDashboard` puts them in the shared shell.
  * Entries come from the local records and the configured sink alike, and a
- * repository is whatever namespace they came from. Later tickets add pages
- * to the list: the shell and the stylesheet do not change.
+ * repository is whatever namespace they came from. A new page is one more
+ * entry in the list: the shell and the stylesheet do not change.
  *
  * An entry is `{record, repository, login, source}`. A Run Record holds no
  * prose, so nothing here can show any; the one prose is the local Activity

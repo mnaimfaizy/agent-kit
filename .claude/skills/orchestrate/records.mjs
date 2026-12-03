@@ -3,7 +3,7 @@
  * The orchestrate records script: Run Events in, a Run Record out.
  *
  * Portable: Node built-ins and the tracker CLI only. One CLI, with
- * subcommands later tickets extend (upload, prune, dashboard, board):
+ * subcommands (upload, prune, dashboard, board) beside the event writer:
  *
  *   node records.mjs event --file <events.jsonl> --kind <kind> --actor <actor> [--<field> <value>]...
  *   node records.mjs derive <run-folder>
