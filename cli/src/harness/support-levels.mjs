@@ -44,7 +44,7 @@ const WIRED = Object.freeze({
   "claude-code": STAGES,
   codex: ["deep-scan", "security-audit", "review", "plan", "implement", "review-response"],
   gemini: ["deep-scan", "review", "plan", "implement", "review-response"],
-  antigravity: ["deep-scan"],
+  antigravity: ["deep-scan", "review", "plan", "implement", "review-response"],
   opencode: ["deep-scan"],
   cursor: ["plan", "implement", "review"],
 });

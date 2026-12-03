@@ -56,6 +56,7 @@ describe("agent-kit stage review-response: completion", () => {
     ["claude-code", undefined],
     ["codex", CODEX],
     ["gemini", { PATH: "/usr/bin", GEMINI_API_KEY: "AIza-TEST-not-a-key-000000000000" }],
+    ["antigravity", { PATH: "/usr/bin", GEMINI_API_KEY: "AIza-TEST-not-a-key-000000000000" }],
   ]) {
     it(`runs on ${harness} and writes the result and the bundle`, async () => {
       const res = await respond(["--harness", harness], env ? { env } : {});

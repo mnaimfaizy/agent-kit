@@ -606,7 +606,7 @@ describe("stage-support", () => {
 
   it("fails a Stage on a harness its workflow does not run yet, whatever the facts say", () => {
     const r = support({
-      variables: { AGENT_KIT_REVIEW_RESPONSE_HARNESS: "antigravity" },
+      variables: { AGENT_KIT_REVIEW_RESPONSE_HARNESS: "opencode" },
       callers: {
         "agent.yml": example("plan-implement-review-caller.yml"),
         "response.yml": example("review-response-caller.yml"),
@@ -616,13 +616,13 @@ describe("stage-support", () => {
     assert.equal(r.status, "fail", JSON.stringify(r));
     assert.match(
       about(r, "respond"),
-      /review-response Stage does not run antigravity, so the run is refused/,
+      /review-response Stage does not run opencode, so the run is refused/,
     );
     assert.equal(about(r, "plan").includes("refused"), false);
   });
 
   // The plan's workflow names no one harness either.
-  for (const harness of ["codex", "gemini"]) {
+  for (const harness of ["codex", "gemini", "antigravity"]) {
     it(`passes a plan on ${harness}, which the tag's kit runs`, () => {
       const r = support({
         variables: { AGENT_KIT_PLAN_HARNESS: harness },
@@ -636,7 +636,7 @@ describe("stage-support", () => {
   }
 
   // The review's workflow names no one harness, so the tag's cells decide.
-  for (const harness of ["codex", "gemini"]) {
+  for (const harness of ["codex", "gemini", "antigravity"]) {
     it(`passes a review on ${harness}, which the tag's kit runs`, () => {
       const r = support({
         variables: { AGENT_KIT_REVIEW_HARNESS: harness },
@@ -648,6 +648,24 @@ describe("stage-support", () => {
       else assert.match(about(r, "review"), /Support Level documented/);
     });
   }
+
+  // Antigravity CLI runs implement and the Review response too, at documented.
+  it("passes implement and a Review response on antigravity, at documented", () => {
+    const r = support({
+      variables: {
+        AGENT_KIT_IMPLEMENT_HARNESS: "antigravity",
+        AGENT_KIT_REVIEW_RESPONSE_HARNESS: "antigravity",
+      },
+      callers: {
+        "agent.yml": example("plan-implement-review-caller.yml"),
+        "response.yml": example("review-response-caller.yml"),
+      },
+      openTag: shippedFacts,
+    });
+    assert.equal(r.status, "pass", JSON.stringify(r));
+    assert.match(about(r, "implement"), /Support Level documented/);
+    assert.match(about(r, "respond"), /Support Level documented/);
+  });
 
   it("fails a review on a harness whose cell says the tag's kit does not run it", () => {
     const facts = JSON.parse(readRepo("cli/harnesses.json"));

@@ -18,10 +18,17 @@ const REMOVED = [".agents", ".agent", "_agents", "_agent", ".gemini"];
 const live = LIVE_HARNESSES.antigravity;
 
 describe("Antigravity CLI in the live suite", () => {
-  it("runs as a read-only Stage and as a Deep scan, on its API key", () => {
+  it("runs as a read-only Stage, a Deep scan and each loop Stage, on its API key", () => {
     assert.deepEqual(
       SCENARIOS.filter((s) => s.harness === "antigravity").map((s) => s.name),
-      ["antigravity read-only-stage (api-key)", "antigravity deep-scan (api-key)"],
+      [
+        "antigravity read-only-stage (api-key)",
+        "antigravity deep-scan (api-key)",
+        "antigravity review-stage (api-key)",
+        "antigravity plan-stage (api-key)",
+        "antigravity implement-stage (api-key)",
+        "antigravity review-response-stage (api-key)",
+      ],
     );
     assert.equal(live.dialect, geminiApiDialect);
   });

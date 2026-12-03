@@ -931,6 +931,23 @@ describe("init: the harness", () => {
     ]);
   });
 
+  it("runs the loop and the Review response on Antigravity CLI, from the kit's own file", async () => {
+    const args = ALL.map((a) => (a === HARNESSES ? SHIPPED : a));
+    const res = await withHarness("antigravity", args);
+    assert.equal(res.code, 0, res.text);
+    // Only the static security audit, which the kit does not run on it, stays on Claude Code.
+    assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
+      "gh variable set AGENT_KIT_HARNESS --body antigravity",
+      "gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS --body claude-code",
+    ]);
+    assert.match(
+      res.text,
+      /static security audit stays on Claude Code: .* does not run it on Antigravity CLI yet/,
+    );
+    assert.doesNotMatch(res.text, /Review response stays on Claude Code/);
+    assert.equal(matching(res.text, SECRETS)[0], "gh secret set GEMINI_API_KEY");
+  });
+
   it("leaves a Stage the tag's kit runs on the harness, and asks for its secret", async () => {
     const args = ALL.map((a) => (a === HARNESSES ? CODEX_PLAN : a));
     const res = await withHarness("codex", args);

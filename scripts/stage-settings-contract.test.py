@@ -44,10 +44,10 @@ PROVIDER_SECRETS = (
 # The static security audit, whose check also wires codex, through the Launcher.
 AUDIT = "security-audit-reusable.yml"
 AUDIT_LAUNCH_STEP = "Run security audit (agent-kit stage audit)"
-# The plan, whose check also wires codex and gemini, through the Launcher.
+# The plan, whose check also wires codex, gemini and antigravity, through the Launcher.
 PLAN = "agent-plan-reusable.yml"
 PLAN_LAUNCH_STEP = "Run planner (agent-kit stage plan)"
-# The review, whose check also wires codex and gemini, through the Launcher.
+# The review, whose check also wires codex, gemini and antigravity, through the Launcher.
 REVIEW = "agent-review-reusable.yml"
 REVIEW_LAUNCH_STEP = "Run code review (agent-kit stage review)"
 # The secrets a Launched Stage's check and Launcher step read beside Claude
@@ -59,7 +59,7 @@ IMPLEMENT_LAUNCH_STEP = "Run the implementer (agent-kit stage implement)"
 # The Review response, wired the same way, with a job of its own for the Launcher.
 RESPONSE = "agent-review-response-reusable.yml"
 RESPONSE_LAUNCH_STEP = "Run the responder (agent-kit stage review-response)"
-# The Stages that run codex and gemini through the Launcher.
+# The Stages that run codex, gemini and antigravity through the Launcher.
 LAUNCHED = (PLAN, REVIEW, IMPLEMENT, RESPONSE)
 # The Stages that also run cursor, in its weaker form (ADR 0025); the rest refuse it by name.
 CURSOR_RUNS = (PLAN, REVIEW, IMPLEMENT)
@@ -293,6 +293,7 @@ def run_check(
     openai: bool = False,
     inherited_model: bool = False,
     gemini: bool = False,
+    inherited_effort: bool = False,
 ) -> tuple[subprocess.CompletedProcess, str]:
     """The check step's result, and what it wrote to GITHUB_OUTPUT."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -303,8 +304,8 @@ def run_check(
             "HARNESS": harness,
             "MODEL": model,
             "EFFORT": effort,
-            # The Stage's own effort; harness-support-workflow-contract covers an inherited one.
-            "EFFORT_INHERITED": "false",
+            # The Stage's own effort, unless the test says it is inherited.
+            "EFFORT_INHERITED": str(inherited_effort).lower(),
             # As GitHub renders `secrets.x != ''`.
             "HAS_OAUTH_TOKEN": str(oauth).lower(),
             "HAS_API_KEY": str(api_key).lower(),
@@ -354,7 +355,8 @@ def test_check_reads_an_empty_harness_as_claude_code() -> None:
 def test_check_refuses_a_harness_not_yet_wired_for_the_stage() -> None:
     for name, stage in STAGE_NAMES.items():
         for harness in UNWIRED:
-            if (name, harness) == (AUDIT, "codex") or (name in LAUNCHED and harness in ("codex", "gemini")):
+            launched = name in LAUNCHED and harness in ("codex", "gemini", "antigravity")
+            if (name, harness) == (AUDIT, "codex") or launched:
                 continue
             if harness == "cursor" and name in CURSOR_RUNS:
                 continue
@@ -400,15 +402,16 @@ def test_the_audit_refuses_another_providers_model_unless_it_is_inherited() -> N
         assert output == outputs(AUDIT, default, "", harness), output
 
 
-def test_the_launched_stages_run_codex_and_gemini_through_the_launcher() -> None:
+def test_the_launched_stages_run_codex_gemini_and_antigravity_through_the_launcher() -> None:
     for name, (harness, default, efforts) in itertools.product(
         LAUNCHED,
         (
             ("codex", "gpt-6.2-sol", ("", "high", "ultra")),
             ("gemini", "auto", ("",)),
+            ("antigravity", "gemini-3.1-pro", ("", "low", "high", "max")),
         ),
     ):
-        keys = {"openai": harness == "codex", "gemini": harness == "gemini"}
+        keys = {"openai": harness == "codex", "gemini": harness in ("gemini", "antigravity")}
         for effort in efforts:
             r, output = run_check(name, "", effort, harness=harness, oauth=False, **keys)
             assert r.returncode == 0, (harness, effort, r.stdout, r.stderr)
@@ -430,6 +433,17 @@ def test_gemini_has_no_effort_setting_on_a_launched_stage() -> None:
         assert "gemini has no effort setting" in r.stdout
 
 
+def test_antigravity_takes_the_efforts_but_ultra_on_a_launched_stage() -> None:
+    for name in LAUNCHED:
+        r, output = run_check(name, "", "ultra", harness="antigravity", gemini=True)
+        assert r.returncode == 1 and output == "", r.stdout
+        assert "::error title=Invalid effort input::" in r.stdout
+        r, output = run_check(name, "", "ultra", harness="antigravity", gemini=True, inherited_effort=True)
+        assert r.returncode == 0, r.stdout
+        assert "::notice title=Effort dropped::" in r.stdout
+        assert output == outputs(name, "gemini-3.1-pro", "", "antigravity"), output
+
+
 def test_the_launched_stages_refuse_another_providers_model_unless_it_is_inherited() -> None:
     for name, (harness, model, default) in itertools.product(
         LAUNCHED,
@@ -437,6 +451,9 @@ def test_the_launched_stages_refuse_another_providers_model_unless_it_is_inherit
             ("codex", "claude-opus-5-5", "gpt-6.2-sol"),
             ("gemini", "claude-opus-5-5", "auto"),
             ("gemini", "gpt-6.2-sol", "auto"),
+            ("antigravity", "claude-opus-5-5", "gemini-3.1-pro"),
+            ("antigravity", "gpt-6.2-sol", "gemini-3.1-pro"),
+            ("antigravity", "auto", "gemini-3.1-pro"),
             ("claude-code", "gpt-6.2-sol", DEFAULT_MODEL),
         ),
     ):

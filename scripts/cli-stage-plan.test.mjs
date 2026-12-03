@@ -55,6 +55,7 @@ describe("agent-kit stage plan: completion", () => {
     ["claude-code", { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY }],
     ["codex", CODEX],
     ["gemini", GEMINI],
+    ["antigravity", GEMINI],
   ]) {
     // Codex CLI, Claude Code and Gemini CLI are at tried (their recorded runs); the others warn at documented.
     const level = ["codex", "claude-code", "gemini"].includes(harness) ? "tried" : "documented";
