@@ -1,13 +1,48 @@
 {
   "exit": [
-    { "name": "a clean run", "stageCode": "0", "usage": "{\"tokens\":120,\"stopped\":null}", "exit": "completed" },
-    { "name": "no code: the Launcher never ran", "stageCode": "", "usage": "", "exit": "no-result" },
-    { "name": "a stopped run names its limit: turns", "stageCode": "3", "usage": "{\"tokens\":9,\"stopped\":\"turns\"}", "exit": "turn-cap" },
-    { "name": "a stopped run names its limit: minutes", "stageCode": "3", "usage": "{\"tokens\":9,\"stopped\":\"minutes\"}", "exit": "wall-clock" },
-    { "name": "a stopped run names its limit: tokens", "stageCode": "3", "usage": "{\"tokens\":9,\"stopped\":\"tokens\"}", "exit": "token-cap" },
-    { "name": "a stopped exit with no usage is a crash", "stageCode": "3", "usage": "", "exit": "crashed" },
+    {
+      "name": "a clean run",
+      "stageCode": "0",
+      "usage": "{\"tokens\":120,\"stopped\":null}",
+      "exit": "completed"
+    },
+    {
+      "name": "no code: the Launcher never ran",
+      "stageCode": "",
+      "usage": "",
+      "exit": "no-result"
+    },
+    {
+      "name": "a stopped run names its limit: turns",
+      "stageCode": "3",
+      "usage": "{\"tokens\":9,\"stopped\":\"turns\"}",
+      "exit": "turn-cap"
+    },
+    {
+      "name": "a stopped run names its limit: minutes",
+      "stageCode": "3",
+      "usage": "{\"tokens\":9,\"stopped\":\"minutes\"}",
+      "exit": "wall-clock"
+    },
+    {
+      "name": "a stopped run names its limit: tokens",
+      "stageCode": "3",
+      "usage": "{\"tokens\":9,\"stopped\":\"tokens\"}",
+      "exit": "token-cap"
+    },
+    {
+      "name": "a stopped exit with no usage is a crash",
+      "stageCode": "3",
+      "usage": "",
+      "exit": "crashed"
+    },
     { "name": "another exit code is a crash", "stageCode": "1", "usage": "", "exit": "crashed" },
-    { "name": "a code that is not a number is a crash", "stageCode": "oops", "usage": "", "exit": "crashed" }
+    {
+      "name": "a code that is not a number is a crash",
+      "stageCode": "oops",
+      "usage": "",
+      "exit": "crashed"
+    }
   ],
   "paths": [
     {
