@@ -293,6 +293,7 @@ _Avoid_: worker, runner
 
 **Harness**:
 The agent product an agent run happens in (Claude Code desktop, Claude Code CLI, Cursor, Codex CLI, Gemini CLI and the like), which decides how a run starts without a human, what it may touch, and how one session can start, message and wait for another; two versions of one product that behave differently are two harnesses.
+For the list of built-in harnesses and their Support Levels, see [Harnesses and Support Levels](docs/harnesses.md).
 _Avoid_: tool, IDE, client, platform
 
 **Support Level**:
