@@ -160,6 +160,10 @@ function describe(action) {
         .join(" ")} (by ${action.actor})`;
     case "remove-label":
       return ` ${action.label}`;
+    case "split":
+      return ` into ${action.entries.length} sub-issues (plan ${action.plan})`;
+    case "close-parent":
+      return ` closes #${action.parent}`;
     default:
       return "";
   }

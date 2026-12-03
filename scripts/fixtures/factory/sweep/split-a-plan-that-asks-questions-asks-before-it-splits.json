@@ -1,0 +1,47 @@
+{
+  "note": "A plan with questions and a split: the questions come first, nothing is created.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "title": "Issue 7",
+        "number": 7,
+        "labels": ["factory:planning"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ],\n  \"split\": [\n    {\n      \"title\": \"Add the parser\",\n      \"summary\": \"Parse the file.\",\n      \"allowed_paths\": [\n        \"cli/src/parse/**\"\n      ],\n      \"blocked_by\": []\n    },\n    {\n      \"title\": \"Wire the command\",\n      \"summary\": \"Call the parser from the command.\",\n      \"allowed_paths\": [\n        \"cli/src/command.mjs\"\n      ],\n      \"blocked_by\": [\n        \"Add the parser\"\n      ]\n    },\n    {\n      \"title\": \"Document it\",\n      \"summary\": \"Write the guide.\",\n      \"allowed_paths\": [\n        \"docs/**\"\n      ],\n      \"blocked_by\": [\n        \"Add the parser\",\n        \"Wire the command\"\n      ]\n    }\n  ],\n  \"questions\": [\n    {\n      \"question\": \"Which parser?\",\n      \"options\": [\n        \"a\",\n        \"b\"\n      ],\n      \"recommendation\": \"a\",\n      \"evidence\": \"none\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "post-decision-request",
+      "issue": 7,
+      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=questions -->\n## Decision Request: plan 1 needs your answers\n\nThe planner could not finish plan 1 without these answers. The task plans again with them once you set it to queued.\n\n### Q1: Which parser?\n\n**Options:**\n\n1. a\n2. b\n\n**Evidence:**\n\n> none\n\n**Recommendation:** a\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "planning",
+      "to": "needs-decision",
+      "reason": "decision-request:questions"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 1,
+      "reason": "question"
+    }
+  ]
+}

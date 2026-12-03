@@ -64,6 +64,19 @@
 //                              -> post-decision-request (kind `attempts`, once),
 //                                 set-state needs-decision
 //
+// A plan that splits (docs/factory/split.md, #508):
+//
+//   planning (or an approved plan in queued) + a valid plan with `split`
+//                              -> split (the shell creates each child as a queued sub-issue, links
+//                                 the blockers, lists the children in a comment), release (done),
+//                                 remove-label (the parent's Factory state)
+//   a child whose own plan splits
+//                              -> post-decision-request, release (question), set-state
+//                                 needs-decision: one level only
+//   a queued child whose parent is still splitting -> waits
+//   a child in `merged`, or one the gate records merged now, whose siblings are all merged
+//                              -> close-parent (before that child's own set-state merged)
+//
 // Pause and drain (docs/factory/pause.md):
 //
 //   factory:paused (a write user's)
@@ -96,8 +109,8 @@
 //   spent >= 80%, >= 100%  -> budget-notice on the control issue, once per threshold per day
 //   no readable cap or spend -> no new Claim; running Stages and merges go on
 //
-// Actions: claim, release, set-state, comment, post-decision-request, start-stage,
-// cancel-stage, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
+// Actions: claim, release, set-state, remove-label, comment, post-decision-request, start-stage,
+// cancel-stage, split, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
 // budget-notice, notice.
 
 import { buildFailureFor, buildQuestionsFor, widerPathsRequestFor } from "../build/notes.mjs";
@@ -108,6 +121,14 @@ import { SECURITY_CONTEXT, securityPassed } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
 import { taskPathsOverlap } from "./overlap.mjs";
+import {
+  CHILD_LABELS,
+  SPLIT_TOO_DEEP_TITLE,
+  parseChildMarker,
+  parseSplitComment,
+  renderChildBody,
+  splitTooDeepRequest,
+} from "./split.mjs";
 import {
   latestDecisionRequest,
   nameAnswers,
@@ -365,6 +386,90 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   ).length;
 
   const isEngine = (login) => sweepBare(login) === sweepBare(ctx.engine.identity);
+
+  // A plan's split (#508). A child is an issue whose body carries the child marker: a person
+  // can add it, which only stops a split there (one level), never starts one.
+  const childOf = (issue) => (typeof issue.body === "string" ? parseChildMarker(issue.body) : null);
+  const readByNumber = new Map(numbered.map((i) => [i.number, i]));
+  /** Whether `parent` is still splitting: read in `queued` or `planning`, with a plan that splits. */
+  const stillSplitting = (parent) => {
+    const raw = readByNumber.get(parent);
+    if (!raw || !["queued", "planning"].includes(stateOf(raw))) return false;
+    const plan = latestPlan(applyVoid(raw, isEngine).comments, isEngine);
+    const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+    return Boolean(checked?.ok && checked.header.split?.length);
+  };
+  /** The engine's own list of the children of plan `n`, when it is on the issue (an edited one is gone). */
+  const splitListed = (issue, n) =>
+    (issue.comments ?? []).some((c) => isEngine(c.author) && parseSplitComment(c.body)?.plan === n);
+  /** The actions that split `issue` by `split`, idempotent: a child the read already holds and a list already posted are not made again. */
+  const splitActions = (issue, plan, split, { from, release }) => {
+    const out = [];
+    if (!splitListed(issue, plan.n)) {
+      const existing = new Map();
+      for (const other of numbered) {
+        const mark = childOf(other);
+        if (mark && mark.parent === issue.number && mark.plan === plan.n) {
+          existing.set(mark.index, other.number);
+        }
+      }
+      out.push({
+        type: "split",
+        issue: issue.number,
+        plan: plan.n,
+        entries: split.map((entry, index) => ({
+          index,
+          title: entry.title,
+          body: renderChildBody({
+            summary: entry.summary,
+            allowed_paths: entry.allowed_paths,
+            parent: issue.number,
+            plan: plan.n,
+            index,
+          }),
+          labels: [...CHILD_LABELS],
+          blocked_by: entry.blocked_by ?? [],
+          ...(existing.has(index) ? { existing: existing.get(index) } : {}),
+        })),
+      });
+    }
+    if (release !== undefined) {
+      out.push({ type: "release", issue: issue.number, commentId: release, reason: "done" });
+    }
+    out.push({
+      type: "remove-label",
+      issue: issue.number,
+      label: stateLabel(from),
+      reason: "split",
+    });
+    return out;
+  };
+  /** The Decision Request that stops a child whose plan splits, posted once per plan. */
+  const splitTooDeepActions = (issue, plan, child, attempt) => {
+    const asked = (issue.comments ?? []).some(
+      (c) =>
+        isEngine(c.author) &&
+        parseDecisionRequest(c.body)?.plan === plan.n &&
+        String(c.body).includes(`## Decision Request: plan ${plan.n} ${SPLIT_TOO_DEEP_TITLE}`),
+    );
+    return asked
+      ? []
+      : [
+          {
+            type: "post-decision-request",
+            issue: issue.number,
+            body: renderDecisionRequest(
+              splitTooDeepRequest({
+                issue: issue.number,
+                plan: plan.n,
+                count: plan.split.length,
+                attempt,
+                parent: child.parent,
+              }),
+            ),
+          },
+        ];
+  };
 
   // The Allowed paths of every task that holds a build (#507): `building` through
   // `ready-to-merge`, a merged one aside. `paths` is null when the plan cannot be read,
@@ -728,6 +833,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       if (live.length === 0) {
+        // A split whose Claim was released but whose state label is still on: finish the removal.
+        const latest = latestPlan(issue.comments, isEngine);
+        const header = latest ? checkPlanHeader(latest.data, { trusted: true }) : null;
+        if (header?.ok && header.header.split?.length && splitListed(issue, latest.n)) {
+          actions.push(...splitActions(issue, latest, header.header.split, { from: "planning" }));
+          continue;
+        }
         actions.push({
           type: "notice",
           issue: issue.number,
@@ -800,12 +912,34 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             continue;
           }
           if (split?.length) {
-            actions.push({
-              type: "notice",
-              issue: issue.number,
-              code: "plan-splits",
-              message: `Plan ${plan.n} has a split: a later ticket turns that into sub-issues, so the plan is not moved on.`,
-            });
+            const child = childOf(issue);
+            if (child) {
+              // One level only: a child whose own plan splits waits for a person.
+              actions.push(
+                ...splitTooDeepActions(issue, { n: plan.n, split }, child, current.attempt),
+              );
+              actions.push({
+                type: "set-state",
+                issue: issue.number,
+                from: "planning",
+                to: "needs-decision",
+                reason: "split-too-deep",
+              });
+              actions.push({
+                type: "release",
+                issue: issue.number,
+                commentId: current.commentId,
+                reason: "question",
+              });
+            } else {
+              actions.push(
+                ...splitActions(issue, plan, split, {
+                  from: "planning",
+                  release: current.commentId,
+                }),
+              );
+            }
+            running -= 1;
             continue;
           }
           // The move first, then the release: a release that fails afterwards
@@ -1446,6 +1580,32 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           reason: "stopped",
         });
       }
+      // An approved plan that splits is not built: it is split (a child's, stopped).
+      const approvedPlan = latestPlan(issue.comments, isEngine);
+      const split = checkPlanHeader(approvedPlan.data, { trusted: true }).header.split;
+      if (split?.length) {
+        const child = childOf(issue);
+        if (child) {
+          actions.push(
+            ...splitTooDeepActions(
+              issue,
+              { n: approvedPlan.n, split },
+              child,
+              lastRequest?.attempt ?? 1,
+            ),
+          );
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "queued",
+            to: "needs-decision",
+            reason: "split-too-deep",
+          });
+        } else {
+          actions.push(...splitActions(issue, approvedPlan, split, { from: "queued" }));
+        }
+        continue;
+      }
       actions.push({
         type: "set-state",
         issue: issue.number,
@@ -1510,6 +1670,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       });
       continue;
     }
+    // A child waits while its parent is still splitting: its blockers may not exist yet.
+    const parentOfChild = childOf(issue)?.parent;
+    if (parentOfChild !== undefined && stillSplitting(parentOfChild)) {
+      actions.push({
+        type: "notice",
+        issue: issue.number,
+        code: "split-pending",
+        message: `Waiting to plan: #${parentOfChild} is still splitting, so this sub-issue's blockers may not exist yet.`,
+      });
+      continue;
+    }
     if (running >= cfg.max_running) continue;
     if (!admit(issue, "plan")) continue;
 
@@ -1527,5 +1698,67 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     });
     running += 1;
   }
+  closeParents();
   return actions;
+
+  /**
+   * A parent closes once every child its list names is merged (#508). A child counts when it is
+   * in `merged`, or the gate records it merged in this very sweep; a sibling the sweep no longer
+   * reads counts when the shell read it closed with `factory:merged`. The close goes before the
+   * child's own `set-state merged`, so a close that fails leaves that child where the next sweep
+   * finds it again.
+   */
+  function closeParents() {
+    const triggers = new Map();
+    for (const raw of numbered) {
+      const mark = childOf(raw);
+      if (!mark) continue;
+      const at = actions.findIndex(
+        (a) => a.type === "set-state" && a.issue === raw.number && a.to === "merged",
+      );
+      if (at === -1 && stateOf(raw) !== "merged") continue;
+      if (!triggers.has(mark.parent)) triggers.set(mark.parent, []);
+      triggers.get(mark.parent).push({ number: raw.number, at });
+    }
+    for (const [parent, merging] of triggers) {
+      const info = read.splitParents?.[parent];
+      if (!info) continue;
+      if (info.error) {
+        actions.push({
+          type: "notice",
+          issue: merging[0].number,
+          code: "split-parent-unreadable",
+          message: `#${parent} could not be read (${info.error}): it is not closed this sweep.`,
+        });
+        continue;
+      }
+      if (info.state === "CLOSED") continue;
+      const listed = applyVoid({ comments: info.comments ?? [] }, isEngine)
+        .comments.filter((c) => isEngine(c.author))
+        .map((c) => parseSplitComment(c.body))
+        .filter(Boolean)
+        .at(-1);
+      if (!listed) continue;
+      const done = (n) =>
+        merging.some((m) => m.number === n) ||
+        (info.children ?? []).some((c) => c.number === n && c.merged === true);
+      if (!listed.children.every(done)) continue;
+      const placed = merging.filter((m) => m.at !== -1).at(-1);
+      const close = {
+        type: "close-parent",
+        issue: (placed ?? merging[0]).number,
+        parent,
+        children: listed.children,
+      };
+      if (placed) {
+        actions.splice(
+          actions.findIndex(
+            (a) => a.type === "set-state" && a.issue === placed.number && a.to === "merged",
+          ),
+          0,
+          close,
+        );
+      } else actions.push(close);
+    }
+  }
 }

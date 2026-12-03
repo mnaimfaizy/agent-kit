@@ -525,8 +525,98 @@ export function createGithubTracker({ gh, repo }) {
       return json(["api", `${issuePath(issue)}/comments`, "-X", "POST", "-f", `body=${body}`]).id;
     },
 
-    createSubIssue() {
-      throw new Error("create-sub-issue is not implemented yet");
+    /**
+     * Creates an issue (title, body and labels in one request, so it never exists half labelled)
+     * and attaches it to `parent` as a native sub-issue (a plan's split, #508). Returns `{ number }`.
+     */
+    createSubIssue(parent, { title, body, labels }) {
+      const created = json(
+        ["api", "-X", "POST", `repos/${repo}/issues`, "--input", "-"],
+        JSON.stringify({ title, body, labels }),
+      );
+      tracker.addSubIssue(parent, created.number, created.id);
+      return { number: created.number };
+    },
+
+    /** The database id GitHub's dependency and sub-issue endpoints take for an issue number. */
+    issueId(number) {
+      const id = json(["api", issuePath(number)])?.id;
+      if (!Number.isInteger(id)) throw new Error(`issue #${number} has no id`);
+      return id;
+    },
+
+    /** Attaches `child` to `parent` as a sub-issue; one that is already attached is done. */
+    addSubIssue(parent, child, childId) {
+      const result = gh(
+        ["api", "-X", "POST", `${issuePath(parent)}/sub_issues`, "--input", "-"],
+        JSON.stringify({ sub_issue_id: childId ?? tracker.issueId(child) }),
+      );
+      if (
+        result.status !== 0 &&
+        !/already|duplicate|one parent/i.test(`${result.stderr}${result.stdout}`)
+      ) {
+        throw new Error(`gh api sub_issues failed: ${String(result.stderr).trim().slice(0, 300)}`);
+      }
+    },
+
+    /** Makes `blocker` block `issue` (GitHub's "blocked by"), unless it already does. */
+    addBlockedBy(issue, blocker) {
+      const path = `${issuePath(issue)}/dependencies/blocked_by`;
+      const blocking = (json(["api", path, "--paginate", "--slurp"]) ?? []).flat();
+      if (blocking.some((b) => b.number === Number(blocker))) return;
+      json(
+        ["api", "-X", "POST", path, "--input", "-"],
+        JSON.stringify({ issue_id: tracker.issueId(blocker) }),
+      );
+    },
+
+    /**
+     * A split's parent as the close-out reads it: `{ number, state, comments, children }`, the
+     * comments with their last editor and each sub-issue with `merged` (closed, and carrying
+     * `factory:merged`). More sub-issues than one page holds throws: a partial list is never judged.
+     */
+    readSplitParent(number) {
+      const data = json([
+        "api",
+        "graphql",
+        "-f",
+        "query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { number state comments(last: 100) { nodes { databaseId author { login } editor { login } body createdAt } } subIssues(first: 100) { pageInfo { hasNextPage } nodes { number state labels(first: 50) { nodes { name } } } } } } }",
+        "-f",
+        `owner=${owner}`,
+        "-f",
+        `name=${name}`,
+        "-F",
+        `number=${Number(number)}`,
+      ]);
+      const issue = data?.data?.repository?.issue;
+      if (!issue) throw new Error(`#${number} could not be read`);
+      if (issue.subIssues?.pageInfo?.hasNextPage) {
+        throw new Error(`#${number} has more than 100 sub-issues`);
+      }
+      return {
+        number: issue.number,
+        state: issue.state ?? "OPEN",
+        comments: (issue.comments?.nodes ?? []).map((c) => ({
+          id: c.databaseId,
+          author: c.author?.login ?? "",
+          body: c.body ?? "",
+          createdAt: c.createdAt,
+          ...(c.editor?.login ? { editor: c.editor.login } : {}),
+        })),
+        children: (issue.subIssues?.nodes ?? []).map((c) => ({
+          number: c.number,
+          state: c.state,
+          merged:
+            c.state === "CLOSED" &&
+            (c.labels?.nodes ?? []).some((l) => l.name === stateLabel("merged")),
+        })),
+      };
+    },
+
+    /** Closes an issue as completed, after one comment saying why. */
+    closeIssue(issue, comment) {
+      tracker.comment(issue, comment);
+      api(issuePath(issue), "-X", "PATCH", "-f", "state=closed", "-f", "state_reason=completed");
     },
 
     defaultBranch() {
