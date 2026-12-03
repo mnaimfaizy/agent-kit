@@ -26,6 +26,10 @@ With `factory: true` the publish job runs `review-threads.mjs publish --factory`
 
 **A nit** is a finding whose thread body starts, on its first line, with `nit:` (after the kit's own "moved here" note, any case). The Factory's brief tells the reviewer to start a nit and only a nit so. The reviewer's word is all there is to judge severity by, as it is for whether a finding exists at all; the Stage result has no severity key, and the schema is unchanged. Nits stay threads, as [ADR 0011](../adr/0011-every-review-finding-is-a-thread.md) says.
 
+## Rulings in the pull request body
+
+A pull request the Orchestrate engine's Chief of Staff built carries a trusted **Rulings block** after `Closes #<issue>` ([orchestrate.md](orchestrate.md#rulings)): each Ruling it made without a person, with the evidence it cites. The review Stage holds each Ruling against that evidence, which must be something GitHub still shows (`path:line@SHA`, a tracker permalink, a check or run link, or an earlier Ruling's id). A Ruling that cites anything else, or nothing, is a Finding above nit: `unheldRulings(prBody, repo)` in `cli/src/factory/checks/review.mjs` counts them, and `reviewStageCheck` takes the count as `unheld`, which adds to the open Findings, so the check fails while any is open. A pull request with no block has none to check.
+
 ## Stage result to Stage check
 
 `cli/src/factory/checks/review.mjs` is a pure function: the Review report and the head in, `{ context, state, description }` out. Its fixtures are `scripts/fixtures/factory/review/`.

@@ -30,6 +30,7 @@ import {
   UNAVAILABLE_CAUSES,
   chooseExecutors,
   reasonText,
+  FACTORY_MODE,
   HARNESSES,
   HARNESS_ENV,
   HARNESS_FILE_PROBLEMS,
@@ -1472,7 +1473,9 @@ test("every harness file is in HARNESSES.md's table, and every table row has a f
   const rows = [
     ...HARNESSES_MD.matchAll(/^\| `([a-z0-9-]+)` +\|.*\(harnesses\/[a-z0-9-]+\.md\)/gm),
   ].map((m) => m[1]);
-  assert.deepEqual([...rows].sort(), Object.keys(HARNESSES).sort());
+  // Factory mode has a row and a file, and is no harness: the catalog leaves it out.
+  assert.deepEqual([...rows].sort(), [...Object.keys(HARNESSES), FACTORY_MODE].sort());
+  assert.ok(!Object.hasOwn(HARNESSES, FACTORY_MODE));
   for (const id of rows)
     assert.ok(HARNESSES_MD.includes(`(harnesses/${id}.md)`), `${id} links its file`);
 });
@@ -2900,4 +2903,14 @@ test("choosing: in-brief reviews do not fill a review entry", () => {
     result.choices.map((c) => c.wave),
     [1, 1, 2],
   );
+});
+
+test("the harness catalog leaves factory mode out, and reports nothing for its file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-harness-"));
+  try {
+    writeFileSync(join(dir, `${FACTORY_MODE}.md`), "# Factory mode\n\nNo harness lines here.\n");
+    assert.deepEqual(harnessCatalog(dir), { harnesses: {}, problems: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

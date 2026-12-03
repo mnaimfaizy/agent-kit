@@ -35,7 +35,7 @@ Two things, both taken before the first sweep:
 
 Every `--poll`: renew the lease, read the Kill switch (the environment, else the repository variable), run the shared sweep over the tracker on the token and this engine. A Stage the sweep starts runs **in the background**, so a long Stage never delays the next sweep. The sweep claims, moves and reads results exactly as it does on Actions.
 
-The engine runs these Stages: **plan, review, QA and security**. It does not run **build**: that is the Chief of Staff's factory mode (a later ticket), so the sweep leaves a `planned` task alone with one notice instead of spending an Attempt on it.
+The engine runs these Stages: **plan, review, QA and security**. It runs **build** only when its Launcher can start a Chief of Staff in [factory mode](orchestrate.md) (`launch.factory`, which the Launcher does not set yet), so until then the sweep leaves a `planned` task alone with one notice instead of spending an Attempt on it. The build Stage itself, its Snapshot, its Outbox and its sibling-sandbox Delegations are in [orchestrate.md](orchestrate.md).
 
 | Stage    | What runs here                                                                                                                                                                                       |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -57,12 +57,12 @@ The release comment for each Stage run, the Run Record and the run folder collec
 
 ## Where it lives
 
-| Part                                        | File                                                      |
-| ------------------------------------------- | --------------------------------------------------------- |
-| The engine (start, cancel, drain, identity) | `cli/src/factory/engine/local-engine.mjs`                 |
-| The Engine lease, the lockfile              | `cli/src/factory/engine/lease.mjs`, `lockfile.mjs`        |
-| The command and its loop                    | `cli/src/factory/run/command.mjs`                         |
-| Secrets, the token's reach, `gh`            | `cli/src/factory/run/secrets.mjs`, `token.mjs`, `gh.mjs`  |
-| Stage pipelines, the Launcher               | `cli/src/factory/run/pipelines.mjs`, `launch.mjs`         |
-| Restart and drain clean-up, keep-awake      | `cli/src/factory/run/restart.mjs`, `awake.mjs`            |
-| Tests and fixtures                          | `scripts/factory-engine.test.mjs`, `factory-run.test.mjs` |
+| Part                                        | File                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| The engine (start, cancel, drain, identity) | `cli/src/factory/engine/local-engine.mjs`                                                  |
+| The Engine lease, the lockfile              | `cli/src/factory/engine/lease.mjs`, `lockfile.mjs`                                         |
+| The command and its loop                    | `cli/src/factory/run/command.mjs`                                                          |
+| Secrets, the token's reach, `gh`            | `cli/src/factory/run/secrets.mjs`, `token.mjs`, `gh.mjs`                                   |
+| Stage pipelines, the Launcher               | `cli/src/factory/run/pipelines.mjs`, `launch.mjs`                                          |
+| Restart and drain clean-up, keep-awake      | `cli/src/factory/run/restart.mjs`, `awake.mjs`                                             |
+| Tests and fixtures                          | `scripts/factory-engine.test.mjs`, `factory-run.test.mjs`, `factory-engine-build.test.mjs` |
