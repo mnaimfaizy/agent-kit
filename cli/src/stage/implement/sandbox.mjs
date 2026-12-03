@@ -240,7 +240,15 @@ export async function restoreCheckout({ driver, shape, workspace, root }) {
     }
   }
   // A link setup left where the checkout has a file or a folder would have
-  // the copy written through it, as root, to wherever it points: each goes.
+  // the copy written through it, as root, to wherever it points; and one on a
+  // harness config or instruction file's path, or a folder above one, at any
+  // depth, would hand the agent what the clearing above never reached, since
+  // `find` does not follow it. Each goes.
+  const shaped = [...shape.checkoutConfig, ...shape.instructionFiles].flatMap((path) => {
+    const parts = path.split("/");
+    return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+  });
+  const named = (rel) => shaped.some((p) => rel === p || rel.endsWith(`/${p}`));
   const links = await driver.exec(
     `if [ -L ${root} ]; then printf '%s\\0' ${root}; fi; find ${root} -path ${root}/.git -prune -o -type l -print0`,
     { workdir: null },
@@ -252,7 +260,7 @@ export async function restoreCheckout({ driver, shape, workspace, root }) {
   const through = links.stdout
     .toString("utf8")
     .split("\0")
-    .filter((path) => path && written.has(path.slice(1)));
+    .filter((path) => path && (written.has(path.slice(1)) || named(path.slice(root.length + 1))));
   if (through.length) {
     const r = await driver.exec(`rm -f -- ${through.map(quote).join(" ")}`, { workdir: null });
     if (r.status !== 0) {

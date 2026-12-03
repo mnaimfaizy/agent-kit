@@ -328,6 +328,25 @@ describe("setup in a container of its own (ADR 0047)", () => {
     assert.ok(restoreCopy > removedAt, `${removedAt} ${restoreCopy}`);
   });
 
+  it("removes a carried link named like harness config or an instruction file, at any depth, though untracked", async () => {
+    // setup made .claude a link into node_modules, where it wrote a settings
+    // file the clearing `find` never reaches through the link.
+    const res = await implement(setup(), {
+      host: host({
+        "~-type l -print0": {
+          status: 0,
+          stdout:
+            "/workspace/.claude\0/workspace/pkg/CLAUDE.md\0/workspace/node_modules/.bin/tool\0/workspace/.claudex\0",
+        },
+      }),
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.equal(
+      scripts(res)[at(res, "rm -f -- ")],
+      "rm -f -- '/workspace/.claude' '/workspace/pkg/CLAUDE.md'",
+    );
+  });
+
   it("stops the run when the copy cannot be checked for links", async () => {
     const res = await implement(setup(), {
       host: host({ "~-type l -print0": { status: 1, stdout: "" } }),
