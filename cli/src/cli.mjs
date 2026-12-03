@@ -8,6 +8,7 @@
 
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
+import { runFactoryReport } from "./factory/report/command.mjs";
 import { runFactorySetup } from "./factory/setup/command.mjs";
 import { runFactorySweep } from "./factory/sweep/command.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
@@ -67,6 +68,11 @@ Commands:
              without ready-for-agent goes to factory:needs-decision. Otherwise
              it changes nothing. The Kill switch is read from the environment,
              else from the repository's variables.
+             factory report: how the Factory is doing, from the tracker alone
+             and your own gh login: merge rate, first-pass success, lead time,
+             escalation and revert rates and tokens per merged pull request,
+             by Risk tier; the Rollout phase your config matches and whether
+             the next bar is met. Reads only; posts nothing.
   harness    harness test custom:<name>: run the live probe suite on your
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
@@ -290,6 +296,14 @@ Options for factory sweep:
   --dry-run       Read the tracker and print the actions, write nothing.
 Exit codes: 0 swept or drained, 1 an action failed, 2 usage error.
 
+Options for factory report (reads only; never posts):
+  --repo <o/r>    The repository to report on (default: GITHUB_REPOSITORY, else
+                  gh's choice for the current directory).
+  --since <Nd>    The window of tasks that reached a terminal state (default 30d).
+  --json          Print the stable factory-report/1 JSON instead of text.
+  --gate          Add the shadow-to-on bar per tier, from the merge gate's comments.
+Exit codes: 0 reported, 1 a read failed, 2 usage error.
+
 Options for upgrade:
   --tag <vY>      The Agent-kit tag to move to (asked for when missing).
   --from <vX>     The tag you are leaving, when the pins already name <vY>
@@ -304,7 +318,7 @@ Options for upgrade:
 
 const COMMAND_OPTIONS = {
   doctor: ["ci", "strict", "repo"],
-  factory: ["repo", "dry-run", "engine"],
+  factory: ["repo", "dry-run", "engine", "since", "json", "gate"],
   harness: ["trusted-ref", "default-branch"],
   init: [
     "tag",
@@ -411,6 +425,9 @@ export async function main(argv, io) {
         strict: { type: "boolean" },
         repo: { type: "string" },
         "dry-run": { type: "boolean" },
+        since: { type: "string" },
+        json: { type: "boolean" },
+        gate: { type: "boolean" },
         factory: { type: "boolean" },
         engine: { type: "string" },
         codeowners: { type: "string" },
@@ -485,8 +502,14 @@ export async function main(argv, io) {
       return 2;
     }
   } else if (command === "factory") {
-    if (rest.length !== 1 || !["sweep", "setup"].includes(rest[0])) {
-      stderr("factory takes `sweep` or `setup`, as in: agent-kit factory setup");
+    if (rest.length !== 1 || !["sweep", "setup", "report"].includes(rest[0])) {
+      stderr("factory takes `sweep`, `setup` or `report`, as in: agent-kit factory setup");
+      return 2;
+    }
+    const own =
+      rest[0] === "report" ? [] : ["since", "json", "gate"].filter((k) => values[k] !== undefined);
+    if (own.length) {
+      stderr(`factory ${rest[0]} does not take ${own.map((k) => `--${k}`).join(", ")}`);
       return 2;
     }
   } else if (command === "harness") {
@@ -633,6 +656,28 @@ export async function main(argv, io) {
       defaultBranch: values["default-branch"],
       ...hostOf(io),
       ...(io.scenarioRunner !== undefined ? { scenarioRunner: io.scenarioRunner } : {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "factory" && rest[0] === "report") {
+    const unfit = ["dry-run", "engine"].filter((k) => values[k] !== undefined);
+    if (unfit.length) {
+      stderr(`factory report does not take ${unfit.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    return runFactoryReport({
+      runner,
+      env: io.env ?? process.env,
+      repo: values.repo,
+      since: values.since,
+      json: Boolean(values.json),
+      gate: Boolean(values.gate),
+      ...(io.clock ? { clock: io.clock } : {}),
       out: stdout,
       err: stderr,
     });
