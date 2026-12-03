@@ -1247,7 +1247,7 @@ function engineStageCheck(statuses, context, isEngine) {
 // one request) plus the head statuses of the pull requests it names.
 
 const TRACKER_PAGE = 100;
-/** The marker the Factory control issue's body carries (init's CONTROL_MARKER, or the previous version's with no `v`). */
+/** What the Factory control issue's body carries: init's marker (CONTROL_MARKER_PATTERN in init/blueprint.mjs), or the previous version's with no `v`. */
 const CONTROL_MARKER = /<!-- factory:control(?: v=1)? -->/;
 
 /** The one read: an aliased `issues(labels:)` field per state, so no search index lags a fresh label. */
