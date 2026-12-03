@@ -34,10 +34,10 @@ def triggers(doc: dict) -> dict:
     return doc[True] if True in doc else doc["on"]
 
 
-def test_the_caller_has_three_jobs_and_calls_no_reusable() -> None:
+def test_the_caller_has_its_jobs_and_calls_no_reusable() -> None:
     for path in (BLUEPRINT, DOGFOOD):
         doc = load(path)
-        assert list(doc["jobs"]) == ["target", "start", "check", "release"], path.name
+        assert list(doc["jobs"]) == ["target", "start", "check", "release", "record"], path.name
         assert doc["permissions"] == {"contents": "read"}
         for name, job in doc["jobs"].items():
             assert "uses" not in job, (path.name, name)
@@ -55,7 +55,8 @@ def test_the_dispatcher_inputs_and_the_run_name_carry_the_claim() -> None:
 def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs() -> None:
     for path in (BLUEPRINT, DOGFOOD):
         doc = load(path)
-        for name, job in doc["jobs"].items():
+        # The record job (#517) has its own contract: scripts/factory-record-workflow-contract.test.py.
+        for name, job in {k: v for k, v in doc["jobs"].items() if k != "record"}.items():
             granted = job.get("permissions", {})
             assert (granted.get("statuses") == "write") == (name in WRITERS), (path.name, name)
             script = " ".join(s.get("run", "") for s in job["steps"])
@@ -68,7 +69,7 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs() -> Non
         assert "AGENT_KIT_FACTORY_ENABLED == 'true'" in doc["jobs"]["target"]["if"]
         assert "if" not in doc["jobs"]["start"]
         # The bundle is the default branch's, never the pull request's.
-        for name in doc["jobs"]:
+        for name in [n for n in doc["jobs"] if n != "record"]:
             checkout = doc["jobs"][name]["steps"][0]
             assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
             assert checkout["with"]["persist-credentials"] is False
