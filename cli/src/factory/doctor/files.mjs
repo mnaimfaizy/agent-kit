@@ -43,7 +43,6 @@ export const FACTORY_CALLERS = Object.freeze([
   "factory-merge",
 ]);
 const WORKFLOWS_DIR = ".github/workflows";
-const BUNDLE_DIR = ".github/agent-factory";
 const FACTORY_DIR = ".github/factory";
 
 const TOP_KEYS = ["max_running", "max_attempts", "plan_approval", "limits", "budget", "merge"];
@@ -52,24 +51,23 @@ const MERGE_KEYS = ["mode", "auto_tiers", "method"];
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const whole = (v) => Number.isSafeInteger(v) && v >= 1;
 
+const CALLER_FILE = /^factory-[a-z][a-z0-9-]*\.ya?ml$/;
+
 /**
- * Whether the checkout has a Factory: its config or risk rules, its bundle, or
- * any `factory-*.yml` Caller. A repository with none is not checked, so `doctor`
- * and `upgrade` behave there exactly as they did before the Factory.
+ * Whether the checkout has a Factory: the Consumer's own Factory files, which is its
+ * `.github/factory/` folder (config, risk rules, ruleset) or any `factory-*.yml` Caller.
+ * The bundle `.github/agent-factory/` does not count: it is a Kit-owned path that `init`
+ * and `upgrade` copy for every Consumer. A checkout with no Factory is not checked, so
+ * `doctor` and `upgrade` behave there exactly as they did before the Factory.
  * @param {{ exists: (path: string) => boolean, list: (dir: string) => string[] }} reads
  */
 export function factoryPresent({ exists, list }) {
-  return (
-    exists(FACTORY_DIR) ||
-    exists(BUNDLE_DIR) ||
-    list(WORKFLOWS_DIR).some((f) => /^factory-[a-z][a-z0-9-]*\.ya?ml$/.test(f))
-  );
+  return exists(FACTORY_DIR) || list(WORKFLOWS_DIR).some((f) => CALLER_FILE.test(f));
 }
 
-/** The engine the checkout is set up for: the Workflow engine has a bundle or Callers, the Orchestrate engine neither. */
-export function engineOf({ exists, list }) {
-  const callers = list(WORKFLOWS_DIR).some((f) => /^factory-[a-z][a-z0-9-]*\.ya?ml$/.test(f));
-  return exists(BUNDLE_DIR) || callers ? "workflow" : "orchestrate";
+/** The engine the checkout is set up for: the Workflow engine has Callers, the Orchestrate engine none. */
+export function engineOf({ list }) {
+  return list(WORKFLOWS_DIR).some((f) => CALLER_FILE.test(f)) ? "workflow" : "orchestrate";
 }
 
 function parseJson(text) {
@@ -264,7 +262,7 @@ function checkCallers({ engine, list, read, tag }) {
   }
   const have = new Set(
     list(WORKFLOWS_DIR)
-      .filter((f) => /^factory-[a-z][a-z0-9-]*\.ya?ml$/.test(f))
+      .filter((f) => CALLER_FILE.test(f))
       .map((f) => f.replace(/\.ya?ml$/, "")),
   );
   const missing = FACTORY_CALLERS.filter((n) => !have.has(n));

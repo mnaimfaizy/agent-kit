@@ -73,7 +73,13 @@ const check = async (id, opts, dir) => {
 
 describe("a checkout with no Factory", () => {
   it("is checked exactly as before: no Factory check at all, in either mode", () => {
-    const dir = makeConsumer(tmp, { base: { ".github/workflows/caller.yml": callerText("plan") } });
+    // The Kit-owned bundle is in every Consumer: it is no sign of a Factory.
+    const dir = makeConsumer(tmp, {
+      base: {
+        ".github/workflows/caller.yml": callerText("plan"),
+        ".github/agent-factory/sweep.mjs": "// bundle v2\n",
+      },
+    });
     for (const ci of [true, false]) {
       const gh = fakeGh(goodRoutes());
       const report = runDoctor({ cwd: dir, runner: gh.runner, ci, openTag });

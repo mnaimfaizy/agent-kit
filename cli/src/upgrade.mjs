@@ -14,6 +14,8 @@ import { PinRewriteError, readWorkflows, rewriteKitPins } from "./callers.mjs";
 import { checkPins } from "./checks/pins.mjs";
 import { fileAndPinChecks, printFileAndPinChecks } from "./doctor.mjs";
 import { firstLine } from "./exec.mjs";
+import { hasFactory } from "./factory/doctor/index.mjs";
+import { factoryNotes, withCliPins } from "./factory/upgrade/index.mjs";
 import { openKitRepo, PreManifestTagError, serverFromEnv } from "./kit-tag.mjs";
 import {
   applyPlan,
@@ -69,7 +71,7 @@ export function planUpgrade({ runner, root, oldSnap, newSnap, files, force, pinn
   const writes = kitFileWrites(newSnap);
   for (const w of writes) checkLocalPath(root, w.path, { deleted: deletes });
 
-  const pinEdits = [];
+  const pinEditsSoFar = [];
   if (pinnedTag !== newSnap.tag) {
     for (const file of files) {
       if (file.pins.length === 0) continue;
@@ -81,12 +83,25 @@ export function planUpgrade({ runner, root, oldSnap, newSnap, files, force, pinn
         if (err instanceof PinRewriteError) throw new Refusal(`${file.path}: ${err.message}`);
         throw err;
       }
-      pinEdits.push({
+      pinEditsSoFar.push({
         path: file.path,
         count: rewritten.count,
         bytes: Buffer.from(rewritten.text, "utf8"),
       });
     }
+  }
+
+  // A Factory's Callers also pin the CLI they install: move that pin to the tag's version.
+  let cliPins = [];
+  let pinEdits = pinEditsSoFar;
+  const factory = hasFactory(root);
+  if (factory) {
+    ({ edits: pinEdits, cli: cliPins } = withCliPins({
+      files,
+      edits: pinEditsSoFar,
+      readText: (path) => readWorkflowText(root, path),
+      newTag: newSnap.tag,
+    }));
   }
 
   const { changed: dirty, ignored } = uncommittedChanges({ runner, root, paths: deletes });
@@ -98,7 +113,7 @@ export function planUpgrade({ runner, root, oldSnap, newSnap, files, force, pinn
     );
   }
 
-  return { deletes, removed, writes, pinEdits, dirty, ignored };
+  return { deletes, removed, writes, pinEdits, cliPins, factory, dirty, ignored };
 }
 
 /**
@@ -199,11 +214,16 @@ export async function runUpgrade({
       out(`Delete (no longer in ${newTag}'s kit-owned-paths.txt):`);
       for (const p of plan.removed) out(`  ${p}`);
     }
-    if (plan.pinEdits.length) {
+    const usesEdits = plan.pinEdits.filter((e) => !e.cliOnly);
+    if (usesEdits.length) {
       out(`Rewrite uses: pins to @${newTag}:`);
-      for (const e of plan.pinEdits) out(`  ${e.path} (${e.count} pin${e.count === 1 ? "" : "s"})`);
+      for (const e of usesEdits) out(`  ${e.path} (${e.count} pin${e.count === 1 ? "" : "s"})`);
     } else {
       out(`The uses: pins already name ${newTag}.`);
+    }
+    if (plan.cliPins.length) {
+      out(`Rewrite the CLI pins of the Factory Callers to @${newTag.slice(1)}:`);
+      for (const e of plan.cliPins) out(`  ${e.path} (${e.count} pin${e.count === 1 ? "" : "s"})`);
     }
     if (plan.dirty.length) {
       out(`--force: discarding uncommitted changes in ${plan.dirty.length} file(s):`);
@@ -272,9 +292,21 @@ export async function runUpgrade({
       }
     }
 
-    // The same file and pin checks as `doctor --ci`, against the tag already fetched.
+    // The Factory is the Consumer's: say what upgrade left alone.
+    // Judged before the writes, from the Consumer's own Factory files, as the plan was.
+    const { factory } = plan;
+    if (factory) {
+      out("");
+      for (const line of factoryNotes({ newTag })) out(line);
+    }
+
+    // The same file and pin checks as `doctor --ci`, against the tag already fetched, and the
+    // Factory's file checks when the checkout has a Factory.
     out("");
-    const failed = printFileAndPinChecks(out, fileAndPinChecks({ runner, root, snap: newSnap }));
+    const failed = printFileAndPinChecks(
+      out,
+      fileAndPinChecks({ runner, root, snap: newSnap, factory }),
+    );
     out("");
     out(
       failed

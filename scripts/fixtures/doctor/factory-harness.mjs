@@ -18,6 +18,8 @@ const readRepo = (...p) => readFileSync(join(ROOT, ...p), "utf8");
 export const KIT = "mnaimfaizy/agent-kit";
 export const OLD_TAG = "v1.0.0-beta.14";
 export const TAG = "v1.0.0-beta.15";
+/** A tag whose kit-owned-paths.txt names a path that is the Consumer's: upgrade must refuse it. */
+export const BAD_TAG = "v1.0.0-beta.16";
 const GIT_ID = [
   ["user.name", "t"],
   ["user.email", "t@example.com"],
@@ -113,6 +115,10 @@ export function makeKit(tmp) {
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "new");
   git(kit, "tag", "-a", TAG, "-m", TAG);
+  writeTree(kit, { "kit-owned-paths.txt": ".github/agent-factory/\n.github/factory/\n" });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "bad");
+  git(kit, "tag", "-a", BAD_TAG, "-m", BAD_TAG);
   return pathToFileURL(kit).href;
 }
 const existsInRepo = (f) => {
