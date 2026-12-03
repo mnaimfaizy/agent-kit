@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A Stage check is a commit status, and the merge gate checks who wrote it
@@ -28,3 +28,5 @@ Decided in [Verdicts on the head commit](https://github.com/mnaimfaizy/agent-kit
 - On the Workflow engine, a Consumer workflow that holds `statuses: write` could write a `factory/*` status the gate would accept. v1 accepts that risk, as [ADR 0038](0038-label-ownership-is-enforced-by-reconciling-against-evidence.md) accepts a forged engine comment on the Orchestrate engine: those workflows are the Consumer's own code, reviewed like any other. A distinct writer identity for Stage checks on that engine is left open.
 - The merge gate's inputs are three statuses and their creators; it parses no comment.
 - A failed `factory/security` on a public repository still says something was held; sharing that text with "could not run" is the only blur.
+
+- **Amended after the review Stage was built ([#509](https://github.com/mnaimfaizy/agent-kit/issues/509)):** the review header is `<!-- agent-kit-review v=1 result=pass|fail head=<40 hex> blocking=<n> -->`, one line under the Review report's title, written only with `factory: true`. `blocking` counts the open Findings above nit. A **nit** is a finding whose thread body starts, on its first line, with `nit:` (after the kit's own "moved here" note, any case): the reviewer's own word is all there is to judge severity by, the Stage result gains no severity key, and a nit stays a thread ([ADR 0011](0011-every-review-finding-is-a-thread.md)).

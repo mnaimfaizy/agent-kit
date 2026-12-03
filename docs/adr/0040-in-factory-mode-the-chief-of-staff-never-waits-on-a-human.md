@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # In factory mode the Chief of Staff never waits on a human
@@ -24,3 +24,5 @@ Decided in [Orchestrate's factory mode](https://github.com/mnaimfaizy/agent-kit/
 
 - The Dispatch Plan, its "go", `relay`, `--status`, `--resume`, the QA Rulings, the merge order and the close-out do not exist in factory mode. The Claim is the go, the Plan header's Allowed paths are the scope fence, and the gate owns Ready to Merge.
 - The engine copies the run folder out of the sandbox at every teardown (result, expiry, cancel, drain, restart clean-up), next to that Stage's transcript. This amends [The Orchestrate engine's process](https://github.com/mnaimfaizy/agent-kit/issues/490), which kept transcripts local only.
+
+- **Amended after factory mode was built ([#522](https://github.com/mnaimfaizy/agent-kit/issues/522)):** Rulings on a pull request from an earlier Attempt are not carried into the next Attempt's Snapshot: it gets the findings and the branch head only. The contract test that keeps `relay` and `waiting` out of `FACTORY.md` and `harnesses/factory.md` matches whole words, because other contract tests require every `harnesses/*.md` to contain "relayed".

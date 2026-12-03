@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # The Workflow engine's Dispatcher is one queued sweep over the tracker, holding only `GITHUB_TOKEN`

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # The Orchestrate engine is a trusted host process, and its agents reach GitHub only through a Snapshot and an Outbox
@@ -30,3 +30,5 @@ Decided in [The Orchestrate engine's process](https://github.com/mnaimfaizy/agen
 - A GitHub read the Snapshot lacks is a read the agent cannot make; the Snapshot grows by kit release, not by agent request.
 - The engine writes every Stage's Run Record itself ([ADR 0036](0036-a-stages-run-record-counts-only-what-the-kit-runs.md)), since the proxy, Guards and Launcher are in its process; transcripts and its log stay in a local, user-only folder and expire ([ADR 0021](0021-run-records-go-to-a-private-sink-and-raw-folders-only-to-an-expiring-bucket.md)). Transcripts and collected run folders go to the raw-folder Sink only under `--upload-raw` ([ADR 0040](0040-in-factory-mode-the-chief-of-staff-never-waits-on-a-human.md)).
 - Restart, stop and sleep recover from the tracker alone: an engine that dies leaves Claims that expire, and the next start releases them as an `error`, never an Attempt.
+
+- **Amended after the engine was built ([#522](https://github.com/mnaimfaizy/agent-kit/issues/522)):** the Launcher cannot yet run a factory-mode Chief of Staff (it has no `build` Stage and no live Snapshot or Outbox mount), so `launch.factory` is false and a task on this engine goes no further than `planned` until a Launcher change sets it. Review and security have no brief builder or publish step on the engine yet either, which is why it is marked preview.
