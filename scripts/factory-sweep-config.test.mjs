@@ -1,0 +1,184 @@
+// The factory config's `max_running`, `max_attempts` and `limits.<stage>.minutes` reach the
+// sweep (review finding F1 of spec #500): read from the file, laid over the defaults, and a
+// key that is wrong keeps its default and says so. The fixtures in scripts/fixtures/factory/sweep/
+// hold the core's behaviour; this suite holds the wiring from the file to the core.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { sweepKnobsFromConfig } from "../cli/src/factory/sweep/knobs.mjs";
+import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
+import { DEFAULT_CONFIG } from "../cli/src/factory/sweep/states.mjs";
+import { effectiveConfig, sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+
+const BOT = "github-actions[bot]";
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+
+test("a config value overrides each default, and a missing key keeps it", () => {
+  const empty = effectiveConfig({});
+  assert.equal(empty.max_running, 3);
+  assert.equal(empty.max_attempts, 3);
+  assert.deepEqual(empty.limits, DEFAULT_CONFIG.limits);
+
+  const read = sweepKnobsFromConfig(
+    JSON.stringify({
+      max_running: 5,
+      max_attempts: 2,
+      limits: { plan: { turns: 1, minutes: 10, tokens: 1 }, build: { m: { minutes: 30 } } },
+    }),
+  );
+  assert.deepEqual(read.problems, []);
+  const cfg = effectiveConfig(read.value);
+  assert.equal(cfg.max_running, 5);
+  assert.equal(cfg.max_attempts, 2);
+  assert.equal(cfg.limits.plan.minutes, 10);
+  assert.equal(cfg.limits.review.minutes, 45, "a Stage the config leaves out keeps its default");
+  assert.equal(cfg.limits.build.m.minutes, 30);
+  assert.equal(
+    cfg.limits.build.s.minutes,
+    60,
+    "a Task size the config leaves out keeps its default",
+  );
+  assert.equal(cfg.limits.build.l.minutes, 120);
+});
+
+test("QA and security have a row, so a Claim for them has an expiry", () => {
+  assert.equal(DEFAULT_CONFIG.limits.qa.minutes, 45);
+  assert.equal(DEFAULT_CONFIG.limits.security.minutes, 45);
+});
+
+test("a key that is present but wrong keeps its default and is named", () => {
+  const read = sweepKnobsFromConfig(
+    JSON.stringify({
+      max_running: 0,
+      max_attempts: "3",
+      limits: {
+        plan: { minutes: -1 },
+        build: { s: { minutes: 1.5 }, m: { minutes: 20 } },
+        review: 7,
+      },
+    }),
+  );
+  assert.equal(read.problems.length, 4);
+  assert.match(read.problems[0], /max_running is 0/);
+  assert.match(read.problems[1], /max_attempts is "3"/);
+  assert.match(read.problems.join("\n"), /limits\.plan\.minutes/);
+  assert.match(read.problems.join("\n"), /limits\.build\.s\.minutes/);
+  assert.deepEqual(read.value, { limits: { build: { m: { minutes: 20 } } } });
+  assert.deepEqual(sweepKnobsFromConfig(JSON.stringify({ limits: [] })).problems, [
+    "limits is not an object",
+  ]);
+});
+
+test("a file that is absent, unreadable or not an object has no keys and says nothing here", () => {
+  for (const text of [null, undefined, Symbol("x"), "not json", "[]", "7"]) {
+    assert.deepEqual(sweepKnobsFromConfig(text), { value: {}, problems: [] });
+  }
+});
+
+// ---- from the file to the core ----
+
+const FIXTURE = new URL(
+  "./fixtures/factory/sweep/planned-with-a-valid-plan-claims-the-build.json",
+  import.meta.url,
+);
+// The fixture's task, planned at Task size `size`.
+const planned = (size) => {
+  const { read } = JSON.parse(readFileSync(FIXTURE, "utf8"));
+  const [issue] = read.issues;
+  issue.comments[1].body = issue.comments[1].body.replace(
+    '"size": "s"',
+    `"size": "${size}"`,
+  );
+  return issue;
+};
+
+test("the build Claim lasts the minutes of the task's size, plus the grace", () => {
+  // Sizes: the example's 60 / 90 / 120, then a config that changes `m`.
+  const expiry = (size, config) => {
+    const actions = sweep({
+      read: { issues: [planned(size)] },
+      config,
+      killSwitch: "true",
+      now: "2026-12-02T10:00:00Z",
+      ctx: { engine: { name: "workflow", identity: BOT }, run: "1", nonce: () => "n" },
+    });
+    return actions.find((a) => a.type === "claim")?.claim.expires;
+  };
+  assert.equal(expiry("s", {}), "2026-12-02T11:15:00Z");
+  assert.equal(expiry("m", {}), "2026-12-02T11:45:00Z");
+  assert.equal(expiry("l", {}), "2026-12-02T12:15:00Z");
+  assert.equal(
+    expiry(
+      "m",
+      sweepKnobsFromConfig(JSON.stringify({ limits: { build: { m: { minutes: 30 } } } })).value,
+    ),
+    "2026-12-02T10:45:00Z",
+  );
+});
+
+function runWith(configText) {
+  const claims = [];
+  const lines = [];
+  const issues = [1, 2, 3, 4].map((n) => ({
+    number: n,
+    title: `Issue ${n}`,
+    labels: ["factory:queued", "ready-for-agent"],
+    comments: [],
+  }));
+  const tracker = {
+    defaultBranch: () => "main",
+    readFile: () => configText,
+    readState: () => ({ issues: structuredClone(issues), truncated: [] }),
+    readControl: () => null,
+    claim: (issue, body) => {
+      claims.push({ issue, body });
+      return claims.length;
+    },
+    readClaim: (issue) =>
+      claims
+        .filter((c) => c.issue === issue)
+        .map((c, i) => ({
+          id: i + 1,
+          author: BOT,
+          body: c.body,
+          createdAt: "2026-12-02T10:00:00Z",
+        })),
+    setState() {},
+    release() {},
+    comment() {},
+    postComment: () => ({ id: 1 }),
+  };
+  runFromEnvironment({
+    gh: () => ({ status: 1, stdout: "", stderr: "" }),
+    env: {
+      GITHUB_REPOSITORY: "o/r",
+      AGENT_KIT_FACTORY_ENABLED: "true",
+      AGENT_KIT_FACTORY_DAILY_TOKENS: "",
+    },
+    clock: () => NOW,
+    nonce: (i, a) => `n${i}a${a}`,
+    tracker,
+    engine: { name: "workflow", identity: BOT, startStage() {}, cancelStage() {} },
+    out: (l) => lines.push(l),
+    err: (l) => lines.push(l),
+  });
+  return { claimed: claims.map((c) => c.issue), lines, claims };
+}
+
+test("the sweep reads max_running from the file it was given", () => {
+  assert.equal(runWith(JSON.stringify({ max_running: 1 })).claimed.length, 1);
+  assert.equal(runWith(JSON.stringify({ max_running: 2 })).claimed.length, 2);
+  assert.equal(runWith(JSON.stringify({})).claimed.length, 3, "the default is 3");
+});
+
+test("a malformed max_running is a notice, and the default stands", () => {
+  const { claimed, lines } = runWith(JSON.stringify({ max_running: "lots" }));
+  assert.equal(claimed.length, 3);
+  assert.ok(lines.some((l) => /^notice: max_running is "lots".*the default stands/.test(l)));
+});
+
+test("the plan Claim lasts limits.plan.minutes of the file, plus the grace", () => {
+  const { claims } = runWith(JSON.stringify({ limits: { plan: { minutes: 5 } } }));
+  assert.match(claims[0].body, /expires=2026-12-02T10:20:00Z/);
+});

@@ -248,7 +248,12 @@ export function effectiveConfig(config = {}) {
   return {
     ...DEFAULT_CONFIG,
     ...config,
-    limits: { ...DEFAULT_CONFIG.limits, ...(config.limits ?? {}) },
+    limits: {
+      ...DEFAULT_CONFIG.limits,
+      ...(config.limits ?? {}),
+      // The build row is keyed by Task size: a size the config leaves out keeps its default.
+      build: { ...DEFAULT_CONFIG.limits.build, ...(config.limits?.build ?? {}) },
+    },
     merge: { ...DEFAULT_CONFIG.merge, ...(config.merge ?? {}) },
   };
 }
@@ -345,18 +350,24 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i,
   );
 
-  const newClaim = (stage, issue, attempt) => ({
+  // The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
+  // task's Task size (the largest when the plan cannot be read, as the Daily cap does).
+  const claimMinutes = (stage, view) => {
+    const row = cfg.limits[stage];
+    if (stage !== "build") return row?.minutes ?? DEFAULT_CONFIG.limits[stage].minutes;
+    const size = view ? taskSizeFor(view) : undefined;
+    const sizes = size ? [size] : ["s", "m", "l"];
+    return Math.max(
+      ...sizes.map((z) => row?.[z]?.minutes ?? DEFAULT_CONFIG.limits.build[z].minutes),
+    );
+  };
+  const newClaim = (stage, issue, attempt, view) => ({
     engine: ctx.engine.name,
     claim: ctx.nonce(issue, attempt),
     stage,
     attempt,
     run: String(ctx.run),
-    expires: iso(
-      nowMs +
-        ((cfg.limits[stage]?.minutes ?? DEFAULT_CONFIG.limits[stage].minutes) +
-          CLAIM_GRACE_MINUTES) *
-          60_000,
-    ),
+    expires: iso(nowMs + (claimMinutes(stage, view) + CLAIM_GRACE_MINUTES) * 60_000),
   });
 
   let mergeTaken = false;
@@ -1093,7 +1104,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       if (!admit(issue, "build")) continue;
       heldPaths.push({ number: issue.number, paths: mine });
       const attempt = Math.max(failedBuilds, lastBuild) + 1;
-      const claim = newClaim("build", issue.number, attempt);
+      const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
       actions.push({ type: "set-state", issue: issue.number, from: "planned", to: "building" });
       actions.push({
@@ -1273,7 +1284,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           continue;
         }
         const attempt = lastAttempt(claims, "build") + 1;
-        const claim = newClaim("build", issue.number, attempt);
+        const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
         actions.push({
           type: "claim",
           issue: issue.number,
@@ -1439,7 +1450,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       if (!admit(issue, "build", { keepHeld: true })) continue;
       const attempt = lastAttempt(claims, "build") + 1;
-      const claim = newClaim("build", issue.number, attempt);
+      const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
       actions.push({
         type: "set-state",

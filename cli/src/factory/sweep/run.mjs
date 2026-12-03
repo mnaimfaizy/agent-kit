@@ -6,6 +6,7 @@
 import { budgetFromConfig } from "../budget/budget.mjs";
 import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
+import { sweepKnobsFromConfig } from "./knobs.mjs";
 import { TRIP_EVIDENCE_DAYS } from "../gate/trip-reads.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { readTracker } from "../report/reads.mjs";
@@ -65,9 +66,9 @@ export function runFromEnvironment({
       ref: () => (ref ??= tracker.defaultBranch()),
       identity: identity ?? env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY,
     });
-  // The factory config, from the default branch alone (a Guarded path): of it the
-  // sweep reads `plan_approval` and nothing else yet. A file it cannot read holds
-  // every plan, and says so.
+  // The factory config, from the default branch alone (a Guarded path). The sweep reads
+  // `plan_approval`, `merge`, `budget`, `max_running`, `max_attempts` and the `minutes` of
+  // `limits` from it. A file it cannot read holds every plan, and says so.
   let configText = null;
   const killOn = env.AGENT_KIT_FACTORY_ENABLED === "true";
   if (killOn) {
@@ -87,6 +88,10 @@ export function runFromEnvironment({
   const budget = budgetFromConfig(configText);
   if (budget.problem)
     out(`notice: ${budget.problem}: no new Claim until the Daily cap can be read`);
+  // `max_running`, `max_attempts` and the Claim-expiry minutes: a key that is wrong keeps its
+  // default, and says so.
+  const knobs = sweepKnobsFromConfig(configText);
+  for (const problem of knobs.problems) out(`notice: ${problem}: the default stands`);
   const dailyOverride = killOn ? dailyOverrideOf({ gh, env, slug }) : undefined;
   const run = env.GITHUB_RUN_ID ?? `local-${Math.floor(clock() / 1000)}`;
   const { results } = runSweep({
@@ -96,6 +101,7 @@ export function runFromEnvironment({
       plan_approval: approval.value,
       merge: merge.value,
       budget: budget.value,
+      ...knobs.value,
       daily_override: dailyOverride,
     },
     killSwitch: env.AGENT_KIT_FACTORY_ENABLED,

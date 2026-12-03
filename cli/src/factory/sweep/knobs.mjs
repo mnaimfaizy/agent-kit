@@ -1,0 +1,74 @@
+// `max_running`, `max_attempts` and the Claim-expiry minutes of `limits` in the factory
+// config (spec #500, Factory config), read from the default branch with the rest of the
+// file (a Guarded path). Pure: the shell hands the text in. A key that is absent keeps the
+// default. A key that is present but wrong keeps the default too, and says why in
+// `problems` (the sweep logs each one as a notice): the defaults are the shipped values
+// (3, 3, and the example's minutes), so a typo can never loosen a cap beyond them.
+// A file that cannot be read, or is not a JSON object, keeps every default and says nothing
+// here: the readers of `plan_approval`, `merge` and `budget` already say so.
+
+import { LIMIT_STAGES, TASK_SIZES } from "../limits/limits.mjs";
+
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const whole = (v) => Number.isSafeInteger(v) && v >= 1;
+
+/**
+ * @param {string | null | undefined | symbol} text the config file's text; null or undefined when it is missing
+ * @returns {{ value: { max_running?: number, max_attempts?: number, limits?: object }, problems: string[] }}
+ *   `limits` holds only `{ minutes }` rows, by Stage (`build` by Task size `s|m|l`), and only
+ *   those that are valid.
+ */
+export function sweepKnobsFromConfig(text) {
+  const none = { value: {}, problems: [] };
+  if (text === null || text === undefined) return none;
+  if (typeof text !== "string") return none;
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return none;
+  }
+  if (!isObject(data)) return none;
+  const value = {};
+  const problems = [];
+  for (const key of ["max_running", "max_attempts"]) {
+    if (!(key in data)) continue;
+    if (whole(data[key])) value[key] = data[key];
+    else problems.push(`${key} is ${JSON.stringify(data[key])}, not a whole number of 1 or more`);
+  }
+  if ("limits" in data) {
+    if (!isObject(data.limits)) {
+      problems.push("limits is not an object");
+    } else {
+      const limits = {};
+      const minutesOf = (row, where) => {
+        if (!isObject(row) || !("minutes" in row)) return undefined;
+        if (whole(row.minutes)) return { minutes: row.minutes };
+        problems.push(
+          `${where}.minutes is ${JSON.stringify(row.minutes)}, not a whole number of 1 or more`,
+        );
+        return undefined;
+      };
+      for (const stage of LIMIT_STAGES) {
+        if (!(stage in data.limits)) continue;
+        if (stage !== "build") {
+          const row = minutesOf(data.limits[stage], `limits.${stage}`);
+          if (row) limits[stage] = row;
+          continue;
+        }
+        if (!isObject(data.limits.build)) {
+          problems.push("limits.build is not an object");
+          continue;
+        }
+        const sizes = {};
+        for (const size of TASK_SIZES) {
+          const row = minutesOf(data.limits.build[size], `limits.build.${size}`);
+          if (row) sizes[size] = row;
+        }
+        if (Object.keys(sizes).length) limits.build = sizes;
+      }
+      if (Object.keys(limits).length) value.limits = limits;
+    }
+  }
+  return { value, problems };
+}

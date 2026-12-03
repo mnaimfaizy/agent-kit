@@ -43,7 +43,7 @@ export function stateOfLabel(label) {
   return STATES.includes(name) ? name : null;
 }
 
-/** The Stage that works in each running state. `plan` and `build` run so far. */
+/** The Stage that works in each running state. */
 export const STAGE_OF_STATE = Object.freeze({
   planning: "plan",
   building: "build",
@@ -59,14 +59,20 @@ export const DEFAULT_CONFIG = Object.freeze({
   // The merge gate: `off` until a person changes the factory config.
   merge: Object.freeze({ mode: "off", auto_tiers: Object.freeze(["low"]), method: "squash" }),
   // Minutes a Stage's job may run, by Stage. The Claim expires this long after
-  // it is written, plus CLAIM_GRACE_MINUTES.
+  // it is written, plus CLAIM_GRACE_MINUTES. The same as `limits.<stage>.minutes` of
+  // `examples/factory/factory-config.json`; the build row is keyed by Task size.
   limits: Object.freeze({
     plan: Object.freeze({ minutes: 30 }),
-    // The build Stage runs the implementer (90 minutes at most) and then waits
-    // for the pull request's CI, which the Claim also covers.
-    build: Object.freeze({ minutes: 120 }),
-    // The review Stage's job, plus the grace.
+    // The build Stage runs the implementer and then waits for the pull request's CI,
+    // which the Claim also covers (the grace).
+    build: Object.freeze({
+      s: Object.freeze({ minutes: 60 }),
+      m: Object.freeze({ minutes: 90 }),
+      l: Object.freeze({ minutes: 120 }),
+    }),
     review: Object.freeze({ minutes: 45 }),
+    qa: Object.freeze({ minutes: 45 }),
+    security: Object.freeze({ minutes: 45 }),
   }),
 });
 

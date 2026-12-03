@@ -45,9 +45,9 @@
         "stage": "build",
         "attempt": 3,
         "run": "1001",
-        "expires": "2026-12-02T12:15:00Z"
+        "expires": "2026-12-02T11:15:00Z"
       },
-      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a3 stage=build attempt=3 run=1001 expires=2026-12-02T12:15:00Z -->\nFactory claim: build stage, attempt 3, run 1001. Expires 2026-12-02T12:15:00Z."
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a3 stage=build attempt=3 run=1001 expires=2026-12-02T11:15:00Z -->\nFactory claim: build stage, attempt 3, run 1001. Expires 2026-12-02T11:15:00Z."
     },
     {
       "type": "set-state",
