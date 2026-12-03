@@ -7,6 +7,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 ## [Unreleased]
 
 - **Patch:** Gemini CLI is at `tried` for the plan, implement, review and Review response, each cell citing the dogfood run through the Launcher that earned it (`cli/harnesses.json`), so those Stages no longer warn that the pair is only `documented`. **Consumer action:** none required.
+- **Patch:** On the `claude-code-action` path, implement now fails before verify when its remote branch is missing or has no commits beyond its base, and distinguishes remote lookup errors. **Consumer action:** inspect the implementer log and push the intended work before retrying.
 - **Patch:** Claude Code is at `tried` for the plan, implement, review, Review response and static security audit, each cell citing the dogfood run through the Launcher that earned it (`cli/harnesses.json`). **Consumer action:** none required.
 - **Patch:** Codex CLI is at `tried` for the plan, implement, review, Review response and static security audit, each cell citing the dogfood run through the Launcher that earned it (`cli/harnesses.json`), so those Stages no longer warn that the pair is only `documented`. **Consumer action:** none required.
 
