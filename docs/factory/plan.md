@@ -55,6 +55,7 @@ A plan that is valid for the Claim but written by anyone but `github-actions[bot
 | The issue                                                       | The sweep                                                                                               |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `factory:planning`, a live Claim, a valid plan for its nonce    | Moves to `factory:planned`, then releases the Claim `done`.                                             |
+| the same, with `questions`, held by `plan_approval`, or for an issue with no acceptance criteria | Posts one Decision Request, moves to `factory:needs-decision` and releases the Claim `question`: [Decision Requests](decisions.md). |
 | the same, with a plan comment whose header the check refuses    | Releases the Claim `failed`, back to `factory:queued`: one failed Attempt.                              |
 | the same, with a failure note for its nonce                     | The same.                                                                                               |
 | the same, with a plan for an older Claim, or by another writer  | Waits. The Claim expires as before.                                                                     |
@@ -62,7 +63,7 @@ A plan that is valid for the Claim but written by anyone but `github-actions[bot
 
 ## Known limits of this slice
 
-- A valid plan with `questions` or a `split` is **not moved**: turning it into a Decision Request or sub-issues belongs to later tickets, so the sweep notes it and the Claim expires into another Attempt. The same holds for `plan_approval`.
+- A valid plan with `questions`, or one held by `plan_approval`, goes to `factory:needs-decision` with a Decision Request: see [Decision Requests](decisions.md). A valid plan with a `split` is **not moved** yet: turning it into sub-issues belongs to a later ticket, so the sweep notes it and the Claim expires into another Attempt.
 - A plan that lands after its Claim expired does not rescue the Attempt: late results are a later ticket.
 - A plan comment edited by someone else is not yet voided ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the tracker read does not carry the editor yet.
 - The Stage's own timeout is the Claim's expiry: a plan job that never reaches its publish job leaves no note, and the Claim expires (the Stage timeout plus 15 minutes) before planning runs again.
