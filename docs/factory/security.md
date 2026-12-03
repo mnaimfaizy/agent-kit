@@ -1,0 +1,76 @@
+# The Factory's security Stage
+
+The security Stage audits every new head of a task's pull request, and its result becomes the `factory/security` commit status, the third **Stage check**. It runs on every tier. The audit's findings go only to a private draft advisory: the status says one of two things, and nothing public says more. Once `factory/qa` and `factory/security` both pass on the head, the Dispatcher moves `factory:checking` to `factory:ready-to-merge`, or back to `factory:building` when either fails. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0026](../adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md), [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md). The review Stage, whose pattern this follows, is in [review.md](review.md), QA in [qa.md](qa.md); the audit itself is in [security-audit.md](../security-audit.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
+
+## How a head is audited
+
+1. The `factory-security` Caller has four jobs:
+   - **`target`** finds the open pull request of the task's newest build Attempt (`factory/<issue>/attempt-<n>`, from this repository) and its head and base.
+   - **`start`** writes `factory/security` as `pending` on that head.
+   - **`security`** wraps today's audit, `security-audit-reusable.yml`, with `factory: true`, in `pr` mode on that pull request. The agent runs with no advisory token, as it always does, and a trusted step files the report as a **private draft advisory**.
+   - **`check`** runs whatever `security` did. It writes the Stage check from two things only: the audit job's result, and the reusable's `result` output, one word, `clean` or `held`.
+2. Every new head starts with no Stage check, because a status belongs to one commit. A fix push is audited again.
+
+The jobs that write the status hold `statuses: write` and run no agent. The reusable gains no permission.
+
+## What may appear in public
+
+The description of a result is exactly one of two strings. A fixture holds it.
+
+| Input                                                                                  | `factory/security`                 |
+| -------------------------------------------------------------------------------------- | ---------------------------------- |
+| the Stage has started                                                                  | `pending`, "security started"      |
+| the audit job succeeded and its `result` is exactly `clean`                            | `success`, "passed"                |
+| anything else: findings, a failed, cancelled or skipped audit, a missing or odd result | `failure`, "held for a maintainer" |
+
+There is no count, severity or link in the text, and no input to it reaches the text: the function (`cli/src/factory/checks/security.mjs`) picks one of two constants. An audit that cannot run is held like one that found something, so the two cannot be told apart on the head. There is no `error`: a hold is the safe side, and a person reads the advisory (or the failed run) to see which it was. Its fixtures are `scripts/fixtures/factory/security/`.
+
+With `factory: true` the reusable also keeps findings out of everything else that is public:
+
+- It posts **no comment** with a count: neither the counts-only pull request comment nor the Launcher path's status comment.
+- It prints **no report metadata** to the job log: not the finding count, the maximum severity, the final line the agent printed, nor the publisher script's own summary (its standard output goes to `/dev/null`; its outputs travel through `GITHUB_OUTPUT`).
+- Its `result` output is a bare verdict. It is `clean` only when the agent completed, the report was filed as a private draft advisory, the finding count is exactly `0` and the report's header matched its headings. Anything else, a count it could not read included, is `held`. The count itself is never an output.
+- An email notice, if the Consumer turns `notify_email` on, still goes by the audit's own rules, and the Caller leaves it off.
+
+Everything else about the audit is as it was: the same instructions, hook and read confinement, and the same private delivery.
+
+## The trusted steps
+
+`cli/src/factory/security/command.mjs`, bundled into `.github/agent-factory/sweep.mjs`, holds the Caller's three trusted steps: `security-target`, `security-start` and `security-check`. They write through the shared writer in `cli/src/factory/checks/stage-check.mjs`, which refuses anything but a valid check, with the job's `GITHUB_TOKEN`, so the creator is the Workflow engine's identity (`github-actions[bot]`). `security-check` reads its two inputs from the environment (`AUDIT_JOB_RESULT`, `AUDIT_RESULT`) and prints only `state=`.
+
+## What the sweep does now
+
+| The issue                                                                                     | The sweep                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `factory:checking`, the engine's `factory/qa` is `success` and `factory/security` is `passed` | Moves to `factory:ready-to-merge`.                                                                                                                           |
+| the same, either check a `failure` by the engine                                              | Posts a note that names the Stage and no finding, writes a build Claim, moves to `factory:building` and starts `factory-build` with the next Attempt number. |
+| the same, with the Attempts used up (`max_attempts`)                                          | Posts the note, then moves to `factory:needs-decision`.                                                                                                      |
+| a check that is missing, `pending` or `error`, or the other check not yet in                  | Waits.                                                                                                                                                       |
+| `factory:checking` with no open pull request on the newest build Attempt's branch             | Left alone, with a notice.                                                                                                                                   |
+
+Both checks are read from the **pull request's current head**, and only when the engine created them (the same creator check as [the review Stage](review.md#what-the-sweep-does-now)). A pass on an older head, and a pass from anyone else, count for nothing: a head with no checks of its own waits. A security `success` counts only when its description is exactly `passed` (or `passed` with the carry-over suffix, ` (carried from <sha7>)`); QA's `passed; held <n>` is a pass too, and the held count is the merge gate's to read.
+
+A failed check is one failed Attempt of the task, counted with the failed builds and reviews against `max_attempts`. The note carries a marker (`<!-- factory:check-failed stage=<qa|security> head=<sha> -->`), written once per head and Stage; the sweep counts the heads it names, so a check that keeps failing cannot send the task round again for ever. The security note says only that the Stage held the pull request, and that anything it found is in the private draft advisory.
+
+## Known limits of this slice
+
+- **Nothing starts `factory-qa` or `factory-security` from `factory:checking` yet.** The sweep only reads the two checks and moves the task. Starting the two Stages (their Claims, limits and caps) is not in this ticket, so until it lands a person dispatches the Callers, as with `factory-qa`, which also has no QA reusable yet and writes `error` on every head. A task therefore does not reach `factory:ready-to-merge` on its own.
+- A held security check sends the task back to `factory:building`, as the state table says, and it does so for an audit that could not run too. A hold that only a maintainer can lift (a finding to triage, a missing advisories token) uses up Attempts until `max_attempts` sends the task to `factory:needs-decision`.
+- On this engine the creator alone cannot tell the trusted step from another workflow of the Consumer's own that holds `statuses: write` ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md), Consequences).
+- The `result` output tells a clean audit from a held one to anyone who can read the run, as the status does. It tells no more.
+- The `factory-security` Caller has not run on GitHub: the Callers' contract suite and the bundle test hold its shape, and a real task reaching `ready-to-merge` is checked live once the integration branch merges.
+- The audit's setup is the Consumer's: a threat pack (`security/threat-model.md`, `security/findings-ledger.md`) and the `AGENT_KIT_ADVISORIES_TOKEN` secret. Without the secret the audit cannot file its advisory, so it is held.
+
+## Where it lives
+
+| Part                             | File                                                                                                                                                                                    |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Stage check, from the result | `cli/src/factory/checks/security.mjs`                                                                                                                                                   |
+| The shared writer and reader     | `cli/src/factory/checks/stage-check.mjs`                                                                                                                                                |
+| The trusted steps                | `cli/src/factory/security/command.mjs`, bundled into `.github/agent-factory/sweep.mjs`                                                                                                  |
+| The sweep's moves                | `cli/src/factory/sweep/sweep-core.mjs`                                                                                                                                                  |
+| The Callers                      | `examples/factory/factory-security.yml`, `.github/workflows/factory-security.yml`                                                                                                       |
+| The reusable's Factory path      | `.github/workflows/security-audit-reusable.yml` (`factory`, `result`)                                                                                                                   |
+| Tests                            | `scripts/factory-check-security.test.mjs`, `scripts/factory-security-command.test.mjs`, `scripts/factory-security-workflow-contract.test.py`, `scripts/security-audit-contract.test.py` |
+
+After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.
