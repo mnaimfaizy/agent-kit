@@ -163,22 +163,22 @@
         "review": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "plan": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "implement": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         },
         "review-response": {
           "level": "documented",
           "run": null,
-          "wired": false
+          "wired": true
         }
       }
     },

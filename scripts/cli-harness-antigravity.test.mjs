@@ -176,6 +176,26 @@ describe("the Antigravity CLI launch plan", () => {
     assert.deepEqual(plan.checkoutConfig, [".agents", ".agent", "_agents", "_agent", ".gemini"]);
   });
 
+  it("gives plan, implement, review and Review response the Deep scan's plan, effort passed through", () => {
+    for (const stage of ["plan", "implement", "review", "review-response"]) {
+      for (const effort of FACTS.effortValues) {
+        const staged = antigravity({ ...REQUEST, stage, model: "gemini-3.1-pro", effort });
+        const scan = antigravity({ ...REQUEST, model: "gemini-3.1-pro", effort });
+        assert.deepEqual(staged, scan, stage);
+        assert.deepEqual(staged.launch.argv.slice(-2), ["--effort", effort], stage);
+        // The placeholder key, the web tools and the updater off, the checkout's config removed.
+        assert.equal(staged.launch.env[0], "GEMINI_API_KEY=agent-kit-deep-scan-placeholder", stage);
+        assert.ok(staged.launch.env.includes("AGY_CLI_DISABLE_AUTO_UPDATE=true"), stage);
+        assert.deepEqual(settingsOf(staged).permissions, { deny: ["read_url(*)"] }, stage);
+        assert.ok(!toolsOf(fileOf(staged, "/agent-kit.md").text).includes("read_url"), stage);
+        assert.equal(staged.launch.removeCheckoutConfig, true, stage);
+        assert.ok(
+          staged.checkoutConfig.includes(".agents") && staged.checkoutConfig.includes(".gemini"),
+        );
+      }
+    }
+  });
+
   it("leaves out what a request before the sandbox does not have", () => {
     const early = antigravity();
     assert.equal(early.launch.stdin, null);

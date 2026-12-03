@@ -1060,7 +1060,7 @@ def test_the_app_token_is_minted_only_when_there_is_a_bundle_to_push() -> None:
 
 def test_each_wired_cell_is_a_harness_the_gate_lets_through() -> None:
     gate = code(step(jobs()["gate"], "Check the harness, model, effort and credential")["run"])
-    assert "codex | gemini) launcher=true" in gate
+    assert "codex | gemini | antigravity) launcher=true" in gate
     assert 'claude-code) launcher="${KIT_REPOSITORY:-false}"' in gate
     path = code(step(jobs()["gate"], "Choose how the Review responder runs")["run"])
     assert "cli/src/stage/review-response.mjs?ref=$GITHUB_SHA" in path

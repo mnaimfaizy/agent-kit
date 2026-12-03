@@ -2,7 +2,7 @@ name: agent-implement-reusable
 
 # Label-triggered implementer, on one of two paths the prepare job chooses.
 #
-# The Launcher's path (`codex`, `gemini`, `cursor`, and `claude-code` in Agent-kit's own
+# The Launcher's path (`codex`, `gemini`, `antigravity`, `cursor`, and `claude-code` in Agent-kit's own
 # repository; ADRs 0024 to 0026): the launch job runs the harness in a sandbox
 # with a read-only job token and hands out a Stage result and a git bundle; the
 # publish job validates the bundle and pushes the branch; the verify job runs the
@@ -98,17 +98,17 @@ on:
         type: string
         default: ""
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini` and `cursor` run through `agent-kit stage implement` (the Launcher); `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini`, `antigravity` and `cursor` run through `agent-kit stage implement` (the Launcher); `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
         required: false
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`, `codex`: `gpt-6.2-sol`, `gemini`: `auto`; `cursor`: `auto`). An id that is plainly another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL`: that one is dropped, with a log line."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`, `codex`: `gpt-6.2-sol`, `gemini`: `auto`; `antigravity`: `gemini-3.1-pro`; `cursor`: `auto`). An id that is plainly another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL`: that one is dropped, with a log line."
         required: false
         type: string
         default: ""
       effort:
-        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`, and `ultra` on `codex`; `gemini` and `cursor` take none. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
+        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`, and `ultra` on `codex`; `gemini` and `cursor` take none, and on `antigravity` each model takes only some of them. Empty leaves `--effort` off, so the model's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
         required: false
         type: string
         default: ""
@@ -128,7 +128,7 @@ on:
         description: "OpenAI API key, for the `codex` harness."
         required: false
       gemini_api_key:
-        description: "Gemini API key, for the `gemini` harness."
+        description: "Gemini API key, for the `gemini` or `antigravity` harness."
         required: false
       cursor_api_key:
         description: "Cursor API key, for the `cursor` harness. It sits in the sandbox for the run (the weaker form, docs/harnesses.md): pass a key with its own spend limit."
@@ -206,12 +206,12 @@ jobs:
           esac
           # claude-code stays on claude-code-action, except in Agent-kit's own
           # repository, whose runs earn its Support Level on the Launcher;
-          # codex, gemini and cursor run the Launcher.
+          # codex, gemini, antigravity and cursor run the Launcher.
           case "$harness" in
             claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
-            codex | gemini | cursor) launcher=true ;;
+            codex | gemini | antigravity | cursor) launcher=true ;;
             *)
-              echo "::error title=Harness not wired::The $harness harness is not yet wired for the implement Stage. claude-code, codex, gemini and cursor run it: set one of them (AGENT_KIT_IMPLEMENT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
+              echo "::error title=Harness not wired::The $harness harness is not yet wired for the implement Stage. claude-code, codex, gemini, antigravity and cursor run it: set one of them (AGENT_KIT_IMPLEMENT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
               exit 1
               ;;
           esac
@@ -219,6 +219,7 @@ jobs:
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
           if [ "$harness" = gemini ] || [ "$harness" = cursor ]; then model="${MODEL:-auto}"; fi
+          if [ "$harness" = antigravity ]; then model="${MODEL:-gemini-3.1-pro}"; fi
           model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'
           if ! [[ "$model" =~ $model_pattern ]]; then
             echo "::error title=Invalid model input::The model input is not a plain model id (letters, digits and . _ : @ / [ ] -)."
@@ -230,7 +231,8 @@ jobs:
           case "$harness:$model" in
             codex:claude* | codex:anthropic.* | codex:opus* | codex:sonnet* | codex:haiku* | codex:fable* | claude-code:gpt-* | claude-code:o[0-9]* | claude-code:codex-* | \
               codex:gemini-* | codex:auto | claude-code:gemini-* | claude-code:auto | \
-              gemini:claude* | gemini:anthropic.* | gemini:opus* | gemini:sonnet* | gemini:haiku* | gemini:fable* | gemini:gpt-* | gemini:o[0-9]* | gemini:codex-*)
+              gemini:claude* | gemini:anthropic.* | gemini:opus* | gemini:sonnet* | gemini:haiku* | gemini:fable* | gemini:gpt-* | gemini:o[0-9]* | gemini:codex-* | \
+              antigravity:claude* | antigravity:anthropic.* | antigravity:opus* | antigravity:sonnet* | antigravity:haiku* | antigravity:fable* | antigravity:gpt-* | antigravity:o[0-9]* | antigravity:codex-* | antigravity:auto)
               if [ "${MODEL_INHERITED:-}" != true ]; then
                 echo "::error title=Invalid model input::The model input names another provider's model, which the $harness harness cannot use."
                 exit 1
@@ -238,6 +240,7 @@ jobs:
               model=claude-opus-5-5
               if [ "$harness" = codex ]; then model=gpt-6.2-sol; fi
               if [ "$harness" = gemini ] || [ "$harness" = cursor ]; then model=auto; fi
+              if [ "$harness" = antigravity ]; then model=gemini-3.1-pro; fi
               echo "::notice title=Model dropped::AGENT_KIT_MODEL is not a model $harness can use, so this Stage runs on its default, $model."
               ;;
           esac
@@ -283,9 +286,9 @@ jobs:
               echo "::error title=No model credential::The cursor harness needs the cursor_api_key secret, and the Caller did not pass it."
               exit 1
             fi
-          elif [ "$harness" = gemini ]; then
+          elif [ "$harness" = gemini ] || [ "$harness" = antigravity ]; then
             if [ "$HAS_GEMINI_KEY" != true ]; then
-              echo "::error title=No model credential::The gemini harness needs the gemini_api_key secret, and the Caller did not pass it."
+              echo "::error title=No model credential::The $harness harness needs the gemini_api_key secret, and the Caller did not pass it."
               exit 1
             fi
           elif [ "$HAS_OAUTH_TOKEN" != true ] && [ "$HAS_API_KEY" != true ]; then
@@ -1203,7 +1206,7 @@ jobs:
           echo "No tool list applies on the Launcher path (extra_allowed_tools included): the sandbox bounds what the implementer can do."
           case "$HARNESS" in
             codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY CURSOR_API_KEY ;;
-            gemini) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY CURSOR_API_KEY ;;
+            gemini | antigravity) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY CURSOR_API_KEY ;;
             cursor) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY GEMINI_API_KEY ;;
             *)
               unset OPENAI_API_KEY GEMINI_API_KEY CURSOR_API_KEY
