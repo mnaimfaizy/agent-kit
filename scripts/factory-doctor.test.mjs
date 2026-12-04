@@ -389,6 +389,9 @@ describe("local checks (an admin gh login)", () => {
     };
     const r = await check("factory-environment", { routes }, dir);
     assert.equal(r.status, "WARN");
+    // A Factory run creates `factory-publish` the first time a job names it, with no branch policy.
+    assert.match(r.text, /a Factory run may have created factory-publish/);
+    assert.match(r.text, /limit its deployment branches to the default branch/);
     const strict = await doctor(dir, { routes, strict: true });
     assert.match(
       strict.text,
