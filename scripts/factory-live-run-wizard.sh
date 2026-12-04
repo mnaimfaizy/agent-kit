@@ -276,6 +276,40 @@ save_evidence() {
   if "$@" > "$target"; then DONE_WRITES+=("evidence $file"); else warn "the command failed; $target may be empty"; SKIPPED+=("evidence: $what (failed)"); fi
 }
 
+# save_evidence_in DIR FILE "what" CMD ARG...: the same, run inside DIR (a repository's own folder).
+save_evidence_in() {
+  local dir="$1"; shift
+  printf '  %sin:%s %s\n' "$BOLD" "$RESET" "$dir"
+  if is_dry || [[ ! -d "$dir" ]]; then
+    is_dry || warn "no folder $dir yet, so the command runs where you are"
+    save_evidence "$@"; return 0
+  fi
+  local prev="$PWD"
+  cd "$dir"
+  save_evidence "$@"
+  cd "$prev"
+}
+
+# add_test_workflow: writes a trivial workflow whose one job is named `test`, in the folder you
+# are in, so the scratch repository's required check `test` reports and a pull request can merge.
+add_test_workflow() {
+  mkdir -p .github/workflows
+  cat > .github/workflows/test.yml <<'YML'
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "a trivial check, so the scratch ruleset's required context reports"
+YML
+}
+
 # ask_default KEY "Prompt" DEFAULT: Enter keeps the default.
 ask_default() {
   local key="$1" prompt="$2" default="$3"
@@ -288,7 +322,7 @@ manual_step() { step "$1"; }
 
 run_wizard() {
 
-TOTAL_STAGES=14
+TOTAL_STAGES=15
 ENV_FILE=/dev/null # this wizard keeps no .env; nothing here is a secret
 
 # The kit checkout this script lives in: its CLI is the one from main.
@@ -298,8 +332,9 @@ banner "Factory first live run (#643)"
 if is_dry; then
   warn "DRY RUN: every stage prints what it would do; nothing is run, opened or written."
 fi
-say "Three parts: a scratch repository (stages 2-9), Agent-kit itself (10-11),"
-say "then the three parts only fakes have tested (12-14)."
+say "Four parts: a scratch repository on the Workflow engine (stages 2-9), Agent-kit itself"
+say "(10-11), a second scratch repository on the Orchestrate engine for the S3 Sink and the"
+say "systemd unit (12-14), and the merge gate in shadow, which is deferred (15)."
 say "Every write waits for your yes. This wizard never asks for, shows or stores the"
 say "GitHub App's private key: 'factory setup' puts it in a secret itself."
 
@@ -308,11 +343,16 @@ stage "Answers and preflight"
 who "yours: answer the questions. The wizard checks your tools (read-only)."
 ask_default SCRATCH_REPO "Scratch repository to create (owner/name)" "mnaimfaizy/factory-scratch"
 ask_default SCRATCH_TAG "Agent-kit tag the scratch repository adopts" "v1.0.0-beta.16"
-ask_default WORK_DIR "Folder to clone the scratch repository into" "./factory-live-run"
+ask_default ORCH_REPO "Second scratch repository, for the Orchestrate engine (owner/name)" "${SCRATCH_REPO%%/*}/factory-scratch-orchestrate"
+ask_default WORK_DIR "Folder to clone the scratch repositories into" "./factory-live-run"
 ask_default EVIDENCE_DIR "Folder for the evidence files" "./factory-live-run-evidence"
+# Absolute, because the wizard enters each repository's folder to run its commands.
+case "$WORK_DIR" in /*) ;; *) WORK_DIR="$PWD/${WORK_DIR#./}" ;; esac
+case "$EVIDENCE_DIR" in /*) ;; *) EVIDENCE_DIR="$PWD/${EVIDENCE_DIR#./}" ;; esac
 KIT_REPO="mnaimfaizy/agent-kit"
 SCRATCH_OWNER="${SCRATCH_REPO%%/*}"
 SCRATCH_DIR="$WORK_DIR/${SCRATCH_REPO##*/}"
+ORCH_DIR="$WORK_DIR/${ORCH_REPO##*/}"
 KIT_SCRATCH=(npx --yes "@mnaimfaizy/agent-kit@${SCRATCH_TAG#v}")
 KIT_MAIN=(node "$KIT_ROOT/cli/bin/agent-kit.mjs")
 KIT_CLI_SCRATCH=$(quoted "${KIT_SCRATCH[@]}")
@@ -345,12 +385,13 @@ run_write_in "$SCRATCH_DIR" "init --factory at $SCRATCH_TAG" \
   "${KIT_SCRATCH[@]}" init --factory --yes \
   --tag "$SCRATCH_TAG" --codeowners "@$SCRATCH_OWNER" --ci-checks test
 say "Check after it: 'git status' lists .github/workflows/factory-*.yml, .github/factory/ and"
-say ".github/agent-factory/. The scratch repository has no CI check named 'test', so its ruleset"
-say "would require one that never reports; a person merges anyway, the gate is in shadow."
+say ".github/agent-factory/. The ruleset it writes requires a check named 'test' and allows no bypass,"
+say "so nobody could merge unless a check named 'test' reports: the next stage adds a trivial one."
 
 # ── Stage 4 ────────────────────────────────────────────────────────────────
-stage "Scratch repository: commit and push the files"
+stage "Scratch repository: add the check it requires, commit and push"
 who "the wizard runs it after your yes. 'factory setup' reads the config from the default branch."
+run_write_in "$SCRATCH_DIR" "add a trivial workflow whose job is named 'test' (the ruleset's required check)" add_test_workflow
 run_write_in "$SCRATCH_DIR" "stage the Factory files" git add -A
 run_write_in "$SCRATCH_DIR" "commit the Factory files" git commit -m "chore: adopt the Factory at $SCRATCH_TAG"
 run_write_in "$SCRATCH_DIR" "push to the default branch" git push
@@ -367,9 +408,9 @@ manual_step "GitHub then redirects back; setup trades the one-time code for the 
 note "This page has not been seen live yet, so its exact button text may differ."
 run_write_in "$SCRATCH_DIR" "factory setup on $SCRATCH_REPO (it asks again before each of its writes)" \
   "${KIT_SCRATCH[@]}" factory setup --repo "$SCRATCH_REPO"
-say "Check after it: '$KIT_CLI_SCRATCH doctor' shows the label, control issue and key checks passing."
-save_evidence "scratch-doctor-after-setup.txt" "doctor on the scratch repository" \
-  "${KIT_SCRATCH[@]}" doctor
+say "Check after it: '$KIT_CLI_SCRATCH doctor --repo $SCRATCH_REPO' shows the label, control issue and key checks passing."
+save_evidence_in "$SCRATCH_DIR" "scratch-doctor-after-setup.txt" "doctor on the scratch repository" \
+  "${KIT_SCRATCH[@]}" doctor --repo "$SCRATCH_REPO"
 
 # ── Stage 6 ────────────────────────────────────────────────────────────────
 stage "Scratch repository: install the App"
@@ -435,7 +476,8 @@ run_read "existing rulesets" gh api repos/$KIT_REPO/rulesets --jq '.[].name'
 run_write_in "$KIT_ROOT" "factory setup on $KIT_REPO (it asks again before each of its writes)" \
   "${KIT_MAIN[@]}" factory setup --repo "$KIT_REPO"
 say "Install the new App on $KIT_REPO ONLY, as in stage 6."
-save_evidence "agent-kit-doctor-after-setup.txt" "doctor on Agent-kit" "${KIT_MAIN[@]}" doctor
+save_evidence_in "$KIT_ROOT" "agent-kit-doctor-after-setup.txt" "doctor on Agent-kit" \
+  "${KIT_MAIN[@]}" doctor --repo "$KIT_REPO"
 
 # ── Stage 11 ───────────────────────────────────────────────────────────────
 stage "Agent-kit: the rollout table's 0 to 1 row"
@@ -449,25 +491,58 @@ say "Phase 0. When you choose to, run: gh variable set AGENT_KIT_FACTORY_ENABLED
 say "and record that date in the row."
 
 # ── Stage 12 ───────────────────────────────────────────────────────────────
+stage "Second scratch repository: adopt the Orchestrate engine"
+who "mixed: the wizard runs each write after your yes; the token is YOURS ALONE."
+say "The S3 Sink and the systemd unit need a running Orchestrate engine. Agent-kit's own Kill switch"
+say "stays off at Phase 0 (an engine there would start nothing), and Agent-kit's Dispatcher would sweep"
+say "alongside it. So both are proven on a SECOND scratch repository on the Orchestrate engine:"
+say "no Callers, no App, its own Kill switch on."
+run_write "create $ORCH_REPO" gh repo create "$ORCH_REPO" --private --add-readme
+run_write "clone $ORCH_REPO" gh repo clone "$ORCH_REPO" "$ORCH_DIR"
+run_write_in "$ORCH_DIR" "init --factory --engine orchestrate at $SCRATCH_TAG" \
+  "${KIT_SCRATCH[@]}" init --factory --engine orchestrate --yes \
+  --tag "$SCRATCH_TAG" --codeowners "@$SCRATCH_OWNER" --ci-checks test
+run_write_in "$ORCH_DIR" "add a trivial workflow whose job is named 'test'" add_test_workflow
+run_write_in "$ORCH_DIR" "stage the Factory files" git add -A
+run_write_in "$ORCH_DIR" "commit the Factory files" git commit -m "chore: adopt the Factory at $SCRATCH_TAG"
+run_write_in "$ORCH_DIR" "push to the default branch" git push
+run_write_in "$ORCH_DIR" "factory setup --engine orchestrate on $ORCH_REPO (labels, control issue, ruleset)" \
+  "${KIT_SCRATCH[@]}" factory setup --engine orchestrate --repo "$ORCH_REPO"
+manual_step "YOURS ALONE: create a fine-grained token at https://github.com/settings/personal-access-tokens/new"
+manual_step "for $ORCH_REPO only: Contents, Issues, Pull requests, Statuses write; Variables read (setup printed this)."
+manual_step "Export it as AGENT_KIT_GITHUB_TOKEN in the shell where you run the engine (or an op:// reference)."
+note "GitHub's token page wording is not known for certain; docs/factory/setup.md has the steps. Never gh auth token."
+say "The engine also needs Docker, a model key (for example ANTHROPIC_API_KEY) and Node 22 or later."
+run_write "turn the Kill switch on for $ORCH_REPO" \
+  gh variable set AGENT_KIT_FACTORY_ENABLED --body true --repo "$ORCH_REPO"
+run_write "queue a low task on $ORCH_REPO" \
+  gh issue create --repo "$ORCH_REPO" \
+  --title "Add a CONTRIBUTING line to the README" \
+  --body $'Add one line to the README saying how to contribute.\n\n## Acceptance criteria\n\n- [ ] README.md has the line' \
+  --label ready-for-agent --label risk:low --label factory:queued
+
+# ── Stage 13 ───────────────────────────────────────────────────────────────
 stage "Fake-only part 1: the S3 raw-folder Sink"
 who "YOURS ALONE: it needs a real private S3 bucket and its keys. The wizard asks for NO key."
-say "Prove it live: run the Orchestrate engine once with '--upload-raw' and see one object per file."
-say "Needs, in the engine's environment (docs/factory/engine.md): AGENT_KIT_RAW_SINK_ENDPOINT,"
-say "AGENT_KIT_RAW_SINK_BUCKET, AGENT_KIT_RAW_SINK_REGION, ORCHESTRATE_S3_ACCESS_KEY_ID and"
-say "ORCHESTRATE_S3_SECRET_ACCESS_KEY. The bucket must be private and have an enabled lifecycle"
-say "rule that expires all of raw/ by age (the engine reads it and never writes it)."
+say "Prove it live: run the Orchestrate engine once on $ORCH_REPO with '--upload-raw' and see one"
+say "object per text file. Needs, in the engine's environment (docs/factory/engine.md):"
+say "AGENT_KIT_GITHUB_TOKEN (stage 12), AGENT_KIT_RAW_SINK_ENDPOINT, AGENT_KIT_RAW_SINK_BUCKET,"
+say "AGENT_KIT_RAW_SINK_REGION, ORCHESTRATE_S3_ACCESS_KEY_ID and ORCHESTRATE_S3_SECRET_ACCESS_KEY."
+say "The bucket must be private and have an enabled lifecycle rule that expires all of raw/ by age"
+say "(the engine reads it and never writes it)."
 manual_step "Set those variables in your own shell or env file (mode 0600), never in this wizard."
-manual_step "Run: $KIT_CLI_MAIN factory run --repo $KIT_REPO --once --upload-raw"
-manual_step "List the bucket: objects are under raw/github.com/mnaimfaizy/agent-kit/<login>/<run id>/."
+manual_step "In $ORCH_DIR run: $KIT_CLI_MAIN factory run --repo $ORCH_REPO --once --upload-raw"
+manual_step "List the bucket: objects are under raw/github.com/<owner>/<repo>/<login>/<run id>/ (lowercase)."
 say "What proves it live: one object per text file, and a refusal (exit 2) when a variable is missing."
 say "Save as evidence: the engine's log and the bucket listing (keys redacted) in $EVIDENCE_DIR/s3-raw-sink.txt."
 pause "Press Enter when done, or skip and open a ticket saying why not"
 
-# ── Stage 13 ───────────────────────────────────────────────────────────────
+# ── Stage 14 ───────────────────────────────────────────────────────────────
 stage "Fake-only part 2: the systemd unit"
 who "YOURS ALONE: a Linux host. This macOS/other host cannot prove it."
-say "Follow docs/factory/host.md 'Linux: a systemd user unit and a timer': the env file (mode 0600),"
-say "agent-kit-factory.service and agent-kit-factory.timer, then:"
+say "Follow docs/factory/host.md 'Linux: a systemd user unit and a timer' for $ORCH_REPO: the env file"
+say "(mode 0600, with AGENT_KIT_GITHUB_TOKEN), agent-kit-factory.service with OWNER/NAME set to"
+say "$ORCH_REPO and WorkingDirectory the clone of it, and agent-kit-factory.timer, then:"
 say "  loginctl enable-linger \"\$USER\""
 say "  systemctl --user daemon-reload && systemctl --user enable --now agent-kit-factory.timer"
 manual_step "Check: systemctl --user list-timers agent-kit-factory.timer (a next start)."
@@ -476,19 +551,18 @@ manual_step "Reboot or suspend the host once and see the next start; a Claim of 
 say "Save as evidence: the list-timers and journalctl output in $EVIDENCE_DIR/systemd-unit.txt."
 pause "Press Enter when done, or skip and open a ticket saying why not"
 
-# ── Stage 14 ───────────────────────────────────────────────────────────────
-stage "Fake-only part 3: the merge gate in shadow"
-who "yours: wait for a real pull request. The wizard only reads."
-say ".github/factory/config.json has merge.mode 'shadow'. On a task at factory:ready-to-merge the gate"
-say "writes ONE comment, 'Would merge at <sha>' or 'Held: ...', and merges nothing."
-say "What proves it live: that comment on a real pull request, edited in place, and no merge made by"
-say "the gate. A person merges, and the gate then records 'merged'."
-GATE_JQ='[.[] | {number, gate: [.comments[] | select(.body | contains("factory:gate")) | .body]}]'
-run_read "the gate's comments on the scratch pull request" \
-  gh pr list --repo "$SCRATCH_REPO" --state open --json number,comments --jq "$GATE_JQ"
-save_evidence "merge-gate-shadow-comment.json" "the gate's comments on the scratch pull request" \
-  gh pr list --repo "$SCRATCH_REPO" --state open --json number,comments --jq "$GATE_JQ"
-say "Then, once Phase 1 has run a while: $KIT_CLI_MAIN factory report --json --gate --since 30d"
+# ── Stage 15 ───────────────────────────────────────────────────────────────
+stage "Fake-only part 3: the merge gate in shadow (DEFERRED)"
+who "nobody yet: this part cannot be proven with the tag this wizard adopts."
+warn "DEFERRED until a tag that ships the QA reusable. At $SCRATCH_TAG the scratch repository's QA Stage"
+warn "ends 'error', so no task reaches factory:ready-to-merge and the gate never writes a comment."
+warn "Reading for it now would only save an empty file, so this wizard saves none."
+say "When a newer tag exists: re-run stages 2-9 on a scratch repository with it. On a task at"
+say "factory:ready-to-merge the gate writes ONE comment, 'Would merge at <sha>' or 'Held: ...', and"
+say "merges nothing (merge.mode is 'shadow'). That comment, edited in place on a real pull request,"
+say "with no merge made by the gate, is what proves it live. Then read the bar with:"
+say "  $KIT_CLI_MAIN factory report --json --gate --since 30d --repo <the scratch repository>"
+say "Until then, open a ticket saying the merge gate in shadow is not yet checked live, and why."
 pause "Press Enter to finish"
 
 if is_dry; then

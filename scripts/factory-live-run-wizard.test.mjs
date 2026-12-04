@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WIZARD = join(ROOT, "scripts", "factory-live-run-wizard.sh");
-const STAGES = 14;
+const STAGES = 15;
 const roots = [];
 after(() => roots.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -57,7 +57,7 @@ function sandbox({ exit = 99 } = {}) {
   ]) {
     writeFileSync(
       join(bin, tool),
-      `#!/bin/sh\necho "${tool} $*" >> "${log}"\n` +
+      `#!/bin/sh\necho "${tool} $*" | tr "\\n" " " >> "${log}"\necho >> "${log}"\necho "$PWD" >> "${log}.cwd"\n` +
         // A clone makes its folder, as the real one does.
         (tool === "gh" ? `[ "$1 $2" = "repo clone" ] && mkdir -p "$4"\n` : "") +
         `exit ${exit}\n`,
@@ -80,10 +80,13 @@ function run(box, { dry, input }) {
   const answers = ["", "owner/scratch", "v1.0.0-beta.16", "", ""].join("\n") + "\n";
   const stdin = answers + input.repeat(200);
   const r = spawnSync("bash", [WIZARD], { cwd: box.work, env, input: stdin, encoding: "utf8" });
+  const cwds = existsSync(`${box.log}.cwd`)
+    ? readFileSync(`${box.log}.cwd`, "utf8").trim().split("\n")
+    : [];
   const calls = existsSync(box.log)
     ? readFileSync(box.log, "utf8").trim().split("\n").filter(Boolean)
     : [];
-  return { ...r, calls, out: `${r.stdout}${r.stderr}` };
+  return { ...r, calls, cwds, out: `${r.stdout}${r.stderr}` };
 }
 
 const stagesRun = (out) => [...out.matchAll(/Stage (\d+)\/(\d+) /g)].map((m) => Number(m[1]));
@@ -173,5 +176,46 @@ describe("the first live run wizard", () => {
     // The stages (below the library's marker) never read a secret or write an env file.
     const stages = readFileSync(WIZARD, "utf8").split("STAGES: the first live run")[1];
     assert.doesNotMatch(stages, /ask_secret|write_env|set_secret|read -rs/);
+  });
+
+  it("runs each doctor in its own repository's folder, with --repo", () => {
+    const r = run(sandbox({ exit: 0 }), { dry: false, input: "y\n" });
+    const scratch = r.calls.findIndex((c) => /doctor --repo owner\/scratch\s*$/.test(c));
+    assert.ok(scratch >= 0, r.calls.join("\n"));
+    assert.match(r.cwds[scratch], /\/factory-live-run\/scratch$/);
+    const kit = r.calls.findIndex((c) => /doctor --repo mnaimfaizy\/agent-kit\s*$/.test(c));
+    assert.ok(kit >= 0);
+    assert.equal(r.cwds[kit], ROOT);
+  });
+
+  it("adds the 'test' check the scratch ruleset requires before the first push", () => {
+    const box = sandbox({ exit: 0 });
+    const r = run(box, { dry: false, input: "y\n" });
+    const yml = join(box.work, "factory-live-run", "scratch", ".github", "workflows", "test.yml");
+    assert.match(readFileSync(yml, "utf8"), /^name: test$/m);
+    assert.match(readFileSync(yml, "utf8"), /^ {2}test:$/m);
+    const push = r.calls.findIndex((c) => /^git push/.test(c));
+    assert.ok(push >= 0);
+  });
+
+  it("proves the S3 Sink and systemd on a second scratch repository on the Orchestrate engine, and defers the gate", () => {
+    const r = run(sandbox({ exit: 0 }), { dry: false, input: "y\n" });
+    assert.ok(r.calls.some((c) => / init --factory --engine orchestrate /.test(c)));
+    assert.ok(
+      r.calls.some((c) =>
+        / factory setup --engine orchestrate --repo owner\/factory-scratch-orchestrate/.test(c),
+      ),
+    );
+    assert.ok(
+      r.calls.some((c) =>
+        /^gh variable set AGENT_KIT_FACTORY_ENABLED --body true --repo owner\/factory-scratch-orchestrate/.test(
+          c,
+        ),
+      ),
+    );
+    assert.match(r.out, /AGENT_KIT_GITHUB_TOKEN/);
+    assert.match(r.out, /DEFERRED until a tag that ships the QA reusable/);
+    // The deferred gate stage saves no evidence and reads nothing.
+    assert.ok(!r.calls.some((c) => /factory:gate/.test(c)));
   });
 });
