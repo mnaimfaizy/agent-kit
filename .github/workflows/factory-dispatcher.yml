@@ -39,4 +39,4 @@ jobs:
     with:
       factory_enabled: ${{ vars.AGENT_KIT_FACTORY_ENABLED }}
       daily_tokens: ${{ vars.AGENT_KIT_FACTORY_DAILY_TOKENS }}
-      app_id: ${{ vars.AGENT_KIT_APP_ID }}
+      app_bot_id: ${{ vars.AGENT_KIT_APP_BOT_ID }}

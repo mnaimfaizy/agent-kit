@@ -31,8 +31,8 @@ on:
         required: false
         type: string
         default: ""
-      app_id:
-        description: "The repository variable AGENT_KIT_APP_ID, passed as it is: the Factory's own GitHub App (its client ID or App ID). A pull request or issue event sent by that App, a gate merge, wakes the sweep at once without a permission lookup; any other sender is checked as before. Empty means no App is known."
+      app_bot_id:
+        description: "The repository variable AGENT_KIT_APP_BOT_ID, passed as it is: the numeric user ID of the Factory's own GitHub App's bot (`factory setup` sets it). An issue or pull request event sent by that Bot, a gate merge, wakes the sweep at once without a permission lookup; any other sender is checked as before. Empty means no App is known."
         required: false
         type: string
         default: ""
@@ -63,37 +63,35 @@ jobs:
       AGENT_KIT_FACTORY_ENABLED: ${{ inputs.factory_enabled }}
       AGENT_KIT_FACTORY_DAILY_TOKENS: ${{ inputs.daily_tokens }}
     steps:
-      # A person's event is acted on only when the sender may write (the Factory's
-      # own App aside). The sweep re-derives everything from the tracker, so an
-      # event it skips here is
-      # picked up by the next wake or the 15-minute schedule.
+      # A person's event is acted on only when the sender may write, the Factory's
+      # own App aside. The sweep re-derives everything from the tracker, so an
+      # event it skips here is picked up by the next wake or the 15-minute
+      # schedule.
       - name: Check the sender may write
         id: sender
         env:
           EVENT_NAME: ${{ github.event_name }}
           SENDER: ${{ github.event.sender.login }}
-          APP_ID: ${{ inputs.app_id }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+          SENDER_ID: ${{ github.event.sender.id }}
+          APP_BOT_ID: ${{ inputs.app_bot_id }}
         run: |
           set -euo pipefail
           case "$EVENT_NAME" in
             issues | pull_request) ;;
             *) echo "proceed=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
-          # The Factory's own App is a trusted sender: a gate merge by it wakes the sweep.
-          # The sender is that App only when its public record (looked up by the bot's
-          # slug) carries the client ID or App ID the Consumer set; a login alone proves
-          # nothing, since anyone may register an App.
-          case "$SENDER" in
-            *"[bot]")
-              if [ -n "${APP_ID:-}" ]; then
-                ids="$(gh api "apps/${SENDER%\[bot\]}" --jq '.client_id, .id' 2>/dev/null || true)"
-                if grep -Fxq -- "$APP_ID" <<<"$ids"; then
-                  echo "proceed=true" >> "$GITHUB_OUTPUT"
-                  exit 0
-                fi
-              fi
-              ;;
-          esac
+          # The Factory's own App is a trusted sender: a gate merge by it wakes the
+          # sweep. The sender is that App only when it is a Bot whose numeric user
+          # ID is exactly the one the Consumer set. Names prove nothing (anyone may
+          # register an App), and no lookup is made: the ID is already in the event.
+          if [ "$SENDER_TYPE" = "Bot" ] && [ -n "${APP_BOT_ID:-}" ]; then
+            if [ "$SENDER_ID" = "$APP_BOT_ID" ]; then
+              echo "proceed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Bot $SENDER (id $SENDER_ID) is not the Factory App (AGENT_KIT_APP_BOT_ID is $APP_BOT_ID): it goes through the permission check."
+          fi
           permission="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null || echo none)"
           case "$permission" in
             admin | maintain | write) echo "proceed=true" >> "$GITHUB_OUTPUT" ;;
