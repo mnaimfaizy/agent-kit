@@ -280,6 +280,7 @@ const node = (id) => ({
   body: `c${id}`,
   createdAt: "t",
 });
+// (The cursor is a fake: the count of comments already served.)
 // A control issue holding `total` comments, served 100 to a page by cursor.
 const pagedControl =
   (total, { failAt = null } = {}) =>
@@ -317,12 +318,47 @@ test("readControl throws, and never returns a partial list, when a later page ca
 });
 
 test("readControl throws when the issue has more comments than the cap, never a truncated list", () => {
-  assert.throws(() => tracker(pagedControl(100 * 100 + 1)).t.readControl(), /more than/);
+  assert.throws(() => tracker(pagedControl(10_001)).t.readControl(), /more than/);
+});
+
+test("readControl throws on a page that says nothing about a next page", () => {
+  const { t } = tracker((cmd) =>
+    /permission/.test(cmd)
+      ? out("write")
+      : /graphql/.test(cmd)
+        ? out({ data: { repository: { issue: { comments: { nodes: [node(1)] } } } } })
+        : controlIssues,
+  );
+  assert.throws(() => t.readControl(), /in full/);
+});
+
+test("a trip marker beyond the newest 100 comments, past 30 days of evidence, still trips the gate", async () => {
+  const { tripState } = await import("../cli/src/factory/gate/trip.mjs");
+  const answer = pagedControl(250);
+  const { t } = tracker((cmd, args) => {
+    const res = answer(cmd, args);
+    if (!/graphql/.test(cmd)) return res;
+    const body = JSON.parse(res.stdout);
+    const first = body.data.repository.issue.comments.nodes[0];
+    if (first.databaseId === 1) {
+      first.body = "<!-- factory:trip v=1 at=2026-01-01T00:00:00Z state=tripped -->";
+    }
+    return out(body);
+  });
+  const { comments } = t.readControl();
+  const state = tripState({
+    evidenceAt: null,
+    comments,
+    writers: [],
+    isEngine: (l) => l === "github-actions",
+    barMet: null,
+  });
+  assert.equal(state.state, "tripped");
 });
 
 test("a truncated control read makes the trip unreadable, so the gate is shadow, never on", async () => {
   const { attachTrip } = await import("../cli/src/factory/gate/trip-reads.mjs");
-  const { t } = tracker(pagedControl(100 * 100 + 1));
+  const { t } = tracker(pagedControl(10_001));
   const read = {};
   attachTrip(read, {
     tracker: t,

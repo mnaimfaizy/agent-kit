@@ -370,14 +370,14 @@ export function createGithubTracker({ gh, repo }) {
       for (let page = 0; ; page += 1) {
         if (page >= CONTROL_MAX_PAGES) {
           throw new Error(
-            `the control issue has more than ${CONTROL_MAX_PAGES * 100} comments: its comments could not be read in full`,
+            `the control issue has more than ${CONTROL_MAX_PAGES * TRACKER_PAGE} comments: its comments could not be read in full`,
           );
         }
         const data = json([
           "api",
           "graphql",
           "-f",
-          "query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId author { login } editor { login } body createdAt } } } } }",
+          `query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { issue(number: $number) { comments(first: ${TRACKER_PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId author { login } editor { login } body createdAt } } } } }`,
           "-f",
           `owner=${owner}`,
           "-f",
@@ -391,7 +391,10 @@ export function createGithubTracker({ gh, repo }) {
           throw new Error("the control issue's comments could not be read");
         }
         nodes.push(...comments.nodes);
-        if (!comments.pageInfo?.hasNextPage) break;
+        if (typeof comments.pageInfo?.hasNextPage !== "boolean") {
+          throw new Error("the control issue's comments could not be read in full");
+        }
+        if (!comments.pageInfo.hasNextPage) break;
         after = comments.pageInfo.endCursor;
         if (typeof after !== "string" || !after) {
           throw new Error("the control issue's comments could not be read in full");

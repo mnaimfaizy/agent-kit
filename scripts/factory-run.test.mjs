@@ -67,6 +67,7 @@ function fakeGithub({
             repository: {
               issue: {
                 comments: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
                   nodes: comments.map((c) => ({
                     databaseId: c.id,
                     author: { login: "dev-user" },
