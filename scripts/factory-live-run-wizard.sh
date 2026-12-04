@@ -310,6 +310,7 @@ ask_default SCRATCH_REPO "Scratch repository to create (owner/name)" "mnaimfaizy
 ask_default SCRATCH_TAG "Agent-kit tag the scratch repository adopts" "v1.0.0-beta.16"
 ask_default WORK_DIR "Folder to clone the scratch repository into" "./factory-live-run"
 ask_default EVIDENCE_DIR "Folder for the evidence files" "./factory-live-run-evidence"
+KIT_REPO="mnaimfaizy/agent-kit"
 SCRATCH_OWNER="${SCRATCH_REPO%%/*}"
 SCRATCH_DIR="$WORK_DIR/${SCRATCH_REPO##*/}"
 KIT_SCRATCH=(npx --yes "@mnaimfaizy/agent-kit@${SCRATCH_TAG#v}")
@@ -341,12 +342,11 @@ stage "Scratch repository: clone it and write the Factory files"
 who "the wizard runs both after your yes (local files only)."
 run_write "clone $SCRATCH_REPO" gh repo clone "$SCRATCH_REPO" "$SCRATCH_DIR"
 run_write_in "$SCRATCH_DIR" "init --factory at $SCRATCH_TAG" \
-  npx --yes "@mnaimfaizy/agent-kit@${SCRATCH_TAG#v}" init --factory --yes \
+  "${KIT_SCRATCH[@]}" init --factory --yes \
   --tag "$SCRATCH_TAG" --codeowners "@$SCRATCH_OWNER" --ci-checks test
 say "Check after it: 'git status' lists .github/workflows/factory-*.yml, .github/factory/ and"
 say ".github/agent-factory/. The scratch repository has no CI check named 'test', so its ruleset"
 say "would require one that never reports; a person merges anyway, the gate is in shadow."
-note "Save evidence: the file list is in the next stage's commit."
 
 # ── Stage 4 ────────────────────────────────────────────────────────────────
 stage "Scratch repository: commit and push the files"
@@ -364,7 +364,7 @@ say "secret AGENT_KIT_APP_PRIVATE_KEY, the client ID into the variable AGENT_KIT
 say "ruleset imported from .github/factory/ruleset.json."
 manual_step "It serves a page on 127.0.0.1 and sends GitHub the App manifest: click Create there."
 manual_step "GitHub then redirects back; setup trades the one-time code for the key. YOU never copy the key."
-note "I have not seen the manifest page on a live GitHub, so its exact button text may differ."
+note "This page has not been seen live yet, so its exact button text may differ."
 run_write_in "$SCRATCH_DIR" "factory setup on $SCRATCH_REPO (it asks again before each of its writes)" \
   "${KIT_SCRATCH[@]}" factory setup --repo "$SCRATCH_REPO"
 say "Check after it: '$KIT_CLI_SCRATCH doctor' shows the label, control issue and key checks passing."
@@ -378,7 +378,7 @@ say "Setup printed the App's installation page. The App must be installed on the
 say "repository ONLY, with Contents and Pull requests write."
 manual_step "Open the page setup printed (or https://github.com/settings/installations)."
 manual_step "Install it and choose 'Only select repositories', then $SCRATCH_REPO."
-note "I do not know GitHub's current wording on that page for certain; the installation page is"
+note "GitHub's current wording on that page is not known for certain; the installation page is"
 note "authoritative. 'doctor' cannot see a personal account's installations, so check it by eye."
 show_url "https://github.com/settings/installations"
 pause "Press Enter once the App is installed on the scratch repository only"
@@ -431,10 +431,10 @@ warn "unless the names match, and both then apply. Decide first: rename one, or 
 warn "leaves a ruleset of the SAME name as it is, and asks before it imports."
 say "Agent-kit is on the Workflow engine, so 'factory setup' makes the same six writes as before,"
 say "and a second App. Do not turn the Kill switch on here yet: Phase 0 first."
-run_read "existing rulesets" gh api repos/mnaimfaizy/agent-kit/rulesets --jq '.[].name'
-run_write_in "$KIT_ROOT" "factory setup on mnaimfaizy/agent-kit (it asks again before each of its writes)" \
-  "${KIT_MAIN[@]}" factory setup --repo mnaimfaizy/agent-kit
-say "Install the new App on mnaimfaizy/agent-kit ONLY, as in stage 6."
+run_read "existing rulesets" gh api repos/$KIT_REPO/rulesets --jq '.[].name'
+run_write_in "$KIT_ROOT" "factory setup on $KIT_REPO (it asks again before each of its writes)" \
+  "${KIT_MAIN[@]}" factory setup --repo "$KIT_REPO"
+say "Install the new App on $KIT_REPO ONLY, as in stage 6."
 save_evidence "agent-kit-doctor-after-setup.txt" "doctor on Agent-kit" "${KIT_MAIN[@]}" doctor
 
 # ── Stage 11 ───────────────────────────────────────────────────────────────
@@ -443,10 +443,10 @@ who "the wizard saves the output after your yes; YOU fill the row and open the p
 say "The 0 to 1 bar has no check: 'met' is null, and the row records the date you turn the Kill"
 say "switch on. Save the report, then record the date and a link in docs/factory/rollout-agent-kit.md."
 save_evidence "agent-kit-factory-report-0-to-1.json" "factory report --json" \
-  "${KIT_MAIN[@]}" factory report --json --repo mnaimfaizy/agent-kit
-say "Then (yours alone, once you have reviewed everything): the Kill switch."
-run_write "turn the Kill switch on for mnaimfaizy/agent-kit" \
-  gh variable set AGENT_KIT_FACTORY_ENABLED --body true --repo mnaimfaizy/agent-kit
+  "${KIT_MAIN[@]}" factory report --json --repo "$KIT_REPO"
+say "Turning the Kill switch on for Agent-kit is YOURS ALONE and not done here: this wizard stays at"
+say "Phase 0. When you choose to, run: gh variable set AGENT_KIT_FACTORY_ENABLED --body true --repo $KIT_REPO"
+say "and record that date in the row."
 
 # ── Stage 12 ───────────────────────────────────────────────────────────────
 stage "Fake-only part 1: the S3 raw-folder Sink"
@@ -457,7 +457,7 @@ say "AGENT_KIT_RAW_SINK_BUCKET, AGENT_KIT_RAW_SINK_REGION, ORCHESTRATE_S3_ACCESS
 say "ORCHESTRATE_S3_SECRET_ACCESS_KEY. The bucket must be private and have an enabled lifecycle"
 say "rule that expires all of raw/ by age (the engine reads it and never writes it)."
 manual_step "Set those variables in your own shell or env file (mode 0600), never in this wizard."
-manual_step "Run: $KIT_CLI_MAIN factory run --repo mnaimfaizy/agent-kit --once --upload-raw"
+manual_step "Run: $KIT_CLI_MAIN factory run --repo $KIT_REPO --once --upload-raw"
 manual_step "List the bucket: objects are under raw/github.com/mnaimfaizy/agent-kit/<login>/<run id>/."
 say "What proves it live: one object per text file, and a refusal (exit 2) when a variable is missing."
 say "Save as evidence: the engine's log and the bucket listing (keys redacted) in $EVIDENCE_DIR/s3-raw-sink.txt."
@@ -483,10 +483,11 @@ say ".github/factory/config.json has merge.mode 'shadow'. On a task at factory:r
 say "writes ONE comment, 'Would merge at <sha>' or 'Held: ...', and merges nothing."
 say "What proves it live: that comment on a real pull request, edited in place, and no merge made by"
 say "the gate. A person merges, and the gate then records 'merged'."
+GATE_JQ='[.[] | {number, gate: [.comments[] | select(.body | contains("factory:gate")) | .body]}]'
 run_read "the gate's comments on the scratch pull request" \
-  gh pr list --repo "$SCRATCH_REPO" --state open --json number,comments
-save_evidence "merge-gate-shadow-comment.json" "the pull request's comments" \
-  gh pr list --repo "$SCRATCH_REPO" --state open --json number,comments
+  gh pr list --repo "$SCRATCH_REPO" --state open --json number,comments --jq "$GATE_JQ"
+save_evidence "merge-gate-shadow-comment.json" "the gate's comments on the scratch pull request" \
+  gh pr list --repo "$SCRATCH_REPO" --state open --json number,comments --jq "$GATE_JQ"
 say "Then, once Phase 1 has run a while: $KIT_CLI_MAIN factory report --json --gate --since 30d"
 pause "Press Enter to finish"
 

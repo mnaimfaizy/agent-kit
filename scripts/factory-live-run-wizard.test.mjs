@@ -19,6 +19,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  statSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -101,7 +102,7 @@ const WRITES = [
 describe("the first live run wizard", () => {
   it("is valid bash and executable", () => {
     assert.equal(spawnSync("bash", ["-n", WIZARD]).status, 0);
-    assert.ok(readdirSync(join(ROOT, "scripts")).includes("factory-live-run-wizard.sh"));
+    assert.ok(statSync(WIZARD).mode & 0o111, "the wizard is not executable");
   });
 
   it("runs all its stages in dry mode, calls nothing, and writes nothing", () => {
@@ -122,11 +123,11 @@ describe("the first live run wizard", () => {
   it("names whose step each stage is and what proves each fake-only part", () => {
     const r = run(sandbox(), { dry: true, input: "\n" });
     assert.equal((r.out.match(/Whose step:/g) ?? []).length, STAGES);
-    assert.match(r.out, /second one|SECOND ruleset/i);
+    assert.match(r.out, /SECOND one/);
     assert.match(r.out, /has no QA reusable/);
     for (const part of ["S3 raw-folder Sink", "systemd unit", "merge gate in shadow"])
       assert.match(r.out, new RegExp(part));
-    assert.match(r.out, /What proves it live|proves it live/);
+    assert.match(r.out, /proves it live/);
   });
 
   it("runs no write when the maintainer says no to every question", () => {
