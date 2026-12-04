@@ -17,14 +17,28 @@
 //              there is no valid report for this head. Matches no run link.
 //              Prints `state=`. Exit 0 whatever the state (the status is the
 //              result); 1 when the status cannot be written.
+//   qa-declare --issue <n> --pr <n> --sha <head>
+//              the QA reusable's one step (factory-qa-reusable.yml), no agent:
+//              decides from the latest valid plan comment's `qa` and the pull
+//              request's final diff under the factory config's `qa.app_paths`
+//              rule (decide.mjs), and posts the QA Report (report.mjs) as the
+//              engine: "no manual QA needed", or a held report. Edits the
+//              engine's own report for this head, never anyone else's comment.
+//              Exit 0 when a report is in place; 1 when none could be (no
+//              report, so `qa-check` writes `error`).
 // Exit 2 is a usage error. The write token is the job's GITHUB_TOKEN, with
 // `statuses: write`, so the creator is the Workflow engine's identity.
 
-import { qaStageCheck, QA_REPORT_MARKER } from "../checks/qa.mjs";
+import { checkPlanHeader } from "../checks/plan-header.mjs";
+import { parseQaHeader, qaStageCheck, QA_REPORT_MARKER } from "../checks/qa.mjs";
 import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
+import { latestPlan } from "../plan/comment.mjs";
 import { newestBuildPull } from "../review/command.mjs";
+import { SWEEP_CONFIG_PATH } from "../sweep/run.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
+import { decideQa, qaAppPathsFromConfig } from "./decide.mjs";
+import { renderQaReport } from "./report.mjs";
 
 const qaBare = (login) =>
   String(login ?? "")
@@ -159,5 +173,129 @@ export function runQaCheck({ gh, env, args, out, err, appendOutput, tracker }) {
   } catch (error) {
     err(qaFailure(error));
     return 1;
+  }
+}
+
+/** The `qa` sentence of the latest valid engine-authored plan comment, or null. */
+function qaPlanSentence(comments, isEngine) {
+  const plan = latestPlan(comments, isEngine);
+  if (!plan || plan.data === undefined) return null;
+  const checked = checkPlanHeader(plan.data, { trusted: true });
+  return checked.ok ? checked.header.qa : null;
+}
+
+/**
+ * Posts `body` as the engine's QA Report for `sha`: the newest report comment
+ * the engine wrote, when it names this head, is edited in place (only if the
+ * text differs); otherwise a new comment is posted.
+ */
+function postQaReport({ tracker, pr, sha, body, isEngine, onlyOver }) {
+  const newest = tracker
+    .readComments(pr)
+    .filter(
+      (comment) =>
+        isEngine(comment.author) &&
+        String(comment.body).split("\n", 1)[0].trim() === QA_REPORT_MARKER,
+    )
+    .at(-1);
+  if (onlyOver) {
+    // Only replaces this head's engine report of that kind; posts nothing new.
+    const header = newest ? parseQaHeader(newest.body) : null;
+    if (header?.commit === sha && header.kind === onlyOver) tracker.editComment(newest.id, body);
+    return;
+  }
+  if (newest && parseQaHeader(newest.body)?.commit === sha) {
+    if (newest.body !== body) tracker.editComment(newest.id, body);
+    return;
+  }
+  tracker.postComment(pr, body);
+}
+
+/**
+ * Gathers what the decision reads, each from a trusted place: the plan comment
+ * (the engine's), the pull request's final diff, and the path rule of the
+ * default branch's config. This is the seam's input side: a later QA that runs
+ * replaces this and `decideQa`, and nothing after the verdict.
+ */
+function readQaInputs({ tracker, issue, pr, sha, isEngine, out }) {
+  const pull = tracker.readPull(pr);
+  // The final diff must be the head's: a head that moved since `qa-target` is no report here.
+  if (pull.head !== sha) throw new Error(`the pull request's head is no longer ${sha}`);
+  let configText = null;
+  try {
+    configText = tracker.readFile(SWEEP_CONFIG_PATH, tracker.defaultBranch());
+  } catch (error) {
+    out(
+      `notice: ${SWEEP_CONFIG_PATH} could not be read (${error.message}): every path counts as an app path`,
+    );
+  }
+  const rule = qaAppPathsFromConfig(configText);
+  if (rule.problem) out(`notice: ${rule.problem}: every path counts as an app path`);
+  return {
+    planQa: qaPlanSentence(tracker.readComments(issue), isEngine),
+    changedPaths: pull.files,
+    appPaths: rule.value,
+  };
+}
+
+export function runQaDeclare({ gh, env, args, out, err, tracker }) {
+  const c = qaContext({ env, args, need: ["issue", "pr", "sha"] });
+  if (c.usage) {
+    err(`qa-declare: ${c.usage}`);
+    return 2;
+  }
+  const issue = Number(c.option("issue"));
+  const pr = Number(c.option("pr"));
+  const sha = c.option("sha");
+  if (!Number.isInteger(issue) || issue < 1 || !Number.isInteger(pr) || pr < 1) {
+    err("qa-declare: --issue or --pr is not a number");
+    return 2;
+  }
+  if (!STAGE_SHA.test(sha)) {
+    err("qa-declare: --sha is not a commit sha");
+    return 2;
+  }
+  const identity = env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY;
+  const isEngine = (login) => qaBare(login) === qaBare(identity);
+  // Built before the try, so the catch can reach the same tracker.
+  let t;
+  try {
+    t = tracker ?? createGithubTracker({ gh, repo: c.repo });
+    const verdict = decideQa(readQaInputs({ tracker: t, issue, pr, sha, isEngine, out }));
+    postQaReport({ tracker: t, pr, sha, body: renderQaReport({ head: sha, verdict }), isEngine });
+    out(
+      verdict.kind === "none-needed"
+        ? "QA Report: no manual QA needed"
+        : "QA Report: held for a person",
+    );
+    return 0;
+  } catch (error) {
+    err(qaFailure(error, "QA Report not posted"));
+    if (t) holdStaleReport({ tracker: t, pr, sha, isEngine });
+    return 1;
+  }
+}
+
+/**
+ * A run that could not decide must not leave an earlier "no manual QA needed" for
+ * this head standing for `check` to read: it is turned into a held report, best
+ * effort (a tracker that cannot be written leaves it as it is).
+ */
+function holdStaleReport({ tracker, pr, sha, isEngine }) {
+  try {
+    const verdict = {
+      kind: "held",
+      text: "QA could not be declared again for this commit, so QA needs a person",
+    };
+    postQaReport({
+      tracker,
+      pr,
+      sha,
+      body: renderQaReport({ head: sha, verdict }),
+      isEngine,
+      onlyOver: "none-needed",
+    });
+  } catch {
+    // The error above already says why no report was written.
   }
 }

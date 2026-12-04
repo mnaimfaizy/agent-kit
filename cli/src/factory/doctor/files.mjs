@@ -20,6 +20,7 @@ import { GUARDED_PATHS } from "../gate/guarded.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { CONFIG_PATH, RISK_RULES_PATH } from "../init/blueprint.mjs";
 import { LIMIT_STAGES, stageLimits, TASK_SIZES } from "../limits/limits.mjs";
+import { qaAppPathsFromConfig } from "../qa/decide.mjs";
 import { parseRiskRules, riskTier } from "../plan/risk.mjs";
 
 export const FACTORY_FILE_CHECKS = Object.freeze([
@@ -45,9 +46,18 @@ export const FACTORY_CALLERS = Object.freeze([
 const WORKFLOWS_DIR = ".github/workflows";
 const FACTORY_DIR = ".github/factory";
 
-const TOP_KEYS = ["max_running", "max_attempts", "plan_approval", "limits", "budget", "merge"];
+const TOP_KEYS = [
+  "max_running",
+  "max_attempts",
+  "plan_approval",
+  "limits",
+  "budget",
+  "merge",
+  "qa",
+];
 const BUDGET_KEYS = ["daily_tokens", "notify"];
 const MERGE_KEYS = ["mode", "auto_tiers", "method"];
+const QA_KEYS = ["app_paths"];
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const whole = (v) => Number.isSafeInteger(v) && v >= 1;
 
@@ -135,6 +145,16 @@ export function configProblems(text) {
       const merge = mergeFromConfig(text);
       if (merge.problem) problems.push(`${merge.problem}.`);
     }
+  }
+  if ("qa" in data) {
+    // The QA path rule: a list of non-empty globs (a missing rule holds every QA Report).
+    if (isObject(data.qa)) {
+      for (const key of Object.keys(data.qa)) {
+        if (!QA_KEYS.includes(key)) problems.push(`qa.${key} is not a qa key.`);
+      }
+    }
+    const rule = qaAppPathsFromConfig(text);
+    if (rule.problem) problems.push(`${rule.problem}.`);
   }
   return [...new Set(problems)];
 }

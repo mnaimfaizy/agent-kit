@@ -1,0 +1,9 @@
+{
+  "note": "nonexistent is not none",
+  "input": {
+    "planQa": "nonexistent flow needs a look",
+    "changedPaths": ["docs/a.md"],
+    "appPaths": ["src/**"]
+  },
+  "expect": { "kind": "held", "text": "nonexistent flow needs a look" }
+}
