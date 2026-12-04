@@ -535,6 +535,17 @@ def test_bump_leaves_a_line_marked_release_history_alone() -> None:
     assert count == 1
 
 
+def test_cutting_releases_names_everything_the_bump_leaves_alone() -> None:
+    # docs/cutting-releases.md lists the bump's history rules by hand: keep it in step with them.
+    page = (ROOT / "docs/cutting-releases.md").read_text(encoding="utf-8")
+    for path in release.HISTORY_PATHS:
+        # A page under docs/ links a sibling by its name alone, e.g. (deprecations.yml).
+        named = f"`{path}`" in page or (path.startswith("docs/") and f"({path[len('docs/') :]})" in page)
+        assert named, f"docs/cutting-releases.md does not name {path}"
+    assert f"`{release.HISTORY_MARKER}`" in page
+    assert "[Broken releases]" in page
+
+
 def test_init_marks_its_first_harness_tag_as_history() -> None:
     init = (ROOT / "cli/src/init.mjs").read_text(encoding="utf-8")
     line = next(row for row in init.splitlines() if row.startswith("const FIRST_HARNESS_TAG ="))

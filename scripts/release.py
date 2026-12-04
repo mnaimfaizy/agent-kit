@@ -311,7 +311,8 @@ def in_history_phrase(line: str, start: int, end: int) -> bool:
 
 def bump_text(text: str, old_tag: str, new_tag: str, kept: list[str] | None = None) -> tuple[str, int]:
     """Rewrite pins of `old_tag` to `new_tag`. Lines about broken tags are history and stay, and so
-    do mentions in a phrase about older releases; those lines go into `kept` as `number:text`."""
+    do lines marked `release:history` (HISTORY_MARKER), neither going into `kept`. Mentions in a
+    phrase about older releases stay too; those lines go into `kept` as `number:text`."""
     pattern = bump_pattern(old_tag)
     out: list[str] = []
     count = 0
