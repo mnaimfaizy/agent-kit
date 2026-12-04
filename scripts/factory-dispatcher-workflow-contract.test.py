@@ -17,6 +17,8 @@ Kit-owned paths.
 """
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -30,8 +32,8 @@ PLAN_BLUEPRINT = ROOT / "examples" / "factory" / "factory-plan.yml"
 PLAN_DOGFOOD = WORKFLOWS / "factory-plan.yml"
 CLI_PACKAGE = ROOT / "cli" / "package.json"
 
-# `contents` and `statuses` write are the merge gate's: it updates a behind branch
-# and copies Stage checks to the new head (docs/factory/merge-gate.md).
+# Every permission is one the sweep's GITHUB_TOKEN calls use (#640); the comments in the
+# workflows say which, and `PERMISSION_USES` holds the same words here.
 PERMISSIONS = {
     "contents": "write",
     "issues": "write",
@@ -56,7 +58,7 @@ def test_the_reusable_holds_github_token_only_with_scoped_permissions() -> None:
     assert doc["permissions"] == PERMISSIONS
     call = triggers(doc)["workflow_call"]
     assert "secrets" not in call, "the Dispatcher takes no secret: GITHUB_TOKEN only"
-    assert list(call["inputs"]) == ["factory_enabled", "daily_tokens"]
+    assert list(call["inputs"]) == ["factory_enabled", "daily_tokens", "app_id"]
     # The owner's Daily cap override reaches the sweep as a plain environment value (#516).
     env = doc["jobs"]["sweep"]["env"]
     assert env["AGENT_KIT_FACTORY_DAILY_TOKENS"] == "${{ inputs.daily_tokens }}"
@@ -97,6 +99,7 @@ def test_the_callers_grant_what_the_reusable_asks_and_pass_the_kill_switch_uncha
         assert job["with"] == {
             "factory_enabled": "${{ vars.AGENT_KIT_FACTORY_ENABLED }}",
             "daily_tokens": "${{ vars.AGENT_KIT_FACTORY_DAILY_TOKENS }}",
+            "app_id": "${{ vars.AGENT_KIT_APP_ID }}",
         }
         assert "secrets" not in job
         # A fork's pull request has a read-only token and nothing to sweep.
@@ -130,6 +133,71 @@ def test_a_person_event_is_acted_on_only_when_its_sender_may_write() -> None:
     for step in steps:
         if step is not check:
             assert step["if"] == "steps.sender.outputs.proceed == 'true'", step.get("name", step.get("uses"))
+
+
+def run_sender_check(tmp_path: Path, sender: str, app_id: str, gh_script: str) -> tuple[str, str]:
+    """Run the sender step's script with a stub `gh`; return (proceed output, gh calls)."""
+    steps = load(REUSABLE)["jobs"]["sweep"]["steps"]
+    check = next(s for s in steps if s.get("id") == "sender")
+    bindir = tmp_path / "bin"
+    bindir.mkdir(parents=True)
+    calls = tmp_path / "calls.txt"
+    stub = bindir / "gh"
+    stub.write_text(f'#!/bin/bash\necho "$*" >> "{calls}"\n{gh_script}\n', encoding="utf-8")
+    stub.chmod(0o755)
+    output = tmp_path / "out.txt"
+    output.write_text("", encoding="utf-8")
+    env = {
+        "PATH": f"{bindir}:{os.environ['PATH']}",
+        "GITHUB_OUTPUT": str(output),
+        "GITHUB_REPOSITORY": "o/r",
+        "EVENT_NAME": "pull_request",
+        "SENDER": sender,
+        "APP_ID": app_id,
+    }
+    subprocess.run(["bash", "-c", check["run"]], env=env, check=True, capture_output=True)
+    return output.read_text(encoding="utf-8").strip(), calls.read_text(encoding="utf-8") if calls.exists() else ""
+
+
+# The stub: `apps/<slug>` answers the public App record, `collaborators/<login>/permission` the role.
+GH_STUB = r"""
+case "$2" in
+  apps/factory-app) echo "Iv1.factory"; exit 0 ;;
+  apps/other-app) echo "Iv1.other"; exit 0 ;;
+  repos/o/r/collaborators/alice/permission) echo write; exit 0 ;;
+  repos/o/r/collaborators/bob/permission) echo read; exit 0 ;;
+esac
+exit 1
+"""
+
+
+def test_the_factorys_own_app_is_a_trusted_sender_and_no_other_sender_is(tmp_path: Path) -> None:
+    out, calls = run_sender_check(tmp_path / "app", "factory-app[bot]", "Iv1.factory", GH_STUB)
+    assert out == "proceed=true"
+    assert "collaborators" not in calls, "the App's merge needs no permission call"
+    out, _ = run_sender_check(tmp_path / "person", "alice", "Iv1.factory", GH_STUB)
+    assert out == "proceed=true"
+    out, _ = run_sender_check(tmp_path / "reader", "bob", "Iv1.factory", GH_STUB)
+    assert out == "proceed=false"
+    # Another App's bot, and a bot no App record answers for, are only senders with no write role.
+    out, _ = run_sender_check(tmp_path / "other", "other-app[bot]", "Iv1.factory", GH_STUB)
+    assert out == "proceed=false"
+    out, _ = run_sender_check(tmp_path / "ghost", "ghost[bot]", "Iv1.factory", GH_STUB)
+    assert out == "proceed=false"
+    # With no App id set, the App is not known: even its bot goes through the permission check.
+    out, calls = run_sender_check(tmp_path / "noid", "factory-app[bot]", "", GH_STUB)
+    assert out == "proceed=false"
+    assert "apps/" not in calls
+
+
+def test_each_permission_carries_a_comment_saying_what_uses_it() -> None:
+    for path in (REUSABLE, BLUEPRINT, DOGFOOD):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        start = lines.index("permissions:")
+        block = lines[start + 1 : start + 1 + 2 * len(PERMISSIONS)]
+        for key in PERMISSIONS:
+            at = next(i for i, line in enumerate(block) if line.startswith(f"  {key}:"))
+            assert block[at - 1].lstrip().startswith("#"), f"{path.name}: {key} has no comment above it"
 
 
 def test_a_stage_caller_is_started_by_dispatch_with_the_claim_nonce_in_its_run_name() -> None:
