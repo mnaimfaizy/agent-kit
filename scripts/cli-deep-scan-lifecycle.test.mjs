@@ -254,6 +254,26 @@ describe("a Deep scan installs no harness at scan time (ADR 0029)", () => {
   });
 });
 
+describe("the docker driver's exec", () => {
+  it("runs as the image's user unless a user is asked for, and as that user when it is", async () => {
+    const calls = [];
+    const driver = dockerDriver({
+      runtime: { id: "gvisor", name: "gVisor", dockerRuntime: "runsc" },
+      id: "0123456789ab",
+      call: async (...a) => {
+        calls.push(a);
+        return { status: 0 };
+      },
+      plan: agentPlan(),
+    });
+    await driver.exec("true");
+    await driver.exec("true", { user: "root", workdir: null });
+    const [plain, root] = calls.map((c) => c.flat(2));
+    assert.ok(!plain.includes("--user"));
+    assert.equal(root[root.indexOf("--user") + 1], "root");
+  });
+});
+
 describe("the repository is copied in, never mounted, and only the listed inputs go in", () => {
   it("starts the sandbox with no mount, no host environment, no socket and no privilege", async () => {
     const res = await run(recipeRepo(VALID), [], {

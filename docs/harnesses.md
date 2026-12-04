@@ -84,7 +84,7 @@ The kit's `opencode` harness is opencode **2.x** (`@opencode/cli`), at one pinne
 
 A **Custom harness** is a harness the kit does not ship, described by one data-only file in your repository, `.agent-kit/harnesses/<name>.json`, and selected as `custom:<name>` ([ADR 0027](adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md)). The name starts with a letter or digit and holds letters, digits, `.`, `_` and `-`.
 
-**Where it runs.** `agent-kit deep-scan`, `agent-kit stage audit`, `agent-kit stage plan`, `agent-kit stage review`, `agent-kit stage implement` and `agent-kit stage review-response` run it, by hand or in a workflow step of your own, with `--harness custom:<name>` or the harness variables. The kit's reusable workflows do not: they refuse `custom:<name>` as not wired.
+**Where it runs.** `agent-kit deep-scan`, `agent-kit stage audit`, `agent-kit stage plan`, `agent-kit stage review`, `agent-kit stage implement` and `agent-kit stage review-response` run it, by hand or in a workflow step of your own, with `--harness custom:<name>` or the harness variables (`agent-kit stage build`, the Orchestrate engine's Chief of Staff, is started by the engine in process, not from the command line). The kit's reusable workflows do not: they refuse `custom:<name>` as not wired.
 
 **Where it is read from.** Only from the trusted commit, never from the checkout under review. `deep-scan` reads the default branch's tip. `stage` and `harness test` read the commit `--trusted-ref` names, and without it the default branch's tip. A file that is not committed there is refused.
 
