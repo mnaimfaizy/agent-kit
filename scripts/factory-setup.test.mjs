@@ -285,11 +285,9 @@ describe("factory setup on the Workflow engine", () => {
     }
   });
 
-  it("states the build's remaining dependence on the repository secret", () => {
-    assert.match(
-      first.text,
-      /publish job still reads AGENT_KIT_APP_PRIVATE_KEY as a repository secret/,
-    );
+  it("prints no note about the build's publish job not finding the key", () => {
+    assert.doesNotMatch(first.text, /publish job still reads/);
+    assert.doesNotMatch(first.text, /will not find this key/);
   });
 
   it("never sets the Kill switch, and prints it as the last step", () => {

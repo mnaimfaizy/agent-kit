@@ -183,6 +183,22 @@ def test_only_the_publish_job_holds_the_app_token_in_a_factory_run() -> None:
     assert "secrets." not in yaml.safe_dump(check)
 
 
+def test_the_publish_job_reads_the_key_from_the_factory_publish_environment_in_a_factory_run_only() -> None:
+    workflow = load(REUSABLE)
+    # A Factory run names the environment `factory setup` stores the key in; any other run names none.
+    assert workflow["jobs"]["publish"]["environment"] == "${{ inputs.factory && 'factory-publish' || '' }}"
+    # No other job names an environment: the environment is scoped to the one job that mints the token.
+    others = [name for name, job in workflow["jobs"].items() if name != "publish" and "environment" in job]
+    assert others == []
+    # The Caller cannot name one (a job that `uses:` a reusable cannot), so it keeps passing the key
+    # by name, which GitHub resolves from the environment inside the job that declares it.
+    for path in (BLUEPRINT, DOGFOOD):
+        build = load(path)["jobs"]["build"]
+        assert "environment" not in build
+        assert build["secrets"]["app_private_key"] == "${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}"
+        assert "inherit" not in str(build["secrets"])
+
+
 def test_the_token_is_minted_right_before_the_push_for_this_repository_alone() -> None:
     publish = jobs()["publish"]
     names = [s.get("name") for s in publish["steps"]]

@@ -1416,6 +1416,12 @@ jobs:
     if: ${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' && needs.launch.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # A Factory run reads the App's key from the `factory-publish` environment
+    # `agent-kit factory setup` stores it in (a repository secret still works, on a
+    # private Free plan). The Caller cannot name an environment, so it passes the
+    # key by name and GitHub resolves it here, in the job that declares one. Any
+    # other run names none.
+    environment: ${{ inputs.factory && 'factory-publish' || '' }}
     permissions:
       contents: write
     outputs:

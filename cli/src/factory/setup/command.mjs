@@ -327,11 +327,6 @@ export async function runFactorySetup({
     out(
       `Stored ${APP_SECRET} in ${scope ? `the ${scope} environment` : "the repository's secrets"}.`,
     );
-    if (scope) {
-      out(
-        `Note: the build's publish job still reads ${APP_SECRET} as a repository secret until it names the environment ${ENVIRONMENT}; until then it will not find this key.`,
-      );
-    }
     const variable = await write.setVariable(gh, slug, { name: APP_VARIABLE, value: app.clientId });
     if (!variable.ok) {
       failed += 1;
