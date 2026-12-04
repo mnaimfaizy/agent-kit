@@ -319,15 +319,21 @@ async function runEngine(
         if (trustedCommit) return trustedCommit;
         const branch = tracker.defaultBranch();
         if (!branch) throw new Error("the repository's default branch could not be resolved");
+        // The repository is the tracker's, by URL, never the checkout's `origin` (a fork, or none).
         // The token rides in the child's environment (`GIT_CONFIG_*`), never in the repository's
-        // config; FETCH_HEAD is the only thing written, so the checkout is left as it is.
+        // config. The fetch adds objects and moves no ref but FETCH_HEAD (`--refmap=` turns off the
+        // remote-tracking update), and never touches the checkout, the index or the working tree.
         const fetched = runner(
           "git",
-          ["fetch", "--no-tags", "--quiet", "origin", `refs/heads/${branch}`],
-          {
-            cwd,
-            env: gitPushEnv(secrets.token),
-          },
+          [
+            "fetch",
+            "--no-tags",
+            "--quiet",
+            "--refmap=",
+            `https://github.com/${slug}.git`,
+            `refs/heads/${branch}`,
+          ],
+          { cwd, env: gitPushEnv(secrets.token) },
         );
         if (fetched.status !== 0) {
           throw new Error(

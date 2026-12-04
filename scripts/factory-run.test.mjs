@@ -687,12 +687,16 @@ test("the plan brief carries the default branch's content, not the checkout's", 
   const fetches = gitCalls.filter((c) => c.args[0] === "fetch");
   assert.equal(fetches.length, 1);
   assert.ok(fetches[0].args.includes("refs/heads/trunk"));
+  // The repository is the tracker's, by URL: never the checkout's `origin`.
+  assert.ok(fetches[0].args.includes("https://github.com/o/r.git"));
+  assert.ok(!fetches[0].args.includes("origin"));
+  assert.ok(fetches[0].args.includes("--refmap="));
   const shows = gitCalls.filter((c) => c.args[0] === "show");
   assert.equal(shows.length, 2);
   assert.ok(shows.every((c) => c.args[1].startsWith("abc123:")));
   // The token reaches the fetch in the environment only, never in an argument or git config.
   assert.ok(fetches[0].env.GIT_CONFIG_VALUE_0.includes("AUTHORIZATION"));
-  assert.ok(!gitCalls.some((c) => c.args.some((a) => a.includes("a".repeat(30)))));
+  assert.ok(!gitCalls.some((c) => c.args.some((a) => a.includes(GOOD_ENV.AGENT_KIT_GITHUB_TOKEN))));
   assert.ok(!gitCalls.some((c) => c.args[0] === "config"));
   // Nothing the change runs modifies the checkout.
   const verbs = gitCalls.map((c) => c.args[0]);
