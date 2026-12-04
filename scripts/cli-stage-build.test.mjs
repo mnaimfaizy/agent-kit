@@ -270,7 +270,10 @@ describe("the factory-mode Stage's live link", () => {
     await link.pump();
     await link.pump();
     const reads = driver.calls.filter(([k]) => k === "carryOut").map(([, c]) => c);
+    // GNU tar ignores (and exits 2 on) an option after the `.` operand.
     assert.ok(reads.at(-1).includes("--exclude=1-result.json"), reads.at(-1));
+    assert.ok(reads.at(-1).endsWith(" ."), reads.at(-1));
+    assert.ok(reads.at(-1).indexOf("--exclude=") < reads.at(-1).lastIndexOf(" ."), reads.at(-1));
   });
 
   it("counts a Delegation's bundles apart from the Snapshot's facts", () => {

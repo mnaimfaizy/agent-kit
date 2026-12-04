@@ -28,7 +28,7 @@
 
 ## Check before use
 
-- Whether the Launcher reports a Delegation's end to the engine before its sandbox goes. The Launcher copies the Snapshot in read-only and the Outbox out live (no host path is mounted), and sets `factory`, so the engine offers the build Stage.
+- Whether the Launcher reports a Delegation's end to the engine before its sandbox goes. The Launcher copies the Snapshot in read-only and the Outbox out live (no host path is mounted), and sets `factory` on sbx only (the Docker Harness images run as root, which the Stage refuses), so the engine offers the build Stage on sbx only for now.
 - Whether the Chief of Staff's harness is one the model proxy can front.
 - Whether a Delegation's `implement` Stage can read its inbox between turns on each harness.
 - Whether a QA session accepts a host relayed through its brief: not applicable, factory mode starts no QA session.

@@ -179,7 +179,7 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
   async function syncOutbox(final) {
     // Delivered files are left out of the read, so the caps count what is still to come.
     const skip = [...written].map((name) => ` --exclude=${name}`).join("");
-    const taken = await driver.carryOut(`tar -c -f - -C ${OUTBOX_PATH} .${skip}`, {
+    const taken = await driver.carryOut(`tar -c -f - -C ${OUTBOX_PATH}${skip} .`, {
       maxBytes: MAX_OUTBOX_BYTES + 1024 * 1024,
     });
     if ("error" in taken) return warn(`the Outbox could not be read (${taken.error})`);
