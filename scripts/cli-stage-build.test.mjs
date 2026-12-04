@@ -20,7 +20,11 @@ import {
   readTree,
   snapshotTar,
 } from "../cli/src/stage/factory-live.mjs";
-import { MAX_OUTBOX_FILE_BYTES, sandboxBrief } from "../cli/src/stage/build.mjs";
+import {
+  MAX_OUTBOX_FILE_BYTES,
+  MAX_SNAPSHOT_BYTES,
+  sandboxBrief,
+} from "../cli/src/stage/build.mjs";
 import {
   fakeTimers,
   makeRepo,
@@ -95,6 +99,35 @@ describe("the factory-mode Stage's live link", () => {
       scripts.some((s) => /ln -sfn \/agent-kit\/snapshots\/1 \/agent-kit\/snapshot\b/.test(s)),
     );
     assert.ok(scripts.some((s) => /chmod 1777 \/agent-kit\/outbox/.test(s)));
+  });
+
+  it("throws before the agent when the first root link script fails", async () => {
+    const snapshotDir = scratch();
+    writeFileSync(join(snapshotDir, "task.json"), "{}");
+    const driver = fakeDriver({ outbox: {}, execStatus: (s) => (/ln -sfn/.test(s) ? 1 : 0) });
+    const link = createLiveLink({
+      driver,
+      snapshotDir,
+      outboxDir: scratch(),
+      timers: fakeTimers(),
+      out() {},
+    });
+    await assert.rejects(link.prepare(), /first Snapshot could not be put in place/);
+  });
+
+  it("throws before the agent when the first Snapshot is over the cap", async () => {
+    const snapshotDir = scratch();
+    writeFileSync(join(snapshotDir, "big.bin"), Buffer.alloc(MAX_SNAPSHOT_BYTES + 1));
+    const driver = fakeDriver({ outbox: {} });
+    const link = createLiveLink({
+      driver,
+      snapshotDir,
+      outboxDir: scratch(),
+      timers: fakeTimers(),
+      out() {},
+    });
+    await assert.rejects(link.prepare(), /first Snapshot could not be put in place/);
+    assert.ok(!driver.calls.some(([k]) => k === "copyIn"));
   });
 
   it("re-copies the Snapshot only when the engine rewrote it", async () => {
@@ -400,6 +433,24 @@ ${res.err}`,
       docker.some((a) => a.includes("rm") && a.includes("--volumes")),
       "sandbox removed",
     );
+  });
+
+  it("never starts the agent when the first Snapshot cannot be put in place", async () => {
+    const res = await runBuild({
+      host: stageHost({ extra: { "~ln -sfn": { status: 1, stderr: "ln: not found" } } }),
+    });
+    assert.equal(
+      res.code,
+      1,
+      `${res.out}
+${res.err}`,
+    );
+    assert.match(
+      `${res.out}
+${res.err}`,
+      /first Snapshot could not be put in place/,
+    );
+    assert.ok(!JSON.stringify(shimCalls(res.host)).includes("--bare"), "the agent was started");
   });
 
   it("runs the agent when the harness user is not root", async () => {

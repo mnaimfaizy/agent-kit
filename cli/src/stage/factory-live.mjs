@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { StepFailed } from "../deep-scan/steps.mjs";
 import { tarOf } from "../deep-scan/tar.mjs";
 import {
   MAX_OUTBOX_BYTES,
@@ -151,16 +152,20 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
     out(`Live link: ${what}; the engine reads what has come out.`);
   };
 
-  /** Copy the host's Snapshot in as a new read-only generation, when it changed. */
+  /**
+   * Copy the host's Snapshot in as a new read-only generation, when it changed. Returns whether
+   * a generation is in place (this one, or the last one when nothing changed or this one failed).
+   */
   async function syncSnapshot() {
     const files = readTree(snapshotDir);
     if (files === null) {
-      return warn(
+      warn(
         "the Snapshot is over the size cap, so the Chief of Staff keeps reading the last one it has",
       );
+      return lastDigest !== null;
     }
     const digest = digestOf(files);
-    if (digest === lastDigest) return;
+    if (digest === lastDigest) return true;
     generation += 1;
     const dir = `${SNAPSHOTS_DIR}/${generation}`;
     await driver.copyIn(snapshotTar(files, generation), "copying the Snapshot in");
@@ -171,8 +176,12 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
         ` && for old in ${SNAPSHOTS_DIR}/*; do [ "$old" = ${dir} ] || { chmod -R u+w "$old"; rm -rf "$old"; }; done`,
       { workdir: null, user: "root" },
     );
-    if (made.status !== 0) return warn("the Snapshot could not be put in place");
+    if (made.status !== 0) {
+      warn("the Snapshot could not be put in place");
+      return lastDigest !== null;
+    }
     lastDigest = digest;
+    return true;
   }
 
   /** Copy new Outbox files out; `final` writes every file, stable or not. */
@@ -237,7 +246,11 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
         { workdir: null, user: "root" },
       );
       if (made.status !== 0) throw new Error("the sandbox's Outbox folder could not be made");
-      await syncSnapshot();
+      if (!(await syncSnapshot())) {
+        throw new StepFailed([
+          "FAILED  the first Snapshot could not be put in place (over the size cap, or the sandbox refused it), so the Chief of Staff is not started.",
+        ]);
+      }
     },
     start: schedule,
     /** Stop pumping, and read the Outbox once more: whatever the agent left, whole or not. */

@@ -31,9 +31,9 @@
 //   (986-987), removed with `sbx policy rm network --sandbox --resource` for
 //   the cut (1148, 1179-1180); `sbx policy ls <sandbox> --json` (812, 822)
 //   then shows, from the host, that no network allow is left.
-// - Files move with `sbx cp`, whose host side is a path, not stdin (377-408):
-//   tars are written to a private host folder and unpacked inside; the
-//   report is copied into a private host folder and checked there.
+// - Files move in over `sbx exec -i` (a tar streamed to `tar -x` as root, no
+//   file the sandbox's user can reach), and out with `sbx cp`, whose host side
+//   is a path: the report is copied into a private host folder and checked there.
 // - The model route (#370): the key-injecting model proxy listens on the
 //   host's 127.0.0.1, which the sandbox calls as host.docker.internal:<its
 //   port>, and one per-sandbox rule allows only that, which sbx's policy
@@ -239,7 +239,6 @@ export function sbxDriver({ id, call, plan }) {
   /** The per-sandbox allow rules in place, as their resource lists. */
   const allowed = [];
   let host = null; // a private host folder for the files sbx cp moves
-  let copies = 0;
   let modelRoute = null; // the one allow rule the scan may have
   let modelProxy = null;
 
@@ -257,11 +256,12 @@ export function sbxDriver({ id, call, plan }) {
     );
     allowed.splice(allowed.indexOf(list), 1);
   };
-  const exec = (script, { env = [], workdir = "/workspace", user } = {}) => {
+  const exec = (script, { env = [], workdir = "/workspace", user, stdin } = {}) => {
     const { args, childEnv } = envArgs(env, plan.launch?.secretEnv ?? [], "-e");
     return sbx(
       [
         "exec",
+        ...(stdin === undefined ? [] : ["-i"]),
         ...(user ? ["-u", user] : []),
         ...args,
         ...(workdir ? ["-w", workdir] : []),
@@ -270,7 +270,7 @@ export function sbxDriver({ id, call, plan }) {
         "-c",
         script,
       ],
-      { env: childEnv },
+      { env: childEnv, ...(stdin === undefined ? {} : { stdin }) },
     );
   };
 
@@ -374,25 +374,18 @@ export function sbxDriver({ id, call, plan }) {
     },
 
     async copyIn(tar, what) {
-      const file = `in-${copies++}.tar`;
-      writeFileSync(join(hostDir(), file), tar, { mode: 0o600 });
-      const inside = `/tmp/agent-kit-${file}`;
-      try {
-        // Relative to the private folder, so a Windows drive letter is never
-        // read as a sandbox name.
-        must(await sbx(["cp", file, `${name}:${inside}`], { cwd: hostDir() }), what);
-      } finally {
-        rmSync(join(hostDir(), file), { force: true });
-      }
+      // Streamed to `tar -x` as root over `sbx exec -i`, as the docker driver does: no file the
+      // sandbox's own user can reach (a predictable /tmp name it could pre-create or link) is
+      // ever involved, so a copy made while the agent runs cannot be swapped under root.
       must(
         await exec(
-          // Unpacked as root; then the sandbox's own user may write there, except the factory-mode
-          // Stage's Snapshot (read-only to it) and Outbox (its own mode). /agent-kit itself is never
-          // loosened (-mindepth 1): 0777 without the sticky bit would let the agent swap the Snapshot link.
-          `tar -xf ${inside} -C / && rm -f ${inside} && { chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit -mindepth 1 \( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true; }`,
-          { user: "root", workdir: null },
+          // Then the sandbox's own user may write there, except the factory-mode Stage's Snapshot
+          // (read-only to it) and Outbox (its own mode). /agent-kit itself is never loosened
+          // (-mindepth 1): 0777 without the sticky bit would let the agent swap the Snapshot link.
+          `tar -x -f - -C / && { chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit -mindepth 1 \( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true; }`,
+          { user: "root", workdir: null, stdin: tar },
         ),
-        `${what} (unpacking it)`,
+        what,
         { showOutput: true },
       );
     },
