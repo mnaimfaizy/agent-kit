@@ -95,6 +95,7 @@ Tags up to `v1.0.0-alpha.10` have no `kit-owned-paths.txt`; for those, copy the 
 | `.github/agent-pipeline/`        | plan, implement (prompts, draft-PR fallback)                                                                                                                                                                                                     |
 | `.github/security-audit/`        | audit (prompt, advisory publisher, status comment, email notifier)                                                                                                                                                                               |
 | `.github/agent-review-response/` | Review response (trusted script). Read from your default branch, so merge it there before the first round                                                                                                                                        |
+| `.github/agent-factory/`         | the Factory (`factory: true` implement runs): the sweep bundle and the planner and builder prompts. Read from your default branch                                                                                                                |
 
 Commit these files. Do **not** copy `.github/workflows/*-reusable.yml`; you reference those remotely.
 
