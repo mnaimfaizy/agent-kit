@@ -118,7 +118,7 @@ export const OPERATIONS = Object.freeze({
     implemented: true,
     does: "The Factory control issue and its comments with who last edited each (the merge gate's trip marker).",
     github:
-      "REST `GET repos/{r}/issues?state=open` to find the issue by its marker, then a GraphQL `issue.comments(last: 100)` for the editors.",
+      "REST `GET repos/{r}/issues?state=open` to find the issue by its marker, then a GraphQL `issue.comments(first: 100, after: cursor)`, paged in full, for the editors.",
   },
   "add-assignee": {
     implemented: true,

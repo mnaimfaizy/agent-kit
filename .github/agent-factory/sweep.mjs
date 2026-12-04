@@ -941,7 +941,7 @@ const OPERATIONS = Object.freeze({
     implemented: true,
     does: "The Factory control issue and its comments with who last edited each (the merge gate's trip marker).",
     github:
-      "REST `GET repos/{r}/issues?state=open` to find the issue by its marker, then a GraphQL `issue.comments(last: 100)` for the editors.",
+      "REST `GET repos/{r}/issues?state=open` to find the issue by its marker, then a GraphQL `issue.comments(first: 100, after: cursor)`, paged in full, for the editors.",
   },
   "add-assignee": {
     implemented: true,
@@ -1281,6 +1281,8 @@ function engineStageCheck(statuses, context, isEngine) {
 const TRACKER_PAGE = 100;
 /** What the Factory control issue's body carries: init's marker (CONTROL_MARKER_PATTERN in init/blueprint.mjs), or the previous version's with no `v`. */
 const CONTROL_MARKER = /<!-- factory:control(?: v=1)? -->/;
+/** Pages of 100 comments `readControl` reads before it gives up (so 10,000 comments). */
+const CONTROL_MAX_PAGES = 100;
 
 /** How many native blockers (GitHub's "blocked by") the read takes of one issue. */
 const BLOCKERS_PAGE = 50;
@@ -1608,7 +1610,7 @@ function createGithubTracker({ gh, repo }) {
      * The Factory control issue and its comments, each with who last edited it (a person
      * clearing the gate's trip marker is the editor): `{ number, comments: [{ id, author,
      * editor, body, createdAt }] }`, or null when no open issue opened by a writer carries the control marker.
-     * The newest 100 comments are read. A failed read throws.
+     * Every comment is read, 100 a page, up to CONTROL_MAX_PAGES pages. A failed or truncated read throws.
      */
     readControl() {
       const pages =
@@ -1625,20 +1627,41 @@ function createGithubTracker({ gh, repo }) {
         : new Set();
       const control = candidates.find((i) => writers.has(i.user?.login));
       if (!control) return null;
-      const data = json([
-        "api",
-        "graphql",
-        "-f",
-        "query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { comments(last: 100) { nodes { databaseId author { login } editor { login } body createdAt } } } } }",
-        "-f",
-        `owner=${owner}`,
-        "-f",
-        `name=${name}`,
-        "-F",
-        `number=${Number(control.number)}`,
-      ]);
-      const nodes = data?.data?.repository?.issue?.comments?.nodes;
-      if (!Array.isArray(nodes)) throw new Error("the control issue's comments could not be read");
+      // Every comment is read, oldest first, by cursor: the trip marker, a live lease and the
+      // day's budget notice can each sit anywhere. A page that fails, or an issue past the cap,
+      // throws: a truncated list is never returned, so the trip reads as unreadable (shadow).
+      const nodes = [];
+      let after = null;
+      for (let page = 0; ; page += 1) {
+        if (page >= CONTROL_MAX_PAGES) {
+          throw new Error(
+            `the control issue has more than ${CONTROL_MAX_PAGES * 100} comments: its comments could not be read in full`,
+          );
+        }
+        const data = json([
+          "api",
+          "graphql",
+          "-f",
+          "query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId author { login } editor { login } body createdAt } } } } }",
+          "-f",
+          `owner=${owner}`,
+          "-f",
+          `name=${name}`,
+          "-F",
+          `number=${Number(control.number)}`,
+          ...(after === null ? [] : ["-f", `after=${after}`]),
+        ]);
+        const comments = data?.data?.repository?.issue?.comments;
+        if (!Array.isArray(comments?.nodes)) {
+          throw new Error("the control issue's comments could not be read");
+        }
+        nodes.push(...comments.nodes);
+        if (!comments.pageInfo?.hasNextPage) break;
+        after = comments.pageInfo.endCursor;
+        if (typeof after !== "string" || !after) {
+          throw new Error("the control issue's comments could not be read in full");
+        }
+      }
       return {
         number: control.number,
         comments: nodes.map((c) => ({

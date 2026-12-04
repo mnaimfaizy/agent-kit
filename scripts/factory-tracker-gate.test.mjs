@@ -211,6 +211,7 @@ test("readControl finds the control issue by its marker and reads each comment's
               repository: {
                 issue: {
                   comments: {
+                    pageInfo: { hasNextPage: false, endCursor: null },
                     nodes: [
                       {
                         databaseId: 7,
@@ -269,13 +270,76 @@ test("readControl is null with no control issue, and a failed or partial read th
   assert.throws(() => partial.t.readControl(), /could not be read/);
 });
 
+const controlIssues = out([
+  [{ number: 4, user: { login: "maintainer" }, body: "<!-- factory:control v=1 -->" }],
+]);
+const node = (id) => ({
+  databaseId: id,
+  author: { login: "github-actions" },
+  editor: null,
+  body: `c${id}`,
+  createdAt: "t",
+});
+// A control issue holding `total` comments, served 100 to a page by cursor.
+const pagedControl = (total, { failAt = null } = {}) => (cmd, args) => {
+  if (/permission/.test(cmd)) return out("write");
+  if (!/graphql/.test(cmd)) return controlIssues;
+  const after = args.find((a) => a.startsWith("after="))?.slice(6);
+  const start = after ? Number(after) : 0;
+  if (failAt !== null && start >= failAt) return { status: 1, stdout: "", stderr: "HTTP 502" };
+  const end = Math.min(start + 100, total);
+  return out({
+    data: {
+      repository: {
+        issue: {
+          comments: {
+            pageInfo: { hasNextPage: end < total, endCursor: String(end) },
+            nodes: Array.from({ length: end - start }, (_, i) => node(start + i + 1)),
+          },
+        },
+      },
+    },
+  });
+};
+
+test("readControl pages the comments in full: a marker beyond the newest 100 is read", () => {
+  const { t } = tracker(pagedControl(250));
+  const control = t.readControl();
+  assert.equal(control.comments.length, 250);
+  assert.equal(control.comments[0].id, 1, "the oldest comment, past the newest 100, is read");
+  assert.equal(control.comments.at(-1).id, 250);
+});
+
+test("readControl throws, and never returns a partial list, when a later page cannot be read", () => {
+  assert.throws(() => tracker(pagedControl(250, { failAt: 100 })).t.readControl(), /HTTP 502/);
+});
+
+test("readControl throws when the issue has more comments than the cap, never a truncated list", () => {
+  assert.throws(() => tracker(pagedControl(100 * 100 + 1)).t.readControl(), /more than/);
+});
+
+test("a truncated control read makes the trip unreadable, so the gate is shadow, never on", async () => {
+  const { attachTrip } = await import("../cli/src/factory/gate/trip-reads.mjs");
+  const { t } = tracker(pagedControl(100 * 100 + 1));
+  const read = {};
+  attachTrip(read, {
+    tracker: t,
+    engine: { identity: "github-actions" },
+    readEvidence: () => ({ issues: [] }),
+    autoTiers: [],
+    now: Date.now(),
+    log: () => {},
+  });
+  assert.equal(read.trip.state, "unreadable");
+});
+
 test("readControl ignores a marker issue opened by someone without write access, and takes the oldest of the writers'", () => {
   const permission = { mallory: "read", alice: "write", bob: "admin" };
   const answer = (cmd, args) => {
     const who = /collaborators\/(\w+)\/permission/.exec(cmd)?.[1];
     if (who) return out(permission[who]);
     if (/graphql/.test(cmd))
-      return out({ data: { repository: { issue: { comments: { nodes: [] } } } } });
+      return out({ data: { repository: { issue: { comments: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
     return out([
       [
         { number: 2, user: { login: "mallory" }, body: "<!-- factory:control v=1 -->" },
