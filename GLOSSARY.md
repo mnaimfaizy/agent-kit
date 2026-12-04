@@ -444,7 +444,7 @@ The part of the Factory that decides, for a task's exact pull request head, whet
 _Avoid_: auto-merger, merge bot, merge queue (a queue is GitHub's own feature)
 
 **Guarded path**:
-A path whose change no Factory task may auto-merge, judged against the base branch's copy: the gate's own mode, the risk rules, the factory config and the workflows.
+A path whose change no Factory task may auto-merge, judged against the base branch's copy: the gate's own mode, the risk rules, the factory config and the workflows. `init --factory` writes a `CODEOWNERS` line for each, naming who approves a change to them.
 _Avoid_: protected path, locked file
 
 **Allowed paths**:
@@ -478,6 +478,54 @@ _Avoid_: control panel, status issue, dashboard issue
 **Factory blueprint**:
 The files a Consumer copies once from Agent-kit to set up a Factory and owns from then on: the factory config, the risk rules, the Callers, the code-owner lines and the ruleset; never a Kit-owned path.
 _Avoid_: factory template, starter kit, scaffold
+
+**Slot**:
+One of the `max_running` places for a Factory task's Stage to run at once; a task in planning, building, reviewing or checking holds one whatever its Stage, and a paused task holds none.
+_Avoid_: lane, worker, concurrency
+
+**Spec issue**:
+An issue that has sub-issues of its own and on which the Factory has written no **Claim**: the parent that lists the work, never a Factory task, so it holds no **Slot** and is never claimed or moved.
+_Avoid_: epic, parent task
+
+**Verified head**:
+The head commit of a build's pull request that the **Dispatcher** (or the **Orchestrate engine**, re-reading GitHub) has found on the task's attempt branch, open, with its checks and statuses all successful: the only end of a build that moves a task on to review.
+_Avoid_: green head, passing commit
+
+**Wider-paths Decision Request**:
+The **Decision Request** a build raises when it cannot finish inside the Plan header's **Allowed paths**: it names the extra paths and why, and nothing is pushed until a person answers.
+_Avoid_: scope request, path override
+
+**Attempts Decision Request**:
+The one **Decision Request**, of kind `attempts`, that the **Dispatcher** posts when a Factory task has used up `max_attempts` failed **Attempts**; a person's answer starts the Attempts again and approves nothing.
+_Avoid_: retry limit notice, give-up comment
+
+**Stage check writer**:
+The shared trusted step that records a **Stage check**, refusing anything but a valid check; the Stage's agent never writes one, and the merge gate accepts a check only from the engine's identity.
+_Avoid_: status poster, verdict writer
+
+**Nit**:
+A review finding whose thread starts, on its first line, with `nit:`; it stays a thread but does not count against the review **Stage check**.
+_Avoid_: minor finding, suggestion
+
+**Rulings block**:
+The trusted part of a pull request body that the **Orchestrate engine** writes after `Closes #<issue>`, listing each **Ruling** its Chief of Staff made without a person and the evidence it cites; the review Stage holds each Ruling against that evidence.
+_Avoid_: decisions section, assumptions list
+
+**Run folder**:
+What one **Orchestrate engine** Stage run leaves on the machine: the working folder, with its **Snapshot**, **Outbox** and transcripts, moved at teardown to a user-only folder per run and per Delegation, and removed after 30 days.
+_Avoid_: run directory, log folder, workspace
+
+**Raw upload**:
+The optional copy of a collected Run folder to the S3 raw-folder Sink, made only when `factory run` is given `--upload-raw`; without it nothing raw leaves the machine, and the security Stage's folder is never uploaded.
+_Avoid_: backup, log shipping
+
+**Teardown kind**:
+Which of five ways an **Orchestrate engine** Stage run ended: `result`, `expiry`, `cancel`, `drain` or `restart`; named in the log line and decides what the engine writes for the run.
+_Avoid_: exit reason, end state
+
+**Factory control issue setup**:
+What `agent-kit factory setup` does for the Factory control issue: find the open issue titled "Factory control" by its marker, create it if none, and pin it; safe to run again.
+_Avoid_: control issue bootstrap, status issue creation
 
 **Task size**:
 How much work a Factory task's build is expected to take, `s`, `m` or `l`, proposed by the planner in the Plan header; it picks the build's token cap, and only a person raises it.

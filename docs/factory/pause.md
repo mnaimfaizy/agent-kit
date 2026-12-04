@@ -1,0 +1,74 @@
+# Pausing, the drain and `factory stop`
+
+A person can stop one task, drain the whole Factory, or stop it at once, and lose no work. None of the three is an Attempt.
+
+| To stop                    | Do                                                     | What happens                                                                                  |
+| -------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| One task                   | add `factory:paused` to the issue                      | Its running Stage is cancelled and released `paused`; the task is frozen. Remove it to resume |
+| The whole Factory, gently  | set `AGENT_KIT_FACTORY_ENABLED` to anything but `true` | The Factory drains: nothing new starts or moves; running Stages finish                        |
+| The whole Factory, at once | `agent-kit factory stop`                               | Every queued or running Factory workflow run is cancelled, as `gh run cancel` would           |
+
+## `factory:paused`
+
+Only a person with write access may add or remove it ([label ownership](labels.md)); a label from anyone else is put back.
+
+With the label on, the next sweep (an `issues` `labeled` event wakes the [Dispatcher](dispatcher.md) at once) does this for each live Claim on the issue, whatever its Stage and whatever its expiry:
+
+1. `cancel-stage`: the Stage run whose `run-name` ends `claim=<nonce>` is cancelled, as an expired Claim's is. A run that already ended is not an error.
+2. `release`: the Claim comment is edited to `released=paused`.
+
+Nothing else is done for the issue while the label stays: no Claim, no start, no move, no gate comment. A person's [Human moves](labels.md) still apply on a paused issue (a `needs-decision` move releases a Claim `stopped`, and the pause then has nothing left to cancel). The next sweep finds no live Claim and does nothing, so the cancel is done once. A paused task holds no `max_running` slot.
+
+**A pause is never an Attempt.** The [Attempt count](attempts.md) counts only Claims released `expired`, `failed` or `error`; `paused` is none of them, so a task paused and resumed any number of times has used none. A Claim past its expiry on a paused task is released `paused`, not `expired`.
+
+A late result from the cancelled run is ignored: its nonce no longer matches a live Claim.
+
+**Resume.** Removing the label resumes the task from its evidence:
+
+| State                        | After the label comes off                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `planning`                   | back to `factory:queued` (reason `resumed`); the plan Stage runs again                      |
+| `building`                   | back to `factory:planned` (reason `resumed`); the build Stage runs again, on a fresh branch |
+| `reviewing`                  | no Claim is live, so the review Stage is claimed again                                      |
+| `checking`, `ready-to-merge` | no Stage Claim was held; the checks and the [merge gate](merge-gate.md) go on as before     |
+
+The move back is the engine's own, not a person's: a plan Claim released `paused` supports `factory:queued` as evidence, so [label ownership](labels.md) does not revert it.
+
+## The Kill switch drain
+
+The Kill switch is the repository variable `AGENT_KIT_FACTORY_ENABLED`. Only exactly `true` turns the Factory on; unset, empty, `TRUE`, `true ` and anything else **drains** it. A drained sweep reads nothing and returns one notice, so it makes:
+
+- no new Claims, and no Stage starts;
+- no moves, no Human move applied, no Decision Request or comment written;
+- no merges, and no gate comment or branch update: a gate decision that would have been made is held.
+
+It also cancels nothing, `factory:paused` included. A Stage that is already running **finishes**: it writes its result (a plan, a pull request, a Stage check). Nothing reads it while drained. Once the switch is `true` again, the next sweep picks every task up from that evidence, as it would after a dropped event. A Claim that expires meanwhile is expired as usual then, and that is the one way a long drain costs an Attempt: switch on again within a Claim's limit and a finished Stage is read first.
+
+No command sets the Kill switch.
+
+## `agent-kit factory stop`
+
+```
+agent-kit factory stop [--repo <owner/name>]
+```
+
+Stops at once, as `gh run cancel` would: it lists the queued and running runs of `factory-dispatcher.yml` and the Stage Callers (`factory-plan.yml`, `factory-build.yml`, `factory-review.yml`, `factory-qa.yml`, `factory-security.yml`) and the merge gate's `factory-merge.yml` and cancels each, Dispatcher first so that it cannot start another. A workflow the repository does not have is skipped. A run that ended meanwhile is not an error. It prints each run it cancelled.
+
+- It does not release Claims and moves no label, as `gh run cancel` does not. The cancelled Stages' Claims expire on their own, and an expiry is a failed Attempt. To stop without that, add `factory:paused` to the tasks, or switch the Kill switch off and let running Stages finish.
+- It does not set the Kill switch. When the variable is still exactly `true`, it says so: the next sweep (every 15 minutes, or on a label event) would start new Stages. Switch the Kill switch off to keep the Factory stopped.
+- `--repo` defaults to `gh`'s choice for the current directory. It needs a `gh` login that may cancel Actions runs (`actions: write`).
+
+Exit codes: 0 stopped (including nothing to stop), 1 a cancel failed, 2 usage error.
+
+## Where it lives
+
+| Part                                   | File                                                             |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| The pause cancel, resume and the drain | `cli/src/factory/sweep/sweep-core.mjs`                           |
+| Evidence for the resume move           | `cli/src/factory/labels/evidence.mjs`                            |
+| `factory stop`                         | `cli/src/factory/stop/command.mjs`                               |
+| Fixtures                               | `scripts/fixtures/factory/sweep/paused-*`, `resume-*`, `drain-*` |
+
+## On the Orchestrate engine
+
+`factory run` ([the engine](engine.md)) drains on its first Ctrl-C and on `factory stop` on the same machine: no new Claims, running Stages finish for up to `--drain`, the rest are cancelled and their Claims released `stopped` (no Attempt), their tasks moved back (`planning` to `queued`). A second signal stops at once and writes nothing to the tracker.

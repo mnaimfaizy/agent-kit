@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # The Factory sweep runs from a Kit-owned bundle, and its GitHub-side setup is a separate `factory setup` command

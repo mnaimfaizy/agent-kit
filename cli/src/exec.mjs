@@ -1,9 +1,10 @@
 // Runs commands as argument arrays, never through a shell, so no string from a
 // Consumer file or a GitHub response is ever parsed as shell syntax. Each
 // subcommand gets a runner that runs only the commands on its own allowlist:
-// `init`, `upgrade` and `doctor` reach only `git` and `gh`, and `deep-scan`
-// alone adds the accepted sandbox runtimes' CLIs and the 1Password CLI, which
-// reads its model credential (ADR 0019). There is no
+// `init`, `upgrade` and `doctor` reach only `git` and `gh`; `deep-scan` and
+// `factory-run` add the accepted sandbox runtimes' CLIs and the 1Password CLI, which
+// reads the model credential (ADR 0019), and `factory-run` adds `gh` beside them and the
+// host's keep-awake tools (`caffeinate`, `systemd-inhibit`). There is no
 // second runner that bypasses this. Every module takes a runner as a
 // parameter; tests inject a fake one, or a fake spawn behind the real
 // allowlist. A runner also has `start`, the same command run without
@@ -12,7 +13,7 @@
 
 import { spawn as spawnChild, spawnSync } from "node:child_process";
 
-/** The sandbox runtimes' command-line tools, which only `deep-scan` may run. */
+/** The sandbox runtimes' command-line tools, which only `deep-scan` and `factory-run` may run. */
 export const RUNTIME_CLIS = Object.freeze([
   "sbx",
   "docker",
@@ -21,7 +22,7 @@ export const RUNTIME_CLIS = Object.freeze([
   "firecracker",
 ]);
 
-/** The secret managers' command-line tools, which only `deep-scan` may run. */
+/** The secret managers' command-line tools, which only `deep-scan` and `factory-run` may run. */
 export const SECRET_MANAGER_CLIS = Object.freeze(["op"]);
 
 const ALLOWLISTS = Object.freeze({
@@ -29,6 +30,14 @@ const ALLOWLISTS = Object.freeze({
   upgrade: Object.freeze(["git", "gh"]),
   doctor: Object.freeze(["git", "gh"]),
   "deep-scan": Object.freeze(["git", ...RUNTIME_CLIS, ...SECRET_MANAGER_CLIS]),
+  "factory-run": Object.freeze([
+    "git",
+    "gh",
+    ...SECRET_MANAGER_CLIS,
+    ...RUNTIME_CLIS,
+    "caffeinate",
+    "systemd-inhibit",
+  ]),
 });
 
 /**

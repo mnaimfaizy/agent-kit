@@ -57,6 +57,7 @@ Don't install a Kit-owned skill with `npx skills` in a Consumer: [Install indivi
 - `.github/security-audit/` (prompt, and the publish, email and `codex` status comment scripts the audit stages from a trusted commit)
 - `.github/agent-pipeline/` (planner and implementer contracts, and the draft-PR fallback script)
 - `.github/agent-review-response/` (the trusted script of the [Review response](review-response.md) flow, read from your default branch's tip rather than the tag your `uses:` pins, so merge it there before the first round)
+- `.github/agent-factory/` (the Factory's sweep, bundled into one file that the `factory-dispatcher` workflow runs from your default branch's tip; see [the Dispatcher](factory/dispatcher.md))
 
 The copied paths and workflow references should always move together on upgrade.
 
@@ -154,6 +155,10 @@ updates:
 | Harness variables            | warn                         | no             | Only for a tag with no `cli/harnesses.json`: each `AGENT_KIT_HARNESS` or `AGENT_KIT_<STAGE>_HARNESS` variable set, which the tag ignores. The five Stage checks above are then skipped.                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 The Stage checks read the pinned tag's `cli/harnesses.json` as data; doctor runs no code from the tag. A check it could not run (no admin `gh` login, `--ci`, a refused API call, a Caller `secrets:` block written as a flow mapping, anchor, alias or merge key, or, for the Stage checks, a `with:` block written that way, an input value that is an anchor or alias, or a job whose merge key may hold its `with:`) is reported as **skipped** and never counts as passed. The run exits 1 on any fail; `--strict` turns warnings into failures. Fix commands are printed for a POSIX shell, and only for names that pass a strict allowlist; anything else is shown escaped, to fix by hand. When the Kit-owned paths differ, the failure names the fix, `npx @mnaimfaizy/agent-kit@<version> upgrade --tag <tag>` (from the CLI's `v1.0.0-beta.1`), and also links this page's [copy step](#copy-kit-owned-paths-from-the-same-tag) at the tag, to re-copy the paths by hand instead.
+
+## Adopting the Factory
+
+To adopt the Factory (the Dispatcher, the Stage Callers and the merge gate's blueprint), run `agent-kit init --factory`, then `agent-kit factory setup`: see [Adopting the Factory](factory/setup.md). `init --factory` reads its blueprint from the tag's `examples/factory/` (`factory-config.json`, `risk-rules.json` and the `factory-*.yml` Callers), so a tag must carry them.
 
 ## Upgrading
 

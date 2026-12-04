@@ -1,0 +1,56 @@
+{
+  "note": "planning and merged at once, merged added by a Triage-only user: the evidence-backed planning stays, merged comes off with one comment.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:planning", "factory:merged"],
+        "comments": [
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=93 expires=2026-12-02T12:15:00Z -->"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "github-actions",
+            "at": "2026-12-02T08:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:merged",
+            "actor": "mallory",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:revert v=1 label=factory:merged count=1 actor=mallory at=2026-12-02T09:00:00Z -->\nThe Factory reverted a label move: `factory:merged` was set by mallory and the evidence on this issue does not support it, so it was moved back to `factory:planning`. Reverted 1 time; this comment shows the latest actor.\n\nA person with write access may: add `factory:queued` to an issue with no Factory state; add or remove `factory:paused`; set `factory:needs-decision`; swap `factory:needs-decision` for `factory:queued` once answered; set `factory:queued` to restart (Attempts start again); or remove every factory label to withdraw."
+    },
+    {
+      "type": "revert-label",
+      "issue": 7,
+      "add": [],
+      "remove": ["factory:merged"],
+      "label": "factory:merged",
+      "target": "factory:planning",
+      "actor": "mallory",
+      "reason": "wrong-move"
+    }
+  ]
+}

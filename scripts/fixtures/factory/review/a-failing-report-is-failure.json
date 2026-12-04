@@ -1,0 +1,12 @@
+{
+  "note": "a failing report is failure",
+  "input": {
+    "report": "**Agent-kit review report** \u00b7 harness `codex` \u00b7 [run](https://github.com/o/r/actions/runs/1)\n<!-- agent-kit-review v=1 result=fail head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blocking=2 -->\n\n## Standards\n\nNo findings.\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/review",
+    "state": "failure",
+    "description": "changes requested: 2 open findings above nit"
+  }
+}

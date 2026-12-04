@@ -1,0 +1,23 @@
+{
+  "description": "A test plan entry needs a how.",
+  "criteria": ["The page exists"],
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: a docs change.",
+    "test_plan": [
+      {
+        "criterion": "The page exists",
+        "check": "manual",
+        "how": ""
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "errors": ["test_plan[0].how: must be a non-empty string"]
+  }
+}

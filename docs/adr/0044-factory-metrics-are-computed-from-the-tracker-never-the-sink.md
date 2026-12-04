@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Factory metrics are computed from the tracker, never the Sink

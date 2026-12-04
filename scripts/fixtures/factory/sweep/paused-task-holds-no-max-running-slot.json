@@ -1,0 +1,63 @@
+{
+  "note": "A paused task is frozen, not running: with max_running 1 the next queued task is claimed.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_running": 1
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:building", "factory:paused"],
+        "comments": [
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T12:00:00Z released=paused -->"
+          }
+        ]
+      },
+      {
+        "number": 8,
+        "title": "Issue 8",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 8,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n8a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n8a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 8,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 8,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n8a1"
+    }
+  ]
+}

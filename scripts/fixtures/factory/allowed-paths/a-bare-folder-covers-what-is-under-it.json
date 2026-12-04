@@ -1,0 +1,8 @@
+{
+  "allowed": ["docs/factory"],
+  "changed": ["docs/factory/build.md", "docs/factory/sub/x.md"],
+  "expect": {
+    "ok": true,
+    "outside": []
+  }
+}

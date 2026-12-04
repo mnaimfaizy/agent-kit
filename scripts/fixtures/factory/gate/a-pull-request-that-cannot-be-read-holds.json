@@ -1,0 +1,10 @@
+{
+  "note": "a pull request that cannot be read holds",
+  "facts": {
+    "pull": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["pull request unreadable"]
+  }
+}

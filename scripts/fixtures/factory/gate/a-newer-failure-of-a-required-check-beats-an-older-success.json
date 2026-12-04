@@ -1,0 +1,10 @@
+{
+  "note": "a required check whose newest run failed holds, even when an older run of the same name succeeded",
+  "facts": {
+    "headChecks": [
+      { "name": "ci", "state": "success", "at": "2026-12-02T09:00:00Z" },
+      { "name": "ci", "state": "failure", "at": "2026-12-02T09:30:00Z" }
+    ]
+  },
+  "expect": { "decision": "hold", "reasons": ["required CI not green: ci"] }
+}

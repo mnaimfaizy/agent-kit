@@ -1,0 +1,164 @@
+{
+  "render": [
+    {
+      "name": "a build that finished",
+      "input": {
+        "claim": "n7a2",
+        "stage": "build",
+        "attempt": 2,
+        "outcome": "done",
+        "tokens": 1840230
+      },
+      "comment": "<!-- factory:release v=1 claim=n7a2 stage=build attempt=2 outcome=done tokens=1840230 -->\nFactory release: build stage, attempt 2, outcome done, 1840230 tokens."
+    },
+    {
+      "name": "a review a token cap stopped",
+      "input": {
+        "claim": "r7",
+        "stage": "review",
+        "attempt": 1,
+        "outcome": "stopped:tokens",
+        "tokens": 1000000
+      },
+      "comment": "<!-- factory:release v=1 claim=r7 stage=review attempt=1 outcome=stopped:tokens tokens=1000000 -->\nFactory release: review stage, attempt 1, outcome stopped:tokens, 1000000 tokens."
+    },
+    {
+      "name": "a plan a turn limit stopped",
+      "input": {
+        "claim": "p3",
+        "stage": "plan",
+        "attempt": 3,
+        "outcome": "stopped:turns",
+        "tokens": 52000
+      },
+      "comment": "<!-- factory:release v=1 claim=p3 stage=plan attempt=3 outcome=stopped:turns tokens=52000 -->\nFactory release: plan stage, attempt 3, outcome stopped:turns, 52000 tokens."
+    },
+    {
+      "name": "a security run a time limit stopped",
+      "input": {
+        "claim": "s1",
+        "stage": "security",
+        "attempt": 1,
+        "outcome": "stopped:minutes",
+        "tokens": 0
+      },
+      "comment": "<!-- factory:release v=1 claim=s1 stage=security attempt=1 outcome=stopped:minutes tokens=0 -->\nFactory release: security stage, attempt 1, outcome stopped:minutes, 0 tokens."
+    },
+    {
+      "name": "a run with no usage file",
+      "input": {
+        "claim": "n9a1",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": "unknown"
+      },
+      "comment": "<!-- factory:release v=1 claim=n9a1 stage=plan attempt=1 outcome=failed tokens=unknown -->\nFactory release: plan stage, attempt 1, outcome failed, tokens unknown."
+    },
+    {
+      "name": "QA, which has no agent yet",
+      "input": { "claim": "q4", "stage": "qa", "attempt": 1, "outcome": "done", "tokens": 0 },
+      "comment": "<!-- factory:release v=1 claim=q4 stage=qa attempt=1 outcome=done tokens=0 -->\nFactory release: qa stage, attempt 1, outcome done, 0 tokens."
+    }
+  ],
+  "refused": [
+    {
+      "name": "a claim that breaks out of the comment",
+      "input": { "claim": "x --> y", "stage": "plan", "attempt": 1, "outcome": "done", "tokens": 1 }
+    },
+    {
+      "name": "a stage that is none",
+      "input": { "claim": "a", "stage": "deploy", "attempt": 1, "outcome": "done", "tokens": 1 }
+    },
+    {
+      "name": "attempt zero",
+      "input": { "claim": "a", "stage": "plan", "attempt": 0, "outcome": "done", "tokens": 1 }
+    },
+    {
+      "name": "an outcome that is not known",
+      "input": {
+        "claim": "a",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "stopped:money",
+        "tokens": 1
+      }
+    },
+    {
+      "name": "negative tokens",
+      "input": { "claim": "a", "stage": "plan", "attempt": 1, "outcome": "done", "tokens": -1 }
+    },
+    {
+      "name": "fractional tokens",
+      "input": { "claim": "a", "stage": "plan", "attempt": 1, "outcome": "done", "tokens": 1.5 }
+    }
+  ],
+  "outcomes": [
+    {
+      "name": "exit 0 is done",
+      "exitCode": 0,
+      "usage": "{\"tokens\":120,\"stopped\":null}",
+      "expect": { "outcome": "done", "tokens": 120 }
+    },
+    {
+      "name": "exit 3 with a turn limit",
+      "exitCode": 3,
+      "usage": "{\"tokens\":900,\"stopped\":\"turns\"}",
+      "expect": { "outcome": "stopped:turns", "tokens": 900 }
+    },
+    {
+      "name": "exit 3 with a token cap",
+      "exitCode": 3,
+      "usage": "{\"tokens\":2000000,\"stopped\":\"tokens\"}",
+      "expect": { "outcome": "stopped:tokens", "tokens": 2000000 }
+    },
+    {
+      "name": "exit 3 with the wall clock",
+      "exitCode": 3,
+      "usage": "{\"tokens\":5,\"stopped\":\"minutes\"}",
+      "expect": { "outcome": "stopped:minutes", "tokens": 5 }
+    },
+    {
+      "name": "exit 1 is failed, tokens kept",
+      "exitCode": 1,
+      "usage": "{\"tokens\":77,\"stopped\":null}",
+      "expect": { "outcome": "failed", "tokens": 77 }
+    },
+    {
+      "name": "no usage file",
+      "exitCode": 0,
+      "usage": null,
+      "expect": { "outcome": "done", "tokens": "unknown" }
+    },
+    {
+      "name": "exit 3 with no usage is failed and unknown",
+      "exitCode": 3,
+      "usage": null,
+      "expect": { "outcome": "failed", "tokens": "unknown" }
+    },
+    {
+      "name": "a usage file with an extra key is no usage",
+      "exitCode": 0,
+      "usage": "{\"tokens\":1,\"stopped\":null,\"note\":\"hi\"}",
+      "expect": { "outcome": "done", "tokens": "unknown" }
+    },
+    {
+      "name": "a usage file with text for tokens is no usage",
+      "exitCode": 0,
+      "usage": "{\"tokens\":\"9\",\"stopped\":null}",
+      "expect": { "outcome": "done", "tokens": "unknown" }
+    },
+    {
+      "name": "a usage file that is not JSON",
+      "exitCode": 0,
+      "usage": "tokens=5",
+      "expect": { "outcome": "done", "tokens": "unknown" }
+    },
+    {
+      "name": "a stopped value that is not a limit",
+      "exitCode": 3,
+      "usage": "{\"tokens\":5,\"stopped\":\"money\"}",
+      "expect": { "outcome": "failed", "tokens": "unknown" }
+    }
+  ]
+}

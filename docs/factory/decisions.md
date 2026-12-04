@@ -1,0 +1,96 @@
+# The Factory's Decision Requests
+
+When the Factory needs a person, it asks in **one Decision Request** and resumes from the answer. This page covers the questions a plan asks, plan approval, drafted acceptance criteria, and what happens when a person answers. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md). The sweep is in [dispatcher.md](dispatcher.md) and the plan Stage in [plan.md](plan.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
+
+A Decision Request is a new comment by the engine (`github-actions[bot]` on the Workflow engine). It is never edited into, and the answer is never read from it.
+
+## When a task asks
+
+The sweep reads a valid plan for a live Claim and asks when any of these hold, in this order:
+
+| The plan                                                                                        | The request                                                                                                          |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| has `questions`                                                                                 | Q1 to Q<n> are the planner's questions, alone. Approval waits for the plan that follows the answers.                 |
+| has a Risk tier at or above `plan_approval`                                                     | Q1 is **"Build this plan?"**, with the plan's risk, size and Allowed paths as evidence.                              |
+| is for an issue whose body has no acceptance criteria (a checklist under `Acceptance criteria`) | A question with the criteria drafted from the plan's test plan, next after approval, or Q1 if approval is not asked. |
+
+Then the sweep posts the request, moves the task to `factory:needs-decision` and releases the Claim `question`. No Attempt is counted. A sweep that ended after posting finds the request again (it carries the plan's number) and only moves the task.
+
+**`plan_approval`** names the lowest Risk tier whose plans wait for a person: `none` holds nothing, `low` holds every plan, `medium` holds medium and high, `high` (the default) holds only high. It is read from `.github/factory/config.json` on the **default branch**, one of the keys of that file the sweep reads (the others are `max_running`, `max_attempts`, `limits`, `merge`, `budget` and `daily_override`). A file that is missing, or has no `plan_approval`, means `high`. A file that is not JSON, or a value that is not one of the four, holds every plan (`low`) and the sweep says why in its log, so a typo never loosens the hold.
+
+## The request
+
+````text
+<!-- factory:decision-request attempt=<n> -->
+<!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts,...> -->
+## Decision Request: <title>
+
+### Q1: <question>
+**Options:** a numbered list
+**Evidence:** quoted
+**Recommendation:** <one line>
+
+### Q2: ...
+
+**How to answer.** ...
+```text
+A1:
+A2:
+```
+````
+
+The first line is the marker `<!-- factory:decision-request attempt=<n> -->`, where `n` is the plan Attempt that made the plan. The second is a context marker the sweep reads back: which plan the request is for and what it asks. The text is rendered by a pure function, `renderDecisionRequest` in `cli/src/factory/decision/request.mjs`, and each shape has a fixture in `scripts/fixtures/factory/decision/`. Every question, option, recommendation and evidence line is untrusted text: capped, control characters removed, a mention given a zero-width space, `<!--` defused, and joined to one line (evidence is quoted), so it cannot ping anyone or pose as a marker, a heading or an answer line.
+
+The wider-paths request the build Stage leaves ([build.md](build.md)) has its own marker (`kind=wider-paths claim=<nonce>`) and is not read here.
+
+## How a person answers
+
+1. Reply with a **new comment**: copy the `A<n>:` block, fill in every answer. A multi-line answer runs to the next `A<n>:`.
+2. Swap `factory:needs-decision` for `factory:queued`.
+
+Answering alone changes nothing: `factory:needs-decision` is left only by a person, and the swap is what re-queues. A reply counts only when its author **has write access** (`admin` or `write`, read per login from the repository's collaborators; a bot, a reader and a stranger have none). The engine's own comment never counts, edited or not, and neither does a reply from before the request. Several replies are read in order, and a filled-in answer replaces an earlier one, so a person may answer in more than one comment.
+
+At the swap, the sweep reads the latest request:
+
+| The answers                                                                              | The sweep                                                                                                |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| An `A<n>:` is empty or missing                                                           | Comments naming it (`A2 is empty`), and moves the task back to `factory:needs-decision`. Not an Attempt. |
+| Approval or drafted criteria only, every answer **yes**, for the plan still on the issue | Moves to `factory:planned`: that plan stands, and the task builds without planning again.                |
+| Anything else (answers to questions, or a no)                                            | Plans again, as the next Attempt. The answered block reaches that Stage's brief.                         |
+| Write access could not be read                                                           | Leaves the task queued, with a notice, until the next sweep.                                             |
+
+**Yes** is `y`, `yes`, `ok`, `okay`, `approve`, `approved`, `accept` or `accepted`, at the start of the answer, in any case. Anything else is feedback.
+
+**A re-queue resets the Attempt count.** Only Claims written after the latest request count as failed Attempts, so a task that failed twice before it asked has all its Attempts again.
+
+## How the answers reach the plan
+
+The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-answers --issue <n>` when its `factory` input is on, and adds what it prints after the fenced issue text. It prints the latest request's questions each with its `A<n>:`, in an `<untrusted_decision_answers>` block that the planner is told to treat as data, or nothing when the task has no answered request. A failed read of write access fails the step, so an answer is never dropped quietly. With `factory` off the step is not run, and the brief is the same as before.
+
+## Known limits of this slice
+
+- **The drafted criteria stay in the Decision Request.** An accepted answer does not write them into the issue, so a later Stage that reads the issue's own checklist still finds none.
+- **A person who edits the engine's request** (an admin can) changes what the sweep reads of the questions. A comment last edited by anyone else is void ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the engine's request is read as not there, and an `A<n>:` reply edited by someone other than its author is not read ([labels](labels.md#evidence-that-someone-else-edited-is-void)).
+- **A split is not asked about.** A plan with a `split` and no questions or approval is turned into queued sub-issues ([a plan that splits](split.md)).
+- **Only the plan asks.** Attempts exhausted, a closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
+- **The collaborators read** needs the job token to see a login's permission. The fake-`gh` suites test its shape only: try a re-queue once on a scratch repository before relying on it.
+
+- **Criteria are asked once.** After a request that asked for drafted criteria, later plans of the task do not ask again, whatever the answer was; the answer then reaches the planner's brief.
+- **A "no" to approval plans again and holds the new plan again.** Each re-queue resets the Attempt count, so `max_attempts` does not bound that loop; the person ends it.
+- **The approved shortcut** (`queued` straight to `planned`) skips a second planning run, as a choice of this ticket: the plan the person approved is the one built.
+- **The latest request on an issue stays in force**, so a later restart is judged against its answers; a restart is a [Human move](labels.md) that starts the Attempts again.
+
+## Where it lives
+
+| Part                              | File                                                                                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| The request, rendered and parsed  | `cli/src/factory/decision/request.mjs`                                                                               |
+| Answers and write users           | `cli/src/factory/decision/answers.mjs`                                                                               |
+| What a plan asks, `plan_approval` | `cli/src/factory/decision/plan.mjs`                                                                                  |
+| The brief's answers command       | `cli/src/factory/decision/command.mjs`, bundled into `sweep.mjs`                                                     |
+| The sweep's moves                 | `cli/src/factory/sweep/sweep-core.mjs`                                                                               |
+| Write access, the issue's text    | `cli/src/factory/tracker/github.mjs` (`readWriters`, the read's `body`)                                              |
+| The planner's instructions        | `.github/agent-factory/planner-header-prompt.md`                                                                     |
+| Tests and fixtures                | `scripts/factory-decision-request.test.mjs`, `scripts/fixtures/factory/decision/`, `scripts/fixtures/factory/sweep/` |
+
+After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.

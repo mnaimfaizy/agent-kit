@@ -1,0 +1,8 @@
+{
+  "allowed": ["src/**/*.mjs"],
+  "changed": ["src/a.mjs", "src/b/c/d.mjs", "src/b/c/d.js"],
+  "expect": {
+    "ok": false,
+    "outside": ["src/b/c/d.js"]
+  }
+}

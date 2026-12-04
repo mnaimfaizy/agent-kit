@@ -20,7 +20,7 @@ routes:
 # pass on CI's ubuntu-latest, where ci.yml still runs them. Fixing them is a
 # separate change. The rest of both suites runs.
 #
-# `allowed_failures` are five tests that fail on main too, on macOS: four under
+# `allowed_failures` are ten tests that fail on main too, on macOS: nine under
 # bash 3.2, one under the sandbox's sh. `config.mjs regate` treats exactly
 # these as allowed and names any other failure. A fix removes its entry. An
 # entry excuses only a named test failure: a command that exits other than 1,
@@ -44,6 +44,16 @@ regate:
     - test: test_the_launcher_keeps_the_api_key_path_from_the_key
       reason: scripts/deep-scan-workflow-contract.test.py; fails on main under macOS bash 3.2 (unbound empty array)
     - test: test_the_launcher_passes_the_effort_as_a_flag_only_when_it_is_set
+      reason: scripts/deep-scan-workflow-contract.test.py; fails on main under macOS bash 3.2 (unbound empty array)
+    - test: test_the_checked_harness_decides_the_run_whatever_the_runner_has_set
+      reason: scripts/deep-scan-workflow-contract.test.py; fails on main under macOS bash 3.2 (unbound empty array)
+    - test: test_the_launcher_names_codex_and_keeps_its_key_alone
+      reason: scripts/deep-scan-workflow-contract.test.py; fails on main under macOS bash 3.2 (unbound empty array)
+    - test: test_the_launcher_names_gemini_and_keeps_its_key_alone
+      reason: scripts/deep-scan-workflow-contract.test.py; fails on main under macOS bash 3.2 (unbound empty array)
+    - test: test_the_launcher_names_antigravity_and_keeps_the_gemini_key_alone
+      reason: scripts/deep-scan-workflow-contract.test.py; fails on main under macOS bash 3.2 (unbound empty array)
+    - test: test_the_launcher_names_opencode_and_keeps_its_providers_key_alone
       reason: scripts/deep-scan-workflow-contract.test.py; fails on main under macOS bash 3.2 (unbound empty array)
     - test: checks the report in the sandbox with a real sh, then tars that one file
       reason: scripts/cli-deep-scan-relay.test.mjs; fails on main under macOS, where the archive holds two files

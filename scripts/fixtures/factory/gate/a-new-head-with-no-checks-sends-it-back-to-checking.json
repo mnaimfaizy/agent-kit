@@ -1,0 +1,9 @@
+{
+  "note": "a new head with no checks sends it back to checking",
+  "facts": {
+    "statuses": []
+  },
+  "expect": {
+    "decision": "back-to-checking"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "note": "a Kill switch that is not on holds",
+  "facts": {
+    "killSwitch": "TRUE"
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["Kill switch off"]
+  }
+}

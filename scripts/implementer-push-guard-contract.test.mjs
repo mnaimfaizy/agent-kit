@@ -75,9 +75,11 @@ describe("implementer push guard contract", () => {
       [".github/agent-pipeline/x.sh"],
       [".github/security-audit/publish-draft-advisory.sh"],
       [".github/agent-review-response/x.mjs"],
+      [".github/agent-factory/sweep.mjs"],
     ]) {
       const reason = decidePush(bash(`${WRAPPER} origin HEAD`), () => files) ?? "";
       assert.match(reason, /kit-owned \.github\/ paths/, files.join(","));
+      assert.match(reason, /\(agent-runtime, .*agent-factory\)/, "the message lists agent-factory");
       assert.ok(reason.includes(files.at(-1)), `${files.join(",")}: name the path`);
     }
   });
@@ -100,25 +102,26 @@ describe("implementer push guard contract", () => {
     }
   });
 
-  it("refuses the kit-owned .github/ paths in the edit denies and the post-agent check too", () => {
+  it("refuses the kit-owned .github/ paths in the edit denies, the prompt and the post-agent check too", () => {
     const yml = readRepo(".github", "workflows", "agent-implement-reusable.yml");
+    const kitOwned = readRepo("kit-owned-paths.txt")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith(".github/") && line.endsWith("/"))
+      .map((line) => line.slice(".github/".length, -1));
+    assert.ok(kitOwned.includes("agent-factory"), "kit-owned-paths.txt lists agent-factory");
     const denied = yml.split('--disallowedTools "')[1].split('"')[0].split(",");
-    for (const dir of [
-      "workflows",
-      "actions",
-      "agent-runtime",
-      "agent-pipeline",
-      "security-audit",
-      "agent-review-response",
-    ]) {
+    const prompt = yml.split('--append-system-prompt "')[1].split('"')[0];
+    const grep = yml.match(/grep -qE '\^\\\.github\/\(([^)]*)\)\/'/)?.[1].split("|") ?? [];
+    for (const dir of ["workflows", "actions", ...kitOwned]) {
       assert.ok(denied.includes(`Edit(./.github/${dir}/**)`), `deny edits under .github/${dir}`);
+      assert.match(
+        prompt,
+        new RegExp(`\\.github/${dir}(?![\\w-])`),
+        `the prompt names .github/${dir}`,
+      );
+      assert.ok(grep.includes(dir), `the post-agent check covers ${dir}`);
     }
-    assert.ok(
-      yml.includes(
-        "grep -qE '^\\.github/(workflows|actions|agent-runtime|agent-pipeline|security-audit|agent-review-response)/'",
-      ),
-      "the post-agent check covers the same paths as the push guard",
-    );
   });
 
   it("allows a push that changes neither", () => {

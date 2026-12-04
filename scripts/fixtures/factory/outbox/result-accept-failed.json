@@ -1,0 +1,14 @@
+{
+  "note": "a failed result ends the Stage with no head",
+  "entries": [
+    {
+      "kind": "result",
+      "result": "failed",
+      "summary": "Could not build it."
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}

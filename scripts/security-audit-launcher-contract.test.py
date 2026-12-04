@@ -213,8 +213,12 @@ def test_the_launcher_paths_job_outlasts_its_limits_with_room_to_deliver() -> No
     limits = AUDIT_STAGE.read_text(encoding="utf-8")
     held = sum(int(re.search(rf"{name}: (\d+),", limits).group(1)) for name in ("setupMinutes", "scanMinutes"))
     assert launcher >= held + 30, (launcher, held)
-    # The step passes no limit of its own, so those defaults are the run's.
-    assert "-minutes" not in step(LAUNCH)["run"]
+    # A run that is not the Factory's passes no limit of its own, so those defaults are the
+    # run's. The Factory's flags (#515) sit in one block that only `factory` runs.
+    run = step(LAUNCH)["run"]
+    without_factory = re.sub(r"# The Factory's limits.*?\nfi\n", "", run, flags=re.S)
+    assert "-minutes" not in without_factory
+    assert "--scan-minutes" in run and 'if [ "${FACTORY:-false}" = true ]' in run
 
 
 # --- The kit's own repository --------------------------------------------------

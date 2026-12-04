@@ -1,0 +1,12 @@
+{
+  "note": "a hand merged pull request is merged",
+  "facts": {
+    "pull": {
+      "state": "MERGED",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "expect": {
+    "decision": "merged"
+  }
+}

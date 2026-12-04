@@ -1,0 +1,445 @@
+// The Daily cap (#516, ADR 0042): the pure arithmetic of cli/src/factory/budget/,
+// the shell's two reads and the notice write, the tracker's release read, and
+// where each engine gets the owner's override. The sweep core's own cases (the
+// reservation, skip-ahead, the midnight reset, missing totals, the override and
+// the notices) are fixtures: scripts/fixtures/factory/sweep/budget-*.json.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  budgetFits,
+  budgetFromConfig,
+  budgetPercent,
+  budgetStageCap,
+  effectiveCap,
+  noticeDue,
+  parseBudgetNotice,
+  renderBudgetNotice,
+  todaysReleases,
+  tokensSpent,
+} from "../cli/src/factory/budget/budget.mjs";
+import { UNREADABLE } from "../cli/src/factory/decision/plan.mjs";
+import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
+import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
+import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
+
+const BOT = "github-actions[bot]";
+const isEngine = (login) => String(login).replace(/\[bot\]$/, "") === "github-actions";
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+const release = (claim, stage, tokens, extra = {}) => ({
+  author: BOT,
+  body: `<!-- factory:release v=1 claim=${claim} stage=${stage} attempt=1 outcome=done tokens=${tokens} -->`,
+  createdAt: "2026-12-02T08:00:00Z",
+  ...extra,
+});
+
+test("the effective cap is the owner's variable, else budget.daily_tokens, else none", () => {
+  const config = { daily_tokens: 5_000_000, notify: ["alice"] };
+  assert.deepEqual(effectiveCap({ budget: config }), {
+    cap: 5_000_000,
+    source: "budget.daily_tokens",
+    notify: ["alice"],
+  });
+  assert.deepEqual(effectiveCap({ budget: config, override: "1500000" }), {
+    cap: 1_500_000,
+    source: "AGENT_KIT_FACTORY_DAILY_TOKENS",
+    notify: ["alice"],
+  });
+  assert.deepEqual(effectiveCap({ budget: config, override: "" }).cap, 5_000_000);
+  assert.deepEqual(effectiveCap({ budget: { notify: [] } }), { none: true });
+  assert.deepEqual(effectiveCap({ override: "2000000" }).cap, 2_000_000);
+  for (const bad of ["lots", "0", "-5", "1.5", "1e6", "9".repeat(20)]) {
+    assert.ok(effectiveCap({ budget: config, override: bad }).error, `${bad} stops new Claims`);
+  }
+  assert.ok(
+    effectiveCap({ budget: { notify: [], problem: "x" }, override: "1000" }).error,
+    "a config that cannot be read is not rescued by the override: its limits make the reservation",
+  );
+});
+
+test("budget and limits are read from the factory config, and a wrong value stops new Claims", () => {
+  assert.deepEqual(budgetFromConfig(null), { value: { notify: [] } });
+  assert.deepEqual(budgetFromConfig("{}"), { value: { notify: [] } });
+  const full = budgetFromConfig(
+    JSON.stringify({
+      budget: { daily_tokens: 5000000, notify: ["@alice", "bob"] },
+      limits: { plan: { turns: 1, minutes: 1, tokens: 7 } },
+    }),
+  );
+  assert.deepEqual(full.value, {
+    notify: ["alice", "bob"],
+    limits: { plan: { turns: 1, minutes: 1, tokens: 7 } },
+    daily_tokens: 5000000,
+  });
+  for (const budget of [
+    { daily_tokens: 0 },
+    { daily_tokens: "5000000" },
+    { daily_tokens: 1.5 },
+    { notify: "alice" },
+    { notify: ["not a login!"] },
+    [],
+  ]) {
+    assert.ok(budgetFromConfig(JSON.stringify({ budget })).problem, JSON.stringify(budget));
+  }
+  assert.ok(budgetFromConfig(JSON.stringify({ limits: [] })).problem);
+  // A read that failed stops new Claims; a file that is not a JSON object names no cap
+  // (and no Stage runs on it: stage-limits refuses it).
+  assert.ok(budgetFromConfig(UNREADABLE).problem);
+  assert.deepEqual(budgetFromConfig("not json"), { value: { notify: [] } });
+  assert.deepEqual(budgetFromConfig("[]"), { value: { notify: [] } });
+});
+
+test("a Stage's cap is limits.<stage>.tokens, the starting value where the config names none", () => {
+  assert.equal(budgetStageCap({ stage: "plan" }), 1_000_000);
+  assert.equal(budgetStageCap({ stage: "build", size: "m" }), 4_000_000);
+  assert.equal(budgetStageCap({ stage: "build" }), 8_000_000, "no size: the largest");
+  const limits = { plan: { turns: 1, minutes: 1, tokens: 42 }, build: { s: { tokens: 5 } } };
+  assert.equal(budgetStageCap({ limits, stage: "plan" }), 42);
+  assert.equal(budgetStageCap({ limits, stage: "build", size: "s" }), 5);
+  assert.equal(budgetStageCap({ limits, stage: "build", size: "m" }), null);
+  assert.equal(budgetStageCap({ limits: { plan: { tokens: -1 } }, stage: "plan" }), null);
+});
+
+test("only the engine's release comments of today count, and an edited or unknown total is unknown", () => {
+  const tally = (comments) =>
+    todaysReleases({ comments, isEngine, nowMs: NOW }).get("build:a")?.tokens;
+  assert.equal(tally([release("a", "build", 10)]), 10);
+  assert.equal(tally([{ ...release("a", "build", 10), author: "mallory" }]), undefined);
+  assert.equal(
+    tally([release("a", "build", 10, { createdAt: "2026-12-01T23:59:59Z" })]),
+    undefined,
+    "yesterday's",
+  );
+  assert.equal(
+    tally([release("a", "build", 10, { createdAt: "2026-12-03T00:00:00Z" })]),
+    undefined,
+    "tomorrow's",
+  );
+  assert.equal(tally([release("a", "build", "unknown")]), "unknown");
+  assert.equal(tally([release("a", "build", 0, { updatedAt: "2026-12-02T09:00:00Z" })]), "unknown");
+  assert.equal(tally([release("a", "build", 0, { editor: "mallory" })]), "unknown");
+  assert.equal(
+    tally([release("a", "build", 0, { updatedAt: "2026-12-02T08:00:00Z" })]),
+    0,
+    "an unedited comment",
+  );
+  assert.equal(tally([release("a", "build", 5), release("a", "build", 9)]), 9, "the worse total");
+  assert.equal(tally([release("a", "build", 5), release("a", "build", "unknown")]), "unknown");
+  assert.equal(tally([{ ...release("a", "build", 5), body: "tokens=5" }]), undefined);
+});
+
+test("spent is the totals, plus the full cap of an unknown total and of a run with no release", () => {
+  const capFor = (stage) => ({ plan: 1000, build: 8000 })[stage] ?? null;
+  const releases = new Map([
+    ["plan:a", { stage: "plan", tokens: 300 }],
+    ["build:b", { stage: "build", tokens: "unknown", issue: 3 }],
+  ]);
+  assert.deepEqual(tokensSpent({ releases, missing: [{ stage: "plan" }], capFor }), {
+    spent: 300 + 8000 + 1000,
+  });
+  assert.ok(tokensSpent({ releases, missing: [{ stage: "qa" }], capFor }).error);
+});
+
+test("a Stage fits only when spent, reserved and its own cap add up to the cap or less", () => {
+  assert.equal(budgetFits({ cap: 10, spent: 4, reserved: 3, own: 3 }), true);
+  assert.equal(budgetFits({ cap: 10, spent: 4, reserved: 3, own: 4 }), false);
+  assert.equal(budgetPercent({ cap: 5_000_000, spent: 3_999_999 }), 79);
+  assert.equal(budgetPercent({ cap: 5_000_000, spent: 4_000_000 }), 80);
+});
+
+test("a notice is due once per threshold per UTC day, the highest crossed", () => {
+  const due = (spent, comments = []) =>
+    noticeDue({ cap: 100, spent, nowMs: NOW, comments, isEngine });
+  const posted = (threshold, extra = {}) => ({
+    author: BOT,
+    body: renderBudgetNotice({
+      nowMs: NOW,
+      threshold,
+      cap: 100,
+      spent: threshold,
+      source: "budget.daily_tokens",
+      notify: [],
+    }),
+    ...extra,
+  });
+  assert.equal(due(79), null);
+  assert.equal(due(80), 80);
+  assert.equal(due(100), 100, "a jump past 80% posts the 100% notice alone");
+  assert.equal(due(120), 100);
+  assert.equal(due(85, [posted(80)]), null);
+  assert.equal(due(100, [posted(80)]), 100);
+  assert.equal(due(100, [posted(100)]), null);
+  assert.equal(due(100, [posted(100), posted(80)]), null);
+  assert.equal(due(85, [posted(100)]), null, "the 80% notice is not posted after the 100% one");
+  assert.equal(due(85, [posted(80, { author: "mallory" })]), 80);
+  assert.equal(due(85, [posted(80, { editor: "mallory" })]), 80);
+  assert.equal(due(85, [posted(80, { editor: BOT })]), null);
+  const yesterday = {
+    author: BOT,
+    body: "<!-- factory:budget-notice v=1 day=2026-12-01 threshold=80 -->",
+  };
+  assert.equal(due(85, [yesterday]), 80);
+});
+
+test("a notice mentions budget.notify and names the cap and its source", () => {
+  const body = renderBudgetNotice({
+    nowMs: NOW,
+    threshold: 80,
+    cap: 5_000_000,
+    spent: 4_100_000,
+    source: "AGENT_KIT_FACTORY_DAILY_TOKENS",
+    notify: ["alice", "bob"],
+  });
+  assert.deepEqual(parseBudgetNotice(body), { day: "2026-12-02", threshold: 80 });
+  assert.match(body, /@alice @bob/);
+  assert.match(body, /5000000 tokens/);
+  assert.match(body, /`AGENT_KIT_FACTORY_DAILY_TOKENS`/);
+  const config = renderBudgetNotice({
+    nowMs: NOW,
+    threshold: 100,
+    cap: 5_000_000,
+    spent: 5_000_000,
+    source: "budget.daily_tokens",
+    notify: [],
+  });
+  assert.match(config, /`budget\.daily_tokens` in the factory config/);
+  assert.match(config, /no new Claim/);
+  assert.match(config, /merges go on/);
+  assert.equal(
+    parseBudgetNotice("<!-- factory:budget-notice v=2 day=2026-12-02 threshold=80 -->"),
+    null,
+  );
+});
+
+// ---- the shell ----
+
+function fakeTracker({ issues = [], releases, control = null, failRelease = false } = {}) {
+  const calls = [];
+  const comments = [];
+  return {
+    calls,
+    comments,
+    readState() {
+      calls.push("readState");
+      return { issues: structuredClone(issues), truncated: [] };
+    },
+    readReleases(since) {
+      calls.push(`readReleases ${since}`);
+      if (failRelease) throw new Error("gh api failed");
+      return releases ?? [];
+    },
+    readControl() {
+      calls.push("readControl");
+      return control;
+    },
+    postComment(issue, body) {
+      calls.push(`postComment ${issue}`);
+      comments.push({ issue, body });
+      return { id: 1 };
+    },
+    claim() {
+      calls.push("claim");
+      return 1000;
+    },
+    readClaim() {
+      return [];
+    },
+    setState() {},
+    release() {},
+    comment() {},
+  };
+}
+const engine = { name: "workflow", identity: BOT, startStage() {}, cancelStage() {} };
+const sweepWith = (tracker, config, extra = {}) => {
+  const log = [];
+  const result = runSweep({
+    tracker,
+    engine,
+    config,
+    killSwitch: "true",
+    clock: () => NOW,
+    run: "1",
+    nonce: (i, a) => `n${i}a${a}`,
+    log: (l) => log.push(l),
+    ...extra,
+  });
+  return { ...result, log };
+};
+const queued = { number: 7, labels: ["factory:queued", "ready-for-agent"], comments: [] };
+
+test("with a cap named the shell reads the day's releases from 00:00 UTC and the control issue, and posts the notice", () => {
+  const tracker = fakeTracker({
+    issues: [],
+    releases: [{ ...release("a", "build", 4_100_000), issue: 3 }],
+    control: { number: 2, comments: [] },
+  });
+  const { results } = sweepWith(tracker, {
+    budget: { daily_tokens: 5_000_000, notify: ["alice"] },
+  });
+  assert.deepEqual(tracker.calls, [
+    "readState",
+    "readReleases 2026-12-02T00:00:00Z",
+    "readControl",
+    "postComment 2",
+  ]);
+  assert.equal(results.at(-1).action.type, "budget-notice");
+  assert.match(tracker.comments[0].body, /@alice/);
+});
+
+test("with no cap named nothing is read for it", () => {
+  const tracker = fakeTracker({ issues: [queued] });
+  sweepWith(tracker, { budget: { notify: [] } });
+  assert.ok(!tracker.calls.some((c) => c.startsWith("readReleases") || c === "readControl"));
+});
+
+test("a spend that cannot be read starts nothing and says why", () => {
+  const tracker = fakeTracker({ issues: [queued], failRelease: true });
+  const { results, log } = sweepWith(tracker, { budget: { daily_tokens: 5_000_000, notify: [] } });
+  assert.ok(!tracker.calls.includes("claim"));
+  assert.ok(results.every((r) => r.action.type === "notice"));
+  assert.ok(log.some((l) => /tokens spent today could not be read/.test(l)));
+});
+
+test("a failed notice write fails that action and nothing else", () => {
+  const tracker = fakeTracker({
+    issues: [queued],
+    releases: [{ ...release("a", "build", 4_000_000), issue: 3 }],
+    control: { number: 2, comments: [] },
+  });
+  tracker.postComment = () => {
+    throw new Error("comment refused");
+  };
+  const { results } = sweepWith(tracker, { budget: { daily_tokens: 5_000_000, notify: [] } });
+  assert.equal(results.find((r) => r.action.type === "budget-notice").status, "failed");
+  assert.ok(tracker.calls.includes("claim"), "the plan still fits and starts");
+});
+
+test("with the Kill switch off nothing is read for the cap either", () => {
+  const tracker = fakeTracker({ issues: [queued] });
+  sweepWith(tracker, { budget: { daily_tokens: 5, notify: [] } }, { killSwitch: "false" });
+  assert.deepEqual(tracker.calls, []);
+});
+
+// ---- the tracker ----
+
+test("the tracker reads every release comment since a UTC time, closed issues included, and keeps only releases", () => {
+  const calls = [];
+  const gh = (args) => {
+    calls.push(args);
+    return {
+      status: 0,
+      stdout: JSON.stringify([
+        [
+          {
+            id: 1,
+            issue_url: "https://api.github.com/repos/o/r/issues/42",
+            user: { login: BOT },
+            body: "<!-- factory:release v=1 claim=a stage=plan attempt=1 outcome=done tokens=5 -->",
+            created_at: "2026-12-02T08:00:00Z",
+            updated_at: "2026-12-02T08:00:00Z",
+          },
+          {
+            id: 2,
+            issue_url: "x/1",
+            user: { login: "bob" },
+            body: "hello",
+            created_at: "t",
+            updated_at: "t",
+          },
+        ],
+      ]),
+      stderr: "",
+    };
+  };
+  const tracker = createGithubTracker({ gh, repo: "o/r" });
+  const found = tracker.readReleases("2026-12-02T00:00:00Z");
+  assert.deepEqual(calls[0], [
+    "api",
+    "repos/o/r/issues/comments?since=2026-12-02T00:00:00Z&per_page=100",
+    "--paginate",
+    "--slurp",
+  ]);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].issue, 42);
+  assert.equal(found[0].updatedAt, "2026-12-02T08:00:00Z");
+  assert.throws(() => tracker.readReleases("yesterday"), /not a UTC time/);
+  assert.throws(
+    () =>
+      createGithubTracker({
+        gh: () => ({ status: 1, stdout: "", stderr: "boom" }),
+        repo: "o/r",
+      }).readReleases("2026-12-02T00:00:00Z"),
+    /failed/,
+  );
+});
+
+// ---- the override: both engines run the same module ----
+
+function runWith({ env, ghVariable }) {
+  const tracker = fakeTracker({
+    issues: [queued],
+    releases: [{ ...release("a", "build", 1_000_000), issue: 3 }],
+  });
+  tracker.defaultBranch = () => "main";
+  tracker.readFile = () => JSON.stringify({ budget: { daily_tokens: 5_000_000, notify: [] } });
+  const ghCalls = [];
+  const gh = (args) => {
+    ghCalls.push(args.join(" "));
+    return ghVariable(args);
+  };
+  const lines = [];
+  runFromEnvironment({
+    gh,
+    env: { GITHUB_REPOSITORY: "o/r", AGENT_KIT_FACTORY_ENABLED: "true", ...env },
+    clock: () => NOW,
+    nonce: () => "n7",
+    tracker,
+    engine,
+    out: (l) => lines.push(l),
+    err: (l) => lines.push(l),
+  });
+  return { tracker, ghCalls, lines };
+}
+
+test("the owner's variable comes from the environment when the dispatcher passes it in", () => {
+  const { tracker, ghCalls } = runWith({
+    env: { AGENT_KIT_FACTORY_DAILY_TOKENS: "1500000" },
+    ghVariable: () => assert.fail("no variable read when the environment has it"),
+  });
+  assert.deepEqual(ghCalls, []);
+  assert.ok(!tracker.calls.includes("claim"), "1000000 spent + 1000000 > 1500000");
+});
+
+test("an empty value in the environment is no override", () => {
+  const { tracker } = runWith({
+    env: { AGENT_KIT_FACTORY_DAILY_TOKENS: "" },
+    ghVariable: () => assert.fail("no read"),
+  });
+  assert.ok(tracker.calls.includes("claim"));
+});
+
+test("with no value in the environment the repository variable is read, as a local engine does", () => {
+  const { tracker, ghCalls } = runWith({
+    env: {},
+    ghVariable: () => ({
+      status: 0,
+      stdout: JSON.stringify({ name: "X", value: "1500000" }),
+      stderr: "",
+    }),
+  });
+  assert.deepEqual(ghCalls, ["api repos/o/r/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS"]);
+  assert.ok(!tracker.calls.includes("claim"));
+});
+
+test("a variable that is not there is no override; one that cannot be read stops new Claims", () => {
+  const missing = runWith({
+    env: {},
+    ghVariable: () => ({ status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }),
+  });
+  assert.ok(missing.tracker.calls.includes("claim"));
+  const broken = runWith({
+    env: {},
+    ghVariable: () => ({ status: 1, stdout: "", stderr: "HTTP 502" }),
+  });
+  assert.ok(!broken.tracker.calls.includes("claim"));
+});

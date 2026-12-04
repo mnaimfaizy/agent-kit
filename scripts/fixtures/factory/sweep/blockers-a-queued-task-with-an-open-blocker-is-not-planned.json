@@ -1,0 +1,37 @@
+{
+  "note": "Issue 7 is blocked by open issue 3: no plan Claim.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [],
+        "blockedBy": [
+          {
+            "number": 3,
+            "state": "OPEN"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "blocked",
+      "message": "Waiting to plan: blocked by open #3."
+    }
+  ]
+}

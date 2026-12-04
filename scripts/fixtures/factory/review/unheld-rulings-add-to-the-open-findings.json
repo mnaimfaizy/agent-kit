@@ -1,0 +1,13 @@
+{
+  "note": "factory mode: unheld Rulings count with the open threads",
+  "input": {
+    "report": "<!-- agent-kit-review v=1 result=fail head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blocking=2 -->",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "unheld": 1
+  },
+  "expect": {
+    "context": "factory/review",
+    "state": "failure",
+    "description": "changes requested: 3 open findings above nit"
+  }
+}

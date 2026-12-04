@@ -1,0 +1,15 @@
+{
+  "note": "a medium tier in auto tiers merges",
+  "facts": {
+    "autoTiers": ["low", "medium"],
+    "plan": {
+      "risk": "medium",
+      "allowed_paths": ["src/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "decision": "merge",
+    "tier": "medium"
+  }
+}

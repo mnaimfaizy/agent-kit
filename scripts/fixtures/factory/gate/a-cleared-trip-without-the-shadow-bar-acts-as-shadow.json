@@ -1,0 +1,15 @@
+{
+  "note": "a cleared trip without the shadow bar acts as shadow",
+  "facts": {
+    "mode": "on",
+    "trip": {
+      "state": "cleared",
+      "barMet": false
+    }
+  },
+  "expect": {
+    "decision": "merge",
+    "mode": "shadow",
+    "tripped": "shadow bar not met since the trip"
+  }
+}

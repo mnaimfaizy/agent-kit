@@ -1,0 +1,548 @@
+// The sweep shell's contract suite, over a fake tracker and a fake engine: it
+// applies the core's actions in order, reads a Claim back before the move,
+// writes nothing while the Kill switch is off, and stops an issue's chain on a
+// failed action.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
+import { parseClaim, releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
+import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
+
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+const BOT = "github-actions[bot]";
+
+// An in-memory tracker with the adapter's named operations. Every call is logged.
+function fakeTracker(issues, { failOn } = {}) {
+  const calls = [];
+  let nextId = 1000;
+  const state = new Map(
+    issues.map((i) => [
+      i.number,
+      { ...i, labels: [...i.labels], comments: [...(i.comments ?? [])] },
+    ]),
+  );
+  const log = (...call) => {
+    calls.push(call);
+    if (failOn && failOn(call)) throw new Error(`injected failure on ${call[0]}`);
+  };
+  return {
+    calls,
+    state,
+    statuses: {},
+    readHeadStatuses(shas) {
+      log("readHeadStatuses");
+      return Object.fromEntries(shas.map((sha) => [sha, this.statuses[sha] ?? []]));
+    },
+    readState() {
+      log("readState");
+      return { issues: [...state.values()].map((i) => structuredClone(i)), truncated: [] };
+    },
+    setState(issue, from, to) {
+      log("setState", issue, from, to);
+      const i = state.get(issue);
+      i.labels = i.labels.filter((l) => l !== `factory:${from}`).concat(`factory:${to}`);
+    },
+    claim(issue, body) {
+      log("claim", issue);
+      const id = nextId++;
+      state.get(issue).comments.push({ id, author: BOT, body });
+      return id;
+    },
+    readClaim(issue) {
+      log("readClaim", issue);
+      return structuredClone(state.get(issue).comments);
+    },
+    release(commentId, reason) {
+      log("release", commentId, reason);
+      for (const i of state.values())
+        for (const c of i.comments)
+          if (c.id === commentId) c.body = releaseClaimBody(c.body, reason);
+    },
+    comment(issue, body) {
+      log("comment", issue);
+      state.get(issue).comments.push({ id: nextId++, author: BOT, body });
+    },
+  };
+}
+
+function fakeEngine({ failFor, failCancel } = {}) {
+  const started = [];
+  return {
+    name: "workflow",
+    identity: BOT,
+    started,
+    cancelled: [],
+    cancelStage(action) {
+      if (failCancel) throw new Error("run list refused");
+      this.cancelled.push(action);
+    },
+    startStage(action) {
+      if (failFor === action.issue) throw new Error("dispatch refused");
+      started.push(action);
+    },
+  };
+}
+
+const sweepOnce = (tracker, engine, extra = {}) =>
+  runSweep({
+    tracker,
+    engine,
+    killSwitch: "true",
+    clock: () => NOW,
+    run: "1001",
+    nonce: (issue, attempt) => `n${issue}a${attempt}`,
+    ...extra,
+  });
+
+const queued = (number, extra = []) => ({
+  number,
+  labels: ["factory:queued", "ready-for-agent", ...extra],
+  comments: [],
+});
+
+test("a queued, ready issue is claimed, read back, moved to planning, and its Stage started, in that order", () => {
+  const tracker = fakeTracker([queued(7)]);
+  const engine = fakeEngine();
+  const { results } = sweepOnce(tracker, engine);
+  assert.deepEqual(
+    tracker.calls.map((c) => c[0]),
+    ["readState", "claim", "readClaim", "setState"],
+  );
+  assert.deepEqual(engine.started, [
+    { type: "start-stage", issue: 7, stage: "plan", attempt: 1, claim: "n7a1" },
+  ]);
+  assert.ok(results.every((r) => r.status === "done"));
+  const issue = tracker.state.get(7);
+  assert.ok(issue.labels.includes("factory:planning") && !issue.labels.includes("factory:queued"));
+  const claim = parseClaim(issue.comments[0].body);
+  assert.deepEqual(claim, {
+    engine: "workflow",
+    claim: "n7a1",
+    stage: "plan",
+    attempt: 1,
+    run: "1001",
+    expires: "2026-12-02T10:45:00Z",
+  });
+});
+
+test("a second sweep over the result does nothing: the live Claim holds the issue", () => {
+  const tracker = fakeTracker([queued(7)]);
+  const engine = fakeEngine();
+  sweepOnce(tracker, engine);
+  const writes = tracker.calls.length;
+  const again = sweepOnce(tracker, engine);
+  assert.deepEqual(again.actions, []);
+  assert.equal(engine.started.length, 1);
+  assert.deepEqual(
+    tracker.calls.slice(writes).map((c) => c[0]),
+    ["readState"],
+  );
+});
+
+test("an older live Claim wins the read-back: ours is released, the issue is not moved, no Stage starts", () => {
+  const tracker = fakeTracker([queued(7)]);
+  const engine = fakeEngine();
+  // The rival lands between our read and our write: it is older than our Claim.
+  const readState = tracker.readState.bind(tracker);
+  tracker.readState = () => {
+    const read = readState();
+    tracker.state.get(7).comments.push({
+      id: 999,
+      author: BOT,
+      body: "<!-- factory:claim v=1 engine=workflow claim=rival stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->",
+    });
+    return read;
+  };
+  const { results } = sweepOnce(tracker, engine);
+  assert.equal(results.find((r) => r.action.type === "claim").status, "failed");
+  assert.equal(results.find((r) => r.action.type === "set-state").status, "skipped");
+  assert.equal(engine.started.length, 0);
+  assert.ok(tracker.state.get(7).labels.includes("factory:queued"));
+  const ours = tracker.state.get(7).comments.find((c) => c.id >= 1000);
+  assert.equal(parseClaim(ours.body).released, "lost-race");
+});
+
+test("a Claim from someone else's login never wins the read-back", () => {
+  const tracker = fakeTracker([queued(7)]);
+  const engine = fakeEngine();
+  tracker.readClaim = () => [
+    // Our comment came back under another author: not the engine's.
+    { id: 1000, author: "mallory", body: tracker.state.get(7).comments[0].body },
+  ];
+  const { results } = sweepOnce(tracker, engine);
+  assert.equal(results.find((r) => r.action.type === "claim").status, "failed");
+  assert.equal(engine.started.length, 0);
+});
+
+test("with the Kill switch off the shell reads nothing and writes nothing", () => {
+  for (const killSwitch of [undefined, "", "false", "TRUE", "1"]) {
+    const tracker = fakeTracker([queued(7)]);
+    const engine = fakeEngine();
+    const { actions } = sweepOnce(tracker, engine, { killSwitch });
+    assert.deepEqual(tracker.calls, [], String(killSwitch));
+    assert.equal(engine.started.length, 0);
+    assert.deepEqual(
+      actions.map((a) => a.type),
+      ["notice"],
+    );
+  }
+});
+
+test("a queued issue without ready-for-agent gets the explaining comment, then needs-decision", () => {
+  const tracker = fakeTracker([{ number: 8, labels: ["factory:queued"], comments: [] }]);
+  const engine = fakeEngine();
+  sweepOnce(tracker, engine);
+  assert.deepEqual(
+    tracker.calls.map((c) => c[0]),
+    ["readState", "comment", "setState"],
+  );
+  assert.match(tracker.state.get(8).comments[0].body, /without `ready-for-agent`/);
+  assert.deepEqual(tracker.state.get(8).labels, ["factory:needs-decision"]);
+  assert.equal(engine.started.length, 0);
+});
+
+test("a failed dispatch stops that issue's chain only; the next issue is still swept", () => {
+  const tracker = fakeTracker([queued(3), queued(4)]);
+  const engine = fakeEngine({ failFor: 3 });
+  const { results } = sweepOnce(tracker, engine);
+  assert.equal(
+    results.find((r) => r.action.type === "start-stage" && r.action.issue === 3).status,
+    "failed",
+  );
+  assert.deepEqual(
+    engine.started.map((s) => s.issue),
+    [4],
+  );
+});
+
+test("a failed write skips the rest of that issue and the sweep goes on", () => {
+  const tracker = fakeTracker([queued(3), queued(4)], {
+    failOn: (c) => c[0] === "setState" && c[1] === 3,
+  });
+  const engine = fakeEngine();
+  const { results } = sweepOnce(tracker, engine);
+  assert.equal(
+    results.find((r) => r.action.type === "start-stage" && r.action.issue === 3).status,
+    "skipped",
+  );
+  assert.deepEqual(
+    engine.started.map((s) => s.issue),
+    [4],
+  );
+});
+
+test("a dry run reads and plans, and writes nothing", () => {
+  const tracker = fakeTracker([queued(7)]);
+  const engine = fakeEngine();
+  const { results } = sweepOnce(tracker, engine, { dryRun: true });
+  assert.deepEqual(
+    tracker.calls.map((c) => c[0]),
+    ["readState"],
+  );
+  assert.equal(engine.started.length, 0);
+  assert.deepEqual([...new Set(results.map((r) => r.status))], ["planned"]);
+});
+
+const PLAN_HEADER = {
+  plan_version: 1,
+  risk: "low",
+  risk_reason: "Docs only.",
+  allowed_paths: ["docs/**"],
+  size: "s",
+  qa: "none",
+  test_plan: [{ criterion: "It exists", check: "manual", how: "Open it." }],
+};
+
+test("a valid plan moves the task to planned and edits its Claim to released=done", () => {
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:planning"],
+      comments: [
+        {
+          id: 1,
+          author: BOT,
+          body: "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->",
+        },
+        {
+          id: 2,
+          author: BOT,
+          body: renderPlanComment({
+            n: 1,
+            claim: "c7",
+            header: PLAN_HEADER,
+            prose: "## Agent plan\n\nDo it.",
+          }),
+        },
+      ],
+    },
+  ]);
+  const { results } = runSweep({
+    tracker,
+    engine: fakeEngine(),
+    killSwitch: "true",
+    clock: () => NOW,
+    run: "1",
+    nonce: () => "n",
+  });
+  assert.ok(
+    results.every((r) => r.status === "done"),
+    JSON.stringify(results),
+  );
+  assert.deepEqual(
+    tracker.calls.filter((c) => c[0] === "setState" || c[0] === "release"),
+    [
+      ["setState", 7, "planning", "planned"],
+      ["release", 1, "done"],
+    ],
+  );
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:planned"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments[0].body).released, "done");
+});
+
+test("a failed plan Claim counts as one Attempt, then the task is claimed again as Attempt two", () => {
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:planning"],
+      comments: [
+        {
+          id: 1,
+          author: BOT,
+          body: "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->",
+        },
+        { id: 2, author: BOT, body: "<!-- factory:plan-failed claim=c7 -->\nNo plan." },
+      ],
+    },
+  ]);
+  const sweepOnce = (engine) =>
+    runSweep({
+      tracker,
+      engine,
+      killSwitch: "true",
+      clock: () => NOW,
+      run: "1",
+      nonce: (i, a) => `n${i}a${a}`,
+    });
+  sweepOnce(fakeEngine());
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:queued"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments[0].body).released, "failed");
+  tracker.state.get(7).labels.push("ready-for-agent");
+  const engine = fakeEngine();
+  sweepOnce(engine);
+  assert.equal(engine.started.length, 1);
+  assert.equal(engine.started[0].attempt, 2);
+});
+
+test("a planned task is built: claimed, moved to building, factory-build started, then moved to reviewing on a verified head", () => {
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:planned"],
+      comments: [
+        {
+          id: 2,
+          author: BOT,
+          body: renderPlanComment({
+            n: 1,
+            claim: "c7",
+            header: PLAN_HEADER,
+            prose: "## Agent plan\n\nDo it.",
+          }),
+        },
+      ],
+    },
+  ]);
+  const engine = fakeEngine();
+  const sweepNow = () =>
+    runSweep({
+      tracker,
+      engine,
+      killSwitch: "true",
+      clock: () => NOW,
+      run: "1001",
+      nonce: (i, a) => `n${i}a${a}`,
+    });
+  const first = sweepNow();
+  assert.ok(first.results.every((r) => r.status === "done"));
+  assert.deepEqual(
+    tracker.calls.map((c) => c[0]),
+    ["readState", "claim", "readClaim", "setState"],
+  );
+  assert.deepEqual(engine.started, [
+    { type: "start-stage", issue: 7, stage: "build", attempt: 1, claim: "n7a1" },
+  ]);
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:building"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments.at(-1).body).stage, "build");
+
+  // The Stage pushes and opens its pull request; CI is still running.
+  tracker.state.get(7).pulls = [
+    {
+      number: 9,
+      state: "OPEN",
+      branch: "factory/7/attempt-1",
+      head: "a".repeat(40),
+      ci: "PENDING",
+    },
+  ];
+  sweepNow();
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:building"]);
+
+  tracker.state.get(7).pulls[0].ci = "SUCCESS";
+  sweepNow();
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:reviewing"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments.at(-1).body).released, "done");
+  assert.equal(engine.started.length, 1, "no second Stage starts");
+});
+
+test("a reviewing task is reviewed: the Stage starts once, only the engine's Stage check moves it, and a failure goes back to building", () => {
+  const HEAD = "a".repeat(40);
+  const claimOf = (stage, attempt, nonce, released = "") =>
+    `<!-- factory:claim v=1 engine=workflow claim=${nonce} stage=${stage} attempt=${attempt} run=9 expires=2026-12-02T12:00:00Z${released ? ` released=${released}` : ""} -->`;
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:reviewing"],
+      comments: [{ id: 1, author: BOT, body: claimOf("build", 1, "b7", "done") }],
+      pulls: [
+        { number: 9, state: "OPEN", branch: "factory/7/attempt-1", head: HEAD, ci: "SUCCESS" },
+      ],
+    },
+  ]);
+  const engine = fakeEngine();
+  const sweepNow = () =>
+    runSweep({
+      tracker,
+      engine,
+      killSwitch: "true",
+      clock: () => NOW,
+      run: "1001",
+      nonce: (i, a) => `n${i}a${a}`,
+    });
+
+  sweepNow();
+  assert.deepEqual(engine.started, [
+    { type: "start-stage", issue: 7, stage: "review", attempt: 1, claim: "n7a1" },
+  ]);
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:reviewing"]);
+
+  // Someone else's success does not move it, and the Stage is not started again.
+  tracker.statuses[HEAD] = [{ context: "factory/review", state: "success", creator: "mallory" }];
+  sweepNow();
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:reviewing"]);
+  assert.equal(engine.started.length, 1);
+
+  // The engine's failure: findings, back to building, the build Stage starts.
+  tracker.statuses[HEAD] = [
+    { context: "factory/review", state: "failure", creator: BOT, description: "changes requested" },
+    ...tracker.statuses[HEAD],
+  ];
+  const failed = sweepNow();
+  assert.ok(
+    failed.results.every((r) => r.status === "done"),
+    JSON.stringify(failed.results),
+  );
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:building"]);
+  assert.deepEqual(engine.started.at(-1), {
+    type: "start-stage",
+    issue: 7,
+    stage: "build",
+    attempt: 2,
+    claim: "n7a2",
+  });
+  const bodies = tracker.state.get(7).comments.map((c) => c.body);
+  assert.ok(bodies.some((b) => b.includes(`factory:review-findings v=1 head=${HEAD}`)));
+  assert.equal(parseClaim(bodies.find((b) => b.includes("claim=n7a1"))).released, "failed");
+
+  // A pass, on a task back in reviewing, moves it to checking.
+  tracker.state.get(7).labels = ["factory:reviewing"];
+  tracker.state
+    .get(7)
+    .comments.push({ id: 90, author: BOT, body: claimOf("build", 2, "n7a2", "done") });
+  tracker.state.get(7).pulls = [
+    {
+      number: 10,
+      state: "OPEN",
+      branch: "factory/7/attempt-2",
+      head: "b".repeat(40),
+      ci: "SUCCESS",
+    },
+  ];
+  tracker.statuses["b".repeat(40)] = [
+    { context: "factory/review", state: "success", creator: BOT, description: "passed" },
+  ];
+  sweepNow();
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:checking"]);
+});
+
+test("a build that ended wider than its plan moves the task to needs-decision and releases its Claim", () => {
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:building"],
+      comments: [
+        {
+          id: 1,
+          author: BOT,
+          body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=9 expires=2026-12-02T12:00:00Z -->",
+        },
+        {
+          id: 2,
+          author: BOT,
+          body: "<!-- factory:decision-request kind=wider-paths claim=b7 -->\n### Decision Request: widen?",
+        },
+      ],
+    },
+  ]);
+  const { results } = runSweep({
+    tracker,
+    engine: fakeEngine(),
+    killSwitch: "true",
+    clock: () => NOW,
+    run: "1",
+    nonce: () => "n",
+  });
+  assert.ok(results.every((r) => r.status === "done"));
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:needs-decision"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments[0].body).released, "question");
+});
+
+const expiredPlanning = () => ({
+  number: 5,
+  labels: ["factory:planning"],
+  comments: [
+    {
+      id: 1,
+      author: BOT,
+      body: "<!-- factory:claim v=1 engine=workflow claim=old5 stage=plan attempt=1 run=900 expires=2026-12-02T09:59:59Z -->",
+    },
+  ],
+});
+
+test("an expired Claim's run is cancelled by its nonce before the Claim is released and the task moved back", () => {
+  const tracker = fakeTracker([expiredPlanning()]);
+  const engine = fakeEngine();
+  const { results } = sweepOnce(tracker, engine);
+  assert.deepEqual(engine.cancelled, [
+    { type: "cancel-stage", issue: 5, stage: "plan", claim: "old5" },
+  ]);
+  assert.ok(results.every((r) => r.status === "done"));
+  assert.deepEqual(
+    tracker.calls.map((c) => c[0]),
+    ["readState", "release", "setState"],
+  );
+  assert.ok(tracker.state.get(5).labels.includes("factory:queued"));
+  assert.equal(parseClaim(tracker.state.get(5).comments[0].body).released, "expired");
+});
+
+test("a cancel that fails is reported but never holds the Claim: it is still released and the task moved", () => {
+  const tracker = fakeTracker([expiredPlanning()]);
+  const engine = fakeEngine({ failCancel: true });
+  const { results } = sweepOnce(tracker, engine);
+  assert.deepEqual(
+    results.map((r) => `${r.action.type}:${r.status}`),
+    ["cancel-stage:failed", "release:done", "set-state:done"],
+  );
+  assert.ok(tracker.state.get(5).labels.includes("factory:queued"));
+});

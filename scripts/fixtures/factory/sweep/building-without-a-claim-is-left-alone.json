@@ -1,0 +1,39 @@
+{
+  "note": "No Claim of this engine: a notice, nothing moved.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:building"],
+        "comments": [
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "building-without-claim",
+      "message": "In factory:building with no Claim of this engine: left alone."
+    }
+  ]
+}

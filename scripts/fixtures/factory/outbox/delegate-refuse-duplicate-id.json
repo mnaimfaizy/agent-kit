@@ -1,0 +1,20 @@
+{
+  "note": "a delegation id already used",
+  "entries": [
+    {
+      "kind": "delegate",
+      "id": "d1",
+      "brief": "x"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "delegate",
+        "reason": "already exists"
+      }
+    ]
+  }
+}

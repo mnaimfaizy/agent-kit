@@ -1,0 +1,5 @@
+{
+  "note": "The audit ran and found nothing: passed.",
+  "input": { "jobResult": "success", "auditResult": "clean" },
+  "expect": { "context": "factory/security", "state": "success", "description": "passed" }
+}

@@ -1,0 +1,8 @@
+{
+  "allowed": ["a/**"],
+  "changed": ["z", "b", "z", "a/x"],
+  "expect": {
+    "ok": false,
+    "outside": ["z", "b"]
+  }
+}

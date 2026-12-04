@@ -1,0 +1,23 @@
+{
+  "description": "Only plan_version 1 is read.",
+  "criteria": ["The page exists"],
+  "header": {
+    "plan_version": 2,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: a docs change.",
+    "test_plan": [
+      {
+        "criterion": "The page exists",
+        "check": "manual",
+        "how": "Open the page."
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "errors": ["plan_version: must be 1"]
+  }
+}

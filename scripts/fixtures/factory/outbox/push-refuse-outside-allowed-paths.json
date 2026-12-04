@@ -1,0 +1,21 @@
+{
+  "note": "a bundle that changes a workflow file",
+  "entries": [
+    {
+      "kind": "push",
+      "bundle": "wide.bundle",
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "push",
+        "reason": "outside the plan"
+      }
+    ]
+  }
+}

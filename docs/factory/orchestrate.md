@@ -1,0 +1,100 @@
+# Factory mode in `orchestrate`
+
+On the Orchestrate engine, a build Stage run is one **Chief of Staff** in a Launcher sandbox, running `/orchestrate --factory <snapshot dir>`. It builds the task to a verified head without waiting on a person. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are [ADR 0039](../adr/0039-the-orchestrate-engine-is-a-trusted-host-its-agents-reach-github-through-a-snapshot-and-an-outbox.md) (the engine is the trusted host; agents reach GitHub through a Snapshot and an Outbox) and [ADR 0040](../adr/0040-in-factory-mode-the-chief-of-staff-never-waits-on-a-human.md) (the Chief of Staff never waits on a human). The engine is in [engine.md](engine.md), the build Stage in [build.md](build.md), the review Stage in [review.md](review.md). The skill's own files are [FACTORY.md](../../.claude/skills/orchestrate/FACTORY.md) and [harnesses/factory.md](../../.claude/skills/orchestrate/harnesses/factory.md).
+
+## What runs where
+
+```text
+engine (holds the PAT)                       Chief of Staff sandbox (no credential)
+  Snapshot  ───── writes, every pump ───────▶  reads <snapshot dir>
+  Outbox    ◀──── reads, checks, acts ───────  writes <outbox dir>/<seq>-<kind>.json
+  Delegations: sibling sandboxes the engine starts on a `delegate` entry
+```
+
+The engine runs the Stage in `cli/src/factory/build/factory.mjs`. Every `--poll`-independent **pump** (15 seconds by default) it reads each new Outbox file once, checks it, acts on what it accepts and rewrites the Snapshot. A Chief of Staff that stops without a `result` is one failed Attempt.
+
+## The marker
+
+The engine writes `marker.json` into the Snapshot folder (`{ "agent_kit_factory": 1, "engine": "orchestrate", "repo", "issue", "claim" }`). Factory mode refuses to run without it, so a person who types `--factory` in a terminal gets no run. There is no `--status`, no `--resume`, no `go` and no `autonomous`.
+
+## The Snapshot
+
+`cli/src/factory/snapshot/write.mjs` is a pure function: what the engine read in, a set of files out (`scripts/factory-snapshot.test.mjs`, fixtures in `scripts/fixtures/factory/snapshot/`). The engine writes them, atomically, every pump.
+
+| File                      | What it holds                                                                                                                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `marker.json`             | The engine's marker.                                                                                                                                                                                      |
+| `snapshot.json`           | Facts the engine vouches for: the task, the plan header (Allowed paths, risk, test plan), the pull request and its checks, thread ids, Rulings made, each Delegation's state, `progress`, and `refusals`. |
+| `untrusted/*.md`          | Every text a person or agent wrote (the issue, the plan's prose, the pull request body, review threads, earlier findings, a Delegation's report), each inside a fence no text can close.                  |
+| `delegations/<id>.bundle` | A finished Delegation's git bundle.                                                                                                                                                                       |
+
+The Snapshot grows by kit release, never by an agent's request: a GitHub read it lacks is a read the agent cannot make.
+
+## The Outbox, and its checker
+
+`cli/src/factory/outbox/check.mjs` is a pure trusted-step function: the entries and what the engine knows in, `{ accepted, refused }` out. Nothing in it reads a file, runs git or calls GitHub: the engine hands in the paths each bundle changes, read as git objects. Its fixtures are `scripts/fixtures/factory/outbox/`, an accept and a refuse for each kind (`scripts/factory-outbox-check.test.mjs`).
+
+| Kind       | Accepted when                                                                                                                                                | Refused, for example                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `delegate` | a new `d<n>` id, a brief, fewer than 8 running                                                                                                               | an id already used; an id that is not `d<n>`                                                                   |
+| `message`  | the target is a running Delegation                                                                                                                           | a finished or unknown Delegation                                                                               |
+| `cancel`   | the target is a running Delegation                                                                                                                           | an unknown Delegation                                                                                          |
+| `push`     | `base` is the Snapshot's `base_sha`, the bundle reads as git objects, every commit changes only the plan's Allowed paths, any named branch is the task's own | a path outside Allowed paths (ADR 0005, with the plan's globs); another branch; a bundle cut from another base |
+| `pr`       | a push came first; a `number`, if given, is this task's own pull request                                                                                     | a pull request that is not the task's                                                                          |
+| `reply`    | the thread is one the Snapshot lists                                                                                                                         | an unknown thread                                                                                              |
+| `ruling`   | a new `R<n>`, the choice is one of the options, every piece of evidence is an accepted form                                                                  | command output as evidence; a reused id                                                                        |
+| `result`   | `done` only on a verified head, `questions` with one to twelve questions, or `failed`                                                                        | `done` while CI is not green; a kind that is not one of the eight (a label, a comment, a merge)                |
+
+A refused entry is listed under `refusals` in the next Snapshots (for five sweeps, so a read between two writes still sees it) with its file, kind and reason. It is **never an Attempt**: the Chief of Staff corrects it and writes a new file.
+
+## Delegations are sibling sandboxes
+
+A `delegate` entry makes the engine start a Launcher `implement` run of its own, in its own sandbox, on the entry's brief, with a `run_id`-style folder under the task's run folder (`delegations/<id>/`). A `message` lands in that folder's `inbox/`, a `cancel` aborts the run and tears the sandbox down. When the Delegation ends, its result file reaches the Snapshot as `untrusted/delegations/<id>.md` and its bundle as `delegations/<id>.bundle`: the Chief of Staff fetches and verifies it in its own checkout, then builds its own branch bundle and writes a `push`. Every Delegation is torn down with the Stage that started it.
+
+## Rulings
+
+A `ruling` entry is accepted only with evidence GitHub still shows (`cli/src/factory/outbox/rulings.mjs`, fixtures in `scripts/fixtures/factory/outbox/rulings/`):
+
+| Form              | Example                                                                    |
+| ----------------- | -------------------------------------------------------------------------- |
+| `path:line@SHA`   | `cli/src/factory/outbox/check.mjs:12@<40-hex sha>` (also `path:12-20@sha`) |
+| tracker permalink | an issue, pull request, comment or review thread of this repository        |
+| check or run link | `https://github.com/<repo>/actions/runs/<id>` or `/runs/<id>`              |
+| an earlier Ruling | `R1`, only one already made                                                |
+
+Local command output is not evidence: it dies with the sandbox.
+
+The engine renders the accepted Rulings into a **trusted block** in the pull request body, right after `Closes #<issue>` (`cli/src/factory/build/pull-request.mjs`, `renderRulingsBlock`). The builder's own text cannot forge one: its `<!--` is made inert. The block is rebuilt whenever a Ruling is made after the pull request is open. The **review Stage** reads the block and holds each Ruling against the evidence it cites: `unheldRulings` in `cli/src/factory/checks/review.mjs` counts each Ruling that cites nothing GitHub still shows, and the `factory/review` check fails while any is open (`unheld` adds to the open Findings above nit).
+
+## How a build ends
+
+The Stage ends on one `result` entry, or on none.
+
+| Ending                                | What the engine does                                                                                                                                                                                                                                                            | An Attempt?     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `done` on a **verified head**         | Re-reads GitHub: the head is the one pushed, the pull request is open and its body closes the issue, CI on that head is `SUCCESS`, and the Chief of Staff attested the re-gate (`regate: "passed"`). Then the release comment; the sweep moves the task to `factory:reviewing`. | A good one      |
+| `done` while any of that is not so    | The entry is refused and comes back in the Snapshot; at the end, a head that no longer verifies is a failed Attempt.                                                                                                                                                            | Only at the end |
+| `questions`                           | Posts a Decision Request tied to the Claim (`<!-- factory:build-questions claim=… -->`, the `A<n>:` form). The sweep moves the task to `factory:needs-decision` and releases the Claim `question`.                                                                              | **No**          |
+| `failed`, no result, a failed sandbox | Posts the build-failed note; the sweep releases the Claim `failed` and the task goes back to `factory:planned`.                                                                                                                                                                 | One failed one  |
+
+**The re-gate** runs in the Chief of Staff's sandbox (its step 7): the engine never runs the repository's commands on the host. What the engine checks is the attestation's head, and everything it can read itself on GitHub.
+
+## What is not here yet
+
+- **The Launcher's side.** The engine offers the build Stage only when its Launcher says it can run a Chief of Staff (`launch.factory`). `agent-kit stage` has no such Stage yet: it would mount the Snapshot read-only and the Outbox writable and live, and run `/orchestrate --factory`. Until it does, the engine's stages stay plan, review, QA and security, and a task in `factory:planned` is left alone with a notice, as before. The Stage, its checker, the Snapshot and the host are tested over fakes (`scripts/factory-build-factory.test.mjs`, `factory-build-host.test.mjs`, `factory-engine-build.test.mjs`).
+- **Rulings from an earlier Attempt's pull request** are not carried into the next Attempt's Snapshot or pull request. The Snapshot carries earlier Attempts' findings; a new Attempt starts from the default branch's head on its own branch.
+
+## Where it lives
+
+| Part                            | File                                                                                                                                                                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The skill's factory mode        | `.claude/skills/orchestrate/FACTORY.md`, `harnesses/factory.md`                                                                                                                                             |
+| The Outbox checker, the Rulings | `cli/src/factory/outbox/check.mjs`, `rulings.mjs`                                                                                                                                                           |
+| The Snapshot writer             | `cli/src/factory/snapshot/write.mjs`                                                                                                                                                                        |
+| The build Stage and its host    | `cli/src/factory/build/factory.mjs`, `host.mjs`                                                                                                                                                             |
+| The pull request text           | `cli/src/factory/build/pull-request.mjs`                                                                                                                                                                    |
+| The questions Decision Request  | `cli/src/factory/build/notes.mjs`, read by `cli/src/factory/sweep/sweep-core.mjs`                                                                                                                           |
+| The engine's wiring             | `cli/src/factory/run/pipelines.mjs`, `command.mjs`, `launch.mjs`, `gh.mjs`                                                                                                                                  |
+| Tests                           | `scripts/factory-outbox-*.test.mjs`, `factory-snapshot.test.mjs`, `factory-build-factory.test.mjs`, `factory-build-host.test.mjs`, `factory-engine-build.test.mjs`, `orchestrate-factory-contract.test.mjs` |
+
+After you change a module the bundle imports, rebuild it (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.

@@ -1,0 +1,14 @@
+{
+  "note": "a new delegation id with a brief",
+  "entries": [
+    {
+      "kind": "delegate",
+      "id": "d3",
+      "brief": "Write the page."
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}

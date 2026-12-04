@@ -114,6 +114,7 @@ export const KIT_OWNED_PATHS = Object.freeze([
   ".github/agent-pipeline/",
   ".github/security-audit/",
   ".github/agent-review-response/",
+  ".github/agent-factory/",
 ]);
 
 /**

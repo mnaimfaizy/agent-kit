@@ -1,0 +1,62 @@
+{
+  "note": "A Triage-only user removes factory:paused: the label is put back with one comment.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:planned"],
+        "comments": [
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:05:00Z"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:planned",
+            "actor": "github-actions",
+            "at": "2026-12-02T08:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:paused",
+            "actor": "alice",
+            "at": "2026-12-02T08:30:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:paused",
+            "actor": "mallory",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:revert v=1 label=factory:paused count=1 actor=mallory at=2026-12-02T09:00:00Z -->\nThe Factory reverted a label move: `factory:paused` was set by mallory and the evidence on this issue does not support it, so it was moved back to `factory:paused`. Reverted 1 time; this comment shows the latest actor.\n\nA person with write access may: add `factory:queued` to an issue with no Factory state; add or remove `factory:paused`; set `factory:needs-decision`; swap `factory:needs-decision` for `factory:queued` once answered; set `factory:queued` to restart (Attempts start again); or remove every factory label to withdraw."
+    },
+    {
+      "type": "revert-label",
+      "issue": 7,
+      "add": ["factory:paused"],
+      "remove": [],
+      "label": "factory:paused",
+      "target": "factory:paused",
+      "actor": "mallory",
+      "reason": "wrong-move"
+    }
+  ]
+}

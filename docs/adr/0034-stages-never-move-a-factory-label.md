@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Stages never move a factory label

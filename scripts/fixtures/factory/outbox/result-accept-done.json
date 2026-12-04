@@ -1,0 +1,25 @@
+{
+  "note": "done on a head that is pushed, in a pull request that closes the issue, with green CI and the re-gate passed",
+  "context": {
+    "pull": {
+      "number": 77,
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ci": "SUCCESS",
+      "closes": true
+    },
+    "pushedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "entries": [
+    {
+      "kind": "result",
+      "result": "done",
+      "summary": "Built.",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "regate": "passed"
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}

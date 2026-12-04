@@ -1,0 +1,14 @@
+{
+  "note": "a diff that touches the workflows holds",
+  "facts": {
+    "plan": {
+      "risk": "low",
+      "allowed_paths": ["**"],
+      "size": "s"
+    },
+    "files": [".github/workflows/ci.yml"]
+  },
+  "expect": {
+    "decision": "hold"
+  }
+}

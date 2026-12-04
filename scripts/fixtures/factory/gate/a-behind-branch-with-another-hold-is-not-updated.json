@@ -1,0 +1,11 @@
+{
+  "note": "a behind branch with another hold is not updated",
+  "facts": {
+    "behind": true,
+    "baseGreen": false
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["base not green", "behind the base"]
+  }
+}

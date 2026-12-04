@@ -1,0 +1,62 @@
+{
+  "note": "An expired Claim on a queued issue is released and counted, then a fresh attempt starts.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=stale6 stage=plan attempt=1 run=900 expires=2026-12-02T09:00:00Z -->"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "cancel-stage",
+      "issue": 6,
+      "stage": "plan",
+      "claim": "stale6"
+    },
+    {
+      "type": "release",
+      "issue": 6,
+      "commentId": 1,
+      "reason": "expired"
+    },
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a2",
+        "stage": "plan",
+        "attempt": 2,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a2 stage=plan attempt=2 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 2, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 6,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "plan",
+      "attempt": 2,
+      "claim": "n6a2"
+    }
+  ]
+}

@@ -4,8 +4,8 @@
  * `buildPages(entries, context)` returns the page list, the header links and
  * the Repository switcher; `renderDashboard` puts them in the shared shell.
  * Entries come from the local records and the configured sink alike, and a
- * repository is whatever namespace they came from. Later tickets add pages
- * to the list: the shell and the stylesheet do not change.
+ * repository is whatever namespace they came from. A new page is one more
+ * entry in the list: the shell and the stylesheet do not change.
  *
  * An entry is `{record, repository, login, source}`. A Run Record holds no
  * prose, so nothing here can show any; the one prose is the local Activity
@@ -895,8 +895,11 @@ function namespaceTree(entries) {
     .join("")}</ul>`;
 }
 
-function allPage(entries, context, repositories, kit) {
+function allPage(entries, context, repositories, kit, stages = []) {
   const skipped = context.skipped ?? [];
+  // A repository that holds only Stage runs has no human steps to chart or total.
+  const stagesOnly = entries.length === 0 && stages.length > 0;
+  const runRepositories = [...new Set(entries.map((e) => e.repository).filter(Boolean))].sort();
   const where = context.sink
     ? context.sink.read
       ? `from this machine and from ${code(context.sink.name)}`
@@ -907,26 +910,30 @@ function allPage(entries, context, repositories, kit) {
   return page(
     "/",
     `<h1>All repositories</h1>
-<p class="muted">${plural(entries.length, "Run Record")} read ${where}, across ${plural(repositories.length, "repository", "repositories")}. ${link("/key", "Key")}: what the colours and marks mean.</p>
+<p class="muted">${plural(entries.length + stages.length, "Run Record")} read ${where}, across ${plural(repositories.length, "repository", "repositories")}. ${link("/key", "Key")}: what the colours and marks mean.</p>
 ${(context.warnings ?? []).map((w) => `<div class="warn">${esc(w)}</div>`).join("\n")}
-${kpis(entries)}
+${
+  stagesOnly
+    ? ""
+    : `${kpis(entries)}
 <div class="panel"><h2>The avoidable trend</h2>
 <p class="muted small">The share of human steps that were avoidable, by month.</p>
 ${avoidableTrend(entries)}</div>
 <div class="panel"><h2>Repositories over time</h2>
 <p class="muted small">Human steps per run, by month. Each repository has its own dash pattern and label.</p>
-${repositories.length ? repositoryChart(entries, repositories) : `<p class="muted">No run names its repository.</p>`}</div>
+${runRepositories.length ? repositoryChart(entries, runRepositories) : `<p class="muted">No run names its repository.</p>`}</div>
 ${peoplePanel(kit, entries, context, { byHost: true })}
 <div class="panel"><h2>Recent runs</h2>${runsTable(
-      entries
-        .slice()
-        .sort((a, b) => ms(b.record.run.started_at) - ms(a.record.run.started_at))
-        .slice(0, 20),
-      { withRepository: true, kind: "recent-runs" },
-    )}</div>
-<div class="panel"><h2>Namespaces</h2>
+        entries
+          .slice()
+          .sort((a, b) => ms(b.record.run.started_at) - ms(a.record.run.started_at))
+          .slice(0, 20),
+        { withRepository: true, kind: "recent-runs" },
+      )}</div>
+`
+}<div class="panel"><h2>Namespaces</h2>
 <p class="muted small">Found from the paths in the sink and the local records, nowhere else.</p>
-${repositories.length ? namespaceTree(entries) : `<p class="muted">None.</p>`}
+${repositories.length ? namespaceTree([...entries, ...stages]) : `<p class="muted">None.</p>`}
 ${
   skipped.length
     ? `<h3>Skipped paths</h3><p class="muted small">These paths in the sink do not read as ${code("records/<host>/<owner>/<repo>/<login>/<run-id>.json")}.</p><ul data-skipped>${skipped.map((p) => `<li>${code(p)}</li>`).join("")}</ul>`
@@ -949,12 +956,50 @@ function specList(repository, entries) {
   }</div>`;
 }
 
-function repositoryPage(repository, entries, warnings, context, kit) {
+// --- Stage runs (`run-record/2`): shown under their task, never in the v1 tiles and charts.
+
+/** A Stage record: the Factory's `run-record/2`. Anything else is a v1 Run Record. */
+const isStage = (entry) => entry.record.schema === "run-record/2";
+const STAGE_ORDER = ["plan", "build", "review", "qa", "security"];
+
+/** One repository's Stage runs, grouped by task: a table per task, newest last, and no metric tiles. */
+function stagePanel(stages) {
+  if (stages.length === 0) return "";
+  const tasks = new Map();
+  for (const entry of stages) {
+    const { task } = entry.record.run;
+    tasks.set(task, [...(tasks.get(task) ?? []), entry]);
+  }
+  const groups = [...tasks]
+    .sort(([a], [b]) => a - b)
+    .map(([task, runs]) => {
+      const sorted = [...runs].sort(
+        (a, b) =>
+          ms(a.record.run.recorded_at) - ms(b.record.run.recorded_at) ||
+          STAGE_ORDER.indexOf(a.record.run.stage) - STAGE_ORDER.indexOf(b.record.run.stage),
+      );
+      const rows = sorted.map(({ record: { run } }) => {
+        const head = run.head_sha ? code(run.head_sha.slice(0, 7)) : "";
+        return `<tr><td>${esc(run.stage)}</td><td class="num">${run.attempt}</td><td>${esc(run.exit)}</td><td>${run.stage_check ? state(run.stage_check) : ""}</td><td class="num">${run.tokens === undefined ? "" : run.tokens}</td><td>${head}</td><td class="nowrap">${esc(run.recorded_at)}</td><td>${code(run.id)}</td></tr>`;
+      });
+      return `<div data-task="${task}"><h3>Task #${task} <span class="muted small">${plural(runs.length, "Stage run")}</span></h3>${table(["Stage", "Attempt", "Exit", "Stage check", "Tokens", "Head", "Recorded", "Run"], rows, ` data-table="stage-runs-${task}"`)}</div>`;
+    });
+  return `<div class="panel" data-panel="stage-runs"><h2>Stage runs</h2>
+<p class="muted small">${plural(stages.length, "Stage run")} of the Factory, grouped by task. Tokens are the model proxy's count; a run with none has none recorded.</p>
+${groups.join("\n")}</div>`;
+}
+
+function repositoryPage(repository, entries, warnings, context, kit, stages = []) {
+  const runs = entries.length === 0 && stages.length > 0 ? null : entries;
   return page(
     repoRoute(repository),
     `<div class="crumbs"><a href="#/">All repositories</a> / ${esc(repository)}</div>
 <h1>${esc(repository)}</h1>
-<p class="muted">${plural(entries.length, "Run Record")}.</p>
+${
+  runs === null
+    ? `<p class="muted">${plural(stages.length, "Stage run")}, and no other Run Record.</p>
+${warnings.map((w) => `<div class="warn">${esc(w)}</div>`).join("\n")}`
+    : `<p class="muted">${plural(entries.length, "Run Record")}.</p>
 ${warnings.map((w) => `<div class="warn">${esc(w)}</div>`).join("\n")}
 ${kpis(entries)}
 <div class="panel"><h2>Human steps per run</h2>
@@ -962,7 +1007,8 @@ ${kpis(entries)}
 ${stackedChart(entries)}</div>
 ${peoplePanel(kit, entries, context, { byHost: false })}
 <div class="panel"><h2>Runs</h2>${runsTable(entries, { withRepository: false, kind: "runs" })}</div>
-${specList(repository, entries)}`,
+${specList(repository, entries)}`
+}${stages.length ? `\n${stagePanel(stages)}` : ""}`,
   );
 }
 
@@ -1000,8 +1046,13 @@ function withSlugs(entries) {
  */
 export function buildPages(entries, context) {
   checkVocabulary(context.vocabulary);
-  entries = withSlugs(entries);
-  const repositories = [...new Set(entries.map((e) => e.repository).filter(Boolean))].sort();
+  // Stage records (`run-record/2`) are set apart: they have no delegations or human steps,
+  // so they never reach the v1 tiles, charts, people, spec pages or run pages.
+  const stages = entries.filter(isStage);
+  entries = withSlugs(entries.filter((e) => !isStage(e)));
+  const repositories = [
+    ...new Set([...entries, ...stages].map((e) => e.repository).filter(Boolean)),
+  ].sort();
   const kit = {
     CAUSE_INFO,
     CAUSE_LIST,
@@ -1018,7 +1069,7 @@ export function buildPages(entries, context) {
     state,
     table,
   };
-  const pages = [allPage(entries, context, repositories, kit)];
+  const pages = [allPage(entries, context, repositories, kit, stages)];
   for (const repository of repositories)
     pages.push(
       repositoryPage(
@@ -1027,6 +1078,7 @@ export function buildPages(entries, context) {
         context.warnings ?? [],
         context,
         kit,
+        stages.filter((e) => e.repository === repository),
       ),
     );
   pages.push(...personPages(kit, entries, context), ...specPages(kit, entries, context));

@@ -1,0 +1,14 @@
+{
+  "note": "a reply to a thread of the pull request",
+  "entries": [
+    {
+      "kind": "reply",
+      "thread": "T1",
+      "text": "Fixed in the next commit."
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}

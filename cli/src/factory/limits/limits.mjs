@@ -1,0 +1,123 @@
+// `limits.<stage>` (turns, minutes, tokens) of the factory config, as the flags
+// the Launcher enforces from outside the sandbox (#515), and the Task size that
+// picks the build's row. Pure: the config's text and the plan's header come in,
+// flags or a named refusal go out. A config that is not readable refuses the
+// run rather than loosen a limit (a typo can only cost a Stage, never spend).
+//
+// The Launcher's own flags do the enforcing (cli/src/deep-scan/limits.mjs): the
+// turn count by the harness's turn limit, the minutes by the Launcher's wall
+// clock, the tokens by the model proxy's cap. A fired limit exits 3 and the
+// usage file says which; the run counts as one Attempt.
+
+export const LIMIT_STAGES = Object.freeze(["plan", "build", "review", "qa", "security"]);
+export const TASK_SIZES = Object.freeze(["s", "m", "l"]);
+
+const limitsRow = (turns, minutes, tokens) => Object.freeze({ turns, minutes, tokens });
+
+/** The starting limits, the same as `examples/factory/factory-config.json`. */
+export const DEFAULT_STAGE_LIMITS = Object.freeze({
+  plan: limitsRow(40, 30, 1_000_000),
+  build: Object.freeze({
+    s: limitsRow(80, 60, 2_000_000),
+    m: limitsRow(120, 90, 4_000_000),
+    l: limitsRow(160, 120, 8_000_000),
+  }),
+  review: limitsRow(40, 45, 1_000_000),
+  qa: limitsRow(60, 45, 2_000_000),
+  security: limitsRow(60, 45, 2_000_000),
+});
+
+const wholeNumber = (v) => Number.isSafeInteger(v) && v > 0;
+export const LIMIT_MAX_MINUTES = Math.floor((2 ** 31 - 1) / 60_000);
+
+function checkLimitsRow(value, where) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return { error: `${where} is not an object of turns, minutes and tokens` };
+  }
+  const extra = Object.keys(value).filter((k) => !["turns", "minutes", "tokens"].includes(k));
+  if (extra.length) return { error: `${where} has a key that is not a limit: ${extra[0]}` };
+  for (const key of ["turns", "minutes", "tokens"]) {
+    const v = value[key];
+    if (!wholeNumber(v) || (key === "minutes" && v > LIMIT_MAX_MINUTES)) {
+      return { error: `${where}.${key} must be a wholeNumber number of 1 or more` };
+    }
+  }
+  return { limits: { turns: value.turns, minutes: value.minutes, tokens: value.tokens } };
+}
+
+/**
+ * The limits of `stage` from the config's text (null: the file is absent, so the
+ * defaults). `size` is the Task size and is needed for `build` alone.
+ * @returns {{ limits: { turns: number, minutes: number, tokens: number } } | { error: string }}
+ */
+export function stageLimits({ configText, stage, size }) {
+  if (!LIMIT_STAGES.includes(stage)) return { error: `${JSON.stringify(stage)} is not a Stage` };
+  let configured;
+  if (configText === null || configText === undefined) {
+    configured = DEFAULT_STAGE_LIMITS;
+  } else {
+    let data;
+    try {
+      data = JSON.parse(String(configText));
+    } catch {
+      return { error: "the factory config is not JSON" };
+    }
+    if (data === null || typeof data !== "object" || Array.isArray(data)) {
+      return { error: "the factory config is not an object" };
+    }
+    const limits = data.limits;
+    if (limits !== undefined && (limits === null || typeof limits !== "object")) {
+      return { error: "limits is not an object" };
+    }
+    configured = { ...DEFAULT_STAGE_LIMITS, ...(limits ?? {}) };
+  }
+  const value = configured[stage];
+  if (stage !== "build") return checkLimitsRow(value, `limits.${stage}`);
+  if (!TASK_SIZES.includes(size))
+    return { error: `the Task size is ${JSON.stringify(size)}, not s, m or l` };
+  if (value === null || typeof value !== "object")
+    return { error: "limits.build is not an object" };
+  return checkLimitsRow(value[size], `limits.build.${size}`);
+}
+
+/** The Launcher's flags for a limits row, as separate arguments. */
+export function limitFlags({ turns, minutes, tokens }) {
+  return [
+    "--max-turns",
+    String(turns),
+    "--max-tokens",
+    String(tokens),
+    "--scan-minutes",
+    String(minutes),
+  ];
+}
+
+const SIZE_ANSWER = /^size\s*[:=]?\s*([sml])\s*\.?$/i;
+
+/**
+ * The Task size the build runs at: the size in the latest plan's header, raised
+ * only by a person's answer. `answers` are the `A<n>:` answers of the latest
+ * answered Decision Request that follows that plan (the caller reads them from
+ * writers alone); one reading `size: m` or `size: l` raises the size when it is
+ * larger. A lower answer, an answer of anyone's other, and text in the plan or
+ * the builder's own output never change it.
+ * @param {{ header: { size?: string } | null, answers?: Array<{ n: number, answer: string }> }} input
+ * @returns {{ size: string, raisedBy?: string } | { error: string }}
+ */
+export function taskSizeOf({ header, answers = [] }) {
+  if (!header || !TASK_SIZES.includes(header.size)) {
+    return { error: "the latest plan has no valid Task size" };
+  }
+  let size = header.size;
+  let raisedBy;
+  for (const { n, answer } of answers) {
+    const match = SIZE_ANSWER.exec(String(answer ?? "").trim());
+    if (!match) continue;
+    const asked = match[1].toLowerCase();
+    if (TASK_SIZES.indexOf(asked) > TASK_SIZES.indexOf(size)) {
+      size = asked;
+      raisedBy = `A${n}`;
+    }
+  }
+  return raisedBy ? { size, raisedBy } : { size };
+}

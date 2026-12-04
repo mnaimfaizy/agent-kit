@@ -1,0 +1,12 @@
+{
+  "note": "pass with an open finding above nit is failure",
+  "input": {
+    "report": "**Agent-kit review report** \u00b7 harness `codex` \u00b7 [run](https://github.com/o/r/actions/runs/1)\n<!-- agent-kit-review v=1 result=pass head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blocking=3 -->\n\n## Standards\n\nNo findings.\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/review",
+    "state": "failure",
+    "description": "changes requested: 3 open findings above nit"
+  }
+}

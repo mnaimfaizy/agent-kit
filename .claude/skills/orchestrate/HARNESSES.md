@@ -32,20 +32,21 @@ While a shell-loop watch runs, the turn stays open, so the human has no prompt t
 
 ## The harnesses
 
-| Id                    | Harness                                        | Tool signature: the session has…                                    | File                                                       |
-| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `claude-code-desktop` | Claude Code, in the Claude desktop app         | a session tool that starts another session (`start_session`)        | [claude-code-desktop.md](harnesses/claude-code-desktop.md) |
-| `claude-code-cli`     | Claude Code, in a terminal                     | Claude Code's tools, and no session tool                            | [claude-code-cli.md](harnesses/claude-code-cli.md)         |
-| `cursor`              | Cursor, the editor or its `agent` CLI          | a Task tool whose sub-agent types include `best-of-n-runner`        | [cursor.md](harnesses/cursor.md)                           |
-| `codex-cli`           | OpenAI Codex CLI                               | `spawn_agent`, `send_input` and `wait_agent`                        | [codex-cli.md](harnesses/codex-cli.md)                     |
-| `codex-desktop`       | OpenAI Codex Desktop                           | Codex app `create_thread`, `send_message_to_thread`, `wait_threads` | [codex-desktop.md](harnesses/codex-desktop.md)             |
-| `copilot-cli`         | GitHub Copilot CLI                             | a `task` tool and `write_agent`                                     | [copilot-cli.md](harnesses/copilot-cli.md)                 |
-| `gemini-cli`          | Gemini CLI                                     | `codebase_investigator` among its sub-agents                        | [gemini-cli.md](harnesses/gemini-cli.md)                   |
-| `antigravity`         | Google Antigravity, the app or its `agy` CLI   | `invoke_subagent`                                                   | [antigravity.md](harnesses/antigravity.md)                 |
-| `devin`               | Devin CLI or Devin Desktop (formerly Windsurf) | `subagent_explore`                                                  | [devin.md](harnesses/devin.md)                             |
-| `opencode`            | OpenCode 2                                     | a `subagent` tool and a `shell` tool that runs in the background    | [opencode.md](harnesses/opencode.md)                       |
+| Id                    | Harness                                         | Tool signature: the session has…                                    | File                                                       |
+| --------------------- | ----------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `claude-code-desktop` | Claude Code, in the Claude desktop app          | a session tool that starts another session (`start_session`)        | [claude-code-desktop.md](harnesses/claude-code-desktop.md) |
+| `claude-code-cli`     | Claude Code, in a terminal                      | Claude Code's tools, and no session tool                            | [claude-code-cli.md](harnesses/claude-code-cli.md)         |
+| `cursor`              | Cursor, the editor or its `agent` CLI           | a Task tool whose sub-agent types include `best-of-n-runner`        | [cursor.md](harnesses/cursor.md)                           |
+| `codex-cli`           | OpenAI Codex CLI                                | `spawn_agent`, `send_input` and `wait_agent`                        | [codex-cli.md](harnesses/codex-cli.md)                     |
+| `codex-desktop`       | OpenAI Codex Desktop                            | Codex app `create_thread`, `send_message_to_thread`, `wait_threads` | [codex-desktop.md](harnesses/codex-desktop.md)             |
+| `copilot-cli`         | GitHub Copilot CLI                              | a `task` tool and `write_agent`                                     | [copilot-cli.md](harnesses/copilot-cli.md)                 |
+| `gemini-cli`          | Gemini CLI                                      | `codebase_investigator` among its sub-agents                        | [gemini-cli.md](harnesses/gemini-cli.md)                   |
+| `antigravity`         | Google Antigravity, the app or its `agy` CLI    | `invoke_subagent`                                                   | [antigravity.md](harnesses/antigravity.md)                 |
+| `devin`               | Devin CLI or Devin Desktop (formerly Windsurf)  | `subagent_explore`                                                  | [devin.md](harnesses/devin.md)                             |
+| `opencode`            | OpenCode 2                                      | a `subagent` tool and a `shell` tool that runs in the background    | [opencode.md](harnesses/opencode.md)                       |
+| `factory`             | Factory mode, started by the Orchestrate engine | `/orchestrate --factory <snapshot dir>` and the engine's marker     | [factory.md](harnesses/factory.md)                         |
 
-The id is the value `harness:`, `executors.<kind>` and an entry's `harness` take in the config ([CONFIG.md](CONFIG.md#executors)).
+The id is the value `harness:`, `executors.<kind>` and an entry's `harness` take in the config ([CONFIG.md](CONFIG.md#executors)), except `factory`: factory mode is a mode a run is started in, never a harness the config names, and it is found by the `--factory` argument and the engine's marker, never by the session's tools ([FACTORY.md](FACTORY.md)).
 
 ### A harness file
 

@@ -1,0 +1,11 @@
+{
+  "note": "the risk rules on the final diff raise the tier",
+  "facts": {
+    "files": ["src/auth/login.mjs"]
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high",
+    "tierOnly": true
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "allowed": ["scripts/factory-*.test.mjs"],
+  "changed": ["scripts/factory-a.test.mjs", "scripts/sub/factory-b.test.mjs"],
+  "expect": {
+    "ok": false,
+    "outside": ["scripts/sub/factory-b.test.mjs"]
+  }
+}

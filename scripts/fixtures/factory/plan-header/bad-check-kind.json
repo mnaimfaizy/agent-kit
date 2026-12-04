@@ -1,0 +1,23 @@
+{
+  "description": "A test plan check must be unit, integration, e2e or manual.",
+  "criteria": ["The page exists"],
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: a docs change.",
+    "test_plan": [
+      {
+        "criterion": "The page exists",
+        "check": "vibes",
+        "how": "Open the page."
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "errors": ["test_plan[0].check: must be one of unit, integration, e2e, manual"]
+  }
+}

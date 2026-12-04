@@ -1,0 +1,55 @@
+{
+  "note": "#2's plan Claim of today was released `expired` and left no release comment: a missing total, so it counts 1000000 against the 1500000 cap.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 1500000,
+      "notify": []
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 2,
+        "title": "Issue 2",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=x1 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z released=expired -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          }
+        ]
+      },
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 2,
+      "code": "daily-cap-wait",
+      "message": "the plan Stage (cap 1000000) does not fit the Daily cap: 1000000 spent + 0 reserved of 1500000 tokens (budget.daily_tokens): the task waits"
+    },
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "daily-cap-wait",
+      "message": "the plan Stage (cap 1000000) does not fit the Daily cap: 1000000 spent + 0 reserved of 1500000 tokens (budget.daily_tokens): the task waits"
+    }
+  ]
+}

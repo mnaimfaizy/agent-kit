@@ -1,0 +1,51 @@
+{
+  "mode": "shadow",
+  "autoTiers": ["low"],
+  "killSwitch": "true",
+  "paused": false,
+  "pull": {
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "statuses": [
+    {
+      "context": "factory/review",
+      "state": "success",
+      "description": "review passed",
+      "creator": "github-actions[bot]"
+    },
+    {
+      "context": "factory/qa",
+      "state": "success",
+      "description": "passed",
+      "creator": "github-actions[bot]"
+    },
+    {
+      "context": "factory/security",
+      "state": "success",
+      "description": "passed",
+      "creator": "github-actions[bot]"
+    }
+  ],
+  "carriedFrom": null,
+  "plan": {
+    "risk": "low",
+    "allowed_paths": ["src/**"],
+    "size": "s"
+  },
+  "rulesText": "{\n  \"rules\": [\n    { \"id\": \"workflows\", \"tier\": \"high\", \"when\": { \"paths\": [\".github/**\"] } },\n    {\n      \"id\": \"codeowners\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\"CODEOWNERS\", \".github/CODEOWNERS\"] }\n    },\n    {\n      \"id\": \"auth\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\"**/auth/**\", \"**/authn/**\", \"**/authz/**\"] }\n    },\n    {\n      \"id\": \"secrets\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\"**/secrets/**\", \"**/.env\", \"**/.env.*\"] }\n    },\n    {\n      \"id\": \"migrations\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\"**/migrations/**\", \"**/migrate/**\"] }\n    },\n    {\n      \"id\": \"factory-config\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\".github/agent-factory/**\", \".github/factory/**\"] }\n    },\n    { \"id\": \"security-label\", \"tier\": \"high\", \"when\": { \"label\": [\"security\"] } },\n    {\n      \"id\": \"dependencies\",\n      \"tier\": \"medium\",\n      \"when\": {\n        \"paths\": [\n          \"package.json\",\n          \"**/package.json\",\n          \"package-lock.json\",\n          \"**/package-lock.json\",\n          \"pnpm-lock.yaml\",\n          \"yarn.lock\",\n          \"pyproject.toml\",\n          \"uv.lock\",\n          \"go.mod\",\n          \"go.sum\",\n          \"Cargo.toml\",\n          \"Cargo.lock\",\n          \"Gemfile\",\n          \"Gemfile.lock\"\n        ]\n      }\n    },\n    { \"id\": \"large-task\", \"tier\": \"medium\", \"when\": { \"size\": [\"l\"] } }\n  ]\n}\n",
+  "labels": [],
+  "files": ["src/a.mjs"],
+  "required": ["ci"],
+  "headChecks": [
+    {
+      "name": "ci",
+      "state": "success"
+    }
+  ],
+  "baseGreen": true,
+  "behind": false,
+  "conflict": false,
+  "mergeTaken": false,
+  "lines": 12
+}

@@ -1,0 +1,98 @@
+{
+  "note": "gate shadow with a conflicting behind branch holds",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "merge": {
+      "mode": "shadow"
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:ready-to-merge"],
+        "comments": [
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/review",
+          "state": "success",
+          "description": "review passed",
+          "creator": "github-actions[bot]"
+        },
+        {
+          "context": "factory/qa",
+          "state": "success",
+          "description": "passed",
+          "creator": "github-actions[bot]"
+        },
+        {
+          "context": "factory/security",
+          "state": "success",
+          "description": "passed",
+          "creator": "github-actions[bot]"
+        }
+      ]
+    },
+    "gate": {
+      "byIssue": {
+        "7": {
+          "pull": {
+            "number": 9,
+            "state": "OPEN",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "base": "main",
+            "mergeable": true,
+            "files": ["docs/x.md"],
+            "lines": 5
+          },
+          "rulesText": "{\n  \"rules\": [\n    { \"id\": \"workflows\", \"tier\": \"high\", \"when\": { \"paths\": [\".github/**\"] } },\n    {\n      \"id\": \"codeowners\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\"CODEOWNERS\", \".github/CODEOWNERS\"] }\n    },\n    {\n      \"id\": \"auth\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\"**/auth/**\", \"**/authn/**\", \"**/authz/**\"] }\n    },\n    {\n      \"id\": \"secrets\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\"**/secrets/**\", \"**/.env\", \"**/.env.*\"] }\n    },\n    {\n      \"id\": \"migrations\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\"**/migrations/**\", \"**/migrate/**\"] }\n    },\n    {\n      \"id\": \"factory-config\",\n      \"tier\": \"high\",\n      \"when\": { \"paths\": [\".github/agent-factory/**\", \".github/factory/**\"] }\n    },\n    { \"id\": \"security-label\", \"tier\": \"high\", \"when\": { \"label\": [\"security\"] } },\n    {\n      \"id\": \"dependencies\",\n      \"tier\": \"medium\",\n      \"when\": {\n        \"paths\": [\n          \"package.json\",\n          \"**/package.json\",\n          \"package-lock.json\",\n          \"**/package-lock.json\",\n          \"pnpm-lock.yaml\",\n          \"yarn.lock\",\n          \"pyproject.toml\",\n          \"uv.lock\",\n          \"go.mod\",\n          \"go.sum\",\n          \"Cargo.toml\",\n          \"Cargo.lock\",\n          \"Gemfile\",\n          \"Gemfile.lock\"\n        ]\n      }\n    },\n    { \"id\": \"large-task\", \"tier\": \"medium\", \"when\": { \"size\": [\"l\"] } }\n  ]\n}\n",
+          "required": ["ci"],
+          "headChecks": [
+            {
+              "name": "ci",
+              "state": "success"
+            }
+          ],
+          "baseGreen": true,
+          "behind": true,
+          "conflict": true
+        }
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "gate-comment",
+      "issue": 7,
+      "pull": 9,
+      "commentId": null,
+      "body": "<!-- factory:gate v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n**Merge gate** (shadow) for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nRisk tier: low.\nHeld: behind with a conflict.\n"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "note": "4000000 of 5000000 spent: the 80% notice, mentioning budget.notify and naming the cap and where it came from. The plan (1000000) still fits exactly.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 5000000,
+      "notify": ["alice", "bob"]
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": [
+        {
+          "issue": 9,
+          "id": 50,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:release v=1 claim=x1 stage=build attempt=1 outcome=done tokens=4000000 -->\nFactory release.",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:00:00Z"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "budget-notice",
+      "issue": 1,
+      "threshold": 80,
+      "body": "<!-- factory:budget-notice v=1 day=2026-12-02 threshold=80 -->\nFactory Daily cap: 80% reached on 2026-12-02 (UTC). 4000000 of 5000000 tokens are spent today. The cap is 5000000 tokens, set by `budget.daily_tokens` in the factory config.\nThe Factory takes no new Claim once the cap is reached, and starts again at 00:00 UTC.\n@alice @bob"
+    },
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n7a1"
+    }
+  ]
+}

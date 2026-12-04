@@ -1,0 +1,535 @@
+// Contract for `agent-kit factory setup` (ADR 0043, #519). It runs against a
+// fake `gh`: a small in-memory GitHub that records every call. No test reaches
+// the real repository or the network. It covers each write and its
+// confirmation, rerun idempotence, the refusals (CI, no terminal, no admin),
+// the private-Free fallback, the Orchestrate engine, and that the Kill switch
+// is never touched, only printed last.
+
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { main } from "../cli/src/cli.mjs";
+import { systemRunner } from "../cli/src/exec.mjs";
+import { buildRuleset, RULESET_PATH } from "../cli/src/factory/init/blueprint.mjs";
+import { buildManifest, runManifestFlow } from "../cli/src/factory/setup/app.mjs";
+import { SETUP_LABELS } from "../cli/src/factory/setup/labels.mjs";
+
+const PEM = "-----BEGIN RSA PRIVATE KEY-----\nSECRETKEYBYTES\n-----END RSA PRIVATE KEY-----\n";
+const KILL = "AGENT_KIT_FACTORY_ENABLED";
+
+/** A fake GitHub behind `gh`. `calls` holds every call as `{ args, stdin }`. */
+function fakeGitHub({ admin = true, private: isPrivate = false, free = false, org = false } = {}) {
+  const state = {
+    labels: new Set(["bug"]),
+    issues: [],
+    pinned: [],
+    variables: new Map(),
+    secrets: new Map(), // "repo" or "env:<name>" -> Map
+    environments: new Set(),
+    rulesets: [],
+  };
+  const calls = [];
+  const secretMap = (key) => {
+    if (!state.secrets.has(key)) state.secrets.set(key, new Map());
+    return state.secrets.get(key);
+  };
+  const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
+  const fail = (stderr) => ({ status: 1, stdout: "", stderr });
+  const opt = (args, flag) => args[args.indexOf(flag) + 1];
+  function gh(args, stdin) {
+    calls.push({ args, stdin });
+    const [a, b] = args;
+    if (a === "repo" && b === "view") {
+      return ok(
+        JSON.stringify({
+          nameWithOwner: "acme/app",
+          viewerPermission: admin ? "ADMIN" : "WRITE",
+          isPrivate: isPrivate,
+          isInOrganization: org,
+          defaultBranchRef: { name: "trunk" },
+          url: "https://github.com/acme/app",
+        }),
+      );
+    }
+    if (a === "label" && b === "list")
+      return ok(JSON.stringify([...state.labels].map((name) => ({ name }))));
+    if (a === "label" && b === "create") {
+      if (state.labels.has(args[2])) return fail("already exists");
+      state.labels.add(args[2]);
+      return ok();
+    }
+    if (a === "issue" && b === "list") return ok(JSON.stringify(state.issues));
+    if (a === "issue" && b === "create") {
+      const number = state.issues.length + 1;
+      state.issues.push({ number, title: opt(args, "--title"), body: opt(args, "--body") });
+      return ok(`https://github.com/acme/app/issues/${number}\n`);
+    }
+    if (a === "issue" && b === "pin") {
+      const n = Number(args[2]);
+      if (state.pinned.includes(n)) return fail("issue is already pinned");
+      state.pinned.push(n);
+      return ok();
+    }
+    if (a === "api" && b === "graphql") {
+      return ok(
+        JSON.stringify({
+          data: {
+            repository: {
+              pinnedIssues: { nodes: state.pinned.map((number) => ({ issue: { number } })) },
+            },
+          },
+        }),
+      );
+    }
+    if (a === "variable" && b === "list") {
+      return ok(JSON.stringify([...state.variables.keys()].map((name) => ({ name }))));
+    }
+    if (a === "variable" && b === "set") {
+      state.variables.set(args[2], opt(args, "--body"));
+      return ok();
+    }
+    if (a === "secret" && b === "list") {
+      const env = args.includes("--env") ? `env:${opt(args, "--env")}` : "repo";
+      return ok(JSON.stringify([...secretMap(env).keys()].map((name) => ({ name }))));
+    }
+    if (a === "secret" && b === "set") {
+      const env = args.includes("--env") ? `env:${opt(args, "--env")}` : "repo";
+      secretMap(env).set(args[2], stdin);
+      return ok();
+    }
+    if (a === "api") {
+      const method = args.includes("--method") ? opt(args, "--method") : "GET";
+      const path = args.find((x, i) => i > 0 && /^(repos|app-manifests)\//.test(x));
+      const env = /environments\/([^/]+)$/.exec(path ?? "")?.[1];
+      if (method === "GET" && env) {
+        return state.environments.has(env) ? ok(env) : fail("gh: Not Found (HTTP 404)");
+      }
+      if (method === "PUT" && env) {
+        if (isPrivate && free)
+          return fail("gh: Upgrade to GitHub Pro or make this repository public (HTTP 403)");
+        state.environments.add(env);
+        return ok("{}");
+      }
+      if (method === "POST" && /deployment-branch-policies$/.test(path)) return ok("{}");
+      if (method === "GET" && path.endsWith("/rulesets")) return ok(JSON.stringify(state.rulesets));
+      if (method === "POST" && path.endsWith("/rulesets")) {
+        state.rulesets.push(JSON.parse(readFileSync(opt(args, "--input"), "utf8")));
+        return ok("{}");
+      }
+      if (method === "POST" && /conversions$/.test(path)) {
+        return ok(JSON.stringify({ id: 7, slug: "app-factory", client_id: "Iv1.abc", pem: PEM }));
+      }
+    }
+    return fail(`fake gh: unhandled ${args.join(" ")}`);
+  }
+  const runner = (cmd, args, opts) => (cmd === "gh" ? gh(args) : systemRunner(cmd, args, opts));
+  runner.start = async (cmd, args, opts) => {
+    const r = gh(args, opts?.stdin);
+    return { ...r, stdout: Buffer.from(r.stdout), aborted: false, signal: null };
+  };
+  const writes = () =>
+    calls.filter(({ args }) => {
+      const [a, b] = args;
+      if (a === "api") return args.includes("--method") && opt(args, "--method") !== "GET";
+      return (
+        (a === "label" && b === "create") ||
+        (a === "issue" && (b === "create" || b === "pin")) ||
+        (a === "variable" && b === "set") ||
+        (a === "secret" && b === "set")
+      );
+    });
+  return { state, calls, runner, writes };
+}
+
+let tmp;
+let consumer;
+before(() => {
+  tmp = mkdtempSync(join(tmpdir(), "agent-kit-factory-setup-"));
+  consumer = join(tmp, "app");
+  mkdirSync(join(consumer, ".github/factory"), { recursive: true });
+  systemRunner("git", ["-C", consumer, "init", "-q"]);
+  writeFileSync(
+    join(consumer, RULESET_PATH),
+    `${JSON.stringify(buildRuleset({ ciChecks: ["test"] }), null, 2)}\n`,
+  );
+});
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+async function setup(fake, { args = [], answers = "y", env = {}, terminal = true, appFlow } = {}) {
+  const out = [];
+  const questions = [];
+  const prompt = terminal
+    ? async (q) => {
+        questions.push(q);
+        return typeof answers === "function" ? answers(q) : answers;
+      }
+    : null;
+  const code = await main(["factory", "setup", ...args], {
+    cwd: consumer,
+    stdout: (s) => out.push(s),
+    stderr: (s) => out.push(s),
+    runner: fake.runner,
+    env,
+    prompt,
+    appFlow:
+      appFlow ??
+      (async ({ announce }) => {
+        announce("http://127.0.0.1:1/");
+        return { code: "abcdef1234567890" };
+      }),
+  });
+  return { code, text: out.join("\n"), questions };
+}
+
+describe("factory setup refusals", () => {
+  it("refuses in CI before it reads or writes anything", async () => {
+    for (const env of [{ CI: "true" }, { GITHUB_ACTIONS: "true" }]) {
+      const fake = fakeGitHub();
+      const r = await setup(fake, { env });
+      assert.equal(r.code, 2);
+      assert.match(r.text, /refusing to run in CI/);
+      assert.equal(fake.calls.length, 0);
+    }
+  });
+
+  it("refuses with no terminal", async () => {
+    const fake = fakeGitHub();
+    const r = await setup(fake, { terminal: false });
+    assert.equal(r.code, 2);
+    assert.match(r.text, /no terminal to confirm on/);
+    assert.equal(fake.calls.length, 0);
+  });
+
+  it("refuses a login that is not an admin, and writes nothing", async () => {
+    const fake = fakeGitHub({ admin: false });
+    const r = await setup(fake);
+    assert.equal(r.code, 1);
+    assert.match(r.text, /not an admin on acme\/app/);
+    assert.equal(fake.writes().length, 0);
+  });
+
+  it("refuses an unknown engine and --dry-run", async () => {
+    const fake = fakeGitHub();
+    assert.equal((await setup(fake, { args: ["--engine", "cloud"] })).code, 2);
+    assert.equal((await setup(fake, { args: ["--dry-run"] })).code, 2);
+    assert.equal(fake.calls.length, 0);
+  });
+});
+
+describe("factory setup on the Workflow engine", () => {
+  let fake;
+  let first;
+  before(async () => {
+    fake = fakeGitHub();
+    first = await setup(fake);
+  });
+
+  it("exits 0", () => assert.equal(first.code, 0, first.text));
+
+  it("creates each missing label, and only those", () => {
+    for (const { name } of SETUP_LABELS) assert.ok(fake.state.labels.has(name), name);
+    assert.ok(fake.state.labels.has("bug"));
+    const created = fake.calls.filter(({ args }) => args[0] === "label" && args[1] === "create");
+    assert.equal(created.length, SETUP_LABELS.length);
+  });
+
+  it("creates the control issue with its marker, and pins it", () => {
+    assert.equal(fake.state.issues.length, 1);
+    assert.match(fake.state.issues[0].body, /<!-- factory:control v=1 -->/);
+    assert.deepEqual(fake.state.pinned, [1]);
+  });
+
+  it("puts the key in the factory-publish environment, from stdin, and the client ID in a variable", () => {
+    assert.ok(fake.state.environments.has("factory-publish"));
+    assert.equal(
+      fake.state.secrets.get("env:factory-publish").get("AGENT_KIT_APP_PRIVATE_KEY"),
+      PEM,
+    );
+    assert.equal(fake.state.secrets.get("repo")?.size ?? 0, 0);
+    assert.equal(fake.state.variables.get("AGENT_KIT_APP_ID"), "Iv1.abc");
+  });
+
+  it("never lets the key into an argument or the output", () => {
+    assert.ok(!JSON.stringify(fake.calls.map((c) => c.args)).includes("SECRETKEYBYTES"));
+    assert.ok(!first.text.includes("SECRETKEYBYTES"));
+  });
+
+  it("limits the environment to the default branch", () => {
+    const policy = fake.calls.find(({ args }) =>
+      args.some((a) => /deployment-branch-policies$/.test(a)),
+    );
+    assert.ok(policy.args.includes("name=trunk"));
+  });
+
+  it("imports the ruleset from the file init wrote", () => {
+    assert.equal(fake.state.rulesets.length, 1);
+    assert.equal(fake.state.rulesets[0].name, "Agent-kit Factory: default branch");
+    assert.deepEqual(fake.state.rulesets[0].bypass_actors, []);
+  });
+
+  it("confirms each write before it makes it", () => {
+    assert.ok(first.questions.length >= 8, first.questions.join("|"));
+    for (const q of [
+      /Create the environment factory-publish/,
+      /Store the App's key/,
+      /Set the repository variable AGENT_KIT_APP_ID/,
+      /Create the App now/,
+      /installed it/,
+    ]) {
+      assert.ok(
+        first.questions.some((x) => q.test(x)),
+        String(q),
+      );
+    }
+  });
+
+  it("states the build's remaining dependence on the repository secret", () => {
+    assert.match(
+      first.text,
+      /publish job still reads AGENT_KIT_APP_PRIVATE_KEY as a repository secret/,
+    );
+  });
+
+  it("never sets the Kill switch, and prints it as the last step", () => {
+    assert.ok(!JSON.stringify(fake.calls.map((c) => c.args)).includes(KILL));
+    assert.ok(!fake.state.variables.has(KILL));
+    const lines = first.text.trimEnd().split("\n");
+    assert.match(lines.at(-1), new RegExp(`\\$ gh variable set ${KILL} --body true`));
+    assert.match(lines.at(-2), /^Last, only when you have reviewed/);
+  });
+
+  it("is idempotent: a second run asks nothing and writes nothing", async () => {
+    const before_ = fake.writes().length;
+    const again = await setup(fake);
+    assert.equal(again.code, 0, again.text);
+    assert.equal(fake.writes().length, before_);
+    assert.equal(again.questions.length, 0);
+    assert.match(again.text, /Labels: all present/);
+    assert.match(again.text, /Control issue: pinned/);
+    assert.match(again.text, /left as they are/);
+    assert.match(again.text, /exists; left as it is/);
+  });
+});
+
+describe("factory setup confirmations", () => {
+  it("writes nothing when every answer is no, and says what it skipped", async () => {
+    const fake = fakeGitHub();
+    const r = await setup(fake, { answers: "n" });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(fake.writes().length, 0);
+    assert.match(r.text, /Skipped: Create labels, Create the Factory control issue/);
+  });
+
+  it("makes no App when the key's or the variable's write is declined", async () => {
+    const fake = fakeGitHub();
+    let flows = 0;
+    const r = await setup(fake, {
+      answers: (q) => (/Set the repository variable/.test(q) ? "n" : "y"),
+      appFlow: async () => {
+        flows += 1;
+        return { code: "x" };
+      },
+    });
+    assert.equal(flows, 0);
+    assert.ok(!fake.state.variables.has("AGENT_KIT_APP_ID"));
+    assert.equal(fake.state.environments.size, 0);
+    assert.match(r.text, /Skipped the App/);
+  });
+
+  it("leaves a half-set App alone", async () => {
+    const fake = fakeGitHub();
+    fake.state.variables.set("AGENT_KIT_APP_ID", "Iv1.old");
+    const r = await setup(fake);
+    assert.match(r.text, /only part of it is set \(AGENT_KIT_APP_ID\)/);
+    assert.equal(fake.state.variables.get("AGENT_KIT_APP_ID"), "Iv1.old");
+    assert.equal(fake.state.environments.size, 0);
+  });
+});
+
+describe("factory setup failures", () => {
+  it("exits 1 and stores no key when the App flow fails", async () => {
+    const fake = fakeGitHub();
+    const r = await setup(fake, {
+      appFlow: async () => {
+        throw new Error("nobody clicked Create");
+      },
+    });
+    assert.equal(r.code, 1);
+    assert.match(r.text, /the App was not created: nobody clicked Create/);
+    assert.equal(fake.state.secrets.get("env:factory-publish")?.size ?? 0, 0);
+    assert.match(r.text, /Run this again/);
+  });
+
+  it("refuses a ruleset file with a bypass actor or a factory/* context, and writes no ruleset", async () => {
+    for (const edit of [
+      (r) => ({
+        ...r,
+        bypass_actors: [{ actor_id: 1, actor_type: "Integration", bypass_mode: "always" }],
+      }),
+      (r) => {
+        r.rules
+          .find((x) => x.type === "required_status_checks")
+          .parameters.required_status_checks.push({ context: "factory/review" });
+        return r;
+      },
+    ]) {
+      const dir = join(tmp, "bad");
+      mkdirSync(join(dir, ".github/factory"), { recursive: true });
+      systemRunner("git", ["-C", dir, "init", "-q"]);
+      writeFileSync(
+        join(dir, RULESET_PATH),
+        JSON.stringify(edit(buildRuleset({ ciChecks: ["test"] }))),
+      );
+      const fake = fakeGitHub();
+      const out = [];
+      const code = await main(["factory", "setup"], {
+        cwd: dir,
+        stdout: (s) => out.push(s),
+        stderr: (s) => out.push(s),
+        runner: fake.runner,
+        env: {},
+        prompt: async () => "y",
+        appFlow: async () => ({ code: "abcdef1234567890" }),
+      });
+      assert.equal(code, 1, out.join("\n"));
+      assert.equal(fake.state.rulesets.length, 0);
+    }
+  });
+});
+
+describe("factory setup with a runner that cannot pass stdin", () => {
+  it("fails loudly instead of storing a key with no value", async () => {
+    const fake = fakeGitHub();
+    delete fake.runner.start;
+    const r = await setup(fake);
+    assert.equal(r.code, 1);
+    assert.match(r.text, /cannot pass a secret on stdin/);
+    assert.equal(fake.state.secrets.get("env:factory-publish")?.size ?? 0, 0);
+  });
+});
+
+describe("factory setup on a private repository of a Free plan", () => {
+  it("falls back to a repository secret when asked", async () => {
+    const fake = fakeGitHub({ private: true, free: true });
+    const r = await setup(fake);
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /Store the key as a repository secret instead|paid plan/);
+    assert.equal(fake.state.secrets.get("repo").get("AGENT_KIT_APP_PRIVATE_KEY"), PEM);
+    assert.equal(fake.state.environments.size, 0);
+    assert.ok(r.questions.some((q) => /repository secret instead/.test(q)));
+    assert.doesNotMatch(r.text, /publish job still reads/);
+  });
+
+  it("makes no App when the fallback is declined", async () => {
+    const fake = fakeGitHub({ private: true, free: true });
+    const r = await setup(fake, { answers: (q) => (/instead/.test(q) ? "n" : "y") });
+    assert.equal(fake.state.variables.size, 0);
+    assert.match(r.text, /Skipped the App/);
+  });
+});
+
+describe("factory setup on the Orchestrate engine", () => {
+  it("creates labels, the control issue and the ruleset, and no App or environment", async () => {
+    const fake = fakeGitHub();
+    const r = await setup(fake, { args: ["--engine", "orchestrate"] });
+    assert.equal(r.code, 0, r.text);
+    for (const l of SETUP_LABELS) assert.ok(fake.state.labels.has(l.name), l.name);
+    assert.equal(fake.state.issues.length, 1);
+    assert.equal(fake.state.rulesets.length, 1);
+    assert.equal(fake.state.environments.size, 0);
+    assert.equal(fake.state.variables.size, 0);
+    assert.equal(fake.state.secrets.size, 0);
+    assert.match(r.text, /Contents, Issues, Pull requests and Statuses write, Variables read/);
+    assert.ok(!JSON.stringify(fake.calls.map((c) => c.args)).includes(KILL));
+  });
+
+  it("prints the PAT steps: one repository, the exact permissions, where it is read from", async () => {
+    const fake = fakeGitHub();
+    const r = await setup(fake, { args: ["--engine", "orchestrate"] });
+    assert.equal(r.code, 0, r.text);
+    const lines = r.text.split("\n");
+    const at = lines.findIndex((l) => /fine-grained PAT/.test(l));
+    assert.ok(at >= 0, r.text);
+    const pat = lines.slice(at, at + 12).join("\n");
+    assert.match(pat, /1\. .*github\.com\/settings\/personal-access-tokens\/new/);
+    assert.match(pat, /2\. .*Only select repositories.*acme\/app/);
+    for (const perm of ["Contents", "Issues", "Pull requests", "Commit statuses"]) {
+      assert.match(pat, new RegExp(`${perm}: Read and write`));
+    }
+    assert.match(pat, /Variables: Read-only/);
+    assert.doesNotMatch(pat, /(Actions|Workflows|Administration|Secrets|Environments)\b/);
+    assert.match(pat, /AGENT_KIT_GITHUB_TOKEN/);
+    assert.match(pat, /op:\/\//);
+    assert.match(pat, /never `gh auth token`/i);
+    assert.match(pat, /docs\/factory\/host\.md/);
+    // The last step is engine-aware: nothing here says Callers.
+    assert.doesNotMatch(r.text, /pushed the Callers/);
+  });
+
+  it("prints no PAT steps on the Workflow engine", async () => {
+    const r = await setup(fakeGitHub());
+    assert.doesNotMatch(r.text, /fine-grained PAT|AGENT_KIT_GITHUB_TOKEN/);
+    assert.match(r.text, /pushed the Callers/);
+  });
+});
+
+describe("the App manifest and its flow", () => {
+  it("holds Contents and Pull requests write only, with no Workflows and no events", () => {
+    const m = buildManifest({
+      repo: "acme/app",
+      url: "https://github.com/acme/app",
+      redirectUrl: "http://127.0.0.1:1/callback",
+    });
+    assert.deepEqual(m.default_permissions, { contents: "write", pull_requests: "write" });
+    assert.deepEqual(m.default_events, []);
+    assert.equal(m.public, false);
+    assert.equal(m.hook_attributes.active, false);
+  });
+
+  it("serves the form on 127.0.0.1, and takes the code only with its own state", async () => {
+    const info = {
+      repo: "acme/app",
+      url: "https://github.com/acme/app",
+      host: "github.com",
+      owner: "acme",
+      inOrganization: true,
+    };
+    let url;
+    const flow = runManifestFlow({ repoInfo: info, announce: (u) => (url = u), timeoutMs: 5000 });
+    await new Promise((r) => setTimeout(r, 100));
+    assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+    const html = await (await fetch(url)).text();
+    const action = /action="([^"]+)"/.exec(html)[1];
+    assert.match(
+      action,
+      /^https:\/\/github\.com\/organizations\/acme\/settings\/apps\/new\?state=[0-9a-f]{32}$/,
+    );
+    const manifest = JSON.parse(
+      /name="manifest" value="([^"]+)"/.exec(html)[1].replaceAll("&quot;", '"'),
+    );
+    assert.equal(manifest.redirect_url, `${url}callback`);
+    assert.ok(!("workflows" in manifest.default_permissions));
+    const bad = await fetch(`${url}callback?state=nope&code=abcdef1234567890`);
+    assert.equal(bad.status, 400);
+    const state = action.split("state=")[1];
+    const good = await fetch(`${url}callback?state=${state}&code=abcdef1234567890`);
+    assert.equal(good.status, 200);
+    assert.deepEqual(await flow, { code: "abcdef1234567890" });
+  });
+
+  it("rejects on a timeout", async () => {
+    const info = {
+      repo: "acme/app",
+      url: "https://github.com/acme/app",
+      host: "github.com",
+      owner: "acme",
+      inOrganization: false,
+    };
+    await assert.rejects(
+      runManifestFlow({ repoInfo: info, announce: () => {}, timeoutMs: 50 }),
+      /nobody clicked Create/,
+    );
+  });
+});

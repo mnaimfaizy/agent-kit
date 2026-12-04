@@ -1,0 +1,13 @@
+{
+  "note": "the plan's own high tier stands over low rules",
+  "facts": {
+    "plan": {
+      "risk": "high",
+      "allowed_paths": ["src/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "tier": "high"
+  }
+}

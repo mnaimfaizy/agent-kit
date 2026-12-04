@@ -1,0 +1,15 @@
+{
+  "note": "a cleared trip with a bar that cannot be read acts as shadow",
+  "facts": {
+    "mode": "on",
+    "trip": {
+      "state": "cleared",
+      "barMet": null
+    }
+  },
+  "expect": {
+    "decision": "merge",
+    "mode": "shadow",
+    "tripped": "shadow bar unreadable"
+  }
+}

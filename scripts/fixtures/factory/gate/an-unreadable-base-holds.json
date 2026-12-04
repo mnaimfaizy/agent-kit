@@ -1,0 +1,10 @@
+{
+  "note": "an unreadable base holds",
+  "facts": {
+    "baseGreen": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["base CI unreadable"]
+  }
+}

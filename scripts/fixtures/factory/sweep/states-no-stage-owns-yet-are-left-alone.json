@@ -1,0 +1,30 @@
+{
+  "note": "needs-decision yields no action, and a ready-to-merge task with no pull request is noted and left alone.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 3,
+        "title": "Issue 3",
+        "labels": ["factory:ready-to-merge"],
+        "comments": []
+      },
+      {
+        "number": 4,
+        "title": "Issue 4",
+        "labels": ["factory:needs-decision"],
+        "comments": []
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 3,
+      "code": "ready-to-merge-without-a-pull-request",
+      "message": "In factory:ready-to-merge with no pull request on the build Attempt's branch: left alone."
+    }
+  ]
+}

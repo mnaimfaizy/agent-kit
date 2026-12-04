@@ -1,0 +1,21 @@
+{
+  "note": "mode on with a medium task outside auto tiers is a tier only hold",
+  "facts": {
+    "mode": "on",
+    "trip": {
+      "state": "none"
+    },
+    "plan": {
+      "risk": "medium",
+      "allowed_paths": ["src/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "tierOnly": true,
+    "tier": "medium",
+    "reasons": ["tier medium"],
+    "mode": "on"
+  }
+}

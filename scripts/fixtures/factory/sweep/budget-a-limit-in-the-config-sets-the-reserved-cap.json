@@ -1,0 +1,52 @@
+{
+  "note": "limits.plan.tokens is 4000000 in the factory config: the plan needs 4000000 and 2000000 spent leaves too little of 5000000.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 5000000,
+      "notify": [],
+      "limits": {
+        "plan": {
+          "turns": 40,
+          "minutes": 30,
+          "tokens": 4000000
+        }
+      }
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": [
+        {
+          "issue": 2,
+          "id": 50,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:release v=1 claim=x1 stage=build attempt=1 outcome=done tokens=2000000 -->\nFactory release.",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:00:00Z"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "daily-cap-wait",
+      "message": "the plan Stage (cap 4000000) does not fit the Daily cap: 2000000 spent + 0 reserved of 5000000 tokens (budget.daily_tokens): the task waits"
+    }
+  ]
+}

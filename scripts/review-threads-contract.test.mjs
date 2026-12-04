@@ -11,7 +11,11 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  blockingFindings,
   checkReport,
+  isNitBody,
+  renderReport,
+  reviewHeader,
   reviewerThreads,
   planReplies,
   renderOpenThreads,
@@ -351,5 +355,67 @@ describe("the open-threads block", () => {
 
   it("says so when there are none", () => {
     assert.match(renderOpenThreads([]), /no review threads/);
+  });
+});
+
+describe("the Factory's strict header on the Review report (ADR 0035)", () => {
+  const HEAD = "a".repeat(40);
+  const report = (header) =>
+    renderReport({
+      entries: [],
+      fixed: {},
+      checked: {},
+      harness: "codex",
+      runUrl: "https://github.com/o/r/actions/runs/1",
+      header,
+    });
+
+  it("leaves the report byte-identical without the header", () => {
+    assert.ok(!report(undefined).includes("agent-kit-review"));
+    assert.equal(report(undefined), report(null));
+  });
+
+  it("puts one header line right under the title when it is asked for", () => {
+    const header = reviewHeader({ head: HEAD, blocking: 0 });
+    const lines = report(header).split("\n");
+    assert.equal(lines[1], `<!-- agent-kit-review v=1 result=pass head=${HEAD} blocking=0 -->`);
+    assert.equal(lines.filter((l) => l.includes("agent-kit-review")).length, 1);
+  });
+
+  it("writes fail with the count when anything above nit is open", () => {
+    assert.equal(
+      reviewHeader({ head: HEAD, blocking: 2 }),
+      `<!-- agent-kit-review v=1 result=fail head=${HEAD} blocking=2 -->`,
+    );
+  });
+
+  it("reads a nit by its first line, after the kit's moved note", () => {
+    assert.equal(isNitBody("nit: rename this"), true);
+    assert.equal(isNitBody("NIT: rename this"), true);
+    assert.equal(isNitBody("Nit: second line\nnit: x"), true);
+    assert.equal(isNitBody("A real bug.\nnit: not first"), false);
+    assert.equal(isNitBody("nitpick: not the marker"), false);
+    assert.equal(isNitBody("**Moved here by Agent-kit:** it names `a.js:1`.\n\nnit: small"), true);
+    assert.equal(isNitBody("**Moved here by Agent-kit:** it names `a.js:1`.\n\nBroken."), false);
+  });
+
+  it("counts open threads above nit, less resolved, nit and a silent declined one", () => {
+    const open = (body, extra = {}) => ({
+      resolved: false,
+      body,
+      verdict: null,
+      replied_after_verdict: false,
+      ...extra,
+    });
+    const threads = [
+      open("A bug."),
+      open("nit: style"),
+      open("Fixed already.", { resolved: true }),
+      open("Declined one.", { verdict: "declined" }),
+      open("Declined, reviewer disagreed.", { verdict: "declined", replied_after_verdict: true }),
+      open("Addressed.", { verdict: "addressed" }),
+    ];
+    assert.equal(blockingFindings(threads, [{ body: "New bug." }, { body: "nit: new nit" }]), 4);
+    assert.equal(blockingFindings([], []), 0);
   });
 });

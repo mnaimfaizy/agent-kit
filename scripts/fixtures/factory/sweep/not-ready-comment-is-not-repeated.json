@@ -1,0 +1,31 @@
+{
+  "note": "The explaining comment is already the last one: only the move is repeated.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 8,
+        "title": "Issue 8",
+        "labels": ["factory:queued"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note reason=not-ready -->\nThis issue was queued without `ready-for-agent`, so the Factory moved it to `factory:needs-decision`. Once it is triaged and carries `ready-for-agent`, a person can set `factory:queued` again."
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "set-state",
+      "issue": 8,
+      "from": "queued",
+      "to": "needs-decision",
+      "reason": "missing-ready-for-agent"
+    }
+  ]
+}

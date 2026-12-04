@@ -1,0 +1,11 @@
+{
+  "note": "a person's risk label raises the tier",
+  "facts": {
+    "labels": ["risk:medium"]
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "medium",
+    "tierOnly": true
+  }
+}

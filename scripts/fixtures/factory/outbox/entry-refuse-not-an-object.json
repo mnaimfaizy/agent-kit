@@ -1,0 +1,14 @@
+{
+  "note": "an entry that is a string",
+  "entries": ["delegate"],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "unknown",
+        "reason": "an entry is an object"
+      }
+    ]
+  }
+}

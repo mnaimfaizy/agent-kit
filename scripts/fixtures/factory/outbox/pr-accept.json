@@ -1,0 +1,20 @@
+{
+  "note": "a pull request after a push",
+  "entries": [
+    {
+      "kind": "push",
+      "bundle": "build.bundle",
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "kind": "pr",
+      "title": "Add factory mode",
+      "body": "What and why."
+    }
+  ],
+  "expect": {
+    "accepted": [0, 1],
+    "refused": []
+  }
+}

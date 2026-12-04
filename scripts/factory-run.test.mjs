@@ -1,0 +1,615 @@
+// `agent-kit factory run` through the CLI's `main` (#521), over a fake runner that plays
+// GitHub: the token refusal, a live lease refusal naming the host, missing secrets exiting
+// with a named cause, the preview line, one `--once` sweep, and the drain on a signal.
+// Nothing reaches GitHub, a sandbox, a Launcher or the OS.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { main } from "../cli/src/cli.mjs";
+import { renderLease } from "../cli/src/factory/engine/lease.mjs";
+import { parseDuration } from "../cli/src/factory/run/command.mjs";
+import { readSecrets } from "../cli/src/factory/run/secrets.mjs";
+import { checkToken } from "../cli/src/factory/run/token.mjs";
+
+const NOW = Date.parse("2026-12-03T10:00:00Z");
+const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
+const STATES = [
+  "queued",
+  "planning",
+  "planned",
+  "building",
+  "reviewing",
+  "checking",
+  "ready-to-merge",
+  "merged",
+  "needs-decision",
+];
+
+/** A runner that answers what the engine asks of GitHub, and records every call. */
+function fakeGithub({
+  oauthScopes = false,
+  repos = ["o/r"],
+  control = true,
+  controlComments = [],
+  variable = "true",
+  issues = [],
+} = {}) {
+  const calls = [];
+  const comments = [...controlComments];
+  let nextId = 500;
+  const posted = new Map();
+  const runner = (cmd, args, opts = {}) => {
+    calls.push({ cmd, args, env: opts.env });
+    if (cmd !== "gh") return { status: null, stdout: "", stderr: `${cmd}: ENOENT` };
+    const joined = args.join(" ");
+    if (joined === "api -i user") {
+      return ok(
+        `HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n${oauthScopes ? "X-Oauth-Scopes: repo\r\n" : ""}\r\n{"login":"dev-user"}`,
+      );
+    }
+    if (joined.includes("collaborators/dev-user/permission")) return ok("write\n");
+    if (args[1]?.startsWith("user/repos"))
+      return ok(JSON.stringify([repos.map((full_name) => ({ full_name }))]));
+    if (joined.includes("issues?state=open")) {
+      return ok(
+        JSON.stringify([
+          control
+            ? [{ number: 1, user: { login: "dev-user" }, body: "<!-- factory:control -->" }]
+            : [],
+        ]),
+      );
+    }
+    if (args[1] === "graphql" && joined.includes("issue(number:")) {
+      return ok(
+        JSON.stringify({
+          data: {
+            repository: {
+              issue: {
+                comments: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: comments.map((c) => ({
+                    databaseId: c.id,
+                    author: { login: "dev-user" },
+                    editor: null,
+                    body: c.body,
+                    createdAt: "2026-12-03T09:00:00Z",
+                  })),
+                },
+              },
+            },
+          },
+        }),
+      );
+    }
+    if (args[1] === "graphql") {
+      const repository = {};
+      STATES.forEach((s, i) => {
+        repository[`s${i}`] = {
+          pageInfo: { hasNextPage: false },
+          nodes: issues
+            .filter((n) => n.labels.includes(`factory:${s}`))
+            .map((n) => ({
+              number: n.number,
+              title: "t",
+              labels: { nodes: n.labels.map((name) => ({ name })) },
+              comments: {
+                nodes: [
+                  ...(n.comments ?? []),
+                  ...(posted.get(String(n.number)) ?? []).map((c) => ({
+                    databaseId: c.id,
+                    author: { login: c.user.login },
+                    editor: null,
+                    body: c.body,
+                    createdAt: c.created_at,
+                  })),
+                ],
+              },
+              closedByPullRequestsReferences: { nodes: [] },
+            })),
+        };
+      });
+      return ok(JSON.stringify({ data: { repository } }));
+    }
+    const file = args[args.indexOf("--input") + 1];
+    if (args.includes("--input") && file !== "-") {
+      const body = JSON.parse(readFileSync(file, "utf8")).body;
+      const at = args.find((a) => /issues\/comments\/\d+$/.test(a));
+      if (at) {
+        const id = Number(at.split("/").at(-1));
+        const c = comments.find((x) => x.id === id);
+        if (c) c.body = body;
+        return ok("{}");
+      }
+      const id = nextId++;
+      comments.push({ id, body });
+      return ok(JSON.stringify({ id, html_url: "u" }));
+    }
+    const issueComments = joined.match(/repos\/o\/r\/issues\/(\d+)\/comments/);
+    if (issueComments && args.includes("--paginate")) {
+      return ok(JSON.stringify([posted.get(issueComments[1]) ?? []]));
+    }
+    if (issueComments && args.includes("POST")) {
+      const id = nextId++;
+      const body = args.find((a) => a.startsWith("body=")).slice(5);
+      posted.set(issueComments[1], [
+        ...(posted.get(issueComments[1]) ?? []),
+        { id, user: { login: "dev-user" }, body, created_at: "2026-12-03T10:00:00Z" },
+      ]);
+      return ok(JSON.stringify({ id }));
+    }
+    if (joined.includes("actions/variables/AGENT_KIT_FACTORY_ENABLED")) {
+      return variable === null
+        ? { status: 1, stdout: "", stderr: "HTTP 404" }
+        : ok(`${variable}\n`);
+    }
+    if (joined.includes("contents/"))
+      return { status: 1, stdout: "", stderr: "HTTP 404 Not Found" };
+    if (joined.includes("--jq .default_branch")) return ok("main\n");
+    return ok("{}");
+  };
+  runner.start = async () => ({ status: 0, aborted: false, stdout: Buffer.alloc(0), stderr: "" });
+  return { runner, calls, comments };
+}
+
+const GOOD_ENV = {
+  AGENT_KIT_GITHUB_TOKEN: "github_pat_" + "a".repeat(30),
+  ANTHROPIC_API_KEY: "sk-ant-x",
+};
+
+async function runCli(argv, { github = fakeGithub(), env = GOOD_ENV, host = {}, signals } = {}) {
+  const stdout = [];
+  const stderr = [];
+  const code = await main(argv, {
+    cwd: process.cwd(),
+    stdout: (s) => stdout.push(s),
+    stderr: (s) => stderr.push(s),
+    runner: github.runner,
+    env,
+    clock: () => NOW,
+    ...(signals ? { signals } : {}),
+    engineHost: {
+      host: "alpha",
+      home: "/nowhere",
+      pid: 4242,
+      sleep: async () => {},
+      uuid: () => "me",
+      fs: memoryFs(),
+      alive: () => true,
+      platform: "linux",
+      ...host,
+    },
+  });
+  return { code, out: stdout.join("\n"), err: stderr.join("\n"), github };
+}
+
+function memoryFs() {
+  const files = new Map();
+  return {
+    files,
+    mkdirSync() {},
+    writeFileSync(path, body, { flag } = {}) {
+      if (flag === "wx" && files.has(path))
+        throw Object.assign(new Error("exists"), { code: "EEXIST" });
+      files.set(path, body);
+    },
+    readFileSync: (path) => files.get(path),
+    rmSync: (path) => files.delete(path),
+    // The runs folder: nothing in it, so the start-up collection has nothing to do.
+    existsSync: () => false,
+    readdirSync: () => [],
+    statSync: () => ({ mtimeMs: 0 }),
+    chmodSync() {},
+  };
+}
+
+const sentTokens = (github) =>
+  github.calls
+    .filter((c) => c.env?.GH_TOKEN)
+    .every((c) => c.env.GH_TOKEN === GOOD_ENV.AGENT_KIT_GITHUB_TOKEN);
+
+test("the startup marks the engine preview", async () => {
+  const { out, code } = await runCli(["factory", "run", "--once", "--repo", "o/r"]);
+  assert.equal(code, 0);
+  assert.match(out, /agent-kit factory run /);
+  assert.match(out, /Orchestrate engine \(preview\)/);
+  assert.match(out, /as dev-user on alpha/);
+});
+
+test("missing secrets exit 2 with a named cause, and nothing is sent to GitHub", async () => {
+  const none = await runCli(["factory", "run", "--repo", "o/r"], { env: {} });
+  assert.equal(none.code, 2);
+  assert.match(none.err, /AGENT_KIT_GITHUB_TOKEN is not set/);
+  assert.match(none.err, /never uses gh auth token/);
+  assert.equal(none.github.calls.length, 0);
+  const noKey = await runCli(["factory", "run", "--repo", "o/r"], {
+    env: { AGENT_KIT_GITHUB_TOKEN: GOOD_ENV.AGENT_KIT_GITHUB_TOKEN },
+  });
+  assert.equal(noKey.code, 2);
+  assert.match(noKey.err, /no model credential: set one of/);
+  assert.equal(noKey.github.calls.length, 0);
+});
+
+test("an op:// token that op cannot read is refused with its cause", () => {
+  const runner = (cmd, args) => {
+    assert.deepEqual([cmd, ...args], ["op", "read", "--no-newline", "op://Private/GitHub/token"]);
+    return { status: 1, stdout: "", stderr: "[ERROR] not signed in" };
+  };
+  const secrets = readSecrets({
+    env: { AGENT_KIT_GITHUB_TOKEN: "op://Private/GitHub/token", ANTHROPIC_API_KEY: "k" },
+    runner,
+  });
+  assert.match(secrets.refused, /1Password reference that op read could not resolve/);
+  const read = readSecrets({
+    env: { AGENT_KIT_GITHUB_TOKEN: "op://v/i/f", ANTHROPIC_API_KEY: "op://v/i/k" },
+    runner: () => ({ status: 0, stdout: "tok123\n", stderr: "" }),
+  });
+  assert.equal(read.token, "tok123");
+  assert.equal(read.modelEnv.ANTHROPIC_API_KEY, "tok123");
+});
+
+test("a token that reaches more than this repository is refused", async () => {
+  const classic = await runCli(["factory", "run", "--repo", "o/r"], {
+    env: { ...GOOD_ENV, AGENT_KIT_GITHUB_TOKEN: "ghp_" + "b".repeat(30) },
+  });
+  assert.equal(classic.code, 1);
+  assert.match(classic.err, /classic token/);
+  const scoped = await runCli(["factory", "run", "--repo", "o/r"], {
+    github: fakeGithub({ oauthScopes: true }),
+  });
+  assert.equal(scoped.code, 1);
+  assert.match(scoped.err, /classic token \(it carries OAuth scopes\)/);
+  const wide = await runCli(["factory", "run", "--repo", "o/r"], {
+    github: fakeGithub({ repos: ["o/r", "o/other", "o/third"] }),
+  });
+  assert.equal(wide.code, 1);
+  assert.match(wide.err, /reaches 3 repositories \(also o\/other, o\/third\), not only o\/r/);
+  const elsewhere = await runCli(["factory", "run", "--repo", "o/r"], {
+    github: fakeGithub({ repos: ["o/other"] }),
+  });
+  assert.equal(elsewhere.code, 1);
+  assert.match(elsewhere.err, /does not reach o\/r|reaches/);
+  // Nothing was written: the refusal came before the lease and the sweep.
+  assert.ok(!wide.github.calls.some((c) => c.args.includes("--input")));
+});
+
+test("checkToken lets an unreadable reach through with a notice", () => {
+  const gh = (args) =>
+    args[0] === "api" && args[1] === "-i"
+      ? ok('HTTP/2 200\r\n\r\n{"login":"me"}')
+      : { status: 1, stdout: "", stderr: "HTTP 403" };
+  const checked = checkToken({ gh, repo: "o/r", token: "github_pat_x" });
+  assert.equal(checked.login, "me");
+  assert.match(checked.notice, /reach could not be read/);
+});
+
+test("a live Engine lease refuses a second engine and names the host that holds it", async () => {
+  const lease = renderLease({ id: "other", host: "beta-box", expires: "2026-12-03T10:03:00Z" });
+  const github = fakeGithub({ controlComments: [{ id: 9, body: lease }] });
+  const refused = await runCli(["factory", "run", "--repo", "o/r"], { github });
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /a live Engine lease is held by beta-box until 2026-12-03T10:03:00Z/);
+  // No sweep ran: only reads, and the lease comment is untouched.
+  assert.ok(!github.calls.some((c) => c.args.includes("--input")));
+  // The same lease, expired: the engine starts.
+  const old = renderLease({ id: "other", host: "beta-box", expires: "2026-12-03T09:59:00Z" });
+  const taken = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    github: fakeGithub({ controlComments: [{ id: 9, body: old }] }),
+  });
+  assert.equal(taken.code, 0);
+});
+
+test("a live local lockfile refuses a second engine on this machine, naming the host", async () => {
+  const fs = memoryFs();
+  const first = await runCli(["factory", "run", "--once", "--repo", "o/r"], { host: { fs } });
+  assert.equal(first.code, 0);
+  // Left behind by a process that is still alive: a different engine in the same state dir.
+  fs.writeFileSync(
+    "/nowhere/.agent-kit/factory/o/r/engine.lock",
+    JSON.stringify({ pid: 99, host: "gamma" }),
+  );
+  const second = await runCli(["factory", "run", "--once", "--repo", "o/r"], { host: { fs } });
+  assert.equal(second.code, 1);
+  assert.match(second.err, /another engine runs o\/r on gamma \(process 99\)/);
+});
+
+test("a repository with no control issue is told to run factory setup", async () => {
+  const github = fakeGithub({ control: false });
+  const { code, err } = await runCli(["factory", "run", "--repo", "o/r"], { github });
+  assert.equal(code, 1);
+  assert.match(err, /no Factory control issue: run agent-kit factory setup first/);
+});
+
+test("the PAT reaches gh in the environment of each call and never in an argument", async () => {
+  const { github } = await runCli(["factory", "run", "--once", "--repo", "o/r"]);
+  assert.ok(github.calls.length > 3);
+  assert.ok(sentTokens(github));
+  assert.ok(
+    github.calls.every((c) => !c.args.some((a) => a.includes(GOOD_ENV.AGENT_KIT_GITHUB_TOKEN))),
+  );
+  assert.ok(github.calls.every((c) => !c.args.some((a) => a.includes("sk-ant-x"))));
+});
+
+test("--once sweeps with the Kill switch and starts the plan Stage of a queued task as the PAT's user", async () => {
+  const github = fakeGithub({
+    issues: [{ number: 7, labels: ["factory:queued", "ready-for-agent"] }],
+  });
+  const { code, out } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    github,
+    host: { launch: async () => 1 },
+  });
+  assert.equal(code, 0);
+  assert.match(out, /done: claim #7 plan attempt 1/);
+  // The Claim is the engine's own, and the user is assigned.
+  const claim = github.calls.find(
+    (c) => c.args.join(" ").includes("issues/7/comments") && c.args.includes("-f"),
+  );
+  assert.match(
+    claim.args.find((a) => a.startsWith("body=")),
+    /engine=orchestrate/,
+  );
+  assert.ok(github.calls.some((c) => c.args.join(" ").includes("issues/7/assignees")));
+});
+
+test("the Kill switch off drains: nothing is claimed", async () => {
+  const github = fakeGithub({
+    variable: "false",
+    issues: [{ number: 7, labels: ["factory:queued", "ready-for-agent"] }],
+  });
+  const { code, out } = await runCli(["factory", "run", "--once", "--repo", "o/r"], { github });
+  assert.equal(code, 0);
+  assert.match(out, /AGENT_KIT_FACTORY_ENABLED is not exactly `true`/);
+  assert.ok(!github.calls.some((c) => c.args.join(" ").includes("issues/7/comments")));
+});
+
+test("the first signal drains and exits 0; the second stops at once with 130", async () => {
+  const handlers = new Map();
+  const signals = {
+    on: (name, fn) => handlers.set(name, fn),
+    off: (name) => handlers.delete(name),
+  };
+  // The loop naps; the test sends the signal while it does (once: the drain's lease
+  // keep-alive naps too).
+  let sent = false;
+  const first = await runCli(["factory", "run", "--repo", "o/r"], {
+    signals,
+    host: {
+      sleep: async (ms, signal) => {
+        if (ms === 60_000 && !sent) {
+          sent = true;
+          handlers.get("SIGINT")();
+        } else if (ms !== 60_000)
+          await new Promise((resolve) => signal?.addEventListener("abort", resolve));
+      },
+    },
+  });
+  assert.equal(first.code, 0);
+  assert.match(first.out, /draining: no new Claims/);
+  assert.match(first.out, /factory run: stopped/);
+  const second = await runCli(["factory", "run", "--repo", "o/r"], {
+    signals,
+    host: {
+      sleep: async () => {
+        handlers.get("SIGINT")();
+        handlers.get("SIGINT")();
+      },
+    },
+  });
+  assert.equal(second.code, 130);
+  assert.match(second.out, /stopping at once/);
+  // The lease was let go both times.
+  assert.equal(handlers.size, 0);
+});
+
+test("the poll interval is at least 30 seconds, and a duration must parse", async () => {
+  const fast = await runCli(["factory", "run", "--repo", "o/r", "--poll", "10s"]);
+  assert.equal(fast.code, 2);
+  assert.match(fast.err, /at least 30 seconds/);
+  const bad = await runCli(["factory", "run", "--repo", "o/r", "--drain", "soon"]);
+  assert.equal(bad.code, 2);
+  assert.match(bad.err, /--drain is a duration/);
+  assert.equal(parseDuration("90s"), 90_000);
+  assert.equal(parseDuration("10m"), 600_000);
+  assert.equal(parseDuration("2h"), 7_200_000);
+  assert.equal(parseDuration("45"), 45_000);
+  assert.equal(parseDuration("x"), null);
+});
+
+test("run takes its own flags only, and the other subcommands refuse them", async () => {
+  const dry = await runCli(["factory", "run", "--dry-run"]);
+  assert.equal(dry.code, 2);
+  assert.match(dry.err, /factory run does not take --dry-run/);
+  const sweep = await runCli(["factory", "sweep", "--once"]);
+  assert.equal(sweep.code, 2);
+  assert.match(sweep.err, /factory sweep does not take --once/);
+});
+
+test("the runner `factory run` gets may run the engine's tools and nothing else", async () => {
+  const { allowedCommands } = await import("../cli/src/exec.mjs");
+  const list = allowedCommands("factory-run");
+  for (const cmd of ["git", "gh", "op", "docker", "caffeinate", "systemd-inhibit"]) {
+    assert.ok(list.includes(cmd), cmd);
+  }
+  assert.ok(!list.includes("sh") && !list.includes("bash"));
+  assert.deepEqual(allowedCommands("doctor"), ["git", "gh"]);
+});
+
+test("a Ctrl-C while the engine starts up still drains: no sweep, the lease let go, the lock removed", async () => {
+  const handlers = new Map();
+  const signals = {
+    on: (name, fn) => handlers.set(name, fn),
+    off: (name) => handlers.delete(name),
+  };
+  const github = fakeGithub();
+  const inner = github.runner;
+  let fired = false;
+  github.runner = Object.assign(
+    (cmd, args, opts) => {
+      if (!fired && args.join(" ") === "api -i user") {
+        fired = true;
+        handlers.get("SIGINT")();
+      }
+      return inner(cmd, args, opts);
+    },
+    { start: inner.start },
+  );
+  const fs = memoryFs();
+  const { code, out } = await runCli(["factory", "run", "--repo", "o/r"], {
+    github,
+    signals,
+    host: { fs },
+  });
+  assert.equal(code, 0);
+  assert.match(out, /draining/);
+  assert.doesNotMatch(out, /factory sweep:/);
+  assert.match(github.comments[0].body, /released=1/);
+  assert.equal(fs.files.size, 0);
+});
+
+test("--once waits for its Stages, and a Ctrl-C meanwhile drains them: the cut Stage's Claim is released stopped", async () => {
+  const handlers = new Map();
+  const signals = {
+    on: (name, fn) => handlers.set(name, fn),
+    off: (name) => handlers.delete(name),
+  };
+  const github = fakeGithub({
+    issues: [{ number: 7, labels: ["factory:queued", "ready-for-agent"] }],
+  });
+  // The Stage never finishes on its own: it ends when its run is cancelled.
+  const plan = ({ signal }) =>
+    new Promise((resolve) => {
+      setImmediate(() => handlers.get("SIGINT")());
+      signal.addEventListener("abort", () => resolve({ outcome: "cancelled" }));
+    });
+  const { code, out } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    github,
+    signals,
+    host: { pipelines: { plan } },
+  });
+  assert.equal(code, 0);
+  assert.match(out, /draining/);
+  assert.match(out, /drain: released plan Claim .* on #7 \(stopped\)/);
+});
+
+// --- #523: Run Records and `--upload-raw`
+
+const RAW_ENV = {
+  ...GOOD_ENV,
+  AGENT_KIT_RAW_SINK_ENDPOINT: "https://s3.example.test",
+  AGENT_KIT_RAW_SINK_BUCKET: "raw-bucket",
+  AGENT_KIT_RAW_SINK_REGION: "us-east-1",
+  ORCHESTRATE_S3_ACCESS_KEY_ID: "AKIAFAKEKEYID",
+  ORCHESTRATE_S3_SECRET_ACCESS_KEY: "fakeSecretAccessKey",
+};
+
+test("--upload-raw without its settings refuses the start with exit 2, naming what is missing", async () => {
+  const { code, err, github } = await runCli(["factory", "run", "--repo", "o/r", "--upload-raw"]);
+  assert.equal(code, 2);
+  assert.match(err, /--upload-raw needs AGENT_KIT_RAW_SINK_ENDPOINT/);
+  assert.match(err, /ORCHESTRATE_S3_SECRET_ACCESS_KEY/);
+  assert.equal(github.calls.length, 0);
+});
+
+test("the startup line says whether raw upload is on, and no request reaches the bucket either way", async () => {
+  const sent = [];
+  const fetch = async (url) => {
+    sent.push(String(url));
+    return new Response("{}", { status: 404 });
+  };
+  const on = await runCli(["factory", "run", "--once", "--repo", "o/r", "--upload-raw"], {
+    env: RAW_ENV,
+    host: { fetch },
+  });
+  assert.equal(on.code, 0);
+  assert.match(on.out, /raw upload on/);
+  const off = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    env: RAW_ENV,
+    host: { fetch },
+  });
+  assert.equal(off.code, 0);
+  assert.match(off.out, /raw upload off/);
+  assert.match(off.out, /notice: no Run Record will be kept: AGENT_KIT_RECORDS_SINK is not set/);
+  assert.deepEqual(sent, [], "nothing ran, so nothing was sent");
+  assert.ok(!`${on.out}${on.err}${off.out}${off.err}`.includes("fakeSecretAccessKey"));
+});
+
+test("the other subcommands refuse --upload-raw", async () => {
+  const sweep = await runCli(["factory", "sweep", "--upload-raw"]);
+  assert.equal(sweep.code, 2);
+  assert.match(sweep.err, /factory sweep does not take --upload-raw/);
+});
+
+test("a Stage the engine runs leaves its own Run Record in the Sink and its folder under the home directory", async () => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } = await import("node:fs");
+  const nodeFs = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "d523home-"));
+  try {
+    const written = [];
+    const headers = [];
+    const fetch = async (url, init = {}) => {
+      headers.push(init.headers?.authorization);
+      const u = new URL(url);
+      if (u.pathname === "/repos/o/sink") return Response.json({ private: true });
+      if ((init.method ?? "GET") === "GET") return new Response("{}", { status: 404 });
+      written.push([
+        decodeURIComponent(u.pathname),
+        JSON.parse(Buffer.from(JSON.parse(init.body).content, "base64").toString()),
+      ]);
+      return Response.json({}, { status: 201 });
+    };
+    const github = fakeGithub({
+      issues: [{ number: 7, labels: ["factory:queued", "ready-for-agent"] }],
+    });
+    const { code, err, out } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+      github,
+      env: {
+        ...GOOD_ENV,
+        AGENT_KIT_RECORDS_SINK: "o/sink",
+        AGENT_KIT_RECORDS_TOKEN: "ghp_SINKSECRET",
+      },
+      host: {
+        home,
+        fs: nodeFs,
+        fetch,
+        nonce: undefined,
+        pipelines: {
+          plan: async (ctx) => {
+            const dir = ctx.runDir(ctx.claim);
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(join(dir, "session.log"), "transcript");
+            writeFileSync(join(dir, "usage.json"), '{"tokens":321,"stopped":null}');
+            ctx.trace.launcherCode = 0;
+            return { outcome: "done" };
+          },
+        },
+      },
+    });
+    assert.equal(code, 0, err);
+    assert.equal(written.length, 1);
+    const [path, record] = written[0];
+    assert.match(
+      path,
+      /^\/repos\/o\/sink\/contents\/records\/github\.com\/o\/r\/dev-user\/orc-7-1-[0-9a-f]{8}\.json$/,
+    );
+    assert.equal(record.run.engine, "orchestrate");
+    assert.equal(record.run.stage, "plan");
+    assert.equal(record.run.task, 7);
+    assert.equal(record.run.tokens, 321);
+    assert.equal(record.run.exit, "completed");
+    assert.equal(record.run.raw_upload, false);
+    const runId = record.run.id;
+    assert.ok(
+      existsSync(join(home, ".agent-kit", "factory", "o", "r", "runs", runId, "session.log")),
+    );
+    assert.ok(headers.every((h) => h === undefined || h === "Bearer ghp_SINKSECRET"));
+    assert.ok(!`${out}${err}`.includes("SINKSECRET"), "the token is in no log line");
+    assert.ok(
+      !github.calls.some((c) => JSON.stringify(c).includes("SINKSECRET")),
+      "and in no gh call: it is not the PAT",
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

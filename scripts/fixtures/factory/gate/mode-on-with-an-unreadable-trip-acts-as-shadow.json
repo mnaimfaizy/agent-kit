@@ -1,0 +1,12 @@
+{
+  "note": "mode on with a trip that cannot be read acts as shadow and says so",
+  "facts": {
+    "mode": "on"
+  },
+  "expect": {
+    "decision": "merge",
+    "mode": "shadow",
+    "tripped": "trip unreadable",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

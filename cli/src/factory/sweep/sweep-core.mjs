@@ -1,0 +1,1781 @@
+// The sweep core: one tracker read, the config, the Kill switch and the clock
+// in; an ordered list of actions out. It does no IO and reads no clock, no
+// environment and no randomness of its own: the nonce of a new Claim comes from
+// `ctx.nonce`, which the shell supplies (and a test fixes). It judges nothing
+// about a Stage's work. ADR 0034, ADR 0037; the contract suite is
+// scripts/factory-sweep-core.test.mjs over the fixtures in
+// scripts/fixtures/factory/sweep/.
+//
+// It covers `queued`, the first Claim and the plan Stage's result:
+//
+//   queued + ready-for-agent   -> claim, set-state planning, start-stage plan
+//   queued, no ready-for-agent -> comment why, set-state needs-decision
+//   a Claim that expired       -> release (expired), back to queued
+//                                 (or needs-decision once Attempts run out)
+//   planning + a valid plan    -> set-state planned, release (done)
+//   planning + a failed or
+//     malformed plan           -> release (failed), back to queued: one failed Attempt
+//   planned + a valid plan     -> claim, set-state building, start-stage build
+//   building + an open PR on this Attempt's branch with green CI
+//                              -> set-state reviewing, release (done)
+//   building + red CI, or a failure note for the Claim
+//                              -> release (failed), back to planned: one failed Attempt
+//   building + a wider-paths Decision Request for the Claim
+//                              -> release (question), set-state needs-decision
+//   a build Claim that expired -> release (expired), back to planned
+//                                 (or needs-decision once Attempts run out)
+//   reviewing + no review Claim, or one that expired
+//                              -> claim review, start-stage review
+//   reviewing + the engine's `factory/review` success on the PR's head
+//                              -> set-state checking, release (done)
+//   reviewing + the engine's `factory/review` failure
+//                              -> comment the findings, release (failed),
+//                                 claim build, set-state building, start-stage build
+//                                 (or needs-decision once Attempts run out)
+//   checking + the engine's `factory/qa` success and `factory/security` `passed`
+//     on the PR's head       -> set-state ready-to-merge
+//   checking + either the engine's check a failure
+//                              -> comment (no findings), claim build,
+//                                 set-state building, start-stage build
+//                                 (or needs-decision once Attempts run out)
+//   A Stage check counts only when its creator is the engine's identity
+//   (ADR 0035): a status from anyone else is ignored, as if it were not there.
+//
+//   planning + a valid plan with questions, or held by plan_approval, or for an
+//     issue with no acceptance criteria
+//                              -> post-decision-request, release (question),
+//                                 set-state needs-decision
+//   queued + a Decision Request with an empty answer
+//                              -> comment naming it, set-state needs-decision
+//   queued + an answered Decision Request
+//                              -> the Attempt count starts again from it; an approved plan
+//                                 goes straight to planned, else the plan Stage runs again
+//                                 (the answers reach its brief). Answering alone moves
+//                                 nothing: `needs-decision` is left only by a person.
+//
+// Expiry, `error` and the limit (docs/factory/attempts.md):
+//
+//   an expired Claim           -> cancel-stage (by its nonce), release (expired)
+//   reviewing + an `error` check newer than the live review Claim
+//                              -> release (error), claim review again: free the
+//                                 first time in a row, one failed Attempt each
+//                                 `error` after it
+//   max_attempts failed Attempts
+//                              -> post-decision-request (kind `attempts`, once),
+//                                 set-state needs-decision
+//
+// A plan that splits (docs/factory/split.md, #508):
+//
+//   planning (or an approved plan in queued) + a valid plan with `split`
+//                              -> split (the shell creates each child as a queued sub-issue, links
+//                                 the blockers, lists the children in a comment), release (done),
+//                                 remove-label (the parent's Factory state)
+//   a child whose own plan splits
+//                              -> post-decision-request, release (question), set-state
+//                                 needs-decision: one level only
+//   a queued child whose parent is still splitting -> waits
+//   a child in `merged`, or one the gate records merged now, whose siblings are all merged
+//                              -> close-parent (before that child's own set-state merged)
+//
+// Pause and drain (docs/factory/pause.md):
+//
+//   factory:paused (a write user's)
+//                              -> per live Claim: cancel-stage (by its nonce), release
+//                                 (paused): never an Attempt; nothing else starts or moves
+//   the label removed, the newest Claim released `paused`
+//     planning / building      -> set-state queued / planned (resumed); the other states
+//                                 pick up from their own evidence
+//   a Kill switch that is not exactly `true`
+//                              -> one notice and nothing else: no Claim, move, comment or
+//                                 merge; a running Stage finishes and is read when it is on
+//
+// Every other state is observed only: its issue yields no action. The ordered
+// list holds, per issue and in ascending issue number, the actions in the order
+// the shell must apply them. If one fails, the shell skips that issue's later
+// actions (so a Claim that is not read back never moves the issue).
+//
+//   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
+//                                 copy-stage-checks, merge (`on` only), set-state merged or checking
+//   merge.mode on              -> the trip (gate/trip.mjs), as the shell read it into `read.trip`:
+//                                 a new one writes its marker on the control issue (trip-marker)
+//
+// The Daily cap (docs/factory/budget.md, ADR 0042), when the config or the owner's
+// variable names one (`config.budget`, `config.daily_override`, `read.spend`,
+// `read.control`):
+//
+//   a Claim to write       -> only if spent today + the full cap of every Stage still running
+//                             + its own cap fit the cap; else the task waits (a notice) and a
+//                             smaller, newer one may start before it
+//   spent >= 80%, >= 100%  -> budget-notice on the control issue, once per threshold per day
+//   no readable cap or spend -> no new Claim; running Stages and merges go on
+//
+// Actions: claim, release, set-state, remove-label, comment, post-decision-request, start-stage,
+// cancel-stage, split, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
+// budget-notice, notice.
+
+import { buildFailureFor, buildQuestionsFor, widerPathsRequestFor } from "../build/notes.mjs";
+import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
+import { QA_CONTEXT } from "../checks/qa.mjs";
+import { REVIEW_CONTEXT } from "../checks/review.mjs";
+import { SECURITY_CONTEXT, securityPassed } from "../checks/security.mjs";
+import { engineStageCheck } from "../checks/stage-check.mjs";
+import { latestPlan, planFailureFor } from "../plan/comment.mjs";
+import { taskPathsOverlap } from "./overlap.mjs";
+import {
+  CHILD_LABELS,
+  SPLIT_TOO_DEEP_TITLE,
+  parseChildMarker,
+  parseSplitComment,
+  renderChildBody,
+  splitTooDeepRequest,
+} from "./split.mjs";
+import {
+  latestDecisionRequest,
+  nameAnswers,
+  parseAnswers,
+  readAnswers,
+} from "../decision/answers.mjs";
+import {
+  budgetFits,
+  budgetPercent,
+  budgetStageCap,
+  budgetDayStart,
+  effectiveCap,
+  noticeDue,
+  renderBudgetNotice,
+  todaysReleases,
+  tokensSpent,
+} from "../budget/budget.mjs";
+import { taskSizeOf } from "../limits/limits.mjs";
+import { decisionForPlan } from "../decision/plan.mjs";
+import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
+import { gateActions } from "../gate/task.mjs";
+import { evidenceOf } from "../labels/evidence.mjs";
+import { reconcileIssue } from "../labels/reconcile.mjs";
+import { restartsOf } from "../labels/revert.mjs";
+import { applyVoid } from "../labels/voided.mjs";
+import { hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
+import { parseReleaseComment } from "../claims/release.mjs";
+import {
+  CLAIM_GRACE_MINUTES,
+  DEFAULT_CONFIG,
+  READY_LABEL,
+  HELD_STATES,
+  RUNNING_STATES,
+  PAUSED_LABEL,
+  buildBranch,
+  stateLabel,
+  stateOfLabel,
+} from "./states.mjs";
+
+const sweepBare = (login) =>
+  String(login ?? "")
+    .replace(/\[bot\]$/, "")
+    .toLowerCase();
+
+/** The highest Attempt number among the Claims of one Stage, or 0. */
+const lastAttempt = (claims, stage) =>
+  Math.max(0, ...claims.filter((c) => c.stage === stage).map((c) => c.attempt));
+
+/** The open pull request of the task's newest build Attempt, on that Attempt's own branch. */
+const buildPullOf = (issue, claims) => {
+  const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
+  return lastBuild
+    ? (issue.pulls ?? []).find(
+        (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
+      )
+    : undefined;
+};
+
+/** The marker of the engine's note that a Stage check failed on a head. */
+const checkFailedMarker = (stage, head) =>
+  `<!-- factory:check-failed${VERSION_TOKEN} stage=${stage} head=${head} -->`;
+
+/** The heads the engine has noted a failed QA or security check on. */
+const failedCheckHeads = (issue, isEngine) =>
+  new Set(
+    (issue.comments ?? [])
+      .filter((c) => isEngine(c.author))
+      .flatMap((c) =>
+        [
+          ...String(c.body).matchAll(
+            new RegExp(
+              `<!-- factory:check-failed${VERSION_PATTERN} stage=(?:qa|security) head=([0-9a-f]{40}) -->`,
+              "g",
+            ),
+          ),
+        ].map((m) => m[1]),
+      ),
+  );
+
+/**
+ * An expired Claim (or, with `reason` `paused`, a Claim on a task a person
+ * paused): the Stage run is cancelled by its nonce, then the Claim is released
+ * with that reason. Cancelling first means a run that is still going cannot
+ * answer a Claim that is gone; one that already ended is not an error.
+ */
+const cancelAndRelease = (issue, claim, reason = "expired") => [
+  { type: "cancel-stage", issue: issue.number, stage: claim.stage, claim: claim.claim },
+  {
+    type: "release",
+    issue: issue.number,
+    commentId: claim.commentId,
+    reason,
+    // A voided Claim is rewritten, not just edited: its text may already say released.
+    ...(claim.voided
+      ? {
+          voided: true,
+          claimData: {
+            engine: claim.engine,
+            claim: claim.claim,
+            stage: claim.stage,
+            attempt: claim.attempt,
+            run: claim.run,
+            expires: claim.originalExpires,
+          },
+        }
+      : {}),
+  },
+];
+
+const toMs = (clock) => (clock instanceof Date ? clock.getTime() : new Date(clock).getTime());
+
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+
+/** The effective config: the defaults, with the Consumer's values laid over them. */
+export function effectiveConfig(config = {}) {
+  return {
+    ...DEFAULT_CONFIG,
+    ...config,
+    limits: {
+      ...DEFAULT_CONFIG.limits,
+      ...(config.limits ?? {}),
+      // The build row is keyed by Task size: a size the config leaves out keeps its default.
+      build: { ...DEFAULT_CONFIG.limits.build, ...(config.limits?.build ?? {}) },
+    },
+    merge: { ...DEFAULT_CONFIG.merge, ...(config.merge ?? {}) },
+  };
+}
+
+/** The Claims in an issue's comments that the engine wrote, oldest first. */
+export function claimsOf(issue, engine) {
+  const out = [];
+  for (const comment of issue.comments ?? []) {
+    if (sweepBare(comment.author) !== sweepBare(engine.identity)) continue;
+    const claim = parseClaim(comment.body);
+    if (!claim || claim.engine !== engine.name) continue;
+    // Evidence last edited by someone else is void: a voided Claim is expired.
+    if (comment.voided) {
+      const { released: _released, ...rest } = claim;
+      out.push({
+        ...rest,
+        originalExpires: claim.expires,
+        expires: "1970-01-01T00:00:00Z",
+        voided: true,
+        commentId: comment.id,
+        createdAt: comment.createdAt,
+      });
+      continue;
+    }
+    out.push({ ...claim, commentId: comment.id, createdAt: comment.createdAt });
+  }
+  return out;
+}
+
+/**
+ * @param {{
+ *   read: { issues: Array<{ number: number, title?: string, labels: string[], comments: Array<{ id: string|number, author: string, body: string }> }> },
+ *   config?: object,
+ *   killSwitch?: string | undefined,
+ *   now: Date | number | string,
+ *   ctx: { engine: { name: string, identity: string }, run: string, nonce: (issue: number, attempt: number) => string },
+ * }} input
+ * @returns {object[]} the ordered actions
+ */
+export function sweep({ read, config, killSwitch, now, ctx }) {
+  // The Kill switch is exactly `true`. Anything else, unset included, drains.
+  if (killSwitch !== "true") {
+    return [
+      {
+        type: "notice",
+        code: "kill-switch-off",
+        message: "AGENT_KIT_FACTORY_ENABLED is not exactly `true`: nothing is claimed or moved.",
+      },
+    ];
+  }
+  const cfg = effectiveConfig(config);
+  const nowMs = toMs(now);
+  const actions = [];
+
+  const stateLabels = (issue) =>
+    (issue.labels ?? []).filter((label) => stateOfLabel(label) !== null);
+  const stateOf = (issue) => {
+    const names = stateLabels(issue);
+    return names.length === 1 ? stateOfLabel(names[0]) : null;
+  };
+
+  // A spec issue is never a Factory task (#507): one with sub-issues of its own, on
+  // which the engine has written no Claim, is left out of everything below. It holds
+  // no slot, is never claimed or moved, and a Factory label on it gets a notice each sweep.
+  const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
+  const specIssues = numbered.filter(
+    (i) => (i.subIssueCount ?? 0) > 0 && claimsOf(i, ctx.engine).length === 0,
+  );
+  for (const spec of specIssues) {
+    if (stateLabels(spec).length === 0) continue;
+    actions.push({
+      type: "notice",
+      issue: spec.number,
+      code: "spec-issue-is-not-a-task",
+      message: `This issue has ${spec.subIssueCount} sub-issues, so it is a spec issue, not a Factory task: left alone.`,
+    });
+  }
+  // Queued tasks are taken oldest `factory:queued` first: by the time of the latest
+  // event that added the label (a restart counts from its own), then by number. They
+  // fill the places the queued issues held, so no other state changes its turn.
+  const queuedAt = (issue) => {
+    const times = (issue.timeline ?? [])
+      .filter((e) => e.kind === "labeled" && e.label === stateLabel("queued"))
+      .map((e) => Date.parse(e.at))
+      .filter(Number.isFinite);
+    return times.length ? Math.max(...times) : Infinity;
+  };
+  const eligible = numbered.filter((i) => !specIssues.includes(i));
+  const queuedOldestFirst = eligible
+    .filter((i) => stateOf(i) === "queued")
+    .sort((a, b) => queuedAt(a) - queuedAt(b) || a.number - b.number);
+  let nextQueued = 0;
+  const issues = eligible.map((i) =>
+    stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i,
+  );
+
+  // The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
+  // task's Task size (the largest when the plan cannot be read, as the Daily cap does).
+  const claimMinutes = (stage, view) => {
+    const row = cfg.limits[stage];
+    if (stage !== "build") return row?.minutes ?? DEFAULT_CONFIG.limits[stage].minutes;
+    const size = view ? taskSizeFor(view) : undefined;
+    const sizes = size ? [size] : ["s", "m", "l"];
+    return Math.max(
+      ...sizes.map((z) => row?.[z]?.minutes ?? DEFAULT_CONFIG.limits.build[z].minutes),
+    );
+  };
+  const newClaim = (stage, issue, attempt, view) => ({
+    engine: ctx.engine.name,
+    claim: ctx.nonce(issue, attempt),
+    stage,
+    attempt,
+    run: String(ctx.run),
+    expires: iso(nowMs + (claimMinutes(stage, view) + CLAIM_GRACE_MINUTES) * 60_000),
+  });
+
+  let mergeTaken = false;
+  // The gate's trip (merge.mode on): a new one is written on the control issue, and any
+  // trip that stands is said once in the log.
+  const trip = cfg.merge.mode === "on" ? (read.trip ?? { state: "unreadable" }) : undefined;
+  if (trip?.write && trip.controlIssue) {
+    actions.push({
+      type: "trip-marker",
+      issue: trip.controlIssue,
+      body: trip.body,
+    });
+  }
+  if (trip && trip.state !== "none") {
+    actions.push({
+      type: "notice",
+      code: "merge-gate-trip",
+      message:
+        trip.state === "cleared"
+          ? `the merge gate's trip is cleared; it acts as ${trip.barMet === true ? "on" : "shadow"} (the shadow bar is ${trip.barMet === true ? "met" : "not met"} since the trip)`
+          : `the merge gate is tripped${trip.why ? ` (${trip.why})` : ""}: it acts as shadow`,
+    });
+  }
+  // A paused task is frozen, not running: it holds no `max_running` slot.
+  let running = issues.filter(
+    (i) => RUNNING_STATES.includes(stateOf(i)) && !(i.labels ?? []).includes(PAUSED_LABEL),
+  ).length;
+
+  const isEngine = (login) => sweepBare(login) === sweepBare(ctx.engine.identity);
+
+  // A plan's split (#508). A child is an issue whose body carries the child marker: a person
+  // can add it, which only stops a split there (one level), never starts one.
+  const childOf = (issue) => (typeof issue.body === "string" ? parseChildMarker(issue.body) : null);
+  const readByNumber = new Map(numbered.map((i) => [i.number, i]));
+  /** Whether `parent` is still splitting: read in `queued` or `planning`, with a plan that splits. */
+  const stillSplitting = (parent) => {
+    const raw = readByNumber.get(parent);
+    if (!raw || !["queued", "planning"].includes(stateOf(raw))) return false;
+    const plan = latestPlan(applyVoid(raw, isEngine).comments, isEngine);
+    const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+    return Boolean(checked?.ok && checked.header.split?.length);
+  };
+  /** The engine's own list of the children of plan `n`, when it is on the issue (an edited one is gone). */
+  const splitListed = (issue, n) =>
+    (issue.comments ?? []).some((c) => isEngine(c.author) && parseSplitComment(c.body)?.plan === n);
+  /** The actions that split `issue` by `split`, idempotent: a child the read already holds and a list already posted are not made again. */
+  const splitActions = (issue, plan, split, { from, release }) => {
+    const out = [];
+    if (!splitListed(issue, plan.n)) {
+      const existing = new Map();
+      for (const other of numbered) {
+        const mark = childOf(other);
+        // Only an issue the engine made: a person can type the marker, but not be the author.
+        if (
+          mark &&
+          mark.parent === issue.number &&
+          mark.plan === plan.n &&
+          (other.author === undefined || isEngine(other.author))
+        ) {
+          existing.set(mark.index, other.number);
+        }
+      }
+      out.push({
+        type: "split",
+        issue: issue.number,
+        plan: plan.n,
+        entries: split.map((entry, index) => ({
+          index,
+          title: entry.title,
+          body: renderChildBody({
+            summary: entry.summary,
+            allowed_paths: entry.allowed_paths,
+            parent: issue.number,
+            plan: plan.n,
+            index,
+          }),
+          labels: [...CHILD_LABELS],
+          blocked_by: entry.blocked_by ?? [],
+          ...(existing.has(index) ? { existing: existing.get(index) } : {}),
+        })),
+      });
+    }
+    if (release !== undefined) {
+      out.push({ type: "release", issue: issue.number, commentId: release, reason: "done" });
+    }
+    out.push({
+      type: "remove-label",
+      issue: issue.number,
+      label: stateLabel(from),
+      reason: "split",
+    });
+    return out;
+  };
+  /** The Decision Request that stops a child whose plan splits, posted once per plan. */
+  const splitTooDeepActions = (issue, plan, child, attempt) => {
+    const asked = (issue.comments ?? []).some(
+      (c) =>
+        isEngine(c.author) &&
+        parseDecisionRequest(c.body)?.plan === plan.n &&
+        String(c.body).includes(`## Decision Request: plan ${plan.n} ${SPLIT_TOO_DEEP_TITLE}`),
+    );
+    return asked
+      ? []
+      : [
+          {
+            type: "post-decision-request",
+            issue: issue.number,
+            body: renderDecisionRequest(
+              splitTooDeepRequest({
+                issue: issue.number,
+                plan: plan.n,
+                count: plan.split.length,
+                attempt,
+                parent: child.parent,
+              }),
+            ),
+          },
+        ];
+  };
+
+  // The Allowed paths of every task that holds a build (#507): `building` through
+  // `ready-to-merge`, a merged one aside. `paths` is null when the plan cannot be read,
+  // which blocks, because nothing is known about what that task touches.
+  const heldPaths = [];
+  for (const raw of issues) {
+    if (!HELD_STATES.includes(stateOf(raw)) || raw.state === "CLOSED") continue;
+    if (
+      (raw.pulls ?? []).some(
+        (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${raw.number}/attempt-`),
+      )
+    )
+      continue;
+    const plan = latestPlan(applyVoid(raw, isEngine).comments, isEngine);
+    const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+    heldPaths.push({
+      number: raw.number,
+      paths: checked?.ok ? checked.header.allowed_paths : null,
+    });
+  }
+
+  // The Daily cap. `budget` stays null when no cap is named, so nothing below changes.
+  const budget = setUpBudget();
+  function setUpBudget() {
+    const cap = effectiveCap({ budget: config?.budget, override: config?.daily_override });
+    if (cap.none) return null;
+    const state = {
+      cap: cap.cap,
+      source: cap.source,
+      notify: cap.notify,
+      blocked: cap.error ? `the Daily cap is not readable: ${cap.error}` : null,
+      spent: 0,
+      reservedBy: new Map(),
+      reservedTotal: 0,
+    };
+    if (state.blocked) return state;
+    if (!read.spend || read.spend.error || !Array.isArray(read.spend.comments)) {
+      state.blocked = `tokens spent today could not be read${read.spend?.error ? ` (${read.spend.error})` : ""}`;
+      return state;
+    }
+    const limits = config?.budget?.limits;
+    const views = new Map(issues.map((i) => [i.number, applyVoid(i, isEngine)]));
+    const sizes = new Map();
+    const sizeFor = (number) => {
+      // A release on an issue the sweep did not read (a closed one) has no plan to read: the
+      // largest size stands.
+      if (!sizes.has(number)) {
+        sizes.set(number, views.has(number) ? taskSizeFor(views.get(number)) : undefined);
+      }
+      return sizes.get(number);
+    };
+    const capFor = (stage, number) =>
+      budgetStageCap({ limits, stage, size: stage === "build" ? sizeFor(number) : undefined });
+    state.capFor = capFor;
+    const releases = todaysReleases({ comments: read.spend.comments, isEngine, nowMs });
+    const dayStart = budgetDayStart(nowMs);
+    const missing = [];
+    for (const raw of issues) {
+      const view = views.get(raw.number);
+      const claimsHere = claimsOf(view, ctx.engine);
+      const paused = (view.labels ?? []).includes(PAUSED_LABEL);
+      for (const claim of claimsHere) {
+        const key = `${claim.stage}:${claim.claim}`;
+        const live = claim.released === undefined && Date.parse(claim.expires) > nowMs;
+        if (live && !paused && !releases.has(key)) {
+          const own = capFor(claim.stage, raw.number);
+          if (own === null) {
+            state.blocked = `the ${claim.stage} Stage's token cap is not readable`;
+            return state;
+          }
+          state.reservedBy.set(raw.number, (state.reservedBy.get(raw.number) ?? 0) + own);
+        } else if (
+          !live &&
+          claim.released !== "lost-race" &&
+          Date.parse(claim.createdAt) >= dayStart &&
+          !releases.has(key)
+        ) {
+          // A run today that left no total counts at its full cap.
+          missing.push({ stage: claim.stage, issue: raw.number });
+        }
+      }
+      // A task in `checking` has its QA and security Stages running until their checks answer.
+      if (stateOfLabel(stateLabels(view)[0] ?? "") === "checking" && !paused) {
+        const pull = buildPullOf(view, claimsHere);
+        const statuses = pull?.head ? read.statuses?.[pull.head] : undefined;
+        for (const [stage, context] of [
+          ["qa", QA_CONTEXT],
+          ["security", SECURITY_CONTEXT],
+        ]) {
+          const check = engineStageCheck(statuses, context, isEngine);
+          if (check && check.state !== "pending") continue;
+          const own = capFor(stage, raw.number);
+          if (own === null) {
+            state.blocked = `the ${stage} Stage's token cap is not readable`;
+            return state;
+          }
+          state.reservedBy.set(raw.number, (state.reservedBy.get(raw.number) ?? 0) + own);
+        }
+      }
+    }
+    const tally = tokensSpent({ releases, missing, capFor });
+    if (tally.error) {
+      state.blocked = tally.error;
+      return state;
+    }
+    state.spent = tally.spent;
+    state.reservedTotal = [...state.reservedBy.values()].reduce((a, b) => a + b, 0);
+    return state;
+  }
+
+  /** The Task size a build would run at: the plan's, raised by any `A<n>: size m|l` after it
+   * (whoever wrote it, so the reservation is never smaller than the run's cap). Undefined when
+   * the plan cannot be read: the reservation then takes the largest size. */
+  function taskSizeFor(issue) {
+    const plan = latestPlan(issue.comments, isEngine);
+    const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+    if (!checked?.ok) return undefined;
+    const comments = issue.comments ?? [];
+    const planAt = comments.findIndex((c) => String(c.id) === String(plan.commentId));
+    const answers = comments
+      .slice(planAt + 1)
+      .filter((c) => !isEngine(c.author))
+      .flatMap((c) => [...parseAnswers(c.body)].map(([n, answer]) => ({ n, answer })));
+    const sized = taskSizeOf({ header: checked.header, answers });
+    return sized.size;
+  }
+
+  /**
+   * Whether `stage` may start for `issue` under the Daily cap, and if it may, reserved for it
+   * (replacing what the task held, unless `keepHeld`).
+   */
+  const admit = (issue, stage, { keepHeld = false } = {}) => {
+    if (!budget) return true;
+    const wait = (message) => {
+      actions.push({
+        type: "notice",
+        issue: issue.number,
+        code: "daily-cap-wait",
+        message,
+      });
+      return false;
+    };
+    if (budget.blocked) return wait(`${budget.blocked}: no new Claim until it can be read`);
+    const own = budget.capFor(stage, issue.number);
+    if (own === null) return wait(`the ${stage} Stage's token cap is not readable: the task waits`);
+    const held = budget.reservedBy.get(issue.number) ?? 0;
+    const reserved = budget.reservedTotal - (keepHeld ? 0 : held);
+    if (!budgetFits({ cap: budget.cap, spent: budget.spent, reserved, own })) {
+      return wait(
+        budget.spent >= budget.cap
+          ? `the Daily cap (${budget.cap} tokens, ${budget.source}) is spent: no new Claim until 00:00 UTC`
+          : `the ${stage} Stage (cap ${own}) does not fit the Daily cap: ${budget.spent} spent + ${reserved} reserved of ${budget.cap} tokens (${budget.source}): the task waits`,
+      );
+    }
+    // The reservation a Claim reaches here replaces is the one its release ended; in `checking`
+    // the other Stage check may still be running, so its reservation stays.
+    const next = keepHeld ? held + own : own;
+    budget.reservedBy.set(issue.number, next);
+    budget.reservedTotal += next - held;
+    return true;
+  };
+
+  // The notice at 80% and 100% of the cap, once per threshold per day, on the control issue.
+  if (budget && !budget.blocked) {
+    const due = noticeDue({
+      cap: budget.cap,
+      spent: budget.spent,
+      nowMs,
+      comments: read.control?.comments ?? [],
+      isEngine,
+    });
+    if (due !== null && read.control?.error === undefined && read.control?.number) {
+      actions.push({
+        type: "budget-notice",
+        issue: read.control.number,
+        threshold: due,
+        body: renderBudgetNotice({
+          nowMs,
+          threshold: due,
+          cap: budget.cap,
+          spent: budget.spent,
+          source: budget.source,
+          notify: budget.notify,
+        }),
+      });
+    } else if (due !== null) {
+      actions.push({
+        type: "notice",
+        code: "daily-cap-no-control-issue",
+        message: `the Daily cap is ${budgetPercent({ cap: budget.cap, spent: budget.spent })}% spent, but there is no Factory control issue to post the ${due}% notice on`,
+      });
+    }
+  }
+
+  for (const rawIssue of issues) {
+    // Evidence last edited by someone other than its writer is void.
+    const issue = applyVoid(rawIssue, isEngine);
+    const labels = issue.labels ?? [];
+    const states = stateLabels(issue);
+    if (states.length === 0) continue;
+    // Label ownership by evidence (docs/factory/labels.md): Trigger labels, Human
+    // moves, reverts, two state labels. Without a timeline only Trigger labels.
+    const claimsRead = claimsOf(issue, ctx.engine);
+    const reconciled = reconcileIssue({
+      issue,
+      claims: claimsRead,
+      evidence: evidenceOf({
+        issue,
+        rawComments: rawIssue.comments,
+        claims: claimsRead,
+        statuses: read.statuses,
+        isEngine,
+        nowMs,
+      }),
+      isEngine,
+      writers: read.writers,
+    });
+    actions.push(...reconciled.actions);
+    if (reconciled.stop) continue;
+    if (states.length > 1) {
+      actions.push({
+        type: "notice",
+        issue: issue.number,
+        code: "two-states",
+        message: `Issue carries ${states.join(" and ")}: left alone until a person keeps one.`,
+      });
+      continue;
+    }
+    const state = stateOfLabel(states[0]);
+    // Claims a Human move released in this sweep are released for the rest of it.
+    const claims = claimsRead.map((c) =>
+      reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
+    );
+    const live = claims.filter((c) => c.released === undefined);
+    // `factory:paused` (only a write user's label gets this far): the Stage run
+    // of each live Claim is cancelled by its nonce and the Claim is released
+    // `paused`. That is never an Attempt (only `expired`, `failed` and `error`
+    // are), whatever the Claim's expiry says. Nothing else starts or moves.
+    if (labels.includes(PAUSED_LABEL)) {
+      for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "paused"));
+      continue;
+    }
+    const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
+    const unexpired = live.filter((c) => Date.parse(c.expires) > nowMs);
+    // Failed Attempts of one Stage: its Claims released `expired` or `failed`,
+    // and those that have expired since.
+    // A restart (a Human move) starts the Attempts again: only Claims written
+    // after its comment count, and after every comment already read when the
+    // restart is taken in this very sweep.
+    const restartFloor = reconciled.restartPending
+      ? Math.max(0, ...(issue.comments ?? []).map((c) => Number(c.id)))
+      : Math.max(0, ...restartsOf(issue.comments, isEngine).map((r) => Number(r.commentId)));
+    // A Decision Request starts the Attempt count again: only Claims written
+    // after the latest one count, so an answered task gets a fresh set.
+    const lastRequest = latestDecisionRequest(issue.comments, isEngine);
+    // An `attempts` request resets the count once a person re-queues the task
+    // (it is queued, or a Claim was written after the request). Only while its
+    // request is posted and the move to `needs-decision` has not landed do the
+    // failed Attempts still stand.
+    const resets =
+      lastRequest &&
+      (state === "queued" ||
+        !lastRequest.kinds.includes("attempts") ||
+        claims.some((c) => Number(c.commentId) > Number(lastRequest.commentId)));
+    const afterRequest = (c) =>
+      Number(c.commentId) > restartFloor &&
+      (!resets || Number(c.commentId) > Number(lastRequest.commentId));
+    // A Claim whose Stage check said `error` in this sweep (it is released below).
+    const erroredNow = new Set();
+    const outcomeOf = (c) =>
+      c.released ?? (expiredNow.includes(c) ? "expired" : erroredNow.has(c) ? "error" : null);
+    // Failed Attempts of one Stage, after the latest Decision Request. A Claim
+    // that expired or was released `failed` is one. An `error` (no valid result)
+    // is free the first time in a row; each `error` that follows one counts.
+    // A Claim whose release comment says a limit stopped the run (`stopped:turns`,
+    // `stopped:minutes`, `stopped:tokens`) is one failed Attempt whatever else
+    // ended it, and never a free `error`.
+    const stoppedRuns = new Set(
+      (issue.comments ?? [])
+        .filter((comment) => isEngine(comment.author))
+        .map((comment) => parseReleaseComment(comment.body))
+        .filter((release) => release?.outcome.startsWith("stopped:"))
+        .map((release) => `${release.stage}:${release.claim}`),
+    );
+    const failedOf = (stage) => {
+      let count = 0;
+      let streak = 0;
+      for (const c of claims) {
+        if (c.stage !== stage || !afterRequest(c)) continue;
+        // An engine restart that released the Claim is an `error` (docs/factory/engine.md).
+        const raw = outcomeOf(c);
+        const outcome = raw === "engine-restart" ? "error" : raw;
+        if (
+          ["error", "expired", "failed"].includes(outcome) &&
+          stoppedRuns.has(`${c.stage}:${c.claim}`)
+        ) {
+          streak = 0;
+          count += 1;
+          continue;
+        }
+        if (outcome === "error") {
+          streak += 1;
+          if (streak >= 2) count += 1;
+          continue;
+        }
+        streak = 0;
+        if (outcome === "expired" || outcome === "failed") count += 1;
+      }
+      return count;
+    };
+    const failed = failedOf("plan");
+
+    // `max_attempts` failed Attempts: one Decision Request through the shared
+    // renderer, posted once (a sweep that ended after the comment finds it
+    // again and only moves the task). Answering it re-queues the task and the
+    // Attempt count starts again; the plan Stage runs again.
+    const askAfterAttempts = (target, what, count) => {
+      const newestClaim = Math.max(0, ...claims.map((c) => Number(c.commentId)));
+      if (lastRequest && Number(lastRequest.commentId) > newestClaim) return [];
+      return [
+        {
+          type: "post-decision-request",
+          issue: target.number,
+          body: renderDecisionRequest({
+            attempt: count,
+            plan: latestPlan(target.comments, isEngine)?.n ?? 1,
+            kinds: ["attempts"],
+            title: "The Factory stopped after repeated failed Attempts",
+            intro: `${what}, the limit (max_attempts is ${cfg.max_attempts}). The task is moved to ${stateLabel("needs-decision")} so that it does not loop.`,
+            questions: [
+              {
+                question: "Should the Factory plan and build this task again?",
+                options: [
+                  "Yes: the task is queued again, its Attempts start again and the plan Stage runs again.",
+                  "No: leave the task here, or withdraw it.",
+                ],
+                recommendation:
+                  "1, after you have looked at why the Attempts failed: the Stage notes and runs on this issue name each one.",
+                evidence: `${what}. Failed Attempts in this round: ${count}.`,
+              },
+            ],
+          }),
+        },
+      ];
+    };
+
+    // The pause was lifted: the task's newest Claim was released `paused`, with
+    // no Claim live. A Stage that is no longer running goes back one state, as
+    // an expired one does, but no Attempt was spent.
+    const resumed = live.length === 0 && claims.at(-1)?.released === "paused";
+
+    if (state === "planning") {
+      if (resumed) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "planning",
+          to: "queued",
+          reason: "resumed",
+        });
+        continue;
+      }
+      if (live.length === 0) {
+        // A split whose Claim was released but whose state label is still on: finish the removal.
+        const latest = latestPlan(issue.comments, isEngine);
+        const header = latest ? checkPlanHeader(latest.data, { trusted: true }) : null;
+        if (header?.ok && header.header.split?.length && splitListed(issue, latest.n)) {
+          actions.push(...splitActions(issue, latest, header.header.split, { from: "planning" }));
+          continue;
+        }
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "planning-without-claim",
+          message: "In factory:planning with no Claim of this engine: left alone.",
+        });
+        continue;
+      }
+      // The plan Stage's result, for the newest Claim that has not expired. Only
+      // the engine's own comments count, and only the highest plan number is read.
+      const current = unexpired.at(-1);
+      if (current) {
+        const plan = latestPlan(issue.comments, isEngine);
+        const answered = plan && plan.claim === current.claim;
+        const checked = answered ? checkPlanHeader(plan.data, { trusted: true }) : null;
+        if (checked?.ok) {
+          const { split } = checked.header;
+          const want = decisionForPlan({
+            header: checked.header,
+            planNumber: plan.n,
+            planApproval: cfg.plan_approval,
+            // null when this read did not carry the issue's text: no criteria rule then.
+            // Nor once criteria were asked: an answer settles it, so it is not asked again.
+            criteria:
+              typeof issue.body === "string" &&
+              !(issue.comments ?? []).some(
+                (c) =>
+                  isEngine(c.author) && parseDecisionRequest(c.body)?.kinds.includes("criteria"),
+              )
+                ? acceptanceCriteria(issue.body)
+                : null,
+          });
+          if (want) {
+            // One request for the plan, posted once: a sweep that ended after
+            // the comment finds it again and only moves the task.
+            const posted = (issue.comments ?? []).slice(
+              (issue.comments ?? []).findIndex((c) => c.id === plan.commentId) + 1,
+            );
+            const already = posted.some(
+              (c) => isEngine(c.author) && parseDecisionRequest(c.body)?.plan === plan.n,
+            );
+            if (!already) {
+              actions.push({
+                type: "post-decision-request",
+                issue: issue.number,
+                body: renderDecisionRequest({
+                  attempt: current.attempt,
+                  plan: plan.n,
+                  kinds: want.kinds,
+                  title: want.title,
+                  intro: want.intro,
+                  questions: want.questions,
+                }),
+              });
+            }
+            actions.push({
+              type: "set-state",
+              issue: issue.number,
+              from: "planning",
+              to: "needs-decision",
+              reason: `decision-request:${want.kinds.join("+")}`,
+            });
+            actions.push({
+              type: "release",
+              issue: issue.number,
+              commentId: current.commentId,
+              reason: "question",
+            });
+            running -= 1;
+            continue;
+          }
+          if (split?.length) {
+            const child = childOf(issue);
+            if (child) {
+              // One level only: a child whose own plan splits waits for a person.
+              actions.push(
+                ...splitTooDeepActions(issue, { n: plan.n, split }, child, current.attempt),
+              );
+              actions.push({
+                type: "set-state",
+                issue: issue.number,
+                from: "planning",
+                to: "needs-decision",
+                reason: "split-too-deep",
+              });
+              actions.push({
+                type: "release",
+                issue: issue.number,
+                commentId: current.commentId,
+                reason: "question",
+              });
+            } else {
+              actions.push(
+                ...splitActions(issue, plan, split, {
+                  from: "planning",
+                  release: current.commentId,
+                }),
+              );
+            }
+            running -= 1;
+            continue;
+          }
+          // The move first, then the release: a release that fails afterwards
+          // leaves a planned issue with a live plan Claim, which is released below.
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "planning",
+            to: "planned",
+            reason: "plan-valid",
+          });
+          actions.push({
+            type: "release",
+            issue: issue.number,
+            commentId: current.commentId,
+            reason: "done",
+          });
+          running -= 1;
+          continue;
+        }
+        const failure = planFailureFor(issue.comments, isEngine, current.claim);
+        if (answered || failure) {
+          // A plan the sweep cannot read, or a Stage that left none: one failed Attempt.
+          actions.push({
+            type: "release",
+            issue: issue.number,
+            commentId: current.commentId,
+            reason: "failed",
+          });
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "planning",
+            to: "queued",
+            reason: answered ? "plan-malformed" : "plan-failed",
+          });
+          running -= 1;
+          continue;
+        }
+      }
+      for (const claim of expiredNow) {
+        actions.push(...cancelAndRelease(issue, claim));
+      }
+      if (expiredNow.length && unexpired.length === 0) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "planning",
+          to: "queued",
+          reason: "claim-expired",
+        });
+        running -= 1;
+      }
+      continue;
+    }
+
+    if (state === "planned") {
+      // A plan Claim still live on a planned issue: the release after the move did not land.
+      const stale = live.filter((c) => c.stage === "plan");
+      if (stale.length) {
+        for (const claim of stale) {
+          actions.push({
+            type: "release",
+            issue: issue.number,
+            commentId: claim.commentId,
+            reason: "done",
+          });
+        }
+        continue;
+      }
+      for (const claim of expiredNow) {
+        actions.push(...cancelAndRelease(issue, claim));
+      }
+      // A build Claim this engine wrote, still live, on an issue that is still
+      // planned: a sweep ended between the Claim and the move. Carry on with it.
+      const resumable = unexpired.find((c) => c.stage === "build");
+      if (resumable) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "planned",
+          to: "building",
+          reason: "resume-claim",
+        });
+        actions.push({
+          type: "start-stage",
+          issue: issue.number,
+          stage: "build",
+          attempt: resumable.attempt,
+          claim: resumable.claim,
+        });
+        running += 1;
+        continue;
+      }
+      const plan = latestPlan(issue.comments, isEngine);
+      if (!plan || !checkPlanHeader(plan.data, { trusted: true }).ok) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "planned-without-a-plan",
+          message: "In factory:planned with no valid plan of this engine: left alone.",
+        });
+        continue;
+      }
+      // A review that asked for changes is a failed Attempt too, and every
+      // build Attempt has its own branch, so the next number follows the last.
+      const failedBuilds =
+        failedOf("build") + failedOf("review") + failedCheckHeads(issue, isEngine).size;
+      const lastBuild = lastAttempt(claims, "build");
+      if (failedBuilds >= cfg.max_attempts) {
+        actions.push(
+          ...askAfterAttempts(
+            issue,
+            `The build Stage ran ${failedBuilds} times without a verified head`,
+            failedBuilds,
+          ),
+        );
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "planned",
+          to: "needs-decision",
+          reason: "attempts-exhausted",
+        });
+        continue;
+      }
+      if (running >= cfg.max_running) continue;
+      // Two builds never collide: wait while a task that holds a build overlaps.
+      const mine = checkPlanHeader(plan.data, { trusted: true }).header.allowed_paths;
+      const holder = heldPaths.find(
+        (h) => h.number !== issue.number && (h.paths === null || taskPathsOverlap(mine, h.paths)),
+      );
+      if (holder) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "waiting-on-overlap",
+          message:
+            holder.paths === null
+              ? `Waiting to build: #${holder.number} holds a build and its Allowed paths cannot be read.`
+              : `Waiting to build: its Allowed paths overlap #${holder.number}, which holds a build.`,
+        });
+        continue;
+      }
+      if (!admit(issue, "build")) continue;
+      heldPaths.push({ number: issue.number, paths: mine });
+      const attempt = Math.max(failedBuilds, lastBuild) + 1;
+      const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
+      actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
+      actions.push({ type: "set-state", issue: issue.number, from: "planned", to: "building" });
+      actions.push({
+        type: "start-stage",
+        issue: issue.number,
+        stage: "build",
+        attempt,
+        claim: claim.claim,
+      });
+      running += 1;
+      continue;
+    }
+
+    if (state === "building") {
+      if (resumed) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "building",
+          to: "planned",
+          reason: "resumed",
+        });
+        continue;
+      }
+      if (live.length === 0) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "building-without-claim",
+          message: "In factory:building with no Claim of this engine: left alone.",
+        });
+        continue;
+      }
+      // The build Stage's result, for the newest Claim that has not expired.
+      const current = unexpired.filter((c) => c.stage === "build").at(-1);
+      if (current) {
+        const release = (reason) => ({
+          type: "release",
+          issue: issue.number,
+          commentId: current.commentId,
+          reason,
+        });
+        const move = (to, reason) => ({
+          type: "set-state",
+          issue: issue.number,
+          from: "building",
+          to,
+          reason,
+        });
+        if (widerPathsRequestFor(issue.comments, isEngine, current.claim)) {
+          // The builder asked for wider Allowed paths: a Decision Request is
+          // posted, and the choice is a person's.
+          actions.push(move("needs-decision", "wider-paths"), release("question"));
+          running -= 1;
+          continue;
+        }
+        if (buildQuestionsFor(issue.comments, isEngine, current.claim)) {
+          // A factory-mode Chief of Staff ended on questions it cannot rule on
+          // (ADR 0040): not a failed Attempt. Re-queuing re-plans with the answers.
+          actions.push(move("needs-decision", "build-questions"), release("question"));
+          running -= 1;
+          continue;
+        }
+        if (buildFailureFor(issue.comments, isEngine, current.claim)) {
+          actions.push(release("failed"), move("planned", "build-failed"));
+          running -= 1;
+          continue;
+        }
+        // Only the pull request on this Attempt's own branch answers this Claim.
+        const pull = (issue.pulls ?? []).find(
+          (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, current.attempt),
+        );
+        if (pull?.ci === "SUCCESS") {
+          // A verified head: pushed, a pull request that closes the issue, CI green.
+          actions.push(move("reviewing", "head-verified"), release("done"));
+          running -= 1;
+          continue;
+        }
+        if (pull?.ci === "FAILURE" || pull?.ci === "ERROR") {
+          actions.push(release("failed"), move("planned", "ci-failed"));
+          running -= 1;
+          continue;
+        }
+      }
+      for (const claim of expiredNow) {
+        actions.push(...cancelAndRelease(issue, claim));
+      }
+      if (expiredNow.length && unexpired.length === 0) {
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "building",
+          to: "planned",
+          reason: "claim-expired",
+        });
+        running -= 1;
+      }
+      continue;
+    }
+
+    if (state === "reviewing") {
+      // The pull request the build Attempt opened, on that Attempt's own branch.
+      const pull = buildPullOf(issue, claims);
+      if (!pull?.head) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "reviewing-without-a-pull-request",
+          message:
+            "In factory:reviewing with no open pull request on the build Attempt's branch: left alone.",
+        });
+        continue;
+      }
+      const reviewClaims = live.filter((c) => c.stage === "review");
+      const releaseReviews = (reason) =>
+        reviewClaims.map((claim) => ({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason,
+        }));
+      // The head's Stage check, read only when the engine wrote it. A new head
+      // has none, so a fix push is always reviewed again.
+      const check = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);
+      if (check?.state === "success") {
+        actions.push(
+          {
+            type: "set-state",
+            issue: issue.number,
+            from: "reviewing",
+            to: "checking",
+            reason: "review-passed",
+          },
+          ...releaseReviews("done"),
+        );
+        running -= 1;
+        continue;
+      }
+      if (check?.state === "failure") {
+        // One failed Attempt, whoever the Claim was: back to building with the findings.
+        const failedAttempts = failedOf("build") + failedOf("review") + 1;
+        // Under the Daily cap a task that cannot start its next build waits as it is: nothing
+        // is released or noted yet, so the Attempt is counted once, when the build starts.
+        if (failedAttempts < cfg.max_attempts && !admit(issue, "build")) continue;
+        const note = `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->`;
+        const previousNote = note.replace(VERSION_TOKEN, "");
+        const last = (issue.comments ?? []).filter(
+          (c) => isEngine(c.author) && (c.body.includes(note) || c.body.includes(previousNote)),
+        );
+        if (last.length === 0) {
+          actions.push({
+            type: "comment",
+            issue: issue.number,
+            body:
+              `${note}\nThe review Stage asked for changes on pull request #${pull.number} ` +
+              `(${untrustedText(check.description, 140)}). The findings are its open review threads, ` +
+              `which the next build Attempt works from.`,
+          });
+        }
+        actions.push(...releaseReviews("failed"));
+        if (failedAttempts >= cfg.max_attempts) {
+          actions.push(
+            ...askAfterAttempts(
+              issue,
+              `The build and review Stages ran ${failedAttempts} times without a passing review`,
+              failedAttempts,
+            ),
+          );
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "reviewing",
+            to: "needs-decision",
+            reason: "attempts-exhausted",
+          });
+          running -= 1;
+          continue;
+        }
+        const attempt = lastAttempt(claims, "build") + 1;
+        const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
+        actions.push({
+          type: "claim",
+          issue: issue.number,
+          claim,
+          body: renderClaimComment(claim),
+        });
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "reviewing",
+          to: "building",
+          reason: "review-failed",
+        });
+        actions.push({
+          type: "start-stage",
+          issue: issue.number,
+          stage: "build",
+          attempt,
+          claim: claim.claim,
+        });
+        continue;
+      }
+      // No check yet, `pending`, or `error`: the Stage is running or has ended
+      // without a result. A Claim that is still live is waited for; the Claim's
+      // expiry is what retries an `error` (a stale `error` stays on the head
+      // until the next run writes `pending`, so it is not read as an answer).
+      // An `error` newer than the live review Claim's own comment is that run's
+      // answer (an older one is a leftover of an earlier run): the Claim is
+      // released `error` and the review starts again, free the first time.
+      const liveReview = unexpired.filter((c) => c.stage === "review").at(-1);
+      if (
+        check?.state === "error" &&
+        liveReview &&
+        Date.parse(check.createdAt) >= Date.parse(liveReview.createdAt)
+      ) {
+        erroredNow.add(liveReview);
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: liveReview.commentId,
+          reason: "error",
+        });
+      }
+      const reviewExpired = expiredNow.filter((c) => c.stage === "review");
+      for (const claim of reviewExpired) {
+        actions.push(...cancelAndRelease(issue, claim));
+      }
+      if (unexpired.some((c) => c.stage === "review" && !erroredNow.has(c))) continue;
+      const failedReviews = failedOf("review");
+      if (failedReviews >= cfg.max_attempts) {
+        actions.push(
+          ...askAfterAttempts(
+            issue,
+            `The review Stage ran ${failedReviews} times without a result`,
+            failedReviews,
+          ),
+        );
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "reviewing",
+          to: "needs-decision",
+          reason: "attempts-exhausted",
+        });
+        running -= 1;
+        continue;
+      }
+      if (!admit(issue, "review")) continue;
+      const attempt = failedReviews + 1;
+      const claim = newClaim("review", issue.number, attempt);
+      actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
+      actions.push({
+        type: "start-stage",
+        issue: issue.number,
+        stage: "review",
+        attempt,
+        claim: claim.claim,
+      });
+      continue;
+    }
+
+    if (state === "checking") {
+      const pull = buildPullOf(issue, claims);
+      if (!pull?.head) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "checking-without-a-pull-request",
+          message:
+            "In factory:checking with no open pull request on the build Attempt's branch: left alone.",
+        });
+        continue;
+      }
+      // Both Stage checks on the pull request's current head, read only when
+      // the engine wrote them. A new head has neither, so it is checked again.
+      const statuses = read.statuses?.[pull.head];
+      const qa = engineStageCheck(statuses, QA_CONTEXT, isEngine);
+      const security = engineStageCheck(statuses, SECURITY_CONTEXT, isEngine);
+      const failedStages = [
+        qa?.state === "failure" ? "qa" : null,
+        security?.state === "failure" ? "security" : null,
+      ].filter(Boolean);
+      if (failedStages.length === 0) {
+        if (qa?.state === "success" && securityPassed(security)) {
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "checking",
+            to: "ready-to-merge",
+            reason: "checks-passed",
+          });
+          running -= 1;
+        }
+        // No check yet, `pending`, or `error`: the Stage has not answered. There
+        // is no Claim to expire in `checking` yet, so the sweep only waits.
+        continue;
+      }
+      // Either check failing sends the task back to building. The note names
+      // the Stage and never what it found: a security hold's findings are in
+      // the private draft advisory only.
+      const notes = {
+        qa: `The QA Stage failed on pull request #${pull.number}.`,
+        security: `The security Stage held pull request #${pull.number} for a maintainer. Anything it found is in the private draft advisory only.`,
+      };
+      for (const stage of failedStages) {
+        const marker = checkFailedMarker(stage, pull.head);
+        if (
+          (issue.comments ?? []).some(
+            (c) =>
+              isEngine(c.author) &&
+              (c.body.includes(marker) || c.body.includes(marker.replace(VERSION_TOKEN, ""))),
+          )
+        ) {
+          continue;
+        }
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body: `${marker}\n${notes[stage]} The next build Attempt works on a new head.`,
+        });
+      }
+      // One failed Attempt: the earlier failed builds and reviews, the heads
+      // noted failed before this one, and this head.
+      const earlier = [...failedCheckHeads(issue, isEngine)].filter((h) => h !== pull.head).length;
+      const failedAttempts = failedOf("build") + failedOf("review") + earlier + 1;
+      if (failedAttempts >= cfg.max_attempts) {
+        actions.push(
+          ...askAfterAttempts(
+            issue,
+            `The build, review and check Stages ran ${failedAttempts} times without passing every check`,
+            failedAttempts,
+          ),
+        );
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "checking",
+          to: "needs-decision",
+          reason: "attempts-exhausted",
+        });
+        running -= 1;
+        continue;
+      }
+      if (!admit(issue, "build", { keepHeld: true })) continue;
+      const attempt = lastAttempt(claims, "build") + 1;
+      const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
+      actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "checking",
+        to: "building",
+        reason: "checks-failed",
+      });
+      actions.push({
+        type: "start-stage",
+        issue: issue.number,
+        stage: "build",
+        attempt,
+        claim: claim.claim,
+      });
+      continue;
+    }
+
+    if (state === "ready-to-merge") {
+      // The merge gate (docs/factory/merge-gate.md). A hand merge shows as a
+      // merged pull request on the build Attempt's branch, on an issue that
+      // GitHub has closed, so that is read here whatever the pull's state was.
+      const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
+      const onBranch = (issue.pulls ?? []).filter(
+        (p) => lastBuild && p.branch === buildBranch(issue.number, lastBuild.attempt),
+      );
+      // Any merged pull request of this task's own branches counts, whichever Attempt wrote it.
+      const mergedPull = (issue.pulls ?? []).some(
+        (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
+      );
+      const pull = onBranch.find((p) => p.state === "OPEN") ?? onBranch[0];
+      const gate = gateActions({
+        issue,
+        pull,
+        mergedPull,
+        read,
+        cfg,
+        ctx,
+        isEngine,
+        mergeTaken,
+        trip,
+      });
+      actions.push(...gate.actions);
+      if (gate.merges) mergeTaken = true;
+      continue;
+    }
+
+    if (state !== "queued") continue;
+
+    if (!labels.includes(READY_LABEL)) {
+      // A live Claim on an issue that will not run is released, never left to hold a slot.
+      for (const claim of live) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "stopped",
+        });
+      }
+      const last = (issue.comments ?? []).at(-1);
+      const marker = noteMarker("not-ready");
+      // Only the engine's own note counts: anyone can type the marker.
+      const noted =
+        last &&
+        sweepBare(last.author) === sweepBare(ctx.engine.identity) &&
+        hasNote(last.body, "not-ready");
+      if (!noted) {
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body:
+            `${marker}\nThis issue was queued without \`${READY_LABEL}\`, so the Factory moved it to ` +
+            `\`${stateLabel("needs-decision")}\`. Once it is triaged and carries \`${READY_LABEL}\`, ` +
+            `a person can set \`${stateLabel("queued")}\` again.`,
+        });
+      }
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "queued",
+        to: "needs-decision",
+        reason: "missing-ready-for-agent",
+      });
+      continue;
+    }
+
+    // A person swapped `needs-decision` for `queued` after a Decision Request:
+    // the swap is the re-queue, and it needs the answer to be there.
+    let approved = false;
+    if (lastRequest) {
+      const answered = readAnswers(issue.comments, { isEngine, writers: issue.writers });
+      if (answered.status === "unknown") {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "answer-unreadable",
+          message:
+            "The Decision Request's replies cannot be judged: who has write access could not be read. Left queued until the next sweep.",
+        });
+        continue;
+      }
+      if (answered.status === "empty") {
+        const marker = noteMarker("empty-answer");
+        const body =
+          `${marker}\nThis task was set to \`${stateLabel("queued")}\`, but ${nameAnswers(answered.empty)} ` +
+          `${answered.empty.length === 1 ? "is" : "are"} empty in the replies from people with write access, ` +
+          `so the Factory moved it back to \`${stateLabel("needs-decision")}\`. ` +
+          "Reply to the Decision Request with every `A<n>:` filled in, then set `" +
+          `${stateLabel("queued")}\` again.`;
+        const last = (issue.comments ?? []).at(-1);
+        // The same note written by the previous version (no `v` in its marker) is the same note.
+        const sameBody = (text) => text === body || text === body.replace(VERSION_TOKEN, "");
+        if (!(last && isEngine(last.author) && sameBody(last.body))) {
+          actions.push({ type: "comment", issue: issue.number, body });
+        }
+        actions.push({
+          type: "set-state",
+          issue: issue.number,
+          from: "queued",
+          to: "needs-decision",
+          reason: "empty-answer",
+        });
+        continue;
+      }
+      // Approval or drafted criteria, answered yes for the plan still on the issue:
+      // that plan stands, so the task goes on to build without planning again.
+      const plan = latestPlan(issue.comments, isEngine);
+      approved =
+        answered.affirmative &&
+        answered.request.kinds.length > 0 &&
+        !answered.request.kinds.includes("questions") &&
+        // A "try again" after failed Attempts approves no plan: the plan Stage runs again.
+        !answered.request.kinds.includes("attempts") &&
+        plan !== null &&
+        plan.n === answered.request.plan &&
+        checkPlanHeader(plan.data, { trusted: true }).ok;
+    }
+    if (approved) {
+      for (const claim of live) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "stopped",
+        });
+      }
+      // An approved plan that splits is not built: it is split (a child's, stopped).
+      const approvedPlan = latestPlan(issue.comments, isEngine);
+      const split = checkPlanHeader(approvedPlan.data, { trusted: true }).header.split;
+      if (split?.length) {
+        const child = childOf(issue);
+        if (child) {
+          actions.push(
+            ...splitTooDeepActions(
+              issue,
+              { n: approvedPlan.n, split },
+              child,
+              lastRequest?.attempt ?? 1,
+            ),
+          );
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "queued",
+            to: "needs-decision",
+            reason: "split-too-deep",
+          });
+        } else {
+          actions.push(...splitActions(issue, approvedPlan, split, { from: "queued" }));
+        }
+        continue;
+      }
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "queued",
+        to: "planned",
+        reason: "plan-approved",
+      });
+      continue;
+    }
+
+    for (const claim of expiredNow) {
+      actions.push(...cancelAndRelease(issue, claim));
+    }
+
+    // A Claim this engine wrote, still live, on an issue that is still queued:
+    // a sweep ended between the Claim and the move. Carry on with that Claim,
+    // never write a second one. The start follows the move, so no Stage runs yet.
+    if (unexpired.length) {
+      const claim = unexpired[0];
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "queued",
+        to: "planning",
+        reason: "resume-claim",
+      });
+      actions.push({
+        type: "start-stage",
+        issue: issue.number,
+        stage: claim.stage,
+        attempt: claim.attempt,
+        claim: claim.claim,
+      });
+      running += 1;
+      continue;
+    }
+
+    if (failed >= cfg.max_attempts) {
+      actions.push(
+        ...askAfterAttempts(issue, `The plan Stage ran ${failed} times without a result`, failed),
+      );
+      actions.push({
+        type: "set-state",
+        issue: issue.number,
+        from: "queued",
+        to: "needs-decision",
+        reason: "attempts-exhausted",
+      });
+      continue;
+    }
+
+    // A task an open issue blocks (GitHub's native "blocked by") is not planned.
+    const blockers = (issue.blockedBy ?? []).filter((b) => b.state !== "CLOSED");
+    if (blockers.length > 0 || issue.blockedByTruncated) {
+      actions.push({
+        type: "notice",
+        issue: issue.number,
+        code: "blocked",
+        message: blockers.length
+          ? `Waiting to plan: blocked by open ${blockers.map((b) => `#${b.number}`).join(", ")}.`
+          : "Waiting to plan: it has more blockers than the sweep reads, so it cannot tell that none is open.",
+      });
+      continue;
+    }
+    // A child waits while its parent is still splitting: its blockers may not exist yet.
+    const parentOfChild = childOf(issue)?.parent;
+    if (parentOfChild !== undefined && stillSplitting(parentOfChild)) {
+      actions.push({
+        type: "notice",
+        issue: issue.number,
+        code: "split-pending",
+        message: `Waiting to plan: #${parentOfChild} is still splitting, so this sub-issue's blockers may not exist yet.`,
+      });
+      continue;
+    }
+    if (running >= cfg.max_running) continue;
+    if (!admit(issue, "plan")) continue;
+
+    const attempt = failed + 1;
+    const stage = "plan";
+    const claim = newClaim(stage, issue.number, attempt);
+    actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });
+    actions.push({ type: "set-state", issue: issue.number, from: "queued", to: "planning" });
+    actions.push({
+      type: "start-stage",
+      issue: issue.number,
+      stage,
+      attempt,
+      claim: claim.claim,
+    });
+    running += 1;
+  }
+  closeParents();
+  return actions;
+
+  /**
+   * A parent closes once every child its list names is merged (#508). A child counts when it is
+   * in `merged`, or the gate records it merged in this very sweep; a sibling the sweep no longer
+   * reads counts when the shell read it closed with `factory:merged`. The close goes before the
+   * child's own `set-state merged`, so a close that fails leaves that child where the next sweep
+   * finds it again.
+   */
+  function closeParents() {
+    const triggers = new Map();
+    for (const raw of numbered) {
+      const mark = childOf(raw);
+      if (!mark) continue;
+      const at = actions.findIndex(
+        (a) => a.type === "set-state" && a.issue === raw.number && a.to === "merged",
+      );
+      if (at === -1 && stateOf(raw) !== "merged") continue;
+      if (!triggers.has(mark.parent)) triggers.set(mark.parent, []);
+      triggers.get(mark.parent).push({ number: raw.number, at });
+    }
+    for (const [parent, merging] of triggers) {
+      const info = read.splitParents?.[parent];
+      if (!info) continue;
+      if (info.error) {
+        actions.push({
+          type: "notice",
+          issue: merging[0].number,
+          code: "split-parent-unreadable",
+          message: `#${parent} could not be read (${info.error}): it is not closed this sweep.`,
+        });
+        continue;
+      }
+      if (info.state === "CLOSED") continue;
+      const listed = applyVoid({ comments: info.comments ?? [] }, isEngine)
+        .comments.filter((c) => isEngine(c.author))
+        .map((c) => parseSplitComment(c.body))
+        .filter(Boolean)
+        .at(-1);
+      if (!listed) continue;
+      const done = (n) =>
+        merging.some((m) => m.number === n) ||
+        (info.children ?? []).some((c) => c.number === n && c.merged === true);
+      if (!listed.children.every(done)) continue;
+      const placed = merging.filter((m) => m.at !== -1).at(-1);
+      const close = {
+        type: "close-parent",
+        issue: (placed ?? merging[0]).number,
+        parent,
+        children: listed.children,
+      };
+      if (placed) {
+        actions.splice(
+          actions.findIndex(
+            (a) => a.type === "set-state" && a.issue === placed.number && a.to === "merged",
+          ),
+          0,
+          close,
+        );
+      } else actions.push(close);
+    }
+  }
+}

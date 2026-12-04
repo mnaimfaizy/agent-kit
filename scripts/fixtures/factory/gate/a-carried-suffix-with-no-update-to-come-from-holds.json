@@ -1,0 +1,29 @@
+{
+  "note": "a carried suffix with no update to come from holds",
+  "facts": {
+    "statuses": [
+      {
+        "context": "factory/review",
+        "state": "success",
+        "description": "review passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/qa",
+        "state": "success",
+        "description": "passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/security",
+        "state": "success",
+        "description": "passed (carried from bbbbbbb)",
+        "creator": "github-actions[bot]"
+      }
+    ]
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["security not passed"]
+  }
+}

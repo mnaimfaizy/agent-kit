@@ -1,0 +1,10 @@
+{
+  "note": "a paused task holds",
+  "facts": {
+    "paused": true
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["paused"]
+  }
+}

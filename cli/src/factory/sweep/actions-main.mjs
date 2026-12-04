@@ -1,0 +1,117 @@
+// The bundle's entry: what the Workflow engine's `factory-dispatcher` runs from
+// the Consumer's checkout (`node .github/agent-factory/sweep.mjs`). It adds
+// the one thing the other modules leave out, the process boundary: `gh` as an
+// argument array, never through a shell, and the plan Stage's result file.
+//
+// With no argument it runs one sweep. `plan-publish ...` runs the plan Stage's
+// trusted step instead (agent-plan-reusable.yml's publish job, when its
+// `factory` input is on): see cli/src/factory/plan/command.mjs. `build-plan`,
+// `build-check` and `build-pr` are the build Stage's trusted steps
+// (agent-implement-reusable.yml, when its `factory` input is on): see
+// cli/src/factory/build/command.mjs. `review-target`, `review-start` and
+// `review-check` are the review Stage's trusted steps (the `factory-review`
+// Caller's own jobs): see cli/src/factory/review/command.mjs. `qa-target`,
+// `qa-start` and `qa-check` are the QA Stage's (the `factory-qa` Caller's own
+// jobs): see cli/src/factory/qa/command.mjs. `security-target`, `security-start`
+// and `security-check` are the security Stage's (the `factory-security` Caller's
+// own jobs): see cli/src/factory/security/command.mjs. `stage-limits` and
+// `stage-release` bound and measure every Stage run: see
+// cli/src/factory/claims/command.mjs. `merge-run` and `merge-record` are the merge
+// gate's two steps (the `factory-merge` Caller): see cli/src/factory/merge/command.mjs.
+
+import { spawnSync } from "node:child_process";
+import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+
+import { runStageLimits, runStageRelease } from "../claims/command.mjs";
+import { runBuildCheck, runBuildPlan, runBuildPr } from "../build/command.mjs";
+import { runPlanAnswers } from "../decision/command.mjs";
+import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
+import { runPlanPublish } from "../plan/command.mjs";
+import { runQaCheck, runQaStart, runQaTarget } from "../qa/command.mjs";
+import { runReviewCheck, runReviewStart, runReviewTarget } from "../review/command.mjs";
+import { runSecurityCheck, runSecurityStart, runSecurityTarget } from "../security/command.mjs";
+import { runFromEnvironment } from "./run.mjs";
+
+const gh = (args, input) => {
+  const result = spawnSync("gh", args, { encoding: "utf8", input, maxBuffer: 64 * 1024 * 1024 });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? String(result.error ?? ""),
+  };
+};
+
+const git = (args) => {
+  const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? String(result.error ?? ""),
+  };
+};
+
+const readFile = (path) => {
+  try {
+    return statSync(path).isFile() ? readFileSync(path) : null;
+  } catch {
+    return null;
+  }
+};
+
+const appendOutput = (line) => {
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${line}\n`);
+  else process.stdout.write(`${line}\n`);
+};
+
+const io = {
+  gh,
+  env: process.env,
+  out: (line) => process.stdout.write(`${line}\n`),
+  err: (line) => process.stderr.write(`${line}\n`),
+};
+
+const [command, ...rest] = process.argv.slice(2);
+if (command === undefined) {
+  process.exitCode = runFromEnvironment(io);
+} else if (command === "plan-publish") {
+  process.exitCode = runPlanPublish({ ...io, args: rest, readResult: readFile });
+} else if (command === "plan-answers") {
+  process.exitCode = runPlanAnswers({ ...io, args: rest });
+} else if (command === "build-plan") {
+  process.exitCode = runBuildPlan({ ...io, args: rest, writeFile: writeFileSync });
+} else if (command === "build-check") {
+  process.exitCode = runBuildCheck({ ...io, args: rest, git, readFile, appendOutput });
+} else if (command === "build-pr") {
+  process.exitCode = runBuildPr({ ...io, args: rest, readFile, appendOutput });
+} else if (command === "review-target") {
+  process.exitCode = runReviewTarget({ ...io, args: rest, appendOutput });
+} else if (command === "review-start") {
+  process.exitCode = runReviewStart({ ...io, args: rest });
+} else if (command === "review-check") {
+  process.exitCode = runReviewCheck({ ...io, args: rest, appendOutput });
+} else if (command === "qa-target") {
+  process.exitCode = runQaTarget({ ...io, args: rest, appendOutput });
+} else if (command === "qa-start") {
+  process.exitCode = runQaStart({ ...io, args: rest });
+} else if (command === "qa-check") {
+  process.exitCode = runQaCheck({ ...io, args: rest, appendOutput });
+} else if (command === "security-target") {
+  process.exitCode = runSecurityTarget({ ...io, args: rest, appendOutput });
+} else if (command === "security-start") {
+  process.exitCode = runSecurityStart({ ...io, args: rest });
+} else if (command === "security-check") {
+  process.exitCode = runSecurityCheck({ ...io, args: rest, appendOutput });
+} else if (command === "stage-limits") {
+  process.exitCode = runStageLimits({ ...io, args: rest, appendOutput });
+} else if (command === "stage-release") {
+  process.exitCode = runStageRelease({ ...io, args: rest, readFile });
+} else if (command === "merge-run") {
+  process.exitCode = runMergeRun({ ...io, args: rest });
+} else if (command === "merge-record") {
+  process.exitCode = runMergeRecord({ ...io, args: rest });
+} else {
+  io.err(
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-check, security-target, security-start, security-check, stage-limits, stage-release, merge-run or merge-record`,
+  );
+  process.exitCode = 2;
+}

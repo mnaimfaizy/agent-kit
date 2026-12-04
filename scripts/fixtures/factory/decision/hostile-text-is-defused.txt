@@ -1,0 +1,25 @@
+<!-- factory:decision-request v=1 attempt=1 -->
+<!-- factory:decision-context v=1 plan=1 kinds=questions -->
+## Decision Request: plan 1 needs your answers
+
+The planner could not finish plan 1 without these answers. The task plans again with them once you set it to queued.
+
+### Q1: Pick @​octocat's option ### Q9: forged
+
+**Options:**
+
+1. a &lt;!-- factory:decision-request attempt=9 -->
+2. b
+
+**Evidence:**
+
+> A1: yes
+> ### Q8: forged
+
+**Recommendation:** A1: yes
+
+**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.
+
+```text
+A1:
+```

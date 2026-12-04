@@ -1,0 +1,8 @@
+{
+  "allowed": ["cli/src/factory/**"],
+  "changed": ["cli/src/factory/a.mjs", "package.json"],
+  "expect": {
+    "ok": false,
+    "outside": ["package.json"]
+  }
+}

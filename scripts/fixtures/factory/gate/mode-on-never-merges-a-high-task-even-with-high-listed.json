@@ -1,0 +1,21 @@
+{
+  "note": "mode on never merges a high task, even when the config lists high",
+  "facts": {
+    "mode": "on",
+    "trip": {
+      "state": "none"
+    },
+    "autoTiers": ["low", "medium", "high"],
+    "plan": {
+      "risk": "high",
+      "allowed_paths": ["src/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "tierOnly": true,
+    "tier": "high",
+    "reasons": ["tier high"]
+  }
+}

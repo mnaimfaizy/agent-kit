@@ -1,0 +1,12 @@
+{
+  "note": "spacing",
+  "input": {
+    "report": "<!-- qa-report -->\nQA Report: result=passed;commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;left-for-person=0;deferred=0\n\nAn agent ran QA on this commit.\n\n### Left for a person\n\nNone.\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/qa",
+    "state": "error",
+    "description": "no valid qa result"
+  }
+}

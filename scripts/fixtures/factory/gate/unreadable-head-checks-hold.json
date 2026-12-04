@@ -1,0 +1,10 @@
+{
+  "note": "unreadable head checks hold",
+  "facts": {
+    "headChecks": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["CI on the head unreadable"]
+  }
+}

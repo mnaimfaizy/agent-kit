@@ -1,0 +1,83 @@
+{
+  "note": "An issue a person wrote, with a child marker typed in: it is not adopted as the entry's child, so the entry is made.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "title": "Issue 7",
+        "number": 7,
+        "labels": ["factory:planning"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ],\n  \"split\": [\n    {\n      \"title\": \"Add the parser\",\n      \"summary\": \"Parse the file.\",\n      \"allowed_paths\": [\n        \"cli/src/parse/**\"\n      ],\n      \"blocked_by\": []\n    },\n    {\n      \"title\": \"Wire the command\",\n      \"summary\": \"Call the parser from the command.\",\n      \"allowed_paths\": [\n        \"cli/src/command.mjs\"\n      ],\n      \"blocked_by\": [\n        \"Add the parser\"\n      ]\n    },\n    {\n      \"title\": \"Document it\",\n      \"summary\": \"Write the guide.\",\n      \"allowed_paths\": [\n        \"docs/**\"\n      ],\n      \"blocked_by\": [\n        \"Add the parser\",\n        \"Wire the command\"\n      ]\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ]
+      },
+      {
+        "title": "Issue 11",
+        "number": 11,
+        "labels": ["factory:queued", "ready-for-agent"],
+        "body": "Parse the file.\n\nHint from the plan of #7 (not a limit: this issue is planned on its own): `cli/src/parse/**`\n\nSplit from #7.\n<!-- factory:note v=1 reason=split-child parent=7 plan=1 index=0 -->",
+        "comments": [],
+        "author": "mallory"
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "split",
+      "issue": 7,
+      "plan": 1,
+      "entries": [
+        {
+          "index": 0,
+          "title": "Add the parser",
+          "body": "Parse the file.\n\nHint from the plan of #7 (not a limit: this issue is planned on its own): `cli/src/parse/**`\n\nSplit from #7.\n<!-- factory:note v=1 reason=split-child parent=7 plan=1 index=0 -->",
+          "labels": ["ready-for-agent", "factory:queued"],
+          "blocked_by": []
+        },
+        {
+          "index": 1,
+          "title": "Wire the command",
+          "body": "Call the parser from the command.\n\nHint from the plan of #7 (not a limit: this issue is planned on its own): `cli/src/command.mjs`\n\nSplit from #7.\n<!-- factory:note v=1 reason=split-child parent=7 plan=1 index=1 -->",
+          "labels": ["ready-for-agent", "factory:queued"],
+          "blocked_by": ["Add the parser"]
+        },
+        {
+          "index": 2,
+          "title": "Document it",
+          "body": "Write the guide.\n\nHint from the plan of #7 (not a limit: this issue is planned on its own): `docs/**`\n\nSplit from #7.\n<!-- factory:note v=1 reason=split-child parent=7 plan=1 index=2 -->",
+          "labels": ["ready-for-agent", "factory:queued"],
+          "blocked_by": ["Add the parser", "Wire the command"]
+        }
+      ]
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 1,
+      "reason": "done"
+    },
+    {
+      "type": "remove-label",
+      "issue": 7,
+      "label": "factory:planning",
+      "reason": "split"
+    },
+    {
+      "type": "notice",
+      "issue": 11,
+      "code": "split-pending",
+      "message": "Waiting to plan: #7 is still splitting, so this sub-issue's blockers may not exist yet."
+    }
+  ]
+}

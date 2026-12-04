@@ -1,0 +1,35 @@
+{
+  "note": "A Claim released by the engine itself (its own last edit) is not void.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:planning"],
+        "comments": [
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=93 expires=2026-12-02T12:15:00Z -->",
+            "editor": "github-actions[bot]"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "github-actions",
+            "at": "2026-12-02T08:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": []
+}

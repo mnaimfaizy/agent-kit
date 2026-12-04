@@ -1,0 +1,23 @@
+{
+  "description": "An empty allowed_paths is refused.",
+  "criteria": ["The page exists"],
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": [],
+    "size": "s",
+    "qa": "none: a docs change.",
+    "test_plan": [
+      {
+        "criterion": "The page exists",
+        "check": "manual",
+        "how": "Open the page."
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "errors": ["allowed_paths: must not be empty"]
+  }
+}

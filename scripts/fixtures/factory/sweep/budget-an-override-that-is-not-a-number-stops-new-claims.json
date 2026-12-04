@@ -1,0 +1,37 @@
+{
+  "note": "A variable that cannot be read as a whole number never falls back to the config's cap.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 5000000,
+      "notify": ["alice", "bob"]
+    },
+    "daily_override": "lots"
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "daily-cap-wait",
+      "message": "the Daily cap is not readable: AGENT_KIT_FACTORY_DAILY_TOKENS is \"lots\", not a whole number of tokens: no new Claim until it can be read"
+    }
+  ]
+}

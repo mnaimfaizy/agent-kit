@@ -1,0 +1,62 @@
+{
+  "note": "a later Snapshot: a pull request, a thread, a refusal that came back, a Delegation's report",
+  "input": {
+    "sweep": { "number": 4, "at": "2026-12-03T09:03:00Z" },
+    "task": {
+      "repo": "o/r",
+      "issue": 7,
+      "stage": "build",
+      "attempt": 2,
+      "claim": "n-2",
+      "branch": "factory/7/attempt-2",
+      "baseSha": "1111111111111111111111111111111111111111"
+    },
+    "issue": { "number": 7, "title": "Add the page", "body": "Please add the page." },
+    "plan": {
+      "n": 1,
+      "header": { "plan_version": 1, "risk": "low", "allowed_paths": ["docs/**"] },
+      "prose": "Do it."
+    },
+    "pull": {
+      "number": 9,
+      "url": "https://github.com/o/r/pull/9",
+      "head": "2222222222222222222222222222222222222222",
+      "state": "OPEN",
+      "body": "Closes #7",
+      "ci": "PENDING",
+      "checks": [{ "context": "ci", "state": "pending" }]
+    },
+    "threads": [
+      {
+        "id": "T1",
+        "path": "docs/a.md",
+        "line": 3,
+        "author": "reviewer",
+        "resolved": false,
+        "body": "Please rename."
+      }
+    ],
+    "findings": "Attempt 1: review asked for changes.",
+    "rulings": [{ "id": "R1" }],
+    "delegations": [{ "id": "d1", "state": "done", "report": "Landed on the branch." }],
+    "refusals": [
+      {
+        "index": 2,
+        "kind": "push",
+        "reason": "the push changes 1 path(s) outside the plan's Allowed paths: .github/x.yml",
+        "sweep": 3
+      }
+    ],
+    "progress": { "pushed": true, "resulted": false, "regate": "" }
+  },
+  "expect_files": [
+    "marker.json",
+    "snapshot.json",
+    "untrusted/delegations/d1.md",
+    "untrusted/findings.md",
+    "untrusted/issue.md",
+    "untrusted/plan.md",
+    "untrusted/pull-body.md",
+    "untrusted/threads.md"
+  ]
+}

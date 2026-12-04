@@ -1,0 +1,14 @@
+{
+  "note": "a message to a running delegation",
+  "entries": [
+    {
+      "kind": "message",
+      "to": "d1",
+      "text": "Use the checker."
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}

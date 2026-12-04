@@ -1,0 +1,27 @@
+<!-- factory:decision-request v=1 attempt=1 -->
+<!-- factory:decision-context v=1 plan=2 kinds=approval -->
+## Decision Request: plan 2 waits for you
+
+Plan 2 is ready and the Factory is holding it. Answer Q1; the task builds once you set it to queued.
+
+### Q1: Build this plan?
+
+**Options:**
+
+1. Yes: build it as planned.
+2. No: plan again, with my answer as the feedback.
+
+**Evidence:**
+
+> Plan 2: risk high (Touches the auth module.), size m, held because plan_approval is high.
+> Allowed paths:
+> - `cli/src/auth/**`
+> - `docs/**`
+
+**Recommendation:** Yes, if the Allowed paths and the test plan are what you want built.
+
+**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.
+
+```text
+A1:
+```

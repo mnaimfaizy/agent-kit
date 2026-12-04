@@ -1,0 +1,88 @@
+# The Factory's plan Stage
+
+The plan Stage turns a claimed `factory:planning` task into a **Verified plan** with a **Plan header**, and the Dispatcher moves a valid plan to `factory:planned`. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0026](../adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md), [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md). The Dispatcher itself is in [dispatcher.md](dispatcher.md); vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
+
+## How a plan is made
+
+1. The Dispatcher claims the task, moves it to `factory:planning` and starts the `factory-plan` Caller with `issue`, `attempt` and `claim`.
+2. The Caller wraps today's plan reusable, `agent-plan-reusable.yml`, with `factory: true`. The planner runs in a Launcher sandbox that holds no GitHub token (the same Launcher path as [every other harness](../harnesses.md#which-harness-runs-each-stage); `factory: true` puts `claude-code` on it too). It writes its plan, and a Plan header as one fenced `agent-kit-plan` block of JSON, to the Stage result.
+3. The publish job, where no agent ran, runs the Kit-owned step, `node .github/agent-factory/sweep.mjs plan-publish`: the same bundle as the sweep. It checks the header, applies the risk rules, and posts the comment itself, as `github-actions[bot]`.
+4. The next sweep reads the comment. A valid plan moves the task to `factory:planned`, and the Claim is released by editing its marker with `released=done`.
+
+With `factory` off (the default) the reusable behaves exactly as before: the same steps, the same `<!-- agent-kit-plan -->` comment, the same contract tests. The three new inputs are `factory`, `factory_claim` and `factory_attempt`.
+
+## The plan comment
+
+````text
+<!-- agent-kit-plan plan=2 claim=<nonce> -->**Plan 2**
+```agent-kit-plan
+{ the Plan header, as JSON }
+````
+
+<the planner's prose>
+
+```
+
+- It is the existing planner marker plus `plan=<n>`, and `claim=<nonce>` ties it to the Attempt that made it.
+- `n` is one above the highest `n` among the `github-actions[bot]` plan comments on the issue. Only the highest `n` is read, and a comment by anyone else is no plan.
+- A new plan supersedes the previous comment: its first line becomes `<!-- agent-kit-plan plan=1 claim=… superseded_by=2 -->[Superseded by plan 2](<link>)`, and its header gains `superseded_by`. Marking the old comment is best effort; the new plan stands first.
+
+## The Plan header
+
+The planner writes `plan_version` (1), `risk`, `risk_reason`, `allowed_paths` (not empty), `size` (`s`, `m` or `l`), `qa`, a `test_plan` entry for every acceptance criterion of the issue, and optionally `questions` and `split`. `cli/src/factory/checks/plan-header.mjs` is a pure check: it refuses any key it does not name, at every level, including `risk_raised_by` and `superseded_by`, which only the trusted step adds.
+
+- **Acceptance criteria** are the checklist items under the issue's `Acceptance criteria` heading. A `test_plan` entry covers one when its `criterion` has the same words, ignoring the checkbox, case and spacing. An issue with no checklist has none to cover.
+- **Free text is untrusted.** Every text field is capped, control characters are removed, a mention gets a zero-width space so it cannot ping, and `<!--` is defused so text cannot pose as a marker. A path must be relative, with no `..`. Lists are capped. The header is published as JSON with backticks and `<` escaped, so it cannot close its own fence.
+- **`blocked_by`** in a `split` entry names sibling entries by `title`: a child does not exist yet to be named by number. The sweep makes them native blocking edges ([split](split.md)).
+- **`qa`** is one short sentence on the QA the change needs, or `none` and why.
+
+## The risk rules
+
+`risk-rules.json` is yours after the first copy: `examples/factory/risk-rules.json` is the blueprint, and the trusted step reads `.github/factory/risk-rules.json` **from the base branch**, never from a pull request. Each rule is `{ "id", "tier", "when" }`, where `when` holds exactly one of `paths` (globs), `size` (`s`, `m`, `l`) or `label` (issue labels).
+
+The plan's Risk tier is the higher of the planner's and the rules'. `risk_raised_by` lists, in file order, the rules above the planner's tier, so a planner cannot talk a risky change down. A **missing** file makes the plan `high` with `risk_raised_by: ["risk-rules-missing"]`, and an **unreadable** one (not JSON, an unknown key, a duplicate id, an unknown tier) with `["risk-rules-unreadable"]`.
+
+A rule's glob fires when it matches an Allowed path as written, or when an Allowed path ending in `**` covers the rule's folder (`.github/**` fires a rule for `.github/agent-factory/**`). An Allowed path with no trailing `**` may be a folder, so it counts for everything under it. A broad `src/**` does not fire a rule for `**/auth/**`: list narrow paths. The merge gate later measures the real diff.
+
+## A plan that fails
+
+A result that is missing, too big, not UTF-8, without exactly one header block, or with a header the check refuses is **one failed Attempt**. The trusted step posts no plan; it posts a failure note, `<!-- factory:plan-failed claim=<nonce> -->`, with the refusals in the kit's own words (cut and defused), and exits 1. A Stage that fails before it makes a result records the same note. The next sweep releases the Claim `released=failed`, moves the task back to `factory:queued`, and plans again as the next Attempt. After `max_attempts` failed Attempts (expired Claims count too) the task goes to `factory:needs-decision`.
+
+A plan that is valid for the Claim but written by anyone but `github-actions[bot]` is ignored.
+
+## What the sweep does now
+
+| The issue                                                       | The sweep                                                                                               |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `factory:planning`, a live Claim, a valid plan for its nonce    | Moves to `factory:planned`, then releases the Claim `done`.                                             |
+| the same, with `questions`, held by `plan_approval`, or for an issue with no acceptance criteria | Posts one Decision Request, moves to `factory:needs-decision` and releases the Claim `question`: [Decision Requests](decisions.md). |
+| the same, with a plan comment whose header the check refuses    | Releases the Claim `failed`, back to `factory:queued`: one failed Attempt.                              |
+| the same, with a failure note for its nonce                     | The same.                                                                                               |
+| the same, with a plan for an older Claim, or by another writer  | Waits. The Claim expires as before.                                                                     |
+| `factory:planned` with a plan Claim still live                  | Releases it `done` (the release after the move did not land).                                           |
+
+## Known limits of this slice
+
+- Its limits (`limits.plan`) bound the planner from outside the sandbox, a fired one is one failed Attempt, and its release comment carries the proxy's tokens: [limits](limits.md).
+- A valid plan with `questions`, or one held by `plan_approval`, goes to `factory:needs-decision` with a Decision Request: see [Decision Requests](decisions.md). A valid plan with a `split` is turned into queued sub-issues, and the parent's state is removed: see [a plan that splits](split.md).
+- A plan that lands after its Claim expired does not rescue the Attempt: its nonce is no longer the live Claim's ([Attempts](attempts.md)).
+- A plan comment edited by someone else is void ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the tracker read carries the editor, and the sweep reads such a plan as one it cannot read, one failed Attempt ([labels](labels.md#evidence-that-someone-else-edited-is-void)).
+- The Stage's own timeout is the Claim's expiry: a plan job that never reaches its publish job leaves no note, and the Claim expires (the Stage timeout plus 15 minutes) before planning runs again.
+- The planner's risk proposal is checked for shape, not for sense: the rules and the gate carry the safety.
+
+The Orchestrate engine reads the planner's header prompt, `.github/agent-factory/planner-header-prompt.md`, from the checked-out commit, so `init --factory --engine orchestrate` writes it ([setup](setup.md)).
+
+## Where it lives
+
+| Part                              | File                                                                               |
+| --------------------------------- | ---------------------------------------------------------------------------------- |
+| Plan header check                 | `cli/src/factory/checks/plan-header.mjs`                                           |
+| Risk rules                        | `cli/src/factory/plan/risk.mjs`, blueprint `examples/factory/risk-rules.json`      |
+| Plan comment, supersede, failure  | `cli/src/factory/plan/comment.mjs`                                                 |
+| The trusted step                  | `cli/src/factory/plan/publish.mjs` and `command.mjs`, bundled into `.github/agent-factory/sweep.mjs` |
+| The planner's header prompt       | `.github/agent-factory/planner-header-prompt.md`                                   |
+| The sweep's move                  | `cli/src/factory/sweep/sweep-core.mjs`                                             |
+| The Callers                       | `examples/factory/factory-plan.yml`, `.github/workflows/factory-plan.yml`          |
+
+After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.
+```

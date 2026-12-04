@@ -1,0 +1,111 @@
+// `agent-kit stage --usage <file>` (#515, dr25): the Launcher writes what the
+// Factory's trusted step reads, and nothing else: `{ "tokens": <n>, "stopped":
+// "turns" | "tokens" | "minutes" | null }`, mode 0600, from the model proxy's
+// count and the Launcher's own clocks, never from the agent's output. It is
+// written even under the public-log rule (GITHUB_ACTIONS=true), which prints no
+// count, because two numbers hold nothing the agent shaped.
+
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import {
+  fakeModelApi,
+  fakeTimers,
+  fireOn,
+  isAgentStep,
+  MINUTE,
+  REAL_KEY,
+} from "./cli-deep-scan-fixtures.mjs";
+import { auditRepo, runStage, stageHost } from "./cli-stage-fixtures.mjs";
+
+const usageFile = () => join(mkdtempSync(join(tmpdir(), "usage-")), "usage.json");
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+
+describe("agent-kit stage --usage", () => {
+  it("writes the proxy's token count and no stop for a completed run", async () => {
+    const file = usageFile();
+    const res = await runStage(auditRepo(), ["--usage", file]);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(read(file), { tokens: 0, stopped: null });
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.deepEqual(Object.keys(read(file)).sort(), ["stopped", "tokens"]);
+  });
+
+  it("names the wall clock `minutes`", async () => {
+    const file = usageFile();
+    const timers = fakeTimers();
+    const host = stageHost({ extra: { "~set -eu": { hang: true } } });
+    const res = await runStage(auditRepo(), ["--scan-minutes", "7", "--usage", file], {
+      host,
+      timers,
+      onSpawn: fireOn(timers, 7 * MINUTE, (cmd, args) => isAgentStep(args)),
+    });
+    assert.equal(res.code, 3, res.text);
+    assert.deepEqual(read(file), { tokens: 0, stopped: "minutes" });
+  });
+
+  it("names a turn limit `turns`", async () => {
+    const file = usageFile();
+    const marker = "agent-kit-deep-scan: Claude Code reached its turn limit\n";
+    const host = stageHost({ extra: { "~set -eu": { status: 1, stdout: marker } } });
+    const res = await runStage(auditRepo(), ["--max-turns", "9", "--usage", file], { host });
+    assert.equal(res.code, 3, res.text);
+    assert.deepEqual(read(file), { tokens: 0, stopped: "turns" });
+  });
+
+  it("names the token cap `tokens`, with the count the proxy made", async () => {
+    const file = usageFile();
+    const api = await fakeModelApi();
+    try {
+      const host = stageHost({ extra: { "~set -eu": { model: 3 } } });
+      const res = await runStage(auditRepo(), ["--max-tokens", "1", "--usage", file], {
+        host,
+        modelApi: api.url,
+      });
+      assert.equal(res.code, 3, res.text);
+      const usage = read(file);
+      assert.equal(usage.stopped, "tokens");
+      assert.ok(Number.isSafeInteger(usage.tokens) && usage.tokens >= 1, JSON.stringify(usage));
+    } finally {
+      await api.close();
+    }
+  });
+
+  it("is written under the public-log rule, which prints no count", async () => {
+    const file = usageFile();
+    const res = await runStage(auditRepo(), ["--usage", file], {
+      env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY, GITHUB_ACTIONS: "true" },
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.match(res.out, /Model proxy: closed \(the Public-log rule/);
+    assert.deepEqual(read(file), { tokens: 0, stopped: null });
+  });
+
+  it("refuses a file that already exists", async () => {
+    const file = usageFile();
+    const first = await runStage(auditRepo(), ["--usage", file]);
+    assert.equal(first.code, 0, first.text);
+    const again = await runStage(auditRepo(), ["--usage", file]);
+    assert.equal(again.code, 2, again.text);
+    assert.match(again.err, /--usage .* already exists/);
+  });
+
+  it("is not taken by the verify run, which starts no agent", async () => {
+    const commands = join(mkdtempSync(join(tmpdir(), "verify-")), "commands.txt");
+    writeFileSync(commands, "npm test\n");
+    const res = await runStage(
+      auditRepo(),
+      ["--verify-commands", commands, "--usage", usageFile()],
+      {
+        command: ["stage", "implement"],
+        paths: false,
+        provingRun: false,
+        env: { PATH: "/usr/bin" },
+      },
+    );
+    assert.equal(res.code, 2, res.text);
+    assert.match(res.err, /takes no --usage/);
+  });
+});

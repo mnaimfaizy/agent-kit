@@ -1,0 +1,11 @@
+{
+  "note": "a diff over 400 lines is medium",
+  "facts": {
+    "lines": 401
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "medium",
+    "tierOnly": true
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "note": "a questions result with no question",
+  "entries": [
+    {
+      "kind": "result",
+      "result": "questions",
+      "questions": []
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "result",
+        "reason": "one to 12 questions"
+      }
+    ]
+  }
+}

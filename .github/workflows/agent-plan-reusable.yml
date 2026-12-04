@@ -52,6 +52,28 @@ on:
         required: false
         type: string
         default: ""
+      factory:
+        description: "The Factory's plan Stage (spec #500). Off by default, and a non-factory run behaves exactly as before. On, the plan always runs on the Launcher, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
+        required: false
+        type: boolean
+        default: false
+      factory_claim:
+        description: "The Claim nonce the Dispatcher wrote, from the Caller's `claim` input. Used only when `factory` is on."
+        required: false
+        type: string
+        default: ""
+      factory_attempt:
+        description: "The Attempt number the Dispatcher started, from the Caller's `attempt` input. Used only when `factory` is on."
+        required: false
+        type: string
+        default: ""
+    outputs:
+      stage_code:
+        description: "With `factory`: the Launcher's exit code (0 completed, 3 a limit stopped it). Empty when the Launcher did not run."
+        value: ${{ jobs.plan.outputs.stage_code }}
+      stage_usage:
+        description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. Two numbers, never agent text. Empty when the Launcher wrote none.'
+        value: ${{ jobs.plan.outputs.stage_usage }}
     secrets:
       claude_code_oauth_token:
         description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
@@ -95,6 +117,8 @@ jobs:
       trusted_sha: ${{ steps.path.outputs.trusted_sha }}
       status_comment: ${{ steps.status.outputs.comment_id }}
       stage_code: ${{ steps.launch.outputs.code }}
+      # The Launcher's usage (`{"tokens":n,"stopped":...}`), Factory runs only: two numbers, no agent text.
+      stage_usage: ${{ steps.launch.outputs.usage }}
       result_0: ${{ steps.launch.outputs.result_0 }}
       result_1: ${{ steps.launch.outputs.result_1 }}
       result_2: ${{ steps.launch.outputs.result_2 }}
@@ -279,14 +303,18 @@ jobs:
         env:
           LAUNCHER: ${{ steps.settings.outputs.launcher }}
           HARNESS: ${{ steps.settings.outputs.harness }}
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
           TRUSTED_SHA="$(git rev-parse --verify HEAD)"
+          # The Factory's plan Stage always runs on the Launcher, whatever the
+          # harness: the planner holds no token, and the publish job posts the plan.
+          if [ "${FACTORY:-false}" = true ]; then LAUNCHER=true; fi
           # Agent-kit's own repository runs the CLI of the trusted commit. Until
           # that commit has the plan Stage, its claude-code plan stays on
           # claude-code-action. A Consumer runs the CLI this tag publishes.
-          if [ "$LAUNCHER" = true ] && [ "$HARNESS" = claude-code ] \
+          if [ "$LAUNCHER" = true ] && [ "$HARNESS" = claude-code ] && [ "${FACTORY:-false}" != true ] \
             && ! git cat-file -e "$TRUSTED_SHA:cli/src/stage/plan.mjs" 2>/dev/null; then
             LAUNCHER=false
             echo "::notice title=Plan on claude-code-action::The trusted commit has no plan Stage on the Launcher yet."
@@ -298,6 +326,11 @@ jobs:
           # Missing, the publish job could post nothing: fail before the agent.
           if [ "$LAUNCHER" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" 2>/dev/null; then
             echo "::error title=Plan comment script missing::.github/agent-runtime/plan-comment.mjs is missing. Copy .github/agent-runtime/ from the same tag as the workflow pin."
+            exit 1
+          fi
+          # The Factory's publish step is Kit-owned and copied with the bundle.
+          if [ "${FACTORY:-false}" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-factory/sweep.mjs" 2>/dev/null; then
+            echo "::error title=Factory plan step missing::.github/agent-factory/sweep.mjs is missing. Copy .github/agent-factory/ from the same tag as the workflow pin."
             exit 1
           fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
@@ -322,6 +355,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
           LAUNCHER: ${{ steps.path.outputs.launcher }}
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -330,6 +364,11 @@ jobs:
           {
             cat .github/agent-pipeline/planner-prompt.md
             echo
+            if [ "${FACTORY:-false}" = true ]; then
+              # The Factory's plan also carries a Plan header, written as data.
+              cat .github/agent-factory/planner-header-prompt.md
+              echo
+            fi
             if [ "${LAUNCHER:-}" = true ]; then
               echo "Where the text above names agent-plan.md, write your complete plan to the result path the Launcher's part of this brief names instead."
             else
@@ -345,6 +384,11 @@ jobs:
             echo
             echo "$BODY"
             echo "</untrusted_issue_context>"
+            if [ "${FACTORY:-false}" = true ]; then
+              # The answers to the task's last Decision Request, if it has an
+              # answered one (a write user's reply). Prints nothing otherwise.
+              node .github/agent-factory/sweep.mjs plan-answers --issue "$ISSUE"
+            fi
           } > "$GITHUB_WORKSPACE/planner-brief.md"
 
       - name: Stage read-confinement hook outside the workspace
@@ -610,6 +654,20 @@ jobs:
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 
+      # The Factory's limits for this Stage (`limits.plan` of the factory config on
+      # the default branch), and a harness the model proxy cannot front is
+      # refused here, before the agent starts. Factory runs only.
+      - name: Read the Factory's limits
+        id: limits
+        if: ${{ steps.path.outputs.launcher == 'true' && inputs.factory }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-factory/sweep.mjs stage-limits --stage plan --harness "$HARNESS"
+
       - name: Run planner (agent-kit stage plan)
         id: launch
         if: steps.path.outputs.launcher == 'true'
@@ -630,6 +688,9 @@ jobs:
           TRUSTED_SHA: ${{ steps.path.outputs.trusted_sha }}
           # Agent-kit's own repository alone makes a Proving run (ADR 0028).
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          FACTORY: ${{ inputs.factory }}
+          # The Factory's limits as the Launcher's flags (a trusted step's numbers).
+          FACTORY_FLAGS: ${{ steps.limits.outputs.flags }}
         shell: bash
         run: |
           set -euo pipefail
@@ -658,11 +719,18 @@ jobs:
           # An empty effort leaves --effort off, so the harness's default applies.
           if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          # The Factory bounds the run (turns, minutes, tokens, enforced from outside
+          # the sandbox) and has the Launcher write its usage for the release comment.
+          if [ "${FACTORY:-false}" = true ]; then
+            read -r -a limit_flags <<< "$FACTORY_FLAGS"
+            args+=("${limit_flags[@]}" --usage "$OUT/usage.json")
+          fi
           set +e
           "$AGENT_KIT" stage plan "${args[@]}"
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\r\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
           # Only a completed run's result goes to the publish job.
           if [ "$code" != 0 ]; then exit "$code"; fi
           # In four parts: one environment variable holds at most 128 KiB, and a
@@ -719,13 +787,36 @@ jobs:
           RESULT_1: ${{ needs.plan.outputs.result_1 }}
           RESULT_2: ${{ needs.plan.outputs.result_2 }}
           RESULT_3: ${{ needs.plan.outputs.result_3 }}
+          FACTORY: ${{ inputs.factory }}
+          FACTORY_CLAIM: ${{ inputs.factory_claim }}
+          FACTORY_ATTEMPT: ${{ inputs.factory_attempt }}
         shell: bash
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/plan-publish"
           mkdir -p "$OUT"
           printf '%s' "$RESULT_0" "$RESULT_1" "$RESULT_2" "$RESULT_3" | base64 -d > "$OUT/plan.md"
-          node .github/agent-runtime/plan-comment.mjs publish --issue "$ISSUE" --marker "$MARKER" --result "$OUT/plan.md"
+          if [ "${FACTORY:-false}" = true ]; then
+            # The Factory's plan: the Kit-owned step checks the Plan header and posts plan=<n>.
+            node .github/agent-factory/sweep.mjs plan-publish --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" --result "$OUT/plan.md"
+          else
+            node .github/agent-runtime/plan-comment.mjs publish --issue "$ISSUE" --marker "$MARKER" --result "$OUT/plan.md"
+          fi
+
+      # The Factory's plan Stage ended with no result: one failed Attempt, on the
+      # tracker, so the Dispatcher plans again instead of waiting for the Claim to expire.
+      - name: Record a Factory plan that was not made
+        if: ${{ always() && inputs.factory && !(needs.plan.result == 'success' && needs.plan.outputs.stage_code == '0') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          FACTORY_CLAIM: ${{ inputs.factory_claim }}
+          FACTORY_ATTEMPT: ${{ inputs.factory_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No result file is passed: the step records one failure note for the Claim, and exits 1.
+          node .github/agent-factory/sweep.mjs plan-publish --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" || true
 
       - name: Edit the status comment to the outcome
         if: ${{ always() && needs.plan.outputs.status_comment != '' }}

@@ -1,0 +1,12 @@
+{
+  "note": "no report",
+  "input": {
+    "report": null,
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/qa",
+    "state": "error",
+    "description": "no valid qa result"
+  }
+}

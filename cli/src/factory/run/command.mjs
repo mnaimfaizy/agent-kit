@@ -1,0 +1,490 @@
+// `agent-kit factory run [--once] [--drain <dur>]`: the Orchestrate engine host (ADR 0039,
+// docs/factory/engine.md). A foreground process for one repository, on the developer's
+// own machine. It holds the PAT and the model keys in memory only, takes the local
+// lockfile and the Engine lease, cleans up what a crashed run left (labelled sandboxes,
+// its own open Claims released `engine-restart`), then polls: every sweep it renews the
+// lease and runs the shared sweep over a tracker on the PAT and the local engine.
+//
+// Stopping: the first SIGINT/SIGTERM (Ctrl-C, or `factory stop` on this machine) drains:
+// no more sweeps, running Stages finish for up to `--drain`, the rest are cancelled and
+// their Claims released `stopped` (no Attempt), their tasks moved back. The second stops
+// at once: every Stage cancelled and its sandbox torn down, nothing written to the
+// tracker; the Claims expire or are released `engine-restart` by the next start.
+//
+// Exit codes: 0 drained or swept (`--once`), 1 refused (token, lease, lock) or the
+// lease was lost, 2 not runnable (usage, missing secrets), 130 stopped at once.
+
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, hostname } from "node:os";
+import { join } from "node:path";
+
+import { createLocalEngine, LOCAL_ENGINE_NAME } from "../engine/local-engine.mjs";
+import { acquireLease, leaseMs, releaseLease, renewLease } from "../engine/lease.mjs";
+import { acquireLock, stateDirOf } from "../engine/lockfile.mjs";
+import { createGithubTracker } from "../tracker/github.mjs";
+import { runFromEnvironment } from "../sweep/run.mjs";
+import { claimsOf } from "../sweep/sweep-core.mjs";
+import { createS3 } from "./s3.mjs";
+import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
+import { createKeepAwake } from "./awake.mjs";
+import { createGh, gitPushEnv } from "./gh.mjs";
+import { createLauncher } from "./launch.mjs";
+import { createPipelines } from "./pipelines.mjs";
+import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
+import { readSecrets, readSinks } from "./secrets.mjs";
+import { createTeardown } from "./teardown.mjs";
+import { checkToken } from "./token.mjs";
+
+export const DEFAULT_POLL_MS = 60_000;
+export const MIN_POLL_MS = 30_000;
+export const DEFAULT_DRAIN_MS = 10 * 60_000;
+export const PREVIEW = "preview";
+export const TEARDOWN_FETCH_MS = 20_000;
+
+const STAGE_SETTING = /^AGENT_KIT_(?:(?:PLAN|REVIEW|QA|SECURITY|BUILD)_)?(?:HARNESS|MODEL|EFFORT)$/;
+const SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/** `90s`, `10m`, `2h` or a bare number of seconds, in milliseconds; null when it is not one. */
+export function parseDuration(text) {
+  const match = /^(\d+(?:\.\d+)?)(ms|s|m|h)?$/.exec(String(text ?? "").trim());
+  if (!match) return null;
+  const unit = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }[match[2] ?? "s"];
+  return Math.round(Number(match[1]) * unit);
+}
+
+const realSleep = (ms, signal) =>
+  new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+
+const alivePid = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
+  }
+};
+
+/**
+ * @param {{
+ *   runner: Function,
+ *   env: Record<string, string | undefined>,
+ *   repo?: string,
+ *   once?: boolean,
+ *   uploadRaw?: boolean,
+ *   fetch?: Function,
+ *   drainMs?: number,
+ *   pollMs?: number,
+ *   cwd?: string,
+ *   clock?: () => number,
+ *   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>,
+ *   signals?: { on: Function, off: Function },
+ *   host?: string,
+ *   pid?: number,
+ *   platform?: string,
+ *   home?: string,
+ *   fs?: object,
+ *   alive?: (pid: number) => boolean,
+ *   uuid?: () => string,
+ *   nonce?: (issue: number, attempt: number) => string,
+ *   launch?: (opts: object) => Promise<number>,
+ *   out: (line: string) => void,
+ *   err: (line: string) => void,
+ * }} io  Everything past `runner`, `env`, the options and `out`/`err` is a seam for tests.
+ * @returns {Promise<number>}
+ */
+export async function runFactoryRun(params) {
+  // The signal handlers go in first, so a Ctrl-C while the engine starts up is taken as a
+  // drain too (the loop never begins, and the lease and lockfile are let go), not as the
+  // default kill that would leave them behind.
+  const ctl = {
+    stops: 0,
+    nap: new AbortController(),
+    engine: null,
+    first: null,
+    onFirst: () => {},
+  };
+  ctl.first = new Promise((resolve) => {
+    ctl.onFirst = resolve;
+  });
+  const signals = params.signals ?? process;
+  const onSignal = () => {
+    ctl.stops += 1;
+    if (ctl.stops === 1) {
+      params.out(
+        "factory run: draining: no new Claims; running Stages finish up to the drain time (Ctrl-C again stops at once)",
+      );
+      ctl.onFirst();
+    } else params.out("factory run: stopping at once");
+    if (ctl.stops >= 2) ctl.engine?.cancelAll();
+    ctl.nap.abort();
+  };
+  signals.on("SIGINT", onSignal);
+  signals.on("SIGTERM", onSignal);
+  try {
+    return await runEngine(params, ctl);
+  } finally {
+    signals.off("SIGINT", onSignal);
+    signals.off("SIGTERM", onSignal);
+  }
+}
+
+async function runEngine(
+  {
+    runner,
+    env,
+    repo,
+    once = false,
+    uploadRaw = false,
+    fetch = globalThis.fetch,
+    drainMs = DEFAULT_DRAIN_MS,
+    pollMs = DEFAULT_POLL_MS,
+    cwd = process.cwd(),
+    clock = Date.now,
+    sleep = realSleep,
+    host = hostname(),
+    pid = process.pid,
+    platform = process.platform,
+    home = homedir(),
+    fs = {
+      mkdirSync,
+      writeFileSync,
+      readFileSync,
+      rmSync,
+      existsSync,
+      readdirSync,
+      statSync,
+      chmodSync,
+    },
+    alive = alivePid,
+    uuid = () => globalThis.crypto.randomUUID(),
+    nonce,
+    launch,
+    pipelines,
+    out,
+    err,
+  },
+  ctl,
+) {
+  out(
+    `Orchestrate engine (${PREVIEW}): not yet proven on a second Consumer; keep the merge gate off until review and security run here (docs/factory/engine.md).`,
+  );
+  if (!Number.isFinite(pollMs) || pollMs < MIN_POLL_MS) {
+    err(`factory run: the poll interval is at least ${MIN_POLL_MS / 1000} seconds`);
+    return 2;
+  }
+  if (!Number.isFinite(drainMs) || drainMs < 0) {
+    err("factory run: --drain is a duration such as 90s or 10m");
+    return 2;
+  }
+
+  // Secrets: read once, kept in memory, never written anywhere.
+  const secrets = readSecrets({ env, runner });
+  if (secrets.refused) {
+    err(`factory run: refused: ${secrets.refused}`);
+    return 2;
+  }
+  // The Sinks' settings and keys: read once, held in these closures only.
+  const sinks = readSinks({ env, runner, uploadRaw });
+  if (sinks.refused) {
+    err(`factory run: refused: ${sinks.refused}`);
+    return 2;
+  }
+  const gh = createGh({ runner, token: secrets.token });
+  let slug = repo ?? env.GITHUB_REPOSITORY;
+  if (!slug) {
+    const view = gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
+    if (view.status === 0) slug = view.stdout.trim();
+  }
+  if (!slug || !SLUG.test(slug)) {
+    err(
+      `factory run: no repository (pass --repo owner/name or run it in a clone), got ${JSON.stringify(slug)}`,
+    );
+    return 2;
+  }
+  const token = checkToken({ gh, repo: slug, token: secrets.token });
+  if (token.refused) {
+    err(`factory run: refused: ${token.refused}`);
+    return 1;
+  }
+  if (token.notice) out(`notice: ${token.notice}`);
+  const identity = token.login;
+
+  // One engine per repository: the local lockfile, then the lease on the tracker.
+  const stateDir = stateDirOf(home, slug);
+  const lock = acquireLock({ dir: stateDir, fs, pid, host, alive, now: clock });
+  if (lock.refused) {
+    err(
+      `factory run: refused: another engine runs ${slug} on ${lock.refused.host} (process ${lock.refused.pid}); lock ${join(stateDir, "engine.lock")}`,
+    );
+    return 1;
+  }
+  const tracker = createGithubTracker({ gh, repo: slug });
+  const id = uuid();
+  const leaseDeps = { tracker, identity, id, host, now: clock, pollMs };
+  let lease;
+  try {
+    lease = acquireLease(leaseDeps);
+  } catch (error) {
+    lock.release();
+    err(`factory run: the Engine lease could not be taken: ${error.message}`);
+    return 1;
+  }
+  if (lease.missing) {
+    lock.release();
+    err(`factory run: ${slug} has no Factory control issue: run agent-kit factory setup first`);
+    return 1;
+  }
+  if (lease.refused) {
+    lock.release();
+    err(
+      `factory run: refused: a live Engine lease is held by ${lease.refused.host} until ${lease.refused.expires}; one engine runs a repository`,
+    );
+    return 1;
+  }
+
+  const log = (line) => out(line);
+  const awake = createKeepAwake({ runner, platform, log });
+  // The Launcher's environment: the model keys and the harness settings, nothing else.
+  const stageEnv = {
+    ...secrets.modelEnv,
+    ...Object.fromEntries(Object.entries(env).filter(([k, v]) => STAGE_SETTING.test(k) && v)),
+    ...(env.PATH ? { PATH: env.PATH } : {}),
+    ...(env.HOME ? { HOME: env.HOME } : {}),
+  };
+  const realLaunch = launch ?? createLauncher({ runner, env: stageEnv, cwd, platform, log });
+  const stagePipelines = pipelines ?? createPipelines({}, { factory: realLaunch.factory === true });
+  const runsDir = join(stateDir, "runs");
+  // A teardown never waits on the network for ever, so a stop at once still ends.
+  const boundedFetch = (url, init = {}) =>
+    fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(TEARDOWN_FETCH_MS) });
+  const s3 = sinks.raw
+    ? createS3({
+        endpoint: sinks.raw.endpoint,
+        bucket: sinks.raw.bucket,
+        region: sinks.raw.region,
+        accessKeyId: sinks.raw.accessKeyId,
+        secretAccessKey: sinks.raw.secretAccessKey,
+        fetch: boundedFetch,
+        now: () => new Date(clock()),
+      })
+    : null;
+  const teardown = createTeardown({
+    fs,
+    runsDir,
+    slug,
+    identity,
+    sink: sinks.records,
+    s3,
+    uploadRaw,
+    fetch: boundedFetch,
+    now: clock,
+    log,
+  });
+  // A cancel is an `expiry` when the run's Claim has run out, else a plain `cancel`.
+  const classifyCancel = ({ claim }) => {
+    for (const issue of tracker.readState().issues ?? [])
+      for (const c of claimsOf(issue, { name: LOCAL_ENGINE_NAME, identity }))
+        if (c.claim === claim) return Date.parse(c.expires) <= clock() ? "expiry" : "cancel";
+    return "cancel";
+  };
+  const bundleEnv = { GITHUB_REPOSITORY: slug, AGENT_KIT_FACTORY_IDENTITY: identity };
+  const engine = createLocalEngine({
+    identity,
+    pipelines: stagePipelines,
+    context: () => ({
+      repo: slug,
+      identity,
+      gh,
+      tracker,
+      env: stageEnv,
+      launch: realLaunch,
+      git: (args, opts = {}) =>
+        runner("git", args, { cwd, ...(opts.push ? { env: gitPushEnv(secrets.token) } : {}) }),
+      tmpDir: stateDir,
+      now: clock,
+      sleep,
+      runDir: (name) => join(runsDir, String(name).replace(/[^A-Za-z0-9._-]/g, "_")),
+      readTrusted: (path) => {
+        const shown = runner("git", ["show", `HEAD:${path}`], { cwd });
+        if (shown.status !== 0) throw new Error(`${path} is not in the checked-out commit`);
+        return shown.stdout;
+      },
+      writeFile: (path, text) => fs.writeFileSync(path, text, { mode: 0o600 }),
+      runId: () => clock(),
+      log,
+    }),
+    merge: ({ issue, pull, head, method }) => {
+      const args = [
+        "--repo",
+        slug,
+        "--pull",
+        String(pull),
+        "--head",
+        head,
+        "--method",
+        method,
+        "--issue",
+        String(issue),
+      ];
+      const lines = [];
+      const io = { gh, env: bundleEnv, args, out: log, err: (l) => lines.push(l) };
+      if (runMergeRun(io) !== 0) throw new Error(lines.join(" ").slice(0, 300) || "merge refused");
+      // The record needs a merge made by an App; a PAT's merge is a user's, and is not recorded.
+      runMergeRecord({ ...io, err: log });
+    },
+    onRunsChanged: (running) => awake.update(running),
+    onTeardown: teardown.teardown,
+    classifyCancel,
+    log,
+  });
+  ctl.engine = engine;
+  const claimEngine = { name: LOCAL_ENGINE_NAME, identity };
+
+  // Start-up clean-up: sandboxes a dead run left, and its own open Claims.
+  removeSandboxes({ runner, log });
+  const left = releaseOwnClaims({ tracker, engine: claimEngine, reason: "engine-restart", log });
+  for (const r of left)
+    log(`restart: released ${r.stage} Claim ${r.claim} on #${r.issue} (engine-restart)`);
+  // Its run folders are collected too, and each Stage's record written as `no-result`.
+  await teardown.restart({ left });
+
+  out(
+    `factory run: ${slug} as ${identity} on ${host}; polling every ${pollMs / 1000}s${once ? " (once)" : ""}; raw upload ${uploadRaw ? "on" : "off"}`,
+  );
+  if (sinks.notice) out(`notice: ${sinks.notice}`);
+
+  let exit = 0;
+  const killSwitch = () => {
+    if (env.AGENT_KIT_FACTORY_ENABLED !== undefined) return env.AGENT_KIT_FACTORY_ENABLED;
+    const variable = gh([
+      "api",
+      `repos/${slug}/actions/variables/AGENT_KIT_FACTORY_ENABLED`,
+      "--jq",
+      ".value",
+    ]);
+    return variable.status === 0 ? variable.stdout.replace(/\n$/, "") : undefined;
+  };
+  try {
+    let lastRenewed = clock();
+    while (ctl.stops === 0) {
+      try {
+        let renewed;
+        try {
+          renewed = renewLease({ ...leaseDeps, commentId: lease.commentId });
+          lastRenewed = clock();
+        } catch (error) {
+          // No claiming without a lease: skip this sweep, and stop before the lease can lapse.
+          err(`factory run: the Engine lease could not be renewed: ${error.message}`);
+          if (clock() - lastRenewed >= leaseMs(pollMs) - pollMs) {
+            err("factory run: the Engine lease is about to lapse: stopping");
+            exit = 1;
+            break;
+          }
+          if (once) break;
+          ctl.nap = new AbortController();
+          await sleep(pollMs, ctl.nap.signal);
+          continue;
+        }
+        if (renewed.lost) {
+          err(`factory run: the Engine lease is now held by ${renewed.lost.host}: stopping`);
+          exit = 1;
+          break;
+        }
+        runFromEnvironment({
+          gh,
+          env: {
+            AGENT_KIT_FACTORY_ENABLED: killSwitch(),
+            AGENT_KIT_FACTORY_IDENTITY: identity,
+          },
+          repo: slug,
+          identity,
+          clock,
+          ...(nonce ? { nonce } : {}),
+          tracker,
+          engine,
+          out,
+          err,
+        });
+      } catch (error) {
+        err(`factory run: a sweep failed: ${error instanceof Error ? error.message : error}`);
+      }
+      if (once) {
+        // Wait for the Stages it started; a Ctrl-C meanwhile drains them as it does anywhere.
+        await Promise.race([engine.idle(), ctl.first]);
+        break;
+      }
+      ctl.nap = new AbortController();
+      await sleep(pollMs, ctl.nap.signal);
+    }
+    if (ctl.stops >= 1) {
+      // Drain: Stages finish up to `--drain`; the second signal cancels them at once.
+      if (ctl.stops === 1) {
+        // The drain can outlast the lease (10 minutes against 5 sweeps): keep renewing it.
+        const keepAlive = new AbortController();
+        const keeping = (async () => {
+          while (!keepAlive.signal.aborted) {
+            await sleep(pollMs, keepAlive.signal);
+            await new Promise((resolve) => setImmediate(resolve));
+            if (keepAlive.signal.aborted) break;
+            try {
+              renewLease({ ...leaseDeps, commentId: lease.commentId });
+            } catch (error) {
+              err(`factory run: the Engine lease could not be renewed: ${error.message}`);
+            }
+          }
+        })();
+        await engine.drain({ timeoutMs: drainMs, wait: (ms, signal) => sleep(ms, signal) });
+        keepAlive.abort();
+        await keeping;
+      } else {
+        await engine.idle();
+      }
+      if (ctl.stops === 1) {
+        // Claims of runs the drain cut short: released `stopped`, no Attempt, tasks moved back.
+        const cut = releaseOwnClaims({
+          tracker,
+          engine: claimEngine,
+          reason: "stopped",
+          only: (c) => !engine.finished.has(c.claim),
+          log,
+        });
+        moveBack({ tracker, released: cut, log });
+        for (const r of cut)
+          log(`drain: released ${r.stage} Claim ${r.claim} on #${r.issue} (stopped)`);
+      }
+      exit = ctl.stops >= 2 ? 130 : exit;
+    }
+  } finally {
+    awake.release();
+    try {
+      releaseLease({ ...leaseDeps, commentId: lease.commentId });
+    } catch (error) {
+      err(
+        `factory run: the Engine lease could not be let go (it expires in ${(5 * pollMs) / 1000}s): ${error.message}`,
+      );
+    }
+    lock.release();
+  }
+  out("factory run: stopped");
+  return exit;
+}

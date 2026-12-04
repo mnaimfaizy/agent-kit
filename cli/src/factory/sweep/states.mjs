@@ -1,0 +1,87 @@
+// The Factory's vocabulary as constants: the nine Factory states and the
+// modifier, the one label the sweep reads besides them, and the Stage names.
+// Pure data. GLOSSARY.md (Factory section) names each term.
+
+export const STATE_PREFIX = "factory:";
+
+/** The nine Factory states, in lifecycle order (ADR 0034). */
+export const STATES = Object.freeze([
+  "queued",
+  "planning",
+  "planned",
+  "building",
+  "reviewing",
+  "checking",
+  "ready-to-merge",
+  "merged",
+  "needs-decision",
+]);
+
+/** The states in which a Stage runs under a Claim, so a slot is in use. */
+export const RUNNING_STATES = Object.freeze(["planning", "building", "reviewing", "checking"]);
+
+/**
+ * The states in which a task holds a build: its Allowed paths keep any planned task
+ * with an overlapping path from building (#507).
+ */
+export const HELD_STATES = Object.freeze(["building", "reviewing", "checking", "ready-to-merge"]);
+
+/** The modifier a person sets to freeze one task. */
+export const PAUSED_LABEL = "factory:paused";
+export const READY_LABEL = "ready-for-agent";
+
+/** The state label of a state name. */
+export const stateLabel = (state) => `${STATE_PREFIX}${state}`;
+
+/** Every label the sweep reads an issue by. */
+export const FACTORY_LABELS = Object.freeze([...STATES.map(stateLabel), PAUSED_LABEL]);
+
+/** The state a label names, or null when it is not a Factory state label. */
+export function stateOfLabel(label) {
+  if (typeof label !== "string" || !label.startsWith(STATE_PREFIX)) return null;
+  const name = label.slice(STATE_PREFIX.length);
+  return STATES.includes(name) ? name : null;
+}
+
+/** The Stage that works in each running state: planning, building, reviewing and checking (QA; security runs beside it). */
+export const STAGE_OF_STATE = Object.freeze({
+  planning: "plan",
+  building: "build",
+  reviewing: "review",
+  checking: "qa",
+});
+
+export const DEFAULT_CONFIG = Object.freeze({
+  max_running: 3,
+  max_attempts: 3,
+  // The lowest Risk tier whose plans wait for a person (`none | low | medium | high`).
+  plan_approval: "high",
+  // The merge gate: `off` until a person changes the factory config.
+  merge: Object.freeze({ mode: "off", auto_tiers: Object.freeze(["low"]), method: "squash" }),
+  // Minutes a Stage's job may run, by Stage. The Claim expires this long after
+  // it is written, plus CLAIM_GRACE_MINUTES. The same as `limits.<stage>.minutes` of
+  // `examples/factory/factory-config.json`; the build row is keyed by Task size.
+  limits: Object.freeze({
+    plan: Object.freeze({ minutes: 30 }),
+    // The build Stage runs the implementer and then waits for the pull request's CI,
+    // which the Claim also covers (the grace).
+    build: Object.freeze({
+      s: Object.freeze({ minutes: 60 }),
+      m: Object.freeze({ minutes: 90 }),
+      l: Object.freeze({ minutes: 120 }),
+    }),
+    review: Object.freeze({ minutes: 45 }),
+    qa: Object.freeze({ minutes: 45 }),
+    security: Object.freeze({ minutes: 45 }),
+  }),
+});
+
+export const CLAIM_GRACE_MINUTES = 15;
+
+/**
+ * The branch a build Stage's Attempt pushes to. The `factory-build` Caller names
+ * it by this rule (its `branch_name_template`), so the sweep can tell one
+ * Attempt's pull request from an earlier Attempt's: a contract test holds the
+ * two equal.
+ */
+export const buildBranch = (issue, attempt) => `factory/${issue}/attempt-${attempt}`;

@@ -1,0 +1,120 @@
+{
+  "note": "max_running 3 with two running: one slot is free, taken by the older-queued issue 9; issue 3 waits.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_running": 3
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 4,
+        "title": "Issue 4",
+        "labels": ["factory:planning"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p4 stage=plan attempt=1 run=900 expires=2026-12-02T10:30:00Z -->"
+          }
+        ]
+      },
+      {
+        "number": 5,
+        "title": "Issue 5",
+        "labels": ["factory:building"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=p5 stage=plan attempt=1 run=900 expires=2026-12-02T09:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"a/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"c\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b5 stage=build attempt=1 run=900 expires=2026-12-02T12:15:00Z -->"
+          }
+        ]
+      },
+      {
+        "number": 3,
+        "title": "Issue 3",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:queued",
+            "actor": "alice",
+            "at": "2026-12-02T09:30:00Z"
+          }
+        ]
+      },
+      {
+        "number": 9,
+        "title": "Issue 9",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:queued",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 9,
+      "body": "<!-- factory:restart v=1 at=2026-12-02T09:00:00Z kind=enter actor=alice -->\nThe Factory took a enter by alice as a Human move: its Claims are released and its Attempts start again."
+    },
+    {
+      "type": "claim",
+      "issue": 9,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n9a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n9a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 9,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 9,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n9a1"
+    },
+    {
+      "type": "comment",
+      "issue": 3,
+      "body": "<!-- factory:restart v=1 at=2026-12-02T09:30:00Z kind=enter actor=alice -->\nThe Factory took a enter by alice as a Human move: its Claims are released and its Attempts start again."
+    }
+  ]
+}

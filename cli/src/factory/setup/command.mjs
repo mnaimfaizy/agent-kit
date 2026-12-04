@@ -1,0 +1,409 @@
+// `agent-kit factory setup [--engine workflow|orchestrate] [--repo o/r]`
+// (ADR 0043): the GitHub side of adopting the Factory. It needs a terminal and
+// an admin `gh` login, refuses in CI, shows and confirms each write before it
+// makes it, and can be run again: whatever is already there is left as it is.
+// It never sets the Kill switch AGENT_KIT_FACTORY_ENABLED; that is the last
+// step it prints.
+//
+// What it writes, in order: the labels, the pinned Factory control issue, then
+// (Workflow engine only) the GitHub App by the manifest flow with its key in
+// the `factory-publish` environment secret (a repository secret on a private
+// repository of a Free plan) and its client ID in a variable, then the
+// default-branch ruleset from `.github/factory/ruleset.json`. On the
+// Orchestrate engine it creates no App and no environment: it prints the PAT's
+// permissions instead. Every write is in writes.mjs.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { command, sanitizeLine } from "../../checks/result.mjs";
+import { askYesNo } from "../../prompt.mjs";
+import { CONTROL_MARKER, RULESET_PATH } from "../init/blueprint.mjs";
+import { installUrl, runManifestFlow } from "./app.mjs";
+import { SETUP_LABELS } from "./labels.mjs";
+import * as read from "./reads.mjs";
+import * as write from "./writes.mjs";
+
+export const ENVIRONMENT = "factory-publish";
+export const APP_VARIABLE = "AGENT_KIT_APP_ID";
+export const APP_SECRET = "AGENT_KIT_APP_PRIVATE_KEY";
+export const KILL_SWITCH = "AGENT_KIT_FACTORY_ENABLED";
+export const CONTROL_TITLE = "Factory control";
+const DOCS = "docs/factory/setup.md";
+const HOST_DOCS = "docs/factory/host.md";
+/** The PAT's repository permissions, as the token form labels them. */
+export const PAT_PERMISSIONS = Object.freeze([
+  ["Contents", "Read and write"],
+  ["Issues", "Read and write"],
+  ["Pull requests", "Read and write"],
+  ["Commit statuses", "Read and write"],
+  ["Variables", "Read-only"],
+]);
+
+const CONTROL_BODY = `${CONTROL_MARKER}
+The Agent-kit Factory's control issue, pinned. It holds the Engine lease, the merge gate's trip marker and the daily-cap notices. Do not close it or edit this marker. See ${DOCS}.
+`;
+
+/** Whether the environment says this runs in CI. */
+export const inCi = (env) =>
+  ["CI", "GITHUB_ACTIONS", "BUILDKITE", "GITLAB_CI", "TF_BUILD", "JENKINS_URL"].some((k) => {
+    const v = String(env[k] ?? "").toLowerCase();
+    return v !== "" && v !== "0" && v !== "false";
+  });
+
+/** A ruleset file that setup may import, or why not. */
+export function checkRulesetFile(text) {
+  let ruleset;
+  try {
+    ruleset = JSON.parse(text);
+  } catch {
+    return { error: `${RULESET_PATH} is not JSON` };
+  }
+  if (typeof ruleset?.name !== "string" || !ruleset.name)
+    return { error: `${RULESET_PATH} has no name` };
+  if (Array.isArray(ruleset.bypass_actors) ? ruleset.bypass_actors.length : true) {
+    return { error: `${RULESET_PATH} has bypass actors (a Factory ruleset has none)` };
+  }
+  const types = new Set((ruleset.rules ?? []).map((r) => r.type));
+  const lacking = ["pull_request", "required_status_checks", "non_fast_forward", "deletion"].filter(
+    (t) => !types.has(t),
+  );
+  if (lacking.length) return { error: `${RULESET_PATH} lacks the ${lacking.join(", ")} rule(s)` };
+  if (/"context"\s*:\s*"factory\//i.test(text)) {
+    return {
+      error: `${RULESET_PATH} requires a factory/* context (the merge gate checks those itself)`,
+    };
+  }
+  return { name: ruleset.name };
+}
+
+/**
+ * @param {{
+ *   runner: any, env: NodeJS.ProcessEnv, repo?: string, engine?: string, cwd: string,
+ *   prompt: ((q: string) => Promise<string>) | null,
+ *   appFlow?: typeof runManifestFlow, signal?: AbortSignal,
+ *   out: (s: string) => void, err: (s: string) => void,
+ * }} io
+ * @returns {Promise<number>} 0 done, 1 a step failed or this login is no admin, 2 refused to start
+ */
+export async function runFactorySetup({
+  runner,
+  env,
+  repo,
+  engine = "workflow",
+  cwd,
+  prompt,
+  appFlow = runManifestFlow,
+  signal,
+  out,
+  err,
+}) {
+  if (!["workflow", "orchestrate"].includes(engine)) {
+    err(`--engine takes workflow or orchestrate, got ${JSON.stringify(engine)}`);
+    return 2;
+  }
+  if (inCi(env)) {
+    err(
+      "agent-kit factory setup: refusing to run in CI. It writes repository settings and needs a person: run it in a terminal.",
+    );
+    return 2;
+  }
+  if (!prompt) {
+    err(
+      "agent-kit factory setup: there is no terminal to confirm on. Run it in a terminal; it asks before each write.",
+    );
+    return 2;
+  }
+  const ask = (q) => askYesNo(prompt, q);
+  const gh = async (args, stdin) => {
+    if (stdin !== undefined && !runner.start) {
+      // A value that must travel on stdin is never dropped or put in an argument.
+      return { status: 1, stdout: "", stderr: "this runner cannot pass a secret on stdin" };
+    }
+    if (stdin !== undefined) {
+      const r = await runner.start("gh", args, { cwd, stdin });
+      return { status: r.status, stdout: String(r.stdout ?? ""), stderr: String(r.stderr ?? "") };
+    }
+    const r = runner("gh", args, { cwd });
+    return { status: r.status, stdout: String(r.stdout ?? ""), stderr: String(r.stderr ?? "") };
+  };
+
+  let info;
+  try {
+    info = await read.readRepo(gh, repo);
+  } catch (e) {
+    err(`agent-kit factory setup: ${e.message}`);
+    return 1;
+  }
+  out(`Factory setup for ${info.repo} (${engine} engine).`);
+  if (!info.admin) {
+    err(
+      `agent-kit factory setup: this gh login is not an admin on ${info.repo}. Sign in as one (gh auth login) and run it again.`,
+    );
+    return 1;
+  }
+  const slug = info.repo;
+  let failed = 0;
+  const skipped = [];
+  const line = (s) => out(sanitizeLine(s));
+
+  /** Show what a write will do, ask, run it. Returns "done", "skipped" or "failed". */
+  async function step(title, lines, run) {
+    out("");
+    line(`${title}:`);
+    for (const l of lines) line(`  ${l}`);
+    if (!(await ask("Go ahead? [y/N] "))) {
+      skipped.push(title);
+      out("Skipped.");
+      return "skipped";
+    }
+    const r = await run();
+    if (r.ok) {
+      out("Done.");
+      return "done";
+    }
+    failed += 1;
+    line(`FAILED  ${r.reason}`);
+    return "failed";
+  }
+
+  try {
+    // Labels.
+    const have = await read.readLabels(gh, slug);
+    const missing = SETUP_LABELS.filter((l) => !have.has(l.name));
+    if (!missing.length) out("\nLabels: all present.");
+    else {
+      await step(
+        "Create labels",
+        missing.map((l) => l.name),
+        async () => {
+          for (const label of missing) {
+            const r = await write.createLabel(gh, slug, label);
+            if (!r.ok) return r;
+          }
+          return { ok: true };
+        },
+      );
+    }
+
+    // The pinned control issue.
+    let control = await read.readControlIssue(gh, slug);
+    if (control === null) {
+      const r = await step(
+        "Create the Factory control issue",
+        [`title ${CONTROL_TITLE}, with the marker ${CONTROL_MARKER}`],
+        async () => {
+          const made = await write.createControlIssue(gh, slug, {
+            title: CONTROL_TITLE,
+            body: CONTROL_BODY,
+          });
+          if (made.ok) control = made.number;
+          return made;
+        },
+      );
+      if (r === "done") out(`Control issue: #${control}.`);
+    } else out(`\nControl issue: #${control} exists.`);
+    if (control !== null) {
+      if ((await read.readPinned(gh, slug)).includes(control)) out("Control issue: pinned.");
+      else
+        await step(`Pin the control issue #${control}`, ["gh issue pin"], () =>
+          write.pinIssue(gh, slug, control),
+        );
+    }
+
+    if (engine === "workflow") await appStep();
+    else printPat();
+
+    // The ruleset.
+    await rulesetStep();
+  } catch (e) {
+    err(`agent-kit factory setup: ${e.message}`);
+    return 1;
+  }
+
+  async function appStep() {
+    const variables = await read.readVariableNames(gh, slug);
+    const envExists = await read.readEnvironmentExists(gh, slug, ENVIRONMENT);
+    const inEnv = envExists
+      ? (await read.readSecretNames(gh, slug, ENVIRONMENT)).has(APP_SECRET)
+      : false;
+    const inRepo = (await read.readSecretNames(gh, slug)).has(APP_SECRET);
+    if (variables.has(APP_VARIABLE) && (inEnv || inRepo)) {
+      out(
+        `\nApp: ${APP_VARIABLE} and ${APP_SECRET} (${inEnv ? `environment ${ENVIRONMENT}` : "repository secret"}) are set; left as they are.`,
+      );
+      return;
+    }
+    if (variables.has(APP_VARIABLE) || inEnv || inRepo) {
+      out(
+        `\nApp: only part of it is set (${[variables.has(APP_VARIABLE) && APP_VARIABLE, (inEnv || inRepo) && APP_SECRET].filter(Boolean).join(", ")}). Delete it, or set the rest by hand, then run this again. Left as it is.`,
+      );
+      return;
+    }
+    // One question per write, all before the App exists: its key is shown once
+    // and cannot be fetched again, so nothing may stay undecided afterwards.
+    out("");
+    line(
+      `The GitHub App: Contents and Pull requests write, Workflows off, installed on ${slug} only.`,
+    );
+    line(
+      `It opens one page on 127.0.0.1 that sends GitHub the App manifest; you click Create there, then install the App.`,
+    );
+    const useEnv = !envExists
+      ? await ask(
+          `Create the environment ${ENVIRONMENT}, limited to ${info.defaultBranch}, for the App's key? [y/N] `,
+        )
+      : true;
+    if (!useEnv) {
+      skipped.push("App");
+      return out("Skipped the App: it needs the key's home first.");
+    }
+    if (!(await ask(`Store the App's key as ${APP_SECRET} (never printed)? [y/N] `))) {
+      skipped.push("App key");
+      return out("Skipped the App: its key would have nowhere to go.");
+    }
+    if (
+      !(await ask(`Set the repository variable ${APP_VARIABLE} to the App's client ID? [y/N] `))
+    ) {
+      skipped.push("App client ID");
+      return out("Skipped the App: its client ID would have nowhere to go.");
+    }
+    if (!(await ask("Create the App now (you click Create on GitHub)? [y/N] "))) {
+      skipped.push("App");
+      return out("Skipped the App.");
+    }
+
+    let scope = envExists ? ENVIRONMENT : null;
+    if (!envExists) {
+      const made = await write.createEnvironment(gh, slug, {
+        name: ENVIRONMENT,
+        branch: info.defaultBranch,
+      });
+      if (made.ok) scope = ENVIRONMENT;
+      else if (info.private) {
+        line(`${made.reason}`);
+        out(
+          "An environment's secrets need a paid plan on a private repository. The key can go in a repository secret instead.",
+        );
+        if (!(await ask("Store the key as a repository secret instead? [y/N] "))) {
+          skipped.push("App");
+          return out("Skipped the App.");
+        }
+      } else {
+        failed += 1;
+        return line(`FAILED  ${made.reason}`);
+      }
+    }
+    let created;
+    try {
+      created = await appFlow({
+        repoInfo: info,
+        announce: (url) => {
+          out("");
+          out(`Open this page in your browser and click Create: ${url}`);
+          out("Waiting for GitHub...");
+        },
+        signal,
+      });
+    } catch (e) {
+      failed += 1;
+      return line(`FAILED  the App was not created: ${e.message}`);
+    }
+    const converted = await write.convertManifest(gh, created.code);
+    if (!converted.ok) {
+      failed += 1;
+      return line(`FAILED  ${converted.reason}`);
+    }
+    const app = converted.app;
+    out(`Created the App ${app.slug}.`);
+    const key = await write.setSecret(gh, slug, { name: APP_SECRET, value: app.pem, env: scope });
+    if (!key.ok) {
+      failed += 1;
+      line(`FAILED  ${key.reason}`);
+      out(
+        `The App ${app.slug} exists but its key was not stored. Delete it at https://${info.host}/settings/apps/${app.slug}/advanced and run this again.`,
+      );
+      return;
+    }
+    out(
+      `Stored ${APP_SECRET} in ${scope ? `the ${scope} environment` : "the repository's secrets"}.`,
+    );
+    if (scope) {
+      out(
+        `Note: the build's publish job still reads ${APP_SECRET} as a repository secret until it names the environment ${ENVIRONMENT}; until then it will not find this key.`,
+      );
+    }
+    const variable = await write.setVariable(gh, slug, { name: APP_VARIABLE, value: app.clientId });
+    if (!variable.ok) {
+      failed += 1;
+      return line(`FAILED  ${variable.reason} (set it by hand to ${app.clientId})`);
+    }
+    out(`Set ${APP_VARIABLE}.`);
+    out("");
+    out(`Install the App on ${slug} only: ${installUrl({ host: info.host, slug: app.slug })}`);
+    if (!(await ask("Have you installed it? [y/N] "))) {
+      skipped.push("App installation");
+      out("Install it before turning the Factory on: the build cannot push without it.");
+    }
+  }
+
+  function printPat() {
+    out("");
+    out("Orchestrate engine: no App and no environment. Make the engine a fine-grained PAT:");
+    line(`  1. Create it at https://${info.host}/settings/personal-access-tokens/new`);
+    line(`  2. Repository access: Only select repositories, and select ${slug} alone.`);
+    out(
+      "  3. Repository permissions, and nothing else (Contents, Issues, Pull requests and Statuses write, Variables read):",
+    );
+    for (const [name, level] of PAT_PERMISSIONS) out(`       ${name}: ${level}`);
+    out("  4. Give it to `factory run` as AGENT_KIT_GITHUB_TOKEN: the token itself, or an");
+    out("     op:// reference read with `op read`. Never `gh auth token`.");
+    out(`  5. Run it unattended from the host recipe: ${HOST_DOCS}`);
+  }
+
+  async function rulesetStep() {
+    let root = cwd;
+    const top = runner("git", ["-C", cwd, "rev-parse", "--show-toplevel"]);
+    if (top.status === 0) root = String(top.stdout).trim();
+    const file = join(root, RULESET_PATH);
+    let text;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      out(
+        `\nRuleset: no ${RULESET_PATH} here. Run \`agent-kit init --factory\` first, then this again.`,
+      );
+      return;
+    }
+    const checked = checkRulesetFile(text);
+    if (checked.error) {
+      failed += 1;
+      return line(`\nFAILED  Ruleset: ${checked.error}`);
+    }
+    if ((await read.readRulesetNames(gh, slug)).has(checked.name)) {
+      return out(`\nRuleset: "${checked.name}" exists; left as it is.`);
+    }
+    await step(
+      "Import the default-branch ruleset",
+      [
+        `${RULESET_PATH} as "${checked.name}": pull requests and your CI required, no force-push, no deletion, no bypass`,
+      ],
+      () => write.createRuleset(gh, slug, { file }),
+    );
+  }
+
+  out("");
+  if (skipped.length) out(`Skipped: ${skipped.join(", ")}. Run this again to do them.`);
+  if (failed) {
+    out(
+      `Result: ${failed} step(s) failed (exit 1). Run this again after fixing them: it leaves what is done.`,
+    );
+  } else {
+    out("Result: done. Nothing here turned the Factory on.");
+  }
+  out("");
+  out(
+    `Last, only when you have reviewed and pushed ${engine === "workflow" ? "the Callers" : "the blueprint files"}, turn the Factory on (the Kill switch; no agent-kit command ever sets it):`,
+  );
+  out(`  $ ${command("gh", "variable", "set", KILL_SWITCH, "--body", "true")}`);
+  return failed ? 1 : 0;
+}

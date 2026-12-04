@@ -1,0 +1,38 @@
+{
+  "note": "The tracker read only part of the blockers: unknown, so not planned.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [],
+        "blockedBy": [
+          {
+            "number": 3,
+            "state": "CLOSED"
+          }
+        ],
+        "blockedByTruncated": true
+      }
+    ],
+    "writers": ["alice"],
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "blocked",
+      "message": "Waiting to plan: it has more blockers than the sweep reads, so it cannot tell that none is open."
+    }
+  ]
+}

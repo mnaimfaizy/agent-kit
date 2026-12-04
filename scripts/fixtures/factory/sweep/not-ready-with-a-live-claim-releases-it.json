@@ -1,0 +1,42 @@
+{
+  "note": "A live Claim on an issue that will not run is released.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 8,
+        "title": "t",
+        "labels": ["factory:queued"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=held8 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "release",
+      "issue": 8,
+      "commentId": 1,
+      "reason": "stopped"
+    },
+    {
+      "type": "comment",
+      "issue": 8,
+      "body": "<!-- factory:note v=1 reason=not-ready -->\nThis issue was queued without `ready-for-agent`, so the Factory moved it to `factory:needs-decision`. Once it is triaged and carries `ready-for-agent`, a person can set `factory:queued` again."
+    },
+    {
+      "type": "set-state",
+      "issue": 8,
+      "from": "queued",
+      "to": "needs-decision",
+      "reason": "missing-ready-for-agent"
+    }
+  ]
+}

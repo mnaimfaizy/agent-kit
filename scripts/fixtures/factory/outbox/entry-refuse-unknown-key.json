@@ -1,0 +1,21 @@
+{
+  "note": "a key the kind does not have",
+  "entries": [
+    {
+      "kind": "message",
+      "to": "d1",
+      "text": "x",
+      "assign": "me"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "message",
+        "reason": "has no key"
+      }
+    ]
+  }
+}

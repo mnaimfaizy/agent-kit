@@ -1,0 +1,20 @@
+{
+  "note": "a reply to a thread the Snapshot does not show",
+  "entries": [
+    {
+      "kind": "reply",
+      "thread": "T9",
+      "text": "x"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "reply",
+        "reason": "review thread"
+      }
+    ]
+  }
+}

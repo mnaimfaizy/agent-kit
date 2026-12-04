@@ -29,6 +29,7 @@ import {
   stageFileModes,
   uncommittedChanges,
 } from "./local-writes.mjs";
+import { runFactoryInit } from "./factory/init/index.mjs";
 import { caseCollisions, checkSafePath, fileDirConflicts } from "./safe-paths.mjs";
 import { CLI_VERSION, isReleaseTag } from "./tags.mjs";
 import {
@@ -526,6 +527,43 @@ function secretLines(harness, callers) {
 }
 
 /**
+ * The Kit-owned paths `init` copies whole. One that already matches the tag
+ * (an earlier init, adding a flow now) is left as it is; any other existing
+ * one is an earlier adoption, replaced only with `force`. `skip` names
+ * Kit-owned paths to leave out (the Orchestrate engine carries no bundle).
+ * @returns {{ conflicts: string[], deletes: string[], writes: object[], unchanged: string[] }}
+ */
+export function planKitOwned({ runner, root, snap, force, skip = [] }) {
+  const conflicts = [];
+  const deletes = [];
+  const owned = snap.kitOwnedPaths.filter((p) => !skip.includes(p));
+  const exists = (rel) => lstatOrNull(join(root, rel)) !== null;
+  const existing = owned.filter((p) => {
+    checkLocalPath(root, p.replace(/\/$/, ""));
+    return exists(p.replace(/\/$/, ""));
+  });
+  const local = existing.length
+    ? localTreeHashes({ runner, cwd: root, paths: existing }).hashes
+    : new Map();
+  const unchanged = existing.filter((p) => {
+    const hash = local.get(p);
+    return hash !== null && hash !== undefined && hash === snap.treeHash(p);
+  });
+  for (const p of existing.filter((x) => !unchanged.includes(x))) {
+    if (!force) conflicts.push(`${p} (Kit-owned path)`);
+    else {
+      const rel = p.replace(/\/$/, "");
+      checkDeletable(root, rel);
+      deletes.push(rel);
+    }
+  }
+  const writes = kitFileWrites({ ...snap, kitOwnedPaths: owned }).filter(
+    (w) => !unchanged.some((p) => w.path.startsWith(p)),
+  );
+  return { conflicts, deletes, writes, unchanged };
+}
+
+/**
  * Work out everything init would write and throw Refusal for anything that
  * stops it. Touches nothing on disk.
  */
@@ -550,29 +588,11 @@ export function planInit({ runner, root, snap, answers, force }) {
     return Boolean(st);
   };
 
-  // Kit-owned paths: copied whole. One that already matches the tag (an
-  // earlier init, adding a flow now) is left as it is; any other existing
-  // one is an earlier adoption, replaced only with --force.
-  const existing = snap.kitOwnedPaths.filter((p) => {
-    checkLocalPath(root, p.replace(/\/$/, ""));
-    return exists(p.replace(/\/$/, ""));
-  });
-  const local = existing.length
-    ? localTreeHashes({ runner, cwd: root, paths: existing }).hashes
-    : new Map();
-  const unchanged = existing.filter((p) => {
-    const hash = local.get(p);
-    return hash !== null && hash !== undefined && hash === snap.treeHash(p);
-  });
-  for (const p of existing.filter((x) => !unchanged.includes(x))) {
-    if (!force) conflicts.push(`${p} (Kit-owned path)`);
-    else {
-      const rel = p.replace(/\/$/, "");
-      checkDeletable(root, rel);
-      deletes.push(rel);
-    }
-  }
-  writes.push(...kitFileWrites(snap).filter((w) => !unchanged.some((p) => w.path.startsWith(p))));
+  const kitPlan = planKitOwned({ runner, root, snap, force });
+  const { unchanged } = kitPlan;
+  conflicts.push(...kitPlan.conflicts);
+  deletes.push(...kitPlan.deletes);
+  writes.push(...kitPlan.writes);
 
   const dir = answers.threatPackDir ?? DEFAULT_THREAT_PACK_DIR;
   // Case-insensitive: on Windows and macOS `.Claude/skills/x` is `.claude/skills/x`.
@@ -816,7 +836,25 @@ export async function runInit({
   err,
   openTag = openKitTag,
   env = process.env,
+  factory = null,
 }) {
+  if (factory) {
+    return runFactoryInit({
+      cwd,
+      runner,
+      flags: { ...factory.flags, tag: flags.tag },
+      engine: factory.engine,
+      force,
+      yes,
+      prompt,
+      confirm,
+      out,
+      err,
+      openTag,
+      env,
+      planKitOwned,
+    });
+  }
   const refuse = (e) => reportRefusal(out, e);
 
   const collected = await collectAnswers({

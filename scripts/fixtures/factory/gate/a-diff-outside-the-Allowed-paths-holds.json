@@ -1,0 +1,10 @@
+{
+  "note": "a diff outside the Allowed paths holds",
+  "facts": {
+    "files": ["src/a.mjs", "docs/x.md"]
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["outside Allowed paths: docs/x.md"]
+  }
+}

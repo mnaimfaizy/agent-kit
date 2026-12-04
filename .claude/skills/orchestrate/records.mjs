@@ -3,7 +3,7 @@
  * The orchestrate records script: Run Events in, a Run Record out.
  *
  * Portable: Node built-ins and the tracker CLI only. One CLI, with
- * subcommands later tickets extend (upload, prune, dashboard, board):
+ * subcommands (upload, prune, dashboard, board) beside the event writer:
  *
  *   node records.mjs event --file <events.jsonl> --kind <kind> --actor <actor> [--<field> <value>]...
  *   node records.mjs derive <run-folder>
@@ -46,6 +46,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { effectiveConfig, readConfig } from "./config.mjs";
 
 export const SCHEMA = "run-record/1";
+/** The Factory's Stage record (ADR 0036): one per Stage run, `run.kind: "stage"`. */
+export const SCHEMA_V2 = "run-record/2";
 export const ACTORS = /** @type {const} */ (["human", "chief-of-staff", "delegation"]);
 
 /**
@@ -352,13 +354,59 @@ export const RECORD_SCHEMA = t.object({
   }),
 });
 
+/** The Stages that write a Run Record, the engines they run on, and the closed value sets of a Stage record. */
+export const STAGE_NAMES = /** @type {const} */ (["plan", "build", "review", "qa", "security"]);
+export const STAGE_ENGINES = /** @type {const} */ (["workflow", "orchestrate"]);
+export const STAGE_CHECKS = /** @type {const} */ (["pending", "success", "failure", "error"]);
+/** How a Stage run ended, from the Launcher's exit and usage, never the transcript (ADR 0036). */
+export const STAGE_EXITS = /** @type {const} */ ([
+  "completed",
+  "turn-cap",
+  "wall-clock",
+  "token-cap",
+  "crashed",
+  "no-result",
+]);
+
+/**
+ * `run-record/2`: one Stage run. The counts are only what the kit runs (the
+ * model proxy, the Guards, the Launcher), each optional so a harness the proxy
+ * cannot front leaves it absent, not zero. There is no cost field, no tool-call
+ * count and no text field of any kind.
+ */
+export const STAGE_RECORD_SCHEMA = t.object({
+  schema: t.enum([SCHEMA_V2]),
+  run: t.object({
+    id: t.id,
+    repo: t.repo,
+    kind: t.enum(["stage"]),
+    engine: t.enum(STAGE_ENGINES),
+    stage: t.enum(STAGE_NAMES),
+    task: t.int,
+    head_sha: t.nullable(t.sha),
+    attempt: t.int,
+    parent_run_id: t.nullable(t.id),
+    stage_check: t.nullable(t.enum(STAGE_CHECKS)),
+    recorded_at: t.iso,
+    exit: t.enum(STAGE_EXITS),
+    "tokens?": t.int,
+    "model_requests?": t.int,
+    "denials?": t.int,
+    "duration_seconds?": t.int,
+    "raw_upload?": t.bool,
+  }),
+});
+
 /**
  * The safe-field check. Returns the problems, each naming the dotted path of
- * the field; an empty list means the record is safe to keep and share.
+ * the field; an empty list means the record is safe to keep and share. A
+ * `run-record/2` record is checked against the Stage schema; anything else
+ * against `run-record/1`, so a v1 record and an unknown schema answer as before.
  */
 export function checkRecord(record) {
   const problems = [];
-  check(RECORD_SCHEMA, record, "", problems);
+  const schema = record?.schema === SCHEMA_V2 ? STAGE_RECORD_SCHEMA : RECORD_SCHEMA;
+  check(schema, record, "", problems);
   return problems;
 }
 

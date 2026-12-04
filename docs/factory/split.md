@@ -1,0 +1,59 @@
+# A plan that splits
+
+A big issue becomes a set of queued sub-issues. The planner's [Plan header](plan.md) may carry `split`, a list of entries `{ title, summary, allowed_paths, blocked_by }`. When the plan is valid and nothing in it waits for a person, the [sweep](dispatcher.md) splits the task instead of building it, closes it once every child is merged, and goes one level deep only.
+
+## What the sweep does
+
+Questions, `plan_approval` and drafted acceptance criteria come first, as for any plan ([Decision Requests](decisions.md)); an approved plan that splits is split, never built whole. Then, in one sweep, for the parent:
+
+1. **`split`** (one action) creates each entry as an issue and attaches it to the parent as a native sub-issue. A child's **body** is the entry's `summary`, then the entry's `allowed_paths` as a hint, then a `Split from #<parent>` line and its marker. Its labels are `ready-for-agent` and `factory:queued`, set in the same request that creates it. Then `blocked_by` (sibling titles) becomes GitHub's native "blocked by" edges between the children, and one comment on the parent lists them.
+2. The plan Claim is released `done`.
+3. The parent's Factory state label is removed. The parent keeps no Factory state: the sweep no longer reads it, and, now that it has sub-issues, it would be a [spec issue](slots.md#a-spec-issue-is-never-a-task) if a state came back.
+
+The comment on the parent is the engine's list, and the close-out uses it:
+
+```
+<!-- factory:note v=1 reason=split plan=1 children=11,12,13 -->
+Plan 1 splits this issue into 3 queued sub-issues:
+- #11 Add the parser
+...
+```
+
+A child carries `<!-- factory:note v=1 reason=split-child parent=7 plan=1 index=0 -->` in its body. Both are `factory:note` markers with their own `reason`, versioned like every marker ([markers](markers.md)).
+
+## One child, once
+
+A sweep may stop half way, so each step can run again and a repeated sweep makes no child twice:
+
+- A child the read already holds, found by its marker (parent, plan and entry), is not created again. The sweep hands it over as `existing` and the shell only checks that it is attached.
+- A blocking edge that is already there is not added again.
+- The list comment is posted once for a plan: an engine list on the parent that nobody edited is the sign that the children, edges and list are done, and only the release and the label removal are left. A task in `planning` with no live Claim and a list posted gets just the removal.
+- The release goes before the removal, so a sweep that stopped between them is finished by the next one.
+- A child waits (`split-pending` notice) while its parent still carries a state and a plan with a split, so no child is planned before its blockers exist.
+
+## Each child is planned on its own
+
+A child is an ordinary queued task: it takes a slot, is planned by the plan Stage, built, reviewed and merged by the usual rules. Its entry's `allowed_paths` are a **hint** in its body, not a limit: the child's own plan sets its Allowed paths, which the build and the merge gate hold it to. The `blocked_by` edges are native, so the sweep's [blocker rule](slots.md#native-blockers) keeps a child queued until its blockers are closed.
+
+A child body is only a summary, so it usually lists no acceptance criteria. The existing rule then asks for drafted criteria first (one Decision Request per child, kind `criteria`), and the child builds after that is answered. To skip that question, write the criteria into the entry's `summary` as an `## Acceptance criteria` section.
+
+## One level only
+
+A child whose own plan splits is **not** split again. Its plan stops the child in `factory:needs-decision` with one Decision Request (kind `questions`, title "plan N splits again, and a split goes one level only"), the Claim released `question`. A person answers it and sets `factory:queued` again: the plan Stage runs again with the answer in its brief, and that plan is not read as approved. A child is recognised by its marker; a person who adds the marker to an issue can only make a split stop there.
+
+## The parent closes
+
+When every child the list names is merged, the sweep comments on the parent and closes it as completed (`close-issue`). A child counts as merged when it is in `factory:merged`, when the merge gate records it merged in the same sweep, or, for a sibling the sweep no longer reads, when the tracker shows it closed with `factory:merged`. A child closed without a merge does not count.
+
+The close is applied before the last child's own move to `factory:merged`. If it fails, that child stays in `factory:ready-to-merge` and the next sweep tries again, so the parent is never left open for good. A parent that cannot be read this sweep (`split-parent-unreadable` notice), one that is already closed, and one with no unedited engine list are left alone.
+
+## Where it lives
+
+| Part                                              | File                                          |
+| ------------------------------------------------- | --------------------------------------------- |
+| Markers, child body, list, the one-level request  | `cli/src/factory/sweep/split.mjs`             |
+| The split, the one-level limit and the close-out  | `cli/src/factory/sweep/sweep-core.mjs`        |
+| Applying `split`, reading the parent              | `cli/src/factory/sweep/shell.mjs`             |
+| Create, attach, blocking edge, read parent, close | `cli/src/factory/tracker/github.mjs`          |
+| Fixtures                                          | `scripts/fixtures/factory/sweep/split-*.json` |
+| Shell and tracker tests                           | `scripts/factory-sweep-split.test.mjs`        |

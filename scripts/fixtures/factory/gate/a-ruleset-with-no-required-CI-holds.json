@@ -1,0 +1,10 @@
+{
+  "note": "a ruleset with no required CI holds",
+  "facts": {
+    "required": []
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["no required CI in the ruleset"]
+  }
+}

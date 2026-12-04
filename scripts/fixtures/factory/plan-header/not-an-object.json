@@ -1,0 +1,9 @@
+{
+  "description": "A header that is not an object is refused.",
+  "criteria": ["The page exists"],
+  "header": [1],
+  "expect": {
+    "ok": false,
+    "errors": ["header: must be an object"]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "note": "held items are success with the count",
+  "input": {
+    "report": "<!-- qa-report -->\nQA Report: result=passed; commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; left-for-person=2; deferred=1\n\n### Left for a person\n\n- [local] one\n- [local] two\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/qa",
+    "state": "success",
+    "description": "passed; held 2"
+  }
+}

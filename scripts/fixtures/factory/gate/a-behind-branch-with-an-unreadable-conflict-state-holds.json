@@ -1,0 +1,11 @@
+{
+  "note": "a behind branch with an unreadable conflict state holds",
+  "facts": {
+    "behind": true,
+    "conflict": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["conflict unreadable"]
+  }
+}

@@ -897,11 +897,34 @@ describe("the CLI stays dependency-free and shell-free", () => {
           ["spawn as spawnChild, spawnSync"],
         );
         assert.equal(text.match(/shell:\s*false/g)?.length, 2, `${f}: shell: false on both calls`);
+      } else if (f.endsWith(join("factory", "sweep", "actions-main.mjs"))) {
+        // The Workflow engine's bundle entry runs gh with no injected runner:
+        // spawnSync alone, an argument array, no shell.
+        assert.deepEqual(
+          childProcess.map((m) => m[1].trim()),
+          ["spawnSync"],
+        );
+        assert.match(
+          text,
+          /spawnSync\("gh", args,/,
+          `${f}: spawnSync runs gh with an argument array`,
+        );
       } else {
         assert.equal(childProcess.length, 0, `${f}: run commands through the injected runner`);
       }
       assert.doesNotMatch(text, /shell:\s*true/, f);
-      assert.doesNotMatch(text, /"--method",\s*"(?:POST|PUT|PATCH|DELETE)"|"-X"/, f);
+      // The factory sweep's tracker adapter and Workflow engine write issues,
+      // labels, comments and a dispatch with gh api, and `factory setup`'s one
+      // writes file (writes.mjs) makes its repository-settings writes; nothing
+      // else may.
+      const writesIssues = [
+        join("factory", "tracker", "github.mjs"),
+        join("factory", "engine", "workflow-engine.mjs"),
+        join("factory", "setup", "writes.mjs"),
+      ].some((suffix) => f.endsWith(suffix));
+      if (!writesIssues) {
+        assert.doesNotMatch(text, /"--method",\s*"(?:POST|PUT|PATCH|DELETE)"|"-X"/, f);
+      }
     }
   });
 

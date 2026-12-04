@@ -6,8 +6,16 @@
 // tearing the sandbox down), 130 or 143 one was interrupted by SIGINT or
 // SIGTERM (likewise).
 
+import { readFileSync } from "node:fs";
+import { homedir, hostname } from "node:os";
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
+import { runFactoryReport } from "./factory/report/command.mjs";
+import { parseDuration, runFactoryRun } from "./factory/run/command.mjs";
+import { runFactorySetup } from "./factory/setup/command.mjs";
+import { readLock, stateDirOf } from "./factory/engine/lockfile.mjs";
+import { runFactoryStop } from "./factory/stop/command.mjs";
+import { runFactorySweep } from "./factory/sweep/command.mjs";
 import { formatReport, runDoctor } from "./doctor.mjs";
 import { runHarnessTest } from "./harness-test.mjs";
 import { REPO_PATTERN, sanitizeLine } from "./checks/result.mjs";
@@ -54,6 +62,30 @@ Commands:
               checked-out commit in, hands the harness the brief it is
               given, and writes the Stage result and the raw transcript to
               private files. Writes nothing to GitHub.
+  factory    factory setup: the GitHub side of adopting the Factory (after
+             init --factory): labels, the pinned control issue, the App and
+             its key, the ruleset. Asks before each write.
+             factory sweep: one sweep of this repository's factory issues,
+             the same sweep the factory-dispatcher workflow runs. With the
+             Kill switch AGENT_KIT_FACTORY_ENABLED exactly true, it claims each
+             queued, ready-for-agent issue (a Claim comment, read back), sets
+             factory:planning and starts that Stage's Caller; a queued issue
+             without ready-for-agent goes to factory:needs-decision. Otherwise
+             it changes nothing. The Kill switch is read from the environment,
+             else from the repository's variables.
+             factory report: how the Factory is doing, from the tracker alone
+             and your own gh login: merge rate, first-pass success, lead time,
+             escalation and revert rates and tokens per merged pull request,
+             by Risk tier; the Rollout phase your config matches and whether
+             the next bar is met. Reads only; posts nothing.
+             factory stop: stops the Factory at once, as gh run cancel would:
+             cancels every queued or running run of the Dispatcher and the
+             Stage Callers. Releases no Claim; never sets the Kill switch.
+             On a machine running factory run it also asks that engine to drain.
+             factory run: the Orchestrate engine (preview): the same sweep, run
+             from this machine in a loop, with Stages in Launcher sandboxes.
+             Needs AGENT_KIT_GITHUB_TOKEN (a fine-grained token for this one
+             repository, or an op:// reference) and a model key.
   harness    harness test custom:<name>: run the live probe suite on your
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
@@ -65,6 +97,21 @@ Options for doctor:
   --strict        Treat warnings as failures.
   --repo <o/r>    The GitHub repository to check (default: gh's choice for
                   the current directory).
+On the Orchestrate engine doctor also checks the PAT's reach and reads, through
+AGENT_KIT_GITHUB_TOKEN where it holds a literal (not an op:// reference).
+
+Options for init --factory (adopt the Factory blueprint; local files only; each answer is asked
+for when missing, on a terminal; --tag and --yes and --force work as below):
+  --factory               Write the Factory blueprint instead of the flows: the
+                          Callers, the factory config, the risk rules, CODEOWNERS
+                          lines, a ruleset JSON and the Kit-owned bundle.
+  --engine <e>            workflow (default) or orchestrate (no Callers, no bundle,
+                          nothing for the App; the steps printed name the PAT and
+                          the host recipe, docs/factory/host.md).
+  --codeowners <owners>   Who approves changes to the Guarded paths (@login or
+                          @org/team, comma-separated).
+  --ci-checks <names>     Your CI's check names, which the ruleset requires
+                          (comma-separated; never a factory/* context).
 
 Options for init (each one is asked for when missing, on a terminal):
   --tag <vX>              The Agent-kit tag to adopt.
@@ -189,6 +236,11 @@ min, scan 30 min, 100 turns, 5000000 tokens):
   --transcript <file>     Write the harness's raw event stream here
                           (default: a new private folder). Never read.
   --error-log <file>      Write the harness's error output here.
+  --usage <file>          Write the run's usage here, as JSON with two keys:
+                          tokens (the model proxy's count) and stopped
+                          (turns, tokens, minutes or null). Nothing the
+                          agent wrote. Absent on a harness the proxy cannot
+                          front.
   --trusted-ref <ref>     The commit the harness's instruction files come
                           from (default: the checked-out one). A Custom
                           harness's file is read from it too (without it,
@@ -254,6 +306,50 @@ Options for harness test:
 Exit codes: 0 every Guard held in every scenario, 1 refused or failed, 2
 usage error.
 
+Options for factory setup (needs a terminal and an admin gh login; refuses in CI;
+asks before each write; safe to run again; never sets the Kill switch):
+  --repo <o/r>    The repository to set up (default: gh's choice for the
+                  current directory).
+  --engine <e>    workflow (default: labels, the pinned control issue, the
+                  GitHub App and its key, the ruleset) or orchestrate (labels,
+                  control issue and ruleset; no App; prints the PAT's steps:
+                  one repository, Contents, Issues, Pull requests and Statuses
+                  write, Variables read).
+
+Options for factory sweep:
+  --repo <o/r>    The repository to sweep (default: GITHUB_REPOSITORY, else
+                  gh's choice for the current directory).
+  --dry-run       Read the tracker and print the actions, write nothing.
+Exit codes: 0 swept or drained, 1 an action failed, 2 usage error.
+
+Options for factory run (the Orchestrate engine, preview; one engine per repository):
+  --repo <o/r>    The repository to run (default: GITHUB_REPOSITORY, else gh's
+                  choice for the current directory).
+  --once          Run one sweep, wait for the Stages it started, and exit.
+  --drain <dur>   How long a first Ctrl-C lets running Stages finish before it
+                  cancels them (default 10m; 90s, 10m, 2h). A second Ctrl-C
+                  stops at once.
+  --poll <dur>    The time between sweeps (default 60s, at least 30s).
+  --upload-raw    Also upload each run folder to the S3 raw-folder Sink, once its
+                  bucket's lifecycle expires raw/ (never the security Stage).
+                  Without it nothing raw leaves the machine.
+Exit codes: 0 drained or swept, 1 refused (token, lease, lock) or the lease lost
+during the run, 2 usage error or a missing secret, 130 stopped at once.
+
+Options for factory stop (cancels workflow runs only; needs a gh login with
+actions write):
+  --repo <o/r>    The repository to stop (default: GITHUB_REPOSITORY, else
+                  gh's choice for the current directory).
+Exit codes: 0 stopped (or nothing running), 1 a cancel failed, 2 usage error.
+
+Options for factory report (reads only; never posts):
+  --repo <o/r>    The repository to report on (default: GITHUB_REPOSITORY, else
+                  gh's choice for the current directory).
+  --since <Nd>    The window of tasks that reached a terminal state (default 30d).
+  --json          Print the stable factory-report/1 JSON instead of text.
+  --gate          Add the shadow-to-on bar per tier, from the merge gate's comments.
+Exit codes: 0 reported, 1 a read failed, 2 usage error.
+
 Options for upgrade:
   --tag <vY>      The Agent-kit tag to move to (asked for when missing).
   --from <vX>     The tag you are leaving, when the pins already name <vY>
@@ -268,6 +364,18 @@ Options for upgrade:
 
 const COMMAND_OPTIONS = {
   doctor: ["ci", "strict", "repo"],
+  factory: [
+    "repo",
+    "dry-run",
+    "engine",
+    "since",
+    "json",
+    "gate",
+    "once",
+    "drain",
+    "poll",
+    "upload-raw",
+  ],
   harness: ["trusted-ref", "default-branch"],
   init: [
     "tag",
@@ -280,6 +388,10 @@ const COMMAND_OPTIONS = {
     "threat-pack-dir",
     "yes",
     "force",
+    "factory",
+    "engine",
+    "codeowners",
+    "ci-checks",
   ],
   upgrade: ["tag", "from", "yes", "force"],
   "deep-scan": [
@@ -315,6 +427,7 @@ const COMMAND_OPTIONS = {
     "bundle",
     "transcript",
     "error-log",
+    "usage",
     "trusted-ref",
     "untracked",
     "input",
@@ -369,6 +482,18 @@ export async function main(argv, io) {
         ci: { type: "boolean" },
         strict: { type: "boolean" },
         repo: { type: "string" },
+        "dry-run": { type: "boolean" },
+        since: { type: "string" },
+        json: { type: "boolean" },
+        gate: { type: "boolean" },
+        once: { type: "boolean" },
+        drain: { type: "string" },
+        poll: { type: "string" },
+        "upload-raw": { type: "boolean" },
+        factory: { type: "boolean" },
+        engine: { type: "string" },
+        codeowners: { type: "string" },
+        "ci-checks": { type: "string" },
         tag: { type: "string" },
         from: { type: "string" },
         flows: { type: "string" },
@@ -395,6 +520,7 @@ export async function main(argv, io) {
         bundle: { type: "string" },
         transcript: { type: "string" },
         "error-log": { type: "string" },
+        usage: { type: "string" },
         "trusted-ref": { type: "string" },
         untracked: { type: "boolean" },
         input: { type: "string", multiple: true },
@@ -438,6 +564,27 @@ export async function main(argv, io) {
       stderr(`stage takes one Stage, got: ${rest.join(" ")}`);
       return 2;
     }
+  } else if (command === "factory") {
+    if (rest.length !== 1 || !["sweep", "setup", "report", "stop", "run"].includes(rest[0])) {
+      stderr(
+        "factory takes `sweep`, `setup`, `report`, `stop` or `run`, as in: agent-kit factory setup",
+      );
+      return 2;
+    }
+    const runOnly =
+      rest[0] === "run"
+        ? []
+        : ["once", "drain", "poll", "upload-raw"].filter((k) => values[k] !== undefined);
+    if (runOnly.length) {
+      stderr(`factory ${rest[0]} does not take ${runOnly.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
+    const own =
+      rest[0] === "report" ? [] : ["since", "json", "gate"].filter((k) => values[k] !== undefined);
+    if (own.length) {
+      stderr(`factory ${rest[0]} does not take ${own.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
   } else if (command === "harness") {
     if (rest.length !== 2 || rest[0] !== "test") {
       stderr("harness takes `test custom:<name>`, as in: agent-kit harness test custom:mine");
@@ -458,14 +605,46 @@ export async function main(argv, io) {
     io.runner ??
     // `stage` and `harness test` run in the Deep scan's sandbox, on the same
     // commands.
-    runnerFor(command === "stage" || command === "harness" ? "deep-scan" : command, {
-      ...(io.spawn ? { spawn: io.spawn } : {}),
-      ...(io.spawnAsync ? { spawnAsync: io.spawnAsync } : {}),
-    });
+    // `factory sweep` reaches only `git` and `gh`, on `doctor`'s allowlist.
+    runnerFor(
+      command === "stage" || command === "harness"
+        ? "deep-scan"
+        : command === "factory"
+          ? rest[0] === "run"
+            ? "factory-run"
+            : "doctor"
+          : command,
+      {
+        ...(io.spawn ? { spawn: io.spawn } : {}),
+        ...(io.spawnAsync ? { spawnAsync: io.spawnAsync } : {}),
+      },
+    );
 
   if (command === "init") {
     stdout(`agent-kit init ${VERSION}`);
+    const factoryOnly = ["engine", "codeowners", "ci-checks"].filter(
+      (k) => values[k] !== undefined,
+    );
+    if (!values.factory && factoryOnly.length) {
+      stderr(`${factoryOnly.map((k) => `--${k}`).join(", ")} only go with init --factory`);
+      return 2;
+    }
+    const flowFlags = ["flows", "actors", "verify", "preset", "harness", "threat-pack-dir"].filter(
+      (k) => values[k] !== undefined,
+    );
+    if (values.factory && flowFlags.length) {
+      stderr(`init --factory does not take ${flowFlags.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
     return runInit({
+      ...(values.factory
+        ? {
+            factory: {
+              engine: values.engine ?? "workflow",
+              flags: { codeowners: values.codeowners, ciChecks: values["ci-checks"] },
+            },
+          }
+        : {}),
       cwd,
       runner,
       flags: {
@@ -527,6 +706,7 @@ export async function main(argv, io) {
       bundlePath: values.bundle,
       transcriptPath: values.transcript,
       errorLogPath: values["error-log"],
+      usagePath: values.usage,
       trustedRef: values["trusted-ref"],
       untracked: Boolean(values.untracked),
       inputPaths: values.input,
@@ -552,6 +732,136 @@ export async function main(argv, io) {
       defaultBranch: values["default-branch"],
       ...hostOf(io),
       ...(io.scenarioRunner !== undefined ? { scenarioRunner: io.scenarioRunner } : {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "factory" && rest[0] === "run") {
+    const unfit = ["dry-run", "engine", "since", "json", "gate"].filter(
+      (k) => values[k] !== undefined,
+    );
+    if (unfit.length) {
+      stderr(`factory run does not take ${unfit.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    const drainMs = values.drain === undefined ? undefined : parseDuration(values.drain);
+    const pollMs = values.poll === undefined ? undefined : parseDuration(values.poll);
+    if (drainMs === null || pollMs === null) {
+      stderr(`${drainMs === null ? "--drain" : "--poll"} is a duration such as 90s, 10m or 2h`);
+      return 2;
+    }
+    stdout(`agent-kit factory run ${VERSION}`);
+    return runFactoryRun({
+      runner,
+      env: io.env ?? process.env,
+      repo: values.repo,
+      once: Boolean(values.once),
+      uploadRaw: Boolean(values["upload-raw"]),
+      cwd,
+      ...(drainMs === undefined ? {} : { drainMs }),
+      ...(pollMs === undefined ? {} : { pollMs }),
+      ...(io.clock ? { clock: io.clock } : {}),
+      ...(io.nonce ? { nonce: io.nonce } : {}),
+      ...(io.signals ? { signals: io.signals } : {}),
+      ...(io.platform ? { platform: io.platform } : {}),
+      ...(io.engineHost ?? {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "factory" && rest[0] === "report") {
+    const unfit = ["dry-run", "engine"].filter((k) => values[k] !== undefined);
+    if (unfit.length) {
+      stderr(`factory report does not take ${unfit.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    return runFactoryReport({
+      runner,
+      env: io.env ?? process.env,
+      repo: values.repo,
+      since: values.since,
+      json: Boolean(values.json),
+      gate: Boolean(values.gate),
+      ...(io.clock ? { clock: io.clock } : {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "factory" && rest[0] === "stop") {
+    const unfit = ["dry-run", "engine"].filter((k) => values[k] !== undefined);
+    if (unfit.length) {
+      stderr(`factory stop does not take ${unfit.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    stdout(`agent-kit factory stop ${VERSION}`);
+    return runFactoryStop({
+      gh: (args) => runner("gh", args),
+      env: io.env ?? process.env,
+      repo: values.repo,
+      local: io.localEngine ?? {
+        holder: (slug) =>
+          readLock({
+            dir: stateDirOf(homedir(), slug),
+            fs: { readFileSync },
+          }),
+        host: hostname(),
+        kill: (pid) => process.kill(pid, "SIGTERM"),
+      },
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "factory" && rest[0] === "setup") {
+    stdout(`agent-kit factory setup ${VERSION}`);
+    if (values["dry-run"]) {
+      stderr("factory setup does not take --dry-run");
+      return 2;
+    }
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    return runFactorySetup({
+      runner,
+      env: io.env ?? process.env,
+      repo: values.repo,
+      engine: values.engine ?? "workflow",
+      cwd,
+      prompt,
+      ...(io.appFlow ? { appFlow: io.appFlow } : {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "factory") {
+    if (values.engine !== undefined) {
+      stderr("factory sweep does not take --engine");
+      return 2;
+    }
+    stdout(`agent-kit factory sweep ${VERSION}`);
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    return runFactorySweep({
+      runner,
+      env: io.env ?? process.env,
+      repo: values.repo,
+      dryRun: Boolean(values["dry-run"]),
+      ...(io.clock ? { clock: io.clock } : {}),
+      ...(io.nonce ? { nonce: io.nonce } : {}),
       out: stdout,
       err: stderr,
     });

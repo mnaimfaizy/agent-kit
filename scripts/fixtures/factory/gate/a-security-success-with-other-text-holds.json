@@ -1,0 +1,29 @@
+{
+  "note": "a security success with other text holds",
+  "facts": {
+    "statuses": [
+      {
+        "context": "factory/review",
+        "state": "success",
+        "description": "review passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/qa",
+        "state": "success",
+        "description": "passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/security",
+        "state": "success",
+        "description": "passed, mostly",
+        "creator": "github-actions[bot]"
+      }
+    ]
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["security not passed"]
+  }
+}

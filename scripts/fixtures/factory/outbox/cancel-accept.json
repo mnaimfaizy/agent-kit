@@ -1,0 +1,13 @@
+{
+  "note": "cancelling a running delegation",
+  "entries": [
+    {
+      "kind": "cancel",
+      "id": "d1"
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": []
+  }
+}

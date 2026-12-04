@@ -1,0 +1,8 @@
+{
+  "allowed": ["docs/factory"],
+  "changed": ["docs/factory-notes.md"],
+  "expect": {
+    "ok": false,
+    "outside": ["docs/factory-notes.md"]
+  }
+}

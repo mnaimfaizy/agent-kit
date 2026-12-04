@@ -1,0 +1,19 @@
+{
+  "note": "a message to a delegation started in the same read",
+  "entries": [
+    {
+      "kind": "delegate",
+      "id": "d3",
+      "brief": "x"
+    },
+    {
+      "kind": "message",
+      "to": "d3",
+      "text": "y"
+    }
+  ],
+  "expect": {
+    "accepted": [0, 1],
+    "refused": []
+  }
+}

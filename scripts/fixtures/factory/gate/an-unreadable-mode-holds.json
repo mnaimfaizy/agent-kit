@@ -1,0 +1,10 @@
+{
+  "note": "an unreadable mode holds",
+  "facts": {
+    "mode": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["mode unreadable"]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "note": "a required check that fails holds",
+  "facts": {
+    "headChecks": [
+      {
+        "name": "ci",
+        "state": "failure"
+      }
+    ]
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["required CI not green: ci"]
+  }
+}

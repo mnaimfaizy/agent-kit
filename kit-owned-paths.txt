@@ -24,3 +24,4 @@
 .github/agent-pipeline/
 .github/security-audit/
 .github/agent-review-response/
+.github/agent-factory/

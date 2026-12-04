@@ -1,0 +1,9 @@
+{
+  "note": "The audit job failed, whatever the result output says: held.",
+  "input": { "jobResult": "failure", "auditResult": "clean" },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "held for a maintainer"
+  }
+}

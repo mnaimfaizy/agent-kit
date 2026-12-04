@@ -1,0 +1,12 @@
+{
+  "note": "crlf",
+  "input": {
+    "report": "<!-- qa-report -->\r\nQA Report: result=passed; commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; left-for-person=1; deferred=0\r\n\r\nAn agent ran QA on this commit.\r\n\r\n### Left for a person\r\n\r\nNone.\r\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/qa",
+    "state": "success",
+    "description": "passed; held 1"
+  }
+}

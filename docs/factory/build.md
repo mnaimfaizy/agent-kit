@@ -1,0 +1,98 @@
+# The Factory's build Stage
+
+The build Stage turns a claimed `factory:planned` task into a pull request that closes its issue and has CI running, and the Dispatcher moves a verified head to `factory:reviewing`. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0005](../adr/0005-review-responder-holds-no-write-credential.md), [0026](../adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md) and [0034](../adr/0034-stages-never-move-a-factory-label.md). The Dispatcher is in [dispatcher.md](dispatcher.md), the plan Stage in [plan.md](plan.md); vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
+
+## How a task is built
+
+1. The Dispatcher finds a `factory:planned` task with a valid plan and a free slot, writes a Claim (`stage=build`, `attempt=<n>`), moves it to `factory:building` and starts the `factory-build` Caller with `issue`, `attempt` and `claim`.
+2. The Caller wraps today's implement reusable, `agent-implement-reusable.yml`, with `factory: true`. The reusable gains steps and **no job**. Its `prepare` job refuses the run unless the App is set, `verify_commands` is empty and the Caller names the branch `factory/{{entityNumber}}/attempt-<attempt>`.
+3. The `launch` job reads the latest plan comment and its Allowed paths with the Kit-owned bundle (`node .github/agent-factory/sweep.mjs build-plan`), uploads the Allowed paths as their own artifact (`agent-kit-factory-plan`) **before the agent starts**, and runs the builder in the Launcher sandbox, with no GitHub token, on a brief that lists the Allowed paths and the Factory's build rules (`.github/agent-factory/builder-prompt.md`).
+4. The `publish` job downloads both artifacts and runs `build-check` first, before any token exists. It reads the builder's bundle **as git objects, never as a checkout**, and runs [the Allowed paths check](#the-allowed-paths-check) on every path every commit changes. One path outside is one failed Attempt: nothing is pushed or minted, and the check leaves a note for the Claim (`<!-- factory:build-failed claim=<nonce> -->`) that says which paths. It reads and writes no GitHub state.
+5. The same job mints the App token, validates the bundle as today's implement flow does (ADR 0005's rules, no workflow file), pushes `factory/<issue>/attempt-<n>` and opens the pull request with `node .github/agent-factory/sweep.mjs build-pr`.
+6. The `report` job, on `GITHUB_TOKEN`, posts the note the check left (or, for a Stage that left nothing, a failure note of its own).
+7. The pull request's CI starts with no approval, because its author is the App. When it is green, the next sweep moves the task to `factory:reviewing` and releases the Claim `done`.
+
+A non-factory implement run is unchanged: `factory` is off by default, the three new inputs (`factory`, `factory_claim`, `factory_attempt`) do nothing then, and the reusable's existing contract suites pass untouched.
+
+## On the Orchestrate engine
+
+The Orchestrate engine builds differently: one **Chief of Staff** per build Stage run, in a sandbox, reading a Snapshot and writing an Outbox the engine checks, with Delegations as sibling sandboxes ([orchestrate.md](orchestrate.md)). The ends are the same ones the sweep reads above: a verified head (the engine's own `pull request closes the issue, CI green, re-gate passed` check, then the release comment), a **failure note** (one failed Attempt), or a **questions** Decision Request tied to the Claim (`<!-- factory:build-questions claim=<nonce> -->`), which the sweep moves to `factory:needs-decision` and releases `question`, never an Attempt. The pull request text is `build-pr`'s, plus the engine's trusted **Rulings block** after `Closes #<issue>`.
+
+The engine writes the build run's `run-record/2` itself, and one for each Delegation with `parent_run_id` set to the build run's id, so the Chief of Staff's run is the parent of its Delegations; each Delegation's folder and transcript are kept under its own run id. See [engine.md](engine.md#run-folders-and-run-records).
+
+## The Allowed paths check
+
+`cli/src/factory/checks/allowed-paths.mjs` is a pure function: the plan's Allowed paths and the changed paths in, `{ ok, outside }` out. Its fixtures are `scripts/fixtures/factory/allowed-paths/`.
+
+- An Allowed path is a glob, read as the plan header and the risk rules read it: `*` and `?` stay in one path segment, `**` crosses folders, matching is case-sensitive, and `*` matches a dotfile.
+- One with no wildcard may be a folder, so `docs/factory` covers `docs/factory/build.md` but not `docs/factory-notes.md`.
+- A changed path that is absolute, holds `..`, an empty segment, a backslash or a control character is outside whatever matches it.
+- Renames are off, so a moved file lists both ends. An empty list of Allowed paths allows nothing.
+- It checks the plan's paths as the launch job read them, the latest plan when the build started. A diff of no file at all (an empty build) is a failed Attempt too: there is nothing to open a pull request for.
+
+## The wider-paths ending
+
+The implement Stage's result is `{ title, body }` and the Stage needs one commit. A builder that cannot finish inside the Allowed paths therefore ends like this, as its brief says:
+
+- one empty commit, and a result whose title starts `wider-paths:` and whose body holds exactly one fenced `agent-kit-wider-paths` block of JSON: `{ "paths": [...], "reason": "..." }` (one to 20 relative paths, no `..`, backslash or backtick);
+- the check turns that into a Decision Request for the Claim (`<!-- factory:decision-request kind=wider-paths claim=<nonce> -->`) with the request as Q1 and the builder's reason as untrusted, quoted text, and the report job posts it; nothing is pushed;
+- the next sweep moves the task to `factory:needs-decision` and releases the Claim `question`, with no Attempt counted.
+
+A request that cannot be read (no block, two blocks, bad JSON, a path with `..`) is one failed Attempt, not a request. It is rendered by the shared Decision Request renderer and answered with `A<n>:` lines ([Decision Requests](decisions.md)), so a person widens the paths by answering, or by getting a new plan and setting `factory:planned` again.
+
+## The App
+
+The Factory's App is the optional Consumer App of [#469](https://github.com/mnaimfaizy/agent-kit/issues/469), not a second one: the same `AGENT_KIT_APP_ID` variable and `AGENT_KIT_APP_PRIVATE_KEY` secret, with Contents and Pull requests write only and Workflows off.
+
+- **One job holds the token.** `publish` mints it with `actions/create-github-app-token`, with no `owner` and no `repositories` (so this repository alone), the two permissions, and no `workflows` permission. The step is the one right before the push. An installation token lasts one hour at most, and is revoked when the job ends.
+- **Its uses are the push and the pull request.** The token is the push step's `GH_TOKEN` (the one step that names it); the same step then runs `build-pr`, which makes three calls: read the branch, list pull requests for it, open one. It writes no comment.
+- **Everything else is `GITHUB_TOKEN`.** The Allowed paths note, the Decision Request and the "Stage left nothing" note are posted by the `report` job, which holds only `issues: write` and never sees the key. The check step runs with no credential at all. `scripts/factory-build-workflow-contract.test.py` holds all of this.
+- **Not built yet:** the `factory-publish` environment secret and `agent-kit factory setup`. Until then the key is the repository secret #469 already uses, and the `factory-build` Caller cannot add a job `environment` (a Caller job that `uses:` a reusable cannot set one).
+
+## The pull request
+
+`build-pr` writes the text. The first line is `Closes #<issue>`, so merging the pull request closes the task's issue. The builder's title and body follow as untrusted text, capped, with mentions, issue references and closing keywords of its own made inert, and `<!--` defused. The pull request is opened **ready for review**, not as a draft: the Factory's later Stages and the merge gate act on it, and a draft cannot be merged. If a later ticket wants drafts, it is one value in `cli/src/factory/build/command.mjs`.
+
+## What the sweep does now
+
+| The issue                                                                       | The sweep                                                                                          |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `factory:planned`, a valid plan, a free slot                                    | Writes a build Claim, reads it back, moves to `factory:building`, starts `factory-build`.          |
+| `factory:planned` with no valid plan of the engine's                            | Left alone, with a notice.                                                                         |
+| `factory:planned` after `max_attempts` failed builds                            | Posts a Decision Request, then moves to `factory:needs-decision`.                                  |
+| `factory:planned` with a live build Claim (a sweep ended after the Claim)       | Carries on with that Claim: moves to `factory:building` and starts the Stage.                      |
+| `factory:building`, an open pull request on this Attempt's branch, CI `SUCCESS` | Moves to `factory:reviewing`, then releases the Claim `done`.                                      |
+| the same, CI `FAILURE` or `ERROR`                                               | Releases the Claim `failed`, back to `factory:planned`: one failed Attempt.                        |
+| the same, CI `PENDING`, or no checks yet                                        | Waits. The Claim's expiry bounds the wait.                                                         |
+| `factory:building` with a failure note for its Claim                            | The same as red CI.                                                                                |
+| `factory:building` with a wider-paths Decision Request for its Claim            | Moves to `factory:needs-decision`, releases the Claim `question`.                                  |
+| `factory:building` whose Claim expired                                          | Releases it `expired`, back to `factory:planned`. A late pull request does not rescue the Attempt. |
+| `factory:building` with no Claim of this engine                                 | Left alone, with a notice.                                                                         |
+
+Failed Attempts are counted per Stage: a failed plan does not count against the build. The build Stage's Claim lasts the minutes of its Task size's row (`limits.build.<s|m|l>.minutes`, 60, 90 or 120 by default) plus the 15-minute grace, which covers the implementer and the wait for CI.
+
+**What "verified head" means here.** The pull request is on `factory/<issue>/attempt-<n>`, is open, and the head commit's checks and statuses together (`statusCheckRollup`) are `SUCCESS`. The re-gate is not the Dispatcher's to run: on the Workflow engine CI is the check, and on the Orchestrate engine the Chief of Staff attests it and the engine re-reads GitHub ([orchestrate](orchestrate.md)). The Stage checks that follow are [review](review.md), [QA](qa.md) and [security](security.md).
+
+## Known limits of this slice
+
+- Its limits are the row of `limits.build` that the latest plan's Task size names, raised only by a person's `size: m|l` answer; a fired one is one failed Attempt, and its release comment carries the proxy's tokens: [limits](limits.md).
+- A failed Attempt's pull request (red CI) stays open: closing it, and deleting its branch, is for a person. A later Attempt pushes a new branch and a new pull request, and only that one answers its Claim.
+- If the branch name of an Attempt is already taken (a re-run of the same Attempt), the reusable falls back to its default name; its pull request is then not matched, the Claim expires and the next Attempt runs.
+- `verify_commands` are refused in a factory run: the pull request opens in the publish job, before a verify job could run, so CI is the Stage's check.
+- A pull request that opens and then fails to start CI (no checks at all) waits until the Claim expires.
+- The `factory-publish` environment on the implement reusable's publish job is open work. The build slots and the overlap check are in [slots](slots.md), the Orchestrate engine in [engine](engine.md), Run Records in [records](records.md), and the review Stage and Stage checks in [review](review.md).
+- Listed for after the integration branch merges: on Agent-kit, a real `low` issue reaching `reviewing` with CI started without approval needs the merged workflows on GitHub, so it is checked live then.
+
+## Where it lives
+
+| Part                                  | File                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| The Allowed paths check               | `cli/src/factory/checks/allowed-paths.mjs`                                                              |
+| The notes and the wider-paths request | `cli/src/factory/build/notes.mjs`                                                                       |
+| The trusted steps                     | `cli/src/factory/build/command.mjs`, `pull-request.mjs`, bundled into `.github/agent-factory/sweep.mjs` |
+| The builder's rules                   | `.github/agent-factory/builder-prompt.md`                                                               |
+| The sweep's moves                     | `cli/src/factory/sweep/sweep-core.mjs`                                                                  |
+| The Callers                           | `examples/factory/factory-build.yml`, `.github/workflows/factory-build.yml`                             |
+| The reusable's Factory path           | `.github/workflows/agent-implement-reusable.yml` (`factory`, `factory_claim`, `factory_attempt`)        |
+
+After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.

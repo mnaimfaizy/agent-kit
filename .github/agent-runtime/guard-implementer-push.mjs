@@ -39,8 +39,16 @@ export const GIT_HARDENING = ["-c", "core.fsmonitor=false", "-c", "core.hooksPat
 // PR. The kit-owned .github/ paths hold the hooks and credentialed scripts that
 // later jobs restore and run as trusted: a branch that changes them must not
 // exist unreviewed. Keep in step with the .github/ lines of kit-owned-paths.txt.
-export const GUARDED =
-  /^\.github\/(workflows|actions|agent-runtime|agent-pipeline|security-audit|agent-review-response)\//;
+const KIT_OWNED_GITHUB = [
+  "agent-runtime",
+  "agent-pipeline",
+  "security-audit",
+  "agent-review-response",
+  "agent-factory",
+];
+export const GUARDED = new RegExp(
+  `^\\.github\\/(workflows|actions|${KIT_OWNED_GITHUB.join("|")})\\/`,
+);
 // Path and ref characters only: no shell operator can sit in either.
 const PUSH = /^\s*(?:[A-Za-z0-9._/-]*\/)?git-push\.sh\s+origin\s+([A-Za-z0-9._/-]+)\s*$/;
 
@@ -82,7 +90,7 @@ export function decidePush(payload, listChanged) {
   }
   const guarded = files.filter((file) => GUARDED.test(file));
   if (guarded.length > 0) {
-    return `push guard: the implementer cannot push changes under .github/workflows, .github/actions, or the kit-owned .github/ paths (agent-runtime, agent-pipeline, security-audit, agent-review-response) (${guarded.join(", ")})`;
+    return `push guard: the implementer cannot push changes under .github/workflows, .github/actions, or the kit-owned .github/ paths (${KIT_OWNED_GITHUB.join(", ")}) (${guarded.join(", ")})`;
   }
   return null;
 }

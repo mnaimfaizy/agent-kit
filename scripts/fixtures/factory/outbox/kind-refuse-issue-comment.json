@@ -1,0 +1,19 @@
+{
+  "note": "a kind that would comment on the issue",
+  "entries": [
+    {
+      "kind": "comment",
+      "text": "hi"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "comment",
+        "reason": "is not one of"
+      }
+    ]
+  }
+}

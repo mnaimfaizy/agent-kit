@@ -1,0 +1,24 @@
+{
+  "note": "an entry after the result",
+  "entries": [
+    {
+      "kind": "result",
+      "result": "failed"
+    },
+    {
+      "kind": "message",
+      "to": "d1",
+      "text": "x"
+    }
+  ],
+  "expect": {
+    "accepted": [0],
+    "refused": [
+      {
+        "index": 1,
+        "kind": "message",
+        "reason": "after the result"
+      }
+    ]
+  }
+}

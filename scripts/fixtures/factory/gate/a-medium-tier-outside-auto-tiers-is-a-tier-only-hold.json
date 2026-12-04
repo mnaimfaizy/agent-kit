@@ -1,0 +1,16 @@
+{
+  "note": "a medium tier outside auto tiers is a tier only hold",
+  "facts": {
+    "plan": {
+      "risk": "medium",
+      "allowed_paths": ["src/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "tierOnly": true,
+    "tier": "medium",
+    "reasons": ["tier medium"]
+  }
+}

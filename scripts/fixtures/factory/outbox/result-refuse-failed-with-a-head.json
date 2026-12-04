@@ -1,0 +1,20 @@
+{
+  "note": "a failed result that names a head",
+  "entries": [
+    {
+      "kind": "result",
+      "result": "failed",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ],
+  "expect": {
+    "accepted": [],
+    "refused": [
+      {
+        "index": 0,
+        "kind": "result",
+        "reason": "only a done result"
+      }
+    ]
+  }
+}

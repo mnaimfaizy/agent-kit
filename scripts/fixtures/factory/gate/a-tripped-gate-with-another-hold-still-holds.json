@@ -1,0 +1,15 @@
+{
+  "note": "a tripped gate with another failing fact holds for that fact",
+  "facts": {
+    "mode": "on",
+    "trip": {
+      "state": "tripped"
+    },
+    "baseGreen": false
+  },
+  "expect": {
+    "decision": "hold",
+    "mode": "shadow",
+    "reasons": ["base not green"]
+  }
+}

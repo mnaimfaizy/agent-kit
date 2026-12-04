@@ -1,0 +1,12 @@
+{
+  "note": "a report with no header is error",
+  "input": {
+    "report": "**Agent-kit review report** \u00b7 harness `codex` \u00b7 [run](https://github.com/o/r/actions/runs/1)\n\n## Standards\n\nNo findings.\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/review",
+    "state": "error",
+    "description": "no valid review result"
+  }
+}

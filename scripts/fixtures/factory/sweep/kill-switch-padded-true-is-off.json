@@ -1,0 +1,23 @@
+{
+  "note": "A value with a space is not `true`.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true ",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "code": "kill-switch-off",
+      "message": "AGENT_KIT_FACTORY_ENABLED is not exactly `true`: nothing is claimed or moved."
+    }
+  ]
+}

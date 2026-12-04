@@ -1,0 +1,80 @@
+# The Daily cap
+
+The Factory bounds spend per repository per UTC day in **tokens**, never money, with no ledger beyond the tracker ([ADR 0042](../adr/0042-the-daily-token-cap-is-a-reservation-summed-from-the-tracker.md), [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500)). Each sweep, on either engine, adds up what was spent today and what the running Stages may still spend, and starts a Stage only if its own cap fits in what is left. It is a throttle, not the Kill switch ([pausing](pause.md)).
+
+## The rule
+
+A sweep writes a Claim for a Stage only if:
+
+```text
+spent today + reserved by running Stages + this Stage's cap  <=  the effective cap
+```
+
+- **Spent today** is the sum of the `tokens` in the engine's [release comments](limits.md#the-claims-release-comment) posted since 00:00 UTC, on any issue, closed ones included. The sweep reads them with one REST read of the repository's issue comments since midnight (`readReleases` of the tracker adapter), not Run Records from the Sink.
+- **Reserved** is the full per-run cap (`limits.<stage>.tokens`) of every Stage still running: each live, unexpired Claim that has no release comment yet, and each Stage check of a task in `factory:checking` that has not answered (QA and security, whose checks are `pending` or not there yet). A build's cap is the one its **Task size** picks. The size is the latest plan's, raised by any `A<n>: size m` or `A<n>: size l` that follows it, whoever wrote it, so the reservation is never smaller than what `stage-limits` lets the run use.
+- **A missing or edited total counts at its full cap.** A release whose `tokens` is `unknown`, that is malformed, or that was edited after it was written (its `updated_at` is later than its creation, or the read names an editor) counts the Stage's full cap. So does a Claim written today whose run left no release comment (not one released `lost-race`, which never ran). A release comment typed by anyone but the engine's login is no evidence. Tampering can only cost budget, never save it ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)).
+- A build with no readable Task size, and a total that is unknown on an issue the sweep did not read (a closed one), count the largest build cap.
+
+The reservation is pessimistic: a busy day stops starting work before the tokens are spent, and a Stage that ended a moment ago counts at its full cap until its release comment is read.
+
+## Waiting, skipping ahead and the midnight reset
+
+The sweep walks the queued tasks oldest-queued first, the order of [slots](slots.md). A task whose Stage does not fit **waits where it is** (a notice in the log, `daily-cap-wait`), keeps its state and spends no Attempt, and a later, smaller one that does fit may start before it. A failed review whose next build does not fit stays in `factory:reviewing` with nothing released or noted yet, so the Attempt is counted once, when the build starts.
+
+At 00:00 UTC what was spent is no longer today's: the same walk, oldest first, starts the oldest task first.
+
+**At 100%** (spent at or above the cap) nothing fits, so there are no new Claims until 00:00 UTC. Running Stages finish inside their reservations, a Claim already written is carried on, and the [merge gate](merge-gate.md) still merges, since a merge spends no tokens.
+
+## The effective cap
+
+| Source                                                                  | When it applies                                                  |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `AGENT_KIT_FACTORY_DAILY_TOKENS`, a repository variable                 | Set: it wins, at once, with no commit. A whole number of tokens. |
+| `budget.daily_tokens` in `.github/factory/config.json` (a Guarded path) | Else. Changing it takes an approved pull request.                |
+| none                                                                    | Neither is set: no Daily cap, as before this ticket.             |
+
+Only a user-owned repository's owner, or an organization repository's admin, can set the variable, the same people who hold the Kill switch. Per-run caps and sizes change only by pull request.
+
+Where the override comes from: the Workflow engine's dispatcher passes `vars.AGENT_KIT_FACTORY_DAILY_TOKENS` in as the reusable's `daily_tokens` input (empty when it is not set). An engine that runs the sweep itself (`agent-kit factory run`, `agent-kit factory sweep`) reads the environment's `AGENT_KIT_FACTORY_DAILY_TOKENS`, else the repository variable, so both engines decide alike.
+
+A value that cannot be read never loosens the cap. These stop new Claims, with a line in the log, until the next sweep reads them:
+
+- an override that is not a whole number (or a variable that cannot be read at all);
+- a `budget.daily_tokens`, `budget.notify` or `limits` value that is wrong, or a config read that failed;
+- tokens spent today that could not be read.
+
+A config file that is not a JSON object names no cap, and no Stage runs on it either: `stage-limits` refuses it ([limits](limits.md)).
+
+## The notices
+
+At 80% and at 100% of the cap, the sweep posts one comment on the pinned **Factory control issue**:
+
+```text
+<!-- factory:budget-notice v=1 day=2026-12-02 threshold=80 -->
+Factory Daily cap: 80% reached on 2026-12-02 (UTC). 4000000 of 5000000 tokens are spent today. The cap is 5000000 tokens, set by `budget.daily_tokens` in the factory config.
+The Factory takes no new Claim once the cap is reached, and starts again at 00:00 UTC.
+@alice @bob
+```
+
+- It mentions every login in `budget.notify` and names the cap and its source (`budget.daily_tokens` in the factory config, or the variable).
+- **At most one per threshold per UTC day.** The sweep posts the highest threshold crossed that the engine's comments on the control issue do not already show for today. A jump past 80% posts the 100% notice alone, and the 80% notice is never posted after it. A notice another person edited, or wrote, does not count as the engine's.
+- No control issue (`factory setup` makes it) means no notice, and one line in the log.
+
+## Where it lives
+
+| Part                                        | File                                                                                           |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| The arithmetic, pure                        | `cli/src/factory/budget/budget.mjs`                                                            |
+| The reservation and the notice in the sweep | `cli/src/factory/sweep/sweep-core.mjs`                                                         |
+| The reads and the notice write              | `cli/src/factory/sweep/shell.mjs`, `cli/src/factory/tracker/github.mjs` (`readReleases`)       |
+| The override and the config                 | `cli/src/factory/sweep/run.mjs`, `.github/workflows/factory-dispatcher-reusable.yml`           |
+| Tests                                       | `scripts/factory-budget.test.mjs`, the fixtures `scripts/fixtures/factory/sweep/budget-*.json` |
+
+## Known limits of this slice
+
+- A Stage that ends before its trusted step runs leaves no release comment: its Claim counts at its full cap for the rest of the day.
+- A Claim whose run left no release comment counts at its full cap only while its issue is open and the Claim was written today; one on an issue since closed, or written before midnight, is not counted.
+- The variable is read at repository level: an organization-level variable is not seen by a local engine (the dispatcher passes the value in, whatever its level).
+- QA writes `tokens=0` until the QA Launcher run lands, so its spend is its reservation while it runs and nothing after.
+- A day's release comments are read with one paginated REST read; a repository with a very large number of comments in a day makes that read slow, not wrong.
+- `doctor` refusing a per-run cap above the daily cap, and `factory setup` creating the control issue, are other tickets of spec #500.

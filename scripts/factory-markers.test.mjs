@@ -1,0 +1,280 @@
+// Every tracker marker the Factory writes carries a format version, and a reader
+// reads the previous version (spec #500, Markers; docs/factory/markers.md). For
+// each marker: the writer names `v=1` right after the marker's name, the same
+// text with no `v` (the previous version) reads back the same, and a version this
+// reader does not know is not read. A scan holds the list complete: a marker the
+// Kit writes that this file does not name fails it.
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  renderBuildFailure,
+  buildFailureFor,
+  buildQuestionsFor,
+  renderBuildQuestions,
+  renderWiderPathsRequest,
+  widerPathsRequestFor,
+} from "../cli/src/factory/build/notes.mjs";
+import {
+  parseDecisionRequest,
+  renderDecisionRequest,
+} from "../cli/src/factory/decision/request.mjs";
+import { parseLease, renderLease } from "../cli/src/factory/engine/lease.mjs";
+import { CONTROL_MARKER, isControlBody } from "../cli/src/factory/init/blueprint.mjs";
+import {
+  isTriggerRefused,
+  parseRevert,
+  renderRestart,
+  renderRevert,
+  renderTriggerRefused,
+  restartsOf,
+} from "../cli/src/factory/labels/revert.mjs";
+import {
+  parsePlanComment,
+  planFailureFor,
+  renderPlanComment,
+  renderPlanFailure,
+} from "../cli/src/factory/plan/comment.mjs";
+import { MARKER_VERSION, VERSION_TOKEN } from "../cli/src/factory/sweep/marker-version.mjs";
+import {
+  hasNote,
+  noteMarker,
+  parseClaim,
+  renderClaimMarker,
+} from "../cli/src/factory/sweep/markers.mjs";
+
+const SRC = join(fileURLToPath(new URL("..", import.meta.url)), "cli", "src");
+const BOT = "github-actions[bot]";
+const isEngine = (login) => login === BOT;
+
+/** The text the previous version wrote: the first marker's ` v=1` gone. */
+const previous = (text) => {
+  assert.ok(text.includes(VERSION_TOKEN), "the writer names its version");
+  return text.replace(VERSION_TOKEN, "");
+};
+/** The text a later version would write: a version this reader does not know. */
+const later = (text) => text.replace(VERSION_TOKEN, " v=2");
+const comment = (body) => [{ id: 1, author: BOT, body }];
+
+const CLAIM = {
+  engine: "workflow",
+  claim: "n7",
+  stage: "build",
+  attempt: 2,
+  run: "99",
+  expires: "2026-12-02T10:45:00Z",
+};
+const HEADER = {
+  plan_version: 1,
+  risk: "low",
+  risk_reason: "Docs only.",
+  allowed_paths: ["docs/**"],
+  size: "s",
+  qa: "none",
+  test_plan: [{ criterion: "It exists", check: "manual", how: "Open it." }],
+};
+const QUESTIONS = [{ question: "Which?", options: ["a", "b"], recommendation: "a", evidence: "x" }];
+
+test("the version this Kit writes is 1", () => {
+  assert.equal(MARKER_VERSION, 1);
+  assert.equal(VERSION_TOKEN, " v=1");
+});
+
+test("the Claim marker: versioned, the previous form read, a later version not", () => {
+  const marker = renderClaimMarker(CLAIM);
+  assert.match(marker, /^<!-- factory:claim v=1 /);
+  assert.deepEqual(parseClaim(marker), CLAIM);
+  assert.deepEqual(parseClaim(previous(marker)), CLAIM);
+  assert.equal(parseClaim(later(marker)), null);
+});
+
+test("the Engine lease: versioned, the previous form read, a later version not", () => {
+  const body = renderLease({ id: "e1", host: "laptop", expires: "2026-12-02T10:45:00Z" });
+  assert.match(body, /^<!-- factory:engine v=1 id=e1 /);
+  const lease = { id: "e1", host: "laptop", expires: "2026-12-02T10:45:00Z", released: false };
+  assert.deepEqual(parseLease(body), lease);
+  assert.deepEqual(parseLease(previous(body)), lease);
+  assert.equal(parseLease(later(body)), null);
+});
+
+test("the Decision Request marker: versioned, the previous form read, a later version not", () => {
+  const body = renderDecisionRequest({
+    attempt: 2,
+    plan: 1,
+    kinds: ["questions"],
+    title: "t",
+    intro: "i",
+    questions: QUESTIONS,
+  });
+  assert.match(body, /^<!-- factory:decision-request v=1 attempt=2 -->/);
+  assert.equal(parseDecisionRequest(body).attempt, 2);
+  assert.equal(parseDecisionRequest(previous(body)).attempt, 2);
+  assert.equal(parseDecisionRequest(later(body)), null);
+});
+
+test("the verified plan marker: versioned, the previous form read, a later version not", () => {
+  const body = renderPlanComment({ n: 3, claim: "c1", header: HEADER, prose: "Do it." });
+  assert.match(body, /^<!-- agent-kit-plan v=1 plan=3 claim=c1 -->/);
+  assert.equal(parsePlanComment(body).n, 3);
+  assert.equal(parsePlanComment(previous(body)).n, 3);
+  assert.equal(parsePlanComment(later(body)), null);
+});
+
+test("the plan-failed note: versioned, the previous form read, a later version not", () => {
+  const body = renderPlanFailure({ claim: "c7", attempt: 1, reasons: ["no header"] });
+  assert.match(body, /^<!-- factory:plan-failed v=1 claim=c7 -->/);
+  assert.deepEqual(planFailureFor(comment(body), isEngine, "c7"), { commentId: 1 });
+  assert.deepEqual(planFailureFor(comment(previous(body)), isEngine, "c7"), { commentId: 1 });
+  assert.equal(planFailureFor(comment(later(body)), isEngine, "c7"), null);
+});
+
+test("the build-failed note: versioned, the previous form read, a later version not", () => {
+  const body = renderBuildFailure({ claim: "b7", attempt: 1, reasons: ["x"] });
+  assert.match(body, /^<!-- factory:build-failed v=1 claim=b7 -->/);
+  assert.deepEqual(buildFailureFor(comment(body), isEngine, "b7"), { commentId: 1 });
+  assert.deepEqual(buildFailureFor(comment(previous(body)), isEngine, "b7"), { commentId: 1 });
+  assert.equal(buildFailureFor(comment(later(body)), isEngine, "b7"), null);
+});
+
+test("the wider-paths request: versioned, the previous form read, a later version not", () => {
+  const body = renderWiderPathsRequest({
+    claim: "b7",
+    attempt: 1,
+    currentPaths: ["docs/**"],
+    request: { paths: ["src/**"], reason: "needs it" },
+  });
+  assert.match(body, /^<!-- factory:decision-request v=1 kind=wider-paths claim=b7 -->/);
+  assert.ok(widerPathsRequestFor(comment(body), isEngine, "b7"));
+  assert.ok(widerPathsRequestFor(comment(previous(body)), isEngine, "b7"));
+  assert.equal(widerPathsRequestFor(comment(later(body)), isEngine, "b7"), null);
+});
+
+test("the build-questions marker: versioned, the previous form read, a later version not", () => {
+  const body = renderBuildQuestions({ claim: "c1", attempt: 1, plan: 1, questions: QUESTIONS });
+  assert.match(
+    body,
+    /^<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:build-questions v=1 claim=c1 -->/,
+  );
+  assert.ok(buildQuestionsFor(comment(body), isEngine, "c1"));
+  const old = body
+    .replace("decision-request v=1", "decision-request")
+    .replace("build-questions v=1", "build-questions");
+  assert.ok(
+    buildQuestionsFor(comment(old), isEngine, "c1"),
+    "a request with the previous build-questions marker",
+  );
+  assert.equal(
+    buildQuestionsFor(
+      comment(body.replace("build-questions v=1", "build-questions v=2")),
+      isEngine,
+      "c1",
+    ),
+    null,
+  );
+});
+
+test("the revert, restart and Trigger-refused comments: versioned, the previous form read, a later version not", () => {
+  const revert = renderRevert({
+    label: "factory:building",
+    count: 1,
+    actor: "bob",
+    at: "2026-12-02T10:00:00Z",
+  });
+  assert.match(revert, /^<!-- factory:revert v=1 label=/);
+  assert.equal(parseRevert(revert).count, 1);
+  assert.equal(parseRevert(previous(revert)).count, 1);
+  assert.equal(parseRevert(later(revert)), null);
+
+  const restart = renderRestart({ at: "2026-12-02T10:00:00Z", kind: "restart", actor: "bob" });
+  assert.match(restart, /^<!-- factory:restart v=1 at=/);
+  assert.equal(restartsOf(comment(restart), isEngine).length, 1);
+  assert.equal(restartsOf(comment(previous(restart)), isEngine).length, 1);
+  assert.equal(restartsOf(comment(later(restart)), isEngine).length, 0);
+
+  const refused = renderTriggerRefused(["agent:plan"]);
+  assert.match(refused, /^<!-- factory:trigger-refused v=1 -->/);
+  assert.ok(isTriggerRefused(refused));
+  assert.ok(isTriggerRefused(previous(refused)));
+  assert.ok(!isTriggerRefused(later(refused)));
+});
+
+test("the note marker: versioned, the previous form read, a later version not", () => {
+  const marker = noteMarker("not-ready");
+  assert.equal(marker, "<!-- factory:note v=1 reason=not-ready -->");
+  assert.ok(hasNote(`${marker}\nx`, "not-ready"));
+  assert.ok(hasNote("<!-- factory:note reason=not-ready -->\nx", "not-ready"));
+  assert.ok(!hasNote(`${later(marker)}\nx`, "not-ready"));
+  assert.ok(!hasNote(`${marker}\nx`, "empty-answer"));
+});
+
+test("the control issue marker: versioned, the previous form read, a later version not", () => {
+  assert.equal(CONTROL_MARKER, "<!-- factory:control v=1 -->");
+  assert.ok(isControlBody(`${CONTROL_MARKER}\ntext`));
+  assert.ok(isControlBody("<!-- factory:control -->\ntext"));
+  assert.ok(!isControlBody("<!-- factory:control v=2 -->\ntext"));
+});
+
+/** Every marker name the Kit writes, and the test above (or the contract of its own suite) that holds it. */
+const MARKERS = {
+  "factory:claim": "this file",
+  "factory:engine": "this file",
+  "factory:decision-request": "this file",
+  "factory:decision-context": "scripts/factory-decision-request.test.mjs",
+  "factory:note": "this file",
+  "factory:revert": "this file",
+  "factory:restart": "this file",
+  "factory:trigger-refused": "this file",
+  "factory:plan-failed": "this file",
+  "factory:build-failed": "this file",
+  "factory:build-questions": "this file",
+  "factory:check-failed": "scripts/factory-sweep-core.test.mjs",
+  "factory:review-findings": "scripts/factory-sweep-core.test.mjs",
+  "factory:control": "this file",
+  "agent-kit-plan": "this file",
+  "factory:release": "scripts/factory-limits.test.mjs",
+  "factory:gate": "scripts/factory-gate-merge.test.mjs",
+  "factory:trip": "scripts/factory-gate-merge.test.mjs",
+  "factory:budget-notice": "scripts/factory-budget.test.mjs",
+  "factory:rulings": "scripts/factory-outbox-rulings.test.mjs",
+  // Not tracker markers of the Factory: a Stage's own report markers, read from a pull request.
+  "agent-kit-review": "scripts/factory-check-review.test.mjs",
+  "qa-report": "scripts/factory-check-qa.test.mjs",
+};
+
+const sourceFiles = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory()
+      ? sourceFiles(join(dir, e.name))
+      : e.name.endsWith(".mjs")
+        ? [join(dir, e.name)]
+        : [],
+  );
+
+test("no marker is written that this suite does not name, and each writes `v=1` in its source", () => {
+  const found = new Set();
+  for (const file of sourceFiles(join(SRC, "factory"))) {
+    const text = readFileSync(file, "utf8");
+    // A marker a template writes: `<!-- factory:name` followed by `${VERSION_TOKEN}` or ` v=1`.
+    for (const m of text.matchAll(
+      /`<!-- (factory:[a-z-]+|agent-kit-plan|agent-kit-review|qa-report)(\$\{VERSION_TOKEN\}|\(\?: v=|\$\{VERSION_PATTERN\}| v=\d+| v=\$\{[A-Z_]+\})?/g,
+    )) {
+      found.add(m[1]);
+      if (m[1].startsWith("factory:") || m[1] === "agent-kit-plan") {
+        // A reader's pattern (`${VERSION_PATTERN}`) takes the version or none.
+        assert.ok(m[2], `${file}: a ${m[1]} marker is written with no version`);
+      }
+    }
+  }
+  for (const name of found) assert.ok(MARKERS[name], `${name} is written but not named in MARKERS`);
+});
+
+test("docs/factory/markers.md names every marker the Kit writes", () => {
+  const doc = readFileSync(join(SRC, "..", "..", "docs", "factory", "markers.md"), "utf8");
+  for (const name of Object.keys(MARKERS)) {
+    if (name === "agent-kit-review" || name === "qa-report") continue;
+    assert.ok(doc.includes(`\`${name}`), `markers.md does not name ${name}`);
+  }
+});

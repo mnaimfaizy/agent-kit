@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # The Factory's daily token cap is a reservation summed from the tracker

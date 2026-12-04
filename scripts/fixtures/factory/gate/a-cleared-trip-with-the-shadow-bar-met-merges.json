@@ -1,0 +1,15 @@
+{
+  "note": "a cleared trip with the shadow bar met returns to on and merges",
+  "facts": {
+    "mode": "on",
+    "trip": {
+      "state": "cleared",
+      "barMet": true
+    }
+  },
+  "expect": {
+    "decision": "merge",
+    "mode": "on",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

@@ -97,6 +97,10 @@ A **Verification run** re-attempts the Reproduction of known findings on your fi
 - Logs and artifacts must not include finding bodies.
 - The same job applies to public, private, and org repositories.
 
+### The Factory's security Stage
+
+The reusable takes one more input, `factory`, off by default: a run without it is exactly what is described above. With `factory: true` (the [Factory's security Stage](factory/security.md) sets it) nothing public carries a finding or its count: no counts-only comment and no Launcher status comment, no report metadata (finding count, maximum severity, the agent's final line) in the job log, and the publisher script's standard output is dropped. Findings still go to the private draft advisory. The reusable then exposes a `result` output, `clean` or `held` and never a count, which the Caller's own trusted job turns into the `factory/security` commit status. With `factory` on it also takes `factory_flags` (the Launcher's limit flags, only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>`) and exposes `stage_code` and `stage_usage` outputs, two numbers and never a count of findings: [docs/factory/limits.md](factory/limits.md).
+
 ## Private/org repositories
 
 Use the same reusable job and same required sink (draft GHSA).

@@ -95,6 +95,7 @@ Tags up to `v1.0.0-alpha.10` have no `kit-owned-paths.txt`; for those, copy the 
 | `.github/agent-pipeline/`        | plan, implement (prompts, draft-PR fallback)                                                                                                                                                                                                     |
 | `.github/security-audit/`        | audit (prompt, advisory publisher, status comment, email notifier)                                                                                                                                                                               |
 | `.github/agent-review-response/` | Review response (trusted script). Read from your default branch, so merge it there before the first round                                                                                                                                        |
+| `.github/agent-factory/`         | the Factory (`factory: true` implement runs): the sweep bundle and the planner and builder prompts. Read from your default branch                                                                                                                |
 
 Commit these files. Do **not** copy `.github/workflows/*-reusable.yml`; you reference those remotely.
 
@@ -285,6 +286,10 @@ jobs:
 ```
 
 Pin the CLI version as you pin actions; any CLI version checks any tag from `v1.0.0-alpha.11`. Tags before that have no `kit-owned-paths.txt`, and the CLI refuses them: follow that tag's own `docs/adopt.md` instead.
+
+## The Factory (optional)
+
+Once the flows above run, the opt-in Agentic Software Factory can drive them from your issue tracker: `agent-kit init --factory`, then `agent-kit factory setup`, then the [rollout phases](factory/rollout.md), from an installed Factory with the Kill switch off to an opt-in merge gate. Read [the Factory's setup](factory/setup.md) first. Nothing in this guide turns it on.
 
 ## Troubleshooting
 

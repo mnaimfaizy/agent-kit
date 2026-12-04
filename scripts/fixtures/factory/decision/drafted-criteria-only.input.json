@@ -1,0 +1,26 @@
+{
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Touches the auth module.",
+    "allowed_paths": ["cli/src/auth/**", "docs/**"],
+    "size": "m",
+    "qa": "none",
+    "test_plan": [
+      {
+        "criterion": "Login still works",
+        "check": "unit",
+        "how": "Run the tests."
+      },
+      {
+        "criterion": "Logout clears the session",
+        "check": "unit",
+        "how": "Run the tests."
+      }
+    ]
+  },
+  "planNumber": 1,
+  "planApproval": "high",
+  "criteria": [],
+  "attempt": 1
+}

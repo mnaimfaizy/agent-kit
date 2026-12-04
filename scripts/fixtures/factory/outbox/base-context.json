@@ -1,0 +1,26 @@
+{
+  "issue": 522,
+  "repo": "mnaimfaizy/agent-kit",
+  "branch": "factory/522/attempt-1",
+  "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "allowedPaths": ["docs/factory/**", "cli/src/factory/outbox/**"],
+  "pull": null,
+  "delegations": [
+    {
+      "id": "d1",
+      "state": "running"
+    },
+    {
+      "id": "d2",
+      "state": "done"
+    }
+  ],
+  "threads": ["T1"],
+  "rulings": ["R1"],
+  "bundlePaths": {
+    "build.bundle": ["docs/factory/orchestrate.md"],
+    "wide.bundle": ["docs/factory/x.md", ".github/workflows/ci.yml"],
+    "empty.bundle": [],
+    "bad.bundle": null
+  }
+}

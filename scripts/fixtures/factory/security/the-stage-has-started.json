@@ -1,0 +1,5 @@
+{
+  "note": "Start: pending, with no result.",
+  "input": { "started": true },
+  "expect": { "context": "factory/security", "state": "pending", "description": "security started" }
+}

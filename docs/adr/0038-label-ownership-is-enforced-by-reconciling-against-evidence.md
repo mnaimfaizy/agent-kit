@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Label ownership is enforced by reconciling against evidence, not by identity

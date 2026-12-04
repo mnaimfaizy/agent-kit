@@ -1,0 +1,12 @@
+{
+  "note": "first line is not the marker",
+  "input": {
+    "report": "QA Report: result=passed; commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; left-for-person=0; deferred=0\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/qa",
+    "state": "error",
+    "description": "no valid qa result"
+  }
+}

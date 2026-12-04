@@ -131,6 +131,9 @@ export const SPREADS = /** @type {const} */ (["first", "round-robin"]);
 export const UNAVAILABLE_CAUSES = /** @type {const} */ (["missing", "signed-out"]);
 export const SUPPORT_LEVELS = /** @type {const} */ (["verified", "tried", "documented"]);
 
+/** The id of `harnesses/factory.md`, which the catalog leaves out: factory mode is not a harness. */
+export const FACTORY_MODE = "factory";
+
 /**
  * The harnesses this skill has a file for, read from `harnesses/<id>.md`
  * beside this script (HARNESSES.md, "A harness file"): each one's Support
@@ -159,6 +162,9 @@ export function harnessCatalog(dir = fileURLToPath(new URL("./harnesses/", impor
   for (const name of names) {
     if (!name.endsWith(".md")) continue;
     const id = name.slice(0, -3);
+    // Factory mode's file says what the four verbs mean in a sandbox the engine starts:
+    // it is a mode, never a harness a run is on or an Executor one names (FACTORY.md).
+    if (id === FACTORY_MODE) continue;
     let text;
     try {
       text = readFileSync(join(dir, name), "utf8");
