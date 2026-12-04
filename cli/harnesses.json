@@ -265,8 +265,8 @@
           "wired": true
         },
         "plan": {
-          "level": "documented",
-          "run": null,
+          "level": "tried",
+          "run": "https://github.com/mnaimfaizy/agent-kit/actions/runs/47244849657",
           "wired": true
         },
         "implement": {
