@@ -524,7 +524,7 @@ Which of five ways an **Orchestrate engine** Stage run ended: `result`, `expiry`
 _Avoid_: exit reason, end state
 
 **Factory control issue setup**:
-What `agent-kit factory setup` does for the Factory control issue: find the open issue titled "Factory control" by its marker, create it if none, and pin it; safe to run again.
+What `agent-kit factory setup` does for the Factory control issue: find the open issue titled "Factory control" by its marker, create it if none, lock it to collaborators, and pin it; safe to run again.
 _Avoid_: control issue bootstrap, status issue creation
 
 **Task size**:
