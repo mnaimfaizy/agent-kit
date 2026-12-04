@@ -127,3 +127,14 @@ export async function readRulesetNames(gh, repo) {
   const rulesets = await json(gh, ["api", `repos/${repo}/rulesets`], "read the rulesets");
   return new Set(rulesets.map((r) => r.name));
 }
+
+/**
+ * The numeric user ID of an App's bot, from the public `GET /users/<slug>[bot]` (the brackets
+ * URL-encoded). The Dispatcher recognises the Factory's own App by it (#640). Returns null when
+ * GitHub does not answer with a whole number: setup never guesses.
+ */
+export async function readBotId(gh, slug) {
+  const r = await gh(["api", `users/${encodeURIComponent(`${slug}[bot]`)}`, "--jq", ".id"]);
+  const id = String(r.stdout ?? "").trim();
+  return r.status === 0 && /^[1-9]\d*$/.test(id) ? id : null;
+}

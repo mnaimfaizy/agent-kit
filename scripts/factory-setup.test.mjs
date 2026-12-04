@@ -29,6 +29,7 @@ function fakeGitHub({ admin = true, private: isPrivate = false, free = false, or
     secrets: new Map(), // "repo" or "env:<name>" -> Map
     environments: new Set(),
     rulesets: [],
+    botId: "98765",
   };
   const calls = [];
   const secretMap = (key) => {
@@ -98,6 +99,12 @@ function fakeGitHub({ admin = true, private: isPrivate = false, free = false, or
       const env = args.includes("--env") ? `env:${opt(args, "--env")}` : "repo";
       secretMap(env).set(args[2], stdin);
       return ok();
+    }
+    if (a === "api" && /^users\//.test(b ?? "")) {
+      // GET /users/<slug>[bot]: the App's bot, public. `state.botId` null means GitHub has none.
+      return b === "users/app-factory%5Bbot%5D" && state.botId
+        ? ok(`${state.botId}\n`)
+        : fail("gh: Not Found (HTTP 404)");
     }
     if (a === "api") {
       const method = args.includes("--method") ? opt(args, "--method") : "GET";
@@ -251,6 +258,12 @@ describe("factory setup on the Workflow engine", () => {
     assert.equal(fake.state.variables.get("AGENT_KIT_APP_ID"), "Iv1.abc");
   });
 
+  it("sets the App bot's user ID, read from its public user, for the Dispatcher", () => {
+    assert.equal(fake.state.variables.get("AGENT_KIT_APP_BOT_ID"), "98765");
+    const read = fake.calls.find(({ args }) => args.some((a) => /^users\//.test(a)));
+    assert.ok(read.args.includes("users/app-factory%5Bbot%5D"), "the brackets are URL-encoded");
+  });
+
   it("never lets the key into an argument or the output", () => {
     assert.ok(!JSON.stringify(fake.calls.map((c) => c.args)).includes("SECRETKEYBYTES"));
     assert.ok(!first.text.includes("SECRETKEYBYTES"));
@@ -334,6 +347,28 @@ describe("factory setup confirmations", () => {
     assert.ok(!fake.state.variables.has("AGENT_KIT_APP_ID"));
     assert.equal(fake.state.environments.size, 0);
     assert.match(r.text, /Skipped the App/);
+  });
+
+  it("prints the commands, and sets no bot ID, when GitHub gives none", async () => {
+    const fake = fakeGitHub();
+    fake.state.botId = null;
+    const r = await setup(fake);
+    assert.ok(!fake.state.variables.has("AGENT_KIT_APP_BOT_ID"));
+    assert.equal(fake.state.variables.get("AGENT_KIT_APP_ID"), "Iv1.abc");
+    assert.match(r.text, /\$ gh api users\/app-factory%5Bbot%5D --jq \.id/);
+    assert.match(r.text, /\$ gh variable set AGENT_KIT_APP_BOT_ID --body/);
+  });
+
+  it("tells an existing App's owner how to set the bot ID, and never guesses it", async () => {
+    const fake = fakeGitHub();
+    fake.state.variables.set("AGENT_KIT_APP_ID", "Iv1.old");
+    fake.state.environments.add("factory-publish");
+    fake.state.secrets.set("env:factory-publish", new Map([["AGENT_KIT_APP_PRIVATE_KEY", PEM]]));
+    const r = await setup(fake);
+    assert.match(r.text, /are set; left as they are/);
+    assert.match(r.text, /\$ gh api users\/<app-slug>%5Bbot%5D --jq \.id/);
+    assert.ok(!fake.state.variables.has("AGENT_KIT_APP_BOT_ID"));
+    assert.ok(!fake.calls.some(({ args }) => args.some((a) => /^users\//.test(a))));
   });
 
   it("leaves a half-set App alone", async () => {
