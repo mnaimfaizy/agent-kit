@@ -387,8 +387,9 @@ export function sbxDriver({ id, call, plan }) {
       must(
         await exec(
           // Unpacked as root; then the sandbox's own user may write there, except the factory-mode
-          // Stage's Snapshot (read-only to it) and Outbox (its own mode).
-          `tar -xf ${inside} -C / && rm -f ${inside} && { chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit \( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true; }`,
+          // Stage's Snapshot (read-only to it) and Outbox (its own mode). /agent-kit itself is never
+          // loosened (-mindepth 1): 0777 without the sticky bit would let the agent swap the Snapshot link.
+          `tar -xf ${inside} -C / && rm -f ${inside} && { chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit -mindepth 1 \( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true; }`,
           { user: "root", workdir: null },
         ),
         `${what} (unpacking it)`,

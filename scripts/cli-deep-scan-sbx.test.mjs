@@ -271,6 +271,9 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       /-path \/agent-kit\/snapshots .*-path \/agent-kit\/outbox .*-prune/,
     );
     assert.doesNotMatch(unpack.at(-1), /chmod -R a\+rwX [^;]*\/agent-kit/);
+    // /agent-kit itself is never loosened: -mindepth 1 keeps it out of the find, so it is never
+    // 0777 without the sticky bit between the unpack and the root link script.
+    assert.match(unpack.at(-1), /find \/agent-kit -mindepth 1 /);
   });
 
   it("ends before the agent step when unpacking the copied-in tree fails", async () => {
