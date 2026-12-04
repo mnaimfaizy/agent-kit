@@ -56,7 +56,7 @@ A Factory Stage runs only on a harness whose model traffic the model proxy can f
 
 The sweep starts the QA Caller from `factory:checking` under a `qa` Claim that lasts `limits.qa.minutes` plus the grace ([qa](qa.md#how-the-sweep-starts-qa)).
 
-No QA agent exists yet ([qa](qa.md)): the Launcher run lands with the QA reusable ticket. Until then the QA Caller reads and checks `limits.qa`, takes no harness, and writes the same release comment with `tokens=0` and the outcome from its Stage check (`success` is `done`, `failure` is `failed`, anything else `error`).
+No QA agent exists ([qa](qa.md)): the QA reusable declares QA and runs no agent, so there is no Launcher run to bound. The Launcher run lands with a later QA that runs one. Until then the QA Caller reads and checks `limits.qa`, takes no harness, and writes the same release comment with `tokens=0` and the outcome from its Stage check (`success` is `done`, `failure` is `failed`, anything else `error`).
 
 ## Known limits of this slice
 

@@ -43,7 +43,7 @@ The sweep reads the issue's comments again after writing, and the Claim stands o
 
 ## The Stage
 
-A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with `issue`, `attempt` and `claim` inputs. The Caller puts the nonce in its `run-name` (`factory-plan #7 attempt 1 claim=<nonce>`), which is how an expired Claim's run is cancelled. `factory-plan` wraps the plan reusable and leaves a plan comment or a failure note: see [the plan Stage](plan.md). `factory-build` wraps the implement reusable and leaves a pull request, a failure note or a Decision Request: see [the build Stage](build.md). `factory-review` wraps the review reusable and leaves the `factory/review` commit status: see [the review Stage](review.md). `factory-qa` checks the QA Report and writes the `factory/qa` commit status: see [the QA Stage](qa.md). `factory-security` wraps the security audit reusable and writes `factory/security`: see [the security Stage](security.md). `factory-merge` is not a Stage: the merge gate dispatches it with `issue`, `pull`, `head` and `method` when `merge.mode` is `on`, and its `merge` job holds the App token ([the merge gate](merge-gate.md#merging-in-on)).
+A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with `issue`, `attempt` and `claim` inputs. The Caller puts the nonce in its `run-name` (`factory-plan #7 attempt 1 claim=<nonce>`), which is how an expired Claim's run is cancelled. `factory-plan` wraps the plan reusable and leaves a plan comment or a failure note: see [the plan Stage](plan.md). `factory-build` wraps the implement reusable and leaves a pull request, a failure note or a Decision Request: see [the build Stage](build.md). `factory-review` wraps the review reusable and leaves the `factory/review` commit status: see [the review Stage](review.md). `factory-qa` calls the QA reusable, which posts the QA Report as the engine, then checks it and writes the `factory/qa` commit status: see [the QA Stage](qa.md). `factory-security` wraps the security audit reusable and writes `factory/security`: see [the security Stage](security.md). `factory-merge` is not a Stage: the merge gate dispatches it with `issue`, `pull`, `head` and `method` when `merge.mode` is `on`, and its `merge` job holds the App token ([the merge gate](merge-gate.md#merging-in-on)).
 
 ## The Dispatcher workflow
 
@@ -88,7 +88,7 @@ Runs one sweep from the same module, over your `gh` login, and prints each actio
 
 ## Not built yet
 
-The sweep starts the QA and security Stages from `factory:checking`, but QA cannot pass yet: there is no QA reusable workflow ([#646](https://github.com/mnaimfaizy/agent-kit/issues/646)), so `factory-qa` finds no QA Report and writes `error`. A task's QA Attempts run out and it goes to `factory:needs-decision`: **a task cannot reach `factory:ready-to-merge` on its own** until #646 lands.
+The sweep starts the QA and security Stages from `factory:checking`. `factory-qa` calls a QA reusable that posts the QA Report as the engine, "no manual QA needed" or a held report ([qa](qa.md#how-qa-is-declared)), so QA no longer stops a task at `checking`: a held report reads `passed; held 1` and the merge gate holds the task for a person. What a task needs to reach `factory:ready-to-merge` is every Stage check passing on the head ([the security Stage](security.md) has its own limits).
 
 ## The engine interface
 
