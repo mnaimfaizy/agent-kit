@@ -77,7 +77,7 @@ const HARNESS_NAME = /^[a-z][a-z0-9-]*$/;
 const SECRET_INPUT = /^[a-z][a-z0-9_]*$/;
 const HARNESS_FILE = "cli/harnesses.json";
 /** The first tag that ships `cli/harnesses.json`: older ones run claude-code alone. */
-const FIRST_HARNESS_TAG = "v1.0.0-beta.15";
+const FIRST_HARNESS_TAG = "v1.0.0-beta.14";
 /** The page that describes the Custom harness file. */
 const CUSTOM_DOCS_URL = `https://github.com/${DEFAULT_KIT_REPO}/blob/v${CLI_VERSION}/docs/adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md`;
 
