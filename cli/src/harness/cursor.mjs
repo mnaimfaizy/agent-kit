@@ -86,11 +86,14 @@ export const FACTS = Object.freeze({
  * requests, `api5` for agent requests, `api3`, `api4` and `repo42` for tab
  * and codebase search). Exact names, no wildcard: the allowlist proxy takes
  * none, and `downloads.cursor.com` (updates) is left out on purpose.
- * Left out too: the page's `agent*.api5.cursor.sh` subdomains, which it gives
- * only for "network access layer (NAL) requests" and ties to no client, until
- * a live run shows the CLI needs one; its sign-in hosts (an API key opens no
- * sign-in page); and every `x.ai`, `grok.com` or `spacexsi.com` host, which
- * serve `grok` 2.x or browser sign-in, not this CLI.
+ * Of the page's `agent*.api5.cursor.sh` subdomains, which it gives only for
+ * "network access layer (NAL) requests" and ties to no client, one is on the
+ * list: a live probe on 2026-12-04 (Cursor CLI 2026.12.02-8b70b6c) was refused
+ * on `agentn.global.api5.cursor.sh` with an HTTPS proxy CONNECT 403. The other
+ * `agent*.api5.cursor.sh` names stay out until a run shows the CLI needs one.
+ * Left out too: its sign-in hosts (an API key opens no sign-in page); and
+ * every `x.ai`, `grok.com` or `spacexsi.com` host, which serve `grok` 2.x or
+ * browser sign-in, not this CLI.
  * Source: https://docs.grok.com/build/agents-window/enterprise/network-configuration
  */
 export const HOSTS = Object.freeze([
@@ -99,6 +102,7 @@ export const HOSTS = Object.freeze([
   "api4.cursor.sh",
   "api5.cursor.sh",
   "repo42.cursor.sh",
+  "agentn.global.api5.cursor.sh",
 ]);
 
 /** The credential Cursor CLI accepts: the key itself, held in the sandbox. */

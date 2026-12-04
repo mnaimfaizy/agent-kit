@@ -58,7 +58,7 @@ describe("the Cursor CLI launch plan", () => {
     assert.equal(plan.modelRoute.profile, null);
     assert.deepEqual(egressHosts(plan), [...HOSTS]);
     assert.ok(
-      HOSTS.every((h) => /^[a-z0-9]+\.cursor\.sh$/.test(h)),
+      HOSTS.every((h) => /^([a-z0-9]+\.)+cursor\.sh$/.test(h)),
       "exact Cursor hosts, no wildcard",
     );
     assert.ok(!HOSTS.includes("downloads.cursor.com"), "no update host");
@@ -67,6 +67,15 @@ describe("the Cursor CLI launch plan", () => {
       "no host of grok 2.x or of browser sign-in",
     );
     assert.equal(egressHosts(ADAPTERS.gemini({})), null);
+  });
+
+  it("allows the one NAL host a live run needed, agentn.global.api5, and not its siblings", () => {
+    assert.ok(HOSTS.includes("agentn.global.api5.cursor.sh"));
+    assert.ok(egressHosts(plan).includes("agentn.global.api5.cursor.sh"));
+    for (const sibling of ["agent.api5.cursor.sh", "agentn.api5.cursor.sh"]) {
+      assert.ok(!HOSTS.includes(sibling), sibling);
+      assert.ok(!egressHosts(plan).includes(sibling), sibling);
+    }
   });
 
   it("puts the one secret, the key itself, in the sandbox, and scrubs it from the Launcher", () => {
@@ -154,10 +163,14 @@ describe("the Cursor CLI launch plan", () => {
 describe("Cursor CLI's Support Level", () => {
   it("is capped at tried, and the table holds the cap", () => {
     assert.equal(LEVEL_CAPS.cursor, "tried");
-    for (const cell of Object.values(SUPPORT_TABLE.cursor)) {
+    for (const [stage, cell] of Object.entries(SUPPORT_TABLE.cursor)) {
       assert.ok(SUPPORT_LEVELS.indexOf(cell.level) <= SUPPORT_LEVELS.indexOf("tried"));
-      assert.equal(cell.level, "documented");
+      assert.equal(cell.level, stage === "plan" ? "tried" : "documented", stage);
     }
+  });
+
+  it("holds plan at tried on the real-backend run", () => {
+    assert.match(SUPPORT_TABLE.cursor.plan.run, /\/actions\/runs\/47244849657$/);
   });
 
   it("is wired for plan, implement and review alone, and published so", () => {
@@ -220,16 +233,22 @@ describe("the egress route", () => {
       },
       egressLeft: async () => null,
     };
-    const { route, proxy } = await openEgressRoute({ driver, hosts: ["api2.cursor.sh"] });
+    const { route, proxy } = await openEgressRoute({ driver, hosts: [...HOSTS] });
     // A plain request for a host off the list is refused, and named.
-    const status = await new Promise((resolve) => {
-      request({ host: "127.0.0.1", port: started.port, path: "http://example.com/x" }, (res) => {
-        res.resume();
-        resolve(res.statusCode);
-      }).end();
-    });
-    assert.equal(status, 403);
+    const statusOf = (url) =>
+      new Promise((resolve) => {
+        request({ host: "127.0.0.1", port: started.port, path: url }, (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        }).end();
+      });
+    assert.equal(await statusOf("http://example.com/x"), 403);
     assert.match(proxy.summary(), /refused example\.com/);
+    // agentn.global.api5 is on the list; its siblings are not.
+    for (const sibling of ["agent.api5.cursor.sh", "agentn.api5.cursor.sh"]) {
+      assert.equal(await statusOf(`http://${sibling}/x`), 403, sibling);
+      assert.match(proxy.summary(), new RegExp(`[ ,]${sibling.replaceAll(".", "\\.")}(,|$)`));
+    }
     assert.equal(proxy.credentialRefused(), false);
     assert.match(route.url, /^http:\/\/127\.0\.0\.1:/);
     await proxy.close();

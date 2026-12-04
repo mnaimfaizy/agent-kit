@@ -14,7 +14,11 @@
 //   `input_schema`), no `mcp_servers` or `container`, and no content that
 //   names a file or URL for the API to fetch. Every beta feature that acts on
 //   the API's side is turned on through one of those body fields, so the beta
-//   header itself passes as the harness sent it.
+//   header itself passes as the harness sent it;
+// - and no body field that raises the price per token (#627): fast mode
+//   (`speed`), US-only inference (`inference_geo`) or a premium
+//   `service_tier`. The token cap limits how many tokens a run spends, not
+//   what each costs.
 
 /** The model API every forwarded request goes to. */
 export const MODEL_API = "https://api.anthropic.com";
@@ -104,9 +108,17 @@ const FETCHED_SOURCE = new Set(["url", "file"]);
 /** Content blocks that hand the model API something to act on outside the request. */
 const ACTING_BLOCK = new Set(["container_upload", "mcp_tool_use", "server_tool_use"]);
 
+/** The `inference_geo` values billed at the ordinary price: `"us"` bills at 1.1x. */
+const INFERENCE_GEOS = Object.freeze(["global"]);
+
+/** The service tiers that bill a token at its ordinary price, as the `openai` profile's check. */
+const SERVICE_TIERS = Object.freeze(["auto", "standard_only"]);
+
 /**
  * Why a Messages API request body is refused, or null. The body must be a
- * JSON object; no `mcp_servers` or `container`; every `tools` entry a
+ * JSON object; no `mcp_servers` or `container`; no `speed` (fast mode has no
+ * documented standard value, so any is refused), no `inference_geo` but
+ * `"global"` and no `service_tier` but `auto` or `standard_only`; every `tools` entry a
  * client tool (no `type`, or `custom`, and an `input_schema` object), so no
  * server-side tool; and nothing in `messages` or `system` that names a URL
  * or a file for the API to fetch, or an upload or server-side call.
@@ -119,6 +131,14 @@ export function requestRefusal(body) {
   }
   for (const key of ["mcp_servers", "container"]) {
     if (Object.hasOwn(body, key)) return `a request with ${key}`;
+  }
+  if (Object.hasOwn(body, "speed")) return "a premium speed";
+  if (Object.hasOwn(body, "inference_geo") && !INFERENCE_GEOS.includes(body.inference_geo)) {
+    return "a premium inference_geo";
+  }
+  const tier = body.service_tier;
+  if (tier !== undefined && tier !== null && !SERVICE_TIERS.includes(tier)) {
+    return "a premium service tier";
   }
   if (Object.hasOwn(body, "tools")) {
     if (!Array.isArray(body.tools)) return "tools that are not a list";
