@@ -1,5 +1,5 @@
 {
-  "note": "QA wrote `error` (no valid result): neither a pass nor a failure, so wait.",
+  "note": "An `error` left on the head by an earlier run is older than the live Claim: it is not read as the Claim's answer, so wait.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {},
@@ -14,6 +14,18 @@
             "id": 1,
             "author": "github-actions[bot]",
             "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=q7 stage=qa attempt=1 run=900 expires=2026-12-02T11:00:00Z -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s7 stage=security attempt=1 run=900 expires=2026-12-02T11:00:00Z -->",
+            "createdAt": "2026-12-02T09:00:00Z"
           }
         ],
         "pulls": [
@@ -33,13 +45,8 @@
           "context": "factory/qa",
           "state": "error",
           "creator": "github-actions[bot]",
-          "description": "no valid qa result"
-        },
-        {
-          "context": "factory/security",
-          "state": "success",
-          "creator": "github-actions[bot]",
-          "description": "passed"
+          "description": "x",
+          "createdAt": "2026-12-02T08:00:00Z"
         }
       ]
     }

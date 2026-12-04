@@ -1,5 +1,5 @@
 {
-  "note": "No QA check on the head yet: wait.",
+  "note": "QA passed, no security check on the head yet: security starts.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {},
@@ -30,7 +30,7 @@
     "statuses": {
       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
         {
-          "context": "factory/security",
+          "context": "factory/qa",
           "state": "success",
           "creator": "github-actions[bot]",
           "description": "passed"
@@ -38,5 +38,26 @@
       ]
     }
   },
-  "expect": []
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a1",
+        "stage": "security",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "security",
+      "attempt": 1,
+      "claim": "n7a1"
+    }
+  ]
 }

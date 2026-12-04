@@ -1,5 +1,5 @@
 {
-  "note": "Security passed, QA still running: wait.",
+  "note": "QA wrote `error` (no valid result) and no Claim stands: it is neither a pass nor a failure, so QA starts again. Security has passed.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {},
@@ -31,9 +31,9 @@
       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
         {
           "context": "factory/qa",
-          "state": "pending",
+          "state": "error",
           "creator": "github-actions[bot]",
-          "description": "qa started"
+          "description": "no valid qa result"
         },
         {
           "context": "factory/security",
@@ -44,5 +44,26 @@
       ]
     }
   },
-  "expect": []
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a1",
+        "stage": "qa",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "qa",
+      "attempt": 1,
+      "claim": "n7a1"
+    }
+  ]
 }
