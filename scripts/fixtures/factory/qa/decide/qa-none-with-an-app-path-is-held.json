@@ -1,0 +1,1 @@
+{"note":"qa: none but the diff touches an app path","input":{"planQa":"none: a docs-only change","changedPaths":["docs/a.md","src/app.js"],"appPaths":["src/**"]},"expect":{"kind":"held","text":"none: a docs-only change (held: the diff touches an app path, src/app.js)"}}

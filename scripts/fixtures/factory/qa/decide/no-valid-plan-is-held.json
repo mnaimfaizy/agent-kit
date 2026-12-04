@@ -1,0 +1,1 @@
+{"note":"no plan to read","input":{"planQa":null,"changedPaths":["docs/a.md"],"appPaths":["src/**"]},"expect":{"kind":"held","text":"no valid plan comment to read, so QA needs a person"}}
