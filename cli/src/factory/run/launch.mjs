@@ -39,9 +39,8 @@ export function createLauncher({ runner, env, cwd, platform = process.platform, 
       out: (line) => log(`launcher: ${line}`),
       err: (line) => log(`launcher: ${line}`),
     });
-  // The Launcher has no Stage for a factory-mode Chief of Staff yet (a Snapshot mounted
-  // read-only, an Outbox written live): the engine does not offer the build Stage until a
-  // launcher sets this (docs/factory/orchestrate.md, "What is not here yet").
-  launch.factory = false;
+  // `agent-kit stage build` runs a factory-mode Chief of Staff (stage/build.mjs: a Snapshot
+  // copied in read-only, an Outbox copied out live), so the engine offers the build Stage.
+  launch.factory = true;
   return launch;
 }

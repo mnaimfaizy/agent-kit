@@ -38,7 +38,7 @@ Two things, both taken before the first sweep:
 
 Every `--poll`: renew the lease, read the Kill switch (the environment, else the repository variable), run the shared sweep over the tracker on the token and this engine. A Stage the sweep starts runs **in the background**, so a long Stage never delays the next sweep. The sweep claims, moves and reads results exactly as it does on Actions.
 
-The engine runs these Stages: **plan, review, QA and security**. It runs **build** only when its Launcher can start a Chief of Staff in [factory mode](orchestrate.md) (`launch.factory`, which the Launcher does not set yet), so until then the sweep leaves a `planned` task alone with one notice instead of spending an Attempt on it. The build Stage itself, its Snapshot, its Outbox and its sibling-sandbox Delegations are in [orchestrate.md](orchestrate.md).
+The engine runs these Stages: **plan, review, QA and security**. It runs **build** only when its Launcher can start a Chief of Staff in [factory mode](orchestrate.md) (`launch.factory`, which the Launcher sets: `agent-kit stage build` is that Stage), so a `planned` task moves to `building` and, on a verified head, to `reviewing`; a Launcher that does not set it leaves the task alone with one notice instead of spending an Attempt on it. The build Stage itself, its Snapshot, its Outbox and its sibling-sandbox Delegations are in [orchestrate.md](orchestrate.md).
 
 | Stage    | What runs here                                                                                                                                                                                       |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -49,7 +49,7 @@ The engine runs these Stages: **plan, review, QA and security**. It runs **build
 
 The sweep starts QA and security from `factory:checking` for the Workflow engine ([dispatcher](dispatcher.md)); the Orchestrate engine's own QA and security pipelines are out of scope of that change, and a task on this engine does not reach `checking` yet (below).
 
-Review and security have their place in the engine (the pipeline seam in `cli/src/factory/run/pipelines.mjs`) but not their brief builders or publish steps: they are a follow-up ticket. **Keep the merge gate off (`mode: off` or `shadow`) on this engine until then.** Until the Launcher sets `factory` for build, a task on this engine gets no further than `planned`: the engine never offers the build Stage ([Factory mode in `orchestrate`](orchestrate.md#what-is-not-here-yet)).
+Review and security have their place in the engine (the pipeline seam in `cli/src/factory/run/pipelines.mjs`) but not their brief builders or publish steps: they are a follow-up ticket. **Keep the merge gate off (`mode: off` or `shadow`) on this engine until then.** A task on this engine is built (`planned` → `building` → `reviewing`) by the Chief of Staff the Launcher runs ([Factory mode in `orchestrate`](orchestrate.md#the-launchers-side)).
 
 The release comment for each Stage run, its Run Record and its collected run folder are written at every teardown: see below.
 

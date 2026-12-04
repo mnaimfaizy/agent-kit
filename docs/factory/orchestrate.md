@@ -79,9 +79,12 @@ The Stage ends on one `result` entry, or on none.
 
 **The re-gate** runs in the Chief of Staff's sandbox (its step 7): the engine never runs the repository's commands on the host. What the engine checks is the attestation's head, and everything it can read itself on GitHub.
 
+## The Launcher's side
+
+The engine offers the build Stage only when its Launcher says it can run a Chief of Staff (`launch.factory`), and the Launcher sets it: `agent-kit stage build` (`cli/src/stage/build.mjs`) runs `/orchestrate --factory` in a sandbox that holds model keys and harness settings only, never the GitHub token. The sandbox drivers mount no host path, so the Snapshot and the Outbox are copies through the driver (`cli/src/stage/factory-live.mjs`): the Snapshot is copied in read-only and replaced, a whole generation at a time, whenever the engine rewrites it, and the Outbox is copied out to the engine's folder every two seconds while the run is going and once more after it exits (an entry reaches the engine once it has stopped changing, bundles before the entry that names them, and is never replaced). Cancelling the run (the abort signal) tears the sandbox down and leaves the Claim for the sweep, as every Stage does. The Stage, its checker, the Snapshot and the host are tested over fakes (`scripts/cli-stage-build.test.mjs`, `scripts/factory-build-factory.test.mjs`, `factory-build-host.test.mjs`, `factory-engine-build.test.mjs`). `agent-kit stage build` takes its folders from the engine in process; it has no command-line flags for them yet.
+
 ## What is not here yet
 
-- **The Launcher's side.** The engine offers the build Stage only when its Launcher says it can run a Chief of Staff (`launch.factory`). `agent-kit stage` has no such Stage yet: it would mount the Snapshot read-only and the Outbox writable and live, and run `/orchestrate --factory`. Until it does, the engine's stages stay plan, review, QA and security, and a task in `factory:planned` is left alone with a notice, as before. The Stage, its checker, the Snapshot and the host are tested over fakes (`scripts/factory-build-factory.test.mjs`, `factory-build-host.test.mjs`, `factory-engine-build.test.mjs`).
 - **Rulings from an earlier Attempt's pull request** are not carried into the next Attempt's Snapshot or pull request. The Snapshot carries earlier Attempts' findings; a new Attempt starts from the default branch's head on its own branch.
 
 ## Where it lives

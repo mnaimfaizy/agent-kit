@@ -66,7 +66,9 @@ import { adapterFor } from "./harness/adapters.mjs";
 import { effortFor, harnessFacts } from "./harness/facts.mjs";
 import { loadHarness, resolveHarness } from "./harness/resolve.mjs";
 import * as audit from "./stage/audit.mjs";
+import * as build from "./stage/build.mjs";
 import { egressHosts, openEgressRoute, refuseHeldKey } from "./stage/egress-route.mjs";
+import { createLiveLink } from "./stage/factory-live.mjs";
 import * as implement from "./stage/implement.mjs";
 import * as reviewResponse from "./stage/review-response.mjs";
 import {
@@ -97,6 +99,7 @@ export const STAGE_COMMANDS = Object.freeze({
   review,
   implement,
   "review-response": reviewResponse,
+  build,
 });
 
 const DOCS = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VERSION}/docs`;
@@ -137,6 +140,9 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   transcriptPath?: string,
  *   errorLogPath?: string,
  *   usagePath?: string,
+ *   snapshotDir?: string,
+ *   outboxDir?: string,
+ *   factory?: boolean,
  *   trustedRef?: string,
  *   untracked?: boolean,
  *   inputPaths?: string[],
@@ -154,7 +160,9 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   timers?: { setTimeout: Function, clearTimeout: Function },
  *   out: (s: string) => void,
  *   err: (s: string) => void,
- * }} opts  `stage` is a name in STAGE_COMMANDS. `trustedRef` is the commit the
+ * }} opts  `stage` is a name in STAGE_COMMANDS. `snapshotDir` and `outboxDir` are the factory-mode
+ *   Stage's (`build`): the engine's folders, the Snapshot copied into the sandbox read-only and the
+ *   Outbox copied out live, with `factory` true as the engine says it; no other Stage takes them. `trustedRef` is the commit the
  *   instruction files come from (default: the checked-out one). `untracked`
  *   copies untracked files in too. `inputPaths` are files to copy in beside
  *   the brief, on a Stage that takes them. `bundlePath` is where a writing
@@ -183,6 +191,9 @@ export async function runStage({
   transcriptPath,
   errorLogPath,
   usagePath,
+  snapshotDir,
+  outboxDir,
+  factory,
   trustedRef,
   untracked = false,
   inputPaths = [],
@@ -251,8 +262,26 @@ export async function runStage({
     if (foreign) return usage(`The verify run starts no agent, so it takes no ${foreign}.`);
     if (usagePath !== undefined)
       return usage("The verify run starts no agent, so it takes no --usage.");
+  } else if (definition.FACTORY) {
+    // The Outbox's `result` entry is this Stage's result: there is no result file.
+    if (briefPath === undefined) return usage(`stage ${stage} needs --brief <file>.`);
+    if (resultPath !== undefined) {
+      return usage(`stage ${stage} takes no --result: its Outbox is its result.`);
+    }
+    for (const [flag, dir] of [
+      ["snapshotDir", snapshotDir],
+      ["outboxDir", outboxDir],
+    ]) {
+      if (dir === undefined) return usage(`stage ${stage} needs ${flag}.`);
+      const found = statSync(resolve(cwd, dir), { throwIfNoEntry: false });
+      if (!found?.isDirectory()) return usage(`${flag} ${dir} is not a folder that exists.`);
+    }
+    if (factory !== true) return usage(`stage ${stage} runs in factory mode only.`);
   } else if (briefPath === undefined || resultPath === undefined) {
     return usage(`stage ${stage} needs --brief <file> and --result <file>.`);
+  }
+  if (!definition.FACTORY && (snapshotDir !== undefined || outboxDir !== undefined || factory)) {
+    return usage(`stage ${stage} takes no Snapshot, Outbox or factory mode.`);
   }
   if (model !== undefined && !MODEL_ID.test(model)) {
     return usage(
@@ -343,7 +372,7 @@ export async function runStage({
   const named = new Map();
   let privateDir = null;
   for (const [flag, given, name] of [
-    ["--result", resultPath, definition.RESULT_NAME],
+    ...(definition.FACTORY ? [] : [["--result", resultPath, definition.RESULT_NAME]]),
     ...(definition.WRITES_BUNDLE ? [["--bundle", bundlePath, "branch.bundle"]] : []),
     ["--transcript", transcriptPath, "transcript.log"],
     ["--error-log", errorLogPath, "errors.log"],
@@ -511,6 +540,13 @@ export async function runStage({
         workspace,
         seed,
         files,
+        live: definition.FACTORY
+          ? {
+              snapshotDir: resolve(cwd, snapshotDir),
+              outboxDir: resolve(cwd, outboxDir),
+              timers,
+            }
+          : null,
         publicLog,
         out,
         err,
@@ -761,6 +797,7 @@ async function launch({
   workspace,
   seed,
   files,
+  live,
   publicLog,
   out,
   err,
@@ -835,13 +872,20 @@ async function launch({
   clocks.begin("scan", limits.scanMinutes);
   /** @type {import("./exec.mjs").StartResult | null} null when a limit stopped it */
   let agent = null;
+  // The factory-mode Stage's Snapshot goes in read-only before the agent starts, and is
+  // re-copied, with the Outbox copied out, while it runs and once more after it.
+  const link = live === null ? null : createLiveLink({ driver, out, ...live });
   try {
+    if (link) await link.prepare();
+    link?.start();
     agent = await driver.exec(
       agentScript({ plan, report: definition.RESULT_PATH, workspace: definition.WORKSPACE }),
       { env: plan.launch.env },
     );
   } catch (e) {
     if (!(e instanceof LimitReached)) throw e;
+  } finally {
+    await link?.finish();
   }
   clocks.end();
   if (agent && agent.stdout.toString("utf8").split(/\r?\n/).includes(turnsMarker(plan))) {
@@ -902,6 +946,14 @@ async function launch({
     );
   }
 
+  if (live !== null) {
+    // The Outbox is the result and the engine has read it live: nothing is left to copy out.
+    out(
+      "Outbox: copied out to the engine's folder as it was written. Nothing was filed or posted.",
+    );
+    if (stopped) return STOPPED_EXIT;
+    return failed ? 1 : 0;
+  }
   const file = await driver.copyOut(definition.RESULT_PATH, {
     maxBytes: definition.MAX_COPY_BYTES ?? definition.MAX_RESULT_BYTES,
   });
