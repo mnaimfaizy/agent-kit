@@ -260,13 +260,10 @@ async function audit(ctx, commands, { sha, base, dir }) {
       ledger: trusted(FINDINGS_LEDGER),
       threatModel: trusted(THREAT_MODEL),
     };
-    // The default branch the files above came from, which the Launcher takes its instruction files
-    // from (the pull request's head must not rewrite the instructions that audit it). `readTrusted`
-    // fetched it just now, in this process, with no other call between.
-    const tip = ctx.git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]);
-    trustedRef = String(tip.stdout).trim();
-    if (tip.status !== 0 || !trustedRef)
-      throw new Error("the default branch's commit is not known");
+    // The default branch commit the files above came from: the Launcher takes its instruction files
+    // from it (the pull request's head must not rewrite the instructions that audit it).
+    trustedRef = ctx.trustedCommit();
+    if (!trustedRef) throw new Error("the default branch's commit is not known");
     const names = ctx.git(["diff", "--name-only", `${base}...HEAD`]);
     const diff = ctx.git([
       "diff",

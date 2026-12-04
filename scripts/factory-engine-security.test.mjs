@@ -64,6 +64,7 @@ function run({
       if (args.includes("--name-only")) return { status: diffStatus, stdout: "src/a.mjs\n" };
       return { status: diffStatus, stdout: "diff --git a/src/a.mjs b/src/a.mjs\n+x\n" };
     },
+    trustedCommit: () => TRUSTED,
     readTrusted: (path) => {
       calls.push(["trusted", path]);
       if (path in files && files[path] === null)
