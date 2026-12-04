@@ -21,7 +21,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { findKitPins } from "../cli/src/callers.mjs";
 import { main } from "../cli/src/cli.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
-import { buildRuleset, parseCiChecks, parseOwners } from "../cli/src/factory/init/blueprint.mjs";
+import {
+  BlueprintError,
+  buildRuleset,
+  parseCiChecks,
+  parseOwners,
+  renderConfig,
+} from "../cli/src/factory/init/blueprint.mjs";
 import { TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
 
@@ -166,7 +172,7 @@ describe("init --factory on the Workflow engine", () => {
     for (const c of CALLERS) {
       const text = read(dir, `.github/workflows/${c}`);
       assert.doesNotMatch(text, OLD_PIN);
-      // A Caller that calls no reusable (the QA Caller's inline steps) has no pin.
+      // A Caller that calls no reusable has no pin; the QA Caller's call is pinned like the rest.
       assert.ok(
         findKitPins(text).every((p) => p.ref === TAG),
         c,
@@ -183,6 +189,8 @@ describe("init --factory on the Workflow engine", () => {
     assert.ok(config.budget.daily_tokens > 0);
     assert.deepEqual(config.budget.notify, ["@alice"]);
     assert.deepEqual(Object.keys(config.limits.build), ["s", "m", "l"]);
+    // The QA path rule starts as "every path is an app path": a person reviews every task.
+    assert.deepEqual(config.qa, { app_paths: ["**"] });
     assert.ok(!JSON.stringify(config).includes("FACTORY_ENABLED"));
   });
 
@@ -387,5 +395,22 @@ describe("the blueprint helpers", () => {
   });
   it("refuses a ruleset with no CI check", () => {
     assert.throws(() => buildRuleset({ ciChecks: [] }));
+  });
+});
+
+describe("the blueprint's QA path rule", () => {
+  const example = readFileSync(join(repoRoot, "examples/factory/factory-config.json"), "utf8");
+
+  it("is in the example config, and the rendered config keeps it", () => {
+    assert.deepEqual(JSON.parse(example).qa, { app_paths: ["**"] });
+    assert.deepEqual(JSON.parse(renderConfig(example, { notify: [] })).qa, { app_paths: ["**"] });
+  });
+
+  it("is refused when the example has none, so a Consumer never starts with every report held by accident", () => {
+    const without = JSON.parse(example);
+    delete without.qa;
+    assert.throws(() => renderConfig(JSON.stringify(without), { notify: [] }), BlueprintError);
+    without.qa = { app_paths: "src/**" };
+    assert.throws(() => renderConfig(JSON.stringify(without), { notify: [] }), /qa\.app_paths/);
   });
 });

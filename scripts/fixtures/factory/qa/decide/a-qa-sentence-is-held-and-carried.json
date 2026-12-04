@@ -1,0 +1,9 @@
+{
+  "note": "a plan that asks for QA is held with its sentence",
+  "input": {
+    "planQa": "Run the checkout flow on a QA Stack.",
+    "changedPaths": ["docs/a.md"],
+    "appPaths": ["src/**"]
+  },
+  "expect": { "kind": "held", "text": "Run the checkout flow on a QA Stack." }
+}

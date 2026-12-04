@@ -86,7 +86,7 @@ ready_to_merge:
   review: settled
   qa: report # a QA Delegation per head, only for an issue labeled qa
   qa_labels: [qa]
-  review_workflow: detect
+  review_workflow: .github/workflows/dogfood-agent-pipeline.yml # the PR review Caller; factory-review.yml is the Factory's own dispatch
 
 spec:
   landing: ask

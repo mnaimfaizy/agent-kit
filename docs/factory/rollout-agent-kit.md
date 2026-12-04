@@ -4,6 +4,18 @@ Agent-kit is the first Factory, on the Workflow engine, and its rollout is the w
 
 On Agent-kit the maintainer queues only issues expected to be `low`, two to three a week, with a Daily cap of one `l` build plus its review, QA and security caps.
 
+## Agent-kit's QA path rule
+
+The QA Stage posts "no manual QA needed" only when the plan says `qa: none` **and** the maintainers' path rule finds no app path in the pull request's diff ([qa](qa.md#how-qa-is-declared)). The rule is the `qa.app_paths` key of `.github/factory/config.json`, a list of path globs, read from the default branch. Agent-kit has no `.github/factory/config.json` yet: `factory setup` creates it (#643), and until then a missing rule fails closed, so every QA Report is held for a person. When setup writes the config, it adds this rule, which names the orchestrate pages as the app paths (the pages are what a person reads to run Orchestrate, so a change to one is the change QA would check by hand):
+
+```json
+"qa": {
+  "app_paths": ["docs/orchestrate.md", "docs/factory/orchestrate.md"]
+}
+```
+
+The two paths are the orchestrate pages as they stand today; whoever applies the rule in #643 checks them against the repository and `docs/agents/docs-map.md` first. The blueprint's own value is `["**"]`, which holds every report, so a Consumer narrows it on purpose.
+
 ## The rollout table
 
 One row per bar. Before a phase pull request, run the command in the row's second column, save its output where the pull request can link it, and fill the row. From 1 to 2 on, a bar is met only when `rollout.next.met` is `true` in the output; 0 to 1 has no bar, its `met` is `null`, and the row records the date the owner turned the Kill switch on. `--since` is the number of days since Phase 1 began, such as `30d`.

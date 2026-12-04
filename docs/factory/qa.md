@@ -1,26 +1,27 @@
 # The Factory's QA Stage
 
-The QA Stage checks QA's verdict on the head of a task's pull request, and its result becomes the `factory/qa` commit status, the second **Stage check**. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0033](../adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md), [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md). The review Stage, whose pattern this follows, is in [review.md](review.md); vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
+The QA Stage checks QA's verdict on the head of a task's pull request, and its result becomes the `factory/qa` commit status, the second **Stage check**. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0033](../adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md), [0048](../adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md), [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md). The review Stage, whose pattern this follows, is in [review.md](review.md); vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
 
 ## What is built, and what is not
 
-**No task passes `checking` yet.** The sweep starts this Stage, but nothing in it can pass. There is no QA reusable workflow: today QA is the `qa-plan` and `manual-qa` skills, which a person (or an orchestrate Delegation) runs in an agent session, and the QA Report is posted on the person's yes, so no Factory job runs QA or posts the report as the engine. Until that reusable exists, the `factory-qa` Caller's `check` job finds no QA Report written by the engine's identity and writes `factory/qa` as `error` ("no valid qa result") on every head. The reusable is a follow-up ticket; it will be a fourth job of the Caller, between `start` and `check`, and the check, the commands and the Caller's contract stay as they are.
+**QA declares; it does not run.** The `factory-qa` Caller calls a QA reusable workflow, `factory-qa-reusable.yml`, between `start` and `check`. It runs no agent and no Launcher: one trusted job decides, and a trusted step posts the QA Report as the engine ([ADR 0048](../adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md)). So every head the Stage checks gets a report, `check` reads it, and a task can pass `checking`. What is **not** built is QA that runs: the headless `qa-plan` and `manual-qa` on a QA Stack are later slices ([the seam](#the-seam-for-a-later-qa-that-runs)). Today `qa-plan` and `manual-qa` are skills a person (or an orchestrate Delegation) runs in an agent session; their report is the person's.
 
-What is built: the check, the trusted steps and the Caller.
+What is built: the check, the trusted steps, the QA reusable and the Caller.
 
 ## How a head is checked
 
-1. The Caller has three jobs, and no agent runs in any of them:
+1. The Caller has four jobs, and no agent runs in any of them:
    - **`target`** finds the open pull request of the task's newest build Attempt (`factory/<issue>/attempt-<n>`, from this repository) and its head.
    - **`start`** writes `factory/qa` as `pending` on that head.
+   - **`qa`** is the reusable ([below](#how-qa-is-declared)): it posts the QA Report as the engine.
    - **`check`** runs whatever came before it. It reads the newest comment on the pull request whose first line is `<!-- qa-report -->` and whose author is the engine's identity, and writes the Stage check from its strict header. It matches no run link: the QA Report carries none.
 2. Every new head starts with no Stage check, because a status belongs to one commit. A fix push is checked again.
 
-The jobs that write the status hold `statuses: write` and run no agent.
+The jobs that write the status hold `statuses: write` and run no agent; the `qa` job holds `issues: read` and `pull-requests: write` (the plan comment, the report comment) and no `statuses`.
 
 ## The strict header
 
-The QA Report comment is the one `manual-qa` posts ([ADR 0033](../adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md)). After the marker line, its header is one of two fixed forms:
+The QA Report comment is the one `manual-qa` posts, and the one the QA reusable posts ([ADR 0033](../adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md)). After the marker line, its header is one of two fixed forms:
 
 ```
 QA Report: result=passed|failed; commit=<full sha>; left-for-person=<n>; deferred=<n>
@@ -49,6 +50,29 @@ The description is exactly `passed` or `passed; held <n>` on a `success`. Items 
 
 `check` reads only comments whose author is the engine's identity (`github-actions[bot]` on the Workflow engine, or `AGENT_KIT_FACTORY_IDENTITY`). Anyone can type a header, so the comment of anyone else is never read. The newest such report is the one read; a newer report for an older head reads as another commit. The status is written through the shared writer in `cli/src/factory/checks/stage-check.mjs`, which refuses anything but a valid check. As in [the review Stage](review.md#what-the-sweep-does-now), on this engine the creator alone cannot tell the trusted step from another workflow of the Consumer's own that holds `statuses: write` (ADR 0035, Consequences).
 
+## How QA is declared
+
+The reusable's one job checks out the default branch and runs `node .github/agent-factory/sweep.mjs qa-declare --issue <n> --pr <n> --sha <head>`. The step reads three things and decides:
+
+1. **The plan.** The `qa` sentence of the latest valid plan comment: the highest `plan=<n>` among the comments the engine's identity wrote, whose header passes the plan check. A plan comment of anyone else is no plan. No valid plan means "held".
+2. **The diff.** Every path of the pull request's final diff, a rename counting both names. The pull request's head must still be the `--sha` the Stage was started for, and a diff GitHub cut short is never judged: either way no report is posted, so `check` writes `error`.
+3. **The path rule.** `qa.app_paths` in the factory config, a list of path globs, read from the default branch only (a Guarded path). A missing config file, an unreadable one, bad JSON or a missing or malformed `qa.app_paths` means "an app path was touched": it fails closed. An empty list is the maintainers' word that no path is an app path. The example config and `init`'s blueprint start with `["**"]`, so every task is held until the maintainers narrow it. Agent-kit's own rule is in [its rollout](rollout-agent-kit.md#agent-kits-qa-path-rule).
+
+| The plan's `qa`             | An app path in the diff     | The report                                                                                                                |
+| --------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `none` (or `none: why`)     | none, under a rule          | `QA Report: no manual QA needed; commit=<head>`                                                                           |
+| `none`                      | one, or the rule is missing | held: `result=passed; commit=<head>; left-for-person=1; deferred=0`, one `[local]` item: the sentence and why it was held |
+| a sentence that asks for QA | any                         | held, the item is the sentence                                                                                            |
+| no valid plan comment       | any                         | held, the item says there was no plan to read                                                                             |
+
+A **held report** is how QA asks for a person: its header says `passed` because no QA failed, with one item under `### Left for a person`, tagged with the Place `local` and written `Review, for a person: <the plan's qa sentence>`. `check` reads it as `success`, `passed; held 1`, so the task reaches `ready-to-merge` and [the merge gate](merge-gate.md) holds it for a human merge. The step never posts `failed`, and never `passed` with nothing left for a person, for QA it did not run. "No manual QA needed" is the engine's decision under the maintainers' rule, never an agent's word alone.
+
+The step edits the engine's own report for this head in place when the text changed, and posts a new comment for a new head; it never edits anyone else's comment. A run that cannot decide (a head that moved, a diff cut short) turns the engine's earlier "no manual QA needed" for that head into a held report, so a stale one is never left standing. The plan's sentence is cut to one line, and cannot add a header, a marker, a second item or a mention.
+
+### The seam for a later QA that runs
+
+The code is four layers, and only the first two change when QA is run by something: `readQaInputs` (in `command.mjs`) gathers (plan sentence, changed paths, rule) and `decideQa` in `cli/src/factory/qa/decide.mjs` turns them into a **verdict** (`none-needed`, or `held` with its text); `renderQaReport` in `report.mjs` is the one writer of the header; `postQaReport` in `command.mjs` posts it. A later headless `qa-plan` (option B) or `manual-qa` on a QA Stack (option C) replaces the decision and returns a richer verdict. The report's header forms, the post, the reusable's inputs and the Caller stay as they are. A test holds the renderer's header to both readers of it, `checks/qa.mjs` and the `manual-qa` skill's `report.mjs`.
+
 ## What the sweep does
 
 The sweep reads the `factory/qa` check as it reads the others: the `checking` to `ready-to-merge` move waits on it and on [the security check](security.md), and [the merge gate](merge-gate.md) reads both for the exact head ([the Dispatcher](dispatcher.md)). The sweep starts QA from `checking`, with a Claim of its own, as it starts the review and security Stages (below).
@@ -62,23 +86,25 @@ In `factory:checking`, for the pull request of the task's newest build Attempt, 
 - QA that has run `max_attempts` times without a result sends the task to `factory:needs-decision` with a Decision Request.
 - A `failure` is not an Attempt of the QA Stage: it keeps the move back to `factory:building`, as before.
 
-The task holds one slot for both Stages, the Daily cap admits each Stage's cap, and `factory:paused` cancels the Claims. **Until [#646](https://github.com/mnaimfaizy/agent-kit/issues/646) lands, QA always ends `error`** (no QA Report), so its Attempts run out and the task goes to `factory:needs-decision`.
+The task holds one slot for both Stages, the Daily cap admits each Stage's cap, and `factory:paused` cancels the Claims. A head's QA ends `error` only when the reusable could not post a report (a diff GitHub cut short, a head that moved, a failed write), which counts as above.
 
 ## Known limits of this slice
 
-- No QA runs in the Factory yet (above). The Caller has not run on GitHub: the contract suite and the bundle test hold its shape.
-- The Launcher run, with its limits and token total, lands with the QA reusable ticket. Until then the Caller reads and checks `limits.qa`, runs no agent, and writes the Claim's release comment with `tokens=0` and the check's outcome ([limits](limits.md#qa-in-shape-only)).
+- No QA runs in the Factory: the Stage declares it ([above](#how-qa-is-declared)), and a person clears every held report. The Caller and the reusable have not run on GitHub: the contract suites and the bundle test hold their shape. The Orchestrate engine's own QA pipeline has no declare step yet, so on that engine `check` still finds no report ([the engine](engine.md)).
+- The Launcher run, with its limits and token total, lands with a later QA that runs an agent. Until then the Caller reads and checks `limits.qa`, runs no agent, and writes the Claim's release comment with `tokens=0` and the check's outcome ([limits](limits.md#qa-in-shape-only)).
 - An `error` check stays on the head until the next run writes `pending`.
 - The status description is not a place for findings; the QA Report comment is.
 
 ## Where it lives
 
-| Part                             | File                                                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| The Stage check, from the report | `cli/src/factory/checks/qa.mjs`                                                                                            |
-| The shared writer and reader     | `cli/src/factory/checks/stage-check.mjs`                                                                                   |
-| The trusted steps                | `cli/src/factory/qa/command.mjs`, bundled into `.github/agent-factory/sweep.mjs`                                           |
-| The Callers                      | `examples/factory/factory-qa.yml`, `.github/workflows/factory-qa.yml`                                                      |
-| Tests                            | `scripts/factory-check-qa.test.mjs`, `scripts/factory-qa-command.test.mjs`, `scripts/factory-qa-workflow-contract.test.py` |
+| Part                               | File                                                                                                                                                              |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Stage check, from the report   | `cli/src/factory/checks/qa.mjs`                                                                                                                                   |
+| The shared writer and reader       | `cli/src/factory/checks/stage-check.mjs`                                                                                                                          |
+| The trusted steps                  | `cli/src/factory/qa/command.mjs`, bundled into `.github/agent-factory/sweep.mjs`                                                                                  |
+| The decision, the report, the rule | `cli/src/factory/qa/decide.mjs`, `cli/src/factory/qa/report.mjs`                                                                                                  |
+| The QA reusable                    | `.github/workflows/factory-qa-reusable.yml`                                                                                                                       |
+| The Callers                        | `examples/factory/factory-qa.yml`, `.github/workflows/factory-qa.yml`                                                                                             |
+| Tests                              | `scripts/factory-check-qa.test.mjs`, `scripts/factory-qa-command.test.mjs`, `scripts/factory-qa-declare.test.mjs`, `scripts/factory-qa-workflow-contract.test.py` |
 
 After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.

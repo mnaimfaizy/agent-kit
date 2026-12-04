@@ -34,7 +34,7 @@ The planner writes `plan_version` (1), `risk`, `risk_reason`, `allowed_paths` (n
 - **Acceptance criteria** are the checklist items under the issue's `Acceptance criteria` heading. A `test_plan` entry covers one when its `criterion` has the same words, ignoring the checkbox, case and spacing. An issue with no checklist has none to cover.
 - **Free text is untrusted.** Every text field is capped, control characters are removed, a mention gets a zero-width space so it cannot ping, and `<!--` is defused so text cannot pose as a marker. A path must be relative, with no `..`. Lists are capped. The header is published as JSON with backticks and `<` escaped, so it cannot close its own fence.
 - **`blocked_by`** in a `split` entry names sibling entries by `title`: a child does not exist yet to be named by number. The sweep makes them native blocking edges ([split](split.md)).
-- **`qa`** is one short sentence on the QA the change needs, or `none` and why.
+- **`qa`** is one short sentence on the QA the change needs, or `none` and why. The QA Stage reads it ([qa](qa.md#how-qa-is-declared)): `none` (alone, or followed by punctuation or a space and the reason) is the plan's half of "no manual QA needed", and the maintainers' path rule holds the other; any other sentence is carried into a held QA Report for a person.
 
 ## The risk rules
 
