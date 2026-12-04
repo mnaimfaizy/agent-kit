@@ -265,6 +265,12 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     assert.equal(app.data.toString("utf8"), "committed\n");
     const unpack = sbxCalls(res)[7];
     assert.match(unpack.at(-1), /^tar -xf \/tmp\/agent-kit-in-0\.tar -C \/ && rm -f /);
+    // The sandbox's user may write the kit's folders, but never a factory-mode Snapshot or Outbox.
+    assert.match(
+      unpack.at(-1),
+      /-path \/agent-kit\/snapshots .*-path \/agent-kit\/outbox .*-prune/,
+    );
+    assert.doesNotMatch(unpack.at(-1), /chmod -R a\+rwX [^;]*\/agent-kit/);
   });
 
   it("ends before the agent step when unpacking the copied-in tree fails", async () => {

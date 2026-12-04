@@ -265,10 +265,19 @@ export function dockerDriver({ runtime, id, call, plan }) {
 
     refused: () => proxy?.refused ?? [],
 
-    exec: (script, { env = [], workdir = "/workspace" } = {}) => {
+    exec: (script, { env = [], workdir = "/workspace", user } = {}) => {
       const { args, childEnv } = envArgs(env, plan.launch?.secretEnv ?? [], "--env");
       return docker(
-        ["exec", ...args, ...(workdir ? ["--workdir", workdir] : []), name, "sh", "-c", script],
+        [
+          "exec",
+          ...(user ? ["--user", user] : []),
+          ...args,
+          ...(workdir ? ["--workdir", workdir] : []),
+          name,
+          "sh",
+          "-c",
+          script,
+        ],
         { env: childEnv },
       );
     },

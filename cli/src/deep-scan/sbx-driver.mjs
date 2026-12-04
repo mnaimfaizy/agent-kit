@@ -386,8 +386,9 @@ export function sbxDriver({ id, call, plan }) {
       }
       must(
         await exec(
-          // Unpacked as root; then the sandbox's own user may write there.
-          `tar -xf ${inside} -C / && rm -f ${inside} && { chmod -R a+rwX /workspace /agent-kit 2>/dev/null || true; }`,
+          // Unpacked as root; then the sandbox's own user may write there, except the factory-mode
+          // Stage's Snapshot (read-only to it) and Outbox (its own mode).
+          `tar -xf ${inside} -C / && rm -f ${inside} && { chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit \( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true; }`,
           { user: "root", workdir: null },
         ),
         `${what} (unpacking it)`,

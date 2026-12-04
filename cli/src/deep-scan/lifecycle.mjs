@@ -105,7 +105,7 @@ const SETUP_ORDER = ["setup", "start", "ready", "seed"];
  *   renew: () => Promise<void>,
  *   openSetupEgress: (registries: string[]) => Promise<{ env: string[], note: string }>,
  *   refused: () => string[],
- *   exec: (script: string, opts?: { env?: string[], workdir?: string | null }) => Promise<import("../exec.mjs").StartResult>,
+ *   exec: (script: string, opts?: { env?: string[], workdir?: string | null, user?: string }) => Promise<import("../exec.mjs").StartResult>,
  *   cutEgress: () => Promise<void>,
  *   egressLeft: () => Promise<string | null>,
  *   openModelRoute: (startProxy: (bind: string) => Promise<{ port: number, close: () => Promise<void> }>) => Promise<{ url: string, note: string, isolation?: string }>,
