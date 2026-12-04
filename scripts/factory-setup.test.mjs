@@ -381,6 +381,22 @@ describe("factory setup locks the control issue", () => {
     assert.match(r.text, /1 step\(s\) failed/);
   });
 
+  it("stops without writing when the lock state cannot be read", async () => {
+    const fake = fakeGitHub();
+    fake.state.issues.push({ number: 7, title: "Factory control", body: MARKER });
+    fake.state.pinned.push(7);
+    const inner = fake.runner;
+    const runner = (cmd, args, o) =>
+      cmd === "gh" && args[1] === "repos/acme/app/issues/7"
+        ? { status: 1, stdout: "", stderr: "gh: boom (HTTP 500)" }
+        : inner(cmd, args, o);
+    runner.start = inner.start;
+    const r = await setup({ ...fake, runner }, { args: ["--engine", "orchestrate"] });
+    assert.equal(r.code, 1, r.text);
+    assert.match(r.text, /read issue #7: .*boom/);
+    assert.equal(fake.state.locked.size, 0);
+  });
+
   it("skips the lock when it is declined, and says so", async () => {
     const fake = fakeGitHub();
     fake.state.issues.push({ number: 7, title: "Factory control", body: MARKER });
