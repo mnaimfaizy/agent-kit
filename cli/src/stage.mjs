@@ -771,6 +771,23 @@ async function buildSandbox({
   if (installAgent) await driver.installAgent(out);
 }
 
+/**
+ * The factory-mode Stage's Snapshot is a read-only copy (`chmod a-w`), which holds against
+ * every user but root. So the Stage refuses to start the agent as root, or as a user it
+ * cannot read (ADR 0039).
+ */
+async function requireNonRootHarness(driver) {
+  const made = await driver.exec("id -u", { workdir: null });
+  const uid = made.status === 0 ? made.stdout.toString("utf8").trim() : "";
+  if (/^\d+$/.test(uid) && Number(uid) !== 0) return;
+  throw new StepFailed([
+    uid === "0"
+      ? "REFUSED  the harness runs as root in the sandbox, so the Snapshot would not be read-only to it."
+      : "REFUSED  the sandbox's harness user could not be read, so the Snapshot is not known to be read-only to it.",
+    "The factory-mode Stage runs the Chief of Staff only as a user that is not root: use a sandbox image whose user is not root.",
+  ]);
+}
+
 /** The Stage in the sandbox, from the image to what comes out. */
 async function launch({
   driver,
@@ -876,6 +893,9 @@ async function launch({
   // re-copied, with the Outbox copied out, while it runs and once more after it.
   const link = live === null ? null : createLiveLink({ driver, out, ...live });
   try {
+    // The Snapshot is read-only only to a user that is not root: check the harness's user
+    // before the agent starts, and refuse (the sandbox is torn down) when it is root or unknown.
+    if (link) await requireNonRootHarness(driver);
     if (link) await link.prepare();
     link?.start();
     agent = await driver.exec(

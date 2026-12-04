@@ -260,6 +260,28 @@ describe("agent-kit stage build", () => {
     assert.match(res.out, /Outbox: copied out/);
   });
 
+  it("refuses a root harness user, tears the sandbox down and never starts the agent", async () => {
+    const res = await runBuild({
+      host: stageHost({ extra: { "~id -u": { status: 0, stdout: "0\n" } } }),
+    });
+    assert.equal(res.code, 1, `${res.out}\n${res.err}`);
+    assert.match(`${res.out}\n${res.err}`, /runs as root/);
+    const docker = shimCalls(res.host).filter(([cli]) => cli === "docker");
+    assert.ok(!JSON.stringify(docker).includes("--bare"), "the agent was started");
+    assert.ok(
+      docker.some((a) => a.includes("rm") && a.includes("--volumes")),
+      "sandbox removed",
+    );
+  });
+
+  it("runs the agent when the harness user is not root", async () => {
+    const res = await runBuild({
+      host: stageHost({ extra: { "~id -u": { status: 0, stdout: "1000\n" } } }),
+    });
+    assert.equal(res.code, 0, `${res.out}\n${res.err}`);
+    assert.ok(JSON.stringify(shimCalls(res.host)).includes("--bare"), "the agent did not start");
+  });
+
   it("puts no GitHub token in the sandbox, and mounts no host path", async () => {
     const res = await runBuild({
       host: stageHost(),
