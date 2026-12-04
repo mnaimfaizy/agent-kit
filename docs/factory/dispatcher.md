@@ -47,14 +47,14 @@ A Stage starts by `workflow_dispatch` of its Caller, `factory-<stage>.yml`, with
 
 ## The Dispatcher workflow
 
-`examples/factory/factory-dispatcher.yml` is the blueprint Caller you copy. It wakes on `issues` (labeled, unlabeled, closed), `pull_request` closed, `workflow_dispatch` and a 15-minute `schedule`, and calls `factory-dispatcher-reusable.yml`, pinned to one Agent-kit tag. Leave its `permissions:` as they are (`contents`, `issues`, `pull-requests`, `actions` and `statuses` write: the last two serve the [merge gate](merge-gate.md)) and add no `concurrency:` to it.
+`examples/factory/factory-dispatcher.yml` is the blueprint Caller you copy. It wakes on `issues` (labeled, unlabeled, closed), `pull_request` closed, `workflow_dispatch` and a 15-minute `schedule`, and calls `factory-dispatcher-reusable.yml`, pinned to one Agent-kit tag. Leave its `permissions:` as they are (see [Permissions](#permissions)) and add no `concurrency:` to it. It passes `AGENT_KIT_FACTORY_ENABLED`, `AGENT_KIT_FACTORY_DAILY_TOKENS` and `AGENT_KIT_APP_ID` as inputs.
 
 The reusable holds:
 
 - **`GITHUB_TOKEN` only.** No secret and no App token. Its label and comment writes start no workflow, and it never dispatches itself.
 - **One concurrency group**, `factory-dispatcher-<repository>`, with `cancel-in-progress: false` and `queue: max`, so runs queue and one writes at a time. A Stage run never holds it.
 - **The default branch's tip**, checked out for every wake (never a pull request's ref), and `node .github/agent-factory/sweep.mjs`.
-- **A sender check:** a person's `issues` or `pull_request` wake is acted on only when the sender has write access. The next wake, or the schedule, sweeps what it skipped.
+- **A sender check:** an `issues` or `pull_request` wake is acted on only when the sender is trusted. A person is trusted with write access (`admin`, `maintain` or `write`). The Factory's own App is trusted too, so a gate merge wakes the sweep at once, not up to 15 minutes later: the sender must be a `[bot]` whose public App record (`apps/<slug>`) carries the client ID or App ID in `AGENT_KIT_APP_ID`. A login alone never counts, since anyone may register an App, and any other bot goes through the permission check, which a bot without write access fails. With the variable unset no App is known. The next wake, or the schedule, sweeps what a skipped event left.
 
 ## The bundle
 
@@ -93,3 +93,17 @@ The sweep starts the QA and security Stages from `factory:checking`. `factory-qa
 ## The engine interface
 
 An engine supplies exactly what the sweep's shell cannot: start-a-Stage, cancel-a-Stage, start-a-merge and its identity. The Workflow engine does it by `workflow_dispatch` of a Caller; the Orchestrate engine ([`factory run`](engine.md)) by a pipeline in a Launcher sandbox. Two optional fields let an engine say more. `assignee` is a login the sweep adds to a task when it writes that engine's Claim (best effort: a refused assignment does not undo the Claim). `stages` lists the Stages the engine can run: the shell drops a `claim` or `start-stage` of any other Stage, with the moves that follow it, and says so once, so the task waits instead of spending an Attempt. A Claim released `engine-restart` (the Orchestrate engine, at its start) reads as an `error`.
+
+## Permissions
+
+The token is `GITHUB_TOKEN`, with exactly these five permissions, each the least the sweep's calls need. The reusable and both Callers carry the same list and a comment for each, and a contract test holds the exact set.
+
+| Permission             | What uses it                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `contents: write`      | The merge gate's update of a behind branch (`PUT pulls/<n>/update-branch`).                                 |
+| `issues: write`        | Factory state labels, Claims, gate and note comments (a pull request's too), sub-issues, closing a parent.  |
+| `pull-requests: write` | The branch update, which asks for pull request write as well as contents, and the reads of a pull request.  |
+| `actions: write`       | Starting each Stage's and the merge's Caller by `workflow_dispatch`, and cancelling an expired Claim's run. |
+| `statuses: write`      | The merge gate's copy of the Stage checks to a branch's new head.                                           |
+
+Nothing else is granted: no `id-token`, no `packages`, no `workflows`.
