@@ -281,26 +281,28 @@ const node = (id) => ({
   createdAt: "t",
 });
 // A control issue holding `total` comments, served 100 to a page by cursor.
-const pagedControl = (total, { failAt = null } = {}) => (cmd, args) => {
-  if (/permission/.test(cmd)) return out("write");
-  if (!/graphql/.test(cmd)) return controlIssues;
-  const after = args.find((a) => a.startsWith("after="))?.slice(6);
-  const start = after ? Number(after) : 0;
-  if (failAt !== null && start >= failAt) return { status: 1, stdout: "", stderr: "HTTP 502" };
-  const end = Math.min(start + 100, total);
-  return out({
-    data: {
-      repository: {
-        issue: {
-          comments: {
-            pageInfo: { hasNextPage: end < total, endCursor: String(end) },
-            nodes: Array.from({ length: end - start }, (_, i) => node(start + i + 1)),
+const pagedControl =
+  (total, { failAt = null } = {}) =>
+  (cmd, args) => {
+    if (/permission/.test(cmd)) return out("write");
+    if (!/graphql/.test(cmd)) return controlIssues;
+    const after = args.find((a) => a.startsWith("after="))?.slice(6);
+    const start = after ? Number(after) : 0;
+    if (failAt !== null && start >= failAt) return { status: 1, stdout: "", stderr: "HTTP 502" };
+    const end = Math.min(start + 100, total);
+    return out({
+      data: {
+        repository: {
+          issue: {
+            comments: {
+              pageInfo: { hasNextPage: end < total, endCursor: String(end) },
+              nodes: Array.from({ length: end - start }, (_, i) => node(start + i + 1)),
+            },
           },
         },
       },
-    },
-  });
-};
+    });
+  };
 
 test("readControl pages the comments in full: a marker beyond the newest 100 is read", () => {
   const { t } = tracker(pagedControl(250));
@@ -339,7 +341,11 @@ test("readControl ignores a marker issue opened by someone without write access,
     const who = /collaborators\/(\w+)\/permission/.exec(cmd)?.[1];
     if (who) return out(permission[who]);
     if (/graphql/.test(cmd))
-      return out({ data: { repository: { issue: { comments: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
+      return out({
+        data: {
+          repository: { issue: { comments: { pageInfo: { hasNextPage: false }, nodes: [] } } },
+        },
+      });
     return out([
       [
         { number: 2, user: { login: "mallory" }, body: "<!-- factory:control v=1 -->" },
