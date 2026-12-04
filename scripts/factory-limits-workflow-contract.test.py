@@ -149,7 +149,7 @@ def test_qa_has_no_agent_so_its_tokens_are_zero_and_its_outcome_the_checks() -> 
         job = load(base / "factory-qa.yml")["jobs"]["release"]
         script = " ".join(s.get("run", "") for s in job["steps"])
         assert "--outcome" in script and "--exit-code" not in script and "--usage" not in script
-        assert "success) outcome=done" in script and "failure) outcome=failed" in script
+        assert 'success) outcome="done"' in script and "failure) outcome=failed" in script
 
 
 def test_the_other_callers_pass_the_launchers_code_and_usage() -> None:
