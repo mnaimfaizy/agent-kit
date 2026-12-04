@@ -38,6 +38,7 @@ export const PAT_PERMISSIONS = Object.freeze([
   ["Pull requests", "Read and write"],
   ["Commit statuses", "Read and write"],
   ["Variables", "Read-only"],
+  ["Repository security advisories", "Read and write"],
 ]);
 
 const CONTROL_BODY = `${CONTROL_MARKER}
@@ -391,7 +392,7 @@ export async function runFactorySetup({
     line(`  1. Create it at https://${info.host}/settings/personal-access-tokens/new`);
     line(`  2. Repository access: Only select repositories, and select ${slug} alone.`);
     out(
-      "  3. Repository permissions, and nothing else (Contents, Issues, Pull requests and Statuses write, Variables read):",
+      "  3. Repository permissions, and nothing else (Contents, Issues, Pull requests and Statuses write, Variables read, Repository security advisories write):",
     );
     for (const [name, level] of PAT_PERMISSIONS) out(`       ${name}: ${level}`);
     out("  4. Give it to `factory run` as AGENT_KIT_GITHUB_TOKEN: the token itself, or an");

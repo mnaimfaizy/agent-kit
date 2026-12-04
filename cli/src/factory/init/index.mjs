@@ -192,7 +192,7 @@ export function factorySteps({ engine, tag, kitRepo, serverUrl }) {
   ];
   if (orchestrate) {
     steps.push(
-      "4. The Orchestrate engine runs from your machine with a fine-grained PAT for this one repository: Contents, Issues, Pull requests and Statuses write, Variables read. `factory setup` prints the steps. Give it to the engine as AGENT_KIT_GITHUB_TOKEN (a value or an op:// reference), never `gh auth token`.",
+      "4. The Orchestrate engine runs from your machine with a fine-grained PAT for this one repository: Contents, Issues, Pull requests and Statuses write, Variables read, and Repository security advisories write (the security audit files its draft advisory with it). `factory setup` prints the steps. Give it to the engine as AGENT_KIT_GITHUB_TOKEN (a value or an op:// reference), never `gh auth token`.",
       `5. Run it unattended from the host recipe (Linux, systemd, the proven one; Windows and macOS are unproven): ${docs}/host.md`,
     );
   }

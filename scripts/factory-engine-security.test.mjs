@@ -1,0 +1,369 @@
+// The Orchestrate engine's security Stage (#649): the audit through the Launcher over a fake one,
+// its brief from trusted files, the draft advisory published in the engine's process, and the
+// verdict fed to security-check.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { securityStageCheck } from "../cli/src/factory/checks/security.mjs";
+import { createPipelines, TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
+import {
+  advisoryPayload,
+  buildAuditBrief,
+  parseReport,
+  resolveAuditSettings,
+} from "../cli/src/factory/security/audit.mjs";
+
+const HEAD = "a".repeat(40);
+const BASE = "b".repeat(40);
+const TRUSTED = "c".repeat(40);
+const CLEAN =
+  "## Security audit report\n\n- **Mode:** pr\n- **Finding count:** 0\n\n### Findings\n\nNone.\n";
+const FOUND =
+  "## Security audit report\n\n- **Finding count:** 1\n\n### F1 — a hole\n\n- **Severity:** High\n";
+
+/** One security Stage run over fakes; `opts` shapes what the Launcher and the advisories API do. */
+function run({
+  report = CLEAN,
+  code = 0,
+  session = "transcript",
+  publish = 0,
+  head = HEAD,
+  env = { AGENT_KIT_HARNESS: "claude-code" },
+  limits = 0,
+  cancelAt,
+  files = {},
+  diffStatus = 0,
+  probe = "HTTP 422",
+  sleep,
+} = {}) {
+  const calls = [];
+  const written = new Map();
+  const disk = new Map();
+  const controller = new AbortController();
+  const advisories = [];
+  const logs = [];
+  const ctx = {
+    repo: "o/r",
+    identity: "dev",
+    issue: 7,
+    stage: "security",
+    attempt: 1,
+    claim: "n7a1",
+    signal: controller.signal,
+    env,
+    gh: (args, input) => {
+      if (args.some((a) => a.endsWith("/security-advisories")) && input === "{}") {
+        calls.push(["probe"]);
+        return { status: 1, stdout: "", stderr: probe };
+      }
+      if (args.some((a) => a.endsWith("/security-advisories"))) {
+        advisories.push(JSON.parse(input));
+        return publish === 0
+          ? { status: 0, stdout: '{"ghsa_id":"GHSA-x"}', stderr: "" }
+          : { status: 1, stdout: "", stderr: "HTTP 403" };
+      }
+      return { status: 0, stdout: "{}", stderr: "" };
+    },
+    git: (args) => {
+      calls.push(["git", args.join(" ")]);
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return { status: 0, stdout: `${head}\n` };
+      if (args[0] === "rev-parse") return { status: 0, stdout: `${TRUSTED}\n` };
+      if (args.includes("--name-only")) return { status: diffStatus, stdout: "src/a.mjs\n" };
+      return { status: diffStatus, stdout: "diff --git a/src/a.mjs b/src/a.mjs\n+x\n" };
+    },
+    trustedCommit: () => TRUSTED,
+    readTrusted: (path) => {
+      calls.push(["trusted", path]);
+      if (path in files && files[path] === null)
+        throw new Error(`${path} is not on the default branch`);
+      return files[path] ?? `FILE(${path})`;
+    },
+    runDir: () => "/tmp/agent-kit-test-security",
+    writeFile: (path, text) => written.set(path, text),
+    readFile: (path) => (disk.has(path) ? Buffer.from(disk.get(path)) : null),
+    runId: () => 1,
+    now: () => Date.parse("2026-12-04T00:00:00Z"),
+    log: (line) => logs.push(line),
+    sleep,
+    launch: async (opts) => {
+      calls.push(["launch", opts]);
+      if (cancelAt === "launch") controller.abort();
+      if (session !== null) disk.set(opts.transcriptPath, session);
+      if (report !== null) disk.set(opts.resultPath, report);
+      disk.set(opts.usagePath, "{}");
+      return code;
+    },
+  };
+  const commands = {
+    securityTarget: ({ appendOutput }) => (
+      appendOutput("pr_number=12"),
+      appendOutput(`head_sha=${HEAD}`),
+      appendOutput(`base_sha=${BASE}`),
+      0
+    ),
+    securityStart: () => (calls.push(["start"]), 0),
+    limits: ({ args, appendOutput }) => (
+      calls.push(["limits", args.join(" ")]),
+      appendOutput("flags=--max-turns 5 --max-tokens 900 --scan-minutes 3"),
+      limits
+    ),
+    securityCheck: ({ env: e, appendOutput }) => {
+      const check = securityStageCheck({
+        jobResult: e.AUDIT_JOB_RESULT,
+        auditResult: e.AUDIT_RESULT,
+      });
+      calls.push(["check", check.state, e.AUDIT_JOB_RESULT, e.AUDIT_RESULT]);
+      appendOutput(`state=${check.state}`);
+      return 0;
+    },
+    release: ({ args }) => (calls.push(["release", args.join(" ")]), 0),
+  };
+  const go = () => createPipelines(commands).security(ctx);
+  return { go, calls, written, advisories, logs, controller };
+}
+
+const checkOf = (calls) => calls.find((c) => c[0] === "check");
+
+test("a passing audit files the draft advisory and writes `success`, with the usage in the release", async () => {
+  const { go, calls, advisories } = run();
+  assert.deepEqual(await go(), { outcome: "done", state: "success" });
+  assert.deepEqual(
+    calls.map((c) => c[0]).filter((n) => n !== "trusted" && n !== "git"),
+    ["start", "limits", "probe", "launch", "check", "release"],
+  );
+  assert.deepEqual(checkOf(calls).slice(1), ["success", "success", "clean"]);
+  const launch = calls.find((c) => c[0] === "launch")[1];
+  assert.equal(launch.stage, "audit");
+  assert.equal(launch.harness, "claude-code");
+  assert.equal(launch.trustedRef, TRUSTED);
+  assert.deepEqual(launch.limitFlags, {
+    "max-turns": "5",
+    "max-tokens": "900",
+    "scan-minutes": "3",
+  });
+  assert.match(
+    calls.find((c) => c[1] === "limits" || c[0] === "limits")[1],
+    /--stage security --harness claude-code/,
+  );
+  assert.equal(advisories.length, 1);
+  assert.match(advisories[0].summary, /clean run/);
+  assert.match(calls.find((c) => c[0] === "release")[1], /--stage security --exit-code 0 --usage /);
+});
+
+test("the brief is built from the default branch's files and the fenced diff, and nothing reaches the Launcher but paths and settings", async () => {
+  const { go, calls, written } = run({ files: { "security/threat-model.md": "THREATS" } });
+  await go();
+  const read = calls.filter((c) => c[0] === "trusted").map((c) => c[1]);
+  assert.deepEqual(
+    [...read].sort(),
+    [
+      ".claude/skills/security-audit/SKILL.md",
+      ".claude/skills/security-audit/report-format.md",
+      ".github/security-audit/prompt.md",
+      "security/findings-ledger.md",
+      "security/threat-model.md",
+    ].sort(),
+  );
+  const brief = [...written.values()][0];
+  assert.match(brief, /^Mode: pr\nRepository: o\/r\n/);
+  assert.match(brief, /<untrusted_pr_diff>[\s\S]*src\/a\.mjs[\s\S]*<\/untrusted_pr_diff>/);
+  assert.match(brief, /THREATS/);
+  assert.match(brief, /FILE\(\.github\/security-audit\/prompt\.md\)/);
+  // No GitHub token, and no environment at all, goes into the Launcher's call: its environment is the
+  // engine's (the model keys and settings), and the pipeline hands it none.
+  const launch = calls.find((c) => c[0] === "launch")[1];
+  assert.ok(!("env" in launch));
+  assert.ok(
+    !/GH_TOKEN|GITHUB|ghp_|x-access-token/i.test(
+      JSON.stringify(launch).replace(/"signal":\{[^}]*\}/, ""),
+    ),
+  );
+});
+
+test("a finding holds: the advisory is filed and the check is failing", async () => {
+  const { go, calls, advisories } = run({ report: FOUND });
+  assert.deepEqual(await go(), { outcome: "failed", state: "failure" });
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "held"]);
+  assert.match(advisories[0].summary, /1 finding\(s\), max=high/);
+  assert.equal(advisories[0].severity, "high");
+});
+
+test("a Launcher failure holds, and files the failed run's transcript as a draft", async () => {
+  const { go, calls, advisories } = run({ code: 1, report: "half a report" });
+  assert.equal((await go()).outcome, "failed");
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "held"]);
+  assert.match(advisories[0].summary, /failed run: empty report/);
+  assert.match(advisories[0].description, /the report the incomplete run left/);
+});
+
+test("a Launcher that never ran the agent files nothing and holds", async () => {
+  const { go, calls, advisories } = run({ code: 1, report: null, session: null });
+  assert.equal((await go()).outcome, "failed");
+  assert.deepEqual(advisories, []);
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "held"]);
+});
+
+test("a missing verdict (no report) holds", async () => {
+  const { go, calls, advisories } = run({ report: null });
+  assert.equal((await go()).outcome, "failed");
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "held"]);
+  assert.match(advisories[0].summary, /empty report/);
+});
+
+test("a malformed verdict (a header count the headings do not match) holds", async () => {
+  const bad = "## Security audit report\n\n- **Finding count:** 3\n\n### Findings\n\nNone.\n";
+  const { go, calls } = run({ report: bad });
+  assert.equal((await go()).outcome, "failed");
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "held"]);
+});
+
+test("a publish failure holds, even for a clean report", async () => {
+  const { go, calls, advisories } = run({ publish: 1 });
+  assert.equal((await go()).outcome, "failed");
+  assert.equal(advisories.length, 3);
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "held"]);
+});
+
+test("a cancelled run leaves no check verdict and no release", async () => {
+  const { go, calls, advisories } = run({ cancelAt: "launch" });
+  assert.deepEqual(await go(), { outcome: "cancelled" });
+  assert.ok(!calls.some((c) => c[0] === "check" || c[0] === "release"));
+  assert.deepEqual(advisories, []);
+});
+
+test("a harness the audit is not wired for fails before the Launcher starts, and holds", async () => {
+  for (const harness of ["gemini", "antigravity", "opencode", "cursor", "custom:mine"]) {
+    const { go, calls } = run({ env: { AGENT_KIT_HARNESS: harness } });
+    assert.equal((await go()).outcome, "failed", harness);
+    assert.ok(!calls.some((c) => c[0] === "launch" || c[0] === "limits"), harness);
+    assert.deepEqual(checkOf(calls).slice(1, 2), ["failure"], harness);
+  }
+});
+
+test("limits that refuse, a checkout that is not the head, and a missing trusted file start no Launcher run", async () => {
+  for (const opts of [
+    { limits: 1 },
+    { head: "d".repeat(40) },
+    { files: { "security/threat-model.md": null } },
+    { diffStatus: 1 },
+  ]) {
+    const { go, calls } = run(opts);
+    assert.equal((await go()).outcome, "failed", JSON.stringify(opts));
+    assert.ok(!calls.some((c) => c[0] === "launch"), JSON.stringify(opts));
+    assert.deepEqual(checkOf(calls).slice(1, 2), ["failure"], JSON.stringify(opts));
+  }
+});
+
+test("the audit settings resolve as the reusable does", () => {
+  assert.deepEqual(resolveAuditSettings({}), {
+    harness: "claude-code",
+    model: undefined,
+    effort: undefined,
+    notes: [],
+  });
+  const own = resolveAuditSettings({
+    AGENT_KIT_HARNESS: "claude-code",
+    AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex",
+    AGENT_KIT_SECURITY_AUDIT_MODEL: "gpt-6.2-sol",
+    AGENT_KIT_SECURITY_AUDIT_EFFORT: "ultra",
+  });
+  assert.equal(own.harness, "codex");
+  assert.equal(own.model, "gpt-6.2-sol");
+  assert.equal(own.effort, "ultra");
+  // An inherited model or effort the harness cannot use is dropped with a note; the Stage's own is refused.
+  const inherited = resolveAuditSettings({
+    AGENT_KIT_MODEL: "gpt-6.2-sol",
+    AGENT_KIT_EFFORT: "ultra",
+  });
+  assert.equal(inherited.model, undefined);
+  assert.equal(inherited.effort, undefined);
+  assert.equal(inherited.notes.length, 2);
+  assert.match(
+    resolveAuditSettings({ AGENT_KIT_SECURITY_AUDIT_MODEL: "gpt-5" }).refused,
+    /another provider/,
+  );
+  assert.match(
+    resolveAuditSettings({ AGENT_KIT_SECURITY_AUDIT_EFFORT: "ultra" }).refused,
+    /effort/,
+  );
+  assert.match(resolveAuditSettings({ AGENT_KIT_MODEL: "bad model" }).refused, /plain model id/);
+  assert.match(resolveAuditSettings({ AGENT_KIT_HARNESS: "nope" }).refused, /Unknown harness/);
+});
+
+test("the report parser and the advisory follow publish-draft-advisory.sh", () => {
+  assert.deepEqual(parseReport(CLEAN), { count: 0, header: "0", mismatch: false, max: "low" });
+  assert.equal(parseReport(FOUND).max, "high");
+  assert.equal(parseReport(FOUND.replace("High", "Critical")).max, "critical");
+  assert.equal(parseReport("- **Finding count:** many\n").mismatch, true);
+  const { payload } = advisoryPayload({
+    repo: "o/r",
+    report: CLEAN,
+    transcript: "x".repeat(50_000),
+    now: new Date("2026-12-04T10:00:00Z"),
+  });
+  assert.equal(payload.summary, "[Security audit] 2026-12-04 — clean run (0 Medium+ findings)");
+  assert.ok(Buffer.byteLength(payload.description) <= 65_000);
+  assert.equal(payload.vulnerabilities[0].package.name, "r");
+  const brief = buildAuditBrief({
+    repo: "o/r",
+    base: BASE,
+    changed: "a",
+    diff: "d".repeat(300_000),
+    skill: "S",
+    prompt: "P",
+    ledger: "L",
+    threatModel: "T",
+    reportFormat: "R",
+  });
+  assert.ok(brief.length < 260_000);
+});
+
+test("every trusted file the audit brief reads is in TRUSTED_READS, bar the Consumer's Threat pack", () => {
+  for (const path of [
+    ".claude/skills/security-audit/SKILL.md",
+    ".claude/skills/security-audit/report-format.md",
+    ".github/security-audit/prompt.md",
+  ]) {
+    assert.ok(TRUSTED_READS.includes(path), path);
+  }
+  assert.ok(!TRUSTED_READS.includes("security/threat-model.md"));
+});
+
+test("a token that cannot write advisories holds before the Launcher starts, with a clear log", async () => {
+  for (const probe of ["HTTP 403", "HTTP 404", "HTTP 401", "HTTP 500"]) {
+    const { go, calls, logs } = run({ probe });
+    assert.deepEqual(await go(), { outcome: "failed", state: "failure" });
+    assert.equal(
+      calls.some((c) => c[0] === "launch"),
+      false,
+    );
+    assert.match(logs.join("\n"), /held before the Launcher started/);
+  }
+});
+
+test("a missing Threat pack file names both paths and the security setup, never init", async () => {
+  const { go, calls, logs } = run({ files: { "security/threat-model.md": null } });
+  await go();
+  assert.equal(
+    calls.some((c) => c[0] === "launch"),
+    false,
+  );
+  const line = logs.find((l) => /Threat pack/.test(l));
+  assert.match(line, /security\/threat-model\.md and security\/findings-ledger\.md/);
+  assert.match(line, /docs\/factory\/security\.md/);
+  assert.doesNotMatch(line, /run init/);
+});
+
+test("an aborted run stops retrying the publish and passes the signal to its waits", async () => {
+  const seen = [];
+  const { go, controller, advisories } = run({
+    publish: 1,
+    sleep: async (ms, signal) => {
+      seen.push(signal === controller.signal);
+      controller.abort();
+    },
+  });
+  await go();
+  assert.deepEqual(seen, [true]);
+  assert.equal(advisories.length, 1);
+});
