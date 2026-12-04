@@ -33,12 +33,15 @@ function run({
   cancelAt,
   files = {},
   diffStatus = 0,
+  probe = "HTTP 422",
+  sleep,
 } = {}) {
   const calls = [];
   const written = new Map();
   const disk = new Map();
   const controller = new AbortController();
   const advisories = [];
+  const logs = [];
   const ctx = {
     repo: "o/r",
     identity: "dev",
@@ -49,6 +52,10 @@ function run({
     signal: controller.signal,
     env,
     gh: (args, input) => {
+      if (args.some((a) => a.endsWith("/security-advisories")) && input === "{}") {
+        calls.push(["probe"]);
+        return { status: 1, stdout: "", stderr: probe };
+      }
       if (args.some((a) => a.endsWith("/security-advisories"))) {
         advisories.push(JSON.parse(input));
         return publish === 0
@@ -76,7 +83,8 @@ function run({
     readFile: (path) => (disk.has(path) ? Buffer.from(disk.get(path)) : null),
     runId: () => 1,
     now: () => Date.parse("2026-12-04T00:00:00Z"),
-    log: () => {},
+    log: (line) => logs.push(line),
+    sleep,
     launch: async (opts) => {
       calls.push(["launch", opts]);
       if (cancelAt === "launch") controller.abort();
@@ -111,7 +119,7 @@ function run({
     release: ({ args }) => (calls.push(["release", args.join(" ")]), 0),
   };
   const go = () => createPipelines(commands).security(ctx);
-  return { go, calls, written, advisories };
+  return { go, calls, written, advisories, logs, controller };
 }
 
 const checkOf = (calls) => calls.find((c) => c[0] === "check");
@@ -121,7 +129,7 @@ test("a passing audit files the draft advisory and writes `success`, with the us
   assert.deepEqual(await go(), { outcome: "done", state: "success" });
   assert.deepEqual(
     calls.map((c) => c[0]).filter((n) => n !== "trusted" && n !== "git"),
-    ["start", "limits", "launch", "check", "release"],
+    ["start", "limits", "probe", "launch", "check", "release"],
   );
   assert.deepEqual(checkOf(calls).slice(1), ["success", "success", "clean"]);
   const launch = calls.find((c) => c[0] === "launch")[1];
@@ -319,4 +327,43 @@ test("every trusted file the audit brief reads is in TRUSTED_READS, bar the Cons
     assert.ok(TRUSTED_READS.includes(path), path);
   }
   assert.ok(!TRUSTED_READS.includes("security/threat-model.md"));
+});
+
+test("a token that cannot write advisories holds before the Launcher starts, with a clear log", async () => {
+  for (const probe of ["HTTP 403", "HTTP 404", "HTTP 401", "HTTP 500"]) {
+    const { go, calls, logs } = run({ probe });
+    assert.deepEqual(await go(), { outcome: "failed", state: "failure" });
+    assert.equal(
+      calls.some((c) => c[0] === "launch"),
+      false,
+    );
+    assert.match(logs.join("\n"), /held before the Launcher started/);
+  }
+});
+
+test("a missing Threat pack file names both paths and the security setup, never init", async () => {
+  const { go, calls, logs } = run({ files: { "security/threat-model.md": null } });
+  await go();
+  assert.equal(
+    calls.some((c) => c[0] === "launch"),
+    false,
+  );
+  const line = logs.find((l) => /Threat pack/.test(l));
+  assert.match(line, /security\/threat-model\.md and security\/findings-ledger\.md/);
+  assert.match(line, /docs\/factory\/security\.md/);
+  assert.doesNotMatch(line, /run init/);
+});
+
+test("an aborted run stops retrying the publish and passes the signal to its waits", async () => {
+  const seen = [];
+  const { go, controller, advisories } = run({
+    publish: 1,
+    sleep: async (ms, signal) => {
+      seen.push(signal === controller.signal);
+      controller.abort();
+    },
+  });
+  await go();
+  assert.deepEqual(seen, [true]);
+  assert.equal(advisories.length, 1);
 });

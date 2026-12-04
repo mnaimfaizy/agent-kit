@@ -284,13 +284,54 @@ export function advisoryPayload({ repo, report = "", transcript = "", emptyRepor
 }
 
 /**
+ * Whether the engine's token can write advisories, before the Launcher spends a model run: an
+ * empty body POSTed to the advisories endpoint is refused with 422 by a token that may create
+ * them, and with 401, 403 or 404 by one that may not (the reusable's advisory write probe). A
+ * probe that unexpectedly creates an advisory is reported so it can be closed by hand.
+ * @param {{ gh: Function, repo: string }} deps
+ * @returns {{ ok: boolean, message?: string }}
+ */
+export function probeAdvisoryWrite({ gh, repo }) {
+  const res = gh(["api", `repos/${repo}/security-advisories`, "--input", "-"], "{}");
+  if (res.status === 0) {
+    let ghsa;
+    try {
+      ghsa = JSON.parse(String(res.stdout || "{}")).ghsa_id;
+    } catch {
+      // The id is only for the message.
+    }
+    return {
+      ok: false,
+      message: `the advisory write probe created an advisory (${ghsa || "unknown id"}); close it by hand`,
+    };
+  }
+  const status = /HTTP (\d{3})/.exec(`${res.stderr || ""}${res.stdout || ""}`)?.[1];
+  if (status === "422") return { ok: true };
+  if (status === "401") {
+    return { ok: false, message: "the token was rejected by the advisories endpoint (HTTP 401)" };
+  }
+  if (status === "403" || status === "404") {
+    return {
+      ok: false,
+      message: `the token lacks Repository security advisories: Read and write (HTTP ${status})`,
+    };
+  }
+  return {
+    ok: false,
+    message: `the advisory write probe returned an unexpected result (HTTP ${status || "unknown"})`,
+  };
+}
+
+/**
  * Files the draft advisory with the engine's own `gh` (never the sandbox), three tries. The
- * report exists only on this host, so a transient failure must not discard it.
- * @param {{ gh: Function, repo: string, payload: object, sleep?: (ms: number) => Promise<void> | void }} deps
+ * report exists only on this host, so a transient failure must not discard it. A run that is
+ * aborted stops retrying, and its waits end with it.
+ * @param {{ gh: Function, repo: string, payload: object, sleep?: (ms: number, signal?: AbortSignal) => Promise<void> | void, signal?: AbortSignal }} deps
  * @returns {Promise<{ ok: boolean, ghsa?: string }>}
  */
-export async function publishAdvisory({ gh, repo, payload, sleep }) {
+export async function publishAdvisory({ gh, repo, payload, sleep, signal }) {
   for (let attempt = 1; attempt <= 3; attempt++) {
+    if (signal?.aborted) return { ok: false };
     const res = gh(
       // `gh api --input` posts: the body is the whole request.
       ["api", `repos/${repo}/security-advisories`, "--input", "-"],
@@ -305,7 +346,7 @@ export async function publishAdvisory({ gh, repo, payload, sleep }) {
       }
       return { ok: true, ghsa };
     }
-    if (attempt < 3) await sleep?.(attempt * 15_000);
+    if (attempt < 3) await sleep?.(attempt * 15_000, signal);
   }
   return { ok: false };
 }

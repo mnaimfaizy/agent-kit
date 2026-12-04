@@ -314,7 +314,8 @@ asks before each write; safe to run again; never sets the Kill switch):
                   GitHub App and its key, the ruleset) or orchestrate (labels,
                   control issue and ruleset; no App; prints the PAT's steps:
                   one repository, Contents, Issues, Pull requests and Statuses
-                  write, Variables read).
+                  write, Variables read, Repository security advisories
+                  Read and write).
 
 Options for factory sweep:
   --repo <o/r>    The repository to sweep (default: GITHUB_REPOSITORY, else

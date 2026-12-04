@@ -62,7 +62,7 @@ export function checkToken({ gh, repo, token }) {
   }
   if (!here)
     return {
-      refused: `the token does not reach ${repo}: it needs Contents, Issues, Pull requests and Statuses write there`,
+      refused: `the token does not reach ${repo}: it needs Contents, Issues, Pull requests and Statuses write, Variables read and Repository security advisories Read and write there`,
     };
   return { login };
 }

@@ -589,6 +589,16 @@ describe("the Orchestrate engine's own checks", () => {
     assert.equal(code, 1);
   });
 
+  it("fails a token that cannot read the repository's security advisories, and names the permission", async () => {
+    const { text, code, asToken } = await orchestrate({ denied: ["security-advisories"] });
+    assert.equal(statusOf(text, titleOf("factory-token-reads")), "FAIL");
+    assert.match(text, /cannot read Repository security advisories on acme\/app/);
+    assert.equal(code, 1);
+    assert.ok(
+      asToken.some(({ args }) => args.at(-1) === "repos/acme/app/security-advisories?per_page=1"),
+    );
+  });
+
   it("warns when the token's reach cannot be read, and fails a value that is not a token", async () => {
     const warned = await orchestrate({ unreadable: true });
     assert.equal(statusOf(warned.text, titleOf("factory-token")), "WARN");

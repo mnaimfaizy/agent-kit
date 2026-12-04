@@ -64,6 +64,7 @@ A failed check is one failed Attempt of the task, counted with the failed builds
 - The `result` output tells a clean audit from a held one to anyone who can read the run, as the status does. It tells no more.
 - The `factory-security` Caller has not run on GitHub: the Callers' contract suite and the bundle test hold its shape, and a real task reaching `ready-to-merge` is checked live once the integration branch merges.
 - The audit's setup is the Consumer's: a threat pack (`security/threat-model.md`, `security/findings-ledger.md`) and the `AGENT_KIT_ADVISORIES_TOKEN` secret. Without the secret the audit cannot file its advisory, so it is held.
+- **On the Orchestrate engine** the engine builds the brief itself and files the draft advisory with its own `AGENT_KIT_GITHUB_TOKEN`, which needs **Repository security advisories: Read and write**; no `AGENT_KIT_ADVISORIES_TOKEN` is used. The Threat pack is still the Consumer's to add. See [the engine's security audit paragraph](engine.md).
 
 ## Where it lives
 

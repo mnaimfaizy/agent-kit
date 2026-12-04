@@ -38,6 +38,7 @@ import {
   THREAT_MODEL,
   advisoryPayload,
   buildAuditBrief,
+  probeAdvisoryWrite,
   publishAdvisory,
   resolveAuditSettings,
 } from "../security/audit.mjs";
@@ -253,12 +254,22 @@ async function audit(ctx, commands, { sha, base, dir }) {
       return held();
     }
     const trusted = (path) => ctx.readTrusted(path);
+    // The Threat pack is the Consumer's own, so `init` never writes it: a miss names it, not init.
+    const pack = (path) => {
+      try {
+        return trusted(path);
+      } catch {
+        throw new Error(
+          `the Threat pack is not on the default branch: ${THREAT_MODEL} and ${FINDINGS_LEDGER} are the repository's own files; set them up as the security audit's setup describes (docs/factory/security.md)`,
+        );
+      }
+    };
     const files = {
       skill: trusted(AUDIT_SKILL),
       prompt: trusted(AUDIT_PROMPT),
       reportFormat: trusted(AUDIT_REPORT_FORMAT),
-      ledger: trusted(FINDINGS_LEDGER),
-      threatModel: trusted(THREAT_MODEL),
+      ledger: pack(FINDINGS_LEDGER),
+      threatModel: pack(THREAT_MODEL),
     };
     // The default branch commit the files above came from: the Launcher takes its instruction files
     // from it (the pull request's head must not rewrite the instructions that audit it).
@@ -290,6 +301,12 @@ async function audit(ctx, commands, { sha, base, dir }) {
     return held();
   }
   if (ctx.signal.aborted) return { cancelled: true };
+  // The draft advisory is filed with the engine's token: find out it may before the model runs.
+  const probe = probeAdvisoryWrite({ gh: ctx.gh, repo: ctx.repo });
+  if (!probe.ok) {
+    say(`${probe.message}: held before the Launcher started`);
+    return held();
+  }
 
   const code = await ctx.launch({
     stage: "audit",
@@ -332,6 +349,7 @@ async function audit(ctx, commands, { sha, base, dir }) {
     repo: ctx.repo,
     payload: filed.payload,
     sleep: ctx.sleep,
+    signal: ctx.signal,
   });
   if (ctx.signal.aborted) return { cancelled: true };
   if (!published.ok) say(`the draft advisory could not be filed; the report stays in ${dir}`);
