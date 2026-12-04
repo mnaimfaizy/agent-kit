@@ -1,0 +1,94 @@
+{
+  "note": "QA answered (success) with its Claim still live while security ran three times without a result: the QA Claim is released done once, not twice, then the Decision Request and needs-decision.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s1 stage=security attempt=1 run=900 expires=2026-12-02T09:00:00Z released=expired -->"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s2 stage=security attempt=2 run=900 expires=2026-12-02T09:00:00Z released=expired -->"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s3 stage=security attempt=3 run=900 expires=2026-12-02T09:00:00Z -->"
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=q7 stage=qa attempt=1 run=900 expires=2026-12-02T11:00:00Z -->"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/qa",
+          "state": "success",
+          "creator": "github-actions[bot]",
+          "description": "passed",
+          "createdAt": "2026-12-02T09:30:00Z"
+        }
+      ]
+    }
+  },
+  "expect": [
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 5,
+      "reason": "done"
+    },
+    {
+      "type": "cancel-stage",
+      "issue": 7,
+      "stage": "security",
+      "claim": "s3"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 4,
+      "reason": "expired"
+    },
+    {
+      "type": "post-decision-request",
+      "issue": 7,
+      "body": "<!-- factory:decision-request v=1 attempt=3 -->\n<!-- factory:decision-context v=1 plan=1 kinds=attempts -->\n## Decision Request: The Factory stopped after repeated failed Attempts\n\nThe security Stage ran 3 times without a result, the limit (max_attempts is 3). The task is moved to factory:needs-decision so that it does not loop.\n\n### Q1: Should the Factory plan and build this task again?\n\n**Options:**\n\n1. Yes: the task is queued again, its Attempts start again and the plan Stage runs again.\n2. No: leave the task here, or withdraw it.\n\n**Evidence:**\n\n> The security Stage ran 3 times without a result. Failed Attempts in this round: 3.\n\n**Recommendation:** 1, after you have looked at why the Attempts failed: the Stage notes and runs on this issue name each one.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "checking",
+      "to": "needs-decision",
+      "reason": "attempts-exhausted"
+    }
+  ]
+}

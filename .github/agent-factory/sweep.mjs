@@ -8615,13 +8615,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const closeStageClaims = () =>
         CHECK_STAGES.flatMap((stage) =>
           stageClaims(stage).flatMap((claim) => {
+            if (handled.has(claim)) return [];
+            // An answered Stage ran to a result (a `failure` is that result, counted through the
+            // failed head, not as a Stage run without one): its Claim is `done`.
             if (answered(stage)) {
               return [
                 {
                   type: "release",
                   issue: issue.number,
                   commentId: claim.commentId,
-                  reason: checkOf[stage].state === "success" ? "done" : "failed",
+                  reason: "done",
                 },
               ];
             }
@@ -8652,6 +8655,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           if (answered(stage)) {
             // A Claim an answered Stage left live (its own release not yet written).
             for (const claim of stageClaims(stage)) {
+              handled.add(claim);
               actions.push({
                 type: "release",
                 issue: issue.number,
