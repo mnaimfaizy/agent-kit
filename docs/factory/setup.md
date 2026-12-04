@@ -44,7 +44,7 @@ It needs a terminal and an admin `gh` login, refuses in CI (`CI`, `GITHUB_ACTION
 On the Workflow engine, in this order:
 
 1. **Labels.** The nine `factory:*` states, `factory:paused`, `risk:low`, `risk:medium`, `risk:high`, `regression` and `ready-for-agent`: only the missing ones.
-2. **The control issue.** An open issue titled "Factory control", found again by its marker `<!-- factory:control -->`, then pinned. It holds the Engine lease, the gate's trip marker and the cap notices.
+2. **The control issue.** An open issue titled "Factory control", found again by its marker `<!-- factory:control v=1 -->`, then pinned. It holds the Engine lease, the gate's trip marker and the cap notices.
 3. **The App, by the manifest flow.** It serves one page on `127.0.0.1` that sends GitHub the App manifest (**Contents** and **Pull requests** write, **Workflows** off, no webhook, private), and you click **Create** there. GitHub redirects back with a one-time code that the command trades for the App's client ID and key. It then prints the installation page, where you install the App on this repository only. All four confirmations (the environment, the key, the variable and the flow itself) are asked before the App exists, because the key is shown once and cannot be fetched again.
 4. **The key** goes into the `factory-publish` environment secret `AGENT_KIT_APP_PRIVATE_KEY`, the environment limited to your default branch. On a private repository of a Free plan, where environment secrets are not offered, it asks to store a repository secret instead. The key travels on `gh`'s standard input, and is never printed or put in an argument.
 5. **The client ID** goes into the repository variable `AGENT_KIT_APP_ID`, which the build's publish job already reads.
