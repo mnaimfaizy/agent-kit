@@ -25,6 +25,8 @@ function fakeGitHub({ admin = true, private: isPrivate = false, free = false, or
     labels: new Set(["bug"]),
     issues: [],
     pinned: [],
+    locked: new Set(),
+    lockRefused: false,
     variables: new Map(),
     secrets: new Map(), // "repo" or "env:<name>" -> Map
     environments: new Set(),
@@ -109,6 +111,16 @@ function fakeGitHub({ admin = true, private: isPrivate = false, free = false, or
     }
     if (a === "api") {
       const method = args.includes("--method") ? opt(args, "--method") : "GET";
+      const issue = /^repos\/acme\/app\/issues\/(\d+)(\/lock)?$/.exec(
+        args[1] === "--method" ? args[3] : args[1],
+      );
+      if (issue && method === "GET" && !issue[2])
+        return ok(`${state.locked.has(Number(issue[1]))}\n`);
+      if (issue && method === "PUT" && issue[2]) {
+        if (state.lockRefused) return fail("gh: Must have admin rights to Repository. (HTTP 403)");
+        state.locked.add(Number(issue[1]));
+        return ok();
+      }
       const path = args.find((x, i) => i > 0 && /^(repos|app-manifests)\//.test(x));
       const env = /environments\/([^/]+)$/.exec(path ?? "")?.[1];
       if (method === "GET" && env) {
@@ -249,6 +261,12 @@ describe("factory setup on the Workflow engine", () => {
     assert.deepEqual(fake.state.pinned, [1]);
   });
 
+  it("locks the new control issue to collaborators", () => {
+    assert.deepEqual([...fake.state.locked], [1]);
+    assert.ok(first.questions.some((q) => /Go ahead/.test(q)));
+    assert.match(first.text, /Lock the control issue #1/);
+  });
+
   it("puts the key in the factory-publish environment, from stdin, and the client ID in a variable", () => {
     assert.ok(fake.state.environments.has("factory-publish"));
     assert.equal(
@@ -320,8 +338,56 @@ describe("factory setup on the Workflow engine", () => {
     assert.equal(again.questions.length, 0);
     assert.match(again.text, /Labels: all present/);
     assert.match(again.text, /Control issue: pinned/);
+    assert.match(again.text, /Control issue: locked/);
     assert.match(again.text, /left as they are/);
     assert.match(again.text, /exists; left as it is/);
+  });
+});
+
+describe("factory setup locks the control issue", () => {
+  const MARKER = "<!-- factory:control v=1 -->";
+  const lockWrites = (fake) =>
+    fake.calls.filter(({ args }) => args.some((a) => /\/issues\/\d+\/lock$/.test(a)));
+
+  it("locks an existing, unlocked control issue (a rerun fixes an older setup)", async () => {
+    const fake = fakeGitHub();
+    fake.state.issues.push({ number: 7, title: "Factory control", body: MARKER });
+    fake.state.pinned.push(7);
+    const r = await setup(fake, { args: ["--engine", "orchestrate"] });
+    assert.equal(r.code, 0, r.text);
+    assert.deepEqual([...fake.state.locked], [7]);
+    assert.match(r.text, /Lock the control issue #7/);
+  });
+
+  it("leaves a locked control issue as it is: no question, no write", async () => {
+    const fake = fakeGitHub();
+    fake.state.issues.push({ number: 7, title: "Factory control", body: MARKER });
+    fake.state.pinned.push(7);
+    fake.state.locked.add(7);
+    const r = await setup(fake, { args: ["--engine", "orchestrate"] });
+    assert.equal(lockWrites(fake).length, 0);
+    assert.match(r.text, /Control issue: locked/);
+    assert.doesNotMatch(r.text, /Lock the control issue/);
+  });
+
+  it("counts a refused lock as a failed step, and exits 1", async () => {
+    const fake = fakeGitHub();
+    fake.state.issues.push({ number: 7, title: "Factory control", body: MARKER });
+    fake.state.pinned.push(7);
+    fake.state.lockRefused = true;
+    const r = await setup(fake, { args: ["--engine", "orchestrate"] });
+    assert.equal(r.code, 1, r.text);
+    assert.match(r.text, /FAILED {2}lock issue 7: .*403/);
+    assert.match(r.text, /1 step\(s\) failed/);
+  });
+
+  it("skips the lock when it is declined, and says so", async () => {
+    const fake = fakeGitHub();
+    fake.state.issues.push({ number: 7, title: "Factory control", body: MARKER });
+    fake.state.pinned.push(7);
+    const r = await setup(fake, { args: ["--engine", "orchestrate"], answers: "n" });
+    assert.equal(fake.state.locked.size, 0);
+    assert.match(r.text, /Skipped: .*Lock the control issue #7/);
   });
 });
 

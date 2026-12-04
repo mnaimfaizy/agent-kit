@@ -5,7 +5,7 @@
 // It never sets the Kill switch AGENT_KIT_FACTORY_ENABLED; that is the last
 // step it prints.
 //
-// What it writes, in order: the labels, the pinned Factory control issue, then
+// What it writes, in order: the labels, the pinned and locked Factory control issue, then
 // (Workflow engine only) the GitHub App by the manifest flow with its key in
 // the `factory-publish` environment secret (a repository secret on a private
 // repository of a Free plan) and its client ID in a variable, then the
@@ -204,6 +204,15 @@ export async function runFactorySetup({
       if (r === "done") out(`Control issue: #${control}.`);
     } else out(`\nControl issue: #${control} exists.`);
     if (control !== null) {
+      if (await read.readIssueLocked(gh, slug, control)) out("Control issue: locked.");
+      else
+        await step(
+          `Lock the control issue #${control} to collaborators`,
+          [
+            "gh api --method PUT .../lock: only people with write access can comment (the issue holds the lease and the trip marker)",
+          ],
+          () => write.lockIssue(gh, slug, control),
+        );
       if ((await read.readPinned(gh, slug)).includes(control)) out("Control issue: pinned.");
       else
         await step(`Pin the control issue #${control}`, ["gh issue pin"], () =>

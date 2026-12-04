@@ -328,6 +328,60 @@ describe("local checks (an admin gh login)", () => {
     assert.match(none.text, /No live Engine lease/);
   });
 
+  describe("the control issue's lock", () => {
+    const ISSUES = "repos/acme/app/issues?state=open&per_page=100";
+    const body = "<!-- factory:control v=1 -->\nFactory control";
+    const withLock = (locked) => ({
+      ...goodRoutes(),
+      [ISSUES]: [jsonLine([12, body, locked])],
+    });
+
+    it("warns when the control issue is unlocked, with the fix, and --strict fails it", async () => {
+      const dir = makeConsumer(tmp);
+      const r = await check("factory-control", { routes: withLock(false) }, dir);
+      assert.equal(r.status, "WARN", r.text);
+      assert.match(r.text, /control issue #12 is not locked/);
+      assert.match(r.text, /agent-kit factory setup/);
+      assert.match(r.text, /gh api --method PUT repos\/acme\/app\/issues\/12\/lock/);
+      const strict = await doctor(dir, { routes: withLock(false), strict: true });
+      assert.match(
+        strict.text,
+        /FAIL {2}Factory control issue is pinned: .*\(warning; failed by --strict\)/,
+      );
+    });
+
+    it("says nothing about the lock when the issue is locked", async () => {
+      const dir = makeConsumer(tmp);
+      const r = await check("factory-control", { routes: withLock(true) }, dir);
+      assert.equal(r.status, "PASS", r.text);
+      assert.doesNotMatch(r.text, /locked/i);
+    });
+
+    it("says nothing about the lock when there is no control issue (that check reports it)", async () => {
+      const dir = makeConsumer(tmp);
+      const r = await check("factory-control", { routes: { ...goodRoutes(), [ISSUES]: [] } }, dir);
+      assert.equal(r.status, "FAIL");
+      assert.doesNotMatch(r.text, /locked/i);
+    });
+
+    it("an unpinned, unlocked issue still fails, and names both", async () => {
+      const dir = makeConsumer(tmp);
+      const r = await check(
+        "factory-control",
+        {
+          routes: {
+            ...withLock(false),
+            graphql: JSON.stringify({ data: { repository: { pinnedIssues: { nodes: [] } } } }),
+          },
+        },
+        dir,
+      );
+      assert.equal(r.status, "FAIL");
+      assert.match(r.text, /not pinned/);
+      assert.match(r.text, /not locked/);
+    });
+  });
+
   it("a missing control issue fails factory-control", async () => {
     const dir = makeConsumer(tmp);
     const r = await check(
