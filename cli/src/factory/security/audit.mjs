@@ -292,16 +292,8 @@ export function advisoryPayload({ repo, report = "", transcript = "", emptyRepor
 export async function publishAdvisory({ gh, repo, payload, sleep }) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     const res = gh(
-      [
-        "api",
-        "--method",
-        "POST",
-        "-H",
-        "Accept: application/vnd.github+json",
-        `repos/${repo}/security-advisories`,
-        "--input",
-        "-",
-      ],
+      // `gh api --input` posts: the body is the whole request.
+      ["api", `repos/${repo}/security-advisories`, "--input", "-"],
       JSON.stringify(payload),
     );
     if (res.status === 0) {
