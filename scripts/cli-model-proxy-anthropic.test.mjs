@@ -298,6 +298,51 @@ describe("the anthropic profile's body filter lets only client tools through", (
     }));
 });
 
+describe("the anthropic profile's body filter refuses a field that raises the price per token (#627)", () => {
+  // Fast mode documents no standard request value, so any `speed` is refused.
+  const REFUSED = [
+    [{ speed: "fast" }, "a premium speed"],
+    [{ speed: "standard" }, "a premium speed"],
+    [{ speed: null }, "a premium speed"],
+    [{ inference_geo: "us" }, "a premium inference_geo"],
+    [{ inference_geo: "eu" }, "a premium inference_geo"],
+    [{ inference_geo: null }, "a premium inference_geo"],
+    [{ service_tier: "priority" }, "a premium service tier"],
+    [{ service_tier: "flex" }, "a premium service tier"],
+    [{ service_tier: 1 }, "a premium service tier"],
+  ];
+  const ALLOWED = [
+    {},
+    { inference_geo: "global" },
+    { service_tier: "auto" },
+    { service_tier: "standard_only" },
+    { service_tier: null },
+  ];
+
+  for (const [extra, reason] of REFUSED) {
+    it(`refuses ${JSON.stringify(extra)} with a 400, and sends nothing upstream`, () =>
+      withProxy({}, async ({ seen, send }) => {
+        const res = await send({ request: { ...TURN, ...extra } });
+        assert.equal(res.status, 400);
+        const answer = await res.json();
+        assert.equal(answer.type, "error");
+        assert.equal(answer.error.type, "invalid_request_error");
+        assert.match(answer.error.message, new RegExp(reason));
+        assert.equal(seen.length, 0);
+      }));
+  }
+
+  for (const extra of ALLOWED) {
+    it(`forwards ${JSON.stringify(extra)}`, () =>
+      withProxy({}, async ({ seen, send }) => {
+        const res = await send({ request: { ...TURN, ...extra } });
+        assert.equal(res.status, 200);
+        await res.text();
+        assert.equal(seen.length, 1);
+      }));
+  }
+});
+
 describe("the anthropic profile's usage reducer counts each token once", () => {
   const usage = {
     input_tokens: 10,
