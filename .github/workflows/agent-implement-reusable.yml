@@ -364,6 +364,7 @@ jobs:
         # Set together or not at all: half of one is never silently ignored.
         env:
           APP_ID: ${{ inputs.app_id }}
+          FACTORY: ${{ inputs.factory }}
           # Whether the secret was passed, never its value.
           HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
         shell: bash
@@ -373,6 +374,13 @@ jobs:
             echo "::error title=GitHub App half set::$1 is missing: AGENT_KIT_APP_ID and AGENT_KIT_APP_PRIVATE_KEY are set together, or neither."
             exit 1
           }
+          # A Factory run keeps the key in the factory-publish environment, which only
+          # the publish job reads: here it looks empty, so this job checks the id and
+          # the publish job checks the key.
+          if [ "$FACTORY" = true ]; then
+            [ -n "$APP_ID" ] || half AGENT_KIT_APP_ID
+            exit 0
+          fi
           if [ -n "$APP_ID" ] && [ "$HAS_APP_KEY" != true ]; then
             half AGENT_KIT_APP_PRIVATE_KEY
           fi
@@ -1416,6 +1424,12 @@ jobs:
     if: ${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' && needs.launch.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # A Factory run reads the App's key from the `factory-publish` environment
+    # `agent-kit factory setup` stores it in (a repository secret still works, on a
+    # private Free plan). The Caller cannot name an environment, so it passes the
+    # key by name and GitHub resolves it here, in the job that declares one. Any
+    # other run names none.
+    environment: ${{ inputs.factory && 'factory-publish' || '' }}
     permissions:
       contents: write
     outputs:
@@ -1470,6 +1484,20 @@ jobs:
           node .github/agent-factory/sweep.mjs build-check --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" \
             --allowed-paths "$RUNNER_TEMP/factory-plan/allowed-paths.txt" \
             --bundle "$IN/branch.bundle" --result "$IN/implement.json" --base-sha "$BASE_SHA"
+
+      - name: Check the App key is present
+        # The key is read here, in the job that declares the environment.
+        if: ${{ inputs.factory && inputs.app_id != '' && steps.factory-check.outputs.ending == 'ok' }}
+        env:
+          # Whether the secret was passed, never its value.
+          HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$HAS_APP_KEY" != true ]; then
+            echo "::error title=GitHub App half set::AGENT_KIT_APP_PRIVATE_KEY is missing: store it as the factory-publish environment secret (agent-kit factory setup does), or as a repository secret on a private Free plan."
+            exit 1
+          fi
 
       # The Consumer's own GitHub App (ADR 0026): a token for this repository
       # alone, revoked when the job ends. Minted right before the push, and in

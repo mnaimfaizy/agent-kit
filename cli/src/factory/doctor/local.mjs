@@ -291,7 +291,7 @@ function checkEnvironment({ github, repo, ownerType, engine }) {
   if (!environment.deployment_branch_policy) {
     status = "warn";
     details.push(
-      `${ENVIRONMENT} is open to every branch: limit its deployment branches to the default branch.`,
+      `${ENVIRONMENT} is open to every branch, and a Factory run may have created ${ENVIRONMENT} (GitHub creates an environment the first time a job names it): limit its deployment branches to the default branch (Settings > Environments > ${ENVIRONMENT} > Deployment branches and tags).`,
     );
   }
   return make("factory-environment", status, `${ENVIRONMENT} exists and ${APP_SECRET} is set.`, {

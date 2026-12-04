@@ -47,7 +47,7 @@ The Factory's App is the optional Consumer App of [#469](https://github.com/mnai
 - **One job holds the token.** `publish` mints it with `actions/create-github-app-token`, with no `owner` and no `repositories` (so this repository alone), the two permissions, and no `workflows` permission. The step is the one right before the push. An installation token lasts one hour at most, and is revoked when the job ends.
 - **Its uses are the push and the pull request.** The token is the push step's `GH_TOKEN` (the one step that names it); the same step then runs `build-pr`, which makes three calls: read the branch, list pull requests for it, open one. It writes no comment.
 - **Everything else is `GITHUB_TOKEN`.** The Allowed paths note, the Decision Request and the "Stage left nothing" note are posted by the `report` job, which holds only `issues: write` and never sees the key. The check step runs with no credential at all. `scripts/factory-build-workflow-contract.test.py` holds all of this.
-- **Not built yet:** the `factory-publish` environment secret and `agent-kit factory setup`. Until then the key is the repository secret #469 already uses, and the `factory-build` Caller cannot add a job `environment` (a Caller job that `uses:` a reusable cannot set one).
+- **The key:** `agent-kit factory setup` stores it as the `factory-publish` environment secret (a repository secret on a private Free plan). The implement reusable's publish job declares that environment in a Factory run, and the `factory-build` Caller passes `AGENT_KIT_APP_PRIVATE_KEY` by name, since a Caller job that `uses:` a reusable cannot set an `environment`. The first Factory run creates the environment when it does not exist, open to every branch: limit it to the default branch ([setup](setup.md), [doctor](doctor.md)).
 
 ## The pull request
 
@@ -80,7 +80,7 @@ Failed Attempts are counted per Stage: a failed plan does not count against the 
 - If the branch name of an Attempt is already taken (a re-run of the same Attempt), the reusable falls back to its default name; its pull request is then not matched, the Claim expires and the next Attempt runs.
 - `verify_commands` are refused in a factory run: the pull request opens in the publish job, before a verify job could run, so CI is the Stage's check.
 - A pull request that opens and then fails to start CI (no checks at all) waits until the Claim expires.
-- The `factory-publish` environment on the implement reusable's publish job is open work. The build slots and the overlap check are in [slots](slots.md), the Orchestrate engine in [engine](engine.md), Run Records in [records](records.md), and the review Stage and Stage checks in [review](review.md).
+- The build slots and the overlap check are in [slots](slots.md), the Orchestrate engine in [engine](engine.md), Run Records in [records](records.md), and the review Stage and Stage checks in [review](review.md).
 - Listed for after the integration branch merges: on Agent-kit, a real `low` issue reaching `reviewing` with CI started without approval needs the merged workflows on GitHub, so it is checked live then.
 
 ## Where it lives
