@@ -357,7 +357,7 @@ describe("factory setup confirmations", () => {
     assert.ok(!fake.state.variables.has("AGENT_KIT_APP_BOT_ID"));
     assert.equal(fake.state.variables.get("AGENT_KIT_APP_ID"), "Iv1.abc");
     assert.match(r.text, /\$ gh api users\/app-factory%5Bbot%5D --jq \.id/);
-    assert.match(r.text, /\$ gh variable set AGENT_KIT_APP_BOT_ID --body/);
+    assert.match(r.text, /\$ gh variable set AGENT_KIT_APP_BOT_ID --repo acme\/app --body/);
   });
 
   it("counts a refused write of the bot ID as a failure, and still prints the commands", async () => {
@@ -367,7 +367,7 @@ describe("factory setup confirmations", () => {
     assert.equal(r.code, 1, r.text);
     assert.equal(fake.state.variables.get("AGENT_KIT_APP_ID"), "Iv1.abc");
     assert.match(r.text, /FAILED {2}gh variable set AGENT_KIT_APP_BOT_ID/);
-    assert.match(r.text, /\$ gh variable set AGENT_KIT_APP_BOT_ID --body/);
+    assert.match(r.text, /\$ gh variable set AGENT_KIT_APP_BOT_ID --repo acme\/app --body/);
     assert.match(r.text, /Install the App on acme\/app only/, "setup goes on to the installation");
   });
 

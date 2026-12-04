@@ -227,7 +227,7 @@ export async function runFactorySetup({
       `The Dispatcher needs ${BOT_VARIABLE}, the App bot's user ID, to wake on the App's merges. Set it by hand:`,
     );
     out(`  $ gh api users/${slugName}%5Bbot%5D --jq .id`);
-    out(`  $ gh variable set ${BOT_VARIABLE} --body <that id>`);
+    out(`  $ gh variable set ${BOT_VARIABLE} --repo ${slug} --body <that id>`);
   }
 
   async function appStep() {
