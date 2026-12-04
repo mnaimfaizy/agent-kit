@@ -17,6 +17,10 @@ tmp/qa/
 # security-response's Security Response Run folders (private: advisory detail)
 tmp/security-response/
 
+# Any other local scratch under tmp/. The folders above stay named on their own, so each
+# stays ignored even if this line changes.
+tmp/
+
 # Agent-kit pipeline scratch files (written to the workspace root in CI)
 .tmp/
 agent-plan.md

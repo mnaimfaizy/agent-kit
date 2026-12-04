@@ -76,6 +76,9 @@ TEST_FILE = re.compile(r"\.test\.(?:py|mjs)$")
 BROKEN_SECTION = "## Broken releases"
 # A line that calls a tag broken is history. A whole word, so "unbroken" is not.
 BROKEN_WORD = re.compile(r"\bbroken\b", re.IGNORECASE)
+# A line carrying this marker names a tag as history (say, the first tag that shipped a file),
+# not a pin: never bumped. Put it in a trailing comment on that line.
+HISTORY_MARKER = "release:history"
 # Lockfiles pin dependency versions, which can equal a stable tag's version.
 # A mention inside a phrase about older releases is history: "from `vX` or earlier", "before vX".
 HISTORY_BEFORE = re.compile(r"\b(?:before|prior to|older than|earlier than)\s+`?$", re.IGNORECASE)
@@ -308,7 +311,8 @@ def in_history_phrase(line: str, start: int, end: int) -> bool:
 
 def bump_text(text: str, old_tag: str, new_tag: str, kept: list[str] | None = None) -> tuple[str, int]:
     """Rewrite pins of `old_tag` to `new_tag`. Lines about broken tags are history and stay, and so
-    do mentions in a phrase about older releases; those lines go into `kept` as `number:text`."""
+    do lines marked `release:history` (HISTORY_MARKER), neither going into `kept`. Mentions in a
+    phrase about older releases stay too; those lines go into `kept` as `number:text`."""
     pattern = bump_pattern(old_tag)
     out: list[str] = []
     count = 0
@@ -316,7 +320,7 @@ def bump_text(text: str, old_tag: str, new_tag: str, kept: list[str] | None = No
     for number, line in enumerate(text.splitlines(keepends=True), 1):
         if line.startswith("## "):
             in_broken = line.rstrip() == BROKEN_SECTION
-        if in_broken or BROKEN_WORD.search(line):
+        if in_broken or BROKEN_WORD.search(line) or HISTORY_MARKER in line:
             out.append(line)
             continue
         moved = 0
