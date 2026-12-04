@@ -180,7 +180,7 @@ describe("agent-kit deep-scan on a Custom harness on Docker Sandboxes", () => {
       at(rule("allow")),
       at(installs),
       at(rule("rm")),
-      at((a) => a[0] === "cp"),
+      at((a) => a[0] === "exec" && a.includes("-i")),
     ];
     assert.ok(
       order.every((i) => i >= 0),
@@ -200,7 +200,7 @@ describe("agent-kit deep-scan on a Custom harness on Docker Sandboxes", () => {
     const res = await onSbx(VALID, { "~npm install": { status: 1, stderr: "E404" } });
     assert.equal(res.code, 1, res.text);
     assert.match(res.err, /FAILED {2}installing @openai\/codex@0\.172\.0 in the sandbox/);
-    assert.ok(!sbxCalls(res).some((a) => a[0] === "cp"));
+    assert.ok(!sbxCalls(res).some((a) => a[0] === "exec" && a.includes("-i")));
     assert.ok(sbxCalls(res).some((a) => a[0] === "rm"));
   });
 });
