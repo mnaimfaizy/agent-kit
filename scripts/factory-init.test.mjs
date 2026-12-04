@@ -75,7 +75,7 @@ const KIT_FILES = {
     "# manifest\n.github/agent-runtime/\n.github/agent-pipeline/\n.github/agent-factory/\n",
   ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
   ".github/agent-factory/sweep.mjs": "// the bundle\n",
-  // The files the Orchestrate engine reads from the checked-out commit.
+  // The files the Orchestrate engine reads from the default branch's remote head.
   ...Object.fromEntries(TRUSTED_READS.map((path) => [path, readRepo(path)])),
 };
 
@@ -256,14 +256,14 @@ describe("init --factory keeps what the Consumer has", () => {
 });
 
 describe("init --factory on the Orchestrate engine", () => {
-  it("writes no Callers, but every file the engine reads from the checked-out commit", async () => {
+  it("writes no Callers, but every file the engine reads from the default branch's remote head", async () => {
     const dir = makeConsumer();
     const res = await init(dir, [...ARGS, "--engine", "orchestrate"]);
     assert.equal(res.code, 0, res.text);
     const files = walk(dir);
     assert.ok(!files.some((f) => f.startsWith(".github/workflows/")));
-    // `run/pipelines.mjs` reads these through `readTrusted` (`git show HEAD:<path>`), which
-    // throws when one is missing: a freshly adopted Consumer could not plan.
+    // `run/pipelines.mjs` reads these through `readTrusted` (a `git show` at the default
+    // branch's fetched head), which throws when one is missing: a freshly adopted Consumer could not plan.
     assert.ok(TRUSTED_READS.includes(".github/agent-factory/planner-header-prompt.md"));
     for (const path of TRUSTED_READS) assert.ok(files.includes(path), `${path} is written`);
     // ... and each is under a Kit-owned path of the real Kit, so the copy above is the Kit's own.
