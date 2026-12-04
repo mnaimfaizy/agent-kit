@@ -8,9 +8,17 @@ __pycache__/
 # Node
 node_modules/
 
-# Local scratch: orchestrate's run folders (its default run_dir), qa-plan and manual-qa's
-# working folder (qa.config.yml's working_dir), security-response's Security Response Run
-# folders (private: advisory detail), and anything else a skill or a person leaves there
+# orchestrate's run folders (its default run_dir)
+tmp/orchestrate/
+
+# qa-plan and manual-qa working folder (qa.config.yml's working_dir)
+tmp/qa/
+
+# security-response's Security Response Run folders (private: advisory detail)
+tmp/security-response/
+
+# Any other local scratch under tmp/. The folders above stay named on their own, so each
+# stays ignored even if this line changes.
 tmp/
 
 # Agent-kit pipeline scratch files (written to the workspace root in CI)
