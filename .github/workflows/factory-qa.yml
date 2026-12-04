@@ -140,7 +140,7 @@ jobs:
           STATE: ${{ needs.check.outputs.state }}
         run: |
           case "$STATE" in
-            success) outcome=done ;;
+            success) outcome="done" ;;
             failure) outcome=failed ;;
             *) outcome=error ;;
           esac
