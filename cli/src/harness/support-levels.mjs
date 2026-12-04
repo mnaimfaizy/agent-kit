@@ -160,7 +160,10 @@ const LEVELS = {
     "deep-scan": documented(),
     "security-audit": documented(),
     review: documented(),
-    plan: documented(),
+    plan: {
+      level: "tried",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47244849657",
+    },
     implement: documented(),
     "review-response": documented(),
   },

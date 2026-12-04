@@ -163,10 +163,14 @@ describe("the Cursor CLI launch plan", () => {
 describe("Cursor CLI's Support Level", () => {
   it("is capped at tried, and the table holds the cap", () => {
     assert.equal(LEVEL_CAPS.cursor, "tried");
-    for (const cell of Object.values(SUPPORT_TABLE.cursor)) {
+    for (const [stage, cell] of Object.entries(SUPPORT_TABLE.cursor)) {
       assert.ok(SUPPORT_LEVELS.indexOf(cell.level) <= SUPPORT_LEVELS.indexOf("tried"));
-      assert.equal(cell.level, "documented");
+      assert.equal(cell.level, stage === "plan" ? "tried" : "documented", stage);
     }
+  });
+
+  it("holds plan at tried on the real-backend run", () => {
+    assert.match(SUPPORT_TABLE.cursor.plan.run, /\/actions\/runs\/47244849657$/);
   });
 
   it("is wired for plan, implement and review alone, and published so", () => {
