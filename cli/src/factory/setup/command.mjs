@@ -25,6 +25,7 @@ import * as write from "./writes.mjs";
 
 export const ENVIRONMENT = "factory-publish";
 export const APP_VARIABLE = "AGENT_KIT_APP_ID";
+export const BOT_VARIABLE = "AGENT_KIT_APP_BOT_ID";
 export const APP_SECRET = "AGENT_KIT_APP_PRIVATE_KEY";
 export const KILL_SWITCH = "AGENT_KIT_FACTORY_ENABLED";
 export const CONTROL_TITLE = "Factory control";
@@ -220,6 +221,15 @@ export async function runFactorySetup({
     return 1;
   }
 
+  // The Dispatcher recognises the Factory's own App by its bot's numeric user ID (#640).
+  function printBotIdByHand(slugName) {
+    out(
+      `The Dispatcher needs ${BOT_VARIABLE}, the App bot's user ID, to wake on the App's merges. Set it by hand:`,
+    );
+    out(`  $ gh api users/${slugName}%5Bbot%5D --jq .id`);
+    out(`  $ gh variable set ${BOT_VARIABLE} --repo ${slug} --body <that id>`);
+  }
+
   async function appStep() {
     const variables = await read.readVariableNames(gh, slug);
     const envExists = await read.readEnvironmentExists(gh, slug, ENVIRONMENT);
@@ -231,6 +241,16 @@ export async function runFactorySetup({
       out(
         `\nApp: ${APP_VARIABLE} and ${APP_SECRET} (${inEnv ? `environment ${ENVIRONMENT}` : "repository secret"}) are set; left as they are.`,
       );
+      if (!variables.has(BOT_VARIABLE)) {
+        // The App's slug is not recorded anywhere setup can read: point to where it is shown.
+        const apps = info.inOrganization
+          ? `https://${info.host}/organizations/${info.owner}/settings/apps`
+          : `https://${info.host}/settings/apps`;
+        out(
+          `The App's slug is in its page's address, ${apps}/<app-slug>: open the App from ${apps}.`,
+        );
+        printBotIdByHand("<app-slug>");
+      }
       return;
     }
     if (variables.has(APP_VARIABLE) || inEnv || inRepo) {
@@ -262,7 +282,9 @@ export async function runFactorySetup({
       return out("Skipped the App: its key would have nowhere to go.");
     }
     if (
-      !(await ask(`Set the repository variable ${APP_VARIABLE} to the App's client ID? [y/N] `))
+      !(await ask(
+        `Set the repository variable ${APP_VARIABLE} to the App's client ID (and ${BOT_VARIABLE} to its bot's user ID)? [y/N] `,
+      ))
     ) {
       skipped.push("App client ID");
       return out("Skipped the App: its client ID would have nowhere to go.");
@@ -333,6 +355,19 @@ export async function runFactorySetup({
       return line(`FAILED  ${variable.reason} (set it by hand to ${app.clientId})`);
     }
     out(`Set ${APP_VARIABLE}.`);
+    const botId = await read.readBotId(gh, app.slug);
+    const botVariable = botId
+      ? await write.setVariable(gh, slug, { name: BOT_VARIABLE, value: botId })
+      : { ok: false, reason: `GitHub gave no user ID for ${app.slug}[bot]` };
+    if (botVariable.ok) out(`Set ${BOT_VARIABLE}.`);
+    else {
+      // GitHub giving no ID is a note; a refused write is a failure, as for the client ID.
+      if (botId) {
+        failed += 1;
+        line(`FAILED  ${botVariable.reason}`);
+      } else line(`NOTE  ${botVariable.reason}`);
+      printBotIdByHand(app.slug);
+    }
     out("");
     out(`Install the App on ${slug} only: ${installUrl({ host: info.host, slug: app.slug })}`);
     if (!(await ask("Have you installed it? [y/N] "))) {
