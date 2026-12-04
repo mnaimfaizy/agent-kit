@@ -38,7 +38,7 @@ const VERSION = "0.71.1";
  * (`node docker/harness-images/image.mjs record gemini`).
  */
 const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-gemini";
-const IMAGE_DIGEST = "sha256:7fb81b5c43de8b620508936a2e77de209aa590c888a5bd0fd4c4a7133e674945"; // inputs-d7c637b35a9dafe844c8fb3316b5589d
+const IMAGE_DIGEST = "sha256:d22f7fe383cff435732cb6db643d77c16ecc1f85c9caed060da22cb545666cd8"; // inputs-e1545c9aad28215049313b9bfde5519c
 
 /**
  * What a Consumer needs to know about Gemini CLI, which `cli/harnesses.json`
