@@ -20,7 +20,7 @@ import {
   readTree,
   snapshotTar,
 } from "../cli/src/stage/factory-live.mjs";
-import { sandboxBrief } from "../cli/src/stage/build.mjs";
+import { MAX_OUTBOX_FILE_BYTES, sandboxBrief } from "../cli/src/stage/build.mjs";
 import {
   fakeTimers,
   makeRepo,
@@ -177,7 +177,7 @@ describe("the factory-mode Stage's live link", () => {
       files.map((f) => f.name),
       ["ok.json"],
     );
-    assert.ok(refused.includes("link.json"));
+    assert.ok(refused.some((r) => r.name === "link.json" && r.why === "not a plain file"));
   });
 
   it("runs the Snapshot and Outbox setup as root, and says why when it fails, once per reason", async () => {
@@ -205,6 +205,39 @@ describe("the factory-mode Stage's live link", () => {
     writeFileSync(join(snapshotDir, "task.json"), '{"n":3}');
     await link.pump();
     assert.equal(out.filter((l) => /could not be put in place/.test(l)).length, 1);
+  });
+
+  it("says which reason refused an Outbox entry", () => {
+    const { refused } = outboxFiles(
+      tarOf([
+        { path: "huge.bundle", data: Buffer.alloc(MAX_OUTBOX_FILE_BYTES + 1) },
+        { path: "link.json", link: "/etc/passwd" },
+      ]),
+    );
+    assert.deepEqual(refused.map((r) => `${r.name}:${r.why}`).sort(), [
+      "huge.bundle:cap",
+      "link.json:not a plain file",
+    ]);
+  });
+
+  it("warns once per refusal reason, with the cap named when that is the reason", async () => {
+    const state = { outbox: { "huge.bundle": "x".repeat(MAX_OUTBOX_FILE_BYTES + 1) } };
+    const out = [];
+    const link = createLiveLink({
+      driver: fakeDriver(state),
+      snapshotDir: scratch(),
+      outboxDir: scratch(),
+      timers: fakeTimers(),
+      out: (l) => out.push(l),
+    });
+    await link.prepare();
+    await link.pump();
+    state.outbox["huge2.bundle"] = "x".repeat(MAX_OUTBOX_FILE_BYTES + 1);
+    await link.pump();
+    const lines = out.filter((l) => /refused/.test(l));
+    assert.equal(lines.length, 1, out.join(", "));
+    assert.match(lines[0], /over the Outbox cap/);
+    assert.doesNotMatch(lines[0], /not a plain file/);
   });
 
   it("counts only what is still to be delivered against the Outbox cap", async () => {

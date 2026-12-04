@@ -22,10 +22,53 @@ test("with a Launcher that runs a Chief of Staff the engine also runs build, and
   assert.ok(engine.stages.includes("build"));
 });
 
-test("the real Launcher runs a factory-mode Chief of Staff, so the engine offers build", () => {
-  const launch = createLauncher({ runner: () => ({}), env: {}, cwd: ".", log: () => {} });
+// The host's `sbx` and `docker`, as the Launcher's runtime choice sees them.
+const out = (status, stdout = "") => ({
+  status,
+  stdout: Buffer.from(stdout),
+  stderr: Buffer.from(""),
+});
+const sbxHost = (cmd, args) =>
+  cmd === "sbx" && args[0] === "version"
+    ? out(0, "sbx version v0.56.0 abcdef" + String.fromCharCode(10))
+    : out(1);
+const gvisorHost = (cmd, args) => {
+  if (cmd === "sbx") return out(1);
+  if (cmd === "docker" && args[0] === "info") {
+    return out(
+      0,
+      JSON.stringify({
+        OperatingSystem: "Ubuntu",
+        ServerVersion: "28.1.0",
+        Runtimes: { runsc: {} },
+      }),
+    );
+  }
+  return out(0, "runsc version release-20251110.0" + String.fromCharCode(10));
+};
+
+test("on sbx, which runs a non-root harness, the Launcher sets factory and the engine offers build", () => {
+  const launch = createLauncher({
+    runner: sbxHost,
+    env: {},
+    cwd: ".",
+    log: () => {},
+    platform: "linux",
+  });
   assert.equal(launch.factory, true);
   assert.ok(Object.hasOwn(createPipelines({}, { factory: launch.factory }), "build"));
+});
+
+test("on a Docker runtime, whose Harness images run as root, the Launcher leaves factory unset and build is not offered", () => {
+  const launch = createLauncher({
+    runner: gvisorHost,
+    env: {},
+    cwd: ".",
+    log: () => {},
+    platform: "linux",
+  });
+  assert.notEqual(launch.factory, true);
+  assert.ok(!Object.hasOwn(createPipelines({}, { factory: launch.factory }), "build"));
 });
 
 // ---- a task moves planned -> building -> reviewing on the Launcher's engine ----
@@ -77,7 +120,13 @@ const sweepOnce = (t, engine) =>
   });
 
 test("with the Launcher's factory set, a planned task is built and moves on to reviewing", async () => {
-  const launch = createLauncher({ runner: () => ({}), env: {}, cwd: ".", log: () => {} });
+  const launch = createLauncher({
+    runner: sbxHost,
+    env: {},
+    cwd: ".",
+    log: () => {},
+    platform: "linux",
+  });
   const planned = fixtureIssue("planned-with-a-valid-plan-claims-the-build.json");
   planned.comments = planned.comments.map((c) => ({ ...c, author: DEV }));
   const t = tracker(planned);

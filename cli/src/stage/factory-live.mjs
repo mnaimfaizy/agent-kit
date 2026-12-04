@@ -82,8 +82,8 @@ export function snapshotTar(files, generation) {
 }
 
 /**
- * The flat regular files of a tar the sandbox wrote: `{ files, refused }`. A link, a folder
- * below the top, a name that is not plain, or a file over the cap is refused, never read.
+ * The flat regular files of a tar the sandbox wrote: `{ files, refused }`, each refused as
+ * `{ name, why }`. A link, a folder below the top, a name that is not plain, or a file over the cap is refused, never read.
  */
 export function outboxFiles(archive, delivered = new Set()) {
   const files = [];
@@ -108,14 +108,14 @@ export function outboxFiles(archive, delivered = new Set()) {
     if (type === "x" || type === "g" || name === "" || name === "." || name === "./") continue;
     if (type === "5" && !name.includes("/")) continue;
     if (type !== "0" || !PLAIN_NAME.test(name)) {
-      refused.push(name);
+      refused.push({ name, why: "not a plain file" });
       continue;
     }
     // Already on the host: it counts toward no cap.
     if (delivered.has(name)) continue;
     total += size;
     if (size > MAX_OUTBOX_FILE_BYTES || total > MAX_OUTBOX_BYTES) {
-      refused.push(name);
+      refused.push({ name, why: "cap" });
       continue;
     }
     files.push({ name, data: Buffer.from(data) });
@@ -144,6 +144,7 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
   let stopped = false;
   // Once per distinct reason, so a later, different problem is never silent.
   const warned = new Set();
+  const refusedWhy = new Set();
   const warn = (what) => {
     if (warned.has(what)) return;
     warned.add(what);
@@ -183,7 +184,18 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
     });
     if ("error" in taken) return warn(`the Outbox could not be read (${taken.error})`);
     const { files, refused } = outboxFiles(taken.data, written);
-    if (refused.length) warn(`${refused.length} Outbox entries were refused (not a plain file)`);
+    const reasons = {
+      cap: `over the Outbox cap (${MAX_OUTBOX_FILE_BYTES} bytes a file, ${MAX_OUTBOX_BYTES} in all)`,
+      "not a plain file": "not a plain file",
+    };
+    for (const why of Object.keys(reasons)) {
+      const names = refused.filter((r) => r.why === why).map((r) => r.name);
+      // Keyed by the reason alone, so a changing list of names does not repeat the line.
+      if (names.length && !refusedWhy.has(why)) {
+        refusedWhy.add(why);
+        warn(`Outbox entries refused, ${reasons[why]}: ${names.join(", ")}`);
+      }
+    }
     const ready = files.filter(({ name, data }) => {
       if (written.has(name)) return false;
       const digest = createHash("sha256").update(data).digest("hex");
