@@ -400,7 +400,7 @@ run_write_in "$SCRATCH_DIR" "push to the default branch" git push
 stage "Scratch repository: factory setup"
 who "YOURS ALONE: it needs a real terminal and an admin gh login, and it refuses in CI."
 say "'factory setup' shows each write and asks before it, in this order: the labels, the control"
-say "issue (pinned), the App by its manifest flow, the key into the factory-publish environment"
+say "issue (locked to collaborators, and pinned), the App by its manifest flow, the key into the factory-publish environment"
 say "secret AGENT_KIT_APP_PRIVATE_KEY, the client ID into the variable AGENT_KIT_APP_ID, the App bot's"
 say "user ID into the variable AGENT_KIT_APP_BOT_ID, and the ruleset imported from"
 say ".github/factory/ruleset.json. The Dispatcher reads AGENT_KIT_APP_BOT_ID to wake on the App's merges."
