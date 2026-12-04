@@ -8607,10 +8607,11 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const answered = (stage) =>
         checkOf[stage]?.state === "success" || checkOf[stage]?.state === "failure";
       const stageClaims = (stage) => live.filter((c) => c.stage === stage);
-      // Claims already released in this pass (an `error`, or an expiry): never released twice.
+      // Claims already released in this pass (an `error`, an expiry, or an answered Stage's Claim
+      // released `done`): never released twice.
       const handled = new Set();
       // Close the Claims of both Stages as the task leaves `checking`, or when a Stage's check
-      // answered: an answered Stage's Claim is `done` or `failed`; one still running is
+      // answered: an answered Stage's Claim is always `done`; one still running is
       // cancelled by its nonce and released `stopped` (never an Attempt), or `expired`.
       const closeStageClaims = () =>
         CHECK_STAGES.flatMap((stage) =>
@@ -8628,9 +8629,11 @@ function sweep({ read, config, killSwitch, now, ctx }) {
                 },
               ];
             }
-            return handled.has(claim)
-              ? []
-              : cancelAndRelease(issue, claim, expiredNow.includes(claim) ? "expired" : "stopped");
+            return cancelAndRelease(
+              issue,
+              claim,
+              expiredNow.includes(claim) ? "expired" : "stopped",
+            );
           }),
         );
       if (failedStages.length === 0) {
