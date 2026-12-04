@@ -29,7 +29,7 @@ A Stage check has no nonce. The tracker therefore reads each status's `createdAt
 
 ## Known limits
 
-- `error` is handled for the review Stage only, the one Stage check that has a Claim. Nothing starts `factory-qa` or `factory-security` from `checking` yet (see [the security Stage](security.md)), so their `error` and their expiry stay unbuilt with it.
+- The sweep starts the QA and security Stages from `checking` under their own Claims ([qa](qa.md), [security](security.md)), and handles their expiry and `error` as it does the review Stage's: each Stage has its own Attempt count, and a Stage that runs `max_attempts` times without a result sends the task to `needs-decision`. A `failure` check keeps the move back to `building`, counted with the failed builds and reviews. Until [#646](https://github.com/mnaimfaizy/agent-kit/issues/646) lands, `factory-qa` writes `error` on every head, so QA's Attempts run out.
 - The review's findings are its open review threads on the old pull request. The brief's findings section carries the engine's note about them (the check's description), not the thread text.
 - A plan or build Stage that ends without any result and without a failure note has no check to say `error`: its Claim expires, which counts as a failed Attempt.
 

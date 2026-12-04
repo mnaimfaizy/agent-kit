@@ -4,7 +4,7 @@ The QA Stage checks QA's verdict on the head of a task's pull request, and its r
 
 ## What is built, and what is not
 
-**No task passes `checking` yet.** There is no QA reusable workflow: today QA is the `qa-plan` and `manual-qa` skills, which a person (or an orchestrate Delegation) runs in an agent session, and the QA Report is posted on the person's yes, so no Factory job runs QA or posts the report as the engine. Until that reusable exists, the `factory-qa` Caller's `check` job finds no QA Report written by the engine's identity and writes `factory/qa` as `error` ("no valid qa result") on every head. The reusable is a follow-up ticket; it will be a fourth job of the Caller, between `start` and `check`, and the check, the commands and the Caller's contract stay as they are.
+**No task passes `checking` yet.** The sweep starts this Stage, but nothing in it can pass. There is no QA reusable workflow: today QA is the `qa-plan` and `manual-qa` skills, which a person (or an orchestrate Delegation) runs in an agent session, and the QA Report is posted on the person's yes, so no Factory job runs QA or posts the report as the engine. Until that reusable exists, the `factory-qa` Caller's `check` job finds no QA Report written by the engine's identity and writes `factory/qa` as `error` ("no valid qa result") on every head. The reusable is a follow-up ticket; it will be a fourth job of the Caller, between `start` and `check`, and the check, the commands and the Caller's contract stay as they are.
 
 What is built: the check, the trusted steps and the Caller.
 
@@ -51,7 +51,18 @@ The description is exactly `passed` or `passed; held <n>` on a `success`. Items 
 
 ## What the sweep does
 
-The sweep reads the `factory/qa` check as it reads the others: the `checking` to `ready-to-merge` move waits on it and on [the security check](security.md), and [the merge gate](merge-gate.md) reads both for the exact head ([the Dispatcher](dispatcher.md)). The sweep does not start QA from `checking`: that is open work.
+The sweep reads the `factory/qa` check as it reads the others: the `checking` to `ready-to-merge` move waits on it and on [the security check](security.md), and [the merge gate](merge-gate.md) reads both for the exact head ([the Dispatcher](dispatcher.md)). The sweep starts QA from `checking`, with a Claim of its own, as it starts the review and security Stages (below).
+
+## How the sweep starts QA
+
+In `factory:checking`, for the pull request of the task's newest build Attempt, the sweep writes a `qa` Claim and starts `factory-qa` (`workflow_dispatch` with `issue`, `attempt` and `claim`) unless a live Claim for QA already stands or the engine's `factory/qa` on the current head has answered (`success` or `failure`). A new head, which has no check, starts QA again. The Claim follows the same rules as the review Stage's ([attempts](attempts.md)):
+
+- It lasts `limits.qa.minutes` plus the grace; an expired Claim is cancelled by its nonce and released `expired`, and QA starts again.
+- An `error` check newer than the live Claim releases it `error` and starts QA again: free the first time in a row, one failed Attempt for each `error` after it.
+- QA that has run `max_attempts` times without a result sends the task to `factory:needs-decision` with a Decision Request.
+- A `failure` is not an Attempt of the QA Stage: it keeps the move back to `factory:building`, as before.
+
+The task holds one slot for both Stages, the Daily cap admits each Stage's cap, and `factory:paused` cancels the Claims. **Until [#646](https://github.com/mnaimfaizy/agent-kit/issues/646) lands, QA always ends `error`** (no QA Report), so its Attempts run out and the task goes to `factory:needs-decision`.
 
 ## Known limits of this slice
 
