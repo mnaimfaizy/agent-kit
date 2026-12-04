@@ -140,15 +140,23 @@ def minting_jobs(workflow: dict) -> list[str]:
     ]
 
 
+# The jobs the reusable had before the Factory. A literal list, so the test reads no git history.
+JOBS_BEFORE_THE_FACTORY = [
+    "prepare",
+    "implement",
+    "launch",
+    "publish",
+    "verify",
+    "open-pr",
+    "draft-pr",
+    "report",
+    "keep-draft",
+    "consume-label",
+]
+
+
 def test_the_factory_adds_steps_and_no_job() -> None:
-    original = subprocess.run(
-        ["git", "show", "f7fe6fb0b8544df0f5a84d684823f095f6e740a0:.github/workflows/agent-implement-reusable.yml"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert list(yaml.safe_load(original)["jobs"]) == list(jobs()), "agent-pipeline-contract holds the job set"
+    assert list(jobs()) == JOBS_BEFORE_THE_FACTORY, "agent-pipeline-contract holds the job set"
 
 
 def test_only_the_publish_job_holds_the_app_token_in_a_factory_run() -> None:
