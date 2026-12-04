@@ -63,9 +63,9 @@ jobs:
       AGENT_KIT_FACTORY_ENABLED: ${{ inputs.factory_enabled }}
       AGENT_KIT_FACTORY_DAILY_TOKENS: ${{ inputs.daily_tokens }}
     steps:
-      # A person's event is acted on only when the sender may write (the Factory's own
-      # App aside). The sweep
-      # re-derives everything from the tracker, so an event it skips here is
+      # A person's event is acted on only when the sender may write (the Factory's
+      # own App aside). The sweep re-derives everything from the tracker, so an
+      # event it skips here is
       # picked up by the next wake or the 15-minute schedule.
       - name: Check the sender may write
         id: sender
@@ -87,7 +87,7 @@ jobs:
             *"[bot]")
               if [ -n "${APP_ID:-}" ]; then
                 ids="$(gh api "apps/${SENDER%\[bot\]}" --jq '.client_id, .id' 2>/dev/null || true)"
-                if printf '%s\n' "$ids" | grep -Fxq -- "$APP_ID"; then
+                if grep -Fxq -- "$APP_ID" <<<"$ids"; then
                   echo "proceed=true" >> "$GITHUB_OUTPUT"
                   exit 0
                 fi

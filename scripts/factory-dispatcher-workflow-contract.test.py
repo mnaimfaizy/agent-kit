@@ -33,7 +33,7 @@ PLAN_DOGFOOD = WORKFLOWS / "factory-plan.yml"
 CLI_PACKAGE = ROOT / "cli" / "package.json"
 
 # Every permission is one the sweep's GITHUB_TOKEN calls use (#640); the comments in the
-# workflows say which, and `PERMISSION_USES` holds the same words here.
+# workflows say which (the test below holds that each has a comment).
 PERMISSIONS = {
     "contents": "write",
     "issues": "write",
@@ -179,7 +179,7 @@ def test_the_factorys_own_app_is_a_trusted_sender_and_no_other_sender_is(tmp_pat
     assert out == "proceed=true"
     out, _ = run_sender_check(tmp_path / "reader", "bob", "Iv1.factory", GH_STUB)
     assert out == "proceed=false"
-    # Another App's bot, and a bot no App record answers for, are only senders with no write role.
+    # Another App's bot, and a bot no App record answers for (the stub's `gh` fails), have no write role.
     out, _ = run_sender_check(tmp_path / "other", "other-app[bot]", "Iv1.factory", GH_STUB)
     assert out == "proceed=false"
     out, _ = run_sender_check(tmp_path / "ghost", "ghost[bot]", "Iv1.factory", GH_STUB)
@@ -190,11 +190,29 @@ def test_the_factorys_own_app_is_a_trusted_sender_and_no_other_sender_is(tmp_pat
     assert "apps/" not in calls
 
 
+def permission_comments(path: Path) -> dict[str, str]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    start = lines.index("permissions:")
+    block = lines[start + 1 : lines.index("", start)]
+    return {
+        line.split(":")[0].strip(): block[i - 1].strip()
+        for i, line in enumerate(block)
+        if line.startswith("  ") and not line.lstrip().startswith("#")
+    }
+
+
+def test_the_three_workflows_say_the_same_thing_about_each_permission() -> None:
+    reusable = permission_comments(REUSABLE)
+    assert set(reusable) == set(PERMISSIONS)
+    assert permission_comments(BLUEPRINT) == reusable
+    assert permission_comments(DOGFOOD) == reusable
+
+
 def test_each_permission_carries_a_comment_saying_what_uses_it() -> None:
     for path in (REUSABLE, BLUEPRINT, DOGFOOD):
         lines = path.read_text(encoding="utf-8").splitlines()
         start = lines.index("permissions:")
-        block = lines[start + 1 : start + 1 + 2 * len(PERMISSIONS)]
+        block = lines[start + 1 : lines.index("", start)]
         for key in PERMISSIONS:
             at = next(i for i, line in enumerate(block) if line.startswith(f"  {key}:"))
             assert block[at - 1].lstrip().startswith("#"), f"{path.name}: {key} has no comment above it"
