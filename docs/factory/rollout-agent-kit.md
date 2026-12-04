@@ -6,7 +6,7 @@ On Agent-kit the maintainer queues only issues expected to be `low`, two to thre
 
 ## Agent-kit's QA path rule
 
-The QA Stage posts "no manual QA needed" only when the plan says `qa: none` **and** the maintainers' path rule finds no app path in the pull request's diff ([qa](qa.md#how-qa-is-declared)). The rule is the `qa.app_paths` key of `.github/factory/config.json`, a list of path globs, read from the default branch. Agent-kit has no `.github/factory/config.json` yet: `factory setup` creates it (#643), and until then a missing rule fails closed, so every QA Report is held for a person. When setup writes the config, it adds this rule, which names the orchestrate pages as the app paths (the pages are what a person reads to run Orchestrate, so a change to one is the change QA would check by hand):
+The QA Stage posts "no manual QA needed" only when the plan says `qa: none` **and** the maintainers' path rule finds no app path in the pull request's diff ([qa](qa.md#how-qa-is-declared)). The rule is the `qa.app_paths` key of `.github/factory/config.json`, a list of path globs, read from the default branch. A missing rule fails closed, so every QA Report is held for a person. Agent-kit's own `.github/factory/config.json` carries this rule, which names the orchestrate pages as the app paths (the pages are what a person reads to run Orchestrate, so a change to one is the change QA would check by hand):
 
 ```json
 "qa": {
@@ -14,7 +14,13 @@ The QA Stage posts "no manual QA needed" only when the plan says `qa: none` **an
 }
 ```
 
-The two paths are the orchestrate pages as they stand today; whoever applies the rule in #643 checks them against the repository and `docs/agents/docs-map.md` first. The blueprint's own value is `["**"]`, which holds every report, so a Consumer narrows it on purpose.
+The two paths are the orchestrate pages as they stand today; both exist, and `docs/agents/docs-map.md` lists them against the orchestrate code. The blueprint's own value is `["**"]`, which holds every report, so a Consumer narrows it on purpose.
+
+## The files, and the wizard for the live steps
+
+`.github/factory/` (`config.json`, `risk-rules.json`, `ruleset.json`) and the two Guarded-path lines in `.github/CODEOWNERS` are in the repository: written from `main`'s blueprint (the Callers in `.github/workflows/` and the Kit-owned paths are Agent-kit's own and were left alone). What is not done is everything that touches GitHub live. `scripts/factory-live-run-wizard.sh` ([the script](../../scripts/factory-live-run-wizard.sh)) walks the maintainer through those steps of [#643](https://github.com/mnaimfaizy/agent-kit/issues/643) in order: a scratch repository first, then `factory setup` on Agent-kit, the `factory report --json` output for the 0 to 1 row below, and the parts only fakes have tested (the S3 raw-folder Sink and the systemd unit on a second scratch repository on the Orchestrate engine; the merge gate in `shadow` is deferred until a tag that ships the QA reusable). Each write waits for a yes. `FACTORY_WIZARD_DRY_RUN=1 bash scripts/factory-live-run-wizard.sh` rehearses every stage and writes nothing.
+
+`main` already has a branch ruleset (`main branch`), so importing `.github/factory/ruleset.json` adds a second one, `Agent-kit Factory: default branch`, unless the names are made to match: decide that before `factory setup` ([setup](setup.md#agent-kit-factory-setup)).
 
 ## The rollout table
 
