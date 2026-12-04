@@ -211,6 +211,33 @@ function postQaReport({ tracker, pr, sha, body, isEngine, onlyOver }) {
   tracker.postComment(pr, body);
 }
 
+/**
+ * Gathers what the decision reads, each from a trusted place: the plan comment
+ * (the engine's), the pull request's final diff, and the path rule of the
+ * default branch's config. This is the seam's input side: a later QA that runs
+ * replaces this and `decideQa`, and nothing after the verdict.
+ */
+function readQaInputs({ tracker, issue, pr, sha, isEngine, out }) {
+  const pull = tracker.readPull(pr);
+  // The final diff must be the head's: a head that moved since `qa-target` is no report here.
+  if (pull.head !== sha) throw new Error(`the pull request's head is no longer ${sha}`);
+  let configText = null;
+  try {
+    configText = tracker.readFile(SWEEP_CONFIG_PATH, tracker.defaultBranch());
+  } catch (error) {
+    out(
+      `notice: ${SWEEP_CONFIG_PATH} could not be read (${error.message}): every path counts as an app path`,
+    );
+  }
+  const rule = qaAppPathsFromConfig(configText);
+  if (rule.problem) out(`notice: ${rule.problem}: every path counts as an app path`);
+  return {
+    planQa: qaPlanSentence(tracker.readComments(issue), isEngine),
+    changedPaths: pull.files,
+    appPaths: rule.value,
+  };
+}
+
 export function runQaDeclare({ gh, env, args, out, err, tracker }) {
   const c = qaContext({ env, args, need: ["issue", "pr", "sha"] });
   if (c.usage) {
@@ -230,27 +257,11 @@ export function runQaDeclare({ gh, env, args, out, err, tracker }) {
   }
   const identity = env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY;
   const isEngine = (login) => qaBare(login) === qaBare(identity);
+  // Built before the try, so the catch can reach the same tracker.
+  let t;
   try {
-    const t = tracker ?? createGithubTracker({ gh, repo: c.repo });
-    // Gather: the three things the decision reads, each from a trusted place.
-    const pull = t.readPull(pr);
-    // The final diff must be the head's: a head that moved since `qa-target` is no report here.
-    if (pull.head !== sha) throw new Error(`the pull request's head is no longer ${sha}`);
-    let configText = null;
-    try {
-      configText = t.readFile(SWEEP_CONFIG_PATH, t.defaultBranch());
-    } catch (error) {
-      out(
-        `notice: ${SWEEP_CONFIG_PATH} could not be read (${error.message}): every path counts as an app path`,
-      );
-    }
-    const rule = qaAppPathsFromConfig(configText);
-    if (rule.problem) out(`notice: ${rule.problem}: every path counts as an app path`);
-    const verdict = decideQa({
-      planQa: qaPlanSentence(t.readComments(issue), isEngine),
-      changedPaths: pull.files,
-      appPaths: rule.value,
-    });
+    t = tracker ?? createGithubTracker({ gh, repo: c.repo });
+    const verdict = decideQa(readQaInputs({ tracker: t, issue, pr, sha, isEngine, out }));
     postQaReport({ tracker: t, pr, sha, body: renderQaReport({ head: sha, verdict }), isEngine });
     out(
       verdict.kind === "none-needed"
@@ -260,7 +271,7 @@ export function runQaDeclare({ gh, env, args, out, err, tracker }) {
     return 0;
   } catch (error) {
     err(qaFailure(error, "QA Report not posted"));
-    holdStaleReport({ tracker, pr, sha, isEngine });
+    if (t) holdStaleReport({ tracker: t, pr, sha, isEngine });
     return 1;
   }
 }

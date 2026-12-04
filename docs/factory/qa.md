@@ -71,7 +71,7 @@ The step edits the engine's own report for this head in place when the text chan
 
 ### The seam for a later QA that runs
 
-The code is four layers, and only the first two change when QA is run by something: `readQaInputs` gathers (plan sentence, changed paths, rule) and `decideQa` in `cli/src/factory/qa/decide.mjs` turns them into a **verdict** (`none-needed`, or `held` with its text); `renderQaReport` in `report.mjs` is the one writer of the header; `postQaReport` in `command.mjs` posts it. A later headless `qa-plan` (option B) or `manual-qa` on a QA Stack (option C) replaces the decision and returns a richer verdict. The report's header forms, the post, the reusable's inputs and the Caller stay as they are. A test holds the renderer's header to both readers of it, `checks/qa.mjs` and the `manual-qa` skill's `report.mjs`.
+The code is four layers, and only the first two change when QA is run by something: `readQaInputs` (in `command.mjs`) gathers (plan sentence, changed paths, rule) and `decideQa` in `cli/src/factory/qa/decide.mjs` turns them into a **verdict** (`none-needed`, or `held` with its text); `renderQaReport` in `report.mjs` is the one writer of the header; `postQaReport` in `command.mjs` posts it. A later headless `qa-plan` (option B) or `manual-qa` on a QA Stack (option C) replaces the decision and returns a richer verdict. The report's header forms, the post, the reusable's inputs and the Caller stay as they are. A test holds the renderer's header to both readers of it, `checks/qa.mjs` and the `manual-qa` skill's `report.mjs`.
 
 ## What the sweep does
 

@@ -306,3 +306,36 @@ test("a diff GitHub cut short posts nothing and exits 1; a bad usage exits 2", (
   assert.equal(declare({ args: ["--issue", "7", "--pr", "12", "--sha", "main"] }).code, 2);
   assert.equal(declare({ args: ["--issue", "x", "--pr", "12", "--sha", HEAD] }).code, 2);
 });
+
+test("a failed re-run holds the stale report through the tracker it built, with none injected", () => {
+  const stale = renderQaReport({ head: HEAD, verdict: { kind: "none-needed" } });
+  const calls = [];
+  const gh = (args, input) => {
+    calls.push([args, input]);
+    const path = args.find((a) => /^repos\//.test(a)) ?? "";
+    if (path.endsWith("/pulls/12")) return { status: 1, stdout: "", stderr: "boom" };
+    if (path.includes("/issues/12/comments") && !args.includes("PATCH")) {
+      return {
+        status: 0,
+        stdout: JSON.stringify([[{ id: 55, user: { login: BOT }, body: stale, created_at: "t" }]]),
+        stderr: "",
+      };
+    }
+    return { status: 0, stdout: "{}", stderr: "" };
+  };
+  const err = [];
+  const code = runQaDeclare({
+    gh,
+    env: { GITHUB_REPOSITORY: "o/r" },
+    args: ["--issue", "7", "--pr", "12", "--sha", HEAD],
+    out: () => {},
+    err: (l) => err.push(l),
+  });
+  assert.equal(code, 1);
+  const patch = calls.find(([args]) => args.includes("PATCH"));
+  assert.ok(patch, "the stale report was edited");
+  assert.equal(
+    qaStageCheck({ report: JSON.parse(patch[1]).body, head: HEAD }).description,
+    "passed; held 1",
+  );
+});
