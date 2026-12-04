@@ -110,7 +110,7 @@ jobs:
         continue-on-error: true
         run: |
           npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.14"
+            "@mnaimfaizy/agent-kit@1.0.0-beta.15"
       - name: Write the Run Record
         env:
           GH_TOKEN: ${{ github.token }}
