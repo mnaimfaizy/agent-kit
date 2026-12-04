@@ -613,3 +613,112 @@ test("a Stage the engine runs leaves its own Run Record in the Sink and its fold
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+// Trusted reads (#639): the default branch's remote head, fetched once per Stage run.
+const PROMPT_PATHS = [
+  ".github/agent-pipeline/planner-prompt.md",
+  ".github/agent-factory/planner-header-prompt.md",
+];
+
+/** A fake git: HEAD holds "checkout" content, the fetched default branch holds "remote" content. */
+function withFakeGit(github, { fetch = ok(), missing = [], branch = "trunk" } = {}) {
+  const gitCalls = [];
+  const inner = github.runner;
+  const runner = Object.assign(
+    (cmd, args, opts = {}) => {
+      if (cmd !== "git") {
+        if (args.join(" ").includes("--jq .default_branch")) return ok(`${branch}\n`);
+        return inner(cmd, args, opts);
+      }
+      gitCalls.push({ args, env: opts.env });
+      if (args[0] === "fetch") return fetch;
+      if (args[0] === "rev-parse") return ok("abc123\n");
+      if (args[0] === "show") {
+        const [rev, path] = args[1].split(":");
+        if (rev === "HEAD") return ok(`CHECKOUT(${path})`);
+        if (rev === "abc123" && !missing.includes(path)) return ok(`REMOTE(${path})`);
+      }
+      return { status: 128, stdout: "", stderr: "fatal: bad object" };
+    },
+    { start: inner.start },
+  );
+  github.runner = runner;
+  return gitCalls;
+}
+
+const queuedPlan = () =>
+  fakeGithub({ issues: [{ number: 7, labels: ["factory:queued", "ready-for-agent"] }] });
+
+test("the plan brief carries the default branch's content, not the checkout's", async () => {
+  const github = queuedPlan();
+  const gitCalls = withFakeGit(github);
+  const fs = memoryFs();
+  const launched = [];
+  const { code } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    github,
+    host: {
+      fs,
+      launch: async (job) => {
+        launched.push(job);
+        return 1;
+      },
+    },
+  });
+  assert.equal(code, 0);
+  assert.equal(launched.length, 1);
+  const brief = [...fs.files].find(([p]) => p.endsWith("planner-brief.md"))[1];
+  for (const path of PROMPT_PATHS) assert.ok(brief.includes(`REMOTE(${path})`));
+  assert.doesNotMatch(brief, /CHECKOUT/);
+  // The fetch names the tracker's default branch, once, and every read uses the fetched commit.
+  const fetches = gitCalls.filter((c) => c.args[0] === "fetch");
+  assert.equal(fetches.length, 1);
+  assert.ok(fetches[0].args.includes("refs/heads/trunk"));
+  assert.ok(
+    gitCalls.filter((c) => c.args[0] === "show").every((c) => c.args[1].startsWith("abc123:")),
+  );
+  // The token reaches the fetch in the environment only, never in an argument or git config.
+  assert.ok(fetches[0].env.GIT_CONFIG_VALUE_0.includes("AUTHORIZATION"));
+  assert.ok(!gitCalls.some((c) => c.args.some((a) => a.includes("a".repeat(30)))));
+  assert.ok(!gitCalls.some((c) => c.args[0] === "config"));
+  // Nothing the change runs modifies the checkout.
+  const verbs = gitCalls.map((c) => c.args[0]);
+  for (const verb of ["checkout", "switch", "reset", "stash", "merge", "pull", "clean"])
+    assert.ok(!verbs.includes(verb), `no git ${verb}`);
+});
+
+test("a failing fetch stops the plan Stage before the Launcher, naming the default branch", async () => {
+  const github = queuedPlan();
+  withFakeGit(github, {
+    fetch: { status: 128, stdout: "", stderr: "fatal: unable to access remote" },
+  });
+  const launched = [];
+  const { out } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    github,
+    host: {
+      launch: async (job) => {
+        launched.push(job);
+        return 0;
+      },
+    },
+  });
+  assert.equal(launched.length, 0);
+  assert.match(out, /could not fetch the default branch trunk: fatal: unable to access remote/);
+});
+
+test("a trusted path missing on the default branch stops the Stage, not blaming the checkout", async () => {
+  const github = queuedPlan();
+  withFakeGit(github, { missing: [PROMPT_PATHS[1]] });
+  const launched = [];
+  const { out } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    github,
+    host: {
+      launch: async (job) => {
+        launched.push(job);
+        return 0;
+      },
+    },
+  });
+  assert.equal(launched.length, 0);
+  assert.match(out, /planner-header-prompt\.md is not on the default branch \(trunk\)/);
+  assert.doesNotMatch(out, /checked-out commit/);
+});

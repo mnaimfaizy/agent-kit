@@ -51,6 +51,8 @@ The sweep starts QA and security from `factory:checking` for the Workflow engine
 
 Review and security have their place in the engine (the pipeline seam in `cli/src/factory/run/pipelines.mjs`) but not their brief builders or publish steps: they are a follow-up ticket. **Keep the merge gate off (`mode: off` or `shadow`) on this engine until then.** Until the Launcher sets `factory` for build, a task on this engine gets no further than `planned`: the engine never offers the build Stage ([Factory mode in `orchestrate`](orchestrate.md#what-is-not-here-yet)).
 
+**Trusted files.** The Kit-owned files the engine puts in a brief (the planner's prompt and header prompt) are read from the **default branch's remote head**, not from the commit you have checked out. Each Stage run fetches the tracker's default branch from `origin` once, with the token in the git child's environment only (never in the repository's git config), and reads every trusted file at that one commit. The checked-out branch, the index and the working tree are never changed. If the fetch fails, or a trusted file is not on the default branch, the Stage stops before the Launcher starts, naming the default branch: re-run `init --factory --engine orchestrate` and merge it. The Kit code the engine itself runs still comes from your installed CLI.
+
 The release comment for each Stage run, its Run Record and its collected run folder are written at every teardown: see below.
 
 ## Starting, stopping and sleeping

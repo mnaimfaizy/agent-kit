@@ -311,28 +311,65 @@ async function runEngine(
   const engine = createLocalEngine({
     identity,
     pipelines: stagePipelines,
-    context: () => ({
-      repo: slug,
-      identity,
-      gh,
-      tracker,
-      env: stageEnv,
-      launch: realLaunch,
-      git: (args, opts = {}) =>
-        runner("git", args, { cwd, ...(opts.push ? { env: gitPushEnv(secrets.token) } : {}) }),
-      tmpDir: stateDir,
-      now: clock,
-      sleep,
-      runDir: (name) => join(runsDir, String(name).replace(/[^A-Za-z0-9._-]/g, "_")),
-      readTrusted: (path) => {
-        const shown = runner("git", ["show", `HEAD:${path}`], { cwd });
-        if (shown.status !== 0) throw new Error(`${path} is not in the checked-out commit`);
-        return shown.stdout;
-      },
-      writeFile: (path, text) => fs.writeFileSync(path, text, { mode: 0o600 }),
-      runId: () => clock(),
-      log,
-    }),
+    context: () => {
+      // One Stage run, one fetched commit: the first trusted read fetches the default branch's
+      // remote head, the rest reuse it. A fetch that fails throws before the Launcher is called.
+      let trustedCommit;
+      const trustedRoot = () => {
+        if (trustedCommit) return trustedCommit;
+        const branch = tracker.defaultBranch();
+        if (!branch) throw new Error("the repository's default branch could not be resolved");
+        // The token rides in the child's environment (`GIT_CONFIG_*`), never in the repository's
+        // config; FETCH_HEAD is the only thing written, so the checkout is left as it is.
+        const fetched = runner(
+          "git",
+          ["fetch", "--no-tags", "--quiet", "origin", `refs/heads/${branch}`],
+          {
+            cwd,
+            env: gitPushEnv(secrets.token),
+          },
+        );
+        if (fetched.status !== 0) {
+          throw new Error(
+            `could not fetch the default branch ${branch}: ${String(fetched.stderr || "git fetch failed").trim()}`,
+          );
+        }
+        const sha = runner("git", ["rev-parse", "--verify", "FETCH_HEAD^{commit}"], { cwd });
+        const commit = String(sha.stdout ?? "").trim();
+        if (sha.status !== 0 || !commit) {
+          throw new Error(`could not resolve the fetched default branch ${branch}`);
+        }
+        trustedCommit = { branch, commit };
+        return trustedCommit;
+      };
+      return {
+        repo: slug,
+        identity,
+        gh,
+        tracker,
+        env: stageEnv,
+        launch: realLaunch,
+        git: (args, opts = {}) =>
+          runner("git", args, { cwd, ...(opts.push ? { env: gitPushEnv(secrets.token) } : {}) }),
+        tmpDir: stateDir,
+        now: clock,
+        sleep,
+        runDir: (name) => join(runsDir, String(name).replace(/[^A-Za-z0-9._-]/g, "_")),
+        readTrusted: (path) => {
+          const { branch, commit } = trustedRoot();
+          const shown = runner("git", ["show", `${commit}:${path}`], { cwd });
+          if (shown.status !== 0) {
+            throw new Error(
+              `${path} is not on the default branch (${branch}): run init --factory --engine orchestrate and merge it`,
+            );
+          }
+          return shown.stdout;
+        },
+        writeFile: (path, text) => fs.writeFileSync(path, text, { mode: 0o600 }),
+        runId: () => clock(),
+        log,
+      };
+    },
     merge: ({ issue, pull, head, method }) => {
       const args = [
         "--repo",
