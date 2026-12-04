@@ -737,7 +737,7 @@ test("a cancelled plan run writes no note and no release: its Claim is released 
   assert.ok(!calls.some((c) => c[0] === "publish" || c[0] === "release"));
 });
 
-test("QA, review and security write their Stage check and a release; review and security run no Launcher yet", async () => {
+test("QA and review write their Stage check and a release; review runs no Launcher yet", async () => {
   const seen = [];
   const target = ({ appendOutput }) => (
     appendOutput("pr_number=12"),
@@ -758,18 +758,11 @@ test("QA, review and security write their Stage check and a release; review and 
     reviewTarget: target,
     reviewStart: record("review-start"),
     reviewCheck: record("review-check", "error"),
-    securityTarget: target,
-    securityStart: record("security-start"),
-    securityCheck: ({ env, args, appendOutput }) => (
-      seen.push(["security-check", `${args.join(" ")} ${env.AUDIT_JOB_RESULT}`]),
-      appendOutput("state=failure"),
-      0
-    ),
     release: ({ args }) => (seen.push(["release", args.join(" ")]), 0),
   };
   const pipelines = createPipelines(commands);
   const launched = [];
-  for (const stage of ["qa", "review", "security"]) {
+  for (const stage of ["qa", "review"]) {
     const { ctx } = pipelineCtx({ stage, launch: async () => launched.push(stage) });
     const done = await pipelines[stage](ctx);
     assert.equal(done.outcome, stage === "qa" ? "done" : "failed");
@@ -777,20 +770,9 @@ test("QA, review and security write their Stage check and a release; review and 
   assert.deepEqual(launched, []);
   assert.deepEqual(
     seen.map((s) => s[0]),
-    [
-      "qa-start",
-      "qa-check",
-      "release",
-      "review-start",
-      "review-check",
-      "release",
-      "security-start",
-      "security-check",
-      "release",
-    ],
+    ["qa-start", "qa-check", "release", "review-start", "review-check", "release"],
   );
   assert.match(seen.find((s) => s[0] === "review-check")[1], /--run-id 99/);
-  assert.match(seen.find((s) => s[0] === "security-check")[1], /skipped$/);
   assert.match(seen.filter((s) => s[0] === "release")[0][1], /--stage qa --outcome done/);
   assert.match(seen.filter((s) => s[0] === "release")[1][1], /--stage review --exit-code 1/);
 });

@@ -81,6 +81,7 @@ const READS = (repo, branch) => [
   ["Pull requests", `repos/${repo}/pulls?per_page=1`],
   ["Commit statuses", `repos/${repo}/commits/${branch}/statuses?per_page=1`],
   ["Variables", `repos/${repo}/actions/variables?per_page=1`],
+  ["Repository security advisories", `repos/${repo}/security-advisories?per_page=1`],
 ];
 
 function checkReads({ gh, repo, defaultBranch, host, read, reach }) {
@@ -106,7 +107,7 @@ function checkReads({ gh, repo, defaultBranch, host, read, reach }) {
       `The token cannot read ${lacking.join(", ")} on ${repo}.`,
       {
         details: [
-          "It needs Contents, Issues, Pull requests and Statuses write, Variables read.",
+          "It needs Contents, Issues, Pull requests and Statuses write, Variables read, and Repository security advisories Read and write.",
           "Edit the token's repository permissions on GitHub, or make a new one.",
         ],
       },
@@ -115,7 +116,7 @@ function checkReads({ gh, repo, defaultBranch, host, read, reach }) {
   return make(
     "factory-token-reads",
     "pass",
-    `The token reads ${repo}'s Contents, Issues, Pull requests, Statuses and Variables.`,
+    `The token reads ${repo}'s Contents, Issues, Pull requests, Statuses, Variables and security advisories.`,
     {
       details: [
         "A write permission cannot be tested without writing. On a public repository GitHub lets any token read all but Variables.",

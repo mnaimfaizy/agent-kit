@@ -37,14 +37,14 @@ Phase 3 on the Workflow engine is what makes v1 done. The 3 to 4 row is optional
 
 ## The `fastapi_rbac` proving plan
 
-The Orchestrate engine ships as **preview** ([the engine](engine.md)). It is not yet proven on a second Consumer, `fastapi_rbac`, on Linux with [the host recipe](host.md), and review and security do not yet run on it. Passing the plan below, and review and security running on the engine, removes the preview marker: the `PREVIEW` constant and startup line in `cli/src/factory/run/command.mjs`, and the preview notes in [the engine](engine.md) and [the host recipe](host.md). The Windows and macOS recipes stay documented but unproven in v1.
+The Orchestrate engine ships as **preview** ([the engine](engine.md)). It is not yet proven on a second Consumer, `fastapi_rbac`, on Linux with [the host recipe](host.md), and review does not yet run on it (security does). Passing the plan below, and review running on the engine, removes the preview marker: the `PREVIEW` constant and startup line in `cli/src/factory/run/command.mjs`, and the preview notes in [the engine](engine.md) and [the host recipe](host.md). The Windows and macOS recipes stay documented but unproven in v1.
 
 `fastapi_rbac` must have:
 
 1. **Reached Phase 3** on Linux, by [the same phases and bars](rollout.md), with **at least 5 gate merges** made with the PAT, none reverted within 7 days.
 2. **Passed the seven drills** below, each with evidence on the tracker.
 3. **Shown structural parity:** a schema-valid record for every Stage run, Delegations linked by `parent_run_id`, complete release comments, and `factory report` unchanged with zero missing or edited token totals (`token_totals` in the `--json` output).
-4. **Run review and security on the engine.** Today the engine runs plan, build (the Launcher sets `factory` on sbx only for now: the Docker Harness images run as root, which the build Stage refuses), and QA's check; its review and security Stages have no brief builder or publish step ([the engine](engine.md)). The merge gate stays `off` or `shadow` until they do, and Phase 3 above needs the build Stage to run there too.
+4. **Run review on the engine.** Today the engine runs plan, build (the Launcher sets `factory` on sbx only for now: the Docker Harness images run as root, which the build Stage refuses), security (the audit and its draft advisory) and QA's check; its review Stage has no brief builder or publish step ([the engine](engine.md)). The merge gate stays `off` or `shadow` until it does, and Phase 3 above needs the build Stage to run there too.
 
 | Result                                                                                          | Value |
 | ----------------------------------------------------------------------------------------------- | ----- |

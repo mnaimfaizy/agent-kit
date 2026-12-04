@@ -501,10 +501,16 @@ describe("factory setup on the Orchestrate engine", () => {
     const lines = r.text.split("\n");
     const at = lines.findIndex((l) => /fine-grained PAT/.test(l));
     assert.ok(at >= 0, r.text);
-    const pat = lines.slice(at, at + 12).join("\n");
+    const pat = lines.slice(at, at + 14).join("\n");
     assert.match(pat, /1\. .*github\.com\/settings\/personal-access-tokens\/new/);
     assert.match(pat, /2\. .*Only select repositories.*acme\/app/);
-    for (const perm of ["Contents", "Issues", "Pull requests", "Commit statuses"]) {
+    for (const perm of [
+      "Contents",
+      "Issues",
+      "Pull requests",
+      "Commit statuses",
+      "Repository security advisories",
+    ]) {
       assert.match(pat, new RegExp(`${perm}: Read and write`));
     }
     assert.match(pat, /Variables: Read-only/);

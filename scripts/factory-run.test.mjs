@@ -722,3 +722,39 @@ test("a trusted path missing on the default branch stops the Stage, not blaming 
   assert.match(out, /planner-header-prompt\.md is not on the default branch \(trunk\)/);
   assert.doesNotMatch(out, /checked-out commit/);
 });
+
+test("a Stage's context gives the fetched default branch commit and the security audit's settings (#649)", async () => {
+  const github = queuedPlan();
+  const gitCalls = withFakeGit(github);
+  const seen = [];
+  const { code } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    github,
+    env: {
+      ...GOOD_ENV,
+      AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex",
+      AGENT_KIT_SECURITY_AUDIT_MODEL: "m-audit",
+      AGENT_KIT_SECURITY_AUDIT_EFFORT: "high",
+      GH_TOKEN: "must-not-pass",
+    },
+    host: {
+      pipelines: {
+        plan: async (ctx) => (
+          seen.push({ commit: ctx.trustedCommit(), again: ctx.trustedCommit(), env: ctx.env }),
+          { outcome: "done" }
+        ),
+      },
+    },
+  });
+  assert.equal(code, 0);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].commit, "abc123");
+  assert.equal(seen[0].again, "abc123");
+  // One fetch for both calls, and the same commit `readTrusted` would read.
+  assert.equal(gitCalls.filter((c) => c.args[0] === "fetch").length, 1);
+  assert.equal(seen[0].env.AGENT_KIT_SECURITY_AUDIT_HARNESS, "codex");
+  assert.equal(seen[0].env.AGENT_KIT_SECURITY_AUDIT_MODEL, "m-audit");
+  assert.equal(seen[0].env.AGENT_KIT_SECURITY_AUDIT_EFFORT, "high");
+  // The environment the Stages and the Launcher get holds no GitHub token.
+  assert.ok(!JSON.stringify(seen[0].env).includes(GOOD_ENV.AGENT_KIT_GITHUB_TOKEN));
+  assert.ok(!("GH_TOKEN" in seen[0].env));
+});
