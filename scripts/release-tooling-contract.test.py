@@ -527,6 +527,20 @@ def test_bump_leaves_phrases_about_older_releases_alone() -> None:
     assert bumped == "from tag `v1.0.0` or earlier; e.g. `v1.0.1`\n"
 
 
+def test_bump_leaves_a_line_marked_release_history_alone() -> None:
+    # beta.15's prep moved init's FIRST_HARNESS_TAG, the first tag with cli/harnesses.json (#631).
+    text = 'const FIRST_HARNESS_TAG = "v1.0.0-beta.5"; // release:history\nconst PIN = "v1.0.0-beta.5";\n'
+    bumped, count = release.bump_text(text, "v1.0.0-beta.5", "v1.0.0-beta.6")
+    assert bumped == ('const FIRST_HARNESS_TAG = "v1.0.0-beta.5"; // release:history\nconst PIN = "v1.0.0-beta.6";\n')
+    assert count == 1
+
+
+def test_init_marks_its_first_harness_tag_as_history() -> None:
+    init = (ROOT / "cli/src/init.mjs").read_text(encoding="utf-8")
+    line = next(row for row in init.splitlines() if row.startswith("const FIRST_HARNESS_TAG ="))
+    assert release.HISTORY_MARKER in line
+
+
 def test_prepare_leaves_the_findings_ledger_and_upgrade_notes_alone() -> None:
     with sandbox():
         ledger = "| `some-finding` | released v1.0.0-beta.1 | 2026-01-01 | n/a | fixed |\n"

@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- Maintainer tooling: `scripts/prepare-release.sh` no longer bumps a line marked `release:history`, a trailing comment on a line that names a tag as history rather than as a pin. `cli/src/init.mjs`'s `FIRST_HARNESS_TAG` (the first tag that ships `cli/harnesses.json`) carries it: the beta.15 prep moved it by mistake ([#631](https://github.com/mnaimfaizy/agent-kit/pull/631)). `.gitignore` ignores the whole of `tmp/`, not only the three skill folders in it.
+
 ## [1.0.0-beta.15] - 2026-12-04
 
 - **Patch:** Cursor CLI is at `tried` for the plan, the cell citing its run on Cursor's real backend through the Launcher (`.github/workflows/harness-live-cursor.yml`, key and network Guards held in their weaker form), so the plan on `cursor` no longer warns that the pair is only `documented`. Its implement and review stay at `documented` until a run of each is recorded; `tried` is Cursor's cap. **Consumer action:** none required.
