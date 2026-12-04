@@ -172,6 +172,7 @@ describe("file checks (run in CI mode too)", () => {
       (c) => (c.qa = { app_paths: "src/**" }),
       (c) => (c.qa = { app_paths: [""] }),
       (c) => (c.qa = {}),
+      (c) => (c.qa = { app_paths: ["src/**"], app_path: ["x"] }),
     ]) {
       const dir = makeConsumer(tmp, { files: { ".github/factory/config.json": config(edit) } });
       const r = await check("factory-config", { ci: true }, dir);

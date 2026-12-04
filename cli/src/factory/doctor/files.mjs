@@ -57,6 +57,7 @@ const TOP_KEYS = [
 ];
 const BUDGET_KEYS = ["daily_tokens", "notify"];
 const MERGE_KEYS = ["mode", "auto_tiers", "method"];
+const QA_KEYS = ["app_paths"];
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const whole = (v) => Number.isSafeInteger(v) && v >= 1;
 
@@ -147,6 +148,11 @@ export function configProblems(text) {
   }
   if ("qa" in data) {
     // The QA path rule: a list of non-empty globs (a missing rule holds every QA Report).
+    if (isObject(data.qa)) {
+      for (const key of Object.keys(data.qa)) {
+        if (!QA_KEYS.includes(key)) problems.push(`qa.${key} is not a qa key.`);
+      }
+    }
     const rule = qaAppPathsFromConfig(text);
     if (rule.problem) problems.push(`${rule.problem}.`);
   }
