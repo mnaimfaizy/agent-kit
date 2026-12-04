@@ -256,7 +256,7 @@ export function sbxDriver({ id, call, plan }) {
     );
     allowed.splice(allowed.indexOf(list), 1);
   };
-  const exec = (script, { env = [], workdir = "/workspace", user, stdin } = {}) => {
+  const exec = (script, { env = [], workdir = "/workspace", user, stdin, maxOutput } = {}) => {
     const { args, childEnv } = envArgs(env, plan.launch?.secretEnv ?? [], "-e");
     return sbx(
       [
@@ -270,7 +270,11 @@ export function sbxDriver({ id, call, plan }) {
         "-c",
         script,
       ],
-      { env: childEnv, ...(stdin === undefined ? {} : { stdin }) },
+      {
+        env: childEnv,
+        ...(stdin === undefined ? {} : { stdin }),
+        ...(maxOutput === undefined ? {} : { maxOutput }),
+      },
     );
   };
 
@@ -399,37 +403,20 @@ export function sbxDriver({ id, call, plan }) {
     async installAgent() {},
 
     /**
-     * The archive `script` writes, run as root in the sandbox into a file
-     * there, checked for size, then copied to a private host folder with
-     * `sbx cp` and read (ADR 0047).
+     * The archive `script` writes, run as root in the sandbox and streamed out on `sbx exec`'s
+     * stdout, as the docker driver does (ADR 0047): no file in the sandbox is involved, so
+     * nothing the sandbox's own user can reach (a link, a file it owns, a folder, a FIFO at a
+     * fixed /tmp path) is ever written or read by root.
      */
     async carryOut(script, { maxBytes }) {
-      const inside = "/tmp/agent-kit-carry.tar";
-      const made = await exec(
-        `( ${script} ) > ${inside} || exit 3; [ "$(wc -c < ${inside})" -le ${maxBytes} ] || exit 5`,
-        { user: "root", workdir: null },
-      );
-      if (made.status === 5) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };
-      if (made.status !== 0) {
+      const r = await exec(script, { user: "root", workdir: null, maxOutput: maxBytes });
+      if (r.truncated) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };
+      if (r.status !== 0) {
         return {
-          error: `tar exited ${made.status ?? "abnormally"}: ${firstLine(made.stderr) || "no output"}`,
+          error: `tar exited ${r.status ?? "abnormally"}: ${firstLine(r.stderr) || "no output"}`,
         };
       }
-      const into = mkdtempSync(join(hostDir(), "carry-"));
-      try {
-        const r = await sbx(["cp", `${name}:${inside}`, "."], { cwd: into });
-        if (r.status !== 0)
-          return { error: `sbx cp failed: ${firstLine(r.stderr) || `exit ${r.status}`}` };
-        const entries = readdirSync(into);
-        const file = entries.length === 1 ? join(into, entries[0]) : null;
-        if (file === null || !lstatSync(file).isFile()) return { error: "sbx cp gave no one file" };
-        if (lstatSync(file).size > maxBytes) {
-          return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };
-        }
-        return { data: readFileSync(file) };
-      } finally {
-        rmSync(into, { recursive: true, force: true });
-      }
+      return { data: r.stdout };
     },
 
     /**

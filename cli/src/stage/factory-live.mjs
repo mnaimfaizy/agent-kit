@@ -256,7 +256,14 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
         `mkdir -p ${OUTBOX_PATH} ${SNAPSHOTS_DIR} && chmod 1777 ${OUTBOX_PATH}`,
         { workdir: null, user: "root" },
       );
-      if (made.status !== 0) throw new Error("the sandbox's Outbox folder could not be made");
+      if (made.status !== 0) {
+        const why = String(made.stderr ?? "")
+          .split(String.fromCharCode(10))[0]
+          .trim();
+        throw new StepFailed([
+          `FAILED  the sandbox's Outbox folder could not be made${why ? `: ${why}` : ""}.`,
+        ]);
+      }
       if (!(await syncSnapshot())) {
         throw new StepFailed([
           "FAILED  the first Snapshot could not be put in place (over the size cap, or the sandbox refused it), so the Chief of Staff is not started.",

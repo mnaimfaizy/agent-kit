@@ -352,13 +352,13 @@ describe("the drivers' side of the carry", () => {
   });
 
   it("Docker Sandboxes: writes the archive in the sandbox, copies it out, and renews the sandbox with no rule", async () => {
-    const { writeFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
+    const reply = { truncated: false };
     const { sbxDriver } = await import("../cli/src/deep-scan/sbx-driver.mjs");
     const calls = [];
     const call = async (cmd, args, opts = {}) => {
       calls.push({ cmd, args, opts });
-      if (args[1] === "cp") writeFileSync(join(opts.cwd, "agent-kit-carry.tar"), "TAR");
+      if (args[1] === "exec" && args.at(-1) === "SCRIPT")
+        return { ...ok("TAR"), truncated: reply.truncated };
       if (args[1] === "policy" && args[2] === "ls") {
         return ok(
           JSON.stringify({
@@ -381,16 +381,16 @@ describe("the drivers' side of the carry", () => {
       assert.equal(taken.data?.toString(), "TAR", taken.error);
       const exec = calls[0].args;
       assert.deepEqual(exec.slice(0, 4), ["--no-input", "exec", "-u", "root"]);
+      // Streamed on stdout as root: no file in the sandbox, no /tmp path, no sbx cp.
+      assert.equal(exec.at(-1), "SCRIPT");
+      assert.equal(calls[0].opts.maxOutput, 99);
+      assert.ok(!calls.some((c) => c.args.includes("cp")));
+      assert.ok(!calls.some((c) => c.args.some((x) => /\/tmp\//.test(String(x)))));
+      reply.truncated = true;
       assert.match(
-        exec.at(-1),
-        /^\( SCRIPT \) > \/tmp\/agent-kit-carry\.tar \|\| exit 3; .* -le 99 \] \|\| exit 5$/,
+        (await driver.carryOut("SCRIPT", { maxBytes: 2 * 1024 ** 3 })).error,
+        /larger than 2 GiB/,
       );
-      assert.deepEqual(calls[1].args, [
-        "--no-input",
-        "cp",
-        "agent-kit-deep-abc:/tmp/agent-kit-carry.tar",
-        ".",
-      ]);
       calls.length = 0;
       await driver.renew();
       assert.deepEqual(calls[0].args, ["--no-input", "rm", "--force", "agent-kit-deep-abc"]);

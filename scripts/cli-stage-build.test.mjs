@@ -13,6 +13,7 @@ import { describe, it } from "node:test";
 
 import { tarOf } from "../cli/src/deep-scan/tar.mjs";
 import { runnerFor } from "../cli/src/exec.mjs";
+import { StepFailed } from "../cli/src/deep-scan/steps.mjs";
 import { runStage } from "../cli/src/stage.mjs";
 import {
   createLiveLink,
@@ -231,7 +232,7 @@ describe("the factory-mode Stage's live link", () => {
       timers: fakeTimers(),
       out: (l) => out.push(l),
     });
-    await assert.rejects(link.prepare(), /Outbox folder/);
+    await assert.rejects(link.prepare(), (e) => e instanceof StepFailed);
     assert.ok(driver.calls.filter(([k]) => k === "exec").every(([, , o]) => o.user === "root"));
     // The same failure again is not said twice; a different one still is.
     writeFileSync(join(snapshotDir, "task.json"), '{"n":1}');
@@ -466,6 +467,28 @@ ${res.err}`,
       docker.some((a) => a.includes("rm") && a.includes("--volumes")),
       "sandbox removed",
     );
+  });
+
+  it("prints why and exits 1 when the sandbox's Outbox folder cannot be made", async () => {
+    const res = await runBuild({
+      host: stageHost({
+        extra: {
+          "~mkdir -p /agent-kit/outbox": { status: 1, stderr: "mkdir: read-only file system" },
+        },
+      }),
+    });
+    assert.equal(
+      res.code,
+      1,
+      `${res.out}
+${res.err}`,
+    );
+    assert.match(
+      `${res.out}
+${res.err}`,
+      /FAILED {2}the sandbox's Outbox folder could not be made: mkdir: read-only file system/,
+    );
+    assert.ok(!JSON.stringify(shimCalls(res.host)).includes("--bare"), "the agent was started");
   });
 
   it("never starts the agent when the first Snapshot cannot be put in place", async () => {
