@@ -1485,10 +1485,6 @@ jobs:
             --allowed-paths "$RUNNER_TEMP/factory-plan/allowed-paths.txt" \
             --bundle "$IN/branch.bundle" --result "$IN/implement.json" --base-sha "$BASE_SHA"
 
-      # The Consumer's own GitHub App (ADR 0026): a token for this repository
-      # alone, revoked when the job ends. Minted right before the push, and in
-      # the Factory's build Stage this job alone holds it (an installation
-      # token lasts one hour at most).
       - name: Check the App key is present
         # The key is read here, in the job that declares the environment.
         if: ${{ inputs.factory && inputs.app_id != '' && steps.factory-check.outputs.ending == 'ok' }}
@@ -1497,11 +1493,16 @@ jobs:
           HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
         shell: bash
         run: |
+          set -euo pipefail
           if [ "$HAS_APP_KEY" != true ]; then
             echo "::error title=GitHub App half set::AGENT_KIT_APP_PRIVATE_KEY is missing: store it as the factory-publish environment secret (agent-kit factory setup does), or as a repository secret on a private Free plan."
             exit 1
           fi
 
+      # The Consumer's own GitHub App (ADR 0026): a token for this repository
+      # alone, revoked when the job ends. Minted right before the push, and in
+      # the Factory's build Stage this job alone holds it (an installation
+      # token lasts one hour at most).
       - name: Mint the GitHub App token
         id: app-token
         if: inputs.app_id != '' && (!inputs.factory || steps.factory-check.outputs.ending == 'ok')
