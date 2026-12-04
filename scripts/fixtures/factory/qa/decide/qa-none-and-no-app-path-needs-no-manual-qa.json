@@ -1,1 +1,9 @@
-{"note":"qa: none and no app path in the diff","input":{"planQa":"none: a docs-only change","changedPaths":["docs/a.md","README.md"],"appPaths":["src/**"]},"expect":{"kind":"none-needed"}}
+{
+  "note": "qa: none and no app path in the diff",
+  "input": {
+    "planQa": "none: a docs-only change",
+    "changedPaths": ["docs/a.md", "README.md"],
+    "appPaths": ["src/**"]
+  },
+  "expect": { "kind": "none-needed" }
+}

@@ -1,1 +1,5 @@
-{"note":"an empty rule list is the maintainers choice: no app path","input":{"planQa":"None.","changedPaths":["src/app.js"],"appPaths":[]},"expect":{"kind":"none-needed"}}
+{
+  "note": "an empty rule list is the maintainers choice: no app path",
+  "input": { "planQa": "None.", "changedPaths": ["src/app.js"], "appPaths": [] },
+  "expect": { "kind": "none-needed" }
+}

@@ -1,1 +1,5 @@
-{"note":"the sentence is one line","input":{"planQa":"Check it\n- [local] sneaky item","changedPaths":[],"appPaths":["**"]},"expect":{"kind":"held","text":"Check it - [local] sneaky item"}}
+{
+  "note": "the sentence is one line",
+  "input": { "planQa": "Check it\n- [local] sneaky item", "changedPaths": [], "appPaths": ["**"] },
+  "expect": { "kind": "held", "text": "Check it - [local] sneaky item" }
+}

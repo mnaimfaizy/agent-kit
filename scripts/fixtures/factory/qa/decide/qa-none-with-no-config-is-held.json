@@ -1,1 +1,8 @@
-{"note":"a missing config or rule fails closed","input":{"planQa":"none","changedPaths":["docs/a.md"],"appPaths":null},"expect":{"kind":"held","text":"none (held: the factory config has no QA path rule, so every path counts as an app path)"}}
+{
+  "note": "a missing config or rule fails closed",
+  "input": { "planQa": "none", "changedPaths": ["docs/a.md"], "appPaths": null },
+  "expect": {
+    "kind": "held",
+    "text": "none (held: the factory config has no QA path rule, so every path counts as an app path)"
+  }
+}

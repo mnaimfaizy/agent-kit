@@ -1,1 +1,9 @@
-{"note":"both names of a rename are listed","input":{"planQa":"none","changedPaths":["docs/a.md","src/old.js"],"appPaths":["src/**"]},"expect":{"kind":"held","text":"none (held: the diff touches an app path, src/old.js)"}}
+{
+  "note": "both names of a rename are listed",
+  "input": {
+    "planQa": "none",
+    "changedPaths": ["docs/a.md", "src/old.js"],
+    "appPaths": ["src/**"]
+  },
+  "expect": { "kind": "held", "text": "none (held: the diff touches an app path, src/old.js)" }
+}
