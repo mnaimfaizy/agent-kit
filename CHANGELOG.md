@@ -6,7 +6,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
-- **Patch:** in a Factory run the implement reusable's publish job declares the `factory-publish` environment, so the App key `agent-kit factory setup` stores there is found (a repository secret still works, on a private Free plan); a run without `factory` names no environment. `factory setup` no longer prints the note about the gap, and the **Known gap** in `docs/factory/setup.md` is gone ([#637](https://github.com/mnaimfaizy/agent-kit/issues/637)). **Consumer action:** pin the `factory-build` Caller and the implement reusable at the release that carries this entry, or later; nothing else changes.
+- **Patch:** in a Factory run the implement reusable's publish job declares the `factory-publish` environment, so the App key `agent-kit factory setup` stores there is found (a repository secret still works, on a private Free plan); a run without `factory` names no environment. In a Factory run the `prepare` job, which cannot see an environment secret, checks the App id alone, and the `publish` job checks the key with a named error. `factory setup` no longer prints the note about the gap, and the **Known gap** in `docs/factory/setup.md` is gone ([#637](https://github.com/mnaimfaizy/agent-kit/issues/637)). **Consumer action:** pin the `factory-build` Caller and the implement reusable at the release that carries this entry, or later; nothing else changes.
 
 ## [1.0.0-beta.16] - 2026-12-04
 

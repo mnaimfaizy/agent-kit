@@ -77,23 +77,47 @@ def test_one_app_setting_without_the_other_fails_the_run_with_a_named_cause(name
     check = load(name)["jobs"][FIRST_JOB[name]]["steps"][1]
     assert check["name"] == CHECK, "it runs right after the harness settings check, before any work"
     assert "if" not in check
-    assert check["env"] == {
+    expected = {
         "APP_ID": "${{ inputs.app_id }}",
         # Whether the secret was passed, never its value.
         "HAS_APP_KEY": "${{ secrets.app_private_key != '' }}",
     }
+    if name == IMPLEMENT:
+        # Only the publish job sees an environment secret, so a Factory run checks the key there.
+        expected["FACTORY"] = "${{ inputs.factory }}"
+    assert check["env"] == expected
+    env = {"FACTORY": "false"} if name == IMPLEMENT else {}
     for app_id, has_key in (("", "false"), ("12345", "true")):
-        done = run_script(check["run"], {"APP_ID": app_id, "HAS_APP_KEY": has_key})
+        done = run_script(check["run"], {**env, "APP_ID": app_id, "HAS_APP_KEY": has_key})
         assert done.returncode == 0, (app_id, has_key, done.stdout)
     for app_id, has_key, missing in (
         ("12345", "false", "AGENT_KIT_APP_PRIVATE_KEY"),
         ("", "true", "AGENT_KIT_APP_ID"),
     ):
-        done = run_script(check["run"], {"APP_ID": app_id, "HAS_APP_KEY": has_key})
+        done = run_script(check["run"], {**env, "APP_ID": app_id, "HAS_APP_KEY": has_key})
         assert done.returncode == 1
         assert "::error title=GitHub App half set::" in done.stdout
         assert f"{missing} is missing" in done.stdout
         assert "12345" not in done.stdout
+
+
+def test_a_factory_run_checks_the_key_in_the_publish_job_not_in_prepare() -> None:
+    workflow = load(IMPLEMENT)
+    check = step(workflow["jobs"]["prepare"], CHECK)
+    # In prepare (no environment) an environment-only key reads empty: a Factory run needs the id alone.
+    for app_id, has_key, code in (("12345", "false", 0), ("12345", "true", 0), ("", "false", 1), ("", "true", 1)):
+        done = run_script(check["run"], {"FACTORY": "true", "APP_ID": app_id, "HAS_APP_KEY": has_key})
+        assert done.returncode == code, (app_id, has_key, done.stdout)
+    publish = workflow["jobs"]["publish"]
+    key_check = step(publish, "Check the App key is present")
+    assert "inputs.factory" in key_check["if"] and "inputs.app_id != ''" in key_check["if"]
+    assert key_check["env"] == {"HAS_APP_KEY": "${{ secrets.app_private_key != '' }}"}
+    done = run_script(key_check["run"], {"HAS_APP_KEY": "false"})
+    assert done.returncode == 1
+    assert "AGENT_KIT_APP_PRIVATE_KEY" in done.stdout and "factory-publish" in done.stdout
+    assert run_script(key_check["run"], {"HAS_APP_KEY": "true"}).returncode == 0
+    names = [s.get("name") for s in publish["steps"]]
+    assert names.index(key_check["name"]) < names.index(MINT), "it runs before the mint"
 
 
 @pytest.mark.parametrize("name", FLOWS)
