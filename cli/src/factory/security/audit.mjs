@@ -270,7 +270,7 @@ export function advisoryPayload({ repo, report = "", transcript = "", emptyRepor
     payload: {
       summary: clip(summary, 1024),
       description: clip(body, DESCRIPTION_LIMIT),
-      severity: parsed.max === "none" ? "low" : parsed.max,
+      severity: parsed.max,
       vulnerabilities: [
         {
           package: { ecosystem: "other", name },
