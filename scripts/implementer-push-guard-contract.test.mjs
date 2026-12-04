@@ -107,7 +107,7 @@ describe("implementer push guard contract", () => {
     const kitOwned = readRepo("kit-owned-paths.txt")
       .split("\n")
       .map((line) => line.trim())
-      .filter((line) => line.startsWith(".github/"))
+      .filter((line) => line.startsWith(".github/") && line.endsWith("/"))
       .map((line) => line.slice(".github/".length, -1));
     assert.ok(kitOwned.includes("agent-factory"), "kit-owned-paths.txt lists agent-factory");
     const denied = yml.split('--disallowedTools "')[1].split('"')[0].split(",");
@@ -115,7 +115,11 @@ describe("implementer push guard contract", () => {
     const grep = yml.match(/grep -qE '\^\\\.github\/\(([^)]*)\)\/'/)?.[1].split("|") ?? [];
     for (const dir of ["workflows", "actions", ...kitOwned]) {
       assert.ok(denied.includes(`Edit(./.github/${dir}/**)`), `deny edits under .github/${dir}`);
-      assert.ok(prompt.includes(`.github/${dir}`), `the prompt names .github/${dir}`);
+      assert.match(
+        prompt,
+        new RegExp(`\\.github/${dir}(?![\\w-])`),
+        `the prompt names .github/${dir}`,
+      );
       assert.ok(grep.includes(dir), `the post-agent check covers ${dir}`);
     }
   });
