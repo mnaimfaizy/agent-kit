@@ -68,7 +68,12 @@ function fakeDriver(state) {
     },
     async carryOut(script) {
       calls.push(["carryOut", script]);
-      return { data: outboxTar(state.outbox) };
+      const skip = new Set([...script.matchAll(/--exclude=(\S+)/g)].map((m) => m[1]));
+      return {
+        data: outboxTar(
+          Object.fromEntries(Object.entries(state.outbox).filter(([n]) => !skip.has(n))),
+        ),
+      };
     },
   };
 }
@@ -273,13 +278,41 @@ describe("the factory-mode Stage's live link", () => {
     assert.doesNotMatch(lines[0], /not a plain file/);
   });
 
+  it("delivers a result entry that follows a file over the per-file cap, pump after pump", async () => {
+    const outboxDir = scratch();
+    const state = { outbox: { "2-work.bundle": "x".repeat(MAX_OUTBOX_FILE_BYTES + 1) } };
+    const driver = fakeDriver(state);
+    const link = createLiveLink({
+      driver,
+      snapshotDir: scratch(),
+      outboxDir,
+      timers: fakeTimers(),
+      out() {},
+    });
+    await link.prepare();
+    await link.pump();
+    state.outbox["2-result.json"] = '{"kind":"result"}';
+    await link.pump();
+    await link.pump();
+    assert.equal(readFileSync(join(outboxDir, "2-result.json"), "utf8"), '{"kind":"result"}');
+    assert.ok(!existsSync(join(outboxDir, "2-work.bundle")));
+    const reads = driver.calls.filter(([k]) => k === "carryOut");
+    assert.match(reads.at(-1)[1], /--exclude=2-work\.bundle/);
+  });
+
   it("counts only what is still to be delivered against the Outbox cap", async () => {
     const big = Buffer.alloc(100 * 1024 * 1024);
     const tar = tarOf([
       ...[1, 2, 3].map((n) => ({ path: `${n}-a.bundle`, data: big })),
       { path: "4-result.json", data: Buffer.from("{}") },
     ]);
-    assert.ok(!outboxFiles(tar).files.some((f) => f.name === "4-result.json"));
+    // The one that would pass the total is refused; the small result after it still fits.
+    const first = outboxFiles(tar);
+    assert.deepEqual(
+      first.refused.map((r) => r.name),
+      ["3-a.bundle"],
+    );
+    assert.ok(first.files.some((f) => f.name === "4-result.json"));
     const later = outboxFiles(tar, new Set(["1-a.bundle", "2-a.bundle", "3-a.bundle"]));
     assert.deepEqual(
       later.files.map((f) => f.name),

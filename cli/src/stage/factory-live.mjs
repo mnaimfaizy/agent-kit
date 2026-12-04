@@ -114,11 +114,17 @@ export function outboxFiles(archive, delivered = new Set()) {
     }
     // Already on the host: it counts toward no cap.
     if (delivered.has(name)) continue;
-    total += size;
-    if (size > MAX_OUTBOX_FILE_BYTES || total > MAX_OUTBOX_BYTES) {
+    // Over the per-file cap: refused for good (`forever`), and it counts toward nothing, so it
+    // cannot push later files over the total. Over the total: refused for now only.
+    if (size > MAX_OUTBOX_FILE_BYTES) {
+      refused.push({ name, why: "cap", forever: true });
+      continue;
+    }
+    if (total + size > MAX_OUTBOX_BYTES) {
       refused.push({ name, why: "cap" });
       continue;
     }
+    total += size;
     files.push({ name, data: Buffer.from(data) });
   }
   return { files, refused };
@@ -139,6 +145,8 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
   let generation = 0;
   let lastDigest = null;
   const written = new Set();
+  // Refused for size for good: left out of every later read, as delivered files are.
+  const tooBig = new Set();
   const lastSeen = new Map();
   let timer = null;
   let running = Promise.resolve();
@@ -189,12 +197,13 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
   /** Copy new Outbox files out; `final` writes every file, stable or not. */
   async function syncOutbox(final) {
     // Delivered files are left out of the read, so the caps count what is still to come.
-    const skip = [...written].map((name) => ` --exclude=${name}`).join("");
+    const skip = [...written, ...tooBig].map((name) => ` --exclude=${name}`).join("");
     const taken = await driver.carryOut(`tar -c -f - -C ${OUTBOX_PATH}${skip} .`, {
       maxBytes: MAX_OUTBOX_BYTES + 1024 * 1024,
     });
     if ("error" in taken) return warn(`the Outbox could not be read (${taken.error})`);
     const { files, refused } = outboxFiles(taken.data, written);
+    for (const r of refused) if (r.forever) tooBig.add(r.name);
     const reasons = {
       cap: `over the Outbox cap (${MAX_OUTBOX_FILE_BYTES} bytes a file, ${MAX_OUTBOX_BYTES} in all)`,
       "not a plain file": "not a plain file",
