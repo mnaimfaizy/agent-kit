@@ -7379,6 +7379,10 @@ const buildPullOf = (issue, claims) => {
     : undefined;
 };
 
+/** The Stages that run from `checking`, each under its own Claim. */
+const CHECK_STAGES = ["qa", "security"];
+const CHECK_STAGE_NAMES = { qa: "QA", security: "security" };
+
 /** The marker of the engine's note that a Stage check failed on a head. */
 const checkFailedMarker = (stage, head) =>
   `<!-- factory:check-failed${VERSION_TOKEN} stage=${stage} head=${head} -->`;
@@ -7837,6 +7841,24 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     const next = keepHeld ? held + own : own;
     budget.reservedBy.set(issue.number, next);
     budget.reservedTotal += next - held;
+    return true;
+  };
+
+  /**
+   * Whether the QA or security Stage may start for a task in `checking` under the Daily cap. The
+   * task's reservation holds both Stages while a check has not answered, so admitting one Stage
+   * replaces the reservation with its own cap, and the other Stage's cap is put back at once.
+   */
+  const admitCheckStage = (issue, stage, checkOf) => {
+    if (!budget) return true;
+    const other = stage === "qa" ? "security" : "qa";
+    const otherHeld = !["success", "failure"].includes(checkOf[other]?.state ?? "");
+    if (!admit(issue, stage)) return false;
+    const back = otherHeld ? budget.capFor(other, issue.number) : null;
+    if (back !== null) {
+      budget.reservedBy.set(issue.number, (budget.reservedBy.get(issue.number) ?? 0) + back);
+      budget.reservedTotal += back;
+    }
     return true;
   };
 
@@ -8578,9 +8600,45 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         qa?.state === "failure" ? "qa" : null,
         security?.state === "failure" ? "security" : null,
       ].filter(Boolean);
+      // The QA and security Stages run under their own Claims, as the review Stage does. A
+      // check that answered (`success` or `failure`) ends its Stage; every other state (none,
+      // `pending`, `error`) means the Stage is running or ended without a result.
+      const checkOf = { qa, security };
+      const answered = (stage) =>
+        checkOf[stage]?.state === "success" || checkOf[stage]?.state === "failure";
+      const stageClaims = (stage) => live.filter((c) => c.stage === stage);
+      // Claims already released in this pass (an `error`, an expiry, or an answered Stage's Claim
+      // released `done`): never released twice.
+      const handled = new Set();
+      // Close the Claims of both Stages as the task leaves `checking`, or when a Stage's check
+      // answered: an answered Stage's Claim is always `done`; one still running is
+      // cancelled by its nonce and released `stopped` (never an Attempt), or `expired`.
+      const closeStageClaims = () =>
+        CHECK_STAGES.flatMap((stage) =>
+          stageClaims(stage).flatMap((claim) => {
+            if (handled.has(claim)) return [];
+            // An answered Stage ran to a result (a `failure` is that result, counted through the
+            // failed head, not as a Stage run without one): its Claim is `done`.
+            if (answered(stage)) {
+              return [
+                {
+                  type: "release",
+                  issue: issue.number,
+                  commentId: claim.commentId,
+                  reason: "done",
+                },
+              ];
+            }
+            return cancelAndRelease(
+              issue,
+              claim,
+              expiredNow.includes(claim) ? "expired" : "stopped",
+            );
+          }),
+        );
       if (failedStages.length === 0) {
         if (qa?.state === "success" && securityPassed(security)) {
-          actions.push({
+          actions.push(...closeStageClaims(), {
             type: "set-state",
             issue: issue.number,
             from: "checking",
@@ -8588,9 +8646,90 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             reason: "checks-passed",
           });
           running -= 1;
+          continue;
         }
-        // No check yet, `pending`, or `error`: the Stage has not answered. There
-        // is no Claim to expire in `checking` yet, so the sweep only waits.
+        // Each Stage that has not answered: a live Claim is waited for; an `error` newer than it
+        // releases it `error`, and an expired one is cancelled and released `expired`; then the
+        // Stage starts again under a new Claim, or the task goes to needs-decision once the Stage
+        // has run `max_attempts` times without a result.
+        const starts = [];
+        let exhausted = false;
+        for (const stage of CHECK_STAGES) {
+          if (answered(stage)) {
+            // A Claim an answered Stage left live (its own release not yet written).
+            for (const claim of stageClaims(stage)) {
+              handled.add(claim);
+              actions.push({
+                type: "release",
+                issue: issue.number,
+                commentId: claim.commentId,
+                reason: "done",
+              });
+            }
+            continue;
+          }
+          const liveStage = unexpired.filter((c) => c.stage === stage).at(-1);
+          if (
+            checkOf[stage]?.state === "error" &&
+            liveStage &&
+            Date.parse(checkOf[stage].createdAt) >= Date.parse(liveStage.createdAt)
+          ) {
+            erroredNow.add(liveStage);
+            handled.add(liveStage);
+            actions.push({
+              type: "release",
+              issue: issue.number,
+              commentId: liveStage.commentId,
+              reason: "error",
+            });
+          }
+          for (const claim of expiredNow.filter((c) => c.stage === stage)) {
+            handled.add(claim);
+            actions.push(...cancelAndRelease(issue, claim));
+          }
+          if (unexpired.some((c) => c.stage === stage && !erroredNow.has(c))) continue;
+          const failedRuns = failedOf(stage);
+          if (failedRuns >= cfg.max_attempts) {
+            actions.push(
+              ...askAfterAttempts(
+                issue,
+                `The ${CHECK_STAGE_NAMES[stage]} Stage ran ${failedRuns} times without a result`,
+                failedRuns,
+              ),
+              ...closeStageClaims(),
+              {
+                type: "set-state",
+                issue: issue.number,
+                from: "checking",
+                to: "needs-decision",
+                reason: "attempts-exhausted",
+              },
+            );
+            running -= 1;
+            exhausted = true;
+            break;
+          }
+          starts.push({ stage, attempt: failedRuns + 1 });
+        }
+        if (exhausted) continue;
+        // The Daily cap: a Stage's own cap is reserved with the other Stage's cap still held.
+        for (const { stage, attempt } of starts) {
+          if (!admitCheckStage(issue, stage, checkOf)) continue;
+          const claim = newClaim(stage, issue.number, attempt);
+          actions.push({
+            type: "claim",
+            issue: issue.number,
+            claim,
+            body: renderClaimComment(claim),
+          });
+          actions.push({
+            type: "start-stage",
+            issue: issue.number,
+            stage,
+            attempt,
+            claim: claim.claim,
+          });
+        }
         continue;
       }
       // Either check failing sends the task back to building. The note names
@@ -8629,6 +8768,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             failedAttempts,
           ),
         );
+        actions.push(...closeStageClaims());
         actions.push({
           type: "set-state",
           issue: issue.number,
@@ -8640,6 +8780,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       if (!admit(issue, "build", { keepHeld: true })) continue;
+      actions.push(...closeStageClaims());
       const attempt = lastAttempt(claims, "build") + 1;
       const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });

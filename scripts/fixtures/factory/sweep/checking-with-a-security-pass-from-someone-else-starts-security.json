@@ -1,5 +1,5 @@
 {
-  "note": "A `factory/security` success from another creator is ignored as if absent: wait.",
+  "note": "A `factory/security` success from another creator is ignored as if absent: security starts.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {},
@@ -44,5 +44,26 @@
       ]
     }
   },
-  "expect": []
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a1",
+        "stage": "security",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "security",
+      "attempt": 1,
+      "claim": "n7a1"
+    }
+  ]
 }

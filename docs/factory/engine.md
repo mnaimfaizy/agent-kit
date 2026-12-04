@@ -47,6 +47,8 @@ The engine runs these Stages: **plan, review, QA and security**. It runs **build
 | review   | `review-target`, `review-start`, `review-check`, `stage-release`. **No Launcher run yet:** the review brief and the thread publish are built in the reusable workflow. The Stage check ends `error`. |
 | security | `security-target`, `security-start`, `security-check`, `stage-release`. **No audit yet:** the check is written with the verdict `skipped`, so it reads `failure`, "held for a maintainer".           |
 
+The sweep starts QA and security from `factory:checking` for the Workflow engine ([dispatcher](dispatcher.md)); the Orchestrate engine's own QA and security pipelines are out of scope of that change, and a task on this engine does not reach `checking` yet (below).
+
 Review and security have their place in the engine (the pipeline seam in `cli/src/factory/run/pipelines.mjs`) but not their brief builders or publish steps: they are a follow-up ticket. **Keep the merge gate off (`mode: off` or `shadow`) on this engine until then.** Until the Launcher sets `factory` for build, a task on this engine gets no further than `planned`: the engine never offers the build Stage ([Factory mode in `orchestrate`](orchestrate.md#what-is-not-here-yet)).
 
 The release comment for each Stage run, its Run Record and its collected run folder are written at every teardown: see below.

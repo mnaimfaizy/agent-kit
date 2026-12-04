@@ -1,5 +1,5 @@
 {
-  "note": "#6 is in checking with both Stage checks pending (2000000 each reserved): 4000000 reserved + the plan's 1000000 fits the cap exactly; the build #3 (2000000) does not.",
+  "note": "#6 is in checking with both Stage checks pending and no Claim (2000000 each reserved): QA and security start, and their 4000000 stay reserved, so the plan's 1000000 fits the cap exactly; the build #3 (2000000) does not.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {
@@ -92,6 +92,46 @@
       "issue": 3,
       "code": "daily-cap-wait",
       "message": "the build Stage (cap 2000000) does not fit the Daily cap: 0 spent + 4000000 reserved of 5000000 tokens (budget.daily_tokens): the task waits"
+    },
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "qa",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "qa",
+      "attempt": 1,
+      "claim": "n6a1"
+    },
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "security",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "security",
+      "attempt": 1,
+      "claim": "n6a1"
     },
     {
       "type": "claim",
