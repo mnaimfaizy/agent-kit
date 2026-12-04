@@ -373,7 +373,10 @@ export function sbxDriver({ id, call, plan }) {
       await create("creating the sandbox");
     },
 
-    async copyIn(tar, what) {
+    async copyIn(tar, what, { loosen = true } = {}) {
+      // `loosen: false` (a copy made while the agent runs) only unpacks: the loosening below
+      // walks the tree as root, and a link the agent swaps in between `find` and `chmod` would
+      // make root chmod its target.
       // Streamed to `tar -x` as root over `sbx exec -i`, as the docker driver does: no file the
       // sandbox's own user can reach (a predictable /tmp name it could pre-create or link) is
       // ever involved, so a copy made while the agent runs cannot be swapped under root.
@@ -382,7 +385,9 @@ export function sbxDriver({ id, call, plan }) {
           // Then the sandbox's own user may write there, except the factory-mode Stage's Snapshot
           // (read-only to it) and Outbox (its own mode). /agent-kit itself is never loosened
           // (-mindepth 1): 0777 without the sticky bit would let the agent swap the Snapshot link.
-          `tar -x -f - -C / && { chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit -mindepth 1 \( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true; }`,
+          loosen
+            ? `tar -x -f - -C / && { chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit -mindepth 1 \( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true; }`
+            : "tar -x -f - -C /",
           { user: "root", workdir: null, stdin: tar },
         ),
         what,

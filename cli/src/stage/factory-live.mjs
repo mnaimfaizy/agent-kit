@@ -168,7 +168,9 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
     if (digest === lastDigest) return true;
     generation += 1;
     const dir = `${SNAPSHOTS_DIR}/${generation}`;
-    await driver.copyIn(snapshotTar(files, generation), "copying the Snapshot in");
+    await driver.copyIn(snapshotTar(files, generation), "copying the Snapshot in", {
+      loosen: false,
+    });
     // As root: the generation is root's, and a driver's own copy step may have loosened modes.
     const made = await driver.exec(
       `chown -R root:root ${SNAPSHOTS_DIR} && chmod 0755 ${SNAPSHOTS_DIR} && chmod 1777 /agent-kit && chmod -R a-w,a+rX ${dir}` +

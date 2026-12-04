@@ -99,7 +99,7 @@ const SETUP_ORDER = ["setup", "start", "ready", "seed"];
  *   container: string,
  *   prepare: (steps: object, ctx: { archive: Function, out: Function, branch: string, short: string }) => Promise<void>,
  *   start: (steps: object) => Promise<{ isolation?: string } | void>,
- *   copyIn: (tar: Buffer, what: string) => Promise<void>,
+ *   copyIn: (tar: Buffer, what: string, opts?: { loosen?: boolean }) => Promise<void>,
  *   installAgent: (out: Function) => Promise<void>,
  *   carryOut: (script: string, opts: { maxBytes: number }) => Promise<{ data: Buffer } | { error: string }>,
  *   renew: () => Promise<void>,
