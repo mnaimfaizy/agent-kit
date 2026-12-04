@@ -43,9 +43,8 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       "template",
       "template",
       "create",
-      "cp",
+      // Each copy-in is a tar streamed to `tar -x` over `sbx exec -i`, never `sbx cp`.
       "exec",
-      "cp",
       "exec",
       "policy allow network",
       "exec",
@@ -56,7 +55,6 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       "policy ls",
       "policy allow network",
       "policy ls",
-      "cp",
       "exec",
       "exec",
       // The report's in-sandbox type and size check, before sbx cp.
@@ -71,7 +69,7 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     assert.deepEqual(calls[4], ["template", "ls", "--json"]);
     assert.deepEqual(calls.at(-1).slice(0, 2), ["template", "rm"]);
     assert.equal(readFileSync(join(res.reportDir, "report.md"), "utf8"), REPORT_TEXT);
-    assert.ok(isAgentStep(calls[21]), calls[21].join(" "));
+    assert.ok(isAgentStep(calls[18]), calls[18].join(" "));
     assert.match(res.out, /Network policy: Docker Sandboxes' global policy is deny-all/);
   });
 
@@ -257,21 +255,33 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     });
     const res = await run(dir, [], { host: sbxHost() });
     assert.equal(res.code, 0, res.text);
-    const cp = res.shims.find((c) => c[0] === "sbx" && c[2] === "cp");
-    assert.match(cp[3], /^in-\d+\.tar$/, "a relative host path, never a drive letter");
-    assert.match(cp[4], /^agent-kit-deep-[0-9a-f]+:\/tmp\/agent-kit-in-\d+\.tar$/);
-    const tree = tarEntries(readFileSync(join(res.host.dir, cp.find((a) => a?.stdin).stdin)));
+    // Streamed to `tar -x` as root over `sbx exec -i`: never through a file in the sandbox that
+    // its own user could pre-create or link, never `sbx cp`, never a mount.
+    const unpack = sbxCalls(res).find((a) => /^tar -x -f - -C \//.test(a.at(-1)));
+    assert.ok(unpack, "no streamed unpack");
+    assert.ok(unpack.includes("-i") && unpack.includes("root"), unpack.join(" "));
+    assert.ok(!res.shims.some((c) => c[0] === "sbx" && c[2] === "cp" && /in-\d+\.tar/.test(c[3])));
+    assert.doesNotMatch(unpack.at(-1), /\/tmp\/agent-kit-in/);
+    const stdin = res.shims.find((c) => c[0] === "sbx" && c.some((x) => x?.stdin));
+    const tree = tarEntries(readFileSync(join(res.host.dir, stdin.find((x) => x?.stdin).stdin)));
     const app = tree.find((e) => e.name === "workspace/src/app.js");
-    assert.equal(app.data.toString("utf8"), "committed\n");
-    const unpack = sbxCalls(res)[7];
-    assert.match(unpack.at(-1), /^tar -xf \/tmp\/agent-kit-in-0\.tar -C \/ && rm -f /);
+    assert.equal(app.data.toString("utf8"), "committed" + String.fromCharCode(10));
+    // The sandbox's user may write the kit's folders, but never a factory-mode Snapshot or Outbox.
+    assert.match(
+      unpack.at(-1),
+      /-path \/agent-kit\/snapshots .*-path \/agent-kit\/outbox .*-prune/,
+    );
+    assert.doesNotMatch(unpack.at(-1), /chmod -R a\+rwX [^;]*\/agent-kit/);
+    // /agent-kit itself is never loosened: -mindepth 1 keeps it out of the find, so it is never
+    // 0777 without the sticky bit between the unpack and the root link script.
+    assert.match(unpack.at(-1), /find \/agent-kit -mindepth 1 /);
   });
 
   it("ends before the agent step when unpacking the copied-in tree fails", async () => {
-    const host = sbxHost({ "~tar -xf": { status: 2, stderr: "tar: not found\n" } });
+    const host = sbxHost({ "~tar -x -f -": { status: 2, stderr: "tar: not found\n" } });
     const res = await run(recipeRepo(VALID), [], { host });
     assert.equal(res.code, 1, res.text);
-    assert.match(res.err, /FAILED {2}copying the repository in \(unpacking it\): tar: not found/);
+    assert.match(res.err, /FAILED {2}copying the repository in: tar: not found/);
     assert.ok(!sbxCalls(res).some(isAgentStep));
     assert.equal(untemplated(sbxCalls(res)).at(-1)[0], "rm");
   });

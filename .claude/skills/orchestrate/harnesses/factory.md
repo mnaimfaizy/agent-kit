@@ -1,7 +1,7 @@
 # Factory mode
 
 - **Id:** `factory`
-- **Support Level:** `documented`. The engine's Launcher cannot start a Chief of Staff yet; the Snapshot, the Outbox and the build Stage are tested over fakes (`docs/factory/orchestrate.md`).
+- **Support Level:** `documented`. The engine's Launcher starts a Chief of Staff on sbx only for now (dr12). No real sandbox run has been done: the Snapshot, the Outbox and the build Stage are tested over fakes, so the level stays `documented` (`docs/factory/orchestrate.md`).
 - **Tier:** 1. One Chief of Staff in its own sandbox, started by the Orchestrate engine, never by a person.
 - **Headless run:** none: the engine's Launcher starts every run. Factory mode is not an Executor another Chief of Staff picks, and `harness:` in the config never names it.
 - **Headless QA:** none: factory mode has no QA Delegation. The engine runs QA as its own Stage.
@@ -28,7 +28,7 @@
 
 ## Check before use
 
-- Whether the Launcher mounts the Snapshot read-only and the Outbox writable and live, and reports a Delegation's end to the engine before its sandbox goes. Until it does, the engine does not offer the build Stage.
+- Whether the Launcher reports a Delegation's end to the engine before its sandbox goes. The Launcher copies the Snapshot in read-only and the Outbox out live (no host path is mounted), and sets `factory` on sbx only (the Docker Harness images run as root, which the Stage refuses), so the engine offers the build Stage on sbx only for now.
 - Whether the Chief of Staff's harness is one the model proxy can front.
 - Whether a Delegation's `implement` Stage can read its inbox between turns on each harness.
 - Whether a QA session accepts a host relayed through its brief: not applicable, factory mode starts no QA session.

@@ -80,6 +80,8 @@ export function stageHost({
     [COPY_TRANSCRIPT]: { status: 0, base64: fileTar("agent.log", TRANSCRIPT) },
     [COPY_ERRORS]: { status: 0, base64: fileTar("agent.err", ERROR_OUTPUT) },
     [CARRY]: { status: 0, base64: carryTar() },
+    // The harness's user in the sandbox: not root, as the factory-mode Stage requires.
+    "~id -u": { status: 0, stdout: "1000\n" },
     // The writing Stage's git bundle (null: none).
     ...(bundle === undefined
       ? {}
