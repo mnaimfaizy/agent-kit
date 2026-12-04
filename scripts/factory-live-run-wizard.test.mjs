@@ -1,0 +1,176 @@
+/**
+ * Contract test for scripts/factory-live-run-wizard.sh (#656, part of #643).
+ *
+ * The wizard walks the maintainer through the Factory's first live run. Every
+ * command it runs goes through a stub on PATH that records the call, so no case
+ * here touches GitHub, npm, git or a browser:
+ * - in dry mode the whole wizard runs on scripted input, every stage prints, and no
+ *   external command is called at all (any call to a stub fails the test);
+ * - in a live run where the maintainer says no to everything, no write command runs;
+ * - in a live run where the maintainer says yes, each write runs, in order, and no
+ *   command is given a private key (the wizard never asks for one).
+ */
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const WIZARD = join(ROOT, "scripts", "factory-live-run-wizard.sh");
+const STAGES = 14;
+const roots = [];
+after(() => roots.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+/** Every tool the wizard might call, as a stub that logs its call and exits `exit`. */
+function sandbox({ exit = 99 } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "wizard-"));
+  roots.push(dir);
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const log = join(dir, "calls.log");
+  for (const tool of [
+    "gh",
+    "git",
+    "npx",
+    "npm",
+    "node",
+    "open",
+    "xdg-open",
+    "wslview",
+    "explorer.exe",
+    "systemctl",
+    "aws",
+  ]) {
+    writeFileSync(
+      join(bin, tool),
+      `#!/bin/sh\necho "${tool} $*" >> "${log}"\n` +
+        // A clone makes its folder, as the real one does.
+        (tool === "gh" ? `[ "$1 $2" = "repo clone" ] && mkdir -p "$4"\n` : "") +
+        `exit ${exit}\n`,
+    );
+    chmodSync(join(bin, tool), 0o755);
+  }
+  const work = join(dir, "work");
+  mkdirSync(work);
+  return { dir, bin, log, work };
+}
+
+function run(box, { dry, input }) {
+  const env = {
+    PATH: [box.bin, "/usr/bin", "/bin"].join(delimiter),
+    HOME: box.dir,
+    TERM: "dumb",
+    ...(dry ? { FACTORY_WIZARD_DRY_RUN: "1" } : {}),
+  };
+  // The banner's Enter, the answers, then whatever the case feeds every prompt after them.
+  const answers = ["", "owner/scratch", "v1.0.0-beta.16", "", ""].join("\n") + "\n";
+  const stdin = answers + input.repeat(200);
+  const r = spawnSync("bash", [WIZARD], { cwd: box.work, env, input: stdin, encoding: "utf8" });
+  const calls = existsSync(box.log)
+    ? readFileSync(box.log, "utf8").trim().split("\n").filter(Boolean)
+    : [];
+  return { ...r, calls, out: `${r.stdout}${r.stderr}` };
+}
+
+const stagesRun = (out) => [...out.matchAll(/Stage (\d+)\/(\d+) /g)].map((m) => Number(m[1]));
+const WRITES = [
+  /^gh repo create/,
+  /^gh repo clone/,
+  /^gh secret set/,
+  /^gh variable set/,
+  /^gh issue create/,
+  /^git (add|commit|push)/,
+  / init --factory/,
+  / factory setup/,
+  /^npx/,
+];
+
+describe("the first live run wizard", () => {
+  it("is valid bash and executable", () => {
+    assert.equal(spawnSync("bash", ["-n", WIZARD]).status, 0);
+    assert.ok(readdirSync(join(ROOT, "scripts")).includes("factory-live-run-wizard.sh"));
+  });
+
+  it("runs all its stages in dry mode, calls nothing, and writes nothing", () => {
+    const box = sandbox();
+    const r = run(box, { dry: true, input: "y\n" });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(
+      stagesRun(r.out),
+      Array.from({ length: STAGES }, (_, i) => i + 1),
+    );
+    assert.match(r.out, /DRY RUN: nothing ran/);
+    // Not one stub was called: no gh, git, npx, node or browser.
+    assert.deepEqual(r.calls, [], `a dry run called: ${r.calls.join("; ")}`);
+    // No folder or file appeared in the working directory.
+    assert.deepEqual(readdirSync(box.work), []);
+  });
+
+  it("names whose step each stage is and what proves each fake-only part", () => {
+    const r = run(sandbox(), { dry: true, input: "\n" });
+    assert.equal((r.out.match(/Whose step:/g) ?? []).length, STAGES);
+    assert.match(r.out, /second one|SECOND ruleset/i);
+    assert.match(r.out, /has no QA reusable/);
+    for (const part of ["S3 raw-folder Sink", "systemd unit", "merge gate in shadow"])
+      assert.match(r.out, new RegExp(part));
+    assert.match(r.out, /What proves it live|proves it live/);
+  });
+
+  it("runs no write when the maintainer says no to every question", () => {
+    const box = sandbox({ exit: 0 });
+    const r = run(box, { dry: false, input: "n\n" });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(
+      stagesRun(r.out),
+      Array.from({ length: STAGES }, (_, i) => i + 1),
+    );
+    const writes = r.calls.filter((c) => WRITES.some((w) => w.test(c)));
+    assert.deepEqual(writes, [], `a write ran without a yes: ${writes.join("; ")}`);
+    assert.match(r.out, /still to do by hand/);
+  });
+
+  it("runs each write only after a yes, in order, and never handles a private key", () => {
+    const box = sandbox({ exit: 0 });
+    const r = run(box, { dry: false, input: "y\n" });
+    assert.equal(r.status, 0, r.out);
+    const at = (re) => r.calls.findIndex((c) => re.test(c));
+    const order = [
+      /^gh repo create owner\/scratch --private/,
+      /^gh repo clone owner\/scratch/,
+      / init --factory --yes --tag v1\.0\.0-beta\.16 --codeowners @owner/,
+      /^git push/,
+      / factory setup --repo owner\/scratch/,
+      /^gh variable set AGENT_KIT_FACTORY_ENABLED --body true --repo owner\/scratch/,
+      /^gh issue create --repo owner\/scratch/,
+    ];
+    const idx = order.map(at);
+    assert.ok(
+      idx.every((i) => i >= 0),
+      `missing a step: ${JSON.stringify(idx)}\n${r.calls.join("\n")}`,
+    );
+    assert.deepEqual(
+      [...idx].sort((a, b) => a - b),
+      idx,
+      "the writes ran out of order",
+    );
+    // The Kill switch comes after setup, and the model key comes from gh's own prompt.
+    assert.ok(at(/^gh secret set CLAUDE_CODE_OAUTH_TOKEN/) >= 0);
+    assert.ok(!r.calls.some((c) => /AGENT_KIT_APP_PRIVATE_KEY|BEGIN .*PRIVATE KEY/.test(c)));
+    // The stages (below the library's marker) never read a secret or write an env file.
+    const stages = readFileSync(WIZARD, "utf8").split("STAGES: the first live run")[1];
+    assert.doesNotMatch(stages, /ask_secret|write_env|set_secret|read -rs/);
+  });
+});
