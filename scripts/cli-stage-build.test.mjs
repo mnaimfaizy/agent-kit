@@ -268,9 +268,15 @@ describe("agent-kit stage build", () => {
       },
     });
     assert.equal(res.code, 0, `${res.out}\n${res.err}`);
-    const everything = JSON.stringify(shimCalls(res.host)) + JSON.stringify(res.envs);
+    // What reached the sandbox is in the docker calls; the host's own environment is not.
+    const sandboxSide = JSON.stringify(shimCalls(res.host));
     for (const name of ["GITHUB_TOKEN", "GH_TOKEN", "GITHUB_PAT", "ghp_", "github_pat_"]) {
-      assert.ok(!everything.includes(name), `${name} reached the sandbox`);
+      assert.ok(!sandboxSide.includes(name), `${name} reached the sandbox`);
+    }
+    for (const env of res.envs) {
+      for (const name of ["GITHUB_TOKEN", "GH_TOKEN", "GITHUB_PAT"]) {
+        assert.ok(!Object.hasOwn(env, name), `${name} is in a spawned command's environment`);
+      }
     }
     const runs = shimCalls(res.host).filter(([cli, verb]) => cli === "docker" && verb === "run");
     for (const run of runs) {
