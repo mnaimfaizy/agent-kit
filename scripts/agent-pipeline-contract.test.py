@@ -48,8 +48,8 @@ def test_implementer_limits_and_caller_owned_verify() -> None:
     step = _step(data, "Prevent workflow edits by implementer")
     # Backstop for the pre-push guard: same paths, both trees.
     assert (
-        r"grep -qE '^\.github/(workflows|actions|agent-runtime|agent-pipeline|security-audit|agent-review-response|agent-factory)/'"
-        in step
+        r"grep -qE '^\.github/(workflows|actions|agent-runtime|agent-pipeline|security-audit|"
+        r"agent-review-response|agent-factory)/'" in step
     )
     assert "cannot edit .github/workflows, .github/actions, or kit-owned .github/ files" in step
 
