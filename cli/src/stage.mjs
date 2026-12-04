@@ -857,7 +857,7 @@ async function launch({
 
   const names = inputs.map((input) => input.name);
   const preamble = definition.briefPreamble(shape, names, { setup: sandbox.setup !== null });
-  const text = `${preamble}${brief}`;
+  const text = `${preamble}${live === null ? brief : definition.sandboxBrief(brief, live)}`;
   await driver.copyIn(
     tarOf([
       { path: "agent-kit", dir: true },

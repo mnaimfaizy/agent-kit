@@ -40,6 +40,8 @@ export const MAX_OUTBOX_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_OUTBOX_BYTES = 256 * 1024 * 1024;
 /** The most a Snapshot holds. */
 export const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
+/** A Delegation's bundle (`delegations/<id>.bundle`) is counted apart, so a few of them never starve the Snapshot's facts. */
+export const MAX_SNAPSHOT_BUNDLES_BYTES = 256 * 1024 * 1024;
 /** How often the Snapshot is re-copied in and the Outbox copied out while the agent runs. */
 export const PUMP_MS = 2_000;
 
@@ -55,6 +57,22 @@ export const DOCS_PAGE = "factory/engine.md";
 /** A stopped run's Outbox is read as far as it got; the engine checks it. */
 export const markStopped = (data) => data;
 export const stoppedNote = () => "the engine reads the Outbox as it stands";
+
+/**
+ * The brief with the engine's host folders replaced by the sandbox's own paths: the sandbox
+ * mounts no host path, so a host path in the brief names nothing the agent can reach.
+ */
+export function sandboxBrief(brief, { snapshotDir, outboxDir }) {
+  const named = (dir) => [...new Set([dir, dir.replaceAll("\\", "/")])];
+  let text = brief;
+  // Longest first, so one folder inside the other is not half replaced.
+  const pairs = [
+    ...named(snapshotDir).map((d) => [d, SNAPSHOT_PATH]),
+    ...named(outboxDir).map((d) => [d, OUTBOX_PATH]),
+  ].sort((a, b) => b[0].length - a[0].length);
+  for (const [host, inside] of pairs) text = text.split(host).join(inside);
+  return text;
+}
 
 export const PROMPT = `Read the brief at ${BRIEF_PATH} and follow it exactly. Your Snapshot is ${SNAPSHOT_PATH} (read-only); write your Outbox entries to ${OUTBOX_PATH}.\n`;
 

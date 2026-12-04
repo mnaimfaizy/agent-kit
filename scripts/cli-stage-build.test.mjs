@@ -14,7 +14,13 @@ import { describe, it } from "node:test";
 import { tarOf } from "../cli/src/deep-scan/tar.mjs";
 import { runnerFor } from "../cli/src/exec.mjs";
 import { runStage } from "../cli/src/stage.mjs";
-import { createLiveLink, outboxFiles, snapshotTar } from "../cli/src/stage/factory-live.mjs";
+import {
+  createLiveLink,
+  outboxFiles,
+  readTree,
+  snapshotTar,
+} from "../cli/src/stage/factory-live.mjs";
+import { sandboxBrief } from "../cli/src/stage/build.mjs";
 import {
   fakeTimers,
   makeRepo,
@@ -52,9 +58,9 @@ function fakeDriver(state) {
     async copyIn(tar) {
       calls.push(["copyIn", tar]);
     },
-    async exec(script) {
-      calls.push(["exec", script]);
-      return { status: 0 };
+    async exec(script, opts) {
+      calls.push(["exec", script, opts]);
+      return state.execStatus ? { status: state.execStatus(script, opts) } : { status: 0 };
     },
     async carryOut(script) {
       calls.push(["carryOut", script]);
@@ -172,6 +178,85 @@ describe("the factory-mode Stage's live link", () => {
       ["ok.json"],
     );
     assert.ok(refused.includes("link.json"));
+  });
+
+  it("runs the Snapshot and Outbox setup as root, and says why when it fails, once per reason", async () => {
+    const state = { outbox: {}, execStatus: (script, opts) => (opts?.user === "root" ? 1 : 0) };
+    const snapshotDir = scratch();
+    writeFileSync(join(snapshotDir, "task.json"), "{}");
+    const out = [];
+    const driver = fakeDriver(state);
+    const link = createLiveLink({
+      driver,
+      snapshotDir,
+      outboxDir: scratch(),
+      timers: fakeTimers(),
+      out: (l) => out.push(l),
+    });
+    await assert.rejects(link.prepare(), /Outbox folder/);
+    assert.ok(driver.calls.filter(([k]) => k === "exec").every(([, , o]) => o.user === "root"));
+    // The same failure again is not said twice; a different one still is.
+    writeFileSync(join(snapshotDir, "task.json"), '{"n":1}');
+    state.execStatus = () => 0;
+    await link.pump();
+    state.execStatus = (script) => (script.includes("ln -sfn") ? 1 : 0);
+    writeFileSync(join(snapshotDir, "task.json"), '{"n":2}');
+    await link.pump();
+    writeFileSync(join(snapshotDir, "task.json"), '{"n":3}');
+    await link.pump();
+    assert.equal(out.filter((l) => /could not be put in place/.test(l)).length, 1);
+  });
+
+  it("counts only what is still to be delivered against the Outbox cap", async () => {
+    const big = Buffer.alloc(100 * 1024 * 1024);
+    const tar = tarOf([
+      ...[1, 2, 3].map((n) => ({ path: `${n}-a.bundle`, data: big })),
+      { path: "4-result.json", data: Buffer.from("{}") },
+    ]);
+    assert.ok(!outboxFiles(tar).files.some((f) => f.name === "4-result.json"));
+    const later = outboxFiles(tar, new Set(["1-a.bundle", "2-a.bundle", "3-a.bundle"]));
+    assert.deepEqual(
+      later.files.map((f) => f.name),
+      ["4-result.json"],
+    );
+    assert.deepEqual(later.refused, []);
+  });
+
+  it("leaves the files already delivered out of the next Outbox read", async () => {
+    const state = { outbox: { "1-result.json": "{}" } };
+    const driver = fakeDriver(state);
+    const link = createLiveLink({
+      driver,
+      snapshotDir: scratch(),
+      outboxDir: scratch(),
+      timers: fakeTimers(),
+      out() {},
+    });
+    await link.prepare();
+    await link.pump();
+    await link.pump();
+    await link.pump();
+    const reads = driver.calls.filter(([k]) => k === "carryOut").map(([, c]) => c);
+    assert.ok(reads.at(-1).includes("--exclude=1-result.json"), reads.at(-1));
+  });
+
+  it("counts a Delegation's bundles apart from the Snapshot's facts", () => {
+    const dir = scratch();
+    mkdirSync(join(dir, "delegations"));
+    writeFileSync(join(dir, "snapshot.json"), "12345");
+    writeFileSync(join(dir, "delegations", "d1.bundle"), Buffer.alloc(40));
+    assert.equal(readTree(dir, 10, 100).length, 2);
+    assert.equal(readTree(dir, 10, 30), null);
+    assert.equal(readTree(dir, 4, 100), null);
+  });
+
+  it("gives the agent the sandbox's paths and no host path in its brief", () => {
+    const win = "C:\\run\\outbox";
+    const brief = `/orchestrate --factory /home/x/run/snapshot\n\nYour Outbox is ${win}.\n`;
+    const text = sandboxBrief(brief, { snapshotDir: "/home/x/run/snapshot", outboxDir: win });
+    assert.match(text, /--factory \/agent-kit\/snapshot\n/);
+    assert.match(text, /Outbox is \/agent-kit\/outbox\./);
+    assert.ok(!text.includes("/home/x") && !text.includes("C:"));
   });
 
   it("snapshotTar names one generation", () => {

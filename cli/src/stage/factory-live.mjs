@@ -20,6 +20,7 @@ import { tarOf } from "../deep-scan/tar.mjs";
 import {
   MAX_OUTBOX_BYTES,
   MAX_OUTBOX_FILE_BYTES,
+  MAX_SNAPSHOT_BUNDLES_BYTES,
   MAX_SNAPSHOT_BYTES,
   OUTBOX_PATH,
   PUMP_MS,
@@ -30,17 +31,20 @@ import {
 const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** The regular files under `dir`, as `{ path, data }` with `/` paths; null when over `max` bytes. */
-export function readTree(dir, max = MAX_SNAPSHOT_BYTES) {
+export function readTree(dir, max = MAX_SNAPSHOT_BYTES, maxBundles = MAX_SNAPSHOT_BUNDLES_BYTES) {
   const files = [];
   let total = 0;
+  let bundles = 0;
   const walk = (rel) => {
     for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
       const path = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile()) {
         const data = readFileSync(join(dir, path));
-        total += data.length;
-        if (total > max) throw new RangeError("snapshot too large");
+        // A Delegation's bundle has a cap of its own.
+        if (/^delegations\/[^/]+\.bundle$/.test(path)) bundles += data.length;
+        else total += data.length;
+        if (total > max || bundles > maxBundles) throw new RangeError("snapshot too large");
         files.push({ path, data });
       }
     }
@@ -81,7 +85,7 @@ export function snapshotTar(files, generation) {
  * The flat regular files of a tar the sandbox wrote: `{ files, refused }`. A link, a folder
  * below the top, a name that is not plain, or a file over the cap is refused, never read.
  */
-export function outboxFiles(archive) {
+export function outboxFiles(archive, delivered = new Set()) {
   const files = [];
   const refused = [];
   let total = 0;
@@ -107,6 +111,8 @@ export function outboxFiles(archive) {
       refused.push(name);
       continue;
     }
+    // Already on the host: it counts toward no cap.
+    if (delivered.has(name)) continue;
     total += size;
     if (size > MAX_OUTBOX_FILE_BYTES || total > MAX_OUTBOX_BYTES) {
       refused.push(name);
@@ -136,26 +142,33 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
   let timer = null;
   let running = Promise.resolve();
   let stopped = false;
-  let warned = false;
+  // Once per distinct reason, so a later, different problem is never silent.
+  const warned = new Set();
   const warn = (what) => {
-    if (warned) return;
-    warned = true;
+    if (warned.has(what)) return;
+    warned.add(what);
     out(`Live link: ${what}; the engine reads what has come out.`);
   };
 
   /** Copy the host's Snapshot in as a new read-only generation, when it changed. */
   async function syncSnapshot() {
     const files = readTree(snapshotDir);
-    if (files === null) return warn("the Snapshot is over the size cap, so it is not copied in");
+    if (files === null) {
+      return warn(
+        "the Snapshot is over the size cap, so the Chief of Staff keeps reading the last one it has",
+      );
+    }
     const digest = digestOf(files);
     if (digest === lastDigest) return;
     generation += 1;
     const dir = `${SNAPSHOTS_DIR}/${generation}`;
     await driver.copyIn(snapshotTar(files, generation), "copying the Snapshot in");
+    // As root: the generation is root's, and a driver's own copy step may have loosened modes.
     const made = await driver.exec(
-      `chmod -R a-w,a+rX ${dir} && ln -sfn ${dir} ${SNAPSHOT_PATH}` +
+      `chown -R root:root ${SNAPSHOTS_DIR} && chmod 0755 ${SNAPSHOTS_DIR} && chmod -R a-w,a+rX ${dir}` +
+        ` && chmod 1777 ${OUTBOX_PATH} && ln -sfn ${dir} ${SNAPSHOT_PATH}` +
         ` && for old in ${SNAPSHOTS_DIR}/*; do [ "$old" = ${dir} ] || { chmod -R u+w "$old"; rm -rf "$old"; }; done`,
-      { workdir: null },
+      { workdir: null, user: "root" },
     );
     if (made.status !== 0) return warn("the Snapshot could not be put in place");
     lastDigest = digest;
@@ -163,11 +176,13 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
 
   /** Copy new Outbox files out; `final` writes every file, stable or not. */
   async function syncOutbox(final) {
-    const taken = await driver.carryOut(`tar -c -f - -C ${OUTBOX_PATH} .`, {
+    // Delivered files are left out of the read, so the caps count what is still to come.
+    const skip = [...written].map((name) => ` --exclude=${name}`).join("");
+    const taken = await driver.carryOut(`tar -c -f - -C ${OUTBOX_PATH} .${skip}`, {
       maxBytes: MAX_OUTBOX_BYTES + 1024 * 1024,
     });
     if ("error" in taken) return warn(`the Outbox could not be read (${taken.error})`);
-    const { files, refused } = outboxFiles(taken.data);
+    const { files, refused } = outboxFiles(taken.data, written);
     if (refused.length) warn(`${refused.length} Outbox entries were refused (not a plain file)`);
     const ready = files.filter(({ name, data }) => {
       if (written.has(name)) return false;
@@ -207,7 +222,7 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
       mkdirSync(outboxDir, { recursive: true });
       const made = await driver.exec(
         `mkdir -p ${OUTBOX_PATH} ${SNAPSHOTS_DIR} && chmod 1777 ${OUTBOX_PATH}`,
-        { workdir: null },
+        { workdir: null, user: "root" },
       );
       if (made.status !== 0) throw new Error("the sandbox's Outbox folder could not be made");
       await syncSnapshot();
