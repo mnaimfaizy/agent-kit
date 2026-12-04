@@ -135,8 +135,8 @@ export function planFactoryInit({ runner, root, snap, answers, engine, force, pl
   try {
     // Both engines get every Kit-owned path, the bundle folder included: the Orchestrate engine
     // runs the sweep from the CLI, but it reads `planner-header-prompt.md` (and the other files
-    // of `.github/agent-factory/`) from the checked-out commit, so a Consumer cannot plan
-    // without them. `upgrade` replaces the same folder whole.
+    // of `.github/agent-factory/`) from the default branch's remote head, so a Consumer cannot plan
+    // without them once they are merged. `upgrade` replaces the same folder whole.
     const kit = planKitOwned({ runner, root, snap, force });
     conflicts.push(...kit.conflicts);
     writes.push(...kit.writes);
