@@ -9927,7 +9927,7 @@ function runSecurityCheck({ gh, env, args, out, err, appendOutput }) {
 // cli/src/factory/build/command.mjs. `review-target`, `review-start` and
 // `review-check` are the review Stage's trusted steps (the `factory-review`
 // Caller's own jobs): see cli/src/factory/review/command.mjs. `qa-target`,
-// `qa-start` and `qa-check` are the QA Stage's (the `factory-qa` Caller's own
+// `qa-start`, `qa-declare` and `qa-check` are the QA Stage's (the `factory-qa` Caller's own
 // jobs): see cli/src/factory/qa/command.mjs. `security-target`, `security-start`
 // and `security-check` are the security Stage's (the `factory-security` Caller's
 // own jobs): see cli/src/factory/security/command.mjs. `stage-limits` and
@@ -9996,6 +9996,8 @@ if (command === undefined) {
   process.exitCode = runQaTarget({ ...io, args: rest, appendOutput });
 } else if (command === "qa-start") {
   process.exitCode = runQaStart({ ...io, args: rest });
+} else if (command === "qa-declare") {
+  process.exitCode = runQaDeclare({ ...io, args: rest });
 } else if (command === "qa-check") {
   process.exitCode = runQaCheck({ ...io, args: rest, appendOutput });
 } else if (command === "security-target") {
@@ -10014,7 +10016,7 @@ if (command === undefined) {
   process.exitCode = runMergeRecord({ ...io, args: rest });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-check, security-target, security-start, security-check, stage-limits, stage-release, merge-run or merge-record`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-declare, qa-check, security-target, security-start, security-check, stage-limits, stage-release, merge-run or merge-record`,
   );
   process.exitCode = 2;
 }

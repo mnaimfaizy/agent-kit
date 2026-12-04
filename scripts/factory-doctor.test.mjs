@@ -168,6 +168,10 @@ describe("file checks (run in CI mode too)", () => {
       (c) => (c.budget.daily_tokens = "5"),
       (c) => (c.merge.mode = "auto"),
       (c) => (c.max_running = 0),
+      // The QA path rule (#646): a list of non-empty globs, or nothing.
+      (c) => (c.qa = { app_paths: "src/**" }),
+      (c) => (c.qa = { app_paths: [""] }),
+      (c) => (c.qa = {}),
     ]) {
       const dir = makeConsumer(tmp, { files: { ".github/factory/config.json": config(edit) } });
       const r = await check("factory-config", { ci: true }, dir);
