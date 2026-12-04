@@ -31,9 +31,9 @@
 //   (986-987), removed with `sbx policy rm network --sandbox --resource` for
 //   the cut (1148, 1179-1180); `sbx policy ls <sandbox> --json` (812, 822)
 //   then shows, from the host, that no network allow is left.
-// - Files move with `sbx cp`, whose host side is a path, not stdin (377-408):
-//   tars are written to a private host folder and unpacked inside; the
-//   report is copied into a private host folder and checked there.
+// - Files move in over `sbx exec -i` (a tar streamed to `tar -x` as root, no
+//   file the sandbox's user can reach), and out with `sbx cp`, whose host side
+//   is a path: the report is copied into a private host folder and checked there.
 // - The model route (#370): the key-injecting model proxy listens on the
 //   host's 127.0.0.1, which the sandbox calls as host.docker.internal:<its
 //   port>, and one per-sandbox rule allows only that, which sbx's policy
@@ -239,7 +239,6 @@ export function sbxDriver({ id, call, plan }) {
   /** The per-sandbox allow rules in place, as their resource lists. */
   const allowed = [];
   let host = null; // a private host folder for the files sbx cp moves
-  let copies = 0;
   let modelRoute = null; // the one allow rule the scan may have
   let modelProxy = null;
 
@@ -257,11 +256,12 @@ export function sbxDriver({ id, call, plan }) {
     );
     allowed.splice(allowed.indexOf(list), 1);
   };
-  const exec = (script, { env = [], workdir = "/workspace", user } = {}) => {
+  const exec = (script, { env = [], workdir = "/workspace", user, stdin, maxOutput } = {}) => {
     const { args, childEnv } = envArgs(env, plan.launch?.secretEnv ?? [], "-e");
     return sbx(
       [
         "exec",
+        ...(stdin === undefined ? [] : ["-i"]),
         ...(user ? ["-u", user] : []),
         ...args,
         ...(workdir ? ["-w", workdir] : []),
@@ -270,7 +270,11 @@ export function sbxDriver({ id, call, plan }) {
         "-c",
         script,
       ],
-      { env: childEnv },
+      {
+        env: childEnv,
+        ...(stdin === undefined ? {} : { stdin }),
+        ...(maxOutput === undefined ? {} : { maxOutput }),
+      },
     );
   };
 
@@ -373,24 +377,24 @@ export function sbxDriver({ id, call, plan }) {
       await create("creating the sandbox");
     },
 
-    async copyIn(tar, what) {
-      const file = `in-${copies++}.tar`;
-      writeFileSync(join(hostDir(), file), tar, { mode: 0o600 });
-      const inside = `/tmp/agent-kit-${file}`;
-      try {
-        // Relative to the private folder, so a Windows drive letter is never
-        // read as a sandbox name.
-        must(await sbx(["cp", file, `${name}:${inside}`], { cwd: hostDir() }), what);
-      } finally {
-        rmSync(join(hostDir(), file), { force: true });
-      }
+    async copyIn(tar, what, { loosen = true } = {}) {
+      // `loosen: false` (a copy made while the agent runs) only unpacks: the loosening below
+      // walks the tree as root, and a link the agent swaps in between `find` and `chmod` would
+      // make root chmod its target.
+      // Streamed to `tar -x` as root over `sbx exec -i`, as the docker driver does: no file the
+      // sandbox's own user can reach (a predictable /tmp name it could pre-create or link) is
+      // ever involved, so a copy made while the agent runs cannot be swapped under root.
       must(
         await exec(
-          // Unpacked as root; then the sandbox's own user may write there.
-          `tar -xf ${inside} -C / && rm -f ${inside} && { chmod -R a+rwX /workspace /agent-kit 2>/dev/null || true; }`,
-          { user: "root", workdir: null },
+          // Then the sandbox's own user may write there, except the factory-mode Stage's Snapshot
+          // (read-only to it) and Outbox (its own mode). /agent-kit itself is never loosened
+          // (-mindepth 1): 0777 without the sticky bit would let the agent swap the Snapshot link.
+          loosen
+            ? `tar -x -f - -C / && { chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit -mindepth 1 \( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true; }`
+            : "tar -x -f - -C /",
+          { user: "root", workdir: null, stdin: tar },
         ),
-        `${what} (unpacking it)`,
+        what,
         { showOutput: true },
       );
     },
@@ -399,37 +403,20 @@ export function sbxDriver({ id, call, plan }) {
     async installAgent() {},
 
     /**
-     * The archive `script` writes, run as root in the sandbox into a file
-     * there, checked for size, then copied to a private host folder with
-     * `sbx cp` and read (ADR 0047).
+     * The archive `script` writes, run as root in the sandbox and streamed out on `sbx exec`'s
+     * stdout, as the docker driver does (ADR 0047): no file in the sandbox is involved, so
+     * nothing the sandbox's own user can reach (a link, a file it owns, a folder, a FIFO at a
+     * fixed /tmp path) is ever written or read by root.
      */
     async carryOut(script, { maxBytes }) {
-      const inside = "/tmp/agent-kit-carry.tar";
-      const made = await exec(
-        `( ${script} ) > ${inside} || exit 3; [ "$(wc -c < ${inside})" -le ${maxBytes} ] || exit 5`,
-        { user: "root", workdir: null },
-      );
-      if (made.status === 5) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };
-      if (made.status !== 0) {
+      const r = await exec(script, { user: "root", workdir: null, maxOutput: maxBytes });
+      if (r.truncated) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };
+      if (r.status !== 0) {
         return {
-          error: `tar exited ${made.status ?? "abnormally"}: ${firstLine(made.stderr) || "no output"}`,
+          error: `tar exited ${r.status ?? "abnormally"}: ${firstLine(r.stderr) || "no output"}`,
         };
       }
-      const into = mkdtempSync(join(hostDir(), "carry-"));
-      try {
-        const r = await sbx(["cp", `${name}:${inside}`, "."], { cwd: into });
-        if (r.status !== 0)
-          return { error: `sbx cp failed: ${firstLine(r.stderr) || `exit ${r.status}`}` };
-        const entries = readdirSync(into);
-        const file = entries.length === 1 ? join(into, entries[0]) : null;
-        if (file === null || !lstatSync(file).isFile()) return { error: "sbx cp gave no one file" };
-        if (lstatSync(file).size > maxBytes) {
-          return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };
-        }
-        return { data: readFileSync(file) };
-      } finally {
-        rmSync(into, { recursive: true, force: true });
-      }
+      return { data: r.stdout };
     },
 
     /**

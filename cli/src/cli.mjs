@@ -555,7 +555,11 @@ export async function main(argv, io) {
   }
   // `stage` takes its Stage's name; no other command takes an argument.
   if (command === "stage") {
-    const names = Object.keys(STAGE_COMMANDS).join(", ");
+    // `build` runs in process, from the engine (it has no flags for its folders): not a shell Stage.
+    const names = Object.entries(STAGE_COMMANDS)
+      .filter(([, definition]) => !definition.FACTORY)
+      .map(([name]) => name)
+      .join(", ");
     if (!rest.length) {
       stderr(`stage needs a Stage name: ${names}`);
       return 2;

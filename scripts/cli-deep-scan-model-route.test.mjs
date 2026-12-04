@@ -578,7 +578,6 @@ describe("on Docker Sandboxes, the model route is one per-sandbox rule for the p
       "policy ls",
       "policy allow network",
       "policy ls",
-      "cp",
       "exec",
       "exec",
       // The report's in-sandbox type and size check, before sbx cp.
