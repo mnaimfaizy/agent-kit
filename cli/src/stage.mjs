@@ -889,6 +889,7 @@ async function launch({
   clocks.begin("scan", limits.scanMinutes);
   /** @type {import("./exec.mjs").StartResult | null} null when a limit stopped it */
   let agent = null;
+  let linked = false;
   // The factory-mode Stage's Snapshot goes in read-only before the agent starts, and is
   // re-copied, with the Outbox copied out, while it runs and once more after it.
   const link = live === null ? null : createLiveLink({ driver, out, ...live });
@@ -897,6 +898,7 @@ async function launch({
     // before the agent starts, and refuse (the sandbox is torn down) when it is root or unknown.
     if (link) await requireNonRootHarness(driver);
     if (link) await link.prepare();
+    linked = true;
     link?.start();
     agent = await driver.exec(
       agentScript({ plan, report: definition.RESULT_PATH, workspace: definition.WORKSPACE }),
@@ -905,7 +907,8 @@ async function launch({
   } catch (e) {
     if (!(e instanceof LimitReached)) throw e;
   } finally {
-    await link?.finish();
+    // Only a link that was prepared has an Outbox to read.
+    if (linked) await link?.finish();
   }
   clocks.end();
   if (agent && agent.stdout.toString("utf8").split(/\r?\n/).includes(turnsMarker(plan))) {

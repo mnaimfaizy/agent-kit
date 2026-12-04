@@ -389,6 +389,13 @@ describe("agent-kit stage build", () => {
     assert.match(`${res.out}\n${res.err}`, /runs as root/);
     const docker = shimCalls(res.host).filter(([cli]) => cli === "docker");
     assert.ok(!JSON.stringify(docker).includes("--bare"), "the agent was started");
+    // No Outbox was made, so none is read and no Live link warning joins the refusal.
+    assert.ok(!JSON.stringify(docker).includes("-C /agent-kit/outbox"), "the Outbox was read");
+    assert.doesNotMatch(
+      `${res.out}
+${res.err}`,
+      /Live link/,
+    );
     assert.ok(
       docker.some((a) => a.includes("rm") && a.includes("--volumes")),
       "sandbox removed",
