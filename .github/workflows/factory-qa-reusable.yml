@@ -1,0 +1,63 @@
+name: factory-qa-reusable
+
+# The Factory's QA Stage declares QA, with no agent (ADR 0048): one trusted job,
+# called by the `factory-qa` Caller between its `start` and `check` jobs. It runs
+# the Kit-owned bundle from the default branch's checkout, decides from the
+# latest valid plan comment's `qa` and the pull request's final diff under the
+# maintainer's path rule (`qa.app_paths` in the factory config), and posts the
+# QA Report as the engine: "no manual QA needed" only when the plan and the rule
+# both say so, otherwise a held report a person must clear. It never posts a
+# failed report and never a `passed` one for QA it did not run.
+#
+# No agent, no Launcher and no secret: the job holds GITHUB_TOKEN with
+# `contents: read`, `issues: read` (the plan comment) and `pull-requests: write`
+# (the report comment) and nothing else, so the report's author is the Workflow
+# engine's identity, the one `check` reads. It checks no pull request code out:
+# the bundle is the default branch's, and every input arrives through env.
+#
+# The seam: the decision step (cli/src/factory/qa/decide.mjs) hands the report
+# and the post a verdict. A later headless `qa-plan` or `manual-qa` on a QA Stack
+# replaces that step, and neither this file's inputs nor the Caller change.
+
+on:
+  workflow_call:
+    inputs:
+      issue_number:
+        description: "The task's issue number: its plan comment is read from it."
+        required: true
+        type: string
+      pr_number:
+        description: "The pull request of the task's newest build Attempt: the report is posted on it."
+        required: true
+        type: string
+      head_sha:
+        description: "The full commit sha the report is for; it must still be the pull request's head."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+jobs:
+  declare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      # The bundle always comes from the default branch's tip, never the pull request's.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Declare QA and post the QA Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          PR: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: node .github/agent-factory/sweep.mjs qa-declare --issue "$ISSUE" --pr "$PR" --sha "$HEAD_SHA"

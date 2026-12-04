@@ -40,12 +40,12 @@ Every `--poll`: renew the lease, read the Kill switch (the environment, else the
 
 The engine runs these Stages: **plan, review, QA and security**. It runs **build** only when its Launcher can start a Chief of Staff in [factory mode](orchestrate.md) (`launch.factory`, which the Launcher does not set yet), so until then the sweep leaves a `planned` task alone with one notice instead of spending an Attempt on it. The build Stage itself, its Snapshot, its Outbox and its sibling-sandbox Delegations are in [orchestrate.md](orchestrate.md).
 
-| Stage    | What runs here                                                                                                                                                                                       |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| plan     | `stage-limits`, the planner brief, the Launcher (`agent-kit stage plan`) in a sandbox that holds no GitHub token, `plan-publish`, `stage-release`. The same steps as `factory-plan.yml`.             |
-| QA       | `qa-target`, `qa-start`, `qa-check`, `stage-release`. QA runs no agent yet.                                                                                                                          |
-| review   | `review-target`, `review-start`, `review-check`, `stage-release`. **No Launcher run yet:** the review brief and the thread publish are built in the reusable workflow. The Stage check ends `error`. |
-| security | `security-target`, `security-start`, `security-check`, `stage-release`. **No audit yet:** the check is written with the verdict `skipped`, so it reads `failure`, "held for a maintainer".           |
+| Stage    | What runs here                                                                                                                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| plan     | `stage-limits`, the planner brief, the Launcher (`agent-kit stage plan`) in a sandbox that holds no GitHub token, `plan-publish`, `stage-release`. The same steps as `factory-plan.yml`.                      |
+| QA       | `qa-target`, `qa-start`, `qa-check`, `stage-release`. QA runs no agent. **No declare step yet:** `qa-declare` runs in the Workflow engine's QA reusable, so here `qa-check` finds no report and ends `error`. |
+| review   | `review-target`, `review-start`, `review-check`, `stage-release`. **No Launcher run yet:** the review brief and the thread publish are built in the reusable workflow. The Stage check ends `error`.          |
+| security | `security-target`, `security-start`, `security-check`, `stage-release`. **No audit yet:** the check is written with the verdict `skipped`, so it reads `failure`, "held for a maintainer".                    |
 
 The sweep starts QA and security from `factory:checking` for the Workflow engine ([dispatcher](dispatcher.md)); the Orchestrate engine's own QA and security pipelines are out of scope of that change, and a task on this engine does not reach `checking` yet (below).
 
