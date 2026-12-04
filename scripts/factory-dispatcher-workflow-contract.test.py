@@ -255,19 +255,6 @@ def test_the_bundle_path_is_kit_owned_and_holds_the_sweep() -> None:
     assert (ROOT / ".github" / "agent-factory" / "sweep.mjs").is_file()
 
 
-if __name__ == "__main__":
-    test_the_reusable_holds_github_token_only_with_scoped_permissions()
-    test_the_reusable_serialises_every_run_in_one_queueing_group()
-    test_the_callers_wake_on_issues_prs_dispatch_and_a_15_minute_schedule()
-    test_the_callers_grant_what_the_reusable_asks_and_pass_the_kill_switch_unchanged()
-    test_the_blueprint_pins_one_kit_tag_and_the_dogfood_copy_uses_the_local_reusable()
-    test_the_sweep_runs_from_the_default_branch_checkout_never_a_pr_ref()
-    test_a_person_event_is_acted_on_only_when_its_sender_may_write()
-    test_a_stage_caller_is_started_by_dispatch_with_the_claim_nonce_in_its_run_name()
-    test_the_bundle_path_is_kit_owned_and_holds_the_sweep()
-    print("ok")
-
-
 DOC = ROOT / "docs" / "factory" / "dispatcher.md"
 
 
@@ -291,3 +278,21 @@ def test_the_docs_name_the_variables_the_caller_passes() -> None:
     values = load(BLUEPRINT)["jobs"]["dispatcher"]["with"].values()
     passed = {re.search(r"vars\.(\w+)", v).group(1) for v in values}
     assert set(re.findall(r"`(AGENT_KIT_[A-Z_]+)`", sentence)) == passed
+
+
+if __name__ == "__main__":
+    test_the_reusable_holds_github_token_only_with_scoped_permissions()
+    test_the_reusable_serialises_every_run_in_one_queueing_group()
+    test_the_callers_wake_on_issues_prs_dispatch_and_a_15_minute_schedule()
+    test_the_callers_grant_what_the_reusable_asks_and_pass_the_kill_switch_unchanged()
+    test_the_blueprint_pins_one_kit_tag_and_the_dogfood_copy_uses_the_local_reusable()
+    test_the_sweep_runs_from_the_default_branch_checkout_never_a_pr_ref()
+    test_a_person_event_is_acted_on_only_when_its_sender_may_write()
+    test_a_stage_caller_is_started_by_dispatch_with_the_claim_nonce_in_its_run_name()
+    test_the_bundle_path_is_kit_owned_and_holds_the_sweep()
+    # The tests that need a temporary directory run under pytest only.
+    test_the_three_workflows_say_the_same_thing_about_each_permission()
+    test_each_permission_carries_a_comment_saying_what_uses_it()
+    test_the_docs_permission_table_is_the_workflows_permissions_with_their_comments()
+    test_the_docs_name_the_variables_the_caller_passes()
+    print("ok")

@@ -241,7 +241,16 @@ export async function runFactorySetup({
       out(
         `\nApp: ${APP_VARIABLE} and ${APP_SECRET} (${inEnv ? `environment ${ENVIRONMENT}` : "repository secret"}) are set; left as they are.`,
       );
-      if (!variables.has(BOT_VARIABLE)) printBotIdByHand("<app-slug>");
+      if (!variables.has(BOT_VARIABLE)) {
+        // The App's slug is not recorded anywhere setup can read: point to where it is shown.
+        const apps = info.inOrganization
+          ? `https://${info.host}/organizations/${info.owner}/settings/apps`
+          : `https://${info.host}/settings/apps`;
+        out(
+          `The App's slug is in its page's address, ${apps}/<app-slug>: open the App from ${apps}.`,
+        );
+        printBotIdByHand("<app-slug>");
+      }
       return;
     }
     if (variables.has(APP_VARIABLE) || inEnv || inRepo) {
@@ -352,7 +361,11 @@ export async function runFactorySetup({
       : { ok: false, reason: `GitHub gave no user ID for ${app.slug}[bot]` };
     if (botVariable.ok) out(`Set ${BOT_VARIABLE}.`);
     else {
-      line(`NOTE  ${botVariable.reason}`);
+      // GitHub giving no ID is a note; a refused write is a failure, as for the client ID.
+      if (botId) {
+        failed += 1;
+        line(`FAILED  ${botVariable.reason}`);
+      } else line(`NOTE  ${botVariable.reason}`);
       printBotIdByHand(app.slug);
     }
     out("");

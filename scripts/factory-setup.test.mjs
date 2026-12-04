@@ -88,6 +88,7 @@ function fakeGitHub({ admin = true, private: isPrivate = false, free = false, or
       return ok(JSON.stringify([...state.variables.keys()].map((name) => ({ name }))));
     }
     if (a === "variable" && b === "set") {
+      if (state.refuse?.has(args[2])) return fail("gh: Resource not accessible (HTTP 403)");
       state.variables.set(args[2], opt(args, "--body"));
       return ok();
     }
@@ -359,6 +360,17 @@ describe("factory setup confirmations", () => {
     assert.match(r.text, /\$ gh variable set AGENT_KIT_APP_BOT_ID --body/);
   });
 
+  it("counts a refused write of the bot ID as a failure, and still prints the commands", async () => {
+    const fake = fakeGitHub();
+    fake.state.refuse = new Set(["AGENT_KIT_APP_BOT_ID"]);
+    const r = await setup(fake);
+    assert.equal(r.code, 1, r.text);
+    assert.equal(fake.state.variables.get("AGENT_KIT_APP_ID"), "Iv1.abc");
+    assert.match(r.text, /FAILED {2}gh variable set AGENT_KIT_APP_BOT_ID/);
+    assert.match(r.text, /\$ gh variable set AGENT_KIT_APP_BOT_ID --body/);
+    assert.match(r.text, /Install the App on acme\/app only/, "setup goes on to the installation");
+  });
+
   it("tells an existing App's owner how to set the bot ID, and never guesses it", async () => {
     const fake = fakeGitHub();
     fake.state.variables.set("AGENT_KIT_APP_ID", "Iv1.old");
@@ -367,6 +379,10 @@ describe("factory setup confirmations", () => {
     const r = await setup(fake);
     assert.match(r.text, /are set; left as they are/);
     assert.match(r.text, /\$ gh api users\/<app-slug>%5Bbot%5D --jq \.id/);
+    assert.match(
+      r.text,
+      /slug is in its page's address, https:\/\/github\.com\/settings\/apps\/<app-slug>/,
+    );
     assert.ok(!fake.state.variables.has("AGENT_KIT_APP_BOT_ID"));
     assert.ok(!fake.calls.some(({ args }) => args.some((a) => /^users\//.test(a))));
   });
