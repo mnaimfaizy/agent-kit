@@ -42,22 +42,15 @@
     }
   },
   "qa": {
-    "app_paths": [
-      "docs/orchestrate.md",
-      "docs/factory/orchestrate.md"
-    ]
+    "app_paths": ["docs/orchestrate.md", "docs/factory/orchestrate.md"]
   },
   "budget": {
     "daily_tokens": 8000000,
-    "notify": [
-      "@mnaimfaizy"
-    ]
+    "notify": ["@mnaimfaizy"]
   },
   "merge": {
     "mode": "shadow",
-    "auto_tiers": [
-      "low"
-    ],
+    "auto_tiers": ["low"],
     "method": "squash"
   }
 }
