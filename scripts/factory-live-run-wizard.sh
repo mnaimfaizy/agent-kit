@@ -290,6 +290,58 @@ save_evidence_in() {
   cd "$prev"
 }
 
+# add_lock_check_workflow: writes a one-off workflow, in the folder you are in, whose one job
+# comments on the control issue with the workflows' GITHUB_TOKEN. `factory setup` locked that issue,
+# and GitHub's docs do not say whether that token may still comment on a locked issue (#638).
+add_lock_check_workflow() {
+  mkdir -p .github/workflows
+  cat > .github/workflows/lock-check.yml <<'YML'
+name: lock-check
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "The control issue's number"
+        required: true
+permissions:
+  issues: write
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "lock-check: GITHUB_TOKEN can comment on the locked control issue (safe to delete)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+YML
+}
+
+# control_issue_of REPO: the number of the open "Factory control" issue (read-only).
+control_issue_of() {
+  gh issue list --repo "$1" --state open --search "Factory control in:title" --json number --jq '.[0].number'
+}
+
+# lock_check_dispatch REPO: runs the one-off workflow against REPO's control issue.
+lock_check_dispatch() {
+  local n; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  gh workflow run lock-check.yml --repo "$1" -f issue="$n"
+}
+
+# lock_check_show REPO: who wrote each comment on REPO's control issue, and the first line of it.
+lock_check_show() {
+  local n; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  gh api "repos/$1/issues/$n/comments" --jq '.[] | "\(.user.login)\t\(.body | split("\n")[0])"'
+}
+
+# lock_check_unlock REPO: the way back if a writer was refused.
+lock_check_unlock() {
+  local n; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  gh api --method DELETE "repos/$1/issues/$n/lock"
+}
+
 # add_test_workflow: writes a trivial workflow whose one job is named `test`, in the folder you
 # are in, so the scratch repository's required check `test` reports and a pull request can merge.
 add_test_workflow() {
@@ -414,6 +466,28 @@ say "Check after it: '$KIT_CLI_SCRATCH doctor --repo $SCRATCH_REPO' shows the la
 save_evidence_in "$SCRATCH_DIR" "scratch-doctor-after-setup.txt" "doctor on the scratch repository" \
   "${KIT_SCRATCH[@]}" doctor --repo "$SCRATCH_REPO"
 
+# The control issue is now locked: confirm the workflows' token can still write to it (#638).
+say ""
+say "Lock check: 'factory setup' locked the control issue, so only people with write access can comment."
+say "GitHub's docs do not say whether the workflows' GITHUB_TOKEN (github-actions[bot]) counts. The"
+say "merge gate's trip marker and the sweep's budget notices are written with it. A one-off workflow"
+say "comments on the control issue with that token, so you can see whether GitHub accepts it."
+run_write_in "$SCRATCH_DIR" "add the one-off lock-check workflow" add_lock_check_workflow
+run_write_in "$SCRATCH_DIR" "stage the lock-check workflow" git add .github/workflows/lock-check.yml
+run_write_in "$SCRATCH_DIR" "commit the lock-check workflow" git commit -m "chore: a one-off lock check (removed next)"
+run_write_in "$SCRATCH_DIR" "push the lock-check workflow" git push
+run_write "dispatch the lock-check workflow on $SCRATCH_REPO" lock_check_dispatch "$SCRATCH_REPO"
+pause "Press Enter once the lock-check run has finished ('gh run list --repo $SCRATCH_REPO')"
+run_read "the control issue's comments (author, first line)" lock_check_show "$SCRATCH_REPO"
+say "Proof: a line written by github-actions[bot] that starts 'lock-check:'. If the run failed, or no"
+say "such comment is there, GITHUB_TOKEN is refused on a locked issue."
+note "If it was refused: unlock the issue (the next step, or by hand: gh api --method DELETE"
+note "repos/$SCRATCH_REPO/issues/<n>/lock) and note the result on #643 (https://github.com/mnaimfaizy/agent-kit/issues/643)."
+run_write "unlock the control issue on $SCRATCH_REPO (ONLY if the check above was refused)" lock_check_unlock "$SCRATCH_REPO"
+run_write_in "$SCRATCH_DIR" "remove the lock-check workflow" git rm -q .github/workflows/lock-check.yml
+run_write_in "$SCRATCH_DIR" "commit the removal" git commit -m "chore: remove the one-off lock check"
+run_write_in "$SCRATCH_DIR" "push the removal" git push
+
 # ── Stage 6 ────────────────────────────────────────────────────────────────
 stage "Scratch repository: install the App"
 who "YOURS ALONE: a click on GitHub."
@@ -517,6 +591,16 @@ note "GitHub's token page wording is not known for certain; docs/factory/setup.m
 say "The engine also needs Docker, a model key (for example ANTHROPIC_API_KEY) and Node 22 or later."
 run_write "turn the Kill switch on for $ORCH_REPO" \
   gh variable set AGENT_KIT_FACTORY_ENABLED --body true --repo "$ORCH_REPO"
+say ""
+say "Lock check: the control issue is locked, and the engine writes its Engine lease there with its own"
+say "token (AGENT_KIT_GITHUB_TOKEN). GitHub's docs do not say whether that token may comment on a locked issue (#638)."
+manual_step "Start the engine on $ORCH_REPO (docs/factory/host.md): 'factory run' takes its lease when it starts."
+pause "Press Enter once the engine has started and taken its lease"
+run_read "the control issue's comments (author, first line)" lock_check_show "$ORCH_REPO"
+say "Proof: a comment by the token's user whose first line starts '<!-- factory:engine'. If the engine"
+say "stopped with an error naming the control issue, the token is refused on a locked issue."
+note "If it was refused: unlock the issue by hand (gh api --method DELETE repos/$ORCH_REPO/issues/<n>/lock)"
+note "and note the result on #643 (https://github.com/mnaimfaizy/agent-kit/issues/643)."
 run_write "queue a low task on $ORCH_REPO" \
   gh issue create --repo "$ORCH_REPO" \
   --title "Add a CONTRIBUTING line to the README" \
