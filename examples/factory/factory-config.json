@@ -13,6 +13,7 @@
     "qa": { "turns": 60, "minutes": 45, "tokens": 2000000 },
     "security": { "turns": 60, "minutes": 45, "tokens": 2000000 }
   },
+  "qa": { "app_paths": ["**"] },
   "budget": { "daily_tokens": 8000000, "notify": [] },
   "merge": { "mode": "shadow", "auto_tiers": ["low"], "method": "squash" }
 }

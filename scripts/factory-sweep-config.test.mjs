@@ -211,3 +211,10 @@ test("minutes past the ceiling, and a flat limits.build, keep the default and ar
   assert.match(read.problems[1], /limits\.build has no row keyed s, m or l/);
   assert.deepEqual(read.value, {});
 });
+
+test("the `qa` path rule of the config is read by the QA Stage alone: the sweep's knobs ignore it without a notice", () => {
+  const read = sweepKnobsFromConfig(
+    JSON.stringify({ max_running: 2, qa: { app_paths: ["src/**"] } }),
+  );
+  assert.deepEqual(read, { value: { max_running: 2 }, problems: [] });
+});

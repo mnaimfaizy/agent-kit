@@ -3,6 +3,8 @@
 // Nothing here touches the disk or GitHub. The files are the Consumer's after
 // the first copy; the Kit-owned bundle is copied by init's own Kit-owned step.
 
+import { qaAppPathsFromConfig } from "../qa/decide.mjs";
+
 export const FACTORY_DIR = ".github/factory";
 export const CONFIG_PATH = `${FACTORY_DIR}/config.json`;
 export const RISK_RULES_PATH = `${FACTORY_DIR}/risk-rules.json`;
@@ -25,8 +27,7 @@ export class BlueprintError extends Error {}
 
 /**
  * A Caller's text with every `uses:` pin of the kit's reusable workflows moved
- * to `tag`. A Caller that calls none (the QA Caller runs its steps inline) has
- * nothing to pin and is copied as it is.
+ * to `tag`. A Caller that calls none has nothing to pin and is copied as it is.
  */
 export function pinCaller(text, tag) {
   return text.replace(KIT_PIN, (_, path) => `${path}@${tag}`);
@@ -47,6 +48,12 @@ export function renderConfig(text, { notify }) {
   }
   if (config === null || typeof config !== "object" || Array.isArray(config) || !config.budget) {
     throw new BlueprintError(`${CONFIG_EXAMPLE} is not a factory config.`);
+  }
+  // The QA path rule (`qa.app_paths`, ADR 0048): without it every QA Report is held for a
+  // person, so the blueprint always carries one. `["**"]` makes every path an app path;
+  // the maintainers narrow it to say which paths a person must review.
+  if (qaAppPathsFromConfig(text).value === null) {
+    throw new BlueprintError(`${CONFIG_EXAMPLE} has no \`qa.app_paths\` list of path globs.`);
   }
   config.budget.notify = notify;
   return `${JSON.stringify(config, null, 2)}\n`;
