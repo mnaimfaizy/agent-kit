@@ -26,3 +26,7 @@
 # automatic bumps of hand-pinned actions.
 /.github/CODEOWNERS       @mnaimfaizy
 /.github/dependabot.yml   @mnaimfaizy
+
+# Agent-kit Factory: Guarded paths. The merge gate never auto-merges a change here.
+/.github/factory/ @mnaimfaizy
+/.github/agent-factory/ @mnaimfaizy
