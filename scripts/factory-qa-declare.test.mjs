@@ -279,6 +279,21 @@ test("a re-run edits the engine's report for this head in place and posts a new 
 });
 
 test("a diff GitHub cut short posts nothing and exits 1; a bad usage exits 2", () => {
+  // A failed re-run turns an earlier "no manual QA needed" for this head into a held report.
+  const stale = renderQaReport({ head: HEAD, verdict: { kind: "none-needed" } });
+  const rerun = declare({ pullThrows: true, prComments: [{ id: 55, author: BOT, body: stale }] });
+  assert.equal(rerun.code, 1);
+  assert.equal(rerun.edited[0][0], 55);
+  assert.equal(
+    qaStageCheck({ report: rerun.edited[0][1], head: HEAD }).description,
+    "passed; held 1",
+  );
+  // ...and leaves a held report, or another head's report, alone.
+  const held1 = renderQaReport({ head: HEAD, verdict: { kind: "held", text: "x" } });
+  assert.deepEqual(
+    declare({ pullThrows: true, prComments: [{ id: 5, author: BOT, body: held1 }] }).edited,
+    [],
+  );
   const cut = declare({ pullThrows: true });
   assert.equal(cut.code, 1);
   assert.deepEqual(cut.posted, []);

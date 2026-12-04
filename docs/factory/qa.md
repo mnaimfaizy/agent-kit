@@ -67,7 +67,7 @@ The reusable's one job checks out the default branch and runs `node .github/agen
 
 A **held report** is how QA asks for a person: its header says `passed` because no QA failed, with one item under `### Left for a person`, tagged with the Place `local` and written `Review, for a person: <the plan's qa sentence>`. `check` reads it as `success`, `passed; held 1`, so the task reaches `ready-to-merge` and [the merge gate](merge-gate.md) holds it for a human merge. The step never posts `failed`, and never `passed` with nothing left for a person, for QA it did not run. "No manual QA needed" is the engine's decision under the maintainers' rule, never an agent's word alone.
 
-The step edits the engine's own report for this head in place when the text changed, and posts a new comment for a new head; it never edits anyone else's comment. The plan's sentence is cut to one line, and cannot add a header, a marker, a second item or a mention.
+The step edits the engine's own report for this head in place when the text changed, and posts a new comment for a new head; it never edits anyone else's comment. A run that cannot decide (a head that moved, a diff cut short) turns the engine's earlier "no manual QA needed" for that head into a held report, so a stale one is never left standing. The plan's sentence is cut to one line, and cannot add a header, a marker, a second item or a mention.
 
 ### The seam for a later QA that runs
 

@@ -9689,7 +9689,7 @@ function qaPlanSentence(comments, isEngine) {
  * the engine wrote, when it names this head, is edited in place (only if the
  * text differs); otherwise a new comment is posted.
  */
-function postQaReport({ tracker, pr, sha, body, isEngine }) {
+function postQaReport({ tracker, pr, sha, body, isEngine, onlyOver }) {
   const newest = tracker
     .readComments(pr)
     .filter(
@@ -9698,6 +9698,12 @@ function postQaReport({ tracker, pr, sha, body, isEngine }) {
         String(comment.body).split("\n", 1)[0].trim() === QA_REPORT_MARKER,
     )
     .at(-1);
+  if (onlyOver) {
+    // Only replaces this head's engine report of that kind; posts nothing new.
+    const header = newest ? parseQaHeader(newest.body) : null;
+    if (header?.commit === sha && header.kind === onlyOver) tracker.editComment(newest.id, body);
+    return;
+  }
   if (newest && parseQaHeader(newest.body)?.commit === sha) {
     if (newest.body !== body) tracker.editComment(newest.id, body);
     return;
@@ -9754,7 +9760,32 @@ function runQaDeclare({ gh, env, args, out, err, tracker }) {
     return 0;
   } catch (error) {
     err(qaFailure(error, "QA Report not posted"));
+    holdStaleReport({ tracker, pr, sha, isEngine });
     return 1;
+  }
+}
+
+/**
+ * A run that could not decide must not leave an earlier "no manual QA needed" for
+ * this head standing for `check` to read: it is turned into a held report, best
+ * effort (a tracker that cannot be written leaves it as it is).
+ */
+function holdStaleReport({ tracker, pr, sha, isEngine }) {
+  try {
+    const verdict = {
+      kind: "held",
+      text: "QA could not be declared again for this commit, so QA needs a person",
+    };
+    postQaReport({
+      tracker,
+      pr,
+      sha,
+      body: renderQaReport({ head: sha, verdict }),
+      isEngine,
+      onlyOver: "none-needed",
+    });
+  } catch {
+    // The error above already says why no report was written.
   }
 }
 
