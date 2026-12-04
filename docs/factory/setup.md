@@ -71,3 +71,9 @@ gh variable set AGENT_KIT_FACTORY_ENABLED --body true
 ```
 
 Both commands print that line as their last step, and neither runs it. The GitHub facts the flow rests on (a `localhost` redirect in the manifest flow, the installation URL) are tested by the fake-`gh` suite for their shape only: try the flow once on a scratch repository before relying on it.
+
+## The first live run: a guided wizard
+
+Nothing in this page has run against a live repository yet ([#643](https://github.com/mnaimfaizy/agent-kit/issues/643)). `scripts/factory-live-run-wizard.sh` walks a maintainer through it: a scratch repository (`init --factory`, `factory setup`, installing the App, the Kill switch, one queued `low` task to an open pull request), then Agent-kit itself ([its rollout](rollout-agent-kit.md)), then a second scratch repository on the Orchestrate engine, where the S3 raw-folder Sink and the systemd unit are proven. The merge gate in `shadow` is deferred in the wizard until a tag that ships the QA reusable. It says whose step each is, waits for a yes before every write, and never asks for the App's key (`factory setup` handles it). Rehearse it with `FACTORY_WIZARD_DRY_RUN=1 bash scripts/factory-live-run-wizard.sh`: every stage prints what it would do and nothing runs.
+
+The scratch repository adopts `v1.0.0-beta.16`, which has no QA reusable, so its QA Stage ends `error` until a newer tag and no task reaches `factory:ready-to-merge`. Reaching an open pull request is the bar. The ruleset it writes requires a check named `test`, so the wizard adds a trivial workflow with a job of that name before its first push.
