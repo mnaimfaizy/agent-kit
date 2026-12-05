@@ -110,11 +110,19 @@ export function secretNames(value) {
 }
 
 /**
+ * Settings the Factory documents as optional: unset means no Run Record, or
+ * the default token cap. Callers (this release's and earlier copies) read them
+ * with no `||`, so the read alone cannot tell them from a Kill switch.
+ */
+const OPTIONAL_SETTINGS = new Set(["AGENT_KIT_RECORDS_SINK", "AGENT_KIT_FACTORY_DAILY_TOKENS"]);
+
+/**
  * Every `vars.X` a file reads. A variable is optional when every read of it
  * falls back with `||` (as the model variables do) or only tests `== 'false'`
  * (a Stage switch: unset means on); otherwise it is required (the Kill switch
  * variables: unset means the flow never runs). The `||` may follow closing
- * parentheses, and may sit on the next line of a multi-line expression.
+ * parentheses, and may sit on the next line of a multi-line expression. The
+ * named optional settings (`OPTIONAL_SETTINGS`) are optional whatever the read.
  */
 export function variableRefs(text) {
   const refs = new Map();
@@ -123,7 +131,7 @@ export function variableRefs(text) {
     "g",
   );
   for (const m of lines(text).join("\n").matchAll(re)) {
-    const optional = Boolean(m[2]);
+    const optional = Boolean(m[2]) || OPTIONAL_SETTINGS.has(m[1]);
     const prev = refs.get(m[1]);
     refs.set(m[1], { name: m[1], optional: prev ? prev.optional && optional : optional });
   }

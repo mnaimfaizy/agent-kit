@@ -528,6 +528,30 @@ describe("secret and variable derivation", () => {
     assert.deepEqual(byName, { A: false, B: true, C: false });
   });
 
+  it("variables: the Run Record sink and the daily token cap are optional with no ||, a Kill switch is not", () => {
+    const refs = variableRefs(
+      [
+        "env:\n  AGENT_KIT_RECORDS_SINK: ${{ vars.AGENT_KIT_RECORDS_SINK }}",
+        "with:\n  daily_tokens: ${{ vars.AGENT_KIT_FACTORY_DAILY_TOKENS }}",
+        "if: ${{ vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}",
+        "if: ${{ vars.AGENT_KIT_FACTORY_ENABLED }}",
+      ].join("\n") + "\n",
+    );
+    const byName = Object.fromEntries(refs.map((v) => [v.name, v.optional]));
+    assert.deepEqual(byName, {
+      AGENT_KIT_RECORDS_SINK: true,
+      AGENT_KIT_FACTORY_DAILY_TOKENS: true,
+      AGENT_KIT_FACTORY_ENABLED: false,
+    });
+    const current = variableRefs(
+      readFileSync(join(root, "examples/factory/factory-dispatcher.yml"), "utf8") +
+        readFileSync(join(root, "examples/factory/factory-build.yml"), "utf8"),
+    );
+    const cur = Object.fromEntries(current.map((v) => [v.name, v.optional]));
+    assert.equal(cur.AGENT_KIT_RECORDS_SINK, true);
+    assert.equal(cur.AGENT_KIT_FACTORY_DAILY_TOKENS, true);
+  });
+
   it("secrets: a model credential is asked for only for claude-code, and either one will do", () => {
     // One job passing every provider secret, as the example Callers do.
     const every = [
