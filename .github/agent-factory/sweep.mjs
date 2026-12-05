@@ -1708,13 +1708,13 @@ function createGithubTracker({ gh, repo }) {
       // of each edited Claim is read (GraphQL, by node id), and a failed read throws, so no new
       // Claim starts on a spend that cannot be trusted.
       const editors = new Map();
-      const lost = kept.filter(
+      const edited = kept.filter(
         (c) =>
           String(c.body ?? "").includes("<!-- factory:claim ") &&
           Date.parse(c.updated_at) !== Date.parse(c.created_at),
       );
       for (let from = 0; from < lost.length; from += 100) {
-        const ids = lost.slice(from, from + 100).map((c) => c.node_id);
+        const ids = edited.slice(from, from + 100).map((c) => c.node_id);
         if (ids.some((id) => typeof id !== "string" || id === "")) {
           throw new Error("a Claim comment has no node id: its editor could not be read");
         }
