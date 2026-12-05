@@ -345,14 +345,27 @@ lock_state() {
   [[ "$l" == "true" ]] || { warn "the control issue is NOT locked, so nothing below proves anything: lock it first."; return 1; }
 }
 
-# lock_check_run REPO: the lock-check workflow's latest run, and the lines of its log about the comment,
-# so "the dispatch or the run failed" can be told apart from "the comment was refused".
+# lock_check_errors: reads a run log on stdin and prints only the lines that are errors from the comment
+# step: HTTP 403, forbidden, resource not accessible, GitHub's locked-issue error. GitHub echoes each step's
+# script at the top of its log, and the script's own words ('locked', 'lock-check:') must never match,
+# so the job and step columns (the step is named after its command) are cut and the echoed command (the
+# "Run ..." group line and the gh issue comment line) is dropped first.
+lock_check_errors() {
+  cut -f3- | grep -viE 'gh issue comment|##\[group\]Run|lock-check:' \
+    | grep -iE 'HTTP 403|forbidden|resource not accessible|because issue is locked|issue is locked' || true
+}
+
+# lock_check_run REPO: the lock-check workflow's latest run and its conclusion. Only a `failure` prints log
+# lines (the error forms above): a success is decided by the comment list (lock_check_show), not by the log.
 lock_check_run() {
   gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId,status,conclusion \
     --jq '.[0] // "no run: the dispatch itself failed (not a refusal)"'
-  local id; id="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+  local id c
+  id="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
   [[ -n "$id" ]] || return 0
-  gh run view "$id" --repo "$1" --log 2>&1 | grep -iE "locked|forbidden|403|resource not accessible|lock-check:" || true
+  c="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json conclusion --jq '.[0].conclusion')"
+  [[ "$c" == "failure" ]] || return 0
+  gh run view "$id" --repo "$1" --log 2>&1 | lock_check_errors
 }
 
 # lock_check_show REPO: who wrote each comment on REPO's control issue, and the first line of it.
@@ -507,11 +520,14 @@ run_write "lock the control issue on $SCRATCH_REPO (PUT .../issues/<n>/lock)" lo
 run_read "the control issue's lock state (must be locked=true before the check counts)" lock_state "$SCRATCH_REPO"
 run_write "dispatch the lock-check workflow on $SCRATCH_REPO" lock_check_dispatch "$SCRATCH_REPO"
 pause "Press Enter once the lock-check run has finished ('gh run list --repo $SCRATCH_REPO')"
-run_read "the lock-check run, and its log lines about the comment" lock_check_run "$SCRATCH_REPO"
+run_read "the lock-check run and its conclusion (error lines only when it failed)" lock_check_run "$SCRATCH_REPO"
 run_read "the control issue's comments (author, first line)" lock_check_show "$SCRATCH_REPO"
-say "Proof (only with locked=true above): a comment by github-actions[bot] that starts 'lock-check:'."
-say "Refused: the run ran and its log says the issue is locked (or 403 / not accessible), with no such comment."
-say "Neither: 'no run' or a failure before the comment step means the dispatch failed, which says nothing about the lock."
+say "Proof (only with locked=true above): the run's conclusion is 'success' AND a comment by github-actions[bot]"
+say "starts 'lock-check:' in the list. The run's log never decides a success."
+say "Refused: the conclusion is 'failure' and the error lines printed above name HTTP 403, forbidden, not accessible or"
+say "'issue is locked', with no such comment."
+say "Neither: 'no run', or a failure with none of those error lines, means the dispatch or the run failed, which says"
+say "nothing about the lock."
 note "If it was refused: unlock the issue (the next step, or by hand: gh api --method DELETE"
 note "repos/$SCRATCH_REPO/issues/<n>/lock) and note the result on #643 (https://github.com/mnaimfaizy/agent-kit/issues/643)."
 run_write "unlock the control issue on $SCRATCH_REPO (ONLY if the check above was refused)" lock_check_unlock "$SCRATCH_REPO"
