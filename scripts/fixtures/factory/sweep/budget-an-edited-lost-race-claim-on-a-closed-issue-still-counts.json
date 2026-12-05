@@ -1,0 +1,46 @@
+{
+  "note": "Issue #4 is closed and holds a plan Claim, released `lost-race`, that someone else edited: an edited Claim is void and loses its `released` mark, so it counts its full cap (1000000) and the plan #9 does not fit the 1500000 cap.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 1500000,
+      "notify": []
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 9,
+        "title": "Issue 9",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": [
+        {
+          "issue": 4,
+          "id": 11,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:claim v=1 engine=workflow claim=p4 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z released=lost-race -->",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:40:00Z",
+          "editor": "mallory"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 9,
+      "code": "daily-cap-wait",
+      "message": "the plan Stage (cap 1000000) does not fit the Daily cap: 1000000 spent + 0 reserved of 1500000 tokens (budget.daily_tokens): the task waits"
+    }
+  ]
+}
