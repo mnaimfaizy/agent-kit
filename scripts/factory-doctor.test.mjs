@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
-import { runDoctor } from "../cli/src/doctor.mjs";
+import { formatReport, runDoctor } from "../cli/src/doctor.mjs";
 import {
   FACTORY_FILE_CHECKS,
   FACTORY_LOCAL_CHECKS,
@@ -49,9 +49,18 @@ const config = (edit) => {
 };
 
 /** Run doctor through `main`; the report's text and exit code, and the fake's calls. */
-async function doctor(dir, { routes = goodRoutes(), ci = false, strict = false } = {}) {
+async function doctor(dir, { routes = goodRoutes(), ci = false, strict = false, now } = {}) {
   const gh = fakeGh(routes);
   const out = [];
+  if (now) {
+    // `main` does not take a clock; `runDoctor` does, so a test that sets one calls it directly.
+    const report = runDoctor({ cwd: dir, runner: gh.runner, ci, strict, openTag, now });
+    return {
+      code: report.exitCode,
+      text: formatReport(report, { version: "test" }),
+      calls: gh.calls,
+    };
+  }
   const code = await main(["doctor", ...(ci ? ["--ci"] : []), ...(strict ? ["--strict"] : [])], {
     cwd: dir,
     stdout: (s) => out.push(s),
@@ -299,19 +308,21 @@ describe("local checks (an admin gh login)", () => {
 
   it("the control issue shows a live Engine lease, and says so when there is none", async () => {
     const dir = makeConsumer(tmp);
-    // doctor reads the real clock here, so the lease runs far past any day this is run.
-    const lease = `<!-- factory:engine v=1 id=e1 host=laptop expires=2099-01-01T00:00:00Z -->\nlease`;
+    const lease = `<!-- factory:engine v=1 id=e1 host=laptop expires=2026-12-03T11:00:00Z -->\nlease`;
+    const now = () => NOW;
     const live = await doctor(dir, {
+      now,
       routes: {
         ...goodRoutes(),
         "repos/acme/app/issues/12/comments?per_page=100": [jsonLine([5, "alice", lease])],
         "repos/acme/app/collaborators/alice/permission": "write\n",
       },
     });
-    assert.match(live.text, /Engine lease live: laptop until 2099-01-01T00:00:00Z/);
+    assert.match(live.text, /Engine lease live: laptop until 2026-12-03T11:00:00Z/);
     assert.match(live.text, /written by alice/);
     // A lease from someone without write access (or whose access cannot be read) is not shown.
     const planted = await doctor(dir, {
+      now,
       routes: {
         ...goodRoutes(),
         "repos/acme/app/issues/12/comments?per_page=100": [
@@ -323,6 +334,7 @@ describe("local checks (an admin gh login)", () => {
     });
     assert.match(planted.text, /No live Engine lease/);
     const none = await doctor(dir, {
+      now,
       routes: { ...goodRoutes(), "repos/acme/app/issues/12/comments?per_page=100": [] },
     });
     assert.match(none.text, /No live Engine lease/);
