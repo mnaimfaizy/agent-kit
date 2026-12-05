@@ -723,6 +723,32 @@ function readFrame(held) {
     return false;
   };
 
+  // What the first check calls "on the screen" (rendered text, open shadow roots' text),
+  // counted per value, to compare with how many occurrences were located below.
+  const shownTexts = [document.body?.innerText ?? ""];
+  for (const root of roots.slice(1)) shownTexts.push(root.textContent ?? "");
+  const shown = held.map(({ value, exact }) =>
+    shownTexts.reduce((total, text) => {
+      const [hay, needle] = exact ? [text, value] : [text.toLowerCase(), value.toLowerCase()];
+      let n = 0;
+      for (let at = hay.indexOf(needle); at !== -1; at = hay.indexOf(needle, at + 1)) n += 1;
+      return total + n;
+    }, 0),
+  );
+  const located = held.map(() => 0);
+  // A field holding a value is read inside the bracket too: the page may set one just
+  // after the first check.
+  let fields = false;
+  for (const root of roots)
+    for (const e of root.querySelectorAll("input, textarea"))
+      if (
+        e.value &&
+        (e.type === "password" ||
+          held.some(({ value, exact }) =>
+            exact ? e.value.includes(value) : e.value.toLowerCase().includes(value.toLowerCase()),
+          ))
+      )
+        fields = true;
   const found = [];
   let ink = false;
   for (const root of roots) {
@@ -751,8 +777,13 @@ function readFrame(held) {
         range.setStart(startNode, startOffset);
         range.setEnd(endNode, endOffset);
         for (let i = first; i <= last; i++) if (inkOf(nodes[i])) ink = true;
+        let drawn = false;
         for (const r of range.getClientRects())
-          if (r.width > 0 && r.height > 0) found.push([which, r.left, r.top, r.width, r.height]);
+          if (r.width > 0 && r.height > 0) {
+            found.push([which, r.left, r.top, r.width, r.height]);
+            drawn = true;
+          }
+        if (drawn) located[which] += 1;
       }
     });
   }
@@ -762,6 +793,10 @@ function readFrame(held) {
     scroll: [scrollX, scrollY],
     size: [innerWidth, innerHeight],
     ink,
+    fields,
+    // An occurrence the first check saw that the search did not place (a value in a
+    // `<select>`, or split by hidden text) would be left uncovered.
+    unplaced: shown.some((n, i) => located[i] < n),
     found,
   };
 }
@@ -879,6 +914,9 @@ async function frozenRead({ page, cdp, values, shoot }) {
   const before = await read();
   if (before.some((s) => s.running > 0)) return no("an animation or transition is running");
   if (before.some((s) => s.fonts !== "loaded")) return no("fonts are still loading");
+  if (before.some((s) => s.fields)) return no("a field holds a value");
+  if (before.some((s) => s.unplaced))
+    return no("a value is shown that could not be located on the screen");
   if (before.some((s) => s.ink))
     return no(
       `a value is drawn with a style that can paint outside its text (${INK_STYLES.join(", ")})`,
@@ -910,8 +948,9 @@ export async function redactedStill({ page, cdp, values, shoot, paint }) {
   let read;
   let paused = false;
   try {
-    await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
+    // Marked before the request is answered: a pause that took effect must be undone.
     paused = true;
+    await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
     read = await frozenRead({ page, cdp, values, shoot });
   } catch {
     read = {

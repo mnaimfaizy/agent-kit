@@ -1714,6 +1714,10 @@ function redactPages() {
       "const timer = setInterval(() => { if (window.ticks >= 40) return clearInterval(timer); window.ticks++; const extra = Object.getOwnPropertyNames(window).filter((n) => !base.has(n) && n !== 'ticks');" +
       "  document.getElementById('report').textContent = `seen ${seen}, extra [${extra}], ticks ${window.ticks}`; }, 20);" +
       "</script>",
+    // The value is also the selected option of a native select, which no text range locates.
+    select: shown(value()) + `<select><option>${EMAIL}</option></select>`,
+    // A field the page fills with the value, just after the first check, in the bracket.
+    lateField: shown(value()) + '<input id="late" aria-label="Late">',
     frameFilter: shown(
       `<iframe style="filter:blur(1px)" width="420" height="70" srcdoc='${shown(value())}'></iframe>`,
     ),
@@ -1865,6 +1869,7 @@ for (const [name, why] of [
   ["ancestor", /paint outside its text/],
   ["frameFilter", /paint outside its text/],
   ["fonts", /fonts are still loading/],
+  ["select", /could not be located/],
 ]) {
   const wait = name === "fonts" ? [{ session: "A", wait: { text: "go" } }] : [];
   test(
@@ -2066,12 +2071,43 @@ for (const [what, options] of [
     assert.equal(result.png, undefined);
     const paused = fake.log.filter((m) => m === "Emulation.setScriptExecutionDisabled:true");
     const resumed = fake.log.filter((m) => m === "Emulation.setScriptExecutionDisabled:false");
-    if (options.fail !== "Emulation.setScriptExecutionDisabled:true")
-      assert.equal(resumed.length, paused.length, "every pause is undone");
+    assert.equal(resumed.length, paused.length, "every pause is undone");
   });
 }
 
 test("a page whose scripts cannot be resumed ends the run instead of going on", async () => {
   const fake = fakeCapture({ fail: "Emulation.setScriptExecutionDisabled:false" });
   await assert.rejects(redactedStill(fake), /scripts could not be resumed/);
+});
+
+test(
+  "a field that gets a sign-in value after the first check, while the page is paused, withholds the still",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    const run = await redactRun("lateField", {
+      seam: async (pageHandle) => {
+        // Set from outside the page's scripts, while they are paused and before the second read.
+        await pageHandle.evaluate((text) => {
+          document.getElementById("late").value = text;
+        }, EMAIL);
+      },
+    });
+    try {
+      assert.equal(run.step.still, null);
+      assert.match(run.step.withheld, /sign-in value is on the screen/);
+      assert.deepEqual(
+        run.files.filter((f) => f.endsWith(".png")),
+        [],
+      );
+    } finally {
+      done(run);
+    }
+  },
+);
+
+test("a pause that may have taken effect is undone even when its request failed", async () => {
+  const fake = fakeCapture({ fail: "Emulation.setScriptExecutionDisabled:true" });
+  const result = await redactedStill(fake);
+  assert.match(result.withheld, /could not be redacted/);
+  assert.ok(fake.log.includes("Emulation.setScriptExecutionDisabled:false"));
 });
