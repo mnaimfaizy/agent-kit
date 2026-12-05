@@ -308,7 +308,8 @@ describe("local checks (an admin gh login)", () => {
 
   it("the control issue shows a live Engine lease, and says so when there is none", async () => {
     const dir = makeConsumer(tmp);
-    const lease = `<!-- factory:engine v=1 id=e1 host=laptop expires=2026-12-03T11:00:00Z -->\nlease`;
+    const expires = new Date(NOW + 3_600_000).toISOString().replace(".000Z", "Z");
+    const lease = `<!-- factory:engine v=1 id=e1 host=laptop expires=${expires} -->\nlease`;
     const now = () => NOW;
     const live = await doctor(dir, {
       now,
@@ -318,7 +319,7 @@ describe("local checks (an admin gh login)", () => {
         "repos/acme/app/collaborators/alice/permission": "write\n",
       },
     });
-    assert.match(live.text, /Engine lease live: laptop until 2026-12-03T11:00:00Z/);
+    assert.match(live.text, new RegExp(`Engine lease live: laptop until ${expires}`));
     assert.match(live.text, /written by alice/);
     // A lease from someone without write access (or whose access cannot be read) is not shown.
     const planted = await doctor(dir, {
