@@ -7,6 +7,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 ## [Unreleased]
 
 - **Patch:** the sweep's Claim read-back compares only Claims of the same Stage ([#691](https://github.com/mnaimfaizy/agent-kit/issues/691)): a QA Claim and a security Claim made in one sweep both stand and both Stages start, where the later one was released `lost-race` by the older Claim of the other Stage. Two Claims of one Stage still race, the older wins. **Consumer action:** refresh `.github/agent-factory/sweep.mjs` (`upgrade` does); nothing else changes.
+- **Patch:** in a Factory run the implement reusable's status comment says "opened a pull request: <url>" instead of "opened a draft pull request", since the Factory opens its pull request ready for review; the standalone path, which opens a draft, and every other outcome keep their wording ([#690](https://github.com/mnaimfaizy/agent-kit/issues/690), part of [#685](https://github.com/mnaimfaizy/agent-kit/issues/685)). **Consumer action:** pin the implement reusable at the release that carries this entry, or later; nothing else changes.
 
 ## [1.0.0-beta.17] - 2026-12-05
 

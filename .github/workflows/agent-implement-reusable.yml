@@ -1854,11 +1854,17 @@ jobs:
           BRANCH: ${{ needs.publish.outputs.branch }}
           PR_URL: ${{ needs.draft-pr.outputs.url || needs.publish.outputs.pr_url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
           if [ -n "$PR_URL" ]; then
-            outcome="opened a draft pull request: $PR_URL"
+            # The Factory opens its pull request ready for review; the standalone path opens a draft.
+            if [ "${FACTORY:-false}" = true ]; then
+              outcome="opened a pull request: $PR_URL"
+            else
+              outcome="opened a draft pull request: $PR_URL"
+            fi
           elif [ "$LAUNCH" != success ]; then
             outcome="failed: the implementer left no usable result. Nothing was pushed."
           elif [ "$PUBLISH_APP" = failure ]; then
