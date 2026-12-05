@@ -20,6 +20,8 @@
 //     viewport's aspect and a minimum width; an outline is drawn just outside
 //     the subject, never over it. A step with no subject shows the full frame,
 //     unoutlined. A withheld still is a labelled empty frame with its caption.
+//     A still the driver redacted (its record names `masked` variables) carries
+//     a "Masked" label; older records have no such key and show none.
 //     The step that proves the result is highlighted.
 //   - The caption privacy check runs first: on any sign-in value, any value
 //     marked secret, or token-shaped text in what the Storyboard would show,
@@ -350,6 +352,7 @@ export function cropFor(subject) {
 function cell(record) {
   return {
     caption: record.caption,
+    masked: Boolean(record.still) && Array.isArray(record.masked) && record.masked.length > 0,
     still: record.still,
     withheld: record.still ? null : (record.withheld ?? "no still was taken"),
     missing: null,
@@ -359,6 +362,7 @@ function cell(record) {
 
 const missingCell = (why) => ({
   caption: null,
+  masked: false,
   still: null,
   withheld: null,
   missing: why,
@@ -508,7 +512,8 @@ function frameHtml(c, width, png) {
       `top:${(c.outline.y - c.crop.y) * scale}px;width:${c.outline.width * scale}px;` +
       `height:${c.outline.height * scale}px"></div>`
     : "";
-  return `<div class="frame" style="${box}">${image}${outline}</div>${caption}`;
+  const masked = c.masked ? `<div class="masked">Masked</div>` : "";
+  return `<div class="frame" style="${box}">${image}${outline}</div>${masked}${caption}`;
 }
 
 /**
@@ -573,6 +578,7 @@ body{margin:0;width:${pageWidth}px;background:${p.page};color:${p.ink};font:15px
 .frame img{position:absolute;max-width:none}
 .frame.empty{display:flex;align-items:center;justify-content:center;color:${p.muted};font-weight:600;padding:16px;text-align:center}
 .outline{position:absolute;outline:3px solid ${p.outline};outline-offset:0}
+.masked{margin-top:4px;font-size:12px;font-weight:600;color:${p.muted}}
 .caption{margin-top:4px;width:${cellWidth}px;font-size:13px}
 .note{flex:1;padding-top:4px;color:${p.muted};font-size:13px}
 .scene{padding:14px 24px 10px;background:${p.panel};border-bottom:1px solid ${p.line};font-size:17px;font-weight:700}
@@ -715,6 +721,11 @@ function recordProblems(steps, where) {
       problems.push(`${at}: still is not a still name web.mjs writes (step-<NN>-<session>.png)`);
     if (r.withheld !== null && r.withheld !== undefined && typeof r.withheld !== "string")
       problems.push(`${at}: withheld is not text`);
+    if (
+      r.masked !== undefined &&
+      !(Array.isArray(r.masked) && r.masked.every((name) => typeof name === "string"))
+    )
+      problems.push(`${at}: masked is not a list of variable names`);
     if (
       r.subject !== null &&
       r.subject !== undefined &&
