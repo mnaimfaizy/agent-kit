@@ -6,7 +6,7 @@
 // is never touched, only printed last.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -21,11 +21,20 @@ import {
   patPermissionsSummary,
   runFactorySetup,
 } from "../cli/src/factory/setup/command.mjs";
+import { CREDENTIAL_VARS } from "../cli/src/deep-scan/credential.mjs";
+import {
+  RECORDS_SINK_VAR,
+  RECORDS_TOKEN_VAR,
+  S3_KEY_ID_VAR,
+  S3_SECRET_VAR,
+  TOKEN_VAR,
+} from "../cli/src/factory/run/secrets.mjs";
 import { secretPrompt } from "../cli/src/factory/setup/secret-prompt.mjs";
 import { SETUP_LABELS } from "../cli/src/factory/setup/labels.mjs";
 
 const PEM = "-----BEGIN RSA PRIVATE KEY-----\nSECRETKEYBYTES\n-----END RSA PRIVATE KEY-----\n";
 const KILL = "AGENT_KIT_FACTORY_ENABLED";
+const WIZARD_FILE = "scripts/factory-live-run-wizard.sh";
 
 /** A fake GitHub behind `gh`. `calls` holds every call as `{ args, stdin }`. */
 function fakeGitHub({
@@ -940,6 +949,60 @@ describe("the hidden token prompt", () => {
     const pending = secretPrompt({ input, output })("Token: ");
     input.end();
     assert.equal(await pending, "");
+  });
+});
+
+describe("the setup page's one table of Factory secrets and variables", () => {
+  const root = join(import.meta.dirname, "..");
+  const page = readFileSync(join(root, "docs/factory/setup.md"), "utf8");
+  const section = page.slice(
+    page.indexOf("## Secrets and variables"),
+    page.indexOf("## The Kill switch"),
+  );
+  const documented = (name) => section.includes(`\`${name}\``);
+
+  it("names every vars. and secrets. name in the example Callers", () => {
+    const names = new Set();
+    const dir = join(root, "examples", "factory");
+    for (const file of readdirSync(dir).filter((f) => /^factory-.*\.yml$/.test(f))) {
+      for (const m of readFileSync(join(dir, file), "utf8").matchAll(
+        /\b(?:vars|secrets)\.([A-Za-z_]+)/g,
+      ))
+        names.add(m[1]);
+    }
+    names.delete("GITHUB_TOKEN");
+    assert.ok(names.size > 20, [...names].join(", "));
+    const missing = [...names].filter((n) => !documented(n));
+    assert.deepEqual(missing, [], `not in the table: ${missing.join(", ")}`);
+  });
+
+  it("names every environment name the Orchestrate engine reads", () => {
+    const raw = readFileSync(join(root, "cli/src/factory/run/secrets.mjs"), "utf8");
+    const names = new Set([
+      TOKEN_VAR,
+      RECORDS_SINK_VAR,
+      RECORDS_TOKEN_VAR,
+      S3_KEY_ID_VAR,
+      S3_SECRET_VAR,
+      "AGENT_KIT_FACTORY_ENABLED",
+      "AGENT_KIT_FACTORY_DAILY_TOKENS",
+      ...CREDENTIAL_VARS,
+      ...[...raw.matchAll(/"(AGENT_KIT_RAW_SINK_[A-Z]+)"/g)].map((m) => m[1]),
+    ]);
+    const missing = [...names].filter((n) => !documented(n));
+    assert.deepEqual(missing, [], `not in the table: ${missing.join(", ")}`);
+  });
+
+  it("is the only table of them: no other doc page lists the Run Record settings as a table row", () => {
+    for (const file of ["docs/factory/records.md", "docs/factory/doctor.md"]) {
+      const text = readFileSync(join(root, file), "utf8");
+      assert.doesNotMatch(text, /^\| `AGENT_KIT_RECORDS_(SINK|TOKEN)`/m, file);
+    }
+    assert.match(
+      readFileSync(join(root, "docs/factory/records.md"), "utf8"),
+      /setup\.md#secrets-and-variables/,
+    );
+    assert.match(readFileSync(join(root, WIZARD_FILE), "utf8"), /setup\.md#secrets-and-variables/);
   });
 });
 
