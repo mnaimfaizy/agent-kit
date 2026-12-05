@@ -983,7 +983,7 @@ async function frozenRead({ page, cdp, values, shoot, worlds, hold }) {
   const before = await read();
   if (before.some((s) => s.running > 0)) return no("an animation or transition is running");
   if (before.some((s) => s.fonts !== "loaded")) return no("fonts are still loading");
-  if (before.some((s) => s.fields)) return no("a field holds a value");
+  if (before.some((s) => s.fields)) return no("a password field or a field holds a sign-in value");
   if (before.some((s) => s.unplaced))
     return no("the occurrences of a value on the screen could not be matched to those located");
   if (before.some((s) => s.ink))
