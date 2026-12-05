@@ -417,7 +417,8 @@ export function createGithubTracker({ gh, repo }) {
      * or edited since `sinceIso` (the Daily cap sums the day's releases, and counts a Claim on an
      * issue the sweep did not read): `[{ issue, id, author, body, createdAt, updatedAt, editor }]`.
      * Only comments that carry the release or the Claim marker are kept. The REST read does not
-     * name an editor, so `editor` is null. A failed read throws.
+     * name an editor, so `editor` is read (GraphQL) only for a Claim marked `lost-race`, and is null
+     * elsewhere. A failed read throws.
      */
     readReleases(sinceIso) {
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(String(sinceIso))) {
@@ -430,26 +431,54 @@ export function createGithubTracker({ gh, repo }) {
           "--paginate",
           "--slurp",
         ]) ?? [];
-      return pages
+      const kept = pages
         .flat()
         .filter(
           (c) =>
             String(c.body ?? "").includes("<!-- factory:release ") ||
             String(c.body ?? "").includes("<!-- factory:claim "),
-        )
-        .map((c) => ({
-          issue: Number(
-            String(c.issue_url ?? "")
-              .split("/")
-              .pop(),
-          ),
-          id: c.id,
-          author: c.user?.login ?? "",
-          body: c.body ?? "",
-          createdAt: c.created_at,
-          updatedAt: c.updated_at,
-          editor: null,
-        }));
+        );
+      // The REST read names no editor. A Claim marked `lost-race` counts nothing, so it is the one
+      // a person could edit to save budget: the last editor of each is read (GraphQL, by node id),
+      // and a failed read throws, so no new Claim starts on a spend that cannot be trusted.
+      const editors = new Map();
+      const lost = kept.filter(
+        (c) =>
+          String(c.body ?? "").includes("<!-- factory:claim ") && /released=lost-race/.test(c.body),
+      );
+      for (let from = 0; from < lost.length; from += 100) {
+        const ids = lost.slice(from, from + 100).map((c) => c.node_id);
+        if (ids.some((id) => typeof id !== "string" || id === "")) {
+          throw new Error("a Claim comment has no node id: its editor could not be read");
+        }
+        const data = json([
+          "api",
+          "graphql",
+          "-f",
+          "query=query($ids: [ID!]!) { nodes(ids: $ids) { ... on IssueComment { id editor { login } } } }",
+          ...ids.flatMap((id) => ["-f", `ids[]=${id}`]),
+        ]);
+        if (!Array.isArray(data?.data?.nodes) || data.data.nodes.length !== ids.length) {
+          throw new Error("the editors of the lost-race Claims could not be read");
+        }
+        for (const node of data.data.nodes) editors.set(node?.id, node?.editor?.login ?? null);
+        if (ids.some((id) => !editors.has(id))) {
+          throw new Error("the editors of the lost-race Claims could not be read");
+        }
+      }
+      return kept.map((c) => ({
+        issue: Number(
+          String(c.issue_url ?? "")
+            .split("/")
+            .pop(),
+        ),
+        id: c.id,
+        author: c.user?.login ?? "",
+        body: c.body ?? "",
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
+        editor: editors.get(c.node_id) ?? null,
+      }));
     },
 
     /** Asks GitHub to merge the base into a pull request's branch, only if the head is still `expectedHead`. */

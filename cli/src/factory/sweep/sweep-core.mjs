@@ -104,8 +104,13 @@
 // `read.control`):
 //
 //   a Claim to write       -> only if spent today + the full cap of every Stage still running
+//                             (once per Stage: a live Claim and its pending check are one cap;
+//                             QA counts 0, so does a Stage the engine's `stages` list leaves out,
+//                             and a `checking` task with no pull request head holds nothing)
 //                             + its own cap fit the cap; else the task waits (a notice) and a
 //                             smaller, newer one may start before it
+//   a Claim with no release -> counts its full cap in spent (open or not, read or not by the
+//                             sweep), reserved while unexpired on an issue the sweep did not read
 //   spent >= 80%, >= 100%  -> budget-notice on the control issue, once per threshold per day
 //   no readable cap or spend -> no new Claim; running Stages and merges go on
 //
@@ -626,8 +631,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       if (!(createdAt >= dayStart)) continue;
       if (releases.has(`${claim.stage}:${claim.claim}`)) continue;
       // As `claimsOf` does, a voided Claim loses its `released` mark first, so an edit cannot
-      // turn it into a `lost-race` that counts nothing. (The REST read names no editor, so on
-      // these issues this can only fire when a read does.)
+      // turn it into a `lost-race` that counts nothing (the read names the editor of each
+      // `lost-race` Claim).
       const voided = editedByOther(comment);
       if (!voided && claim.released === "lost-race") continue;
       const live = claim.released === undefined && !voided && Date.parse(claim.expires) > nowMs;

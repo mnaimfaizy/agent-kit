@@ -23,6 +23,7 @@ import { UNREADABLE } from "../cli/src/factory/decision/plan.mjs";
 import { stageSpendsTokens } from "../cli/src/factory/limits/limits.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
+import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
 
 const BOT = "github-actions[bot]";
@@ -399,6 +400,66 @@ test("the tracker keeps the engine's Claim comments with the releases, for a Cla
   assert.equal(found[0].issue, 4);
   assert.equal(found[0].body, claim);
   assert.equal(found[0].editor, null);
+});
+
+test("an edited lost-race Claim on an issue the sweep did not read counts its full cap through the real read", () => {
+  const claim = (extra) =>
+    `<!-- factory:claim v=1 engine=workflow claim=p4 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z${extra} -->`;
+  const read = (editor) => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args);
+      if (args[1] === "graphql") {
+        return {
+          status: 0,
+          stdout: JSON.stringify({
+            data: { nodes: [{ id: "IC_4", editor: editor ? { login: editor } : null }] },
+          }),
+          stderr: "",
+        };
+      }
+      return {
+        status: 0,
+        stdout: JSON.stringify([
+          [
+            {
+              id: 11,
+              node_id: "IC_4",
+              issue_url: "https://api.github.com/repos/o/r/issues/4",
+              user: { login: BOT },
+              body: claim(" released=lost-race"),
+              created_at: "2026-12-02T08:00:00Z",
+              updated_at: "2026-12-02T08:40:00Z",
+            },
+          ],
+        ]),
+        stderr: "",
+      };
+    };
+    return {
+      calls,
+      found: createGithubTracker({ gh, repo: "o/r" }).readReleases("2026-12-02T00:00:00Z"),
+    };
+  };
+  const spentWith = (comments) => {
+    const actions = sweep({
+      read: { issues: [queued], spend: { comments }, control: { number: 1, comments: [] } },
+      config: { budget: { daily_tokens: 1_500_000, notify: [] } },
+      killSwitch: "true",
+      now: NOW,
+      ctx: { engine, run: "1", nonce: (i, a) => `n${i}a${a}` },
+    });
+    return actions.some((a) => a.type === "claim");
+  };
+  // Someone else edited it: void, so it loses its `released` mark and counts its 1000000 cap.
+  const edited = read("mallory");
+  assert.equal(edited.found[0].editor, "mallory");
+  assert.equal(spentWith(edited.found), false, "the plan (1000000) does not fit 1500000 - 1000000");
+  // The engine's own edit (the release it wrote) is trusted: it ran nothing.
+  const own = read(BOT);
+  assert.equal(spentWith(own.found), true);
+  // A Claim never edited needs no extra read.
+  assert.equal(own.calls.filter((c) => c[1] === "graphql").length, 1);
 });
 
 // ---- QA counts 0 ----
