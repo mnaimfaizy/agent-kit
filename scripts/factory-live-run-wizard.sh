@@ -516,6 +516,13 @@ note "If it was refused: unlock the issue (the next step, or by hand: gh api --m
 note "repos/$SCRATCH_REPO/issues/<n>/lock) and note the result on #643 (https://github.com/mnaimfaizy/agent-kit/issues/643)."
 run_write "unlock the control issue on $SCRATCH_REPO (ONLY if the check above was refused)" lock_check_unlock "$SCRATCH_REPO"
 note "The lock-check workflow stays in the scratch repository: it only runs when dispatched."
+# Record Stage 5's outcome, so Stage 10 can warn before it offers to lock Agent-kit's control issue.
+LOCK_CHECK_GITHUB_TOKEN="not confirmed"
+if is_dry; then
+  note "dry run: would ask whether the GITHUB_TOKEN comment was accepted on the locked issue."
+elif confirm "Was the GITHUB_TOKEN comment ACCEPTED on the locked control issue (locked=true, a github-actions[bot] 'lock-check:' comment)?"; then
+  LOCK_CHECK_GITHUB_TOKEN="accepted"
+fi
 
 # ── Stage 6 ────────────────────────────────────────────────────────────────
 stage "Scratch repository: install the App"
@@ -575,6 +582,12 @@ warn "main ALREADY has a ruleset (read on 2026-12-04: 'main branch', plus the ta
 warn "Importing .github/factory/ruleset.json adds a SECOND one, 'Agent-kit Factory: default branch',"
 warn "unless the names match, and both then apply. Decide first: rename one, or accept two. Setup"
 warn "leaves a ruleset of the SAME name as it is, and asks before it imports."
+if [[ "$LOCK_CHECK_GITHUB_TOKEN" != "accepted" ]]; then
+  warn "Stage 5's lock check did not confirm that GITHUB_TOKEN can comment on a locked control issue"
+  warn "($LOCK_CHECK_GITHUB_TOKEN). This 'factory setup' offers to lock Agent-kit's control issue: answer NO to"
+  warn "'Lock the control issue' (or unlock it afterwards: gh api --method DELETE repos/$KIT_REPO/issues/<n>/lock),"
+  warn "or the merge gate's trip marker and the sweep's budget notices could not be written there."
+fi
 say "Agent-kit is on the Workflow engine, so 'factory setup' makes the same six writes as before,"
 say "and a second App. Do not turn the Kill switch on here yet: Phase 0 first."
 run_read "existing rulesets" gh api repos/$KIT_REPO/rulesets --jq '.[].name'

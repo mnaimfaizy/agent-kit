@@ -42,7 +42,7 @@ export const PAT_PERMISSIONS = Object.freeze([
 ]);
 
 const CONTROL_BODY = `${CONTROL_MARKER}
-The Agent-kit Factory's control issue, pinned. It holds the Engine lease, the merge gate's trip marker and the daily-cap notices. Do not close it or edit this marker. See ${DOCS}.
+The Agent-kit Factory's control issue, pinned and locked to collaborators. It holds the Engine lease, the merge gate's trip marker and the daily-cap notices. Do not close it or edit this marker. See ${DOCS}.
 `;
 
 /** Whether the environment says this runs in CI. */

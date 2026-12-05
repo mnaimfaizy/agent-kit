@@ -123,6 +123,12 @@ describe("the first live run wizard", () => {
     assert.deepEqual(readdirSync(box.work), []);
   });
 
+  it("warns before Agent-kit's setup that the GITHUB_TOKEN lock check is not confirmed", () => {
+    const r = run(sandbox(), { dry: true, input: "\n" });
+    assert.match(r.out, /did not confirm that GITHUB_TOKEN can comment on a locked control issue/);
+    assert.match(r.out, /answer NO to/);
+  });
+
   it("names whose step each stage is and what proves each fake-only part", () => {
     const r = run(sandbox(), { dry: true, input: "\n" });
     assert.equal((r.out.match(/Whose step:/g) ?? []).length, STAGES);
