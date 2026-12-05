@@ -4,6 +4,7 @@
 
 import { REPO_PATTERN } from "../../checks/result.mjs";
 import { isControlBody } from "../init/blueprint.mjs";
+import { isSinkRepo } from "./sink.mjs";
 
 export class ReadError extends Error {}
 
@@ -156,4 +157,33 @@ export async function readBotId(gh, slug) {
   const r = await gh(["api", `users/${encodeURIComponent(`${slug}[bot]`)}`, "--jq", ".id"]);
   const id = String(r.stdout ?? "").trim();
   return r.status === 0 && /^[1-9]\d*$/.test(id) ? id : null;
+}
+
+/**
+ * The Run Record sink repository: private, public, or one setup cannot use. GitHub answers a
+ * repository that does not exist and one this login cannot see the same way, so "missing" means
+ * either. Any other failure is "error" with gh's own first line, never a guess at its cause.
+ * @returns {Promise<{ status: "private" | "public", repo: string } | { status: "missing" } | { status: "error", reason: string }>}
+ */
+export async function readSink(gh, sink) {
+  const r = await gh(["repo", "view", sink, "--json", "nameWithOwner,isPrivate"]);
+  if (r.status !== 0) {
+    const line =
+      String(r.stderr || r.stdout)
+        .trim()
+        .split("\n")[0] || "gh failed";
+    return /Could not resolve to a Repository|HTTP 404|Not Found/i.test(line)
+      ? { status: "missing" }
+      : { status: "error", reason: line };
+  }
+  let data;
+  try {
+    data = JSON.parse(r.stdout || "null");
+  } catch {
+    return { status: "error", reason: "gh gave no JSON" };
+  }
+  if (typeof data?.isPrivate !== "boolean" || !isSinkRepo(data?.nameWithOwner ?? "")) {
+    return { status: "error", reason: "gh gave no repository name or visibility" };
+  }
+  return { status: data.isPrivate ? "private" : "public", repo: data.nameWithOwner };
 }

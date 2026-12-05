@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { after, before, describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
@@ -18,14 +19,22 @@ import {
   PAT_PERMISSIONS,
   nameList,
   patPermissionsSummary,
+  runFactorySetup,
 } from "../cli/src/factory/setup/command.mjs";
+import { secretPrompt } from "../cli/src/factory/setup/secret-prompt.mjs";
 import { SETUP_LABELS } from "../cli/src/factory/setup/labels.mjs";
 
 const PEM = "-----BEGIN RSA PRIVATE KEY-----\nSECRETKEYBYTES\n-----END RSA PRIVATE KEY-----\n";
 const KILL = "AGENT_KIT_FACTORY_ENABLED";
 
 /** A fake GitHub behind `gh`. `calls` holds every call as `{ args, stdin }`. */
-function fakeGitHub({ admin = true, private: isPrivate = false, free = false, org = false } = {}) {
+function fakeGitHub({
+  admin = true,
+  private: isPrivate = false,
+  free = false,
+  org = false,
+  sinks = {},
+} = {}) {
   const state = {
     labels: new Set(["bug"]),
     issues: [],
@@ -37,6 +46,8 @@ function fakeGitHub({ admin = true, private: isPrivate = false, free = false, or
     environments: new Set(),
     rulesets: [],
     botId: "98765",
+    // Repositories other than acme/app: `{ "acme/records": { private: true } }`, or `{ error: "..." }`.
+    sinks,
   };
   const calls = [];
   const secretMap = (key) => {
@@ -49,6 +60,13 @@ function fakeGitHub({ admin = true, private: isPrivate = false, free = false, or
   function gh(args, stdin) {
     calls.push({ args, stdin });
     const [a, b] = args;
+    if (a === "repo" && b === "view" && args[2] !== "--json") {
+      const sink = state.sinks[args[2]];
+      if (sink?.error) return fail(sink.error);
+      if (!sink)
+        return fail("GraphQL: Could not resolve to a Repository with the name 'x'. (repository)");
+      return ok(JSON.stringify({ nameWithOwner: args[2], isPrivate: sink.private }));
+    }
     if (a === "repo" && b === "view") {
       return ok(
         JSON.stringify({
@@ -340,7 +358,11 @@ describe("factory setup on the Workflow engine", () => {
     const again = await setup(fake);
     assert.equal(again.code, 0, again.text);
     assert.equal(fake.writes().length, before_);
-    assert.equal(again.questions.length, 0);
+    // The optional Run Record offer is asked on every run until it is set: nothing else is.
+    assert.deepEqual(
+      again.questions.filter((q) => !/Run Record|Sink repository/.test(q)),
+      [],
+    );
     assert.match(again.text, /Labels: all present/);
     assert.match(again.text, /Control issue: pinned/);
     assert.match(again.text, /Control issue: locked/);
@@ -661,6 +683,263 @@ describe("factory setup on the Orchestrate engine", () => {
     const r = await setup(fakeGitHub());
     assert.doesNotMatch(r.text, /fine-grained PAT|AGENT_KIT_GITHUB_TOKEN/);
     assert.match(r.text, /pushed the Callers/);
+  });
+});
+
+describe("factory setup offers the optional Run Record sink", () => {
+  const TOKEN = "github_pat_11SECRETSECRETSECRET";
+  const SINK = "AGENT_KIT_RECORDS_SINK";
+  const TOKEN_NAME = "AGENT_KIT_RECORDS_TOKEN";
+
+  /** A fake whose App, labels, control issue and ruleset are done, so only Run Records is left. */
+  async function settled(opts) {
+    const fake = fakeGitHub(opts);
+    await setup(fake);
+    fake.calls.length = 0;
+    return fake;
+  }
+  /** Run setup directly, answering the Run Record questions; `token` is typed at the hidden prompt. */
+  async function sinkRun(
+    fake,
+    {
+      offer = "y",
+      sink = "acme/records",
+      go = "y",
+      token = TOKEN,
+      engine = "workflow",
+      hidden,
+    } = {},
+  ) {
+    const out = [];
+    const questions = [];
+    const hiddenQuestions = [];
+    const prompt = async (q) => {
+      questions.push(q);
+      if (/^Keep Run Records/.test(q)) return offer;
+      if (/^Sink repository/.test(q)) return sink;
+      return go;
+    };
+    const promptSecret =
+      hidden === null
+        ? null
+        : (hidden ??
+          (async (q) => {
+            hiddenQuestions.push(q);
+            return token;
+          }));
+    const code = await runFactorySetup({
+      runner: fake.runner,
+      env: {},
+      cwd: consumer,
+      engine,
+      prompt,
+      promptSecret,
+      out: (t) => out.push(t),
+      err: (t) => out.push(t),
+    });
+    return { code, text: out.join("\n"), questions, hiddenQuestions };
+  }
+  const sinkWrites = (fake) =>
+    fake.writes().filter(({ args }) => args.some((a) => /AGENT_KIT_RECORDS/.test(a)));
+
+  it("sets the token from the hidden prompt and then the sink, only after a private repository is checked", async () => {
+    const fake = await settled({ sinks: { "acme/records": { private: true } } });
+    const r = await sinkRun(fake);
+    assert.equal(r.code, 0, r.text);
+    assert.equal(fake.state.variables.get(SINK), "acme/records");
+    assert.equal(fake.state.secrets.get("repo").get(TOKEN_NAME), TOKEN);
+    const order = sinkWrites(fake).map(({ args }) => `${args[0]} ${args[1]} ${args[2]}`);
+    assert.deepEqual(order, [`secret set ${TOKEN_NAME}`, `variable set ${SINK}`]);
+    assert.ok(r.hiddenQuestions.length === 1);
+    assert.match(r.text, /Contents/);
+  });
+
+  it("never puts the token in an argument, the output, a question or a logged call", async () => {
+    const fake = await settled({ sinks: { "acme/records": { private: true } } });
+    const r = await sinkRun(fake);
+    assert.equal(r.code, 0, r.text);
+    const seen = JSON.stringify([
+      fake.calls.map((c) => c.args),
+      r.text,
+      r.questions,
+      r.hiddenQuestions,
+    ]);
+    assert.ok(!seen.includes(TOKEN), "the token reached an argument, the output or a question");
+    // It travels on stdin and nowhere else.
+    const withToken = fake.calls.filter((c) => c.stdin === TOKEN);
+    assert.equal(withToken.length, 1);
+    assert.deepEqual(withToken[0].args.slice(0, 3), ["secret", "set", TOKEN_NAME]);
+  });
+
+  it("is quiet when declined: no question after it, no write, nothing in the skipped list", async () => {
+    const fake = await settled();
+    const r = await sinkRun(fake, { offer: "n" });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(sinkWrites(fake).length, 0);
+    assert.equal(r.questions.length, 1);
+    assert.doesNotMatch(r.text, /Skipped/);
+    assert.ok(!fake.state.variables.has(SINK));
+  });
+
+  it("leaves both unset when no repository is given", async () => {
+    const fake = await settled();
+    const r = await sinkRun(fake, { sink: "" });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(sinkWrites(fake).length, 0);
+  });
+
+  it("refuses a public sink, and sets neither value", async () => {
+    const fake = await settled({ sinks: { "acme/records": { private: false } } });
+    const r = await sinkRun(fake);
+    assert.equal(sinkWrites(fake).length, 0);
+    assert.match(r.text, /acme\/records is public/);
+    assert.match(r.text, /Nothing was set/);
+    assert.equal(r.hiddenQuestions.length, 0);
+  });
+
+  it("refuses a sink that does not exist, naming both causes GitHub cannot tell apart", async () => {
+    const fake = await settled();
+    const r = await sinkRun(fake, { sink: "acme/nowhere" });
+    assert.equal(sinkWrites(fake).length, 0);
+    assert.match(r.text, /acme\/nowhere does not exist, or this gh login cannot see it/);
+    assert.equal(r.hiddenQuestions.length, 0);
+  });
+
+  it("does not say a sink is missing or public when gh failed for another reason", async () => {
+    const fake = await settled({
+      sinks: { "acme/records": { error: "gh: HTTP 502: Bad Gateway" } },
+    });
+    const r = await sinkRun(fake);
+    assert.equal(sinkWrites(fake).length, 0);
+    assert.match(r.text, /could not read acme\/records: gh: HTTP 502/);
+    assert.doesNotMatch(r.text, /does not exist|is public/);
+  });
+
+  it("refuses a name that is not owner/name before it reaches gh", async () => {
+    const fake = await settled();
+    for (const bad of ["records", "--web", "a/b/c", "acme/..", "acme/rec ords"]) {
+      const r = await sinkRun(fake, { sink: bad });
+      assert.match(r.text, /not an owner\/name/, bad);
+    }
+    assert.ok(!fake.calls.some(({ args }) => args[0] === "repo" && args[2] !== "--json"));
+    assert.equal(sinkWrites(fake).length, 0);
+  });
+
+  it("sets nothing when the token is left empty, or is not one line of printable characters", async () => {
+    const fake = await settled({ sinks: { "acme/records": { private: true } } });
+    const empty = await sinkRun(fake, { token: "" });
+    assert.equal(sinkWrites(fake).length, 0, empty.text);
+    const bad = "github_pat_with a space";
+    const r = await sinkRun(fake, { token: bad });
+    assert.equal(sinkWrites(fake).length, 0);
+    assert.match(r.text, /not a token/);
+    assert.ok(!r.text.includes(bad));
+  });
+
+  it("sets nothing when the write is declined at 'Go ahead?'", async () => {
+    const fake = await settled({ sinks: { "acme/records": { private: true } } });
+    const r = await sinkRun(fake, { go: "n" });
+    assert.equal(sinkWrites(fake).length, 0);
+    assert.equal(r.hiddenQuestions.length, 0);
+  });
+
+  it("counts a refused token write as a failure, sets no sink, and prints no value", async () => {
+    const fake = await settled({ sinks: { "acme/records": { private: true } } });
+    const real = fake.runner.start;
+    fake.runner.start = async (cmd, args, opts) =>
+      args[0] === "secret" && args[2] === TOKEN_NAME
+        ? { status: 1, stdout: Buffer.alloc(0), stderr: "gh: HTTP 403", aborted: false }
+        : real(cmd, args, opts);
+    const r = await sinkRun(fake);
+    assert.equal(r.code, 1);
+    assert.ok(!fake.state.variables.has(SINK));
+    assert.match(r.text, /FAILED/);
+    assert.ok(!r.text.includes(TOKEN));
+  });
+
+  it("tells the truth when the token is set but the sink variable is refused", async () => {
+    const fake = await settled({ sinks: { "acme/records": { private: true } } });
+    fake.state.refuse = new Set([SINK]);
+    const r = await sinkRun(fake);
+    assert.equal(r.code, 1);
+    assert.match(r.text, new RegExp(`${TOKEN_NAME} is set, but ${SINK} was refused`));
+    assert.ok(!r.text.includes(TOKEN));
+  });
+
+  it("leaves both settings alone when both are already set, and asks nothing", async () => {
+    const fake = await settled();
+    fake.state.variables.set(SINK, "acme/records");
+    fake.state.secrets.get("repo").set(TOKEN_NAME, "x");
+    const r = await sinkRun(fake);
+    assert.equal(r.questions.length, 0);
+    assert.match(r.text, /Run Records: .*left as they are/);
+  });
+
+  it("names the missing one when only one is set, and changes nothing", async () => {
+    const onlySink = await settled();
+    onlySink.state.variables.set(SINK, "acme/records");
+    const a = await sinkRun(onlySink);
+    assert.equal(a.questions.length, 0);
+    assert.match(a.text, new RegExp(`only ${SINK} is set`));
+    assert.match(a.text, new RegExp(`gh secret set ${TOKEN_NAME} --repo acme/app`));
+    const onlyToken = await settled();
+    onlyToken.state.secrets.get("repo").set(TOKEN_NAME, "x");
+    const b = await sinkRun(onlyToken);
+    assert.equal(b.questions.length, 0);
+    assert.match(b.text, new RegExp(`only ${TOKEN_NAME} is set`));
+    assert.equal(sinkWrites(onlySink).length + sinkWrites(onlyToken).length, 0);
+  });
+
+  it("with no hidden prompt, sets nothing and prints the two commands to run by hand", async () => {
+    const fake = await settled({ sinks: { "acme/records": { private: true } } });
+    const r = await sinkRun(fake, { hidden: null });
+    assert.equal(sinkWrites(fake).length, 0);
+    assert.match(r.text, new RegExp(`gh secret set ${TOKEN_NAME} --repo acme/app`));
+    assert.match(r.text, new RegExp(`gh variable set ${SINK} --repo acme/app --body acme/records`));
+  });
+
+  it("on the Orchestrate engine sets nothing and says the engine reads its environment", async () => {
+    const fake = fakeGitHub();
+    const first = await sinkRun(fake, { engine: "orchestrate" });
+    assert.equal(first.questions.filter((q) => /Run Record|Sink/.test(q)).length, 0);
+    assert.equal(sinkWrites(fake).length, 0);
+    assert.match(first.text, /AGENT_KIT_RECORDS_SINK/);
+    assert.match(first.text, /AGENT_KIT_RECORDS_TOKEN/);
+    assert.match(first.text, /its own environment|environment/);
+    assert.doesNotMatch(first.text, /gh secret set AGENT_KIT_RECORDS_TOKEN/);
+  });
+});
+
+describe("the hidden token prompt", () => {
+  it("is none without a terminal", () => {
+    assert.equal(secretPrompt({ input: new PassThrough(), output: new PassThrough() }), null);
+  });
+
+  it("returns what was typed and never writes it to the terminal", async () => {
+    const input = new PassThrough();
+    input.isTTY = true;
+    input.setRawMode = () => input;
+    const output = new PassThrough();
+    output.isTTY = true;
+    const written = [];
+    output.on("data", (b) => written.push(String(b)));
+    const ask = secretPrompt({ input, output });
+    const pending = ask("Token: ");
+    input.write("github_pat_TYPED\n");
+    assert.equal(await pending, "github_pat_TYPED");
+    assert.ok(!written.join("").includes("github_pat_TYPED"));
+    assert.match(written.join(""), /Token: /);
+  });
+
+  it("answers an empty string on end of input", async () => {
+    const input = new PassThrough();
+    input.isTTY = true;
+    input.setRawMode = () => input;
+    const output = new PassThrough();
+    output.isTTY = true;
+    const pending = secretPrompt({ input, output })("Token: ");
+    input.end();
+    assert.equal(await pending, "");
   });
 });
 
