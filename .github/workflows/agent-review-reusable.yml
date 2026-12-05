@@ -11,7 +11,9 @@ name: agent-review-reusable
 # package-manager Bash. It authenticates GitHub with the job token, refuses
 # reads of `.git`, and confines Read/Grep/Glob to the workspace; it posts its
 # own threads and writes the Review report, which a trusted step then checks.
-# `codex`, `gemini`, `antigravity` and `cursor` run on Agent-kit's Launcher (`agent-kit stage review`,
+# `codex`, `gemini`, `antigravity` and `cursor` run on Agent-kit's Launcher, and so does
+# `claude-code` in Agent-kit's own repository and in the Factory (`factory: true`, any
+# repository) (`agent-kit stage review`,
 # ADR 0024): a gVisor sandbox with the checkout copied in and no network but
 # the model proxy, which holds the key (ADR 0025); `cursor` is the exception,
 # in the weaker form: the key sits in the sandbox, which reaches Cursor's hosts
@@ -95,7 +97,7 @@ on:
         type: string
         default: ".claude/skills/code-review/SKILL.md"
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini`, `antigravity` and `cursor` run through the Launcher; `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini`, `antigravity` and `cursor` run through the Launcher, and so does `claude-code` with `factory: true` (and in Agent-kit's own repository); `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
         required: false
         type: string
         default: "claude-code"
@@ -110,7 +112,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's review Stage (docs/factory/review.md): only the Launcher path runs (a harness on claude-code-action fails the run before the agent starts), the reviewer starts a nit's thread with `nit:`, and the publish job writes the Review report's strict header. The Caller's own job writes the `factory/review` Stage check. Off by default: a run without it behaves as before."
+        description: "The Factory's review Stage (docs/factory/review.md): only the Launcher path runs (a harness with no Launcher path fails the run before the agent starts), the reviewer starts a nit's thread with `nit:`, and the publish job writes the Review report's strict header. The Caller's own job writes the `factory/review` Stage check. Off by default: a run without it behaves as before."
         required: false
         type: boolean
         default: false
@@ -253,7 +255,8 @@ jobs:
             *) unknown ;;
           esac
           # claude-code stays on claude-code-action, except in Agent-kit's own
-          # repository, whose runs earn its Support Level on the Launcher;
+          # repository, whose runs earn its Support Level on the Launcher (the
+          # path step moves a Factory review to the Launcher in any repository);
           # codex, gemini, antigravity and cursor run the Launcher.
           case "$harness" in
             claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
