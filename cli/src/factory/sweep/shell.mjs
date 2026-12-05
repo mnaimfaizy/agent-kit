@@ -124,7 +124,7 @@ export function runSweep({
       });
     }
   }
-  if (!off) attachSpend(read, { tracker, config, now: clock(), log });
+  if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
   if (!off) attachSplitParents(read, tracker, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
@@ -368,7 +368,7 @@ function attachMovers(read, tracker, log) {
  * notices go). A read that fails is carried as `{ error }`, which the core reads as "no new
  * Claim this sweep".
  */
-function attachSpend(read, { tracker, config, now, log }) {
+function attachSpend(read, { tracker, engine, config, now, log }) {
   const cap = effectiveCap({ budget: config?.budget, override: config?.daily_override });
   if (cap.none || cap.error) {
     if (cap.error) log(`notice: the Daily cap is not readable (${cap.error}): no new Claim`);
@@ -378,7 +378,11 @@ function attachSpend(read, { tracker, config, now, log }) {
   try {
     if (typeof tracker.readReleases !== "function")
       throw new Error("the tracker cannot read releases");
-    read.spend = { comments: tracker.readReleases(since) };
+    // Only the engine's own comments have their editor read (an outsider's cannot be trusted
+    // evidence anyway, and must not be able to stop the read).
+    const isEngine = (login) =>
+      lower(login).replace(/\[bot\]$/, "") === lower(engine.identity).replace(/\[bot\]$/, "");
+    read.spend = { comments: tracker.readReleases(since, { isEngine }) };
   } catch (error) {
     read.spend = { error: error instanceof Error ? error.message : String(error) };
     log(`notice: tokens spent today could not be read (${read.spend.error}): no new Claim`);

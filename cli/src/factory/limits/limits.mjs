@@ -27,6 +27,14 @@ export const DEFAULT_STAGE_LIMITS = Object.freeze({
   security: limitsRow(60, 45, 2_000_000),
 });
 
+/**
+ * Whether a Stage spends tokens, so whether the Daily cap reserves and counts a cap for it. QA
+ * runs no agent on either engine (`factory-qa.yml`, `pipelines.mjs`) and releases `tokens=0`.
+ * When the work that gives QA a Launcher run lands (a headless `qa-plan` or `manual-qa`, see
+ * docs/factory/qa.md), make this return true for `qa` and the Daily cap reserves its cap again.
+ */
+export const stageSpendsTokens = (stage) => stage !== "qa";
+
 const wholeNumber = (v) => Number.isSafeInteger(v) && v > 0;
 export const LIMIT_MAX_MINUTES = Math.floor((2 ** 31 - 1) / 60_000);
 

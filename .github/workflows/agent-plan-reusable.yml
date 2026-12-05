@@ -722,6 +722,12 @@ jobs:
           # The Factory bounds the run (turns, minutes, tokens, enforced from outside
           # the sandbox) and has the Launcher write its usage for the release comment.
           if [ "${FACTORY:-false}" = true ]; then
+            # Only the three flags with whole numbers reach the Launcher.
+            flags_re='^--max-turns [0-9]+ --max-tokens [0-9]+ --scan-minutes [0-9]+$'
+            if [[ ! "$FACTORY_FLAGS" =~ $flags_re ]]; then
+              echo "::error title=Factory limits missing::the Factory's limit flags must be --max-turns <n> --max-tokens <n> --scan-minutes <n>."
+              exit 1
+            fi
             read -r -a limit_flags <<< "$FACTORY_FLAGS"
             args+=("${limit_flags[@]}" --usage "$OUT/usage.json")
           fi

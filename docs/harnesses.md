@@ -19,6 +19,8 @@ A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`c
 
 <!-- /generated:stage-harnesses -->
 
+In the Factory (`factory: true`), the static security audit and review run only on the Launcher: a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) is refused before the agent starts, so a Consumer's Factory security Stage runs on `codex` (`AGENT_KIT_FACTORY_SECURITY_HARNESS`, which the Workflow engine's Factory security Caller reads instead of the shared harness variables; the Orchestrate engine's audit still resolves the shared variables, and parity is a follow-up).
+
 ## Support Levels
 
 A **Support Level** belongs to a harness and Stage pair, never to a harness as a whole ([ADR 0028](adr/0028-a-security-stage-runs-only-on-a-harness-with-a-recorded-run.md)). The static security audit and the Deep scan are two Stages.

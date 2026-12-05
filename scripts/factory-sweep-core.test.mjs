@@ -15,8 +15,9 @@ import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const DIR = new URL("./fixtures/factory/sweep/", import.meta.url);
 const ENGINE = { name: "workflow", identity: "github-actions[bot]" };
-const ctx = () => ({
-  engine: ENGINE,
+// A fixture's `engineStages` is the Stage list its engine declares; none means every Stage runs.
+const ctx = (engineStages) => ({
+  engine: engineStages ? { ...ENGINE, stages: engineStages } : ENGINE,
   run: "1001",
   nonce: (issue, attempt) => `n${issue}a${attempt}`,
 });
@@ -35,7 +36,7 @@ for (const file of fixtures) {
       config: fixture.config,
       killSwitch: fixture.killSwitch ?? undefined,
       now: fixture.now,
-      ctx: ctx(),
+      ctx: ctx(fixture.engineStages),
     };
     const before = JSON.stringify(input);
     assert.deepEqual(sweep(input), fixture.expect, fixture.note);

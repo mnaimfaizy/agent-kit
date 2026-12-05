@@ -1,0 +1,106 @@
+{
+  "note": "#6 is in checking with a live security Claim and its check pending: security's 2000000 is reserved once, not twice, so the plan #9 (1000000) fits the 3500000 cap.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 3500000,
+      "notify": []
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b6 stage=build attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=b6 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s6 stage=security attempt=1 run=900 expires=2026-12-02T10:30:00Z -->",
+            "createdAt": "2026-12-02T09:50:00Z"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 60,
+            "state": "OPEN",
+            "branch": "factory/6/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      },
+      {
+        "number": 9,
+        "title": "Issue 9",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/qa",
+          "state": "success",
+          "description": "",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:30:00Z"
+        },
+        {
+          "context": "factory/security",
+          "state": "pending",
+          "description": "",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:30:00Z"
+        }
+      ]
+    },
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 9,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n9a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n9a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 9,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 9,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n9a1"
+    }
+  ]
+}

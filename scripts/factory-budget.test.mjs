@@ -18,9 +18,12 @@ import {
   todaysReleases,
   tokensSpent,
 } from "../cli/src/factory/budget/budget.mjs";
+import { runStageRelease } from "../cli/src/factory/claims/command.mjs";
 import { UNREADABLE } from "../cli/src/factory/decision/plan.mjs";
+import { stageSpendsTokens } from "../cli/src/factory/limits/limits.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
+import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
 
 const BOT = "github-actions[bot]";
@@ -322,7 +325,7 @@ test("with the Kill switch off nothing is read for the cap either", () => {
 
 // ---- the tracker ----
 
-test("the tracker reads every release comment since a UTC time, closed issues included, and keeps only releases", () => {
+test("the tracker reads every release comment since a UTC time, closed issues included, and keeps releases and Claims only", () => {
   const calls = [];
   const gh = (args) => {
     calls.push(args);
@@ -371,6 +374,224 @@ test("the tracker reads every release comment since a UTC time, closed issues in
       }).readReleases("2026-12-02T00:00:00Z"),
     /failed/,
   );
+});
+
+test("the tracker keeps the engine's Claim comments with the releases, for a Claim on an issue the sweep did not read", () => {
+  const claim =
+    "<!-- factory:claim v=1 engine=workflow claim=a stage=plan attempt=1 run=9 expires=2026-12-02T09:00:00Z -->";
+  const calls = [];
+  const gh = (args) => {
+    calls.push(args);
+    return {
+      status: 0,
+      stdout: JSON.stringify([
+        [
+          {
+            id: 1,
+            issue_url: "https://api.github.com/repos/o/r/issues/4",
+            user: { login: BOT },
+            body: claim,
+            created_at: "2026-12-02T08:00:00Z",
+            updated_at: "2026-12-02T08:00:00Z",
+          },
+        ],
+      ]),
+      stderr: "",
+    };
+  };
+  const found = createGithubTracker({ gh, repo: "o/r" }).readReleases("2026-12-02T00:00:00Z");
+  assert.equal(
+    calls.filter((c) => c[1] === "graphql").length,
+    0,
+    "no edited Claim, no editor read",
+  );
+  assert.equal(found.length, 1);
+  assert.equal(found[0].issue, 4);
+  assert.equal(found[0].body, claim);
+  assert.equal(found[0].editor, null);
+});
+
+test("an edited lost-race Claim on an issue the sweep did not read counts its full cap through the real read", () => {
+  const claim = (extra) =>
+    `<!-- factory:claim v=1 engine=workflow claim=p4 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z${extra} -->`;
+  const read = (editor) => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args);
+      if (args[1] === "graphql") {
+        return {
+          status: 0,
+          stdout: JSON.stringify({
+            data: { nodes: [{ id: "IC_4", editor: editor ? { login: editor } : null }] },
+          }),
+          stderr: "",
+        };
+      }
+      return {
+        status: 0,
+        stdout: JSON.stringify([
+          [
+            {
+              id: 11,
+              node_id: "IC_4",
+              issue_url: "https://api.github.com/repos/o/r/issues/4",
+              user: { login: BOT },
+              body: claim(" released=lost-race"),
+              created_at: "2026-12-02T08:00:00Z",
+              updated_at: "2026-12-02T08:40:00Z",
+            },
+          ],
+        ]),
+        stderr: "",
+      };
+    };
+    return {
+      calls,
+      found: createGithubTracker({ gh, repo: "o/r" }).readReleases("2026-12-02T00:00:00Z"),
+    };
+  };
+  const spentWith = (comments) => {
+    const actions = sweep({
+      read: { issues: [queued], spend: { comments }, control: { number: 1, comments: [] } },
+      config: { budget: { daily_tokens: 1_500_000, notify: [] } },
+      killSwitch: "true",
+      now: NOW,
+      ctx: { engine, run: "1", nonce: (i, a) => `n${i}a${a}` },
+    });
+    return actions.some((a) => a.type === "claim");
+  };
+  // Someone else edited it: void, so it loses its `released` mark and counts its 1000000 cap.
+  const edited = read("mallory");
+  assert.equal(edited.found[0].editor, "mallory");
+  assert.equal(spentWith(edited.found), false, "the plan (1000000) does not fit 1500000 - 1000000");
+  // The engine's own edit (the release it wrote) is trusted: it ran nothing.
+  const own = read(BOT);
+  assert.equal(spentWith(own.found), true);
+  // The editor read is one GraphQL call, made because an edited Claim exists.
+  assert.equal(own.calls.filter((c) => c[1] === "graphql").length, 1);
+});
+
+test("an edited Claim of any kind has its editor read, and a day with no edited Claim reads none", () => {
+  const body =
+    "<!-- factory:claim v=1 engine=workflow claim=b4 stage=qa attempt=1 run=900 expires=2026-12-02T08:30:00Z released=expired -->";
+  const run = (updatedAt) => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args);
+      if (args[1] === "graphql") {
+        return {
+          status: 0,
+          stdout: JSON.stringify({
+            data: { nodes: [{ id: "IC_4", editor: { login: "mallory" } }] },
+          }),
+          stderr: "",
+        };
+      }
+      return {
+        status: 0,
+        stdout: JSON.stringify([
+          [
+            {
+              id: 11,
+              node_id: "IC_4",
+              issue_url: "https://api.github.com/repos/o/r/issues/4",
+              user: { login: BOT },
+              body,
+              created_at: "2026-12-02T08:00:00Z",
+              updated_at: updatedAt,
+            },
+          ],
+        ]),
+        stderr: "",
+      };
+    };
+    return {
+      calls,
+      found: createGithubTracker({ gh, repo: "o/r" }).readReleases("2026-12-02T00:00:00Z"),
+    };
+  };
+  const edited = run("2026-12-02T08:40:00Z");
+  assert.equal(edited.found[0].editor, "mallory");
+  assert.equal(edited.calls.filter((c) => c[1] === "graphql").length, 1);
+  const untouched = run("2026-12-02T08:00:00Z");
+  assert.equal(untouched.found[0].editor, null);
+  assert.equal(untouched.calls.filter((c) => c[1] === "graphql").length, 0);
+});
+
+test("only the engine's edited Claims have their editor read, so an outsider's comment cannot stop the read", () => {
+  const body =
+    "<!-- factory:claim v=1 engine=workflow claim=x4 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z -->";
+  const outsider = {
+    id: 21,
+    node_id: "IC_21",
+    issue_url: "https://api.github.com/repos/o/r/issues/4",
+    user: { login: "stranger" },
+    body,
+    created_at: "2026-12-02T08:00:00Z",
+    updated_at: "2026-12-02T08:40:00Z",
+  };
+  const calls = [];
+  const gh = (args) => {
+    calls.push(args);
+    // A deleted outsider comment would make a GraphQL read of it fail.
+    if (args[1] === "graphql") return { status: 1, stdout: "", stderr: "not found" };
+    return { status: 0, stdout: JSON.stringify([[outsider]]), stderr: "" };
+  };
+  const found = createGithubTracker({ gh, repo: "o/r" }).readReleases("2026-12-02T00:00:00Z", {
+    isEngine,
+  });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].editor, null);
+  assert.equal(calls.filter((c) => c[1] === "graphql").length, 0);
+  // The shell hands the engine's identity to the read.
+  let seen;
+  const tracker = fakeTracker({ issues: [queued] });
+  const readReleases = tracker.readReleases;
+  tracker.readReleases = (since, options) => {
+    seen = options;
+    return readReleases(since);
+  };
+  sweepWith(tracker, { budget: { daily_tokens: 5_000_000, notify: [] } });
+  assert.equal(seen.isEngine(BOT), true);
+  assert.equal(seen.isEngine("stranger"), false);
+});
+
+// ---- QA counts 0 ----
+
+test("only QA spends no tokens, and a QA release writes tokens=0, so this fails when QA starts spending", () => {
+  assert.equal(stageSpendsTokens("qa"), false);
+  for (const stage of ["plan", "build", "review", "security"]) {
+    assert.equal(stageSpendsTokens(stage), true, stage);
+  }
+  const posted = [];
+  const tracker = {
+    readComments: () => [],
+    postComment: (issue, body) => posted.push(body),
+  };
+  const code = runStageRelease({
+    gh: () => {
+      throw new Error("no gh");
+    },
+    env: { GITHUB_REPOSITORY: "o/r" },
+    args: [
+      "--issue",
+      "7",
+      "--claim",
+      "n7a1",
+      "--attempt",
+      "1",
+      "--stage",
+      "qa",
+      "--outcome",
+      "done",
+    ],
+    readFile: () => null,
+    out: () => {},
+    err: () => {},
+    tracker,
+  });
+  assert.equal(code, 0);
+  assert.match(posted[0], /stage=qa .* tokens=0 -->/);
 });
 
 // ---- the override: both engines run the same module ----

@@ -547,6 +547,63 @@ def test_the_comment_steps_run_the_staged_script_with_the_job_token_alone() -> N
     assert "steps.settings.outputs.launcher != 'true'" in step("PR comment (counts only)")["if"]
 
 
+# --- The Factory needs the Launcher ----------------------------------------------
+
+REFUSE = "Refuse a Factory audit off the Launcher"
+
+
+def test_a_factory_audit_on_claude_code_action_is_refused_before_the_agent_starts() -> None:
+    refuse = step(REFUSE)
+    # It runs only for the Factory, on a path that is not the Launcher.
+    assert "inputs.factory" in refuse["if"]
+    assert "steps.settings.outputs.launcher != 'true'" in refuse["if"]
+    assert "${{" not in refuse["run"]
+    r = subprocess.run(
+        [bash(), "-c", refuse["run"]],
+        env={**os.environ, "HARNESS": "claude-code"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 1 and "Factory security needs the Launcher" in r.stdout
+    # After the harness is checked, before the gate, the brief and every agent step.
+    order = names()
+    assert order.index(CHECK) < order.index(REFUSE) < order.index("Gate")
+    assert order.index(REFUSE) < order.index(ACTION)
+    # The settings step is unchanged: it holds no Factory input.
+    assert "FACTORY" not in step(CHECK)["env"]
+
+
+FACTORY_HARNESS = "${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'codex' }}"
+
+
+def test_the_factory_security_caller_reads_only_its_own_harness_variable() -> None:
+    # `init` may set the shared variables to `claude-code`, which the refusal rejects.
+    for caller in (
+        ROOT / "examples" / "factory" / "factory-security.yml",
+        ROOT / ".github" / "workflows" / "factory-security.yml",
+    ):
+        jobs = yaml.safe_load(caller.read_text(encoding="utf-8"))["jobs"]
+        assert jobs["target"]["steps"][-1]["env"]["HARNESS"] == FACTORY_HARNESS, caller
+        assert jobs["security"]["with"]["harness"] == FACTORY_HARNESS, caller
+
+
+def test_the_not_wired_advice_names_the_factory_variable_and_that_only_codex_runs_the_factory() -> None:
+    # The settings step's env is pinned (stage-settings-contract.test.py), so it cannot branch on
+    # `factory`: its one message covers both, naming the variable a Factory Caller reads.
+    r = subprocess.run(
+        [bash(), "-c", step(CHECK)["run"]],
+        env={**os.environ, "HARNESS": "gemini", "KIT_REPOSITORY": "false"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 1
+    assert "::error title=Harness not wired::" in r.stdout
+    assert "AGENT_KIT_FACTORY_SECURITY_HARNESS" in r.stdout and "codex" in r.stdout, r.stdout
+    assert "Factory" in r.stdout and "only codex" in r.stdout, r.stdout
+
+
 if __name__ == "__main__":
     import inspect
 

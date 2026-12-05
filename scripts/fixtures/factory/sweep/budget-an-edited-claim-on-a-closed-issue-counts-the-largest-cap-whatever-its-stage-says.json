@@ -1,0 +1,52 @@
+{
+  "note": "Issue #4 is closed; its Claim of today was edited by someone else to read `stage=qa` (QA counts 0). The edit voids it and its stage is not trusted: it counts the largest Stage cap (the build's 8000000), so the plan #9 does not fit the 8500000 cap.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 8500000,
+      "notify": []
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 9,
+        "title": "Issue 9",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": [
+        {
+          "issue": 4,
+          "id": 11,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:claim v=1 engine=workflow claim=b4 stage=qa attempt=1 run=900 expires=2026-12-02T08:30:00Z released=expired -->",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:40:00Z",
+          "editor": "mallory"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "budget-notice",
+      "issue": 1,
+      "threshold": 80,
+      "body": "<!-- factory:budget-notice v=1 day=2026-12-02 threshold=80 -->\nFactory Daily cap: 80% reached on 2026-12-02 (UTC). 8000000 of 8500000 tokens are spent today. The cap is 8500000 tokens, set by `budget.daily_tokens` in the factory config.\nThe Factory takes no new Claim once the cap is reached, and starts again at 00:00 UTC.\n(nobody is listed in `budget.notify`)"
+    },
+    {
+      "type": "notice",
+      "issue": 9,
+      "code": "daily-cap-wait",
+      "message": "the plan Stage (cap 1000000) does not fit the Daily cap: 8000000 spent + 0 reserved of 8500000 tokens (budget.daily_tokens): the task waits"
+    }
+  ]
+}
