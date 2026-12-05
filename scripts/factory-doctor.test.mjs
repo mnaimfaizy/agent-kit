@@ -1,6 +1,6 @@
 // Contract for `agent-kit doctor`'s Factory checks (spec #500, #520). Each check has
-// a passing and a failing case, driven through the CLI's `main` over a real git
-// checkout and a fake `gh`: five file checks (which run in CI mode too) and nine
+// a passing and a failing case, driven through the CLI's `main` (or, where a test sets the
+// clock, `runDoctor` directly) over a real git checkout and a fake `gh`: five file checks (which run in CI mode too) and nine
 // local ones (two of which only report). A checkout with no Factory is checked as it
 // was before. git runs for real against local repositories; gh is always a fake.
 
@@ -48,7 +48,10 @@ const config = (edit) => {
   return `${JSON.stringify(c, null, 2)}\n`;
 };
 
-/** Run doctor through `main`; the report's text and exit code, and the fake's calls. */
+/**
+ * Run doctor through `main`; the report's text and exit code, and the fake's calls. A call that
+ * passes `now` runs `runDoctor` directly instead, skipping `main`'s argument parsing and wiring.
+ */
 async function doctor(dir, { routes = goodRoutes(), ci = false, strict = false, now } = {}) {
   const gh = fakeGh(routes);
   const out = [];
