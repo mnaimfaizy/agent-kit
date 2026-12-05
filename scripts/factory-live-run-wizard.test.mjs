@@ -155,6 +155,104 @@ describe("the first live run wizard", () => {
     assert.equal(echoed.stdout.trim(), "", "the echoed script alone matches nothing");
   });
 
+  it("add_lock_check_workflow writes a workflow that parses as YAML and keeps its trigger, permission and comment", (t) => {
+    if (spawnSync("uv", ["--version"]).error) {
+      t.skip("uv is not installed: the YAML parse runs PyYAML through uv");
+      return;
+    }
+    const src = readFileSync(WIZARD, "utf8");
+    const fn = src.match(/add_lock_check_workflow\(\) \{[\s\S]*?\n\}\n/)?.[0];
+    assert.ok(fn, "add_lock_check_workflow is in the wizard");
+    const dir = mkdtempSync(join(tmpdir(), "wizard-lock-"));
+    roots.push(dir);
+    const w = spawnSync("bash", ["-c", `${fn}\nadd_lock_check_workflow`], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    assert.equal(w.status, 0, w.stderr);
+    // PyYAML is the repo's YAML parser (pyproject.toml); the node side has none.
+    const p = spawnSync(
+      "uv",
+      [
+        "run",
+        "--project",
+        ROOT,
+        "python",
+        "-I",
+        "-c",
+        "import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))))",
+        join(dir, ".github", "workflows", "lock-check.yml"),
+      ],
+      { encoding: "utf8" },
+    );
+    assert.ifError(p.error);
+    assert.equal(p.status, 0, `the workflow does not parse as YAML: ${p.stderr}`);
+    const wf = JSON.parse(p.stdout);
+    const trigger = wf.on ?? wf.true;
+    assert.equal(trigger.workflow_dispatch.inputs.issue.required, true);
+    assert.equal(wf.permissions.issues, "write");
+    const run = wf.jobs.comment.steps[0].run;
+    assert.match(run, /gh issue comment/);
+    assert.match(run, /--body "lock-check: /);
+    assert.equal(wf.jobs.comment.steps[0].env.GH_TOKEN, "${{ github.token }}");
+  });
+
+  it("the lock-check run guard compares run ids, not clocks, and tells a failed read from no new run", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const helper = (n) => {
+      const fn = src.match(new RegExp(`${n}\\(\\) \\{[\\s\\S]*?\\n\\}\\n`))?.[0];
+      assert.ok(fn, `${n} is in the wizard`);
+      return fn;
+    };
+    const fns = [helper("lock_check_latest_id"), helper("lock_check_started_after")].join("\n");
+    const rc = (latest, before) =>
+      spawnSync(
+        "bash",
+        ["-c", `gh() { ${latest}; }\n${fns}\nlock_check_started_after repo "$1"`, "x", before],
+        { encoding: "utf8" },
+      ).status;
+    assert.equal(rc("echo 105", "104"), 0, "a newer run id is this dispatch's run");
+    assert.equal(rc("echo 105", ""), 0, "no run before the dispatch, one now");
+    assert.equal(rc("echo 104", "104"), 1, "the same latest run: the dispatch started none");
+    assert.equal(rc("true", "104"), 1, "no run at all");
+    assert.equal(rc("return 1", "104"), 2, "a failed read is not 'no new run'");
+    assert.equal(rc("echo 105", "unknown"), 2, "an unreadable 'before' decides nothing");
+  });
+
+  it("the no-run advice blames the workflow file only when the dispatch ran", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fn = src.match(/lock_check_no_run_advice\(\) \{[\s\S]*?\n\}\n/)?.[0];
+    assert.ok(fn, "lock_check_no_run_advice is in the wizard");
+    const advice = (dispatched) =>
+      spawnSync(
+        "bash",
+        ["-c", `warn() { echo "$*"; }\n${fn}\nlock_check_no_run_advice o/r "$1"`, "x", dispatched],
+        { encoding: "utf8" },
+      ).stdout;
+    const ran = advice("1");
+    assert.match(ran, /started no new run/);
+    assert.match(ran, /lock-check\.yml on o\/r is the suspect/);
+    assert.doesNotMatch(ran, /gh workflow run/);
+    const notRan = advice("0");
+    assert.match(notRan, /started no new run/);
+    assert.match(notRan, /declined or failed/);
+    assert.match(notRan, /gh workflow run lock-check\.yml --repo o\/r -f issue=/);
+    assert.doesNotMatch(notRan, /is the suspect/);
+  });
+
+  it("Stage 5 tells a declined or failed dispatch from one that ran (the unit case above covers the one that ran)", () => {
+    const declined = run(sandbox({ exit: 0 }), { dry: false, input: "n\n" });
+    assert.equal(declined.status, 0, declined.out);
+    assert.match(declined.out, /started no new run/);
+    assert.match(declined.out, /declined or failed/);
+    assert.doesNotMatch(declined.out, /is the suspect/);
+    // With every answer yes the stubbed gh finds no control issue, so the dispatch itself fails: still not the file's fault.
+    const failed = run(sandbox({ exit: 0 }), { dry: false, input: "y\n" });
+    assert.equal(failed.status, 0, failed.out);
+    assert.match(failed.out, /declined or failed/);
+    assert.doesNotMatch(failed.out, /is the suspect/);
+  });
+
   it("the lease check counts an edit (expires moved forward, by comment id), not only a new comment", () => {
     const src = readFileSync(WIZARD, "utf8");
     const fn = src.match(/lock_check_lease_moved\(\) \{[\s\S]*?\n\}\n/)?.[0];
