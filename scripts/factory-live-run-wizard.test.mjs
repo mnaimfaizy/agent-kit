@@ -155,7 +155,11 @@ describe("the first live run wizard", () => {
     assert.equal(echoed.stdout.trim(), "", "the echoed script alone matches nothing");
   });
 
-  it("add_lock_check_workflow writes a workflow that parses as YAML and keeps its trigger, permission and comment", () => {
+  it("add_lock_check_workflow writes a workflow that parses as YAML and keeps its trigger, permission and comment", (t) => {
+    if (spawnSync("uv", ["--version"]).error) {
+      t.skip("uv is not installed: the YAML parse runs PyYAML through uv");
+      return;
+    }
     const src = readFileSync(WIZARD, "utf8");
     const fn = src.match(/add_lock_check_workflow\(\) \{[\s\S]*?\n\}\n/)?.[0];
     assert.ok(fn, "add_lock_check_workflow is in the wizard");
