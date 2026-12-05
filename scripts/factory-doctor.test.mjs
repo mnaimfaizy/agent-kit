@@ -577,6 +577,107 @@ describe("what doctor reports and never fails on", () => {
   });
 });
 
+describe("the Run Record sink check (reported, never failed)", () => {
+  const VAR = "repos/acme/app/actions/variables/AGENT_KIT_RECORDS_SINK";
+  const SECRETS = "repos/acme/app/actions/secrets";
+  const sinkRoutes = ({ sink, token, repo, secrets, over = {} } = {}) => ({
+    ...goodRoutes(),
+    ...(sink === undefined ? {} : { [VAR]: JSON.stringify({ value: sink }) }),
+    [SECRETS]: secrets ?? (token ? ["AGENT_KIT_RECORDS_TOKEN"] : []),
+    ...(repo === undefined ? {} : { "repos/acme/records": JSON.stringify({ private: repo }) }),
+    ...over,
+  });
+  const sink = async (routes, opts = {}) => {
+    const dir = makeConsumer(tmp);
+    const r = await check("factory-sink", { routes, ...opts }, dir);
+    return { ...r, calls: undefined };
+  };
+
+  it("reports where records are kept when both settings are set and the sink is private", async () => {
+    const r = await sink(sinkRoutes({ sink: "acme/records", token: true, repo: true }));
+    assert.equal(r.status, "PASS");
+    assert.match(r.text, /records: kept in acme\/records \(private\)/);
+  });
+
+  it("reports 'not kept' with a pointer to the docs when neither is set", async () => {
+    const r = await sink(sinkRoutes());
+    assert.equal(r.status, "PASS");
+    assert.match(r.text, /records: not kept/);
+    assert.match(r.text, /docs\/factory\/setup\.md/);
+  });
+
+  it("warns, naming the missing one, when only one is set", async () => {
+    const noToken = await sink(sinkRoutes({ sink: "acme/records", token: false }));
+    assert.equal(noToken.status, "WARN");
+    assert.match(noToken.text, /AGENT_KIT_RECORDS_TOKEN is not set/);
+    const noSink = await sink(sinkRoutes({ token: true }));
+    assert.equal(noSink.status, "WARN");
+    assert.match(noSink.text, /AGENT_KIT_RECORDS_SINK is not set/);
+  });
+
+  it("warns, never fails, when the sink is public, because every record write would be refused", async () => {
+    const r = await sink(sinkRoutes({ sink: "acme/records", token: true, repo: false }));
+    assert.equal(r.status, "WARN");
+    assert.match(r.text, /acme\/records is public/);
+    assert.match(r.text, /refuse/);
+  });
+
+  it("says the privacy was not checked when doctor cannot read the sink repository", async () => {
+    const r = await sink(sinkRoutes({ sink: "acme/records", token: true }));
+    assert.equal(r.status, "PASS");
+    assert.match(r.text, /could not read acme\/records/);
+    assert.match(r.text, /not checked/);
+  });
+
+  it("warns on a sink that is not owner/name, and never reads a path built from it", async () => {
+    const dir = makeConsumer(tmp);
+    const routes = sinkRoutes({ sink: "../orgs/x", token: true });
+    const { text, calls } = await doctor(dir, { routes });
+    assert.equal(statusOf(text, titleOf("factory-sink")), "WARN");
+    assert.match(text, /not owner\/name/);
+    assert.ok(!calls.some((a) => a.some((x) => String(x).includes("orgs/x"))));
+  });
+
+  it("says the token was not checked, and does not call it unset, when the secrets cannot be read", async () => {
+    const denied = { [SECRETS]: { http: 403 } };
+    const withSink = await sink(sinkRoutes({ sink: "acme/records", repo: true, over: denied }));
+    assert.equal(withSink.status, "PASS");
+    assert.match(withSink.text, /AGENT_KIT_RECORDS_TOKEN was not checked/);
+    assert.doesNotMatch(withSink.text, /AGENT_KIT_RECORDS_TOKEN is not set/);
+    const none = await sink(sinkRoutes({ over: denied }));
+    assert.equal(none.status, "PASS");
+    assert.match(none.text, /records: not kept/);
+    assert.match(none.text, /AGENT_KIT_RECORDS_TOKEN was not checked/);
+  });
+
+  it("does not call an organization's token unset when the organization's secrets cannot be read", async () => {
+    // goodRoutes() is an Organization repository; its organization-secrets read is refused.
+    const r = await sink(
+      sinkRoutes({
+        sink: "acme/records",
+        token: false,
+        repo: true,
+        over: { "repos/acme/app/actions/organization-secrets": { http: 403 } },
+      }),
+    );
+    assert.equal(r.status, "PASS");
+    assert.match(r.text, /AGENT_KIT_RECORDS_TOKEN was not checked/);
+  });
+
+  it("is listed as skipped in CI mode, and names the token in its title", async () => {
+    const dir = makeConsumer(tmp);
+    const { text } = await doctor(dir, { ci: true });
+    assert.equal(statusOf(text, titleOf("factory-sink")), "SKIP");
+    assert.match(titleOf("factory-sink"), /token/);
+  });
+
+  it("reports a Run Record read that fails for any other reason as info, never a failure", async () => {
+    const r = await sink(sinkRoutes({ over: { [VAR]: { http: 500 } }, token: true }));
+    assert.equal(r.status, "PASS");
+    assert.match(r.text, /could not read AGENT_KIT_RECORDS_SINK/);
+  });
+});
+
 describe("the Orchestrate engine's own checks", () => {
   const TOKEN = "github_pat_FAKE0123456789";
   const ORC_FILES = {
