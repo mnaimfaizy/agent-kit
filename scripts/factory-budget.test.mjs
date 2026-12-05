@@ -392,7 +392,7 @@ test("the tracker keeps the engine's Claim comments with the releases, for a Cla
             user: { login: BOT },
             body: claim,
             created_at: "2026-12-02T08:00:00Z",
-            updated_at: "2026-12-02T08:30:00Z",
+            updated_at: "2026-12-02T08:00:00Z",
           },
         ],
       ]),
@@ -469,6 +469,53 @@ test("an edited lost-race Claim on an issue the sweep did not read counts its fu
   assert.equal(spentWith(own.found), true);
   // The editor read is one GraphQL call, made because a lost-race Claim exists.
   assert.equal(own.calls.filter((c) => c[1] === "graphql").length, 1);
+});
+
+test("an edited Claim of any kind has its editor read, and a day with no edited Claim reads none", () => {
+  const body =
+    "<!-- factory:claim v=1 engine=workflow claim=b4 stage=qa attempt=1 run=900 expires=2026-12-02T08:30:00Z released=expired -->";
+  const run = (updatedAt) => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args);
+      if (args[1] === "graphql") {
+        return {
+          status: 0,
+          stdout: JSON.stringify({
+            data: { nodes: [{ id: "IC_4", editor: { login: "mallory" } }] },
+          }),
+          stderr: "",
+        };
+      }
+      return {
+        status: 0,
+        stdout: JSON.stringify([
+          [
+            {
+              id: 11,
+              node_id: "IC_4",
+              issue_url: "https://api.github.com/repos/o/r/issues/4",
+              user: { login: BOT },
+              body,
+              created_at: "2026-12-02T08:00:00Z",
+              updated_at: updatedAt,
+            },
+          ],
+        ]),
+        stderr: "",
+      };
+    };
+    return {
+      calls,
+      found: createGithubTracker({ gh, repo: "o/r" }).readReleases("2026-12-02T00:00:00Z"),
+    };
+  };
+  const edited = run("2026-12-02T08:40:00Z");
+  assert.equal(edited.found[0].editor, "mallory");
+  assert.equal(edited.calls.filter((c) => c[1] === "graphql").length, 1);
+  const untouched = run("2026-12-02T08:00:00Z");
+  assert.equal(untouched.found[0].editor, null);
+  assert.equal(untouched.calls.filter((c) => c[1] === "graphql").length, 0);
 });
 
 // ---- QA counts 0 ----

@@ -1,5 +1,5 @@
 {
-  "note": "Issue #4 is closed and holds a plan Claim, released `lost-race`, that someone else edited: an edited Claim is void and loses its `released` mark, so it counts its full cap (1000000) and the plan #9 does not fit the 1500000 cap.",
+  "note": "Issue #4 is closed and holds a plan Claim, released `lost-race`, that someone else edited: the edit voids it and it loses its `released` mark and its stage: it counts the largest Stage cap (8000000), so the cap (1500000) is spent and the plan #9 waits.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {
@@ -37,10 +37,16 @@
   },
   "expect": [
     {
+      "type": "budget-notice",
+      "issue": 1,
+      "threshold": 100,
+      "body": "<!-- factory:budget-notice v=1 day=2026-12-02 threshold=100 -->\nFactory Daily cap: 100% reached on 2026-12-02 (UTC). 8000000 of 1500000 tokens are spent today. The cap is 1500000 tokens, set by `budget.daily_tokens` in the factory config.\nThe Daily cap is reached: the Factory takes no new Claims until 00:00 UTC. Running Stages finish and merges go on.\n(nobody is listed in `budget.notify`)"
+    },
+    {
       "type": "notice",
       "issue": 9,
       "code": "daily-cap-wait",
-      "message": "the plan Stage (cap 1000000) does not fit the Daily cap: 1000000 spent + 0 reserved of 1500000 tokens (budget.daily_tokens): the task waits"
+      "message": "the Daily cap (1500000 tokens, budget.daily_tokens) is spent: no new Claim until 00:00 UTC"
     }
   ]
 }

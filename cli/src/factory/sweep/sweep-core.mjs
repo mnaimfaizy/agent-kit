@@ -629,11 +629,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       if (!claim || claim.engine !== ctx.engine.name) continue;
       const createdAt = Date.parse(comment.createdAt);
       if (!(createdAt >= dayStart)) continue;
-      if (releases.has(`${claim.stage}:${claim.claim}`)) continue;
-      // As `claimsOf` does, a voided Claim loses its `released` mark first, so an edit cannot
-      // turn it into a `lost-race` that counts nothing (the read names the editor of each
-      // `lost-race` Claim).
+      // A Claim someone else edited is void (the read names the editor of every edited Claim): as
+      // `claimsOf` does, it loses its `released` mark, and what it says of its stage and nonce is
+      // not trusted, so no release covers it and it counts the largest Stage cap.
       const voided = editedByOther(comment);
+      if (!voided && releases.has(`${claim.stage}:${claim.claim}`)) continue;
       if (!voided && claim.released === "lost-race") continue;
       const live = claim.released === undefined && !voided && Date.parse(claim.expires) > nowMs;
       if (live) {
@@ -645,7 +645,19 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }
         hold(comment.issue, claim.stage, own);
       } else {
-        missing.push({ stage: claim.stage, issue: comment.issue });
+        let stage = claim.stage;
+        if (voided) {
+          let worst = -1;
+          for (const candidate of ["plan", "build", "review", "security"]) {
+            const cap = spendCapFor(candidate, comment.issue);
+            if (cap === null) {
+              state.blocked = `the ${candidate} Stage's token cap is not readable`;
+              return state;
+            }
+            if (cap > worst) [stage, worst] = [candidate, cap];
+          }
+        }
+        missing.push({ stage, issue: comment.issue });
       }
     }
     const tally = tokensSpent({ releases, missing, capFor: spendCapFor });
