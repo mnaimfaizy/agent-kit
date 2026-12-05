@@ -7,6 +7,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 ## [Unreleased]
 
 - **Patch:** doctor's `variables` check reports `AGENT_KIT_RECORDS_SINK` and `AGENT_KIT_FACTORY_DAILY_TOKENS` as optional ([#686](https://github.com/mnaimfaizy/agent-kit/issues/686), split from [#680](https://github.com/mnaimfaizy/agent-kit/issues/680)), on the example Callers and on Callers copied from earlier releases, which read them with no `||`; before, admin-mode doctor listed both as required variables that were not set. A Kill switch variable read without a fallback (`AGENT_KIT_FACTORY_ENABLED`) is still required. The Dispatcher's cap and the record job are unchanged: an unset sink keeps no Run Record, an unset cap means the default. **Consumer action:** none required.
+
 ## [1.0.0-beta.17] - 2026-12-05
 
 - **Patch:** the Orchestrate engine token's permission list has one source, `PAT_PERMISSIONS` ([#666](https://github.com/mnaimfaizy/agent-kit/issues/666)): the list in `docs/factory/setup.md` is generated from it, and what `factory setup`, `factory init`, `--help`, `doctor` and the engine's refusal print is built from it, with one wording for each permission (`Commit statuses`, `Read and write`, `Read-only`). The token's permissions are unchanged.
