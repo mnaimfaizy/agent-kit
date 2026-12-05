@@ -791,7 +791,17 @@ function readFrame({ held, pad }) {
             found.push([which, r.left, r.top, r.width, r.height]);
             drawn = true;
           }
-        if (drawn) located[which] += 1;
+        // Only a copy that is shown counts as placed: `innerText` leaves out `visibility:
+        // hidden` text, which still has a box, and its box must not stand in for a copy that
+        // is shown but was not placed.
+        const visible = nodes.slice(first, last + 1).every((n) => {
+          const element = n.parentElement ?? n.parentNode?.host;
+          return (
+            !element ||
+            element.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })
+          );
+        });
+        if (drawn && visible) located[which] += 1;
       }
     });
   }
@@ -802,9 +812,11 @@ function readFrame({ held, pad }) {
     size: [innerWidth, innerHeight],
     ink,
     fields,
-    // An occurrence the first check saw that the search did not place (a value in a
-    // `<select>`, or split by hidden text) would be left uncovered.
-    unplaced: shown.some((n, i) => located[i] < n),
+    // The occurrences the first check saw and the ones the search placed must be the same
+    // number, for each value. Fewer placed: one would be left uncovered (a value in a
+    // `<select>`, or split by hidden text). More placed: a box would go over a copy that is
+    // not shown (`visibility: hidden`) and stand in for one that is. Either way, withhold.
+    unplaced: shown.some((n, i) => located[i] !== n),
     found,
   };
 }
@@ -973,7 +985,7 @@ async function frozenRead({ page, cdp, values, shoot, worlds, hold }) {
   if (before.some((s) => s.fonts !== "loaded")) return no("fonts are still loading");
   if (before.some((s) => s.fields)) return no("a field holds a value");
   if (before.some((s) => s.unplaced))
-    return no("a value is shown that could not be located on the screen");
+    return no("the occurrences of a value on the screen could not be matched to those located");
   if (before.some((s) => s.ink))
     return no(
       `a value is drawn with a style that can paint outside its text (${INK_STYLES.join(", ")})`,

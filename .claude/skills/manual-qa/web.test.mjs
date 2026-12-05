@@ -1726,6 +1726,17 @@ function redactPages() {
       "function arm() { setTimeout(() => mark('timer'), 500); setTimeout(() => postMessage('x', '*'), 500);" +
       "  setTimeout(() => fetch('/').then(() => mark('fetch')), 500); }" +
       "</script>",
+    // A copy that is not shown (visibility:hidden, but with a box) beside a copy no text range
+    // can place (the selected option): the counts match, the shown copy would be left bare.
+    hiddenCopy:
+      shown(value()) +
+      `<select><option>${EMAIL}</option></select>` +
+      `<div style="visibility:hidden">${EMAIL}</div>`,
+    // The same, with the shown copy split by text that is not rendered, so no range finds it.
+    hiddenSplit:
+      shown(
+        `<span style="color:${MAGENTA}">admin<span style="display:none">x</span>@example.test</span>`,
+      ) + `<div style="visibility:hidden">${EMAIL}</div>`,
     // The value is also the selected option of a native select, which no text range locates.
     select: shown(value()) + `<select><option>${EMAIL}</option></select>`,
     // A field the page fills with the value, just after the first check, in the bracket.
@@ -1884,7 +1895,9 @@ for (const [name, why] of [
   ["ancestor", /paint outside its text/],
   ["frameFilter", /paint outside its text/],
   ["fonts", /fonts are still loading/],
-  ["select", /could not be located/],
+  ["select", /could not be matched/],
+  ["hiddenCopy", /could not be matched/],
+  ["hiddenSplit", /could not be matched/],
 ]) {
   const wait = name === "fonts" ? [{ session: "A", wait: { text: "go" } }] : [];
   test(
