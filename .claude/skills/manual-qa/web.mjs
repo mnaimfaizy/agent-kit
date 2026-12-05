@@ -20,7 +20,10 @@
 //   - At each `step` it saves a still, the caption, the element the step is
 //     about (its box), that element's visible text, the Session and the time.
 //     A still is withheld while a password field, or any field holding a
-//     sign-in value, has a value, or while a sign-in value is on the screen.
+//     sign-in value, has a value. A sign-in value the page shows as text is
+//     redacted from the still (the page's scripts are paused, the value's
+//     rectangles read, the still taken into memory and covered on a copy), and
+//     the still is withheld when that cannot be done safely.
 //   - With `--video`, a video per Session, Playwright's own `webm`, made to look
 //     like a person working: a literal value is typed key by key, and a pointer
 //     marker moves to each click target before the click. A `{{env:QA_…}}` value
