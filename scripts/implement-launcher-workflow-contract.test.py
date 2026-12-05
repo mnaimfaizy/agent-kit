@@ -370,3 +370,46 @@ def _bash() -> str:
     path = shutil.which("bash")
     assert path, "bash is required to run step scripts"
     return path
+
+
+STATUS_STEP = "Edit the status comment to the outcome"
+
+
+def status_comment(factory: str) -> str:
+    """The status comment's body from the report step, run with a fake `gh` that records it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        bin_dir = Path(tmp) / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "gh"
+        fake.write_text(
+            "#!/usr/bin/env bash\n"
+            'while [ "$#" -gt 0 ]; do\n'
+            f'  if [ "$1" = -f ]; then printf \'%s\' "$2" > "{tmp}/body"; fi\n'
+            "  shift\n"
+            "done\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        fake.chmod(0o755)
+        spec = step(jobs()["report"], STATUS_STEP)
+        env = {
+            **os.environ,
+            **{k: "" for k in spec["env"]},
+            "PATH": f"{bin_dir.as_posix()}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "o/r",
+            "FACTORY": factory,
+            "COMMENT": "1",
+            "PR_URL": "https://example.test/pull/7",
+            "RUN_URL": "https://example.test/run",
+        }
+        subprocess.run([_bash(), "-c", spec["run"]], env=env, check=True, capture_output=True, text=True)
+        return (Path(tmp) / "body").read_text(encoding="utf-8")
+
+
+def test_the_status_comment_calls_a_factory_pull_request_ready_and_a_standalone_one_a_draft() -> None:
+    assert "FACTORY" in step(jobs()["report"], STATUS_STEP)["env"]
+    factory = status_comment("true")
+    assert "opened a pull request: https://example.test/pull/7" in factory
+    assert "draft" not in factory
+    for off in ("false", ""):
+        assert "opened a draft pull request: https://example.test/pull/7" in status_comment(off), off
