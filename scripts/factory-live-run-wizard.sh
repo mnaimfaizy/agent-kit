@@ -388,7 +388,7 @@ lock_check_run() {
     return 0
   fi
   gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId,status,conclusion \
-    --jq '.[0] // "no run: the dispatch itself failed (not a refusal)"'
+    --jq '.[0]'
   local id c
   id="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
   [[ -n "$id" ]] || return 0
@@ -585,7 +585,7 @@ say "Proof (only with locked=true above): the run's conclusion is 'success' AND 
 say "starts 'lock-check:' in the list. The run's log never decides a success."
 say "Refused: the conclusion is 'failure' and the error lines printed above name HTTP 403, forbidden, not accessible or"
 say "'issue is locked', with no such comment."
-say "Neither: 'no run', or a failure with none of those error lines, means the dispatch or the run failed, which says"
+say "Neither: 'no new run', or a failure with none of those error lines, means the dispatch or the run failed, which says"
 say "nothing about the lock."
 note "If it was refused: unlock the issue (the next step, or by hand: gh api --method DELETE"
 note "repos/$SCRATCH_REPO/issues/<n>/lock) and note the result on #643 (https://github.com/mnaimfaizy/agent-kit/issues/643)."
