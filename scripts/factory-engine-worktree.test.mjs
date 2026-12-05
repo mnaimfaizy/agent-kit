@@ -277,3 +277,28 @@ test("a reset that fails is reported as it is, with no fetch and no second add",
     rmSync(state, { recursive: true, force: true });
   }
 });
+
+test("a head whose fetch fails is held with the fetch's reason, and no token reaches the message", () => {
+  const { dir } = repo();
+  const state = mkdtempSync(join(tmpdir(), "wt-state-"));
+  try {
+    const fake = (cmd, args, opts) => {
+      if (args.includes("fetch"))
+        return { status: 128, stdout: "", stderr: "fatal: Authentication failed: s3cr3t-token" };
+      return runner(cmd, args, opts);
+    };
+    const made = createCheckouts({
+      runner: fake,
+      cwd: dir,
+      tmpDir: state,
+      fetchUrl: "unused",
+      fetchEnv: { GIT_CONFIG_VALUE_0: "AUTHORIZATION: basic s3cr3t-token" },
+    })("f".repeat(40));
+    assert.match(made.error, /could not fetch the head: .*Authentication failed/);
+    assert.ok(!made.error.includes("s3cr3t-token"));
+    assert.ok(!/invalid reference/.test(made.error));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true });
+  }
+});

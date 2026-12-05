@@ -129,6 +129,19 @@ export function createCheckouts({ runner, cwd, tmpDir, fetchUrl, fetchEnv, fs = 
         ...(fetchEnv ? { env: fetchEnv } : {}),
       });
       if (fetched.status === 0) added = add();
+      else {
+        // The fetch's own reason (auth, network, a head that is gone), with no secret in it: the
+        // token rides in the child's environment, and any of those values is scrubbed from the text.
+        let why = String(fetched.stderr || "git fetch failed").trim();
+        for (const secret of Object.values(fetchEnv ?? {})) {
+          for (const part of String(secret).split(/\s+/)) {
+            if (part.length >= 8) why = why.split(part).join("***");
+          }
+        }
+        return hold(`could not fetch the head: ${why}`, {
+          stderr: `could not fetch the head: ${why}`,
+        });
+      }
     }
     if (added.status !== 0) return hold("git worktree add failed", added);
     const filled = runner("git", [...safe, "reset", "--hard", "--quiet"], { cwd: path });
