@@ -47,6 +47,37 @@ import {
 import { failed, must, StepFailed, ENDS_HERE } from "./steps.mjs";
 import { singleFileOf } from "./tar.mjs";
 
+/**
+ * The user every step runs as in the sandbox unless it asks for another: uid 1000, gid 1000,
+ * home /home/agent, as in a Docker Sandboxes template (sbx-driver.mjs). A user that is not
+ * root is what lets the factory-mode Stage's Snapshot stay read-only to the agent (ADR 0039).
+ */
+export const AGENT_USER = "1000:1000";
+export const AGENT_HOME = "/home/agent";
+
+/**
+ * Run as root once the sandbox is up: give uid 1000 a passwd entry (a harness may ask the
+ * system for its own user) and its home, whatever image the sandbox runs. An image that has
+ * a uid 1000 account (`node`) keeps it and its home; the others get /home/agent. `docker exec
+ * --user` takes HOME from the passwd entry, so no step sets it.
+ */
+const MAKE_AGENT_HOME = [
+  "getent passwd 1000 >/dev/null 2>&1 || {",
+  "  getent group 1000 >/dev/null 2>&1 || groupadd -g 1000 agent >/dev/null 2>&1 || echo 'agent:x:1000:' >> /etc/group;",
+  `  useradd -u 1000 -g 1000 -M -d ${AGENT_HOME} -s /bin/bash agent >/dev/null 2>&1 || echo 'agent:x:1000:1000::${AGENT_HOME}:/bin/sh' >> /etc/passwd;`,
+  "};",
+  'home="$(getent passwd 1000 | cut -d: -f6)"; [ -n "$home" ] || home=' + AGENT_HOME + '; mkdir -p "$home" && chown 1000:1000 "$home"',
+].join(" ");
+
+/**
+ * What `copyIn` runs, as root, after it unpacks: the sandbox's own user may write in /workspace
+ * and /agent-kit, except the factory-mode Stage's Snapshot (read-only to it) and Outbox (its own
+ * mode). /agent-kit itself is never loosened (-mindepth 1): 0777 without the sticky bit would
+ * let the agent swap the Snapshot link. As the Docker Sandboxes driver does.
+ */
+const LOOSEN =
+  "chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit -mindepth 1 \\( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \\) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true";
+
 /** The label every sandbox resource carries, so a stray one can be found. */
 export const LABEL = "agent-kit.deep-scan";
 
@@ -211,13 +242,18 @@ export function dockerDriver({ runtime, id, call, plan }) {
      * writes into a running container is hidden from the sandbox once the
      * sandbox has looked up that path (#404).
      */
-    async copyIn(tar, what) {
+    async copyIn(tar, what, { loosen = true } = {}) {
       must(
         await docker(["exec", "-i", "--user", "0:0", name, "tar", "-x", "-f", "-", "-C", "/"], {
           stdin: tar,
         }),
         what,
       );
+      // A copy made while the agent runs only unpacks: the loosening walks the tree as root, and
+      // a link the agent swaps in between `find` and `chmod` would make root chmod its target.
+      if (loosen) {
+        await docker(["exec", "--user", "0:0", "--workdir", "/", name, "sh", "-c", LOOSEN]);
+      }
     },
 
     /** The harness is already in the image. */
@@ -270,7 +306,8 @@ export function dockerDriver({ runtime, id, call, plan }) {
       return docker(
         [
           "exec",
-          ...(user ? ["--user", user] : []),
+          "--user",
+          user ?? AGENT_USER,
           ...args,
           ...(workdir ? ["--workdir", workdir] : []),
           name,
@@ -434,6 +471,10 @@ export function dockerDriver({ runtime, id, call, plan }) {
         "/dev/null",
       ]),
       what,
+    );
+    must(
+      await docker(["exec", "--user", "0:0", "--workdir", "/", name, "sh", "-c", MAKE_AGENT_HOME]),
+      "making the agent's home",
     );
   }
 

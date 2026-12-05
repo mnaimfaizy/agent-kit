@@ -785,7 +785,9 @@ export const isAgentStep = (a) => a[0] === "exec" && Boolean(a.at(-1)?.startsWit
 export const isSetupStep = (a) =>
   a[0] === "exec" &&
   !isAgentStep(a) &&
-  !a.includes("--user") &&
+  // A step as the agent user (every exec's default) is a setup step; the driver's own work, as
+  // root (`--user 0:0`: the copy-in, the loosening, the home), is not.
+  a[a.indexOf("--user") + 1] !== "0:0" &&
   a.includes("-c") &&
   !a.at(-1).startsWith("cat ");
 /** A copy-in: a tar on stdin, unpacked at the sandbox's root by `docker exec` (#404). */

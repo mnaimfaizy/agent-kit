@@ -61,7 +61,10 @@ describe("the sandbox lifecycle runs in order on the chosen runtime", () => {
       "run",
       "run",
       "run",
+      "exec",
       "container inspect",
+      "exec",
+      "exec",
       "exec",
       "exec",
       "exec",
@@ -73,6 +76,7 @@ describe("the sandbox lifecycle runs in order on the chosen runtime", () => {
       "run",
       "network inspect",
       "run",
+      "exec",
       "exec",
       "exec",
       "exec",
@@ -95,7 +99,7 @@ describe("the sandbox lifecycle runs in order on the chosen runtime", () => {
     assert.match(scripts[1], /\nnpm run start &$/);
     assert.equal(scripts[2], "curl --fail http://localhost:3000/health");
     assert.equal(scripts[3], "npm run seed");
-    assert.ok(isAgentStep(calls[23]));
+    assert.ok(calls.some(isAgentStep));
   });
 
   it("writes the copied-out report to a private folder and says where", async () => {
@@ -254,23 +258,71 @@ describe("a Deep scan installs no harness at scan time (ADR 0029)", () => {
   });
 });
 
+/** A docker driver whose every `docker` call is recorded and succeeds. */
+function recordedDriver() {
+  const calls = [];
+  const driver = dockerDriver({
+    runtime: { id: "gvisor", name: "gVisor", dockerRuntime: "runsc" },
+    id: "0123456789ab",
+    call: async (_cmd, args, opts) => {
+      calls.push({ args, opts });
+      return { status: 0, stdout: Buffer.alloc(0), stderr: "" };
+    },
+    plan: agentPlan(),
+  });
+  return { driver, calls };
+}
+
 describe("the docker driver's exec", () => {
-  it("runs as the image's user unless a user is asked for, and as that user when it is", async () => {
-    const calls = [];
-    const driver = dockerDriver({
-      runtime: { id: "gvisor", name: "gVisor", dockerRuntime: "runsc" },
-      id: "0123456789ab",
-      call: async (...a) => {
-        calls.push(a);
-        return { status: 0 };
-      },
-      plan: agentPlan(),
-    });
+  it("runs as the non-root agent user (uid 1000) unless a user is asked for, and as that user when it is", async () => {
+    const { driver, calls } = recordedDriver();
     await driver.exec("true");
     await driver.exec("true", { user: "root", workdir: null });
-    const [plain, root] = calls.map((c) => c.flat(2));
-    assert.ok(!plain.includes("--user"));
+    const [plain, root] = calls.map((c) => c.args);
+    assert.equal(plain[plain.indexOf("--user") + 1], "1000:1000");
     assert.equal(root[root.indexOf("--user") + 1], "root");
+  });
+
+  it("gives uid 1000 a passwd entry and a home as root when the sandbox starts, and again when it is renewed", async () => {
+    const { driver, calls } = recordedDriver();
+    await driver.start({ registries: [] }).catch(() => {});
+    const homeFor = (list) =>
+      list.filter(
+        (c) => c.args[0] === "exec" && c.args.includes("0:0") && c.args.at(-1).includes("/home/agent"),
+      );
+    // start() needs the host network before it runs; the home step is what is under test, so
+    // renew() (docker rm, docker run, then the same step) shows it without the network checks.
+    calls.length = 0;
+    await driver.renew().catch(() => {});
+    const made = homeFor(calls);
+    assert.equal(made.length, 1, calls.map((c) => c.args.join(" ")).join("\n"));
+    assert.match(made[0].args.at(-1), /getent passwd 1000/);
+    assert.match(made[0].args.at(-1), /chown 1000:1000/);
+    const run = calls.findIndex((c) => c.args[0] === "run");
+    assert.ok(run >= 0 && calls.indexOf(made[0]) > run, "the home is made after docker run");
+  });
+});
+
+describe("the docker driver's copyIn", () => {
+  const tarCalls = (calls) => calls.map((c) => c.args);
+  it("unpacks as root, then opens /workspace and /agent-kit to the agent but never the Snapshot or the Outbox", async () => {
+    const { driver, calls } = recordedDriver();
+    await driver.copyIn(Buffer.from("tar"), "copying in");
+    const [unpack, loosen] = tarCalls(calls);
+    assert.deepEqual(unpack.slice(0, 4), ["exec", "-i", "--user", "0:0"]);
+    assert.equal(loosen[loosen.indexOf("--user") + 1], "0:0");
+    const script = loosen.at(-1);
+    assert.match(script, /chmod -R a\+rwX \/workspace/);
+    assert.match(script, /find \/agent-kit -mindepth 1/);
+    assert.match(script, /\/agent-kit\/snapshots/);
+    assert.match(script, /\/agent-kit\/outbox/);
+  });
+
+  it("only unpacks when the copy is made while the agent runs (loosen: false)", async () => {
+    const { driver, calls } = recordedDriver();
+    await driver.copyIn(Buffer.from("tar"), "copying in", { loosen: false });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].args.slice(0, 4), ["exec", "-i", "--user", "0:0"]);
   });
 });
 
