@@ -373,7 +373,10 @@ async function runEngine(
           }
           return shown.stdout;
         },
-        writeFile: (path, text, { mode = 0o600 } = {}) => fs.writeFileSync(path, text, { mode }),
+        writeFile: (path, text, { mode = 0o600 } = {}) => {
+          fs.rmSync?.(path, { force: true });
+          fs.writeFileSync(path, text, { mode });
+        },
         // A Kit script from the default branch, run as a child of this process with the engine's
         // token in the child's environment only (never an argument, a file or a log): the review's
         // publish (`review-threads.mjs`), which shares its code with the Workflow engine's.

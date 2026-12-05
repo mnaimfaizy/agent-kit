@@ -460,6 +460,20 @@ ${REVIEW_MARKER}`,
     );
   });
 
+  it("takes a User's reply only when it is a Verdict or ends with the review's marker", () => {
+    const mine = comment(
+      person,
+      `Missing null check.
+
+${REVIEW_MARKER}`,
+    );
+    const verdict = comment(person, marked("declined"));
+    const ownWords = comment(person, "I replied to this myself.");
+    const [only] = reviewerThreads([thread({ root: mine, replies: [verdict, ownWords] })], who);
+    assert.equal(only.verdict, "declined");
+    assert.equal(only.replied_after_verdict, false);
+  });
+
   it("does not take the Workflow engine's Bot threads, nor a marker on someone else's comment", () => {
     const botThread = thread({
       root: comment(

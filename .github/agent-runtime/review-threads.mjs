@@ -113,7 +113,15 @@ export function reviewerThreads(threads, who = IDENTITY) {
     const root = thread.root?.nodes?.[0];
     if (!root || !isReviewerRoot(root, who)) continue;
     const replies = (thread.recent?.nodes ?? []).filter(
-      (reply) => reply.databaseId !== root.databaseId && isReviewer(reply.author, who),
+      (reply) =>
+        reply.databaseId !== root.databaseId &&
+        isReviewer(reply.author, who) &&
+        // A User's login also writes the person's own replies: only a Verdict or a reviewer marker counts.
+        (who.type !== "User" ||
+          markedVerdict(reply.body) ||
+          String(reply.body ?? "")
+            .trimEnd()
+            .endsWith(REVIEW_MARKER)),
     );
     let verdict = null;
     let repliedAfter = false;
