@@ -1,0 +1,89 @@
+{
+  "note": "Issue #4 is closed: one Claim was released `lost-race` today, one was written before midnight, and one has its release comment (200000 tokens); only the release counts, so the plan #9 (1000000) fits the 1200000 cap.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 1200000,
+      "notify": []
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 9,
+        "title": "Issue 9",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "spend": {
+      "comments": [
+        {
+          "issue": 4,
+          "id": 11,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:claim v=1 engine=workflow claim=p4 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z released=lost-race -->",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:00:00Z"
+        },
+        {
+          "issue": 4,
+          "id": 12,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:claim v=1 engine=workflow claim=y4 stage=plan attempt=1 run=900 expires=2026-12-01T22:30:00Z released=expired -->",
+          "createdAt": "2026-12-01T22:00:00Z",
+          "updatedAt": "2026-12-01T22:00:00Z"
+        },
+        {
+          "issue": 4,
+          "id": 13,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:claim v=1 engine=workflow claim=r4 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:00:00Z"
+        },
+        {
+          "issue": 4,
+          "id": 14,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:release v=1 claim=r4 stage=plan attempt=1 outcome=done tokens=200000 -->",
+          "createdAt": "2026-12-02T08:20:00Z",
+          "updatedAt": "2026-12-02T08:20:00Z"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 9,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n9a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n9a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 9,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 9,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n9a1"
+    }
+  ]
+}

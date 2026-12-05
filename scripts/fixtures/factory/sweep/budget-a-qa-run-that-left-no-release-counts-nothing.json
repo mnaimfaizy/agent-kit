@@ -1,0 +1,63 @@
+{
+  "note": "#2's QA Claim of today was released `expired` and left no release comment: QA counts 0 for a missing total, so #2's plan (1000000) fits the 1000000 cap.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 1000000,
+      "notify": []
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 2,
+        "title": "Issue 2",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=q2 stage=qa attempt=1 run=900 expires=2026-12-02T08:30:00Z released=expired -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          }
+        ]
+      }
+    ],
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 2,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n2a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n2a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 2,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 2,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n2a1"
+    }
+  ]
+}
