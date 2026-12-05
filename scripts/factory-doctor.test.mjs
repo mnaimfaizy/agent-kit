@@ -17,6 +17,8 @@ import {
   FACTORY_LOCAL_CHECKS,
   ORCHESTRATE_LOCAL_CHECKS,
 } from "../cli/src/factory/doctor/index.mjs";
+import { readsFor } from "../cli/src/factory/doctor/orchestrate.mjs";
+import { PAT_PERMISSIONS, patPermissionsSummary } from "../cli/src/factory/setup/command.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
 import {
   callerText,
@@ -661,6 +663,25 @@ describe("the Orchestrate engine's own checks", () => {
       assert.equal(statusOf(text, titleOf("factory-token-reads")), "SKIP", JSON.stringify(opts));
       assert.equal(code, 1);
     }
+  });
+
+  it("reads one endpoint per permission of the list, so a new permission adds a read", () => {
+    const reads = readsFor("acme/app", "main");
+    assert.deepEqual(
+      reads.map(([name]) => name),
+      PAT_PERMISSIONS.map(([name]) => name),
+    );
+    assert.deepEqual(reads[0], ["Contents", "repos/acme/app/commits/main"]);
+    const more = [...PAT_PERMISSIONS, ["Widgets", "Read and write", "repos/{repo}/widgets"]];
+    assert.deepEqual(readsFor("acme/app", "main", more).at(-1), [
+      "Widgets",
+      "repos/acme/app/widgets",
+    ]);
+  });
+
+  it("says what the token needs from the one list when a read is refused", async () => {
+    const { text } = await orchestrate({ denied: ["actions/variables"] });
+    assert.ok(text.includes(`It needs ${patPermissionsSummary()}.`), text);
   });
 
   it("fails a token that cannot read the Variables, and names the permission", async () => {

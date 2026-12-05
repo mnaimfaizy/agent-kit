@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
 import { runFactoryReport } from "./factory/report/command.mjs";
 import { parseDuration, runFactoryRun } from "./factory/run/command.mjs";
-import { runFactorySetup } from "./factory/setup/command.mjs";
+import { patPermissionsSummary, runFactorySetup } from "./factory/setup/command.mjs";
 import { readLock, stateDirOf } from "./factory/engine/lockfile.mjs";
 import { runFactoryStop } from "./factory/stop/command.mjs";
 import { runFactorySweep } from "./factory/sweep/command.mjs";
@@ -27,6 +27,20 @@ import { runStage, STAGE_COMMANDS } from "./stage.mjs";
 import { runUpgrade } from "./upgrade.mjs";
 
 export const VERSION = CLI_VERSION;
+
+/** Wrap `text` to `width` columns; lines after the first start with `indent` spaces. */
+function wrapHelp(text, indent, width) {
+  const lines = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    if (line && line.length + 1 + word.length > width - 0) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  lines.push(line);
+  return lines.join(`\n${" ".repeat(indent)}`);
+}
 
 const USAGE = `Usage: agent-kit <command> [options]
 
@@ -313,9 +327,7 @@ asks before each write; safe to run again; never sets the Kill switch):
   --engine <e>    workflow (default: labels, the pinned and locked control issue, the
                   GitHub App and its key, the ruleset) or orchestrate (labels,
                   control issue and ruleset; no App; prints the PAT's steps:
-                  one repository, Contents, Issues, Pull requests and Statuses
-                  write, Variables read, Repository security advisories
-                  Read and write).
+                  one repository, ${wrapHelp(patPermissionsSummary(), 18, 62)}).
 
 Options for factory sweep:
   --repo <o/r>    The repository to sweep (default: GITHUB_REPOSITORY, else

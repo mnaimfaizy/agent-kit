@@ -671,7 +671,7 @@ run_write_in "$ORCH_DIR" "push to the default branch" git push
 run_write_in "$ORCH_DIR" "factory setup --engine orchestrate on $ORCH_REPO (labels, control issue, ruleset)" \
   "${KIT_SCRATCH[@]}" factory setup --engine orchestrate --repo "$ORCH_REPO"
 manual_step "YOURS ALONE: create a fine-grained token at https://github.com/settings/personal-access-tokens/new"
-manual_step "for $ORCH_REPO only: Contents, Issues, Pull requests, Statuses write; Variables read (setup printed this)."
+manual_step "for $ORCH_REPO only: Contents, Issues, Pull requests, Commit statuses and Repository security advisories: Read and write; Variables: Read-only (setup printed this)."
 manual_step "Export it as AGENT_KIT_GITHUB_TOKEN in the shell where you run the engine (or an op:// reference)."
 note "GitHub's token page wording is not known for certain; docs/factory/setup.md has the steps. Never gh auth token."
 say "The engine also needs Docker, a model key (for example ANTHROPIC_API_KEY) and Node 22 or later."

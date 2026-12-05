@@ -41,6 +41,8 @@ KILL_SWITCH_BLOCK = "stage-kill-switches"
 MODEL_BLOCK = "stage-harness-model-and-effort"
 LIMITS_BLOCK = "deep-scan-limits"
 RECIPE_FIELDS_BLOCK = "deep-scan-recipe-fields"
+PAT_BLOCK = "factory-pat-permissions"
+PAT_SCRIPT = Path("cli/src/factory/setup/command.mjs")
 LEVELS_BLOCK = "support-levels"
 STAGE_HARNESSES_BLOCK = "stage-harnesses"
 PIPELINE_CALLER = Path("examples/plan-implement-review-caller.yml")
@@ -54,6 +56,7 @@ BLOCK_PAGES = {
     MODEL_BLOCK: ["docs/getting-started.md"],
     LIMITS_BLOCK: ["docs/security-audit.md"],
     RECIPE_FIELDS_BLOCK: ["docs/security-audit.md"],
+    PAT_BLOCK: ["docs/factory/setup.md"],
     LEVELS_BLOCK: ["docs/harnesses.md"],
     STAGE_HARNESSES_BLOCK: ["docs/harnesses.md"],
 }
@@ -449,3 +452,25 @@ def test_a_new_recipe_field_with_no_description_fails_and_names_it() -> None:
     assert result.returncode == 1, f"--check passed with an undescribed recipe field:\n{result.stdout}"
     assert "Traceback" not in result.stderr, result.stderr
     assert "services" in result.stderr and "scripts/gen_doc_blocks.py" in result.stderr, result.stderr
+
+
+def test_the_pat_block_holds_each_permission_with_its_access() -> None:
+    table = " ".join(block(PAT_BLOCK, "docs/factory/setup.md").split())
+    assert "| **Contents** | Read and write |" in table, table
+    assert "| **Variables** | Read-only |" in table, table
+    assert "| **Repository security advisories** | Read and write |" in table, table
+
+
+def test_a_new_pat_permission_without_regenerating_fails() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(
+            root / PAT_SCRIPT,
+            '  ["Issues", "Read and write",',
+            '  ["Widgets", "Read and write", "repos/{repo}/widgets"],\n  ["Issues", "Read and write",',
+        )
+
+        result = check(root)
+
+    assert result.returncode == 1, f"--check passed after a permission was added:\n{result.stdout}"
+    assert f"docs/factory/setup.md: generated:{PAT_BLOCK} is stale" in result.stderr, result.stderr

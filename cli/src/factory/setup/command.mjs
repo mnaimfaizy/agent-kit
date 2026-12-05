@@ -31,15 +31,40 @@ export const KILL_SWITCH = "AGENT_KIT_FACTORY_ENABLED";
 export const CONTROL_TITLE = "Factory control";
 const DOCS = "docs/factory/setup.md";
 const HOST_DOCS = "docs/factory/host.md";
-/** The PAT's repository permissions, as the token form labels them. */
+/**
+ * The PAT's repository permissions, as the token form labels them: the name,
+ * the access ("Read and write" or "Read-only"), and the read `doctor` and the
+ * engine make to prove the token holds it (`{repo}` and `{branch}` filled in).
+ * The one source: the docs list is generated from it (`factory-pat-permissions`,
+ * ADR 0010) and every CLI string is built from it with `patPermissionsSummary`.
+ */
 export const PAT_PERMISSIONS = Object.freeze([
-  ["Contents", "Read and write"],
-  ["Issues", "Read and write"],
-  ["Pull requests", "Read and write"],
-  ["Commit statuses", "Read and write"],
-  ["Variables", "Read-only"],
-  ["Repository security advisories", "Read and write"],
+  ["Contents", "Read and write", "repos/{repo}/commits/{branch}"],
+  ["Issues", "Read and write", "repos/{repo}/issues?per_page=1"],
+  ["Pull requests", "Read and write", "repos/{repo}/pulls?per_page=1"],
+  ["Commit statuses", "Read and write", "repos/{repo}/commits/{branch}/statuses?per_page=1"],
+  ["Variables", "Read-only", "repos/{repo}/actions/variables?per_page=1"],
+  [
+    "Repository security advisories",
+    "Read and write",
+    "repos/{repo}/security-advisories?per_page=1",
+  ],
 ]);
+
+/** "A, B and C" (or just "A"). */
+export const nameList = (names) =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/** The permissions in one line: each access, with the names that hold it. */
+export function patPermissionsSummary(permissions = PAT_PERMISSIONS) {
+  const levels = [...new Set(permissions.map(([, level]) => level))];
+  return levels
+    .map(
+      (level) =>
+        `${nameList(permissions.filter(([, l]) => l === level).map(([name]) => name))}: ${level}`,
+    )
+    .join("; ");
+}
 
 const CONTROL_BODY = `${CONTROL_MARKER}
 The Agent-kit Factory's control issue, pinned and locked to collaborators. It holds the Engine lease, the merge gate's trip marker and the daily-cap notices. Do not close it or edit this marker. See ${DOCS}.
@@ -391,9 +416,7 @@ export async function runFactorySetup({
     out("Orchestrate engine: no App and no environment. Make the engine a fine-grained PAT:");
     line(`  1. Create it at https://${info.host}/settings/personal-access-tokens/new`);
     line(`  2. Repository access: Only select repositories, and select ${slug} alone.`);
-    out(
-      "  3. Repository permissions, and nothing else (Contents, Issues, Pull requests and Statuses write, Variables read, Repository security advisories write):",
-    );
+    out("  3. Repository permissions, and nothing else:");
     for (const [name, level] of PAT_PERMISSIONS) out(`       ${name}: ${level}`);
     out("  4. Give it to `factory run` as AGENT_KIT_GITHUB_TOKEN: the token itself, or an");
     out("     op:// reference read with `op read`. Never `gh auth token`.");

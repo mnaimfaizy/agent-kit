@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { securityStageCheck } from "../cli/src/factory/checks/security.mjs";
+import { probeAdvisoryWrite } from "../cli/src/factory/security/audit.mjs";
+import { PAT_PERMISSIONS } from "../cli/src/factory/setup/command.mjs";
 import { createPipelines, TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
 import {
   advisoryPayload,
@@ -359,6 +361,17 @@ test("a token that cannot write advisories holds before the Launcher starts, wit
     );
     assert.match(logs.join("\n"), /held before the Launcher started/);
   }
+});
+
+test("the advisories probe names the permission from PAT_PERMISSIONS", () => {
+  const gh = () => ({ status: 1, stdout: "", stderr: "HTTP 403" });
+  const [name, access] = PAT_PERMISSIONS.find(([, , path]) =>
+    path.includes("/security-advisories"),
+  );
+  assert.equal(
+    probeAdvisoryWrite({ gh, repo: "o/r" }).message,
+    `the token lacks ${name}: ${access} (HTTP 403)`,
+  );
 });
 
 test("a missing Threat pack file names both paths and the security setup, never init", async () => {

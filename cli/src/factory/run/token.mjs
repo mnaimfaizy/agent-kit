@@ -5,11 +5,13 @@
 // a different one, is refused. A token whose reach cannot be read is let through with a
 // notice; a fine-grained token's own settings still bound it.
 
+import { PAT_PERMISSIONS, patPermissionsSummary } from "../setup/command.mjs";
+
 /**
- * @param {{ gh: (args: string[]) => { status: number | null, stdout: string, stderr: string }, repo: string, token: string }} deps
+ * @param {{ gh: (args: string[]) => { status: number | null, stdout: string, stderr: string }, repo: string, token: string, permissions?: typeof PAT_PERMISSIONS }} deps
  * @returns {{ login: string, notice?: string } | { refused: string }}
  */
-export function checkToken({ gh, repo, token }) {
+export function checkToken({ gh, repo, token, permissions = PAT_PERMISSIONS }) {
   if (token.startsWith("ghp_")) {
     return {
       refused: `the token is a classic token, which reaches every repository its owner can, not only ${repo}: make a fine-grained token for this one repository`,
@@ -62,7 +64,7 @@ export function checkToken({ gh, repo, token }) {
   }
   if (!here)
     return {
-      refused: `the token does not reach ${repo}: it needs Contents, Issues, Pull requests and Statuses write, Variables read and Repository security advisories Read and write there`,
+      refused: `the token does not reach ${repo}: it needs ${patPermissionsSummary(permissions)} there`,
     };
   return { login };
 }

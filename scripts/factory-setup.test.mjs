@@ -14,6 +14,11 @@ import { main } from "../cli/src/cli.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { buildRuleset, RULESET_PATH } from "../cli/src/factory/init/blueprint.mjs";
 import { buildManifest, runManifestFlow } from "../cli/src/factory/setup/app.mjs";
+import {
+  PAT_PERMISSIONS,
+  nameList,
+  patPermissionsSummary,
+} from "../cli/src/factory/setup/command.mjs";
 import { SETUP_LABELS } from "../cli/src/factory/setup/labels.mjs";
 
 const PEM = "-----BEGIN RSA PRIVATE KEY-----\nSECRETKEYBYTES\n-----END RSA PRIVATE KEY-----\n";
@@ -572,8 +577,55 @@ describe("factory setup on the Orchestrate engine", () => {
     assert.equal(fake.state.environments.size, 0);
     assert.equal(fake.state.variables.size, 0);
     assert.equal(fake.state.secrets.size, 0);
-    assert.match(r.text, /Contents, Issues, Pull requests and Statuses write, Variables read/);
+    for (const [name, level] of PAT_PERMISSIONS)
+      assert.ok(r.text.includes(`${name}: ${level}`), r.text);
     assert.ok(!JSON.stringify(fake.calls.map((c) => c.args)).includes(KILL));
+  });
+
+  it("builds one summary of the PAT's permissions, one wording each, and a new permission changes it", () => {
+    assert.equal(
+      patPermissionsSummary(),
+      "Contents, Issues, Pull requests, Commit statuses and Repository security advisories: Read and write; Variables: Read-only",
+    );
+    const more = [...PAT_PERMISSIONS, ["Widgets", "Read and write", "repos/{repo}/widgets"]];
+    assert.match(
+      patPermissionsSummary(more),
+      /Repository security advisories and Widgets: Read and write/,
+    );
+    assert.equal(nameList(["A"]), "A");
+    assert.equal(nameList(["A", "B", "C"]), "A, B and C");
+  });
+
+  it("types no permission out in any CLI file that restates the list: each builds it from PAT_PERMISSIONS", () => {
+    const files = [
+      "cli/src/cli.mjs",
+      "cli/src/factory/init/index.mjs",
+      "cli/src/factory/doctor/orchestrate.mjs",
+      "cli/src/factory/run/token.mjs",
+    ];
+    for (const file of files) {
+      const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+      for (const [name] of PAT_PERMISSIONS) {
+        assert.ok(
+          !text.includes(name),
+          `${file} types "${name}" out; build it from PAT_PERMISSIONS`,
+        );
+      }
+    }
+    const setup = readFileSync(
+      new URL("../cli/src/factory/setup/command.mjs", import.meta.url),
+      "utf8",
+    );
+    assert.equal(
+      setup.match(/"Repository security advisories"/g).length,
+      1,
+      "only PAT_PERMISSIONS names it",
+    );
+  });
+
+  it("keeps the live-run wizard's token line to the one summary", () => {
+    const wizard = readFileSync(new URL("./factory-live-run-wizard.sh", import.meta.url), "utf8");
+    assert.ok(wizard.includes(patPermissionsSummary()), "update the wizard's token line");
   });
 
   it("prints the PAT steps: one repository, the exact permissions, where it is read from", async () => {

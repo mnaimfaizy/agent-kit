@@ -55,6 +55,11 @@ const { LABELS, RESPONSE_LABEL } = await constants("cli/src/init.mjs", [
   "RESPONSE_LABEL",
 ]);
 
+// `factory setup` prints, and `factory-token-reads` reads, each of these.
+const { PAT_PERMISSIONS } = await constants("cli/src/factory/setup/command.mjs", [
+  "PAT_PERMISSIONS",
+]);
+
 const facts = {
   "review-response-protected-paths": await constants(
     ".github/agent-review-response/review-response.mjs",
@@ -69,6 +74,7 @@ const facts = {
     "RECIPE_FIELDS",
     "ENTRY_KINDS",
   ]),
+  "factory-pat-permissions": PAT_PERMISSIONS.map(([name, access]) => ({ name, access })),
   "trigger-labels": [...LABELS, RESPONSE_LABEL].map(([name, color, description]) => ({
     name,
     color,

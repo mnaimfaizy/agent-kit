@@ -10,6 +10,7 @@
 // only `clean` or `held` (docs/factory/security.md). The advisory is private until published.
 
 import { RESULT_PATH, WORKSPACE } from "../../stage/audit.mjs";
+import { PAT_PERMISSIONS } from "../setup/command.mjs";
 
 /** The Kit-owned files the audit brief reads from the default branch (all under Kit-owned paths). */
 export const AUDIT_SKILL = ".claude/skills/security-audit/SKILL.md";
@@ -311,10 +312,10 @@ export function probeAdvisoryWrite({ gh, repo }) {
     return { ok: false, message: "the token was rejected by the advisories endpoint (HTTP 401)" };
   }
   if (status === "403" || status === "404") {
-    return {
-      ok: false,
-      message: `the token lacks Repository security advisories: Read and write (HTTP ${status})`,
-    };
+    const [name, access] = PAT_PERMISSIONS.find(([, , path]) =>
+      path.includes("/security-advisories"),
+    );
+    return { ok: false, message: `the token lacks ${name}: ${access} (HTTP ${status})` };
   }
   return {
     ok: false,
