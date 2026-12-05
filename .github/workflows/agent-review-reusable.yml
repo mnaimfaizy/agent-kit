@@ -587,14 +587,17 @@ jobs:
       - name: Refuse a Factory review off the Launcher
         # The Factory's review Stage writes a trusted header and Stage check, so
         # a reviewer on claude-code-action, whose Review report the agent writes,
-        # is refused before it starts. After the path is chosen, which may fall
-        # back to claude-code-action.
+        # is refused before it starts. After the path is chosen, the one way here
+        # is Agent-kit's own repository on claude-code while the trusted commit
+        # has no review Stage on the Launcher yet: any other claude-code review
+        # in a Factory takes the Launcher, and the other harnesses are on it
+        # already (cursor is refused earlier, by the Caller's stage-limits step).
         if: ${{ inputs.factory && steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true' }}
         env:
           HARNESS: ${{ steps.settings.outputs.harness }}
         shell: bash
         run: |
-          echo "::error title=Factory review needs the Launcher::The Factory's review Stage runs on the Launcher only. The $HARNESS harness has no Launcher path for the review Stage here, where the agent would write the Review report. Set AGENT_KIT_REVIEW_HARNESS to claude-code, codex, gemini or antigravity."
+          echo "::error title=Factory review needs the Launcher::The Factory's review Stage runs on the Launcher only. The trusted commit has no review Stage on the Launcher yet, so the $HARNESS harness would run on claude-code-action, where the agent writes the Review report. Merge the review Stage into the trusted branch, or set AGENT_KIT_REVIEW_HARNESS to codex, gemini or antigravity."
           exit 1
 
       - name: List the reviewer's open threads

@@ -132,15 +132,17 @@ def test_a_factory_review_off_the_launcher_is_refused_before_the_agent_starts() 
     assert "${{" not in refuse["run"]
     r = subprocess.run(
         [bash(), "-c", refuse["run"]],
-        env={**os.environ, "HARNESS": "cursor"},
+        env={**os.environ, "HARNESS": "claude-code"},
         capture_output=True,
         text=True,
         check=False,
     )
     assert r.returncode == 1 and "Factory review needs the Launcher" in r.stdout
-    # claude-code runs the Launcher on every repository (#679): the message names it as a way out.
-    assert "claude-code, codex, gemini or antigravity" in r.stdout
-    assert "codex, gemini, antigravity or cursor" not in r.stdout
+    # The one reachable case: the kit's own claude-code review while the trusted commit has no
+    # review Stage. The message says so and does not call claude-code itself refused.
+    assert "trusted commit has no review Stage" in r.stdout
+    assert "set AGENT_KIT_REVIEW_HARNESS to codex, gemini or antigravity" in r.stdout
+    assert "or cursor" not in r.stdout
     # It comes after the path is chosen and before the brief, the threads and every agent step.
     names = [s.get("name") for s in load(REUSABLE)["jobs"]["review"]["steps"]]
     assert names.index("Choose how the reviewer runs") < names.index(REFUSE)
