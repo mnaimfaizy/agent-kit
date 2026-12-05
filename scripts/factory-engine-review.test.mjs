@@ -48,6 +48,7 @@ function run({
   comments = [],
   title = "Fix the thing",
   body = "Closes #7",
+  checkout,
 } = {}) {
   const calls = [];
   const written = new Map();
@@ -86,6 +87,7 @@ function run({
     },
     tracker: { readComments: () => comments },
     trustedCommit: () => TRUSTED,
+    ...(checkout ? { checkout: (sha) => checkout(sha, calls) } : {}),
     readTrusted: (path) => {
       calls.push(["trusted", path]);
       if (path in files && files[path] === null)
@@ -504,4 +506,73 @@ test("on the Orchestrate engine a reviewing task is reviewed, and moves on to ch
     [["setState", "reviewing", "checking"]],
   );
   assert.ok(issue.labels.includes("factory:checking"));
+});
+
+/** A fake worktree maker: at `head`, recording its make and removal. */
+const worktree =
+  ({ head = HEAD, error } = {}) =>
+  (sha, calls) => {
+    if (error) return { error };
+    calls.push(["checkout", sha]);
+    return {
+      path: "/wt/stage-1",
+      git: (args) => {
+        calls.push(["wt-git", args.join(" ")]);
+        if (args[0] === "rev-parse") return { status: 0, stdout: `${head}\n` };
+        if (args.includes("--name-only")) return { status: 0, stdout: "src/a.mjs\n" };
+        if (args[0] === "log") return { status: 0, stdout: "abc123 a commit\n" };
+        return { status: 0, stdout: "diff --git a/src/a.mjs b/src/a.mjs\n+x\n" };
+      },
+      remove: () => calls.push(["removed"]),
+    };
+  };
+const removals = (calls) => calls.filter((c) => c[0] === "removed").length;
+
+test("the review runs in a detached worktree at the head, though the host's checkout is elsewhere", async () => {
+  const { go, calls } = run({ head: "e".repeat(40), checkout: worktree() });
+  assert.equal((await go()).state, "success");
+  assert.deepEqual(
+    calls.find((c) => c[0] === "checkout"),
+    ["checkout", HEAD],
+  );
+  assert.equal(launchOf(calls).cwd, "/wt/stage-1");
+  assert.ok(!calls.some((c) => c[0] === "git"));
+  assert.equal(removals(calls), 1);
+  // Removed after the publish, which still read its diff through the worktree.
+  assert.ok(
+    calls.findLastIndex((c) => c[0] === "wt-git") < calls.findIndex((c) => c[0] === "removed"),
+  );
+});
+
+test("a worktree that is not at the head still fails closed, and is removed", async () => {
+  const { go, calls } = run({ checkout: worktree({ head: "e".repeat(40) }) });
+  assert.equal((await go()).outcome, "failed");
+  assert.ok(!calls.some((c) => c[0] === "launch" || c[0] === "script"));
+  assert.equal(removals(calls), 1);
+});
+
+test("a head that cannot be checked out holds before the Launcher", async () => {
+  const { go, calls, logs } = run({ checkout: worktree({ error: "no such commit" }) });
+  assert.equal((await go()).outcome, "failed");
+  assert.ok(!calls.some((c) => c[0] === "launch" || c[0] === "script"));
+  assert.ok(logs.some((l) => l.includes("no such commit")));
+});
+
+test("the worktree is removed when the Launcher fails and when the run is cancelled", async () => {
+  const failed = run({ code: 1, checkout: worktree() });
+  await failed.go();
+  assert.equal(removals(failed.calls), 1);
+  const cancelled = run({ cancelAt: "launch", checkout: worktree() });
+  assert.equal((await cancelled.go()).outcome, "cancelled");
+  assert.equal(removals(cancelled.calls), 1);
+});
+
+test("a cancel that lands while the head is being checked out is a cancel, not a hold", async () => {
+  let controller;
+  const t = run({
+    checkout: () => (controller.abort(), { error: "interrupted" }),
+  });
+  controller = t.controller;
+  assert.equal((await t.go()).outcome, "cancelled");
+  assert.ok(!t.calls.some((c) => c[0] === "launch"));
 });
