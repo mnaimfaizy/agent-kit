@@ -66,7 +66,9 @@ const MAKE_AGENT_HOME = [
   "  getent group 1000 >/dev/null 2>&1 || groupadd -g 1000 agent >/dev/null 2>&1 || echo 'agent:x:1000:' >> /etc/group;",
   `  useradd -u 1000 -g 1000 -M -d ${AGENT_HOME} -s /bin/bash agent >/dev/null 2>&1 || echo 'agent:x:1000:1000::${AGENT_HOME}:/bin/sh' >> /etc/passwd;`,
   "};",
-  'home="$(getent passwd 1000 | cut -d: -f6)"; [ -n "$home" ] || home=' + AGENT_HOME + '; mkdir -p "$home" && chown 1000:1000 "$home"',
+  'home="$(getent passwd 1000 | cut -d: -f6)"; [ -n "$home" ] || home=' +
+    AGENT_HOME +
+    '; mkdir -p "$home" && chown 1000:1000 "$home"',
 ].join(" ");
 
 /**

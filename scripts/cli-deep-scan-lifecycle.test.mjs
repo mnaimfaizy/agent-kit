@@ -288,7 +288,8 @@ describe("the docker driver's exec", () => {
     await driver.start({ registries: [] }).catch(() => {});
     const homeFor = (list) =>
       list.filter(
-        (c) => c.args[0] === "exec" && c.args.includes("0:0") && c.args.at(-1).includes("/home/agent"),
+        (c) =>
+          c.args[0] === "exec" && c.args.includes("0:0") && c.args.at(-1).includes("/home/agent"),
       );
     // start() needs the host network before it runs; the home step is what is under test, so
     // renew() (docker rm, docker run, then the same step) shows it without the network checks.
