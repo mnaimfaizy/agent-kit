@@ -274,6 +274,65 @@ describe("the docker driver's exec", () => {
   });
 });
 
+/** A docker driver whose every `docker` call is recorded and succeeds. */
+function recordedDriver(runtimeExtra = {}) {
+  const calls = [];
+  const driver = dockerDriver({
+    runtime: { id: "gvisor", name: "gVisor", dockerRuntime: "runsc", ...runtimeExtra },
+    id: "0123456789ab",
+    call: async (_cmd, args) => {
+      calls.push(args);
+      return { status: 0, stdout: Buffer.alloc(0), stderr: "" };
+    },
+    plan: agentPlan(),
+  });
+  return { driver, calls };
+}
+
+describe("the docker driver runs as uid 1000 only when its runtime asks for it (the build Stage)", () => {
+  it("asked: every exec runs as 1000:1000 unless it names a user, `id -u` included", async () => {
+    const { driver, calls } = recordedDriver({ agentUser: true });
+    await driver.exec("id -u", { workdir: null });
+    await driver.exec("true", { user: "root", workdir: null });
+    const [plain, root] = calls;
+    assert.equal(plain[plain.indexOf("--user") + 1], "1000:1000");
+    assert.equal(root[root.indexOf("--user") + 1], "root");
+  });
+
+  it("asked: renewing makes uid 1000 a passwd entry and a home, as root, after docker run", async () => {
+    const { driver, calls } = recordedDriver({ agentUser: true });
+    await driver.renew().catch(() => {});
+    const made = calls.filter((a) => a[0] === "exec" && /getent passwd 1000/.test(a.at(-1)));
+    assert.equal(made.length, 1, calls.map((a) => a.join(" ")).join("\n"));
+    assert.equal(made[0][made[0].indexOf("--user") + 1], "0:0");
+    assert.match(made[0].at(-1), /chown 1000:1000/);
+    assert.ok(calls.indexOf(made[0]) > calls.findIndex((a) => a[0] === "run"));
+  });
+
+  it("asked: copyIn then opens /workspace and /agent-kit, but never the Snapshot or the Outbox, and only unpacks while the agent runs", async () => {
+    const { driver, calls } = recordedDriver({ agentUser: true });
+    await driver.copyIn(Buffer.from("tar"), "copying in");
+    assert.equal(calls.length, 2);
+    const script = calls[1].at(-1);
+    assert.match(script, /chmod -R a\+rwX \/workspace/);
+    assert.match(script, /\/agent-kit\/snapshots/);
+    assert.match(script, /\/agent-kit\/outbox/);
+    calls.length = 0;
+    await driver.copyIn(Buffer.from("tar"), "copying in", { loosen: false });
+    assert.equal(calls.length, 1);
+  });
+
+  it("not asked (deep-scan, implement, review, security): root as before, no passwd step, no loosening", async () => {
+    const { driver, calls } = recordedDriver();
+    await driver.exec("true");
+    await driver.renew().catch(() => {});
+    await driver.copyIn(Buffer.from("tar"), "copying in");
+    assert.ok(!calls[0].includes("--user"), "an exec names no user");
+    assert.ok(!calls.some((a) => /getent passwd 1000|chmod -R a\+rwX/.test(a.at(-1))));
+    assert.equal(calls.filter((a) => a[0] === "exec" && a.includes("-i")).length, 1);
+  });
+});
+
 describe("the repository is copied in, never mounted, and only the listed inputs go in", () => {
   it("starts the sandbox with no mount, no host environment, no socket and no privilege", async () => {
     const res = await run(recipeRepo(VALID), [], {

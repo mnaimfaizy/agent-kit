@@ -507,7 +507,9 @@ export async function runStage({
   return runInSandbox(
     {
       runner: withResolvedImages(runner, resolvedImages),
-      runtime: choice.runtime,
+      // The factory-mode build Stage's Snapshot is read-only only to a user that is not root:
+      // a Docker driver runs that Stage's steps as uid 1000 (the other Stages stay as they are).
+      runtime: definition.FACTORY ? { ...choice.runtime, agentUser: true } : choice.runtime,
       plan: shape,
       signals,
       timers,

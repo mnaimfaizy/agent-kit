@@ -59,9 +59,21 @@ test("on sbx, which runs a non-root harness, the Launcher sets factory and the e
   assert.ok(Object.hasOwn(createPipelines({}, { factory: launch.factory }), "build"));
 });
 
-test("on a Docker runtime, whose Harness images run as root, the Launcher leaves factory unset and build is not offered", () => {
+test("on a Docker (gVisor) runtime, whose driver runs the agent as uid 1000, the Launcher sets factory and the engine offers build", () => {
   const launch = createLauncher({
     runner: gvisorHost,
+    env: {},
+    cwd: ".",
+    log: () => {},
+    platform: "linux",
+  });
+  assert.equal(launch.factory, true);
+  assert.ok(Object.hasOwn(createPipelines({}, { factory: launch.factory }), "build"));
+});
+
+test("on a host with no accepted runtime, the Launcher leaves factory unset and build is not offered", () => {
+  const launch = createLauncher({
+    runner: () => out(1, ""),
     env: {},
     cwd: ".",
     log: () => {},
