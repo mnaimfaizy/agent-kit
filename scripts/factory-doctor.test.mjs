@@ -1,8 +1,9 @@
 // Contract for `agent-kit doctor`'s Factory checks (spec #500, #520). Each check has
 // a passing and a failing case, driven through the CLI's `main` (or, where a test sets the
-// clock, `runDoctor` directly) over a real git checkout and a fake `gh`: five file checks (which run in CI mode too) and nine
-// local ones (two of which only report). A checkout with no Factory is checked as it
-// was before. git runs for real against local repositories; gh is always a fake.
+// clock, `runDoctor` directly) over a real git checkout and a fake `gh`: five file checks
+// (which run in CI mode too) and nine local ones (two of which only report). A checkout
+// with no Factory is checked as it was before. git runs for real against local repositories;
+// gh is always a fake.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
