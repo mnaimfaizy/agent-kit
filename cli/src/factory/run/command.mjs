@@ -38,6 +38,7 @@ import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
+import { createCheckouts } from "./worktree.mjs";
 import { createPipelines } from "./pipelines.mjs";
 import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
 import { readSecrets, readSinks } from "./secrets.mjs";
@@ -358,6 +359,15 @@ async function runEngine(
         launch: realLaunch,
         git: (args, opts = {}) =>
           runner("git", args, { cwd, ...(opts.push ? { env: gitPushEnv(secrets.token) } : {}) }),
+        // A detached worktree at one commit, for a Stage that judges a pull request's code.
+        checkout: createCheckouts({
+          runner,
+          cwd,
+          tmpDir: stateDir,
+          fetchUrl: `https://github.com/${slug}.git`,
+          fetchEnv: gitPushEnv(secrets.token),
+          fs,
+        }),
         tmpDir: stateDir,
         now: clock,
         sleep,

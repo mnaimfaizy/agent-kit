@@ -35,6 +35,7 @@ function run({
   diffStatus = 0,
   probe = "HTTP 422",
   sleep,
+  checkout,
 } = {}) {
   const calls = [];
   const written = new Map();
@@ -72,6 +73,7 @@ function run({
       return { status: diffStatus, stdout: "diff --git a/src/a.mjs b/src/a.mjs\n+x\n" };
     },
     trustedCommit: () => TRUSTED,
+    ...(checkout ? { checkout: (sha) => checkout(sha, calls) } : {}),
     readTrusted: (path) => {
       calls.push(["trusted", path]);
       if (path in files && files[path] === null)
@@ -121,6 +123,24 @@ function run({
   const go = () => createPipelines(commands).security(ctx);
   return { go, calls, written, advisories, logs, controller };
 }
+
+/** A fake worktree maker: at `head` (the pull request's head unless told), recording its make and removal. */
+const worktree =
+  ({ head = HEAD, error } = {}) =>
+  (sha, calls) => {
+    if (error) return { error };
+    calls.push(["checkout", sha]);
+    return {
+      path: "/wt/stage-1",
+      git: (args) => {
+        calls.push(["wt-git", args.join(" ")]);
+        if (args[0] === "rev-parse") return { status: 0, stdout: `${head}\n` };
+        if (args.includes("--name-only")) return { status: 0, stdout: "src/a.mjs\n" };
+        return { status: 0, stdout: "diff --git a/src/a.mjs b/src/a.mjs\n+x\n" };
+      },
+      remove: () => calls.push(["removed"]),
+    };
+  };
 
 const checkOf = (calls) => calls.find((c) => c[0] === "check");
 
@@ -366,4 +386,44 @@ test("an aborted run stops retrying the publish and passes the signal to its wai
   await go();
   assert.deepEqual(seen, [true]);
   assert.equal(advisories.length, 1);
+});
+
+test("the audit runs in a detached worktree at the head, though the host's checkout is elsewhere", async () => {
+  // The host's checkout (ctx.git) answers another commit; the worktree is at the head.
+  const { go, calls } = run({ head: "e".repeat(40), checkout: worktree() });
+  assert.deepEqual(await go(), { outcome: "done", state: "success" });
+  assert.deepEqual(
+    calls.find((c) => c[0] === "checkout"),
+    ["checkout", HEAD],
+  );
+  const launch = calls.find((c) => c[0] === "launch")[1];
+  assert.equal(launch.cwd, "/wt/stage-1");
+  // The diff is read in the worktree, never through the host's checkout.
+  assert.ok(calls.some((c) => c[0] === "wt-git" && c[1].includes("--name-only")));
+  assert.ok(!calls.some((c) => c[0] === "git" && c[1].startsWith("diff")));
+  assert.equal(calls.filter((c) => c[0] === "removed").length, 1);
+  assert.ok(calls.findIndex((c) => c[0] === "removed") > calls.findIndex((c) => c[0] === "launch"));
+});
+
+test("a worktree that is not at the head still fails closed, and is removed", async () => {
+  const { go, calls } = run({ checkout: worktree({ head: "e".repeat(40) }) });
+  assert.equal((await go()).outcome, "failed");
+  assert.ok(!calls.some((c) => c[0] === "launch"));
+  assert.equal(calls.filter((c) => c[0] === "removed").length, 1);
+});
+
+test("a head that cannot be checked out holds before the Launcher", async () => {
+  const { go, calls, logs } = run({ checkout: worktree({ error: "no such commit" }) });
+  assert.equal((await go()).outcome, "failed");
+  assert.ok(!calls.some((c) => c[0] === "launch"));
+  assert.ok(logs.some((l) => l.includes("no such commit")));
+});
+
+test("the worktree is removed when the Launcher fails and when the run is cancelled", async () => {
+  const failed = run({ code: 1, checkout: worktree() });
+  await failed.go();
+  assert.equal(failed.calls.filter((c) => c[0] === "removed").length, 1);
+  const cancelled = run({ cancelAt: "launch", checkout: worktree() });
+  assert.equal((await cancelled.go()).outcome, "cancelled");
+  assert.equal(cancelled.calls.filter((c) => c[0] === "removed").length, 1);
 });
