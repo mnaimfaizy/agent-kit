@@ -379,23 +379,32 @@ test("the tracker reads every release comment since a UTC time, closed issues in
 test("the tracker keeps the engine's Claim comments with the releases, for a Claim on an issue the sweep did not read", () => {
   const claim =
     "<!-- factory:claim v=1 engine=workflow claim=a stage=plan attempt=1 run=9 expires=2026-12-02T09:00:00Z -->";
-  const gh = () => ({
-    status: 0,
-    stdout: JSON.stringify([
-      [
-        {
-          id: 1,
-          issue_url: "https://api.github.com/repos/o/r/issues/4",
-          user: { login: BOT },
-          body: claim,
-          created_at: "2026-12-02T08:00:00Z",
-          updated_at: "2026-12-02T08:30:00Z",
-        },
-      ],
-    ]),
-    stderr: "",
-  });
+  const calls = [];
+  const gh = (args) => {
+    calls.push(args);
+    return {
+      status: 0,
+      stdout: JSON.stringify([
+        [
+          {
+            id: 1,
+            issue_url: "https://api.github.com/repos/o/r/issues/4",
+            user: { login: BOT },
+            body: claim,
+            created_at: "2026-12-02T08:00:00Z",
+            updated_at: "2026-12-02T08:30:00Z",
+          },
+        ],
+      ]),
+      stderr: "",
+    };
+  };
   const found = createGithubTracker({ gh, repo: "o/r" }).readReleases("2026-12-02T00:00:00Z");
+  assert.equal(
+    calls.filter((c) => c[1] === "graphql").length,
+    0,
+    "no lost-race Claim, no editor read",
+  );
   assert.equal(found.length, 1);
   assert.equal(found[0].issue, 4);
   assert.equal(found[0].body, claim);
@@ -458,7 +467,7 @@ test("an edited lost-race Claim on an issue the sweep did not read counts its fu
   // The engine's own edit (the release it wrote) is trusted: it ran nothing.
   const own = read(BOT);
   assert.equal(spentWith(own.found), true);
-  // A Claim never edited needs no extra read.
+  // The editor read is one GraphQL call, made because a lost-race Claim exists.
   assert.equal(own.calls.filter((c) => c[1] === "graphql").length, 1);
 });
 

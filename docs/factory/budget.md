@@ -78,5 +78,5 @@ The Factory takes no new Claim once the cap is reached, and starts again at 00:0
 - A Claim whose run left no release comment counts at its full cap only when it was written today; one written before midnight is not counted. The sweep cannot see a Claim on a Workflow-engine QA or security caller that is not installed: it reserves its cap until the Claim expires.
 - The variable is read at repository level: an organization-level variable is not seen by a local engine (the dispatcher passes the value in, whatever its level).
 - QA counts 0 (reserved and spent) while it runs no agent, because its release writes `tokens=0`. When the QA Launcher run lands, `stageSpendsTokens` (`cli/src/factory/limits/limits.mjs`) returns true for QA and it reserves `limits.qa.tokens` again.
-- A day's release comments are read with one paginated REST read; a repository with a very large number of comments in a day makes that read slow, not wrong.
+- A day's release and Claim comments are read with one paginated REST read, plus one GraphQL read of the last editor of each Claim marked `lost-race`, made only when one exists; a repository with a very large number of comments in a day makes that read slow, not wrong.
 - `doctor` refusing a per-run cap above the daily cap, and `factory setup` creating the control issue, are other tickets of spec #500.
