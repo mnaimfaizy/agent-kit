@@ -3,7 +3,16 @@
 // on demand.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -83,4 +92,56 @@ test("a head that is not a commit id is refused before git runs", () => {
     fetchUrl: "",
   });
   assert.match(checkout("--upload-pack=x").error, /not a commit/);
+});
+
+test("no hook runs while a head is checked out, even one a relative core.hooksPath finds in the head's own tree", () => {
+  const { dir, git } = repo();
+  const state = mkdtempSync(join(tmpdir(), "wt-state-"));
+  const marker = join(state, "hook-ran");
+  try {
+    // A tracked hooks directory, as husky sets up, named by a relative core.hooksPath.
+    mkdirSync(join(dir, ".husky"));
+    writeFileSync(join(dir, ".husky", "post-checkout"), `#!/bin/sh\necho ran > '${marker}'\n`);
+    chmodSync(join(dir, ".husky", "post-checkout"), 0o755);
+    git("add", ".");
+    git("commit", "-qm", "hooks");
+    git("config", "core.hooksPath", ".husky");
+    const head = git("rev-parse", "HEAD");
+    // The control: plain git does run that hook for a worktree add.
+    const control = join(state, "control");
+    runner("git", ["worktree", "add", "--detach", control, head], { cwd: dir });
+    assert.ok(existsSync(marker), "the hook setup is live, so the test can fail");
+    rmSync(marker);
+    runner("git", ["worktree", "remove", "--force", control], { cwd: dir });
+    const made = createCheckouts({ runner, cwd: dir, tmpDir: state, fetchUrl: "unused" })(head);
+    assert.equal(made.error, undefined);
+    assert.equal(readFileSync(join(made.path, ".husky", "post-checkout"), "utf8").length > 0, true);
+    made.git(["rev-parse", "HEAD"]);
+    made.remove();
+    assert.ok(!existsSync(marker), "a post-checkout hook ran");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true });
+  }
+});
+
+test("the engine's cleanup leaves the user's own worktrees alone, even one whose folder is unreachable", () => {
+  const { dir, head, git } = repo();
+  const state = mkdtempSync(join(tmpdir(), "wt-state-"));
+  const away = mkdtempSync(join(tmpdir(), "wt-away-"));
+  try {
+    const mine = join(away, "mine");
+    git("worktree", "add", "--detach", mine, head);
+    // Its folder is gone for now (an unmounted drive): a repository-wide prune would drop its entry.
+    renameSync(mine, join(away, "elsewhere"));
+    const checkout = createCheckouts({ runner, cwd: dir, tmpDir: state, fetchUrl: "unused" });
+    const made = checkout(head);
+    made.remove();
+    checkout(head).remove();
+    assert.match(git("worktree", "list", "--porcelain"), /mine/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true });
+    rmSync(away, { recursive: true, force: true });
+  }
 });
