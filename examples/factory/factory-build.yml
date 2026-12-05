@@ -47,7 +47,7 @@ jobs:
       id-token: write
       actions: write
       packages: read
-    uses: mnaimfaizy/agent-kit/.github/workflows/agent-implement-reusable.yml@v1.0.0-beta.16
+    uses: mnaimfaizy/agent-kit/.github/workflows/agent-implement-reusable.yml@v1.0.0-beta.17
     with:
       kill_switch: ${{ vars.AGENT_KIT_FACTORY_ENABLED != 'true' }}
       factory: true
@@ -135,7 +135,7 @@ jobs:
         continue-on-error: true
         run: |
           npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.16"
+            "@mnaimfaizy/agent-kit@1.0.0-beta.17"
       - name: Write the Run Record
         env:
           GH_TOKEN: ${{ github.token }}

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 EXAMPLES = ROOT / "examples" / "factory"
 BUNDLE = ROOT / ".github" / "agent-factory" / "sweep.mjs"
-PIN = "@mnaimfaizy/agent-kit@1.0.0-beta.16"
+PIN = "@mnaimfaizy/agent-kit@1.0.0-beta.17"
 
 REUSABLES = {
     "plan": "agent-plan-reusable.yml",
