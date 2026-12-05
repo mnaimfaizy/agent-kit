@@ -226,6 +226,13 @@ def test_the_dogfood_review_waits_for_a_trusted_commit_that_has_the_stage() -> N
     assert run_choice("codex", False) == "launcher=true\n"
 
 
+def test_the_job_timeout_leaves_the_launcher_room_in_the_factory() -> None:
+    # The Factory's claude-code review runs on the Launcher in any repository: the job must
+    # outlast the Launcher's own limits, or GitHub cancels it before `stopped: minutes`.
+    timeout = workflow()["jobs"]["review"]["timeout-minutes"]
+    assert timeout.startswith("${{ (inputs.factory || ") and timeout.endswith(") && 70 || 40 }}")
+
+
 def run_settings(harness: str, kit: bool, factory: bool) -> tuple[dict[str, str], str]:
     """The settings step's outputs and the run summary it wrote."""
     bash = shutil.which("bash")

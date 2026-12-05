@@ -186,11 +186,12 @@ jobs:
   review:
     if: ${{ !inputs.kill_switch }}
     runs-on: ubuntu-latest
-    # The Launcher path (codex, gemini, antigravity, cursor, and the kit's own repository) gets
+    # The Launcher path (codex, gemini, antigravity, cursor, the kit's own repository, and the
+    # Factory's review, which runs claude-code there too) gets
     # more: its limits alone are 10 minutes of setup and 30 of review, and the
     # gVisor and CLI installs need room around them. The claude-code-action
     # path keeps 40.
-    timeout-minutes: ${{ (inputs.harness == 'codex' || inputs.harness == 'gemini' || inputs.harness == 'antigravity' || inputs.harness == 'cursor' || github.repository == 'mnaimfaizy/agent-kit') && 70 || 40 }}
+    timeout-minutes: ${{ (inputs.factory || inputs.harness == 'codex' || inputs.harness == 'gemini' || inputs.harness == 'antigravity' || inputs.harness == 'cursor' || github.repository == 'mnaimfaizy/agent-kit') && 70 || 40 }}
     # The reviewer reads pull request code: it can comment, never start a run.
     # On the Launcher path the reviewer holds no token, and the job's own only
     # posts the status comment here.
