@@ -97,7 +97,7 @@ on:
         type: string
         default: ""
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code` and `codex` run this Stage; any other value fails the run before the agent starts. `codex` runs through the Launcher, which refuses it while its Support Level for this Stage is below `tried`."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code` and `codex` run this Stage; any other value fails the run before the agent starts. With `factory`, only the Launcher path runs: `claude-code` outside Agent-kit's own repository is refused, so a Consumer's Factory runs `codex`. `codex` runs through the Launcher, which refuses it while its Support Level for this Stage is below `tried`."
         required: false
         type: string
         default: "claude-code"
@@ -127,7 +127,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no counts-only or status comment, no report metadata in the job log), and the `result` output says only `clean` or `held`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
+        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no counts-only or status comment, no report metadata in the job log), and the `result` output says only `clean` or `held`. Findings still go to the private draft advisory. Only the Launcher path runs: a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) fails the run before the agent starts, because only the Launcher enforces the Factory's limits. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
         required: false
         type: boolean
         default: false
