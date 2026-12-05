@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
 import { runFactoryReport } from "./factory/report/command.mjs";
 import { parseDuration, runFactoryRun } from "./factory/run/command.mjs";
-import { runFactorySetup } from "./factory/setup/command.mjs";
+import { patPermissionsSummary, runFactorySetup } from "./factory/setup/command.mjs";
 import { readLock, stateDirOf } from "./factory/engine/lockfile.mjs";
 import { runFactoryStop } from "./factory/stop/command.mjs";
 import { runFactorySweep } from "./factory/sweep/command.mjs";
@@ -313,9 +313,7 @@ asks before each write; safe to run again; never sets the Kill switch):
   --engine <e>    workflow (default: labels, the pinned and locked control issue, the
                   GitHub App and its key, the ruleset) or orchestrate (labels,
                   control issue and ruleset; no App; prints the PAT's steps:
-                  one repository, Contents, Issues, Pull requests and Statuses
-                  write, Variables read, Repository security advisories
-                  Read and write).
+                  one repository, ${patPermissionsSummary()}).
 
 Options for factory sweep:
   --repo <o/r>    The repository to sweep (default: GITHUB_REPOSITORY, else

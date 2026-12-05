@@ -28,6 +28,7 @@ import {
   parseOwners,
   renderConfig,
 } from "../cli/src/factory/init/blueprint.mjs";
+import { patPermissionsSummary } from "../cli/src/factory/setup/command.mjs";
 import { TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
 
@@ -322,7 +323,7 @@ describe("init --factory on the Orchestrate engine", () => {
     const res = await init(makeConsumer(), [...ARGS, "--engine", "orchestrate"]);
     assert.equal(res.code, 0, res.text);
     assert.match(res.text, /fine-grained PAT/);
-    assert.match(res.text, /Contents, Issues, Pull requests and Statuses write, Variables read/);
+    assert.ok(res.text.includes(patPermissionsSummary()), res.text);
     assert.match(res.text, /AGENT_KIT_GITHUB_TOKEN/);
     assert.match(res.text, /docs\/factory\/host\.md/);
     assert.doesNotMatch(res.text, /later ticket/);

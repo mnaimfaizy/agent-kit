@@ -11,6 +11,7 @@ import { renderLease } from "../cli/src/factory/engine/lease.mjs";
 import { parseDuration } from "../cli/src/factory/run/command.mjs";
 import { readSecrets } from "../cli/src/factory/run/secrets.mjs";
 import { checkToken } from "../cli/src/factory/run/token.mjs";
+import { PAT_PERMISSIONS, patPermissionsSummary } from "../cli/src/factory/setup/command.mjs";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
@@ -281,6 +282,19 @@ test("checkToken lets an unreadable reach through with a notice", () => {
   const checked = checkToken({ gh, repo: "o/r", token: "github_pat_x" });
   assert.equal(checked.login, "me");
   assert.match(checked.notice, /reach could not be read/);
+});
+
+test("checkToken's refusal names the permissions from the list it is given", () => {
+  const gh = (args) =>
+    args[0] === "api" && args[1] === "-i"
+      ? ok('HTTP/2 200\r\n\r\n{"login":"me"}')
+      : ok(JSON.stringify([[]]));
+  const more = [...PAT_PERMISSIONS, ["Widgets", "Read and write", "repos/{repo}/widgets"]];
+  const base = checkToken({ gh, repo: "o/r", token: "github_pat_x" });
+  assert.ok(base.refused.includes(patPermissionsSummary()), base.refused);
+  const extra = checkToken({ gh, repo: "o/r", token: "github_pat_x", permissions: more });
+  assert.ok(extra.refused.includes(patPermissionsSummary(more)), extra.refused);
+  assert.match(extra.refused, /Widgets/);
 });
 
 test("a live Engine lease refuses a second engine and names the host that holds it", async () => {
