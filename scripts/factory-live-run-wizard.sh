@@ -375,6 +375,34 @@ lock_check_show() {
   gh api "repos/$1/issues/$n/comments" --jq '.[] | "\(.user.login)\t\(.body | split("\n")[0])"'
 }
 
+# lock_check_lease REPO: the engine's lease comment(s) on the control issue: comment id, updated_at, expires=,
+# released. The engine keeps its lease by EDITING one comment (it posts once, renews and releases by editing),
+# so a new comment proves only a post; the edit is proved by `expires=` moving forward.
+lock_check_lease() {
+  local n; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  gh api "repos/$1/issues/$n/comments" --jq '.[] | select(.body | startswith("<!-- factory:engine")) | [.id, .updated_at, (.body | capture("expires=(?<e>[^ ]+)").e), (.body | test("released=1"))] | @tsv'
+}
+
+# lock_check_lease_moved BEFORE AFTER: compares two lease listings (lock_check_lease output). Succeeds only when
+# a lease comment's expires= is later in AFTER than in BEFORE for the same comment id (or AFTER holds a
+# comment BEFORE did not: a restart may reuse an old comment, so the comment is looked up by id, not "newest").
+lock_check_lease_moved() {
+  local before="$1" after="$2" id upd exp rel b moved=1
+  while IFS=$'\t' read -r id upd exp rel; do
+    [[ -n "$id" ]] || continue
+    b="$(printf '%s\n' "$before" | awk -F'\t' -v i="$id" '$1==i {print $3}')"
+    if [[ -z "$b" ]]; then
+      printf '  lease comment %s is new (only a post so far)\n' "$id"
+    elif [[ "$exp" > "$b" ]]; then
+      printf '  lease comment %s: expires moved forward, %s -> %s (the edit worked)\n' "$id" "$b" "$exp"; moved=0
+    else
+      printf '  lease comment %s: expires did NOT move (%s)\n' "$id" "$exp"
+    fi
+  done <<< "$after"
+  return $moved
+}
+
 # lock_check_unlock REPO: the way back if a writer was refused.
 lock_check_unlock() {
   local n; n="$(control_issue_of "$1")"
@@ -658,10 +686,28 @@ run_read "the control issue's lock state (must be locked=true before the check c
 manual_step "Start the engine on $ORCH_REPO (docs/factory/host.md): 'factory run' takes its lease when it starts."
 pause "Press Enter once the engine has started and taken its lease"
 run_read "the control issue's comments (author, first line)" lock_check_show "$ORCH_REPO"
-say "Proof (only with locked=true above): a comment by the token's user whose first line starts '<!-- factory:engine'."
-say "Refused: the engine stopped with an error naming the control issue. No comment and no engine error says nothing."
+say "The engine keeps its lease by EDITING one comment: it posts it once, renews it every --poll (default 60s,"
+say "at least 30s) and edits it again when it stops. A new comment proves only the post, so check the edit too."
+say "A restart may reuse an old lease comment, so look at the lease comment by its id, not only for a new one."
+LEASE_BEFORE=""
+if is_dry; then note "dry run: would read the engine's lease comment now (comment id, updated_at, expires=, released)."
+else LEASE_BEFORE="$(lock_check_lease "$ORCH_REPO")"; printf '%s\n' "$LEASE_BEFORE"; fi
+pause "Wait at least one --poll interval with the engine STILL RUNNING, then press Enter"
+if is_dry; then note "dry run: would read the lease again and compare expires=."
+else
+  LEASE_AFTER="$(lock_check_lease "$ORCH_REPO")"; printf '%s\n' "$LEASE_AFTER"
+  lock_check_lease_moved "$LEASE_BEFORE" "$LEASE_AFTER" || warn "the lease edit is NOT proved: expires did not move forward (or the engine stopped)."
+fi
+say "Proof (only with locked=true above, and the engine still running): the lease comment exists (the post) AND its"
+say "expires= moved forward after a poll (the edit). Both go through the locked issue, so both must work."
+say "Refused: the engine stopped with an error naming the control issue, or the comment appeared but expires never moved."
+say "No comment, no move and no engine error says nothing: check the engine is running."
 note "If it was refused: unlock the issue by hand (gh api --method DELETE repos/$ORCH_REPO/issues/<n>/lock)"
 note "and note the result on #643 (https://github.com/mnaimfaizy/agent-kit/issues/643)."
+manual_step "Stop the engine (Ctrl-C, as docs/factory/host.md says) only when you are ready: it edits its lease once more."
+pause "Press Enter once the engine has stopped"
+run_read "the lease comment after the engine stopped (it should say released)" lock_check_lease "$ORCH_REPO"
+say "Released: the last column reads 'true'. That is the third write through the locked issue (the release edit)."
 run_write "queue a low task on $ORCH_REPO" \
   gh issue create --repo "$ORCH_REPO" \
   --title "Add a CONTRIBUTING line to the README" \

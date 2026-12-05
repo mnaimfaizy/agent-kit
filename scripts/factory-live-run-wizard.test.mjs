@@ -155,6 +155,26 @@ describe("the first live run wizard", () => {
     assert.equal(echoed.stdout.trim(), "", "the echoed script alone matches nothing");
   });
 
+  it("the lease check counts an edit (expires moved forward, by comment id), not only a new comment", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fn = src.match(/lock_check_lease_moved\(\) \{[\s\S]*?\n\}\n/)?.[0];
+    assert.ok(fn, "lock_check_lease_moved is in the wizard");
+    const row = (id, exp) => `${id}\t2026-01-01T00:00:00Z\t${exp}\tfalse`;
+    const check = (before, after) =>
+      spawnSync("bash", ["-c", `${fn}\nlock_check_lease_moved "$1" "$2"`, "x", before, after], {
+        encoding: "utf8",
+      });
+    const moved = check(row(5, "2026-01-01T00:01:00Z"), row(5, "2026-01-01T00:02:00Z"));
+    assert.equal(moved.status, 0, moved.stdout);
+    assert.match(moved.stdout, /moved forward/);
+    const same = check(row(5, "2026-01-01T00:01:00Z"), row(5, "2026-01-01T00:01:00Z"));
+    assert.notEqual(same.status, 0);
+    assert.match(same.stdout, /did NOT move/);
+    const fresh = check("", row(9, "2026-01-01T00:01:00Z"));
+    assert.notEqual(fresh.status, 0, "a new comment alone is only a post");
+    assert.match(fresh.stdout, /only a post/);
+  });
+
   it("names whose step each stage is and what proves each fake-only part", () => {
     const r = run(sandbox(), { dry: true, input: "\n" });
     assert.equal((r.out.match(/Whose step:/g) ?? []).length, STAGES);
