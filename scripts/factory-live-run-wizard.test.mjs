@@ -155,6 +155,43 @@ describe("the first live run wizard", () => {
     assert.equal(echoed.stdout.trim(), "", "the echoed script alone matches nothing");
   });
 
+  it("add_lock_check_workflow writes a workflow that parses as YAML and keeps its trigger, permission and comment", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fn = src.match(/add_lock_check_workflow\(\) \{[\s\S]*?\n\}\n/)?.[0];
+    assert.ok(fn, "add_lock_check_workflow is in the wizard");
+    const dir = mkdtempSync(join(tmpdir(), "wizard-lock-"));
+    roots.push(dir);
+    const w = spawnSync("bash", ["-c", `${fn}\nadd_lock_check_workflow`], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    assert.equal(w.status, 0, w.stderr);
+    // PyYAML is the repo's YAML parser (pyproject.toml); the node side has none.
+    const p = spawnSync(
+      "uv",
+      [
+        "run",
+        "--project",
+        ROOT,
+        "python",
+        "-I",
+        "-c",
+        "import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))))",
+        join(dir, ".github", "workflows", "lock-check.yml"),
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(p.status, 0, `the workflow does not parse as YAML: ${p.stderr}`);
+    const wf = JSON.parse(p.stdout);
+    const trigger = wf.on ?? wf.true;
+    assert.equal(trigger.workflow_dispatch.inputs.issue.required, true);
+    assert.equal(wf.permissions.issues, "write");
+    const run = wf.jobs.comment.steps[0].run;
+    assert.match(run, /gh issue comment/);
+    assert.match(run, /--body "lock-check: /);
+    assert.equal(wf.jobs.comment.steps[0].env.GH_TOKEN, "${{ github.token }}");
+  });
+
   it("the lease check counts an edit (expires moved forward, by comment id), not only a new comment", () => {
     const src = readFileSync(WIZARD, "utf8");
     const fn = src.match(/lock_check_lease_moved\(\) \{[\s\S]*?\n\}\n/)?.[0];

@@ -293,6 +293,8 @@ save_evidence_in() {
 # add_lock_check_workflow: writes a one-off workflow, in the folder you are in, whose one job
 # comments on the control issue with the workflows' GITHUB_TOKEN. The wizard locks that issue,
 # and GitHub's docs do not say whether that token may still comment on a locked issue (#638).
+# The command is a block scalar: the body's "lock-check: " (colon, space) would start a nested mapping
+# in a plain scalar and the file would not parse (#678).
 add_lock_check_workflow() {
   mkdir -p .github/workflows
   cat > .github/workflows/lock-check.yml <<'YML'
@@ -309,7 +311,8 @@ jobs:
   comment:
     runs-on: ubuntu-latest
     steps:
-      - run: gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "lock-check: GITHUB_TOKEN can comment on the locked control issue (safe to delete)"
+      - run: |
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "lock-check: GITHUB_TOKEN can comment on the locked control issue (safe to delete)"
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
@@ -353,6 +356,14 @@ lock_state() {
 lock_check_errors() {
   cut -f3- | grep -viE 'gh issue comment|##\[group\]Run|lock-check:' \
     | grep -iE 'HTTP 403|forbidden|resource not accessible|because issue is locked|issue is locked' || true
+}
+
+# lock_check_has_run REPO: succeeds only when the lock-check workflow has a run (a dispatch that started none
+# says nothing about the lock, so Stage 5 must not ask about it).
+lock_check_has_run() {
+  local id
+  id="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty')" || return 1
+  [[ -n "$id" ]]
 }
 
 # lock_check_run REPO: the lock-check workflow's latest run and its conclusion. Only a `failure` prints log
@@ -564,6 +575,9 @@ note "The lock-check workflow stays in the scratch repository: it only runs when
 LOCK_CHECK_GITHUB_TOKEN="not confirmed"
 if is_dry; then
   note "dry run: would ask whether the GITHUB_TOKEN comment was accepted on the locked issue."
+elif ! lock_check_has_run "$SCRATCH_REPO"; then
+  warn "the lock-check dispatch started no run, so there is no lock result to confirm (LOCK_CHECK_GITHUB_TOKEN stays 'not confirmed')."
+  warn "A scratch repo set up before #678 still has a lock-check.yml that does not parse: delete it or rewrite it (see docs/factory/setup.md), then rerun this stage."
 elif confirm "Was the GITHUB_TOKEN comment ACCEPTED on the locked control issue (locked=true, a github-actions[bot] 'lock-check:' comment)?"; then
   LOCK_CHECK_GITHUB_TOKEN="accepted"
 fi

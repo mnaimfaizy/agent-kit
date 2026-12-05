@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** the Factory live-run wizard's `lock-check.yml` is valid YAML now ([#678](https://github.com/mnaimfaizy/agent-kit/issues/678)): its one step's command is a block scalar, so GitHub can dispatch it (before, the unquoted `lock-check: ` inside the command broke the parse, the dispatch started no run and every push logged a failed run with 0 jobs). Stage 5 no longer asks about, or records, a lock result when the dispatch started no run. **Consumer action:** none required for consumers; on a scratch repository set up with the earlier wizard, delete `.github/workflows/lock-check.yml` or rewrite it with the wizard's fixed version.
+
 ## [1.0.0-beta.17] - 2026-12-05
 
 - **Patch:** the Orchestrate engine token's permission list has one source, `PAT_PERMISSIONS` ([#666](https://github.com/mnaimfaizy/agent-kit/issues/666)): the list in `docs/factory/setup.md` is generated from it, and what `factory setup`, `factory init`, `--help`, `doctor` and the engine's refusal print is built from it, with one wording for each permission (`Commit statuses`, `Read and write`, `Read-only`). The token's permissions are unchanged.
