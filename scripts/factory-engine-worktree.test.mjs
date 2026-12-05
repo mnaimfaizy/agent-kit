@@ -175,3 +175,82 @@ test("no filter driver runs while a head is checked out, whichever driver the he
     rmSync(state, { recursive: true, force: true });
   }
 });
+
+/** A runner that records every git call and answers the config listing as told. */
+function recording({ listing = "", listStatus = 0 } = {}) {
+  const calls = [];
+  const fake = (cmd, args, opts) => {
+    calls.push(args);
+    if (args.includes("--get-regexp")) return { status: listStatus, stdout: listing, stderr: "" };
+    return runner(cmd, args, opts);
+  };
+  return { fake, calls };
+}
+
+test("every git call carries no gc or maintenance, and blanks smudge for each configured driver", () => {
+  const { dir, head } = repo();
+  const state = mkdtempSync(join(tmpdir(), "wt-state-"));
+  try {
+    const { fake, calls } = recording({ listing: "filter.crypt.smudge\nfilter.crypt.clean\n" });
+    const made = createCheckouts({ runner: fake, cwd: dir, tmpDir: state, fetchUrl: "unused" })(
+      head,
+    );
+    assert.equal(made.error, undefined);
+    made.git(["rev-parse", "HEAD"]);
+    made.remove();
+    const gits = calls.filter((a) => !a.includes("--get-regexp"));
+    assert.ok(gits.length > 3);
+    for (const args of gits) {
+      for (const want of ["gc.auto=0", "maintenance.auto=false", "filter.crypt.smudge="]) {
+        assert.ok(args.includes(want), `${want} missing from git ${args.join(" ")}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true });
+  }
+});
+
+test("a driver name git cannot be told to turn off holds the checkout", () => {
+  const { dir, head } = repo();
+  const state = mkdtempSync(join(tmpdir(), "wt-state-"));
+  try {
+    for (const bad of ["a=b", "a\rb"]) {
+      const { fake, calls } = recording({ listing: `filter.${bad}.smudge\n` });
+      const made = createCheckouts({ runner: fake, cwd: dir, tmpDir: state, fetchUrl: "unused" })(
+        head,
+      );
+      assert.match(made.error, /filter driver/);
+      assert.ok(!calls.some((a) => a.includes("worktree")));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true });
+  }
+});
+
+test("a config listing that fails for any reason but 'no match' holds the checkout", () => {
+  const { dir, head } = repo();
+  const state = mkdtempSync(join(tmpdir(), "wt-state-"));
+  try {
+    const failed = recording({ listStatus: 128 });
+    const made = createCheckouts({
+      runner: failed.fake,
+      cwd: dir,
+      tmpDir: state,
+      fetchUrl: "unused",
+    })(head);
+    assert.match(made.error, /filter/);
+    assert.ok(!failed.calls.some((a) => a.includes("worktree")));
+    // Exit 1 is "no filter configured": the checkout goes on.
+    const none = recording({ listStatus: 1 });
+    const ok = createCheckouts({ runner: none.fake, cwd: dir, tmpDir: state, fetchUrl: "unused" })(
+      head,
+    );
+    assert.equal(ok.error, undefined);
+    ok.remove();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true });
+  }
+});

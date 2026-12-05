@@ -7,31 +7,50 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { gitSafetyArgs } from "../../local-tree.mjs";
+
 /**
  * Config for every git call here: no hook runs (a repository's `core.hooksPath` may be relative,
- * so git would resolve it inside the pull request's own tree, and a hook stub reads the head's
- * own config files) and no fsmonitor starts. Every filter driver in the host's git config is
- * blanked too (git-lfs, git-crypt, nbstripout, any other): the head's own `.gitattributes`
- * chooses the driver and the files it runs on, so an unblanked driver would run a program on
- * the pull request's say. The pull request's code reaches the host as files, never as something
- * that runs.
+ * so git would resolve it inside the pull request's own tree), no fsmonitor, no automatic gc or
+ * maintenance (which also prunes worktree entries), and every filter driver in the host's git
+ * config is blanked (git-lfs, git-crypt, nbstripout, any other): the head's own `.gitattributes`
+ * chooses the driver and the files it runs on, so an unblanked driver would run a program on the
+ * pull request's say. The Kit's own `gitSafetyArgs` builds the list; a checkout also needs
+ * `smudge` blanked, which that helper leaves alone, so the keys are added on top. A listing that
+ * fails (other than "no filter configured") or a driver name git cannot be told to turn off
+ * throws: the checkout is held, never made with a driver left on.
  */
-const BASE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
-
-/** The `-c` list that turns off each filter driver configured for this repository. */
-function safeArgs(runner, cwd) {
+function safeArgs(runner, cwd, noHooks) {
   const listed = runner("git", ["config", "--name-only", "--get-regexp", "^filter\\."], { cwd });
+  if (listed.status !== 0 && listed.status !== 1) {
+    throw new Error("the git filter drivers could not be listed");
+  }
+  // Parsed here, not with the helper's `filterDrivers`, whose `.` skips a name holding a CR: that
+  // driver would stay on, unseen. A name git cannot be told to turn off is refused, never skipped.
   const drivers = new Set(["lfs"]);
-  for (const key of String(listed.stdout ?? "").split("\n")) {
-    const m = /^filter\.(.+)\.[^.]+$/.exec(key.trim());
-    if (m) drivers.add(m[1]);
+  if (listed.status === 0) {
+    for (const key of String(listed.stdout ?? "").split("\n")) {
+      const m = /^filter\.([\s\S]+)\.[^.]+$/i.exec(key.trim());
+      if (!m) continue;
+      if (/[=\r\n]/.test(m[1])) {
+        throw new Error(`cannot turn off git filter driver ${JSON.stringify(m[1])}`);
+      }
+      drivers.add(m[1]);
+    }
   }
-  const off = [];
-  for (const d of drivers) {
-    for (const k of ["process", "smudge", "clean"]) off.push("-c", `filter.${d}.${k}=`);
-    off.push("-c", `filter.${d}.required=false`);
-  }
-  return [...BASE, ...off];
+  const args = gitSafetyArgs({ runner, root: cwd, noHooks });
+  for (const d of drivers)
+    args.push(
+      "-c",
+      `filter.${d}.smudge=`,
+      "-c",
+      `filter.${d}.process=`,
+      "-c",
+      `filter.${d}.clean=`,
+      "-c",
+      `filter.${d}.required=false`,
+    );
+  return args;
 }
 
 /** A checkout older than this was left by a run that was killed: the sweep removes it. */
@@ -49,7 +68,14 @@ export function createCheckouts({ runner, cwd, tmpDir, fetchUrl, fetchEnv, fs = 
   return (sha) => {
     if (!/^[0-9a-f]{40}$/i.test(String(sha)))
       return { error: "the pull request's head is not a commit" };
-    const safe = safeArgs(runner, cwd);
+    let safe;
+    try {
+      const noHooks = resolve(tmpDir, "no-hooks");
+      (fs.mkdirSync ?? mkdirSync)(noHooks, { recursive: true, mode: 0o700 });
+      safe = safeArgs(runner, cwd, noHooks);
+    } catch (error) {
+      return { error: `no safe git for the checkout: ${error.message}` };
+    }
     const git = (args, opts = {}) => runner("git", [...safe, ...args], { cwd, ...opts });
     const root = resolve(tmpDir, "worktrees");
     let path;
