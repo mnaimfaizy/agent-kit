@@ -6,13 +6,13 @@
 
 ## What the host needs
 
-| Need                          | Why                                                                                                                                                                                                                                                                            |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Node 22 or later, `git`, `gh` | `npx @mnaimfaizy/agent-kit` runs the engine. `gh` makes its calls with the token in `GH_TOKEN`; it is never `gh auth login`'s.                                                                                                                                                 |
-| Docker                        | The Launcher's sandboxes. A restart removes the Launcher's labelled sandboxes, so run nothing else on this host through `deep-scan`.                                                                                                                                           |
-| A clone of the repository     | The engine runs `git` in its working directory, and pushes with the token. Clone it where the unit's `WorkingDirectory` points.                                                                                                                                                |
-| The PAT                       | Fine-grained, **one repository**, Contents, Issues, Pull requests and Statuses write, Variables read, Repository security advisories Read and write. `factory setup --engine orchestrate` prints the steps. The engine refuses a token that reaches more than this repository. |
-| A model key                   | One of the harnesses' own variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, ...). It stays in the engine's memory and reaches only the model proxy.                                                                                                                            |
+| Need                          | Why                                                                                                                                                                                                                  |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node 22 or later, `git`, `gh` | `npx @mnaimfaizy/agent-kit` runs the engine. `gh` makes its calls with the token in `GH_TOKEN`; it is never `gh auth login`'s.                                                                                       |
+| Docker                        | The Launcher's sandboxes. A restart removes the Launcher's labelled sandboxes, so run nothing else on this host through `deep-scan`.                                                                                 |
+| A clone of the repository     | The engine runs `git` in its working directory, and pushes with the token. Clone it where the unit's `WorkingDirectory` points.                                                                                      |
+| The PAT                       | Fine-grained, **one repository**, with [these permissions](setup.md#the-pats-permissions). `factory setup --engine orchestrate` prints the steps. The engine refuses a token that reaches more than this repository. |
+| A model key                   | One of the harnesses' own variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, ...). It stays in the engine's memory and reaches only the model proxy.                                                                  |
 
 ## The secret source: never a person, never a disk cache
 

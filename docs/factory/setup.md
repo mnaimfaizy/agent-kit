@@ -56,9 +56,26 @@ On the Orchestrate engine it writes the labels, the control issue and the rulese
 
 1. Create a fine-grained token at `github.com/settings/personal-access-tokens/new`.
 2. Repository access: **Only select repositories**, this one alone. The engine refuses a token that reaches more.
-3. Repository permissions, and nothing else: **Contents**, **Issues**, **Pull requests** and **Commit statuses** (Statuses) read and write, **Variables** read-only, and **Repository security advisories** read and write (the security audit files its draft advisory with it).
+3. Repository permissions, and nothing else: [the table below](#the-pats-permissions).
 4. Give it to `factory run` as `AGENT_KIT_GITHUB_TOKEN`: the token itself, or an `op://` reference read with `op read`. Never `gh auth token`.
 5. Run the engine unattended from [the host recipe](host.md): a Linux systemd unit and timer, with Windows and macOS documented but unproven.
+
+### The PAT's permissions
+
+The engine's fine-grained token holds these repository permissions and no others. The security audit files its draft advisory with the advisories permission; `agent-kit doctor` reads each of them ([doctor](doctor.md)).
+
+<!-- generated:factory-pat-permissions -->
+
+| Permission                         | Access         |
+| ---------------------------------- | -------------- |
+| **Contents**                       | Read and write |
+| **Issues**                         | Read and write |
+| **Pull requests**                  | Read and write |
+| **Commit statuses**                | Read and write |
+| **Variables**                      | Read-only      |
+| **Repository security advisories** | Read and write |
+
+<!-- /generated:factory-pat-permissions -->
 
 The engine itself is [`factory run`](engine.md). `agent-kit doctor` checks the token's reach and what it can read, where it can see it ([doctor](doctor.md)).
 

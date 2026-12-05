@@ -373,6 +373,12 @@ def deep_scan_recipe_fields(sources: Sources) -> str:
     return _table(["Field", "Required", "Holds"], rows)
 
 
+def factory_pat_permissions(sources: Sources) -> str:
+    """The engine token's repository permissions: PAT_PERMISSIONS, the one list (#666)."""
+    rows = [[f"**{row['name']}**", row["access"]] for row in sources.js["factory-pat-permissions"]]
+    return _table(["Permission", "Access"], rows)
+
+
 def support_levels(sources: Sources) -> str:
     """The Support Level table of cli/harnesses.json: a row per Stage, a column per harness (ADR 0028)."""
     facts = _harness_facts(sources)
@@ -448,6 +454,7 @@ FACTS: dict[str, Callable[[Sources], str]] = {
     "stage-harness-model-and-effort": stage_harness_model_and_effort,
     "deep-scan-limits": deep_scan_limits,
     "deep-scan-recipe-fields": deep_scan_recipe_fields,
+    "factory-pat-permissions": factory_pat_permissions,
     "support-levels": support_levels,
     "stage-harnesses": stage_harnesses,
 }
