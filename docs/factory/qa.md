@@ -86,7 +86,7 @@ In `factory:checking`, for the pull request of the task's newest build Attempt, 
 - QA that has run `max_attempts` times without a result sends the task to `factory:needs-decision` with a Decision Request.
 - A `failure` is not an Attempt of the QA Stage: it keeps the move back to `factory:building`, as before.
 
-The task holds one slot for both Stages, the Daily cap admits each Stage's cap, and `factory:paused` cancels the Claims. A head's QA ends `error` only when the reusable could not post a report (a diff GitHub cut short, a head that moved, a failed write), which counts as above.
+The task holds one slot for both Stages, the Daily cap admits security's cap (QA counts 0 while it runs no agent), and `factory:paused` cancels the Claims. A head's QA ends `error` only when the reusable could not post a report (a diff GitHub cut short, a head that moved, a failed write), which counts as above.
 
 ## Known limits of this slice
 
