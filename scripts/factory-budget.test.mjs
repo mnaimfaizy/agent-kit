@@ -403,7 +403,7 @@ test("the tracker keeps the engine's Claim comments with the releases, for a Cla
   assert.equal(
     calls.filter((c) => c[1] === "graphql").length,
     0,
-    "no lost-race Claim, no editor read",
+    "no edited Claim, no editor read",
   );
   assert.equal(found.length, 1);
   assert.equal(found[0].issue, 4);
@@ -467,7 +467,7 @@ test("an edited lost-race Claim on an issue the sweep did not read counts its fu
   // The engine's own edit (the release it wrote) is trusted: it ran nothing.
   const own = read(BOT);
   assert.equal(spentWith(own.found), true);
-  // The editor read is one GraphQL call, made because a lost-race Claim exists.
+  // The editor read is one GraphQL call, made because an edited Claim exists.
   assert.equal(own.calls.filter((c) => c[1] === "graphql").length, 1);
 });
 
