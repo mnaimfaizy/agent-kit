@@ -566,3 +566,13 @@ test("the worktree is removed when the Launcher fails and when the run is cancel
   assert.equal((await cancelled.go()).outcome, "cancelled");
   assert.equal(removals(cancelled.calls), 1);
 });
+
+test("a cancel that lands while the head is being checked out is a cancel, not a hold", async () => {
+  let controller;
+  const t = run({
+    checkout: () => (controller.abort(), { error: "interrupted" }),
+  });
+  controller = t.controller;
+  assert.equal((await t.go()).outcome, "cancelled");
+  assert.ok(!t.calls.some((c) => c[0] === "launch"));
+});

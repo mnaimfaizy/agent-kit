@@ -232,8 +232,8 @@ async function plan(ctx, commands) {
  * Runs `fn` on a checkout of the pull request's head: a detached worktree the engine makes and
  * removes, so the Stage judges that code wherever the host's checkout sits. `fn` gets
  * `{ git, cwd }`: the git to read the code with, and the directory the Launcher runs in
- * (undefined: the Launcher's own); a checkout that could not be made gives `{ checkoutError }`. A context with no `checkout` (a host that does not make
- * one) runs on the host's checkout, which the Stage's own guard then compares with the head.
+ * (undefined: the Launcher's own); a checkout that could not be made gives `{ checkoutError }`.
+ * A context with no `checkout` (a host that does not make one) runs on the host's checkout, which the Stage's own guard then compares with the head.
  */
 async function onHead(ctx, sha, fn) {
   if (typeof ctx.checkout !== "function") return fn({ git: ctx.git, cwd: undefined });
@@ -262,6 +262,7 @@ const readText = (ctx, path) => {
 async function audit(ctx, commands, args) {
   const done = await onHead(ctx, args.sha, (co) => auditOn(ctx, commands, args, co));
   if (!done.checkoutError) return done;
+  if (ctx.signal.aborted) return { cancelled: true };
   ctx.log?.(`#${ctx.issue} security: no checkout of the head: ${done.checkoutError}: held`);
   return { jobResult: "failure", result: "held" };
 }
@@ -456,6 +457,7 @@ function reviewedHeadStands(ctx, pr, sha) {
 async function reviewRun(ctx, commands, args) {
   const done = await onHead(ctx, args.sha, (co) => reviewOn(ctx, commands, args, co));
   if (!done.checkoutError) return done;
+  if (ctx.signal.aborted) return { cancelled: true };
   ctx.log?.(`#${ctx.issue} review: no checkout of the head: ${done.checkoutError}: held`);
   return { published: false };
 }

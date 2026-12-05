@@ -38,12 +38,12 @@ import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
-import { createCheckouts } from "./worktree.mjs";
 import { createPipelines } from "./pipelines.mjs";
 import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
 import { readSecrets, readSinks } from "./secrets.mjs";
 import { createTeardown } from "./teardown.mjs";
 import { checkToken } from "./token.mjs";
+import { createCheckouts } from "./worktree.mjs";
 
 export const DEFAULT_POLL_MS = 60_000;
 export const MIN_POLL_MS = 30_000;
