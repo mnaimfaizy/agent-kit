@@ -325,6 +325,17 @@ describe("local checks (an admin gh login)", () => {
     });
     assert.match(live.text, new RegExp(`Engine lease live: laptop until ${expires}`));
     assert.match(live.text, /written by alice/);
+    // The same lease, read by a clock past its expiry, is not live: doctor uses the clock it is given.
+    const expired = await doctor(dir, {
+      now: () => NOW + 2 * 3_600_000,
+      routes: {
+        ...goodRoutes(),
+        "repos/acme/app/issues/12/comments?per_page=100": [jsonLine([5, "alice", lease])],
+        "repos/acme/app/collaborators/alice/permission": "write\n",
+      },
+    });
+    assert.match(expired.text, /No live Engine lease/);
+    assert.doesNotMatch(expired.text, /Engine lease live/);
     // A lease from someone without write access (or whose access cannot be read) is not shown.
     const planted = await doctor(dir, {
       now,
