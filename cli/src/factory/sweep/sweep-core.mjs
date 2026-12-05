@@ -560,6 +560,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     const capFor = (stage, number) =>
       engineStages && !engineStages.includes(stage) ? 0 : spendCapFor(stage, number);
     state.capFor = capFor;
+    // A voided Claim (edited by someone else) is no evidence of its stage: it counts the largest
+    // Stage cap. Null when a cap cannot be read.
+    const worstSpendStage = (number) => {
+      let worst = { stage: "build", cap: -1 };
+      for (const stage of ["plan", "build", "review", "security"]) {
+        const cap = spendCapFor(stage, number);
+        if (cap === null) return null;
+        if (cap > worst.cap) worst = { stage, cap };
+      }
+      return worst.stage;
+    };
     // What each running Stage of an issue holds: `Map<issue, Map<stage, tokens>>`.
     const heldBy = new Map();
     state.heldBy = heldBy;
@@ -586,6 +597,15 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             return state;
           }
           hold(raw.number, claim.stage, own);
+        } else if (claim.voided && Date.parse(claim.createdAt) >= dayStart) {
+          // Edited by someone else: void, and what it says of its stage, nonce and release is no
+          // evidence, so no release covers it and it counts the largest Stage cap.
+          const stage = worstSpendStage(raw.number);
+          if (stage === null) {
+            state.blocked = "a Stage's token cap is not readable";
+            return state;
+          }
+          missing.push({ stage, issue: raw.number });
         } else if (
           !live &&
           claim.released !== "lost-race" &&
@@ -645,17 +665,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }
         hold(comment.issue, claim.stage, own);
       } else {
-        let stage = claim.stage;
-        if (voided) {
-          let worst = -1;
-          for (const candidate of ["plan", "build", "review", "security"]) {
-            const cap = spendCapFor(candidate, comment.issue);
-            if (cap === null) {
-              state.blocked = `the ${candidate} Stage's token cap is not readable`;
-              return state;
-            }
-            if (cap > worst) [stage, worst] = [candidate, cap];
-          }
+        const stage = voided ? worstSpendStage(comment.issue) : claim.stage;
+        if (stage === null) {
+          state.blocked = "a Stage's token cap is not readable";
+          return state;
         }
         missing.push({ stage, issue: comment.issue });
       }
