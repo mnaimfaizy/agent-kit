@@ -7434,13 +7434,18 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       }
       return sizes.get(number);
     };
-    // A Stage that spends no tokens (QA), or that the engine does not run (its own list of
-    // Stages, `engine.stages`; an engine with no list runs every Stage), has no cap to reserve.
-    const engineStages = Array.isArray(ctx.engine.stages) ? ctx.engine.stages : null;
-    const capFor = (stage, number) =>
-      !stageSpendsTokens(stage) || (engineStages && !engineStages.includes(stage))
+    // What a Stage run is charged when its total is missing, unknown or edited: its full cap,
+    // except a Stage that spends no tokens (QA). A Stage the engine does not run is still
+    // charged: it may have run earlier today, and tampering must never save budget.
+    const spendCapFor = (stage, number) =>
+      !stageSpendsTokens(stage)
         ? 0
         : budgetStageCap({ limits, stage, size: stage === "build" ? sizeFor(number) : undefined });
+    // What a Stage still running holds: also nothing for a Stage the engine does not run (its own
+    // list of Stages, `engine.stages`; an engine with no list runs every Stage), which cannot run.
+    const engineStages = Array.isArray(ctx.engine.stages) ? ctx.engine.stages : null;
+    const capFor = (stage, number) =>
+      engineStages && !engineStages.includes(stage) ? 0 : spendCapFor(stage, number);
     state.capFor = capFor;
     // What each running Stage of an issue holds: `Map<issue, Map<stage, tokens>>`.
     const heldBy = new Map();
@@ -7510,9 +7515,13 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const claim = parseClaim(comment.body);
       if (!claim || claim.engine !== ctx.engine.name) continue;
       const createdAt = Date.parse(comment.createdAt);
-      if (!(createdAt >= dayStart) || claim.released === "lost-race") continue;
+      if (!(createdAt >= dayStart)) continue;
       if (releases.has(`${claim.stage}:${claim.claim}`)) continue;
+      // As `claimsOf` does, a voided Claim loses its `released` mark first, so an edit cannot
+      // turn it into a `lost-race` that counts nothing. (The REST read names no editor, so on
+      // these issues this can only fire when a read does.)
       const voided = editedByOther(comment);
+      if (!voided && claim.released === "lost-race") continue;
       const live = claim.released === undefined && !voided && Date.parse(claim.expires) > nowMs;
       if (live) {
         // Nothing is watching that run: it holds its full cap while it may be running.
@@ -7526,7 +7535,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         missing.push({ stage: claim.stage, issue: comment.issue });
       }
     }
-    const tally = tokensSpent({ releases, missing, capFor });
+    const tally = tokensSpent({ releases, missing, capFor: spendCapFor });
     if (tally.error) {
       state.blocked = tally.error;
       return state;
