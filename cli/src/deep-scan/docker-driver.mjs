@@ -48,9 +48,10 @@ import { failed, must, StepFailed, ENDS_HERE } from "./steps.mjs";
 import { singleFileOf } from "./tar.mjs";
 
 /**
- * The user every step runs as in the sandbox unless it asks for another: uid 1000, gid 1000,
- * home /home/agent, as in a Docker Sandboxes template (sbx-driver.mjs). A user that is not
- * root is what lets the factory-mode Stage's Snapshot stay read-only to the agent (ADR 0039).
+ * The user every step runs as in a sandbox that asks for it (`runtime.agentUser`, set for the
+ * factory-mode build Stage alone): uid 1000, gid 1000, home /home/agent, as in a Docker Sandboxes
+ * template (sbx-driver.mjs). A user that is not root is what lets that Stage's Snapshot stay
+ * read-only to the agent (ADR 0039). Every other Stage runs as the image's user, root.
  */
 const AGENT_USER = "1000:1000";
 const AGENT_HOME = "/home/agent";
@@ -123,6 +124,8 @@ export function envArgs(env, secret, flag) {
  * @returns {import("./lifecycle.mjs").Driver}
  */
 export function dockerDriver({ runtime, id, call, plan }) {
+  /** True when every step runs as uid 1000 unless it names a user: the build Stage's sandbox. */
+  const asAgent = runtime.agentUser === true;
   const { displayName } = plan.identity;
   const name = `agent-kit-deep-${id}`;
   const label = `${LABEL}=${id}`;
@@ -253,7 +256,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
       );
       // A copy made while the agent runs only unpacks: the loosening walks the tree as root, and
       // a link the agent swaps in between `find` and `chmod` would make root chmod its target.
-      if (loosen) {
+      if (loosen && asAgent) {
         await docker(["exec", "--user", "0:0", "--workdir", "/", name, "sh", "-c", LOOSEN]);
       }
     },
@@ -305,11 +308,11 @@ export function dockerDriver({ runtime, id, call, plan }) {
 
     exec: (script, { env = [], workdir = "/workspace", user } = {}) => {
       const { args, childEnv } = envArgs(env, plan.launch?.secretEnv ?? [], "--env");
+      const runAs = user ?? (asAgent ? AGENT_USER : null);
       return docker(
         [
           "exec",
-          "--user",
-          user ?? AGENT_USER,
+          ...(runAs ? ["--user", runAs] : []),
           ...args,
           ...(workdir ? ["--workdir", workdir] : []),
           name,
@@ -474,10 +477,22 @@ export function dockerDriver({ runtime, id, call, plan }) {
       ]),
       what,
     );
-    must(
-      await docker(["exec", "--user", "0:0", "--workdir", "/", name, "sh", "-c", MAKE_AGENT_HOME]),
-      "making the agent's home",
-    );
+    if (asAgent) {
+      must(
+        await docker([
+          "exec",
+          "--user",
+          "0:0",
+          "--workdir",
+          "/",
+          name,
+          "sh",
+          "-c",
+          MAKE_AGENT_HOME,
+        ]),
+        "making the agent's home",
+      );
+    }
   }
 
   async function closeProxy() {

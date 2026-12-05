@@ -27,7 +27,8 @@ export function signalsOf(signal) {
 /**
  * True when the runtime this host would pick runs the harness as a user that is not root: sbx
  * (a template whose user is `agent`) and the Docker drivers (gVisor, Kata, Firecracker), which
- * run every step as uid 1000. False when no runtime is accepted.
+ * run the build Stage's steps as uid 1000 (`runtime.agentUser`, set in stage.mjs for the factory-mode
+ * Stage alone). False when no runtime is accepted.
  */
 function canRunNonRootHarness({ runner, platform }) {
   try {
@@ -58,7 +59,8 @@ export function createLauncher({ runner, env, cwd, platform = process.platform, 
     });
   // `agent-kit stage build` runs a factory-mode Chief of Staff (stage/build.mjs: a Snapshot
   // copied in read-only, an Outbox copied out live) and refuses a harness that runs as root.
-  // Both drivers run the harness as uid 1000, so the engine offers build on either.
+  // Both drivers run the build Stage's harness as a user that is not root, so the engine offers
+  // build on either.
   launch.factory = canRunNonRootHarness({ runner, platform });
   return launch;
 }

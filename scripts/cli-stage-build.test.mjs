@@ -448,6 +448,27 @@ describe("agent-kit stage build", () => {
     assert.match(res.out, /Outbox: copied out/);
   });
 
+  it("on a Docker runtime runs every step of the build Stage as uid 1000, the id -u check included", async () => {
+    const res = await runBuild({
+      host: stageHost({
+        extra: outboxAnswer({ "1-result.json": '{"kind":"result","result":"done"}' }),
+      }),
+    });
+    assert.equal(res.code, 0, `${res.out}\n${res.err}`);
+    const execs = shimCalls(res.host)
+      .filter(([cli, verb]) => cli === "docker" && verb === "exec")
+      .map((a) => a.slice(1).filter((x) => typeof x === "string"));
+    const idCheck = execs.find((a) => a.at(-1) === "id -u");
+    assert.ok(idCheck, "the Stage checked the harness user");
+    assert.equal(idCheck[idCheck.indexOf("--user") + 1], "1000:1000");
+    const agent = execs.find((a) => a.at(-1)?.includes("--bare"));
+    assert.equal(agent[agent.indexOf("--user") + 1], "1000:1000");
+    assert.ok(
+      execs.some((a) => a.includes("0:0") && /getent passwd 1000/.test(a.at(-1))),
+      "uid 1000 got its home",
+    );
+  });
+
   it("refuses a root harness user, tears the sandbox down and never starts the agent", async () => {
     const res = await runBuild({
       host: stageHost({ extra: { "~id -u": { status: 0, stdout: "0\n" } } }),
