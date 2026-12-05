@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** the sweep's Claim read-back compares only Claims of the same Stage ([#691](https://github.com/mnaimfaizy/agent-kit/issues/691)): a QA Claim and a security Claim made in one sweep both stand and both Stages start, where the later one was released `lost-race` by the older Claim of the other Stage. Two Claims of one Stage still race, the older wins. **Consumer action:** refresh `.github/agent-factory/sweep.mjs` (`upgrade` does); nothing else changes.
+
 ## [1.0.0-beta.17] - 2026-12-05
 
 - **Patch:** the Orchestrate engine token's permission list has one source, `PAT_PERMISSIONS` ([#666](https://github.com/mnaimfaizy/agent-kit/issues/666)): the list in `docs/factory/setup.md` is generated from it, and what `factory setup`, `factory init`, `--help`, `doctor` and the engine's refusal print is built from it, with one wording for each permission (`Commit statuses`, `Read and write`, `Read-only`). The token's permissions are unchanged.

@@ -8979,10 +8979,13 @@ function withoutUnsupportedStages(actions, stages) {
   return kept;
 }
 
-/** Which Claim stands for an issue: the oldest one that is live and unexpired. */
-function winningClaim(comments, engine, nowMs) {
+/**
+ * Which Claim stands for an issue's Stage: the oldest one of that Stage that is live and
+ * unexpired. Claims of another Stage do not compete (QA and security start together).
+ */
+function winningClaim(comments, engine, nowMs, stage) {
   const claims = claimsOf({ comments }, engine)
-    .filter((c) => c.released === undefined && Date.parse(c.expires) > nowMs)
+    .filter((c) => c.stage === stage && c.released === undefined && Date.parse(c.expires) > nowMs)
     .sort((a, b) => Number(a.commentId) - Number(b.commentId));
   return claims[0] ?? null;
 }
@@ -9099,8 +9102,13 @@ function apply(action, { tracker, engine, clock, log }) {
   switch (action.type) {
     case "claim": {
       const id = tracker.claim(action.issue, action.body);
-      // Read it back, fresh: a Claim stands only if ours is the oldest live one.
-      const winner = winningClaim(tracker.readClaim(action.issue), engine, clock());
+      // Read it back, fresh: a Claim stands only if ours is the oldest live one of its Stage.
+      const winner = winningClaim(
+        tracker.readClaim(action.issue),
+        engine,
+        clock(),
+        action.claim.stage,
+      );
       if (!winner || winner.claim !== action.claim.claim) {
         tracker.release(id, "lost-race");
         throw new ClaimLost(`Claim ${action.claim.claim} was not read back as the winner`);
