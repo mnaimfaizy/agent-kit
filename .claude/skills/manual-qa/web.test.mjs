@@ -30,8 +30,10 @@ import { fileURLToPath } from "node:url";
 
 import { WEB_NOTES, findPlaywright } from "./adapter.mjs";
 import {
+  INK_STYLES,
   KEY_DELAY_MS,
   POINTER_ID,
+  REDACT_PAD,
   STEP_KEYS,
   TYPING_BUDGET_MS,
   checkSequence,
@@ -40,6 +42,7 @@ import {
   main,
   redactedStill,
   runSequence,
+  stillShot,
 } from "./web.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1714,6 +1717,15 @@ function redactPages() {
       "const timer = setInterval(() => { if (window.ticks >= 40) return clearInterval(timer); window.ticks++; const extra = Object.getOwnPropertyNames(window).filter((n) => !base.has(n) && n !== 'ticks');" +
       "  document.getElementById('report').textContent = `seen ${seen}, extra [${extra}], ticks ${window.ticks}`; }, 20);" +
       "</script>",
+    // Arms three one-shot callbacks 500 ms ahead when clicked; each marks the report.
+    oneshot:
+      shown(value()) +
+      '<button onclick="arm()">Arm</button><p id="report">idle</p><script>' +
+      "const done = []; const mark = (n) => { done.push(n); document.getElementById('report').textContent = done.sort().join(', ') + ' ran'; };" +
+      "addEventListener('message', () => mark('message'));" +
+      "function arm() { setTimeout(() => mark('timer'), 500); setTimeout(() => postMessage('x', '*'), 500);" +
+      "  setTimeout(() => fetch('/').then(() => mark('fetch')), 500); }" +
+      "</script>",
     // The value is also the selected option of a native select, which no text range locates.
     select: shown(value()) + `<select><option>${EMAIL}</option></select>`,
     // A field the page fills with the value, just after the first check, in the bracket.
@@ -1764,35 +1776,42 @@ async function redactRun(name, { before = [], seam, video = false, env = ENV, af
   const out = mkdtempSync(join(tmpdir(), "web-redact-"));
   /** @type {Buffer | null} */
   let raw = null;
-  const screenshot = async (pageHandle) => {
-    raw = await pageHandle.screenshot();
-    await seam?.(pageHandle, raw);
+  // While the page is paused the driver hands over its CDP session: the page's own
+  // `evaluate` is not used then (a seam acts on the page through `inPage`).
+  const screenshot = async (pageHandle, cdp) => {
+    raw = await stillShot(pageHandle, cdp);
+    await seam?.(pageHandle, raw, cdp);
     return raw;
   };
-  try {
-    const result = await runSequence(
-      {
-        actions: [
-          { session: "A", goto: "/sign-in" },
-          { session: "A", fill: { label: "Note" }, value: "{{env:QA_A_EMAIL}}" },
-          { session: "A", fill: { label: "Note" }, value: "" },
-          { session: "A", goto: `/redact/${name}` },
-          ...before,
-          { session: "A", step: "Shown" },
-          ...after,
-        ],
-      },
-      { base, env, out, video, playwright: PLAYWRIGHT.module, screenshot },
-    );
-    assert.equal(result.completed, true, JSON.stringify(result.error));
-    const step = result.steps[0];
-    const files = readdirSync(out);
-    const png = step.still ? readFileSync(join(out, step.still)) : null;
-    return { step, steps: result.steps, png, raw, files, out, videos: result.videos };
-  } finally {
-    // The output folder is removed by the caller once it has looked at it.
-  }
+  const result = await runSequence(
+    {
+      actions: [
+        { session: "A", goto: "/sign-in" },
+        { session: "A", fill: { label: "Note" }, value: "{{env:QA_A_EMAIL}}" },
+        { session: "A", fill: { label: "Note" }, value: "" },
+        { session: "A", goto: `/redact/${name}` },
+        ...before,
+        { session: "A", step: "Shown" },
+        ...after,
+      ],
+    },
+    { base, env, out, video, playwright: PLAYWRIGHT.module, screenshot },
+  );
+  assert.equal(result.completed, true, JSON.stringify(result.error));
+  const step = result.steps[0];
+  const files = readdirSync(out);
+  const png = step.still ? readFileSync(join(out, step.still)) : null;
+  // The output folder is removed by the caller (`done`) once it has looked at it.
+  return { step, steps: result.steps, png, raw, files, out, videos: result.videos };
 }
+/** Runs a function in the page's own world over CDP, as a seam does while the page is paused. */
+const inPage = async (cdp, fn, arg) =>
+  (
+    await cdp.send("Runtime.evaluate", {
+      expression: `(${fn})(${JSON.stringify(arg)})`,
+      returnByValue: true,
+    })
+  ).result.value;
 const done = (run) => rmSync(run.out, { recursive: true, force: true });
 
 for (const name of ["header", "upper", "split", "shadow", "rotated", "table", "iframe"]) {
@@ -1807,10 +1826,6 @@ for (const name of ["header", "upper", "split", "shadow", "rotated", "table", "i
         const raw = await measure(run.raw);
         assert.ok(raw.magenta > 100, `the page draws the value (${raw.magenta} marker pixels)`);
         const kept = await measure(run.png);
-        if (process.env.DBG) {
-          writeFileSync(process.env.DBG + "/" + name + ".png", run.png);
-          writeFileSync(process.env.DBG + "/" + name + "-raw.png", run.raw);
-        }
         assert.equal(kept.magenta, 0, "no pixel of the value is left");
         assert.ok(
           kept.green >= raw.green / 2,
@@ -1912,26 +1927,25 @@ test(
   { skip: NEEDS_CHROMIUM },
   async () => {
     const changes = {
-      "a DOM mutation": (page) =>
-        page.evaluate(() => document.body.append(document.createElement("i"))),
-      // No DOM change: the value moves by a rule the page's stylesheet holds.
-      "moved geometry": (page) =>
-        page.evaluate(() => {
-          document.body.style.setProperty("--x", "1");
-          document.styleSheets[0].insertRule("body{padding-left:80px}", 0);
+      "a DOM mutation": (cdp) =>
+        inPage(cdp, () => void document.body.append(document.createElement("i"))),
+      // No DOM change: an adopted stylesheet moves the value, which no observer sees.
+      "moved geometry": (cdp) =>
+        inPage(cdp, () => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync("body{padding-left:80px}");
+          document.adoptedStyleSheets = [sheet];
         }),
     };
     for (const [what, change] of Object.entries(changes)) {
       const run = await redactRun("header", {
-        seam: async (page) => {
-          // A stylesheet rule, so that the DOM tree is the same; the first page style is ours.
-          await page.evaluate(() => document.head.append(document.createElement("style")));
-          await change(page);
+        seam: async (_page, _png, cdp) => {
+          await change(cdp);
         },
       });
       try {
         assert.equal(run.step.still, null, what);
-        assert.match(run.step.withheld, /sign-in value is on the screen/, what);
+        assert.match(run.step.withheld, what === "moved geometry" ? /moved/ : /changed/, what);
         assert.deepEqual(
           run.files.filter((f) => f.endsWith(".png")),
           [],
@@ -1982,10 +1996,10 @@ test(
   async () => {
     const ticks = [];
     const run = await redactRun("counted", {
-      seam: async (pageHandle) => {
-        ticks.push(await pageHandle.evaluate(() => window.ticks));
+      seam: async (_page, _png, cdp) => {
+        ticks.push(await inPage(cdp, () => window.ticks));
         await new Promise((resolve) => setTimeout(resolve, 250));
-        ticks.push(await pageHandle.evaluate(() => window.ticks));
+        ticks.push(await inPage(cdp, () => window.ticks));
       },
     });
     try {
@@ -2000,16 +2014,26 @@ test(
 /** A page and a CDP session that answer as a one-frame page would, and log what they were asked. */
 function fakeCapture({ frames = 1, fail = null, paint = async (png) => png } = {}) {
   const log = [];
+  let onPaused = null;
+  let release = null;
   const cdp = {
+    once: (event, handler) => {
+      if (event === "Debugger.paused") onPaused = handler;
+    },
     send: async (method, params) => {
-      log.push(
-        method === "Emulation.setScriptExecutionDisabled" ? `${method}:${params.value}` : method,
-      );
-      if (fail === method || fail === `${method}:${params?.value}`)
-        throw new Error("the page said no");
+      const isDebugger = method === "Runtime.evaluate" && params.expression === "debugger";
+      log.push(isDebugger ? "debugger statement" : method);
+      if (fail === method) throw new Error("the page said no");
       if (method === "Page.getFrameTree")
         return { frameTree: { frame: { id: "main" }, childFrames: [] } };
       if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+      if (isDebugger) {
+        // The page stops here, and the call returns when it resumes.
+        queueMicrotask(() => onPaused?.({}));
+        await new Promise((resolve) => (release = resolve));
+        return {};
+      }
+      if (method === "Debugger.resume") release?.();
       if (method === "Runtime.evaluate") {
         const expression = params.expression;
         const result = expression.includes("getAnimations")
@@ -2050,18 +2074,20 @@ test("a read that works pauses the scripts, shoots, resumes, then paints", async
   const fake = fakeCapture();
   const result = await redactedStill(fake);
   assert.deepEqual(result.names, ["QA_A_EMAIL"]);
-  const order = fake.log.filter((m) => /Emulation|shoot/.test(m));
+  const order = fake.log.filter((m) => /Debugger|debugger|shoot/.test(m));
   assert.deepEqual(order, [
-    "Emulation.setScriptExecutionDisabled:true",
+    "Debugger.enable",
+    "debugger statement",
     "shoot",
-    "Emulation.setScriptExecutionDisabled:false",
+    "Debugger.resume",
+    "Debugger.disable",
   ]);
 });
 
 for (const [what, options] of [
   ["a frame that cannot be frozen and read (not in the page's own tree)", { frames: 2 }],
   ["a world that cannot be made", { fail: "Page.createIsolatedWorld" }],
-  ["a page that cannot be paused", { fail: "Emulation.setScriptExecutionDisabled:true" }],
+  ["a page that cannot be paused", { fail: "Debugger.enable" }],
   ["boxes that cannot be painted", { paint: async () => Promise.reject(new Error("no canvas")) }],
 ]) {
   test(`${what} withholds the still, and nothing is left paused`, async () => {
@@ -2069,15 +2095,15 @@ for (const [what, options] of [
     const result = await redactedStill(fake);
     assert.match(result.withheld, /sign-in value is on the screen, and it could not be redacted/);
     assert.equal(result.png, undefined);
-    const paused = fake.log.filter((m) => m === "Emulation.setScriptExecutionDisabled:true");
-    const resumed = fake.log.filter((m) => m === "Emulation.setScriptExecutionDisabled:false");
+    const paused = fake.log.filter((m) => m === "debugger statement");
+    const resumed = fake.log.filter((m) => m === "Debugger.resume");
     assert.equal(resumed.length, paused.length, "every pause is undone");
   });
 }
 
 test("a page whose scripts cannot be resumed ends the run instead of going on", async () => {
-  const fake = fakeCapture({ fail: "Emulation.setScriptExecutionDisabled:false" });
-  await assert.rejects(redactedStill(fake), /scripts could not be resumed/);
+  const fake = fakeCapture({ fail: "Debugger.resume" });
+  await assert.rejects(redactedStill(fake), /could not be resumed/);
 });
 
 test(
@@ -2085,11 +2111,15 @@ test(
   { skip: NEEDS_CHROMIUM },
   async () => {
     const run = await redactRun("lateField", {
-      seam: async (pageHandle) => {
-        // Set from outside the page's scripts, while they are paused and before the second read.
-        await pageHandle.evaluate((text) => {
-          document.getElementById("late").value = text;
-        }, EMAIL);
+      seam: async (_page, _png, cdp) => {
+        // Set while the page is paused, after the first read and before the second.
+        await inPage(
+          cdp,
+          (text) => {
+            document.getElementById("late").value = text;
+          },
+          EMAIL,
+        );
       },
     });
     try {
@@ -2105,9 +2135,34 @@ test(
   },
 );
 
-test("a pause that may have taken effect is undone even when its request failed", async () => {
-  const fake = fakeCapture({ fail: "Emulation.setScriptExecutionDisabled:true" });
-  const result = await redactedStill(fake);
-  assert.match(result.withheld, /could not be redacted/);
-  assert.ok(fake.log.includes("Emulation.setScriptExecutionDisabled:false"));
+test(
+  "a timer, a message and a fetch that come due while the page is paused still run after it",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    // Armed by a click, 500 ms ahead; the seam then holds the page for a full second.
+    const run = await redactRun("oneshot", {
+      before: [{ session: "A", click: { role: "button", name: "Arm" } }],
+      seam: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      },
+      after: [
+        { session: "A", wait: { text: "fetch, message, timer ran" } },
+        { session: "A", step: "Ran", subject: { text: "ran" } },
+      ],
+    });
+    try {
+      assert.equal(run.step.withheld, null, String(run.step.withheld));
+      assert.deepEqual(run.step.masked, ["QA_A_EMAIL"]);
+      assert.equal(run.steps[1].text, "fetch, message, timer ran");
+    } finally {
+      done(run);
+    }
+  },
+);
+
+test("ADAPTER.md names each ink-overflow style the driver withholds on, and the padding", () => {
+  const flat = adapterDoc.replace(/\s+/g, " ");
+  for (const style of INK_STYLES) assert.ok(flat.includes(`\`${style}\``), style);
+  assert.ok(flat.includes(`padded by ${REDACT_PAD} px`), "the box padding");
+  assert.ok(flat.includes(`wider than ${REDACT_PAD} px`), "the stroke width limit");
 });

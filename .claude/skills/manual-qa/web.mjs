@@ -21,7 +21,7 @@
 //     about (its box), that element's visible text, the Session and the time.
 //     A still is withheld while a password field, or any field holding a
 //     sign-in value, has a value. A sign-in value the page shows as text is
-//     redacted from the still (the page's scripts are paused, the value's
+//     redacted from the still (the page is paused with the debugger, the value's
 //     rectangles read, the still taken into memory and covered on a copy), and
 //     the still is withheld when that cannot be done safely.
 //   - With `--video`, a video per Session, Playwright's own `webm`, made to look
@@ -645,9 +645,11 @@ async function inspect(page, values) {
 // ── A still that shows a sign-in value is redacted, not withheld ───────────
 
 /** Each box painted over a value is this much larger than the text, on every side. */
-const REDACT_PAD = 3;
+export const REDACT_PAD = 3;
 /** The name of the isolated world the capture reads in: the page's scripts cannot see it. */
 const WORLD = "agent-kit-qa-capture";
+/** How long the driver waits for the page to stop at its `debugger` statement. */
+const PAUSE_WAIT_MS = 5_000;
 const ON_SCREEN = "a sign-in value is on the screen";
 
 /**
@@ -660,11 +662,12 @@ export const INK_STYLES = Object.freeze([
   "text-shadow",
   "filter",
   "-webkit-box-reflect",
-  "-webkit-text-stroke-width over 3px",
+  // Only a stroke wider than the padding (`REDACT_PAD`) reaches past the box.
+  "-webkit-text-stroke-width",
 ]);
 
 /**
- * Runs in a frame's isolated world, with scripts paused: starts watching the document
+ * Runs in a frame's isolated world, with the page paused: starts watching the document
  * and every open shadow root for a change.
  */
 function armWatch() {
@@ -672,6 +675,7 @@ function armWatch() {
   for (let i = 0; i < roots.length; i++)
     for (const element of roots[i].querySelectorAll("*"))
       if (element.shadowRoot) roots.push(element.shadowRoot);
+  globalThis.__agentKitWatch?.observer.disconnect();
   const watch = { seen: 0, observer: null };
   watch.observer = new MutationObserver((records) => {
     watch.seen += records.length;
@@ -689,17 +693,21 @@ function armWatch() {
 /** Runs in the isolated world: how many changes the page has had since `armWatch`. */
 function readWatch() {
   const watch = globalThis.__agentKitWatch;
-  return watch ? watch.seen + watch.observer.takeRecords().length : -1;
+  if (!watch) return -1;
+  const seen = watch.seen + watch.observer.takeRecords().length;
+  watch.observer.disconnect();
+  return seen;
 }
 
 /**
  * Runs in a frame's isolated world: the page state that must not move during a capture,
  * and where each sign-in value is drawn. A value is looked for in the concatenated text
  * of each root (the document, and each open shadow root), so one split across elements is
- * found, in any case or, for a username, as written. `held` is `[{value, exact}]`.
- * @param {{value: string, exact: boolean}[]} held
+ * found, in any case or, for a username, as written. `held` is `[{value, exact}]`; a text
+ * stroke wider than `pad` px reaches past the box that is painted over it.
+ * @param {{held: {value: string, exact: boolean}[], pad: number}} arg
  */
-function readFrame(held) {
+function readFrame({ held, pad }) {
   const roots = [document];
   for (let i = 0; i < roots.length; i++)
     for (const element of roots[i].querySelectorAll("*"))
@@ -716,7 +724,7 @@ function readFrame(held) {
         style.textShadow !== "none" ||
         style.filter !== "none" ||
         (style.webkitBoxReflect && style.webkitBoxReflect !== "none") ||
-        parseFloat(style.webkitTextStrokeWidth) > 3
+        parseFloat(style.webkitTextStrokeWidth) > pad
       )
         return true;
     }
@@ -831,15 +839,54 @@ function ownerBox() {
 }
 
 /**
- * Pauses the page's scripts, reads where each sign-in value is drawn in an isolated
- * world (frame by frame, so one in a frame or an open shadow root counts), takes the
- * still into memory, reads again, and resumes the scripts. Returns the still with the
+ * Pauses the page with the debugger, which holds its timers, events and callbacks and
+ * runs them when it resumes (nothing is dropped): runs a `debugger` statement in the
+ * given isolated world and waits for the pause. Returns the function that resumes it.
+ * A pause that cannot be reached is undone, and throws.
+ * @param {any} cdp @param {number} contextId an isolated world of the page's main frame
+ * @returns {Promise<() => Promise<void>>}
+ */
+async function pausePage(cdp, contextId) {
+  await cdp.send("Debugger.enable");
+  const reached = new Promise((resolve) => cdp.once("Debugger.paused", resolve));
+  const holding = cdp
+    .send("Runtime.evaluate", { contextId, expression: "debugger" })
+    .catch(() => {});
+  const resume = async () => {
+    try {
+      await cdp.send("Debugger.resume");
+      await holding;
+    } finally {
+      // Also resumes a pause that is still held.
+      await cdp.send("Debugger.disable");
+    }
+  };
+  let timer;
+  const arrived = await Promise.race([
+    reached.then(() => true),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(false), PAUSE_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!arrived) {
+    await cdp.send("Debugger.disable").catch(() => {});
+    throw new Error("the page did not pause");
+  }
+  return resume;
+}
+
+/**
+ * Reads where each sign-in value is drawn in an isolated world (frame by frame, so one
+ * in a frame or an open shadow root counts) with the page paused (`hold`), takes the
+ * still into memory, and reads again. Returns the still with the
  * boxes to paint over it, or why the still is withheld. The page is never changed, and
  * nothing is written. Anything that cannot be read, or that moved, withholds.
- * @param {{page: any, cdp: any, values: Held[], shoot: (page: any) => Promise<Buffer>}} io
+ * @param {{page: any, cdp: any, values: Held[], shoot: (page: any, cdp?: any) => Promise<Buffer>,
+ *   worlds: Map<string, number>, hold: (contextId: number) => Promise<void>}} io
  * @returns {Promise<{png: Buffer, boxes: number[][], names: string[]} | {withheld: string}>}
  */
-async function frozenRead({ page, cdp, values, shoot }) {
+async function frozenRead({ page, cdp, values, shoot, worlds, hold }) {
   const no = (why) => ({ withheld: `${ON_SCREEN}, and it could not be redacted: ${why}` });
   const frames = page.frames();
   const { frameTree } = await cdp.send("Page.getFrameTree");
@@ -852,15 +899,25 @@ async function frozenRead({ page, cdp, values, shoot }) {
   walk(frameTree, null);
   // A frame in a process of its own is not in this tree: it cannot be paused and read.
   if (ids.length !== frames.length) return no("a frame could not be frozen and read");
-  /** @type {Map<string, number>} */
-  const worlds = new Map();
+  // One world per frame, kept from still to still; a frame that navigated has lost its
+  // world, which a read of it shows, so it is made again.
+  for (const known of [...worlds.keys()])
+    if (!ids.some(({ id }) => id === known)) worlds.delete(known);
   for (const { id } of ids) {
+    const alive = worlds.has(id)
+      ? await cdp
+          .send("Runtime.evaluate", { contextId: worlds.get(id), expression: "1" })
+          .then((answer) => !answer.exceptionDetails)
+          .catch(() => false)
+      : false;
+    if (alive) continue;
     const { executionContextId } = await cdp.send("Page.createIsolatedWorld", {
       frameId: id,
       worldName: WORLD,
     });
     worlds.set(id, executionContextId);
   }
+  await hold(worlds.get(ids[0].id));
   const held = values.map(({ value, exact }) => ({ value, exact }));
   const call = async (contextId, fn, arg) => {
     const answer = await cdp.send("Runtime.evaluate", {
@@ -900,7 +957,7 @@ async function frozenRead({ page, cdp, values, shoot }) {
     }
     const out = [];
     for (const { id } of ids) {
-      const state = await call(worlds.get(id), readFrame, held);
+      const state = await call(worlds.get(id), readFrame, { held, pad: REDACT_PAD });
       const at = origin.get(id);
       out.push({
         ...state,
@@ -921,7 +978,7 @@ async function frozenRead({ page, cdp, values, shoot }) {
     return no(
       `a value is drawn with a style that can paint outside its text (${INK_STYLES.join(", ")})`,
     );
-  const png = await shoot(page);
+  const png = await shoot(page, cdp);
   const after = await read();
   let mutations = 0;
   for (const { id } of ids) mutations += await call(worlds.get(id), readWatch);
@@ -937,29 +994,38 @@ async function frozenRead({ page, cdp, values, shoot }) {
 
 /**
  * A still of a page that shows a sign-in value as text, with each occurrence covered, or
- * why the still is withheld. The page's scripts are paused only while it is read and
- * shot (`frozenRead`); the boxes are painted on a copy in a browser context of its own,
- * which the page never sees. A page whose scripts cannot be resumed ends the run.
- * @param {{page: any, cdp: any, values: Held[], shoot: (page: any) => Promise<Buffer>,
- *   paint: (png: Buffer, boxes: number[][]) => Promise<Buffer>}} io
+ * why the still is withheld. The page is paused only while it is read and shot
+ * (`frozenRead`, `pausePage`), and its queued timers and events then run; the boxes are
+ * painted on a copy in a browser context of its own, which the page never sees. A page
+ * that cannot be resumed ends the run.
+ * @param {{page: any, cdp: any, values: Held[], shoot: (page: any, cdp?: any) => Promise<Buffer>,
+ *   paint: (png: Buffer, boxes: number[][]) => Promise<Buffer>,
+ *   worlds?: Map<string, number>}} io
  * @returns {Promise<{png: Buffer, names: string[]} | {withheld: string}>}
  */
-export async function redactedStill({ page, cdp, values, shoot, paint }) {
+export async function redactedStill({ page, cdp, values, shoot, paint, worlds = new Map() }) {
   let read;
-  let paused = false;
+  /** @type {(() => Promise<void>) | null} */
+  let resume = null;
   try {
-    // Marked before the request is answered: a pause that took effect must be undone.
-    paused = true;
-    await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
-    read = await frozenRead({ page, cdp, values, shoot });
+    read = await frozenRead({
+      page,
+      cdp,
+      values,
+      shoot,
+      worlds,
+      hold: async (contextId) => {
+        resume = await pausePage(cdp, contextId);
+      },
+    });
   } catch {
     read = {
       withheld: `${ON_SCREEN}, and it could not be redacted: the page could not be paused and read`,
     };
   } finally {
-    if (paused)
-      await cdp.send("Emulation.setScriptExecutionDisabled", { value: false }).catch(() => {
-        throw new Error("the page's scripts could not be resumed, so the run stops");
+    if (resume)
+      await /** @type {() => Promise<void>} */ (resume)().catch(() => {
+        throw new Error("the page could not be resumed, so the run stops");
       });
   }
   if ("withheld" in read) return read;
@@ -970,6 +1036,18 @@ export async function redactedStill({ page, cdp, values, shoot, paint }) {
       withheld: `${ON_SCREEN}, and it could not be redacted: the boxes could not be painted`,
     };
   }
+}
+
+/**
+ * The still, into memory. While the page is paused (with `cdp`) it is the browser's own
+ * capture, since Playwright's waits on the page's thread; otherwise Playwright's.
+ * @param {any} page @param {any} [cdp]
+ * @returns {Promise<Buffer>}
+ */
+export async function stillShot(page, cdp) {
+  if (!cdp) return page.screenshot();
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+  return Buffer.from(data, "base64");
 }
 
 /**
@@ -1006,15 +1084,16 @@ async function paintBoxes(painter, png, boxes) {
  * @param {any} sequence a sequence `checkSequence` accepted
  * @param {{base: string, env: Record<string, string | undefined>, out: string,
  *   video: boolean, playwright: any, now?: () => number,
- *   screenshot?: (page: any) => Promise<Buffer>}} options
- *   `screenshot` takes the still, into memory (a seam for tests; Playwright's own by default)
+ *   screenshot?: (page: any, cdp?: any) => Promise<Buffer>}} options
+ *   `screenshot` takes the still, into memory (a seam for tests; `stillShot` by default); it
+ *   gets the CDP session when the page is paused
  */
 export async function runSequence(
   sequence,
   { base, env, out, video, playwright, now, screenshot },
 ) {
   const clock = now ?? (() => performance.now());
-  const shoot = screenshot ?? ((page) => page.screenshot());
+  const shoot = screenshot ?? stillShot;
   const origin = new URL(base).origin;
   const redact = new Redactor();
   /** @type {Held[]} each sign-in value a fill names, in the order filled, for the withhold check */
@@ -1159,7 +1238,14 @@ export async function runSequence(
       opened.close().catch(() => {});
     });
     sessionInfo[session] = { startedAtMs: Math.round(clock() - start), video: null };
-    const opened = { context, page, cdp, state, pointer: video ? pointerFor(page) : null };
+    const opened = {
+      context,
+      page,
+      cdp,
+      worlds: new Map(),
+      state,
+      pointer: video ? pointerFor(page) : null,
+    };
     sessions.set(session, opened);
     return opened;
   };
@@ -1182,7 +1268,7 @@ export async function runSequence(
       const { session } = action;
       const [verb] = Object.keys(ACTIONS).filter((v) => v in action);
       try {
-        const { page, state, pointer, cdp } = await open(session);
+        const { page, state, pointer, cdp, worlds } = await open(session);
         state.action = i + 1;
         if (verb === "goto") await page.goto(new URL(action.goto, origin).href);
         else if (verb === "click") {
@@ -1277,7 +1363,7 @@ export async function runSequence(
               const again = await inspect(page, values);
               withheld = again.reason ?? (again.onScreen ? ON_SCREEN : null);
             } else if (!withheld) {
-              const redacted = await redactedStill({ page, cdp, values, shoot, paint });
+              const redacted = await redactedStill({ page, cdp, values, shoot, paint, worlds });
               if ("withheld" in redacted) withheld = redacted.withheld;
               else {
                 png = redacted.png;
