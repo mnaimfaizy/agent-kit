@@ -623,6 +623,11 @@ describe("factory setup on the Orchestrate engine", () => {
     );
   });
 
+  it("keeps the live-run wizard's token line to the one summary", () => {
+    const wizard = readFileSync(new URL("./factory-live-run-wizard.sh", import.meta.url), "utf8");
+    assert.ok(wizard.includes(patPermissionsSummary()), "update the wizard's token line");
+  });
+
   it("prints the PAT steps: one repository, the exact permissions, where it is read from", async () => {
     const fake = fakeGitHub();
     const r = await setup(fake, { args: ["--engine", "orchestrate"] });
