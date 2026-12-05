@@ -30,15 +30,19 @@ import { fileURLToPath } from "node:url";
 
 import { WEB_NOTES, findPlaywright } from "./adapter.mjs";
 import {
+  INK_STYLES,
   KEY_DELAY_MS,
   POINTER_ID,
+  REDACT_PAD,
   STEP_KEYS,
   TYPING_BUDGET_MS,
   checkSequence,
   keyDelay,
   loopbackNote,
   main,
+  redactedStill,
   runSequence,
+  stillShot,
 } from "./web.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -248,6 +252,11 @@ before(async () => {
             "new MutationObserver(drawn).observe(document.documentElement, { childList: true });" +
             "</script>",
         );
+      if (url.pathname.startsWith("/redact/")) {
+        const name = url.pathname.slice("/redact/".length);
+        return html(redactPages()[name] ?? "<p>no such page</p>");
+      }
+      if (url.pathname === "/slow-font.woff2") return; // never answers: the font stays loading
       html("<h1>Home</h1>");
     });
   });
@@ -257,6 +266,8 @@ before(async () => {
   other = createServer((req, res) => {
     otherSeen.push(req.url);
     res.writeHead(200, { "content-type": "text/html" });
+    if (req.url === "/redact-embedded")
+      return res.end(page(`<span style="color:${MAGENTA}">${EMAIL}</span>`));
     res.end(page("<h1>Other host</h1>"));
   });
   await new Promise((done) => other.listen(0, "127.0.0.1", done));
@@ -264,9 +275,11 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), "web-driver-"));
 });
 
-after(() => {
+after(async () => {
+  server.closeAllConnections();
   server.close();
   other.close();
+  await measurer?.browser.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -476,7 +489,7 @@ test("a secret or email word in a username's name keeps it any-case", () => {
 });
 
 test(
-  "a filled value named both a username and a secret or email is withheld in any case",
+  "a filled value named both a username and a secret or email is looked for, and redacted, in any case",
   { skip: NEEDS_CHROMIUM },
   async () => {
     shownValue = "ada@example.test";
@@ -495,8 +508,9 @@ test(
     assert.equal(code, 0, stdout);
     const [filled, shouted] = steps.steps;
     assert.match(filled.withheld, /a field holds a sign-in value/);
-    assert.equal(shouted.still, null);
-    assert.match(shouted.withheld, /sign-in value is on the screen/);
+    assert.ok(shouted.still, "shown in capitals, it is found and redacted, not missed");
+    assert.equal(shouted.withheld, null);
+    assert.deepEqual(shouted.masked, ["QA_A_USER_EMAIL"]);
   },
 );
 
@@ -590,6 +604,7 @@ test("the step record's keys are the documented ones", () => {
     "text",
     "atMs",
     "withheld",
+    "masked",
   ]);
   for (const key of STEP_KEYS) assert.ok(adapterDoc.includes(`| \`${key}\``), key);
 });
@@ -737,7 +752,7 @@ test(
 );
 
 test(
-  "a sign-in value that appears while the still is taken drops the still",
+  "a sign-in value that appears while a still is taken drops the still, and no file is written",
   { skip: NEEDS_CHROMIUM },
   async () => {
     const out = mkdtempSync(join(tmpdir(), "web-recheck-"));
@@ -748,15 +763,15 @@ test(
           { session: "A", fill: { label: "Note" }, value: "{{env:QA_A_EMAIL}}" },
           { session: "A", fill: { label: "Note" }, value: "" },
           { session: "A", step: "Shown during the still" },
-          { session: "A", step: "Still shown" },
         ],
       };
       // A script that renders the email just as the still is taken, after the first check.
-      const screenshot = async (pageHandle, path) => {
-        await pageHandle.screenshot({ path });
+      const screenshot = async (pageHandle) => {
+        const png = await pageHandle.screenshot();
         await pageHandle.evaluate((text) => {
           document.body.append(Object.assign(document.createElement("p"), { textContent: text }));
         }, EMAIL);
+        return png;
       };
       const result = await runSequence(sequence, {
         base,
@@ -767,12 +782,15 @@ test(
         screenshot,
       });
       assert.equal(result.completed, true, JSON.stringify(result.error));
-      const [during, after] = result.steps;
+      const [during] = result.steps;
       assert.equal(during.still, null);
       assert.match(during.withheld, /sign-in value is on the screen/);
-      assert.equal(existsSync(join(out, "step-01-a.png")), false, "the still was deleted");
-      assert.equal(after.still, null);
-      assert.match(after.withheld, /sign-in value is on the screen/);
+      assert.deepEqual(during.masked, []);
+      assert.deepEqual(
+        readdirSync(out).filter((f) => f.endsWith(".png")),
+        [],
+        "nothing was written",
+      );
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
@@ -855,32 +873,6 @@ test(
     // The frame's request may land a moment after the page reports loaded.
     for (let i = 0; i < 20 && !otherSeen.length; i++) await new Promise((r) => setTimeout(r, 50));
     assert.deepEqual(otherSeen, ["/embedded"]);
-  },
-);
-
-test(
-  "a sign-in value in an open shadow root, or shown in another case, withholds the still",
-  { skip: NEEDS_CHROMIUM },
-  async () => {
-    shownValue = EMAIL;
-    const { code, steps, out, stdout } = await drive([
-      { session: "A", goto: "/sign-in" },
-      // A fill names the value, so the driver knows to look for it.
-      { session: "A", fill: { label: "Note" }, value: "{{env:QA_A_EMAIL}}" },
-      { session: "A", goto: "/shadow" },
-      { session: "A", step: "Badge in a shadow root" },
-      { session: "A", goto: "/shout" },
-      { session: "A", step: "Shouted", subject: { text: "Contact" } },
-    ]);
-    shownValue = "";
-    assert.equal(code, 0, stdout);
-    const [badge, shouted] = steps.steps;
-    assert.equal(badge.still, null);
-    assert.match(badge.withheld, /sign-in value is on the screen/);
-    assert.equal(shouted.still, null);
-    assert.match(shouted.withheld, /sign-in value is on the screen/);
-    assert.match(shouted.text, /^CONTACT: \[redacted:QA_A_EMAIL\]$/);
-    assert.ok(!allText(out).toLowerCase().includes(EMAIL));
   },
 );
 
@@ -1077,11 +1069,11 @@ test(
 async function runNotingPointer(actions, video) {
   const out = mkdtempSync(join(tmpdir(), "web-pointer-"));
   const atStills = [];
-  const screenshot = async (pageHandle, path) => {
+  const screenshot = async (pageHandle) => {
     atStills.push(
       await pageHandle.evaluate((id) => document.getElementById(id) !== null, POINTER_ID),
     );
-    await pageHandle.screenshot({ path });
+    return pageHandle.screenshot();
   };
   try {
     const result = await runSequence(
@@ -1252,7 +1244,7 @@ function stubPlaywrightModule(
                   evaluate: async () => "",
                 },
               ],
-              screenshot: async ({ path }) => writeFileSync(path, "png"),
+              screenshot: async () => Buffer.from("png"),
             };
             return {
               setDefaultTimeout: () => {},
@@ -1295,7 +1287,7 @@ test("web.mjs resolves Playwright from `run.playwright` (or `--playwright-dir`) 
         `        url: () => "http://127.0.0.1:3000/",`,
         `        goto: async () => {},`,
         `        frames: () => [{ $$eval: async () => [], evaluate: async () => "" }],`,
-        `        screenshot: async ({ path }) => fs.writeFileSync(path, "png"),`,
+        `        screenshot: async () => Buffer.from("png"),`,
         `      };`,
         `      return {`,
         `        newContext: async () => ({`,
@@ -1646,4 +1638,544 @@ test("runSequence keeps host on rateLimits so third-party 429s stay distinct fro
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
+});
+
+// ── A still that shows a sign-in value is redacted, not withheld (#568) ─────
+
+const MAGENTA = "rgb(255, 0, 255)";
+const GREEN = "rgb(0, 128, 0)";
+const shown = (inner, style = "") =>
+  `<div style="font:22px sans-serif;margin:12px;${style}"><span style="color:${GREEN}">Signed in as</span> ${inner} <span style="color:${GREEN}">today</span></div>`;
+const value = (text = EMAIL, style = "") =>
+  `<span style="color:${MAGENTA};${style}">${text}</span>`;
+
+/** The pages a redaction test drives: each draws the email in magenta and its neighbours in green. */
+function redactPages() {
+  const fixed = (head, body, tail = "") => `<style>body{margin:0}${head}</style>${body}${tail}`;
+  return {
+    header: shown(value()),
+    upper: shown(value(EMAIL.toLowerCase(), "text-transform:uppercase")),
+    split: shown(
+      `<b style="color:${MAGENTA}">admin@</b><i style="color:${MAGENTA}">example.test</i>`,
+    ),
+    shadow:
+      shown('<span id="h"></span>', "") +
+      `<script>document.getElementById('h').attachShadow({mode:'open'}).innerHTML='${value()}'</script>`,
+    rotated: shown(value(EMAIL, "display:inline-block;transform:rotate(17deg)"), "margin:70px"),
+    table:
+      '<table border=1 style="font:18px sans-serif">' +
+      Array.from(
+        { length: 30 },
+        (_, i) => `<tr><td>${i}</td><td>${i === 7 ? value() : "other@x.test"}</td></tr>`,
+      ).join("") +
+      "</table>" +
+      shown("", ""),
+    iframe: shown(
+      `<iframe style="border:4px solid #888;padding:6px" width="420" height="70" srcdoc='${shown(value())}'></iframe>`,
+    ),
+    crossorigin: shown(
+      `<iframe width="420" height="70" src="${otherBase}/redact-embedded"></iframe>`,
+    ),
+    mutating:
+      shown(value()) +
+      "<script>let k=0;setInterval(()=>{document.body.style.paddingLeft=(k++%2?0:40)+'px'},5)</script>",
+    cssom: fixed(
+      "#p{position:relative;left:0}",
+      `<div id="p">${shown(value())}</div>`,
+      "<script>const r=document.styleSheets[0].cssRules[1];let k=0;setInterval(()=>{r.style.left=(k++%2?0:120)+'px'},3)</script>",
+    ),
+    animated: fixed(
+      "@keyframes m{from{transform:translateX(0)}to{transform:translateX(300px)}}.v{display:inline-block;animation:m 1s linear infinite alternate}",
+      shown(value(EMAIL, "").replace("<span", '<span class="v"')),
+    ),
+    transition: fixed(
+      ".v{display:inline-block;transition:transform 5s}",
+      shown(value(EMAIL, "").replace("<span", '<span class="v" id="s"')),
+      "<script>setTimeout(()=>{document.getElementById('s').style.transform='translateX(200px)';document.body.append(Object.assign(document.createElement('p'),{textContent:'go'}))},50)</script>",
+    ),
+    textshadow: shown(value(EMAIL, ""), `text-shadow:0 40px 0 ${MAGENTA}`),
+    filter: shown(value(), "filter:drop-shadow(0 40px 0 magenta)"),
+    reflect: shown(value(), "-webkit-box-reflect:below 0"),
+    ancestor: `<div style="text-shadow:0 0 2px #888"><section>${shown(value())}</section></div>`,
+    // The font is asked for after the page has loaded, and never answered.
+    fonts:
+      `<style>@font-face{font-family:Slow;src:url(/slow-font.woff2)}</style>` +
+      shown(value(EMAIL, "").replace("<span", '<span id="f"')) +
+      "<script>setTimeout(()=>{document.getElementById('f').style.fontFamily='Slow';document.body.append(Object.assign(document.createElement('p'),{textContent:'go'}))},50)</script>",
+    // Counts the mutations the page sees outside its own report, and the globals it gains.
+    counted:
+      shown(value()) +
+      '<p id="report">counting</p><script>' +
+      "window.ticks = 0; const base = new Set(Object.getOwnPropertyNames(window));" +
+      "let seen = 0; new MutationObserver((records) => {" +
+      // The video's own pointer marker comes and goes by design: not the capture's.
+      "  const own = (r) => [r.target, ...r.addedNodes, ...r.removedNodes].some((n) => n.id === '" +
+      POINTER_ID +
+      "');" +
+      "  seen += records.filter((r) => r.target.id !== 'report' && r.target.parentNode?.id !== 'report' && !own(r)).length;" +
+      "}).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });" +
+      "const timer = setInterval(() => { if (window.ticks >= 40) return clearInterval(timer); window.ticks++; const extra = Object.getOwnPropertyNames(window).filter((n) => !base.has(n) && n !== 'ticks');" +
+      "  document.getElementById('report').textContent = `seen ${seen}, extra [${extra}], ticks ${window.ticks}`; }, 20);" +
+      "</script>",
+    // Arms three one-shot callbacks 500 ms ahead when clicked; each marks the report.
+    oneshot:
+      shown(value()) +
+      '<button onclick="arm()">Arm</button><p id="report">idle</p><script>' +
+      "const done = []; const mark = (n) => { done.push(n); document.getElementById('report').textContent = done.sort().join(', ') + ' ran'; };" +
+      "addEventListener('message', () => mark('message'));" +
+      "function arm() { setTimeout(() => mark('timer'), 500); setTimeout(() => postMessage('x', '*'), 500);" +
+      "  setTimeout(() => fetch('/').then(() => mark('fetch')), 500); }" +
+      "</script>",
+    // A copy that is not shown (visibility:hidden, but with a box) beside a copy no text range
+    // can place (the selected option): the counts match, the shown copy would be left bare.
+    hiddenCopy:
+      shown(value()) +
+      `<select><option>${EMAIL}</option></select>` +
+      `<div style="visibility:hidden">${EMAIL}</div>`,
+    // The same, with the shown copy split by text that is not rendered, so no range finds it.
+    hiddenSplit:
+      shown(
+        `<span style="color:${MAGENTA}">admin<span style="display:none">x</span>@example.test</span>`,
+      ) + `<div style="visibility:hidden">${EMAIL}</div>`,
+    // The value is also the selected option of a native select, which no text range locates.
+    select: shown(value()) + `<select><option>${EMAIL}</option></select>`,
+    // A field the page fills with the value, just after the first check, in the bracket.
+    lateField: shown(value()) + '<input id="late" aria-label="Late">',
+    frameFilter: shown(
+      `<iframe style="filter:blur(1px)" width="420" height="70" srcdoc='${shown(value())}'></iframe>`,
+    ),
+  };
+}
+
+/** Counts, in a PNG, the pixels of the marker's magenta (the value) and of green (its neighbours). */
+let measurer = null;
+async function measure(png) {
+  measurer ??= await (async () => {
+    const browser = await PLAYWRIGHT.module.chromium.launch({ headless: true });
+    return { browser, page: await browser.newPage() };
+  })();
+  return measurer.page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const count = { magenta: 0, green: 0 };
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      // The marker is pure magenta and its neighbours pure green: no mix of the two
+      // (nor sub-pixel anti-aliasing of either) reads as the other.
+      if (r >= 200 && b >= 200 && g <= 100) count.magenta += 1;
+      else if (g > r + 50 && g > b + 50) count.green += 1;
+    }
+    return count;
+  }, png.toString("base64"));
+}
+
+/**
+ * Drives `/redact/<name>` after a fill has named the email, and returns the step, the
+ * published still (or null), the raw screenshot the driver took, and the output folder.
+ * @param {string} name
+ * @param {{ before?: object[], seam?: (page: any, png: Buffer) => Promise<void>, video?: boolean,
+ *   env?: Record<string, string>, after?: object[] }} [options]
+ */
+async function redactRun(name, { before = [], seam, video = false, env = ENV, after = [] } = {}) {
+  const out = mkdtempSync(join(tmpdir(), "web-redact-"));
+  /** @type {Buffer | null} */
+  let raw = null;
+  // While the page is paused the driver hands over its CDP session: the page's own
+  // `evaluate` is not used then (a seam acts on the page through `inPage`).
+  const screenshot = async (pageHandle, cdp) => {
+    raw = await stillShot(pageHandle, cdp);
+    await seam?.(pageHandle, raw, cdp);
+    return raw;
+  };
+  const result = await runSequence(
+    {
+      actions: [
+        { session: "A", goto: "/sign-in" },
+        { session: "A", fill: { label: "Note" }, value: "{{env:QA_A_EMAIL}}" },
+        { session: "A", fill: { label: "Note" }, value: "" },
+        { session: "A", goto: `/redact/${name}` },
+        ...before,
+        { session: "A", step: "Shown" },
+        ...after,
+      ],
+    },
+    { base, env, out, video, playwright: PLAYWRIGHT.module, screenshot },
+  );
+  assert.equal(result.completed, true, JSON.stringify(result.error));
+  const step = result.steps[0];
+  const files = readdirSync(out);
+  const png = step.still ? readFileSync(join(out, step.still)) : null;
+  // The output folder is removed by the caller (`done`) once it has looked at it.
+  return { step, steps: result.steps, png, raw, files, out, videos: result.videos };
+}
+/** Runs a function in the page's own world over CDP, as a seam does while the page is paused. */
+const inPage = async (cdp, fn, arg) =>
+  (
+    await cdp.send("Runtime.evaluate", {
+      expression: `(${fn})(${JSON.stringify(arg)})`,
+      returnByValue: true,
+    })
+  ).result.value;
+const done = (run) => rmSync(run.out, { recursive: true, force: true });
+
+for (const name of ["header", "upper", "split", "shadow", "rotated", "table", "iframe"]) {
+  test(
+    `a value shown as ${name} is covered in the published still, and its neighbours are kept`,
+    { skip: NEEDS_CHROMIUM },
+    async () => {
+      const run = await redactRun(name);
+      try {
+        assert.equal(run.step.withheld, null, String(run.step.withheld));
+        assert.ok(run.png, "the still is published");
+        const raw = await measure(run.raw);
+        assert.ok(raw.magenta > 100, `the page draws the value (${raw.magenta} marker pixels)`);
+        const kept = await measure(run.png);
+        assert.equal(kept.magenta, 0, "no pixel of the value is left");
+        assert.ok(
+          kept.green >= raw.green / 2,
+          `the text around it is kept (${kept.green}/${raw.green})`,
+        );
+        assert.deepEqual(run.step.masked, ["QA_A_EMAIL"]);
+        assert.ok(!allText(run.out).includes(EMAIL));
+      } finally {
+        done(run);
+      }
+    },
+  );
+}
+
+test(
+  "a value shown with a script that rewrites the DOM, or a stylesheet rule, every few ms is still covered",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    // The page's scripts are paused for the capture: its own changes cannot move the value.
+    for (let i = 0; i < 6; i++)
+      for (const name of ["mutating", "cssom"]) {
+        const run = await redactRun(name);
+        try {
+          assert.equal(run.step.withheld, null, `${name} run ${i}: ${run.step.withheld}`);
+          assert.equal((await measure(run.png)).magenta, 0, `${name} run ${i}`);
+        } finally {
+          done(run);
+        }
+      }
+  },
+);
+
+test(
+  "a frame on another host is read like any other, or the still is withheld",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    const run = await redactRun("crossorigin");
+    try {
+      if (run.step.still) assert.equal((await measure(run.png)).magenta, 0);
+      else assert.match(run.step.withheld, /sign-in value is on the screen/);
+      assert.equal(
+        run.files.some((f) => f.endsWith(".png")),
+        Boolean(run.step.still),
+      );
+    } finally {
+      done(run);
+    }
+  },
+);
+
+for (const [name, why] of [
+  ["animated", /animation or transition is running/],
+  ["textshadow", /paint outside its text/],
+  ["filter", /paint outside its text/],
+  ["reflect", /paint outside its text/],
+  ["ancestor", /paint outside its text/],
+  ["frameFilter", /paint outside its text/],
+  ["fonts", /fonts are still loading/],
+  ["select", /could not be matched/],
+  ["hiddenCopy", /could not be matched/],
+  ["hiddenSplit", /could not be matched/],
+]) {
+  const wait = name === "fonts" ? [{ session: "A", wait: { text: "go" } }] : [];
+  test(
+    `a ${name} page withholds the still and writes no file`,
+    { skip: NEEDS_CHROMIUM },
+    async () => {
+      const run = await redactRun(name, { before: wait });
+      try {
+        assert.equal(run.step.still, null);
+        assert.match(run.step.withheld, why);
+        assert.match(run.step.withheld, /sign-in value is on the screen/);
+        assert.deepEqual(run.step.masked, []);
+        assert.deepEqual(
+          run.files.filter((f) => f.endsWith(".png")),
+          [],
+        );
+      } finally {
+        done(run);
+      }
+    },
+  );
+}
+
+test(
+  "a transition running when the still is taken withholds it",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    const run = await redactRun("transition", { before: [{ session: "A", wait: { text: "go" } }] });
+    try {
+      assert.equal(run.step.still, null);
+      assert.match(run.step.withheld, /animation or transition is running/);
+    } finally {
+      done(run);
+    }
+  },
+);
+
+test(
+  "a change to the page while the still is taken, or a value that moved, withholds it",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    const changes = {
+      "a DOM mutation": (cdp) =>
+        inPage(cdp, () => void document.body.append(document.createElement("i"))),
+      // No DOM change: an adopted stylesheet moves the value, which no observer sees.
+      "moved geometry": (cdp) =>
+        inPage(cdp, () => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync("body{padding-left:80px}");
+          document.adoptedStyleSheets = [sheet];
+        }),
+    };
+    for (const [what, change] of Object.entries(changes)) {
+      const run = await redactRun("header", {
+        seam: async (_page, _png, cdp) => {
+          await change(cdp);
+        },
+      });
+      try {
+        assert.equal(run.step.still, null, what);
+        assert.match(run.step.withheld, what === "moved geometry" ? /moved/ : /changed/, what);
+        assert.deepEqual(
+          run.files.filter((f) => f.endsWith(".png")),
+          [],
+          what,
+        );
+      } finally {
+        done(run);
+      }
+    }
+  },
+);
+
+test(
+  "the capture changes nothing the page can see, and the page's scripts run again after it",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    for (const video of [false, true]) {
+      const run = await redactRun("counted", {
+        video,
+        after: [
+          { session: "A", wait: { text: "ticks 40" } },
+          { session: "A", step: "Counted", subject: { text: "seen" } },
+        ],
+      });
+      try {
+        const [shot, counted] = run.steps;
+        assert.equal(shot.withheld, null, String(shot.withheld));
+        assert.deepEqual(shot.masked, ["QA_A_EMAIL"]);
+        assert.match(counted.text, /^seen 0, extra \[\], ticks 40$/, `video: ${video}`);
+        if (video) {
+          assert.deepEqual(run.videos, ["video-a.webm"], "one video: the Session's own");
+          assert.deepEqual(
+            run.files.filter((f) => /webm|^\.video/.test(f)),
+            ["video-a.webm"],
+            "the redaction made no recording of its own",
+          );
+        }
+      } finally {
+        done(run);
+      }
+    }
+  },
+);
+
+test(
+  "the page's scripts are paused while the still is taken, and run again after",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    const ticks = [];
+    const run = await redactRun("counted", {
+      seam: async (_page, _png, cdp) => {
+        ticks.push(await inPage(cdp, () => window.ticks));
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        ticks.push(await inPage(cdp, () => window.ticks));
+      },
+    });
+    try {
+      assert.equal(run.step.withheld, null, String(run.step.withheld));
+      assert.equal(ticks[0], ticks[1], "its timer did not run during the capture");
+    } finally {
+      done(run);
+    }
+  },
+);
+
+/** A page and a CDP session that answer as a one-frame page would, and log what they were asked. */
+function fakeCapture({ frames = 1, fail = null, paint = async (png) => png } = {}) {
+  const log = [];
+  let onPaused = null;
+  let release = null;
+  const cdp = {
+    once: (event, handler) => {
+      if (event === "Debugger.paused") onPaused = handler;
+    },
+    send: async (method, params) => {
+      const isDebugger = method === "Runtime.evaluate" && params.expression === "debugger";
+      log.push(isDebugger ? "debugger statement" : method);
+      if (fail === method) throw new Error("the page said no");
+      if (method === "Page.getFrameTree")
+        return { frameTree: { frame: { id: "main" }, childFrames: [] } };
+      if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+      if (isDebugger) {
+        // The page stops here, and the call returns when it resumes.
+        queueMicrotask(() => onPaused?.({}));
+        await new Promise((resolve) => (release = resolve));
+        return {};
+      }
+      if (method === "Debugger.resume") release?.();
+      if (method === "Runtime.evaluate") {
+        const expression = params.expression;
+        const result = expression.includes("getAnimations")
+          ? {
+              running: 0,
+              fonts: "loaded",
+              scroll: [0, 0],
+              size: [1280, 720],
+              ink: false,
+              found: [[0, 10, 10, 100, 20]],
+            }
+          : expression.includes("takeRecords")
+            ? 0
+            : null;
+        return { result: { value: result } };
+      }
+      return {};
+    },
+  };
+  const page = {
+    frames: () => Array.from({ length: frames }, () => ({})),
+  };
+  const shoot = async () => {
+    log.push("shoot");
+    return Buffer.from("png");
+  };
+  return {
+    cdp,
+    page,
+    shoot,
+    paint,
+    log,
+    values: [{ value: EMAIL, exact: false, names: ["QA_A_EMAIL"] }],
+  };
+}
+
+test("a read that works pauses the scripts, shoots, resumes, then paints", async () => {
+  const fake = fakeCapture();
+  const result = await redactedStill(fake);
+  assert.deepEqual(result.names, ["QA_A_EMAIL"]);
+  const order = fake.log.filter((m) => /Debugger|debugger|shoot/.test(m));
+  assert.deepEqual(order, [
+    "Debugger.enable",
+    "debugger statement",
+    "shoot",
+    "Debugger.resume",
+    "Debugger.disable",
+  ]);
+});
+
+for (const [what, options] of [
+  ["a frame that cannot be frozen and read (not in the page's own tree)", { frames: 2 }],
+  ["a world that cannot be made", { fail: "Page.createIsolatedWorld" }],
+  ["a page that cannot be paused", { fail: "Debugger.enable" }],
+  ["boxes that cannot be painted", { paint: async () => Promise.reject(new Error("no canvas")) }],
+]) {
+  test(`${what} withholds the still, and nothing is left paused`, async () => {
+    const fake = fakeCapture(options);
+    const result = await redactedStill(fake);
+    assert.match(result.withheld, /sign-in value is on the screen, and it could not be redacted/);
+    assert.equal(result.png, undefined);
+    const paused = fake.log.filter((m) => m === "debugger statement");
+    const resumed = fake.log.filter((m) => m === "Debugger.resume");
+    assert.equal(resumed.length, paused.length, "every pause is undone");
+  });
+}
+
+test("a page whose scripts cannot be resumed ends the run instead of going on", async () => {
+  const fake = fakeCapture({ fail: "Debugger.resume" });
+  await assert.rejects(redactedStill(fake), /could not be resumed/);
+});
+
+test(
+  "a field that gets a sign-in value after the first check, while the page is paused, withholds the still",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    const run = await redactRun("lateField", {
+      seam: async (_page, _png, cdp) => {
+        // Set while the page is paused, after the first read and before the second.
+        await inPage(
+          cdp,
+          (text) => {
+            document.getElementById("late").value = text;
+          },
+          EMAIL,
+        );
+      },
+    });
+    try {
+      assert.equal(run.step.still, null);
+      assert.match(run.step.withheld, /sign-in value is on the screen/);
+      assert.deepEqual(
+        run.files.filter((f) => f.endsWith(".png")),
+        [],
+      );
+    } finally {
+      done(run);
+    }
+  },
+);
+
+test(
+  "a timer, a message and a fetch that come due while the page is paused still run after it",
+  { skip: NEEDS_CHROMIUM },
+  async () => {
+    // Armed by a click, 500 ms ahead; the seam then holds the page for a full second.
+    const run = await redactRun("oneshot", {
+      before: [{ session: "A", click: { role: "button", name: "Arm" } }],
+      seam: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      },
+      after: [
+        { session: "A", wait: { text: "fetch, message, timer ran" } },
+        { session: "A", step: "Ran", subject: { text: "ran" } },
+      ],
+    });
+    try {
+      assert.equal(run.step.withheld, null, String(run.step.withheld));
+      assert.deepEqual(run.step.masked, ["QA_A_EMAIL"]);
+      assert.equal(run.steps[1].text, "fetch, message, timer ran");
+    } finally {
+      done(run);
+    }
+  },
+);
+
+test("ADAPTER.md names each ink-overflow style the driver withholds on, and the padding", () => {
+  const flat = adapterDoc.replace(/\s+/g, " ");
+  for (const style of INK_STYLES) assert.ok(flat.includes(`\`${style}\``), style);
+  assert.ok(flat.includes(`padded by ${REDACT_PAD} px`), "the box padding");
+  assert.ok(flat.includes(`wider than ${REDACT_PAD} px`), "the stroke width limit");
 });

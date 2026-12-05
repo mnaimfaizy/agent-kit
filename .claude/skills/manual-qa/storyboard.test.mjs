@@ -890,3 +890,41 @@ test("storyboard.mjs resolves Playwright from `run.playwright` (or `--playwright
   assert.equal(existsSync(launchMarker), true);
   assert.equal(existsSync(join(dir, "s1-storyboard.png")), true);
 });
+
+// ── A redacted still is labelled (#568) ─────────────────────────────────────
+
+test("a redacted still carries a Masked label, a plain one and an older record none", () => {
+  const steps = records();
+  // Step 1 keeps the fixture's old record, which has no `masked` key at all.
+  steps.after[1] = { ...steps.after[1], masked: ["QA_A_EMAIL"] };
+  const laid = layout(steps, fixtureMeta());
+  const cells = laid.rows.map((row) => row.after);
+  assert.equal(cells[0].masked, false, "an older record is read as not masked");
+  assert.equal(cells[1].masked, true);
+  const html = storyboardHtml(laid, () => PNG_1X1);
+  assert.equal(html.match(/class="masked"/g)?.length, 1, "one label, on the redacted still");
+  assert.ok(!html.includes("QA_A_EMAIL"), "the label names no variable");
+});
+
+test("an empty `masked` list, or a withheld still, is not labelled", () => {
+  const steps = records();
+  steps.after[0] = { ...steps.after[0], masked: [] };
+  steps.after[1] = { ...steps.after[1], still: null, withheld: "why", masked: ["QA_A_EMAIL"] };
+  const html = storyboardHtml(layout(steps, fixtureMeta()), () => PNG_1X1);
+  assert.ok(!html.includes('class="masked"'));
+});
+
+test("a step record whose `masked` is not a list of names is refused", async () => {
+  const { dir, metaPath } = runFolder();
+  const file = join(dir, "s1-web", "steps.json");
+  const stepFile = JSON.parse(readFileSync(file, "utf8"));
+  stepFile.steps[0].masked = "QA_A_EMAIL";
+  writeFileSync(file, JSON.stringify(stepFile));
+  const { code, out } = await main(["render", metaPath], {
+    env: ENV,
+    cwd: ROOT,
+    renderer: stubRenderer([]),
+  });
+  assert.equal(code, 1);
+  assert.match(out, /masked is not a list of variable names/);
+});
