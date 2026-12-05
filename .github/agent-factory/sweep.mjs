@@ -1683,9 +1683,9 @@ function createGithubTracker({ gh, repo }) {
      * issue the sweep did not read): `[{ issue, id, author, body, createdAt, updatedAt, editor }]`.
      * Only comments that carry the release or the Claim marker are kept. The REST read does not
      * name an editor, so `editor` is read (GraphQL) only for a Claim whose `updated_at` is after its `created_at`, and is null
-     * elsewhere. A failed read throws.
+     * elsewhere, and is read only for the engine's own Claims (`isEngine(login)`, given as `{ isEngine }`; an outsider's comment cannot make the read fail). A failed read throws.
      */
-    readReleases(sinceIso) {
+    readReleases(sinceIso, { isEngine = () => true } = {}) {
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(String(sinceIso))) {
         throw new Error(`not a UTC time: ${JSON.stringify(sinceIso)}`);
       }
@@ -1711,6 +1711,7 @@ function createGithubTracker({ gh, repo }) {
       const edited = kept.filter(
         (c) =>
           String(c.body ?? "").includes("<!-- factory:claim ") &&
+          isEngine(c.user?.login ?? "") &&
           Date.parse(c.updated_at) !== Date.parse(c.created_at),
       );
       for (let from = 0; from < edited.length; from += 100) {
@@ -9050,7 +9051,7 @@ function runSweep({
       });
     }
   }
-  if (!off) attachSpend(read, { tracker, config, now: clock(), log });
+  if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
   if (!off) attachSplitParents(read, tracker, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
@@ -9294,7 +9295,7 @@ function attachMovers(read, tracker, log) {
  * notices go). A read that fails is carried as `{ error }`, which the core reads as "no new
  * Claim this sweep".
  */
-function attachSpend(read, { tracker, config, now, log }) {
+function attachSpend(read, { tracker, engine, config, now, log }) {
   const cap = effectiveCap({ budget: config?.budget, override: config?.daily_override });
   if (cap.none || cap.error) {
     if (cap.error) log(`notice: the Daily cap is not readable (${cap.error}): no new Claim`);
@@ -9304,7 +9305,11 @@ function attachSpend(read, { tracker, config, now, log }) {
   try {
     if (typeof tracker.readReleases !== "function")
       throw new Error("the tracker cannot read releases");
-    read.spend = { comments: tracker.readReleases(since) };
+    // Only the engine's own comments have their editor read (an outsider's cannot be trusted
+    // evidence anyway, and must not be able to stop the read).
+    const isEngine = (login) =>
+      lower(login).replace(/\[bot\]$/, "") === lower(engine.identity).replace(/\[bot\]$/, "");
+    read.spend = { comments: tracker.readReleases(since, { isEngine }) };
   } catch (error) {
     read.spend = { error: error instanceof Error ? error.message : String(error) };
     log(`notice: tokens spent today could not be read (${read.spend.error}): no new Claim`);
