@@ -65,6 +65,7 @@ export const STEP_KEYS = [
   "text",
   "atMs",
   "withheld",
+  "masked",
 ];
 /** At most this many actions in one sequence. */
 export const MAX_ACTIONS = 200;
@@ -579,7 +580,9 @@ const why = (error) =>
  * A sign-in value this run filled. A username (`exact`) is compared as written, since
  * it is often a common word the page shows in another case ("Admin"); any other is
  * compared in lower case, since `text-transform` changes the case `innerText` reports.
- * @typedef {{ value: string, exact: boolean }} Held
+ * `names` are the variables that hold it (a step records them, never the value, when it
+ * is redacted from a still).
+ * @typedef {{ value: string, exact: boolean, names: string[] }} Held
  */
 
 /** Whether a text holds a filled sign-in value. @param {string} text @param {Held} held */
@@ -587,12 +590,16 @@ const holds = (text, { value, exact }) =>
   exact ? text.includes(value) : text.toLowerCase().includes(value.toLowerCase());
 
 /**
- * Why a still must not be taken now, or null: a password field with a value,
- * a field holding a sign-in value, or a sign-in value on the screen (the
- * baseline capture rules, ADAPTER.md "Capture rules").
+ * What a still's check found: why it must not be taken now (a password field with a
+ * value, a field holding a sign-in value, or a frame that could not be read), or null;
+ * and whether a sign-in value is shown as page text (the baseline capture rules,
+ * ADAPTER.md "Capture rules"). A value on the screen is redacted from the still, not
+ * a reason to withhold it by itself (`redactedStill`).
  * @param {any} page @param {Held[]} values the sign-in values this run filled
+ * @returns {Promise<{reason: string | null, onScreen: boolean}>}
  */
-async function withholdReason(page, values) {
+async function inspect(page, values) {
+  let onScreen = false;
   for (const frame of page.frames()) {
     let fields;
     let screen;
@@ -618,14 +625,338 @@ async function withholdReason(page, values) {
         return texts.join("\n");
       });
     } catch {
-      return "a frame's fields could not be read, so the still is withheld";
+      return {
+        reason: "a frame's fields could not be read, so the still is withheld",
+        onScreen,
+      };
     }
-    if (fields.some((f) => f.password && f.value)) return "a password field holds a value";
+    if (fields.some((f) => f.password && f.value))
+      return { reason: "a password field holds a value", onScreen };
     if (fields.some((f) => f.value && values.some((held) => holds(f.value, held))))
-      return "a field holds a sign-in value";
-    if (values.some((held) => holds(screen, held))) return "a sign-in value is on the screen";
+      return { reason: "a field holds a sign-in value", onScreen };
+    if (values.some((held) => holds(screen, held))) onScreen = true;
   }
-  return null;
+  return { reason: null, onScreen };
+}
+
+// ── A still that shows a sign-in value is redacted, not withheld ───────────
+
+/** Each box painted over a value is this much larger than the text, on every side. */
+const REDACT_PAD = 3;
+/** The name of the isolated world the capture reads in: the page's scripts cannot see it. */
+const WORLD = "agent-kit-qa-capture";
+const ON_SCREEN = "a sign-in value is on the screen";
+
+/**
+ * The styles that paint ink outside a text's own box, so that covering the box would
+ * leave glyphs showing. A text with any of them on it or on an ancestor (or on a frame
+ * that holds it) is not redacted, and its still is withheld. Other such styles are not
+ * known to the driver (ADAPTER.md "Capture rules").
+ */
+export const INK_STYLES = Object.freeze([
+  "text-shadow",
+  "filter",
+  "-webkit-box-reflect",
+  "-webkit-text-stroke-width over 3px",
+]);
+
+/**
+ * Runs in a frame's isolated world, with scripts paused: starts watching the document
+ * and every open shadow root for a change.
+ */
+function armWatch() {
+  const roots = [document];
+  for (let i = 0; i < roots.length; i++)
+    for (const element of roots[i].querySelectorAll("*"))
+      if (element.shadowRoot) roots.push(element.shadowRoot);
+  const watch = { seen: 0, observer: null };
+  watch.observer = new MutationObserver((records) => {
+    watch.seen += records.length;
+  });
+  for (const root of roots)
+    watch.observer.observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  globalThis.__agentKitWatch = watch;
+}
+
+/** Runs in the isolated world: how many changes the page has had since `armWatch`. */
+function readWatch() {
+  const watch = globalThis.__agentKitWatch;
+  return watch ? watch.seen + watch.observer.takeRecords().length : -1;
+}
+
+/**
+ * Runs in a frame's isolated world: the page state that must not move during a capture,
+ * and where each sign-in value is drawn. A value is looked for in the concatenated text
+ * of each root (the document, and each open shadow root), so one split across elements is
+ * found, in any case or, for a username, as written. `held` is `[{value, exact}]`.
+ * @param {{value: string, exact: boolean}[]} held
+ */
+function readFrame(held) {
+  const roots = [document];
+  for (let i = 0; i < roots.length; i++)
+    for (const element of roots[i].querySelectorAll("*"))
+      if (element.shadowRoot) roots.push(element.shadowRoot);
+  const animations = new Set(document.getAnimations());
+  for (const root of roots) for (const a of root.getAnimations?.() ?? []) animations.add(a);
+  const running = [...animations].filter((a) => a.playState === "running" || a.pending).length;
+
+  const inkOf = (node) => {
+    for (let n = node.parentNode; n; n = n.parentNode ?? n.host) {
+      if (n.nodeType !== 1) continue;
+      const style = getComputedStyle(n);
+      if (
+        style.textShadow !== "none" ||
+        style.filter !== "none" ||
+        (style.webkitBoxReflect && style.webkitBoxReflect !== "none") ||
+        parseFloat(style.webkitTextStrokeWidth) > 3
+      )
+        return true;
+    }
+    return false;
+  };
+
+  const found = [];
+  let ink = false;
+  for (const root of roots) {
+    const nodes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
+    let text = "";
+    const starts = [];
+    for (const n of nodes) {
+      starts.push(text.length);
+      text += n.data;
+    }
+    const where = (position, isEnd) => {
+      for (let i = nodes.length - 1; i >= 0; i--)
+        if (position > starts[i] || (!isEnd && position === starts[i]))
+          return [nodes[i], position - starts[i], i];
+      return [nodes[0], 0, 0];
+    };
+    held.forEach(({ value, exact }, which) => {
+      const pattern = new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), exact ? "g" : "gi");
+      for (let at = pattern.exec(text); at; at = pattern.exec(text)) {
+        pattern.lastIndex = at.index + 1;
+        const [startNode, startOffset, first] = where(at.index, false);
+        const [endNode, endOffset, last] = where(at.index + at[0].length, true);
+        const range = document.createRange();
+        range.setStart(startNode, startOffset);
+        range.setEnd(endNode, endOffset);
+        for (let i = first; i <= last; i++) if (inkOf(nodes[i])) ink = true;
+        for (const r of range.getClientRects())
+          if (r.width > 0 && r.height > 0) found.push([which, r.left, r.top, r.width, r.height]);
+      }
+    });
+  }
+  return {
+    running,
+    fonts: document.fonts.status,
+    scroll: [scrollX, scrollY],
+    size: [innerWidth, innerHeight],
+    ink,
+    found,
+  };
+}
+
+/**
+ * Runs with an iframe element as `this`, in its parent's isolated world: where the
+ * frame's own origin sits in the parent's viewport, and whether anything about the frame
+ * (a transform, or an ink style on it or an ancestor) means its rects cannot be placed.
+ */
+function ownerBox() {
+  const r = this.getBoundingClientRect();
+  const own = getComputedStyle(this);
+  let unsafe = false;
+  for (let n = this; n; n = n.parentNode ?? n.host) {
+    if (n.nodeType !== 1) continue;
+    const style = getComputedStyle(n);
+    if (
+      style.transform !== "none" ||
+      style.rotate !== "none" ||
+      style.scale !== "none" ||
+      style.textShadow !== "none" ||
+      style.filter !== "none" ||
+      (style.webkitBoxReflect && style.webkitBoxReflect !== "none")
+    )
+      unsafe = true;
+  }
+  return {
+    x: r.left + this.clientLeft + parseFloat(own.paddingLeft),
+    y: r.top + this.clientTop + parseFloat(own.paddingTop),
+    unsafe,
+  };
+}
+
+/**
+ * Pauses the page's scripts, reads where each sign-in value is drawn in an isolated
+ * world (frame by frame, so one in a frame or an open shadow root counts), takes the
+ * still into memory, reads again, and resumes the scripts. Returns the still with the
+ * boxes to paint over it, or why the still is withheld. The page is never changed, and
+ * nothing is written. Anything that cannot be read, or that moved, withholds.
+ * @param {{page: any, cdp: any, values: Held[], shoot: (page: any) => Promise<Buffer>}} io
+ * @returns {Promise<{png: Buffer, boxes: number[][], names: string[]} | {withheld: string}>}
+ */
+async function frozenRead({ page, cdp, values, shoot }) {
+  const no = (why) => ({ withheld: `${ON_SCREEN}, and it could not be redacted: ${why}` });
+  const frames = page.frames();
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  /** @type {{id: string, parent: string | null}[]} */
+  const ids = [];
+  const walk = (tree, parent) => {
+    ids.push({ id: tree.frame.id, parent });
+    for (const child of tree.childFrames ?? []) walk(child, tree.frame.id);
+  };
+  walk(frameTree, null);
+  // A frame in a process of its own is not in this tree: it cannot be paused and read.
+  if (ids.length !== frames.length) return no("a frame could not be frozen and read");
+  /** @type {Map<string, number>} */
+  const worlds = new Map();
+  for (const { id } of ids) {
+    const { executionContextId } = await cdp.send("Page.createIsolatedWorld", {
+      frameId: id,
+      worldName: WORLD,
+    });
+    worlds.set(id, executionContextId);
+  }
+  const held = values.map(({ value, exact }) => ({ value, exact }));
+  const call = async (contextId, fn, arg) => {
+    const answer = await cdp.send("Runtime.evaluate", {
+      contextId,
+      expression: `(${fn})(${arg === undefined ? "" : JSON.stringify(arg)})`,
+      returnByValue: true,
+    });
+    if (answer.exceptionDetails) throw new Error("a frame could not be read");
+    return answer.result.value;
+  };
+  const read = async () => {
+    // Each frame's origin in the viewport: its owner's box in its parent, summed up.
+    /** @type {Map<string, {x: number, y: number, unsafe: boolean}>} */
+    const origin = new Map();
+    for (const { id, parent } of ids) {
+      if (parent === null) {
+        origin.set(id, { x: 0, y: 0, unsafe: false });
+        continue;
+      }
+      const { backendNodeId } = await cdp.send("DOM.getFrameOwner", { frameId: id });
+      const { object } = await cdp.send("DOM.resolveNode", {
+        backendNodeId,
+        executionContextId: worlds.get(parent),
+      });
+      const box = await cdp.send("Runtime.callFunctionOn", {
+        objectId: object.objectId,
+        functionDeclaration: ownerBox.toString(),
+        returnByValue: true,
+      });
+      if (box.exceptionDetails) throw new Error("a frame could not be read");
+      const up = origin.get(parent);
+      origin.set(id, {
+        x: up.x + box.result.value.x,
+        y: up.y + box.result.value.y,
+        unsafe: up.unsafe || box.result.value.unsafe,
+      });
+    }
+    const out = [];
+    for (const { id } of ids) {
+      const state = await call(worlds.get(id), readFrame, held);
+      const at = origin.get(id);
+      out.push({
+        ...state,
+        found: state.found.map(([which, x, y, w, h]) => [which, x + at.x, y + at.y, w, h]),
+        ink: state.ink || (state.found.length > 0 && at.unsafe),
+      });
+    }
+    return out;
+  };
+  for (const { id } of ids) await call(worlds.get(id), armWatch);
+  const before = await read();
+  if (before.some((s) => s.running > 0)) return no("an animation or transition is running");
+  if (before.some((s) => s.fonts !== "loaded")) return no("fonts are still loading");
+  if (before.some((s) => s.ink))
+    return no(
+      `a value is drawn with a style that can paint outside its text (${INK_STYLES.join(", ")})`,
+    );
+  const png = await shoot(page);
+  const after = await read();
+  let mutations = 0;
+  for (const { id } of ids) mutations += await call(worlds.get(id), readWatch);
+  if (mutations !== 0) return no("the page changed while the still was taken");
+  if (after.some((s) => s.running > 0)) return no("an animation or transition is running");
+  if (JSON.stringify(before) !== JSON.stringify(after))
+    return no("the page moved while the still was taken");
+  const boxes = before.flatMap((s) => s.found);
+  if (!boxes.length) return no("the value could not be located on the screen");
+  const names = [...new Set(boxes.flatMap(([which]) => values[which].names))];
+  return { png, boxes, names };
+}
+
+/**
+ * A still of a page that shows a sign-in value as text, with each occurrence covered, or
+ * why the still is withheld. The page's scripts are paused only while it is read and
+ * shot (`frozenRead`); the boxes are painted on a copy in a browser context of its own,
+ * which the page never sees. A page whose scripts cannot be resumed ends the run.
+ * @param {{page: any, cdp: any, values: Held[], shoot: (page: any) => Promise<Buffer>,
+ *   paint: (png: Buffer, boxes: number[][]) => Promise<Buffer>}} io
+ * @returns {Promise<{png: Buffer, names: string[]} | {withheld: string}>}
+ */
+export async function redactedStill({ page, cdp, values, shoot, paint }) {
+  let read;
+  let paused = false;
+  try {
+    await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
+    paused = true;
+    read = await frozenRead({ page, cdp, values, shoot });
+  } catch {
+    read = {
+      withheld: `${ON_SCREEN}, and it could not be redacted: the page could not be paused and read`,
+    };
+  } finally {
+    if (paused)
+      await cdp.send("Emulation.setScriptExecutionDisabled", { value: false }).catch(() => {
+        throw new Error("the page's scripts could not be resumed, so the run stops");
+      });
+  }
+  if ("withheld" in read) return read;
+  try {
+    return { png: await paint(read.png, read.boxes), names: read.names };
+  } catch {
+    return {
+      withheld: `${ON_SCREEN}, and it could not be redacted: the boxes could not be painted`,
+    };
+  }
+}
+
+/**
+ * Paints an opaque box over each rectangle `[which, x, y, width, height]` of a PNG, in a
+ * page of a browser context made for it, and returns the new PNG.
+ * @param {any} painter a page in a context of its own @param {Buffer} png @param {number[][]} boxes
+ */
+async function paintBoxes(painter, png, boxes) {
+  const encoded = await painter.evaluate(
+    async ({ base64, boxes, pad }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      context.fillStyle = "#000";
+      for (const [, x, y, w, h] of boxes) {
+        const left = Math.floor(x - pad);
+        const top = Math.floor(y - pad);
+        context.fillRect(left, top, Math.ceil(x + w + pad) - left, Math.ceil(y + h + pad) - top);
+      }
+      return canvas.toDataURL("image/png").split(",")[1];
+    },
+    { base64: png.toString("base64"), boxes, pad: REDACT_PAD },
+  );
+  return Buffer.from(encoded, "base64");
 }
 
 /**
@@ -633,15 +964,15 @@ async function withholdReason(page, values) {
  * @param {any} sequence a sequence `checkSequence` accepted
  * @param {{base: string, env: Record<string, string | undefined>, out: string,
  *   video: boolean, playwright: any, now?: () => number,
- *   screenshot?: (page: any, path: string) => Promise<unknown>}} options
- *   `screenshot` takes the still (a seam for tests; Playwright's own by default)
+ *   screenshot?: (page: any) => Promise<Buffer>}} options
+ *   `screenshot` takes the still, into memory (a seam for tests; Playwright's own by default)
  */
 export async function runSequence(
   sequence,
   { base, env, out, video, playwright, now, screenshot },
 ) {
   const clock = now ?? (() => performance.now());
-  const shoot = screenshot ?? ((page, path) => page.screenshot({ path }));
+  const shoot = screenshot ?? ((page) => page.screenshot());
   const origin = new URL(base).origin;
   const redact = new Redactor();
   /** @type {Held[]} each sign-in value a fill names, in the order filled, for the withhold check */
@@ -654,8 +985,10 @@ export async function runSequence(
         const value = envValue(env, name);
         redact.add(value, `[redacted:${name}]`);
         if (value) labelled.push([value, `[redacted:${name}]`]);
-        if (value && !values.some((held) => held.value === value))
-          values.push({ value, exact: usernameOnly(name) });
+        const known = values.find((held) => held.value === value);
+        if (known) {
+          if (!known.names.includes(name)) known.names.push(name);
+        } else if (value) values.push({ value, exact: usernameOnly(name), names: [name] });
       }
   for (const name of Object.keys(env)) {
     if (!ENV_NAME.test(name) || !SECRET_VARIABLE.test(name)) continue;
@@ -693,6 +1026,12 @@ export async function runSequence(
   // Playwright's own list. An activated prerender is guarded by the main-frame
   // rule below, which decides per request.
   const browser = await playwright.chromium.launch({ headless: true });
+  /** A page in a browser context of its own, where a still is redacted: made on first use. */
+  let painter = null;
+  const paint = async (png, boxes) => {
+    painter ??= await (await browser.newContext()).newPage();
+    return paintBoxes(painter, png, boxes);
+  };
   /** @type {Map<string, {context: any, page: any, state: {left: boolean, popup: boolean, action: number | null}}>} */
   const sessions = new Map();
   const open = async (session) => {
@@ -778,7 +1117,7 @@ export async function runSequence(
       opened.close().catch(() => {});
     });
     sessionInfo[session] = { startedAtMs: Math.round(clock() - start), video: null };
-    const opened = { context, page, state, pointer: video ? pointerFor(page) : null };
+    const opened = { context, page, cdp, state, pointer: video ? pointerFor(page) : null };
     sessions.set(session, opened);
     return opened;
   };
@@ -801,7 +1140,7 @@ export async function runSequence(
       const { session } = action;
       const [verb] = Object.keys(ACTIONS).filter((v) => v in action);
       try {
-        const { page, state, pointer } = await open(session);
+        const { page, state, pointer, cdp } = await open(session);
         state.action = i + 1;
         if (verb === "goto") await page.goto(new URL(action.goto, origin).href);
         else if (verb === "click") {
@@ -876,24 +1215,41 @@ export async function runSequence(
           // first check to the last, and drawn again once the step is done, as after
           // every action. A pointer that may still be there withholds the still.
           const hidden = pointer ? await pointer.hide() : true;
-          let withheld = hidden
-            ? await withholdReason(page, values)
-            : "the pointer could not be taken out of the page, so the still is withheld";
-          let still = withheld
-            ? null
-            : `step-${String(index).padStart(2, "0")}-${session.toLowerCase()}.png`;
           const atMs = Math.max(Math.round(clock() - start), lastAt + 1);
           lastAt = atMs;
-          if (still) {
-            await shoot(page, join(out, still));
-            // The page's scripts kept running while the still was taken: check again,
-            // and drop a still that may show what the first check did not.
-            withheld = await withholdReason(page, values);
-            if (withheld) {
-              rmSync(join(out, still), { force: true });
-              still = null;
+          let withheld = hidden
+            ? null
+            : "the pointer could not be taken out of the page, so the still is withheld";
+          /** @type {Buffer | null} */
+          let png = null;
+          /** @type {string[]} */
+          let masked = [];
+          if (!withheld) {
+            const first = await inspect(page, values);
+            withheld = first.reason;
+            if (!withheld && !first.onScreen) {
+              // Into memory: nothing is written until the page has been checked again.
+              png = await shoot(page);
+              // The page's scripts kept running while the still was taken: check again,
+              // and drop a still that may show what the first check did not.
+              const again = await inspect(page, values);
+              withheld = again.reason ?? (again.onScreen ? ON_SCREEN : null);
+            } else if (!withheld) {
+              const redacted = await redactedStill({ page, cdp, values, shoot, paint });
+              if ("withheld" in redacted) withheld = redacted.withheld;
+              else {
+                png = redacted.png;
+                masked = redacted.names;
+                withheld = (await inspect(page, values)).reason;
+              }
             }
           }
+          const still =
+            withheld || !png
+              ? null
+              : `step-${String(index).padStart(2, "0")}-${session.toLowerCase()}.png`;
+          if (still) writeFileSync(join(out, still), png);
+          if (!still) masked = [];
           steps.push({
             session,
             index,
@@ -903,6 +1259,7 @@ export async function runSequence(
             text,
             atMs,
             withheld,
+            masked,
           });
           writeSteps();
         }
@@ -952,6 +1309,10 @@ export async function runSequence(
       }
       rmSync(join(out, `.video-${session.toLowerCase()}`), { recursive: true, force: true });
     }
+    await painter
+      ?.context()
+      .close()
+      .catch(() => {});
     await browser.close().catch(() => {});
     writeSteps();
   }
