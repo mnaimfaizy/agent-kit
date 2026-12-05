@@ -187,7 +187,7 @@ async function runEngine(
   ctl,
 ) {
   out(
-    `Orchestrate engine (${PREVIEW}): not yet proven on a second Consumer; keep the merge gate off until review and security run here (docs/factory/engine.md).`,
+    `Orchestrate engine (${PREVIEW}): not yet proven on a second Consumer (docs/factory/engine.md).`,
   );
   if (!Number.isFinite(pollMs) || pollMs < MIN_POLL_MS) {
     err(`factory run: the poll interval is at least ${MIN_POLL_MS / 1000} seconds`);
@@ -373,7 +373,15 @@ async function runEngine(
           }
           return shown.stdout;
         },
-        writeFile: (path, text) => fs.writeFileSync(path, text, { mode: 0o600 }),
+        writeFile: (path, text, { mode = 0o600 } = {}) => fs.writeFileSync(path, text, { mode }),
+        // A Kit script from the default branch, run as a child of this process with the engine's
+        // token in the child's environment only (never an argument, a file or a log): the review's
+        // publish (`review-threads.mjs`), which shares its code with the Workflow engine's.
+        runScript: (file, args, extraEnv = {}) =>
+          runner(process.execPath, [file, ...args], {
+            cwd,
+            env: { GH_TOKEN: secrets.token, GH_PROMPT_DISABLED: "1", ...extraEnv },
+          }),
         runId: () => clock(),
         log,
       };

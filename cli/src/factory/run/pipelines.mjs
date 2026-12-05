@@ -6,7 +6,11 @@
 //             Launcher (`ctx.launch`, a sandbox that holds no GitHub token), plan-publish,
 //             stage-release.
 //   qa        qa-target, qa-start, qa-check, stage-release. QA runs no agent yet.
-//   review    review-target, review-start, review-check, stage-release.
+//   review    review-target, review-start, stage-limits, the review brief (built from Kit-owned
+//             files read from the default branch, the pull request fenced as untrusted), the
+//             Launcher (stage `review`), the Review report and its threads (published here, in this
+//             process, by the Kit's `review-threads.mjs` run as a child with the token in its
+//             environment only, never in the sandbox), review-check, stage-release.
 //   security  security-target, security-start, stage-limits, the audit brief (built from Kit-owned
 //             and Threat pack files read from the default branch), the Launcher (stage `audit`),
 //             the draft advisory (published here, in this process, never in the sandbox),
@@ -14,10 +18,6 @@
 //   build     (only with a Launcher that runs a Chief of Staff) the factory-mode Stage of
 //             build/factory.mjs: a Snapshot, an Outbox, sibling sandboxes for Delegations.
 //
-// Review has the seam but no brief builder and no publish step here (its brief and its review
-// threads are built in the reusable workflow): it starts no Launcher run, so it ends in the
-// Stage check `error`. That is the safe end; docs/factory/engine.md says to keep the merge gate
-// off on this engine. The open work: the review brief and publish step (#650).
 
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -28,6 +28,14 @@ import { runStageLimits, runStageRelease } from "../claims/command.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
 import { runQaCheck, runQaStart, runQaTarget } from "../qa/command.mjs";
+import {
+  REVIEW_SKILL,
+  REVIEW_THREADS_SCRIPT,
+  REVIEW_TRUSTED_READS,
+  buildReviewBrief,
+  resolveReviewSettings,
+  verifiedPlan,
+} from "../review/brief.mjs";
 import { runReviewCheck, runReviewStart, runReviewTarget } from "../review/command.mjs";
 import {
   AUDIT_PROMPT,
@@ -69,10 +77,16 @@ const HEADER_PROMPT = ".github/agent-factory/planner-header-prompt.md";
  * Every Kit-owned path the engine reads through `ctx.readTrusted`: each is read from the default
  * branch's remote head, so it must be merged there. `init --factory --engine orchestrate` writes
  * them all (they are under the Kit-owned paths `.github/agent-pipeline/`, `.github/agent-factory/`,
- * `.github/security-audit/` and `.claude/skills/security-audit/`). The Consumer's Threat pack
+ * `.github/security-audit/`, `.claude/skills/security-audit/`, `.claude/skills/code-review/` and
+ * `.github/agent-runtime/`). The Consumer's Threat pack
  * (`THREAT_MODEL`, `FINDINGS_LEDGER`) is read the same way but is the Consumer's own, so it is not here.
  */
-export const TRUSTED_READS = Object.freeze([PLANNER_PROMPT, HEADER_PROMPT, ...AUDIT_TRUSTED_READS]);
+export const TRUSTED_READS = Object.freeze([
+  PLANNER_PROMPT,
+  HEADER_PROMPT,
+  ...AUDIT_TRUSTED_READS,
+  ...REVIEW_TRUSTED_READS,
+]);
 
 /** One bundle command, run in this process: its exit code, its `key=value` outputs, its lines. */
 function step(command, ctx, args, extraEnv = {}, extra = {}) {
@@ -390,8 +404,217 @@ async function security(ctx, commands) {
   return { outcome: state === "success" ? "done" : "failed", state };
 }
 
+/** The reviewed head still stands on GitHub: the pull request's head, or an ancestor of it. */
+function reviewedHeadStands(ctx, pr, sha) {
+  const now = ctx.gh(["api", `repos/${ctx.repo}/pulls/${pr}`, "--jq", ".head.sha"]);
+  if (now.status !== 0) return false;
+  const current = String(now.stdout).trim();
+  if (current === sha) return true;
+  // A push moved the head on: the review still belongs on the commit it read. A force push left
+  // it on no branch, which the compare answers `diverged` (or 404).
+  const compared = ctx.gh([
+    "api",
+    `repos/${ctx.repo}/compare/${sha}...${current}`,
+    "--jq",
+    ".status",
+  ]);
+  return compared.status === 0 && /^(?:ahead|identical)$/.test(String(compared.stdout).trim());
+}
+
+/**
+ * The review, from the brief to the published Review report: `{ published, usagePath }`, or
+ * `{ cancelled: true }`. `published` is true only for a review the Launcher completed whose
+ * result the Kit's own publish script posted; anything that goes wrong holds (not published), and
+ * review-check then finds no report of this run and writes `error`.
+ */
+async function reviewRun(ctx, commands, { sha, base, pr, dir, runId }) {
+  const say = (line) => ctx.log?.(`#${ctx.issue} review: ${line}`);
+  const held = (usagePath) => ({ published: false, usagePath });
+  const settings = resolveReviewSettings(ctx.env);
+  if (settings.refused) {
+    say(settings.refused);
+    return held();
+  }
+  for (const note of settings.notes) say(note);
+  const limits = step(commands.limits, ctx, ["--stage", "review", "--harness", settings.harness]);
+  if (limits.code !== 0) return held();
+
+  const path = (name) => join(dir, name);
+  const briefPath = path("review-brief.md");
+  const diffPath = path("review-diff.patch");
+  const logPath = path("review-log.txt");
+  const resultPath = path("review.json");
+  const sessionPath = path("review-session.log");
+  const errorLogPath = path("review-cli.log");
+  const usagePath = path("usage.json");
+  const listedPath = path("review-listed.json");
+  const scriptPath = path("review-threads.mjs");
+  // The reviewer is the engine's token's person: its threads carry the Kit's marker, because the
+  // same login also writes the maintainer's own comments.
+  const scriptEnv = {
+    GITHUB_REPOSITORY: ctx.repo,
+    GITHUB_SERVER_URL: "https://github.com",
+    AGENT_KIT_REVIEWER_LOGIN: ctx.identity,
+    AGENT_KIT_REVIEWER_TYPE: "User",
+  };
+  const script = (args) => ctx.runScript(scriptPath, args, scriptEnv);
+  let trustedRef;
+  try {
+    // The Launcher copies the checked-out commit in: it reviews the pull request only at its head.
+    const head = ctx.git(["rev-parse", "HEAD"]);
+    if (head.status !== 0 || String(head.stdout).trim() !== sha) {
+      say("the checkout is not at the pull request's head, so it would review other code: held");
+      return held();
+    }
+    const skill = ctx.readTrusted(REVIEW_SKILL);
+    // The Kit's publish script, from the default branch, read-only beside the run's files.
+    ctx.writeFile(scriptPath, ctx.readTrusted(REVIEW_THREADS_SCRIPT), { mode: 0o444 });
+    trustedRef = ctx.trustedCommit();
+    if (!trustedRef) throw new Error("the default branch's commit is not known");
+    const threads = script(["open-threads", "--pr", String(pr), "--list", listedPath]);
+    const listed = (ctx.readFile ?? readBytes)(listedPath);
+    if (threads.status !== 0 || !listed || !listed.length) {
+      throw new Error("the reviewer's open threads could not be listed");
+    }
+    const pull = ctx.gh(["api", `repos/${ctx.repo}/issues/${pr}`]);
+    if (pull.status !== 0) throw new Error("the pull request could not be read");
+    const { title, body } = JSON.parse(pull.stdout);
+    const spec = verifiedPlan(ctx.tracker.readComments(ctx.issue), ctx.identity);
+    const names = ctx.git(["diff", "--name-only", `${base}...HEAD`]);
+    const diff = ctx.git(["diff", "--text", "--no-ext-diff", "--no-textconv", `${base}...HEAD`]);
+    const log = ctx.git(["log", "--oneline", `${base}..HEAD`]);
+    if (names.status !== 0 || diff.status !== 0 || log.status !== 0) {
+      throw new Error("the pull request's diff could not be read");
+    }
+    ctx.writeFile(diffPath, String(diff.stdout));
+    ctx.writeFile(logPath, String(log.stdout));
+    ctx.writeFile(
+      briefPath,
+      buildReviewBrief({
+        base,
+        head: sha,
+        pr,
+        title: String(title ?? ""),
+        body: String(body ?? ""),
+        openThreads: String(threads.stdout),
+        changed: String(names.stdout),
+        spec,
+        issue: ctx.issue,
+        skill: String(skill),
+      }),
+    );
+  } catch (error) {
+    say(`no review brief: ${error.message}`);
+    return held();
+  }
+  if (ctx.signal.aborted) return { cancelled: true };
+
+  const code = await ctx.launch({
+    stage: "review",
+    harness: settings.harness,
+    model: settings.model,
+    effort: settings.effort,
+    briefPath,
+    inputPaths: [diffPath, logPath],
+    resultPath,
+    transcriptPath: sessionPath,
+    errorLogPath,
+    usagePath,
+    trustedRef,
+    limitFlags: limitFlagsOf(limits.outputs.flags),
+    signal: ctx.signal,
+  });
+  if (ctx.trace) ctx.trace.launcherCode = code;
+  // A cancelled run publishes nothing: its Claim is released by the sweep or the drain.
+  if (ctx.signal.aborted) return { cancelled: true };
+  // Only a completed run's result is published.
+  if (code !== 0 || !readText(ctx, resultPath)) {
+    say(
+      code !== 0
+        ? `the Launcher exited ${code}: nothing published`
+        : "no result: nothing published",
+    );
+    return held(usagePath);
+  }
+  if (!reviewedHeadStands(ctx, pr, sha)) {
+    say(
+      `the reviewed commit ${sha.slice(0, 7)} is on no branch of the repository (a force push during the run): nothing published`,
+    );
+    return held(usagePath);
+  }
+  // Where a comment can go: the same two commits, without --text (a binary file takes no comment).
+  const publishDiff = ctx.git(["diff", "--no-ext-diff", "--no-textconv", `${base}...${sha}`]);
+  if (publishDiff.status !== 0) {
+    say("the pull request's diff could not be read: nothing published");
+    return held(usagePath);
+  }
+  const publishDiffPath = path("review-publish.patch");
+  ctx.writeFile(publishDiffPath, String(publishDiff.stdout));
+  const published = script([
+    "publish",
+    "--pr",
+    String(pr),
+    "--head",
+    sha,
+    "--result",
+    resultPath,
+    "--diff",
+    publishDiffPath,
+    "--listed",
+    listedPath,
+    "--harness",
+    settings.harness,
+    "--run-url",
+    `https://github.com/${ctx.repo}/actions/runs/${runId}`,
+    "--factory",
+  ]);
+  if (ctx.signal.aborted) return { cancelled: true };
+  if (published.status !== 0) {
+    say(
+      `the review could not be published: ${
+        String(published.stdout)
+          .split("\n")
+          .find((l) => l.startsWith("::error")) ?? "see the run folder"
+      }`,
+    );
+    return held(usagePath);
+  }
+  return { published: true, usagePath };
+}
+
+/**
+ * The review Stage: the pull request to review, the pending check, the review, then the check from
+ * the report this run published and the release comment (with the Launcher's usage). A review that
+ * was not published is checked against a run id no report carries, so the check is `error`, never
+ * `success` (a partly posted review is not a review a gate may pass on).
+ */
+async function review(ctx, commands) {
+  const found = step(commands.reviewTarget, ctx, ["--issue", String(ctx.issue)]);
+  if (found.code !== 0) return { outcome: "failed", code: found.code };
+  const { head_sha: sha, base_sha: base, pr_number: pr } = found.outputs;
+  if (ctx.trace) ctx.trace.head = sha;
+  step(commands.reviewStart, ctx, ["--sha", sha]);
+  if (ctx.signal.aborted) return { outcome: "cancelled" };
+  const dir = join(ctx.runDir(ctx.claim));
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const runId = ctx.runId();
+  const done = await reviewRun(ctx, commands, { sha, base, pr, dir, runId });
+  if (done.cancelled) return { outcome: "cancelled" };
+  const checked = step(commands.reviewCheck, ctx, [
+    "--sha",
+    sha,
+    "--pr",
+    pr,
+    "--run-id",
+    String(done.published ? runId : 1),
+  ]);
+  const state = checked.outputs.state;
+  release(ctx, "review", state === "success" ? 0 : 1, done.usagePath, commands);
+  return { outcome: state === "success" ? "done" : "failed", state };
+}
+
 /** The Stage check pipelines: find the pull request, mark `pending`, (agent), write the check. */
-function checked(stage, { target, start, check, needsRun }, commands) {
+function checked(stage, { target, start, check }, commands) {
   return async (ctx) => {
     const found = step(target, ctx, ["--issue", String(ctx.issue)]);
     if (found.code !== 0) return { outcome: "failed", code: found.code };
@@ -399,8 +622,7 @@ function checked(stage, { target, start, check, needsRun }, commands) {
     if (ctx.trace) ctx.trace.head = sha;
     step(start, ctx, ["--sha", sha]);
     if (ctx.signal.aborted) return { outcome: "cancelled" };
-    const args = ["--sha", sha, "--pr", pr, ...(needsRun ? ["--run-id", String(ctx.runId())] : [])];
-    const done = step(check, ctx, args);
+    const done = step(check, ctx, ["--sha", sha, "--pr", pr]);
     const state = done.outputs.state;
     release(ctx, stage, state === "success" ? 0 : 1, undefined, commands);
     return { outcome: state === "success" ? "done" : "failed", state };
@@ -430,11 +652,7 @@ export function createPipelines(overrides = {}, { factory = false, pumpMs } = {}
       : {}),
     plan: (ctx) => plan(ctx, c),
     qa: checked("qa", { target: c.qaTarget, start: c.qaStart, check: c.qaCheck }, c),
-    review: checked(
-      "review",
-      { target: c.reviewTarget, start: c.reviewStart, check: c.reviewCheck, needsRun: true },
-      c,
-    ),
+    review: (ctx) => review(ctx, c),
     security: (ctx) => security(ctx, c),
   };
 }

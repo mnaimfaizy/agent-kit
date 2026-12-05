@@ -737,44 +737,32 @@ test("a cancelled plan run writes no note and no release: its Claim is released 
   assert.ok(!calls.some((c) => c[0] === "publish" || c[0] === "release"));
 });
 
-test("QA and review write their Stage check and a release; review runs no Launcher yet", async () => {
+test("QA writes its Stage check and a release, and runs no Launcher", async () => {
   const seen = [];
-  const target = ({ appendOutput }) => (
-    appendOutput("pr_number=12"),
-    appendOutput(`head_sha=${"a".repeat(40)}`),
-    0
-  );
-  const record =
-    (name, state) =>
-    ({ args, appendOutput }) => (
-      seen.push([name, args.join(" ")]),
-      state && appendOutput(`state=${state}`),
-      0
-    );
   const commands = {
-    qaTarget: target,
-    qaStart: record("qa-start"),
-    qaCheck: record("qa-check", "success"),
-    reviewTarget: target,
-    reviewStart: record("review-start"),
-    reviewCheck: record("review-check", "error"),
+    qaTarget: ({ appendOutput }) => (
+      appendOutput("pr_number=12"),
+      appendOutput(`head_sha=${"a".repeat(40)}`),
+      0
+    ),
+    qaStart: ({ args }) => (seen.push(["qa-start", args.join(" ")]), 0),
+    qaCheck: ({ args, appendOutput }) => (
+      seen.push(["qa-check", args.join(" ")]),
+      appendOutput("state=success"),
+      0
+    ),
     release: ({ args }) => (seen.push(["release", args.join(" ")]), 0),
   };
-  const pipelines = createPipelines(commands);
   const launched = [];
-  for (const stage of ["qa", "review"]) {
-    const { ctx } = pipelineCtx({ stage, launch: async () => launched.push(stage) });
-    const done = await pipelines[stage](ctx);
-    assert.equal(done.outcome, stage === "qa" ? "done" : "failed");
-  }
+  const { ctx } = pipelineCtx({ stage: "qa", launch: async () => launched.push("qa") });
+  const done = await createPipelines(commands).qa(ctx);
+  assert.equal(done.outcome, "done");
   assert.deepEqual(launched, []);
   assert.deepEqual(
     seen.map((s) => s[0]),
-    ["qa-start", "qa-check", "release", "review-start", "review-check", "release"],
+    ["qa-start", "qa-check", "release"],
   );
-  assert.match(seen.find((s) => s[0] === "review-check")[1], /--run-id 99/);
-  assert.match(seen.filter((s) => s[0] === "release")[0][1], /--stage qa --outcome done/);
-  assert.match(seen.filter((s) => s[0] === "release")[1][1], /--stage review --exit-code 1/);
+  assert.match(seen.find((s) => s[0] === "release")[1], /--stage qa --outcome done/);
 });
 
 test("the brief builder fences the issue text and the flag parser reads the limits", () => {
