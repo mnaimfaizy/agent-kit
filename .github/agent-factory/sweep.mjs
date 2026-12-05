@@ -1713,7 +1713,7 @@ function createGithubTracker({ gh, repo }) {
           String(c.body ?? "").includes("<!-- factory:claim ") &&
           Date.parse(c.updated_at) !== Date.parse(c.created_at),
       );
-      for (let from = 0; from < lost.length; from += 100) {
+      for (let from = 0; from < edited.length; from += 100) {
         const ids = edited.slice(from, from + 100).map((c) => c.node_id);
         if (ids.some((id) => typeof id !== "string" || id === "")) {
           throw new Error("a Claim comment has no node id: its editor could not be read");
