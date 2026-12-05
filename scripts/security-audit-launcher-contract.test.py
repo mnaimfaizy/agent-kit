@@ -547,19 +547,6 @@ def test_the_comment_steps_run_the_staged_script_with_the_job_token_alone() -> N
     assert "steps.settings.outputs.launcher != 'true'" in step("PR comment (counts only)")["if"]
 
 
-if __name__ == "__main__":
-    import inspect
-
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            if inspect.signature(fn).parameters:
-                with tempfile.TemporaryDirectory() as tmp:
-                    fn(Path(tmp))
-            else:
-                fn()
-    print("security-audit-launcher-contract tests passed")
-
-
 # --- The Factory needs the Launcher ----------------------------------------------
 
 REFUSE = "Refuse a Factory audit off the Launcher"
@@ -585,3 +572,16 @@ def test_a_factory_audit_on_claude_code_action_is_refused_before_the_agent_start
     assert order.index(REFUSE) < order.index(ACTION)
     # The settings step is unchanged: it holds no Factory input.
     assert "FACTORY" not in step(CHECK)["env"]
+
+
+if __name__ == "__main__":
+    import inspect
+
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            if inspect.signature(fn).parameters:
+                with tempfile.TemporaryDirectory() as tmp:
+                    fn(Path(tmp))
+            else:
+                fn()
+    print("security-audit-launcher-contract tests passed")

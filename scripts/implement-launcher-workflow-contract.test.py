@@ -304,7 +304,7 @@ def run_factory_launch(tmp: Path, flags: str) -> tuple[subprocess.CompletedProce
     runner.mkdir()
     work = tmp / "work"
     work.mkdir()
-    git = ["git", "-C", work.as_posix(), "-c", "user.name=t", "-c", "user.email=t@t"]
+    git = ["git", "-C", work.as_posix(), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
     sha = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()

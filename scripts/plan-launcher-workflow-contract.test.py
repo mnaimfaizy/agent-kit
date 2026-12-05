@@ -260,13 +260,6 @@ def test_the_brief_names_the_file_each_path_writes() -> None:
         assert "<untrusted_issue_context>" in brief and "ISSUE-TEXT" in brief
 
 
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
-    print("plan-launcher-workflow-contract tests passed")
-
-
 GOOD_FLAGS = "--max-turns 40 --max-tokens 2000000 --scan-minutes 30"
 
 
@@ -279,7 +272,7 @@ def run_factory_launch(tmp: Path, flags: str) -> tuple[subprocess.CompletedProce
     runner.mkdir()
     work = tmp / "work"
     work.mkdir()
-    git = ["git", "-C", work.as_posix(), "-c", "user.name=t", "-c", "user.email=t@t"]
+    git = ["git", "-C", work.as_posix(), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
     sha = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
@@ -339,3 +332,10 @@ def test_a_factory_run_passes_exactly_the_three_checked_flags_to_the_launcher() 
         # The run past the Launcher (its result files) is not this test's: the args are.
         assert "::error" not in r.stdout, r.stdout
         assert GOOD_FLAGS.split() == args[args.index("--max-turns") : args.index("--max-turns") + 6]
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    print("plan-launcher-workflow-contract tests passed")
