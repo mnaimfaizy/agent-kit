@@ -10,24 +10,29 @@ import { join, resolve } from "node:path";
 /**
  * Config for every git call here: no hook runs (a repository's `core.hooksPath` may be relative,
  * so git would resolve it inside the pull request's own tree, and a hook stub reads the head's
- * own config files) and no fsmonitor starts. Content filters (git-lfs) are blanked too, so
- * checking a head out runs no program from the pull request's side. The pull request's code
- * reaches the host as files, never as something that runs.
+ * own config files) and no fsmonitor starts. Every filter driver in the host's git config is
+ * blanked too (git-lfs, git-crypt, nbstripout, any other): the head's own `.gitattributes`
+ * chooses the driver and the files it runs on, so an unblanked driver would run a program on
+ * the pull request's say. The pull request's code reaches the host as files, never as something
+ * that runs.
  */
-const SAFE = [
-  "-c",
-  "core.hooksPath=/dev/null",
-  "-c",
-  "core.fsmonitor=false",
-  "-c",
-  "filter.lfs.process=",
-  "-c",
-  "filter.lfs.smudge=",
-  "-c",
-  "filter.lfs.clean=",
-  "-c",
-  "filter.lfs.required=false",
-];
+const BASE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+
+/** The `-c` list that turns off each filter driver configured for this repository. */
+function safeArgs(runner, cwd) {
+  const listed = runner("git", ["config", "--name-only", "--get-regexp", "^filter\\."], { cwd });
+  const drivers = new Set(["lfs"]);
+  for (const key of String(listed.stdout ?? "").split("\n")) {
+    const m = /^filter\.(.+)\.[^.]+$/.exec(key.trim());
+    if (m) drivers.add(m[1]);
+  }
+  const off = [];
+  for (const d of drivers) {
+    for (const k of ["process", "smudge", "clean"]) off.push("-c", `filter.${d}.${k}=`);
+    off.push("-c", `filter.${d}.required=false`);
+  }
+  return [...BASE, ...off];
+}
 
 /** A checkout older than this was left by a run that was killed: the sweep removes it. */
 const STALE_MS = 24 * 60 * 60 * 1000;
@@ -40,11 +45,12 @@ export function createCheckouts({ runner, cwd, tmpDir, fetchUrl, fetchEnv, fs = 
   const mkdtemp = fs.mkdtempSync ?? mkdtempSync;
   const rm = fs.rmSync ?? rmSync;
   const mkdir = fs.mkdirSync ?? mkdirSync;
-  const git = (args, opts = {}) => runner("git", [...SAFE, ...args], { cwd, ...opts });
 
   return (sha) => {
     if (!/^[0-9a-f]{40}$/i.test(String(sha)))
       return { error: "the pull request's head is not a commit" };
+    const safe = safeArgs(runner, cwd);
+    const git = (args, opts = {}) => runner("git", [...safe, ...args], { cwd, ...opts });
     const root = resolve(tmpDir, "worktrees");
     let path;
     try {
@@ -83,7 +89,7 @@ export function createCheckouts({ runner, cwd, tmpDir, fetchUrl, fetchEnv, fs = 
       // No checkout inside `add`, so git runs no post-checkout hook; the files come from `reset`.
       const made = git(["worktree", "add", "--no-checkout", "--detach", path, sha]);
       return made.status === 0
-        ? runner("git", [...SAFE, "reset", "--hard", "--quiet"], { cwd: path })
+        ? runner("git", [...safe, "reset", "--hard", "--quiet"], { cwd: path })
         : made;
     };
     let added = add();
@@ -104,7 +110,7 @@ export function createCheckouts({ runner, cwd, tmpDir, fetchUrl, fetchEnv, fs = 
     let removed = false;
     return {
       path,
-      git: (args) => runner("git", [...SAFE, ...args], { cwd: path }),
+      git: (args) => runner("git", [...safe, ...args], { cwd: path }),
       remove: () => {
         if (removed) return;
         removed = true;

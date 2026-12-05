@@ -145,3 +145,33 @@ test("the engine's cleanup leaves the user's own worktrees alone, even one whose
     rmSync(away, { recursive: true, force: true });
   }
 });
+
+test("no filter driver runs while a head is checked out, whichever driver the head's .gitattributes names", () => {
+  const { dir, git } = repo();
+  const state = mkdtempSync(join(tmpdir(), "wt-state-"));
+  const marker = join(state, "filter-ran");
+  try {
+    // A driver in the host's config (git-crypt, nbstripout) and a head that routes every file to it.
+    git("config", "filter.crypt.smudge", `sh -c 'echo ran >> ${marker}; cat'`);
+    git("config", "filter.crypt.clean", "cat");
+    writeFileSync(join(dir, ".gitattributes"), "* filter=crypt\n");
+    git("add", ".");
+    git("commit", "-qm", "attributes");
+    const head = git("rev-parse", "HEAD");
+    // The control: plain git runs the driver for a worktree add.
+    const control = join(state, "control");
+    runner("git", ["worktree", "add", "--detach", control, head], { cwd: dir });
+    assert.ok(existsSync(marker), "the driver setup is live, so the test can fail");
+    rmSync(marker);
+    runner("git", ["worktree", "remove", "--force", control], { cwd: dir });
+    const made = createCheckouts({ runner, cwd: dir, tmpDir: state, fetchUrl: "unused" })(head);
+    assert.equal(made.error, undefined);
+    assert.equal(readFileSync(join(made.path, "f.txt"), "utf8"), "two");
+    made.git(["status", "--porcelain"]);
+    made.remove();
+    assert.ok(!existsSync(marker), "a filter driver ran");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true });
+  }
+});
