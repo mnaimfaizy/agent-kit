@@ -185,6 +185,7 @@ describe("the first live run wizard", () => {
       ],
       { encoding: "utf8" },
     );
+    assert.ifError(p.error);
     assert.equal(p.status, 0, `the workflow does not parse as YAML: ${p.stderr}`);
     const wf = JSON.parse(p.stdout);
     const trigger = wf.on ?? wf.true;
@@ -194,6 +195,26 @@ describe("the first live run wizard", () => {
     assert.match(run, /gh issue comment/);
     assert.match(run, /--body "lock-check: /);
     assert.equal(wf.jobs.comment.steps[0].env.GH_TOKEN, "${{ github.token }}");
+  });
+
+  it("the lock-check run guard compares run ids, not clocks, and tells a failed read from no new run", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fns = ["lock_check_latest_id", "lock_check_started_after"]
+      .map((n) => src.match(new RegExp(`${n}\\(\\) \\{[\\s\\S]*?\\n\\}\\n`))?.[0])
+      .join("\n");
+    assert.ok(!fns.includes("undefined"), "both helpers are in the wizard");
+    const rc = (latest, before) =>
+      spawnSync(
+        "bash",
+        ["-c", `gh() { ${latest}; }\n${fns}\nlock_check_started_after repo "$1"`, "x", before],
+        { encoding: "utf8" },
+      ).status;
+    assert.equal(rc("echo 105", "104"), 0, "a newer run id is this dispatch's run");
+    assert.equal(rc("echo 105", ""), 0, "no run before the dispatch, one now");
+    assert.equal(rc("echo 104", "104"), 1, "the same latest run: the dispatch started none");
+    assert.equal(rc("true", "104"), 1, "no run at all");
+    assert.equal(rc("return 1", "104"), 2, "a failed read is not 'no new run'");
+    assert.equal(rc("echo 105", "unknown"), 2, "an unreadable 'before' decides nothing");
   });
 
   it("the lease check counts an edit (expires moved forward, by comment id), not only a new comment", () => {

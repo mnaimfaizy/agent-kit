@@ -358,25 +358,33 @@ lock_check_errors() {
     | grep -iE 'HTTP 403|forbidden|resource not accessible|because issue is locked|issue is locked' || true
 }
 
-# lock_check_started_since REPO SINCE: succeeds only when the lock-check workflow's latest run was created at or
-# after SINCE (a UTC "%Y-%m-%dT%H:%M:%SZ" time taken just before the dispatch). A dispatch that started no run
-# says nothing about the lock, and an older run must not stand in for it, so Stage 5 asks only when this holds.
-# Returns 1 when there is no such run, and 2 when `gh run list` itself failed (an API error or an expired login),
-# which says nothing about the dispatch.
-lock_check_started_since() {
-  local created
-  created="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json createdAt --jq '.[0].createdAt // empty')" || return 2
-  [[ -n "$created" && ( "$created" > "$2" || "$created" == "$2" ) ]]
+# lock_check_latest_id REPO: prints the databaseId of the lock-check workflow's latest run (nothing when it has
+# none). Fails when `gh run list` itself fails (an API error or an expired login).
+lock_check_latest_id() {
+  gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty'
 }
 
-# lock_check_run REPO SINCE: the lock-check workflow's latest run and its conclusion, only when that run was
-# created at or after SINCE (see lock_check_started_since): an older run is not this dispatch's. Only a `failure`
+# lock_check_started_after REPO BEFORE: succeeds only when the latest lock-check run is newer than the run that
+# was latest before the dispatch (BEFORE is lock_check_latest_id's answer then, empty for none). Run ids only grow,
+# so no clock is compared: a skewed local clock cannot hide this dispatch's run. A dispatch that started no run
+# says nothing about the lock, and an older run must not stand in for it, so Stage 5 asks only when this holds.
+# Returns 1 when there is no newer run, and 2 when the run list could not be read now or before the dispatch
+# (BEFORE is "unknown"), which says nothing about the dispatch.
+lock_check_started_after() {
+  local latest
+  [[ "$2" != "unknown" ]] || return 2
+  latest="$(lock_check_latest_id "$1")" || return 2
+  [[ -n "$latest" && "$latest" -gt "${2:-0}" ]]
+}
+
+# lock_check_run REPO BEFORE: the lock-check workflow's latest run and its conclusion, only when that run is newer
+# than BEFORE (see lock_check_started_after): an older run is not this dispatch's. Only a `failure`
 # prints log lines (the error forms above): a success is decided by the comment list (lock_check_show), not by the log.
 lock_check_run() {
   local rc=0
-  lock_check_started_since "$1" "$2" || rc=$?
+  lock_check_started_after "$1" "$2" || rc=$?
   if [[ "$rc" -ne 0 ]]; then
-    echo "no run since $2: the dispatch itself failed, or the run list could not be read (not a refusal)"
+    echo "no new run: the dispatch itself failed, or the run list could not be read (not a refusal)"
     return 0
   fi
   gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId,status,conclusion \
@@ -567,10 +575,11 @@ say "issue. The merge gate's trip marker and the sweep's budget notices are writ
 say "workflow added in Stage 4 comments on the control issue with that token."
 run_write "lock the control issue on $SCRATCH_REPO (PUT .../issues/<n>/lock)" lock_control_issue "$SCRATCH_REPO"
 run_read "the control issue's lock state (must be locked=true before the check counts)" lock_state "$SCRATCH_REPO"
-LOCK_CHECK_SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+LOCK_CHECK_BEFORE="unknown"
+is_dry || LOCK_CHECK_BEFORE="$(lock_check_latest_id "$SCRATCH_REPO")" || LOCK_CHECK_BEFORE="unknown"
 run_write "dispatch the lock-check workflow on $SCRATCH_REPO" lock_check_dispatch "$SCRATCH_REPO"
 pause "Press Enter once the lock-check run has finished ('gh run list --repo $SCRATCH_REPO')"
-run_read "the lock-check run and its conclusion (error lines only when it failed)" lock_check_run "$SCRATCH_REPO" "$LOCK_CHECK_SINCE"
+run_read "the lock-check run and its conclusion (error lines only when it failed)" lock_check_run "$SCRATCH_REPO" "$LOCK_CHECK_BEFORE"
 run_read "the control issue's comments (author, first line)" lock_check_show "$SCRATCH_REPO"
 say "Proof (only with locked=true above): the run's conclusion is 'success' AND a comment by github-actions[bot]"
 say "starts 'lock-check:' in the list. The run's log never decides a success."
@@ -588,9 +597,9 @@ if is_dry; then
   note "dry run: would ask whether the GITHUB_TOKEN comment was accepted on the locked issue."
 else
   started=0
-  lock_check_started_since "$SCRATCH_REPO" "$LOCK_CHECK_SINCE" || started=$?
+  lock_check_started_after "$SCRATCH_REPO" "$LOCK_CHECK_BEFORE" || started=$?
   if [[ "$started" -eq 2 ]]; then
-    warn "could not read the lock-check runs on $SCRATCH_REPO (an API error or an expired 'gh' login), so there is no lock result to confirm (LOCK_CHECK_GITHUB_TOKEN stays 'not confirmed')."
+    warn "could not read the lock-check runs on $SCRATCH_REPO before or after the dispatch (an API error or an expired 'gh' login), so there is no lock result to confirm (LOCK_CHECK_GITHUB_TOKEN stays 'not confirmed')."
   elif [[ "$started" -ne 0 ]]; then
     warn "the lock-check dispatch started no new run, so there is no lock result to confirm (LOCK_CHECK_GITHUB_TOKEN stays 'not confirmed')."
     warn "A scratch repo set up before #678 still has a lock-check.yml that does not parse. The ruleset blocks a direct push, so fix it by hand through a pull request (docs/factory/setup.md says how), dispatch it, and read the result yourself: this run does not go back."
