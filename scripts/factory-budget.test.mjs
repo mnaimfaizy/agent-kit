@@ -518,6 +518,44 @@ test("an edited Claim of any kind has its editor read, and a day with no edited 
   assert.equal(untouched.calls.filter((c) => c[1] === "graphql").length, 0);
 });
 
+test("only the engine's edited Claims have their editor read, so an outsider's comment cannot stop the read", () => {
+  const body =
+    "<!-- factory:claim v=1 engine=workflow claim=x4 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z -->";
+  const outsider = {
+    id: 21,
+    node_id: "IC_21",
+    issue_url: "https://api.github.com/repos/o/r/issues/4",
+    user: { login: "stranger" },
+    body,
+    created_at: "2026-12-02T08:00:00Z",
+    updated_at: "2026-12-02T08:40:00Z",
+  };
+  const calls = [];
+  const gh = (args) => {
+    calls.push(args);
+    // A deleted outsider comment would make a GraphQL read of it fail.
+    if (args[1] === "graphql") return { status: 1, stdout: "", stderr: "not found" };
+    return { status: 0, stdout: JSON.stringify([[outsider]]), stderr: "" };
+  };
+  const found = createGithubTracker({ gh, repo: "o/r" }).readReleases("2026-12-02T00:00:00Z", {
+    isEngine,
+  });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].editor, null);
+  assert.equal(calls.filter((c) => c[1] === "graphql").length, 0);
+  // The shell hands the engine's identity to the read.
+  let seen;
+  const tracker = fakeTracker({ issues: [queued] });
+  const readReleases = tracker.readReleases;
+  tracker.readReleases = (since, options) => {
+    seen = options;
+    return readReleases(since);
+  };
+  sweepWith(tracker, { budget: { daily_tokens: 5_000_000, notify: [] } });
+  assert.equal(seen.isEngine(BOT), true);
+  assert.equal(seen.isEngine("stranger"), false);
+});
+
 // ---- QA counts 0 ----
 
 test("only QA spends no tokens, and a QA release writes tokens=0, so this fails when QA starts spending", () => {

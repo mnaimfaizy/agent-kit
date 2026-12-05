@@ -418,9 +418,9 @@ export function createGithubTracker({ gh, repo }) {
      * issue the sweep did not read): `[{ issue, id, author, body, createdAt, updatedAt, editor }]`.
      * Only comments that carry the release or the Claim marker are kept. The REST read does not
      * name an editor, so `editor` is read (GraphQL) only for a Claim whose `updated_at` is after its `created_at`, and is null
-     * elsewhere. A failed read throws.
+     * elsewhere, and is read only for the engine's own Claims (`isEngine(login)`, given as `{ isEngine }`; an outsider's comment cannot make the read fail). A failed read throws.
      */
-    readReleases(sinceIso) {
+    readReleases(sinceIso, { isEngine = () => true } = {}) {
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(String(sinceIso))) {
         throw new Error(`not a UTC time: ${JSON.stringify(sinceIso)}`);
       }
@@ -446,6 +446,7 @@ export function createGithubTracker({ gh, repo }) {
       const edited = kept.filter(
         (c) =>
           String(c.body ?? "").includes("<!-- factory:claim ") &&
+          isEngine(c.user?.login ?? "") &&
           Date.parse(c.updated_at) !== Date.parse(c.created_at),
       );
       for (let from = 0; from < edited.length; from += 100) {
