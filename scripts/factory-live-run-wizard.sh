@@ -358,12 +358,13 @@ lock_check_errors() {
     | grep -iE 'HTTP 403|forbidden|resource not accessible|because issue is locked|issue is locked' || true
 }
 
-# lock_check_has_run REPO: succeeds only when the lock-check workflow has a run (a dispatch that started none
-# says nothing about the lock, so Stage 5 must not ask about it).
-lock_check_has_run() {
-  local id
-  id="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty')" || return 1
-  [[ -n "$id" ]]
+# lock_check_started_since REPO SINCE: succeeds only when the lock-check workflow's latest run was created at or
+# after SINCE (a UTC "%Y-%m-%dT%H:%M:%SZ" time taken just before the dispatch). A dispatch that started no run
+# says nothing about the lock, and an older run must not stand in for it, so Stage 5 asks only when this holds.
+lock_check_started_since() {
+  local created
+  created="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json createdAt --jq '.[0].createdAt // empty')" || return 1
+  [[ -n "$created" && ( "$created" > "$2" || "$created" == "$2" ) ]]
 }
 
 # lock_check_run REPO: the lock-check workflow's latest run and its conclusion. Only a `failure` prints log
@@ -557,6 +558,7 @@ say "issue. The merge gate's trip marker and the sweep's budget notices are writ
 say "workflow added in Stage 4 comments on the control issue with that token."
 run_write "lock the control issue on $SCRATCH_REPO (PUT .../issues/<n>/lock)" lock_control_issue "$SCRATCH_REPO"
 run_read "the control issue's lock state (must be locked=true before the check counts)" lock_state "$SCRATCH_REPO"
+LOCK_CHECK_SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 run_write "dispatch the lock-check workflow on $SCRATCH_REPO" lock_check_dispatch "$SCRATCH_REPO"
 pause "Press Enter once the lock-check run has finished ('gh run list --repo $SCRATCH_REPO')"
 run_read "the lock-check run and its conclusion (error lines only when it failed)" lock_check_run "$SCRATCH_REPO"
@@ -575,9 +577,9 @@ note "The lock-check workflow stays in the scratch repository: it only runs when
 LOCK_CHECK_GITHUB_TOKEN="not confirmed"
 if is_dry; then
   note "dry run: would ask whether the GITHUB_TOKEN comment was accepted on the locked issue."
-elif ! lock_check_has_run "$SCRATCH_REPO"; then
-  warn "the lock-check dispatch started no run, so there is no lock result to confirm (LOCK_CHECK_GITHUB_TOKEN stays 'not confirmed')."
-  warn "A scratch repo set up before #678 still has a lock-check.yml that does not parse: delete it or rewrite it (see docs/factory/setup.md), then rerun this stage."
+elif ! lock_check_started_since "$SCRATCH_REPO" "$LOCK_CHECK_SINCE"; then
+  warn "the lock-check dispatch started no new run, so there is no lock result to confirm (LOCK_CHECK_GITHUB_TOKEN stays 'not confirmed')."
+  warn "A scratch repo set up before #678 still has a lock-check.yml that does not parse: delete it or rewrite it in the scratch clone and push (docs/factory/setup.md says how), then rerun the wizard from Stage 5."
 elif confirm "Was the GITHUB_TOKEN comment ACCEPTED on the locked control issue (locked=true, a github-actions[bot] 'lock-check:' comment)?"; then
   LOCK_CHECK_GITHUB_TOKEN="accepted"
 fi
