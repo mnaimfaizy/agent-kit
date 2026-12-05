@@ -86,7 +86,9 @@ import {
   credentialProblems,
   effectiveConfig,
   effectivePlaces,
+  main as adapterMain,
   readQaConfig,
+  runProblems,
   validatePlan,
 } from "./adapter.mjs";
 
@@ -1942,9 +1944,9 @@ export function main(argv, io = {}) {
       "usage: node report.mjs read <report> [--plan <plan>] | " +
       "merge <base-report> --with <scoped-report> --delegation <id> [--scenarios <S1,S2>] [--plan <plan>] | " +
       "find --login <login> [--head <sha>] < comments | stale --head <sha> < body | " +
-      "comment <report> [--link p=url]… | summary <comment> | " +
+      "comment <report> [--link p=url]… [--answers <file>] | summary <comment> [--answers <file>] | " +
       "tracker <report> --issue-body <file> [--link p=url]… | evidence <report> [--pick <path>]… " +
-      "[--visibility <v>] [--release missing|prerelease|release] [--github <owner/name>]   [--repo <dir>]\n",
+      "[--visibility <v>] [--release missing|prerelease|release] [--github <owner/name>] [--answers <file>]   [--repo <dir>]\n",
   };
 
   if (command === "find") {
@@ -2044,11 +2046,27 @@ export function main(argv, io = {}) {
     }
     return { code: result.problems.length ? 1 : 0, out: json(result) };
   }
+  let answerPlaces;
+  let answerEffective;
+  if (["summary", "comment", "evidence"].includes(command) && argv.includes("--answers")) {
+    const [answersFile] = option(argv, "--answers");
+    if (answersFile === undefined || answersFile.startsWith("--")) return usage;
+    const checked = adapterMain(
+      ["check", "--for", "plan", "--answers", answersFile, "--repo", repo],
+      { read: io.read },
+    );
+    if (checked.code !== 0) return checked;
+    answerEffective = JSON.parse(checked.out).effective;
+    answerPlaces = answerEffective.places;
+  }
+
   if (command === "summary") {
     const config = loadConfig();
     if (config.problems)
       return { code: 1, out: json({ path: config.path, problems: config.problems }) };
-    const result = parseSummary(text, { places: effectivePlaces(config.config) });
+    const result = parseSummary(text, {
+      places: answerPlaces === undefined ? effectivePlaces(config.config) : answerPlaces,
+    });
     return { code: result.problems.length ? 1 : 0, out: json(result) };
   }
   if (command === "comment" || command === "tracker") {
@@ -2059,7 +2077,7 @@ export function main(argv, io = {}) {
         return { code: 1, out: json({ path: config.path, problems: config.problems }) };
       result = reportComment(text, {
         links: parseLinks(argv),
-        places: effectivePlaces(config.config),
+        places: answerPlaces === undefined ? effectivePlaces(config.config) : answerPlaces,
       });
     } else {
       const issuePath = option(argv, "--issue-body")[0];
@@ -2089,7 +2107,16 @@ export function main(argv, io = {}) {
   );
   if (loaded.runProblems.length)
     return { code: 1, out: json({ path: loaded.path, problems: loaded.runProblems }) };
-  const { working_dir: workingDir, run } = effectiveConfig(loaded.config);
+  const effective = answerEffective ?? effectiveConfig(loaded.config);
+  if (answerEffective) {
+    const problems = runProblems({ working_dir: effective.working_dir, run: effective.run });
+    if (problems.length)
+      return {
+        code: 1,
+        out: json({ path: loaded.path, problems: problems.map((p) => `the answers: ${p}`) }),
+      };
+  }
+  const { working_dir: workingDir, run } = effective;
   const exists =
     io.exists ??
     ((path) => {

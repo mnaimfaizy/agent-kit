@@ -89,6 +89,8 @@ With no rule matching, or no `publish` key, the plan stays in the working copy. 
 
 ## Places
 
+For run-only readiness Places, pass the same `--answers <file>` used by `check --for plan` to `adapter.mjs plan`. The file is validated and must be inside the merged `working_dir`. Without it, the config supplies the Places.
+
 An item left for a person (a `Review:` box in the plan) carries a **Place**: where a person checks it. `qa-plan` writes each box as `Review: [<place>] <text>`, picking the Place from this list, and `adapter.mjs plan` refuses a box whose Place is not in it. `manual-qa` posts the items under their Places, and counts the ones in a Place that holds a merge as `left-for-person` in the posted header, and the rest as `deferred` (ADR 0033).
 
 ```yml
