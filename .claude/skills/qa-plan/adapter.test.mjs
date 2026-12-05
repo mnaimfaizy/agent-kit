@@ -1459,3 +1459,37 @@ test("`report` is read by the run check too, and a config with it has no run pro
   assert.deepEqual(read.runProblems, []);
   assert.match(yaml("report:", "  nope: 1").runProblems.join("\n"), /`report\.nope`: unknown key/);
 });
+
+test("plan validates Places from readiness answers", () => {
+  const repo = answersRepo({
+    "tmp/qa/answers.json": { report: { places: ["dev", "prod"], holds: ["dev"] } },
+  });
+  const plan = GOOD4.replace(
+    "## Sign-off checklist",
+    "## Sign-off checklist\n\n- [ ] Review: [dev] Check the copy",
+  );
+  const run = (text, answers = true) =>
+    main(["plan", ...(answers ? ["--answers", "tmp/qa/answers.json"] : []), "--repo", repo], {
+      stdin: () => text,
+    });
+  assert.equal(run(plan).code, 0);
+  assert.equal(run(plan, false).code, 1);
+  assert.equal(run(plan.replace("Review: [dev]", "Review: [unknown]")).code, 1);
+});
+
+test("run readiness validates a plan with separate readiness answers", () => {
+  const repo = answersRepo({
+    "tmp/qa/readiness.json": { report: { places: ["dev", "prod"], holds: ["dev"] } },
+  });
+  const plan = GOOD4.replace(
+    "## Sign-off checklist",
+    "## Sign-off checklist\n\n- [ ] Review: [dev] Check the copy",
+  );
+  const run = (args) =>
+    main(["check", "--for", "run", "--plan", "plan.md", "--repo", repo, ...args], {
+      readFile: () => plan,
+      tools: () => ({ chromium: false, ffmpeg: false }),
+    });
+  assert.equal(run([]).code, 1);
+  assert.equal(run(["--readiness-answers", "tmp/qa/readiness.json"]).code, 0);
+});
