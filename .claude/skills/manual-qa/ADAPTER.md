@@ -487,3 +487,5 @@ Capture is the default and needs no question: every scenario that runs (any of t
 ## Capture rules
 
 A QA Plan's Run brief inlines the _Capture rules_ of every Hazard pack that matched the change (`qa-plan` copies them in). `manual-qa` obeys them while it captures evidence, without opening the packs: the plan alone is enough. They add to the baseline rules that bind every capture: never a password field with a value in it, a one-time code, or any sign-in value. A Run brief whose **Capture rules** are `None.` means those baseline rules only, not that nothing is captured.
+
+For run-only readiness Places, pass `--answers <file>` to `adapter.mjs plan` and `report.mjs comment`, `summary`, and `evidence`. Pass the same file as `--readiness-answers <file>` to `adapter.mjs check --for run --plan`, separately from its run-needs `--answers` file. Each readiness file is validated and must be inside the merged `working_dir`. Without it, the config supplies the Places.

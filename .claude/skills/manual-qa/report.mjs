@@ -86,6 +86,7 @@ import {
   credentialProblems,
   effectiveConfig,
   effectivePlaces,
+  main as adapterMain,
   readQaConfig,
   validatePlan,
 } from "./adapter.mjs";
@@ -1942,9 +1943,9 @@ export function main(argv, io = {}) {
       "usage: node report.mjs read <report> [--plan <plan>] | " +
       "merge <base-report> --with <scoped-report> --delegation <id> [--scenarios <S1,S2>] [--plan <plan>] | " +
       "find --login <login> [--head <sha>] < comments | stale --head <sha> < body | " +
-      "comment <report> [--link p=url]… | summary <comment> | " +
+      "comment <report> [--link p=url]… [--answers <file>] | summary <comment> [--answers <file>] | " +
       "tracker <report> --issue-body <file> [--link p=url]… | evidence <report> [--pick <path>]… " +
-      "[--visibility <v>] [--release missing|prerelease|release] [--github <owner/name>]   [--repo <dir>]\n",
+      "[--visibility <v>] [--release missing|prerelease|release] [--github <owner/name>] [--answers <file>]   [--repo <dir>]\n",
   };
 
   if (command === "find") {
@@ -2044,11 +2045,23 @@ export function main(argv, io = {}) {
     }
     return { code: result.problems.length ? 1 : 0, out: json(result) };
   }
+  let answerPlaces;
+  if (["summary", "comment", "evidence"].includes(command) && argv.includes("--answers")) {
+    const checked = adapterMain(
+      ["check", "--for", "plan", "--answers", ...option(argv, "--answers"), "--repo", repo],
+      { read: io.read },
+    );
+    if (checked.code !== 0) return checked;
+    answerPlaces = JSON.parse(checked.out).effective.places;
+  }
+
   if (command === "summary") {
     const config = loadConfig();
     if (config.problems)
       return { code: 1, out: json({ path: config.path, problems: config.problems }) };
-    const result = parseSummary(text, { places: effectivePlaces(config.config) });
+    const result = parseSummary(text, {
+      places: answerPlaces === undefined ? effectivePlaces(config.config) : answerPlaces,
+    });
     return { code: result.problems.length ? 1 : 0, out: json(result) };
   }
   if (command === "comment" || command === "tracker") {
@@ -2059,7 +2072,7 @@ export function main(argv, io = {}) {
         return { code: 1, out: json({ path: config.path, problems: config.problems }) };
       result = reportComment(text, {
         links: parseLinks(argv),
-        places: effectivePlaces(config.config),
+        places: answerPlaces === undefined ? effectivePlaces(config.config) : answerPlaces,
       });
     } else {
       const issuePath = option(argv, "--issue-body")[0];

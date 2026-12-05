@@ -6,7 +6,8 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -2825,4 +2826,54 @@ test("mergeReports groups each Review line with its (checked under R<n>) ruling 
     { text: "[local] Check A", ruling: "R4" },
     { text: "[local] Check B", ruling: null },
   ]);
+});
+
+test("report commands use readiness Places and reject unsafe answers", () => {
+  const repo = mkdtempSync(join(tmpdir(), "report-answers-"));
+  try {
+    mkdirSync(join(repo, "tmp", "qa"), { recursive: true });
+    const file = join(repo, "tmp", "qa", "answers.json");
+    const args = ["--answers", "tmp/qa/answers.json", "--repo", repo];
+    const write = (report) => writeFileSync(file, JSON.stringify({ report }));
+    const report = withReviews(
+      "- Review, for a person: [dev] read it",
+      "- Review, for a person: [prod] read it",
+    );
+    write({ places: ["dev", "prod"], holds: ["dev"] });
+    const comment = main(["comment", "r", ...args], { readFile: () => report });
+    assert.equal(comment.code, 0, comment.out);
+    assert.match(comment.out, /left-for-person=1; deferred=1/);
+    assert.equal(main(["summary", "c", ...args], { readFile: () => comment.out }).code, 0);
+    assert.equal(main(["summary", "c", "--repo", repo], { readFile: () => comment.out }).code, 1);
+    write({ places: ["dev", "prod"], holds: ["dev", "prod"] });
+    assert.equal(main(["summary", "c", ...args], { readFile: () => comment.out }).code, 1);
+    write({ places: "none" });
+    const off = main(["comment", "r", ...args], {
+      readFile: () => withReviews("- Review, for a person: read it"),
+    });
+    assert.equal(off.code, 0, off.out);
+    assert.equal(main(["summary", "c", ...args], { readFile: () => off.out }).code, 0);
+    assert.equal(main(["evidence", "r", ...args], { readFile: () => PASSED }).code, 0);
+    writeFileSync(join(repo, "outside.json"), JSON.stringify({ report: { places: "none" } }));
+    for (const command of ["comment", "summary", "evidence"]) {
+      assert.equal(
+        main([command, "r", "--answers", "outside.json", "--repo", repo], {
+          readFile: () => PASSED,
+        }).code,
+        2,
+      );
+      writeFileSync(file, "{");
+      assert.equal(main([command, "r", ...args], { readFile: () => PASSED }).code, 2);
+      assert.equal(
+        main([command, "r", "--answers", "missing.json", "--repo", repo], {
+          readFile: () => PASSED,
+        }).code,
+        2,
+      );
+      write({ places: ["dev"], holds: ["missing"] });
+      assert.equal(main([command, "r", ...args], { readFile: () => PASSED }).code, 1);
+    }
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });

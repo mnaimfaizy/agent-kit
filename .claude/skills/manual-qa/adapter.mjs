@@ -3560,7 +3560,7 @@ export function main(argv, io = {}) {
     code: 2,
     out:
       "usage: node adapter.mjs check --for plan [--answers <file.json>] | check --for run [--plan <file>] [--host <name>=<typed host>]… [--answers <file.json> [--answers-base <branch> --base <branch>]] | " +
-      "plan [<file>] < plan.md | host <url> [--target stack|url] [--confirmed <host>] | " +
+      "plan [<file>] [--answers <file.json>] < plan.md | host <url> [--target stack|url] [--confirmed <host>] | " +
       "hazards < changed-paths | " +
       "delivery [--label <name>]… | render [--write [--drop-comments]] < answers.json | " +
       "where <skill>   " +
@@ -3577,16 +3577,22 @@ export function main(argv, io = {}) {
         return null;
       }
     });
-  const readPlan = (path) => {
+  const readPlan = (path, places = effectivePlaces(loaded.config)) => {
     const text = path === undefined ? stdin() : readFile(path);
     if (text === null) return { plan: null, problems: [`${path}: no such file`] };
     // Each `Review:` box's Place is checked against the configured ones (ADR 0033).
-    return validatePlan(text, { places: effectivePlaces(loaded.config) });
+    return validatePlan(text, { places });
   };
 
   if (command === "where") return whichCopyCommand(argv, io) ?? usage;
   if (command === "plan") {
-    const result = readPlan(argv[1] && !argv[1].startsWith("--") ? argv[1] : undefined);
+    let places = effectivePlaces(loaded.config);
+    if (withAnswers) {
+      const checked = checkPlanAnswers(argv, repo, loaded) ?? usage;
+      if (checked.code !== 0) return checked;
+      places = JSON.parse(checked.out).effective.places;
+    }
+    const result = readPlan(argv[1] && !argv[1].startsWith("--") ? argv[1] : undefined, places);
     return { code: result.problems.length ? 1 : 0, out: json(result) };
   }
   if (command === "host") {
@@ -3630,7 +3636,14 @@ export function main(argv, io = {}) {
     const section = option(argv, "--for")[0];
     if (section === "run") {
       const planPath = option(argv, "--plan")[0];
-      const planned = planPath === undefined ? null : readPlan(planPath);
+      let places = effectivePlaces(loaded.config);
+      if (argv.includes("--readiness-answers")) {
+        const files = option(argv, "--readiness-answers");
+        const checked = checkPlanAnswers(["--answers", ...files], repo, loaded) ?? usage;
+        if (checked.code !== 0) return checked;
+        places = JSON.parse(checked.out).effective.places;
+      }
+      const planned = planPath === undefined ? null : readPlan(planPath, places);
       if (argv.includes("--answers"))
         return (
           checkRunAnswers(argv, repo, loaded, {
