@@ -273,6 +273,181 @@ describe("the first live run wizard", () => {
     assert.match(fresh.stdout, /only a post/);
   });
 
+  it("prints the optional Run Record step in a dry run: both writes planned, none made, and it says skipping leaves both unset", () => {
+    const r = run(sandbox(), { dry: true, input: "y\n" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /OPTIONAL, and you can skip it/);
+    assert.match(r.out, /Skipping leaves both unset/);
+    assert.match(r.out, /gh secret set AGENT_KIT_RECORDS_TOKEN --repo owner\/scratch/);
+    assert.match(r.out, /gh variable set AGENT_KIT_RECORDS_SINK/);
+    assert.match(r.out, /docs\/factory\/setup\.md#secrets-and-variables/);
+    assert.deepEqual(r.calls, [], "a dry run called a tool");
+    // The token goes to gh's own prompt: the stages never read one.
+    assert.doesNotMatch(r.out, /AGENT_KIT_RECORDS_TOKEN=|--body .*TOKEN/);
+  });
+
+  it("leaves both Run Record settings unset when the maintainer says no", () => {
+    const r = run(sandbox({ exit: 0 }), { dry: false, input: "n\n" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /AGENT_KIT_RECORDS_SINK and AGENT_KIT_RECORDS_TOKEN stay unset/);
+    assert.deepEqual(
+      r.calls.filter((c) => /AGENT_KIT_RECORDS/.test(c)),
+      [],
+    );
+  });
+
+  it("refuses a Run Record sink that is not an owner/name before it reaches gh, and sets neither value", () => {
+    // Every prompt answers "y", so the sink repository is "y".
+    const r = run(sandbox({ exit: 0 }), { dry: false, input: "y\n" });
+    assert.match(r.out, /y is not an owner\/name\. Nothing was set/);
+    assert.deepEqual(
+      r.calls.filter((c) => /AGENT_KIT_RECORDS|repo view/.test(c)),
+      [],
+    );
+  });
+});
+
+/**
+ * The Run Record step, run alone: the functions are lifted out of the script and run against a fake
+ * `gh` and the library's helpers, so each refusal and each order can be driven without the 15 stages.
+ */
+describe("the wizard's Run Record step", () => {
+  const src = readFileSync(WIZARD, "utf8");
+  const fn = (name) => {
+    const text = src.match(new RegExp(`\\n${name}\\(\\) \\{[\\s\\S]*?\\n\\}\\n`))?.[0];
+    assert.ok(text, `${name} is in the wizard`);
+    return text;
+  };
+  const FUNCTIONS = [fn("sink_repo_ok"), fn("sink_visibility"), fn("records_sink_step")].join("\n");
+
+  /** Run the step with `answers` on stdin; `view` is the fake `gh repo view` answer, `secret` whether the token write works. */
+  function step({
+    answers = "y\nacme/records\n",
+    view = "true",
+    viewFails = "",
+    secret = true,
+    variable = true,
+    dry = false,
+  } = {}) {
+    const script = `
+      DONE_WRITES=(); SKIPPED=()
+      say() { printf '%s\\n' "$*"; }
+      note() { printf '%s\\n' "$*"; }
+      warn() { printf 'WARN %s\\n' "$*"; }
+      is_dry() { [[ "$DRY" == 1 ]]; }
+      confirm() { local r=""; read -r r || true; [[ "$r" =~ ^[Yy] ]]; }
+      ask() { local v=""; read -r v || return 1; printf -v "$1" '%s' "$v"; }
+      run_write() { local what="$1"; shift; echo "WRITE: $*"
+        case "$*" in
+          *"secret set"*) [[ "$SECRET_OK" == 1 ]] && DONE_WRITES+=("$what") ;;
+          *"variable set"*) [[ "$VAR_OK" == 1 ]] && DONE_WRITES+=("$what") ;;
+        esac; return 0; }
+      gh() { echo "$*" >> "$GHLOG"
+        if [[ -n "$VIEW_FAILS" ]]; then echo "$VIEW_FAILS" >&2; return 1; fi
+        echo "$VIEW"; }
+      ${FUNCTIONS}
+      records_sink_step acme/app
+    `;
+    const ghlog = join(mkdtempSync(join(tmpdir(), "wizard-sink-")), "gh.log");
+    roots.push(dirname(ghlog));
+    const r = spawnSync("bash", ["-c", script], {
+      input: answers,
+      encoding: "utf8",
+      env: {
+        PATH: "/usr/bin:/bin",
+        GHLOG: ghlog,
+        DRY: dry ? "1" : "0",
+        VIEW: view,
+        VIEW_FAILS: viewFails,
+        SECRET_OK: secret ? "1" : "0",
+        VAR_OK: variable ? "1" : "0",
+      },
+    });
+    const lines = `${r.stdout}${r.stderr}`;
+    return {
+      status: r.status,
+      out: lines,
+      writes: lines.split("\n").filter((l) => l.startsWith("WRITE:")),
+      gh: existsSync(ghlog) ? readFileSync(ghlog, "utf8").trim().split("\n") : [],
+    };
+  }
+
+  it("sets the token first and the sink second, for a private repository, and passes no token", () => {
+    const r = step();
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.writes, [
+      "WRITE: gh secret set AGENT_KIT_RECORDS_TOKEN --repo acme/app",
+      "WRITE: gh variable set AGENT_KIT_RECORDS_SINK --body acme/records --repo acme/app",
+    ]);
+  });
+
+  it("refuses a public sink and sets neither", () => {
+    const r = step({ view: "false" });
+    assert.deepEqual(r.writes, []);
+    assert.match(r.out, /acme\/records is public.*Nothing was set/);
+  });
+
+  it("refuses a sink that does not exist, saying it may also be one this login cannot see", () => {
+    const r = step({
+      viewFails: "GraphQL: Could not resolve to a Repository with the name 'acme/records'.",
+    });
+    assert.deepEqual(r.writes, []);
+    assert.match(r.out, /does not exist, or this gh login cannot see it/);
+  });
+
+  it("does not call a repository missing or public when gh failed for another reason", () => {
+    const r = step({ viewFails: "error connecting to api.github.com" });
+    assert.deepEqual(r.writes, []);
+    assert.match(r.out, /could not read acme\/records \(error connecting to api\.github\.com\)/);
+    assert.doesNotMatch(r.out, /does not exist|is public/);
+  });
+
+  it("reads a visibility gh did not give as unreadable, not as private", () => {
+    const r = step({ view: "" });
+    assert.deepEqual(r.writes, []);
+    assert.match(r.out, /could not read acme\/records \(gh gave no visibility\)/);
+  });
+
+  it("refuses a name that could be read as a gh flag or a path, before any gh call", () => {
+    for (const bad of ["--web", "records", "acme/..", "acme/a/b", "-x/y"]) {
+      const r = step({ answers: `y\n${bad}\n` });
+      assert.deepEqual(r.writes, [], bad);
+      assert.deepEqual(r.gh, [], bad);
+      assert.match(r.out, /not an owner\/name/, bad);
+    }
+  });
+
+  it("sets no sink variable when the token write is declined or fails", () => {
+    const r = step({ secret: false });
+    assert.deepEqual(r.writes, ["WRITE: gh secret set AGENT_KIT_RECORDS_TOKEN --repo acme/app"]);
+    assert.match(r.out, /both settings are unset/);
+  });
+
+  it("says the token is set but the sink is not when only the variable write fails", () => {
+    const r = step({ variable: false });
+    assert.equal(r.writes.length, 2);
+    assert.match(r.out, /the token is set, but AGENT_KIT_RECORDS_SINK is not/);
+    assert.match(
+      r.out,
+      /gh variable set AGENT_KIT_RECORDS_SINK --body acme\/records --repo acme\/app/,
+    );
+  });
+
+  it("asks nothing and writes nothing when declined, or when no repository is given", () => {
+    assert.deepEqual(step({ answers: "n\n" }).writes, []);
+    const none = step({ answers: "y\n\n" });
+    assert.deepEqual(none.writes, []);
+    assert.match(none.out, /both settings stay unset/);
+  });
+
+  it("in a dry run reads no answer and calls no gh, only prints the two planned writes", () => {
+    const r = step({ dry: true, answers: "" });
+    assert.deepEqual(r.gh, []);
+    assert.equal(r.writes.length, 2);
+  });
+});
+
+describe("the first live run wizard, continued", () => {
   it("names whose step each stage is and what proves each fake-only part", () => {
     const r = run(sandbox(), { dry: true, input: "\n" });
     assert.equal((r.out.match(/Whose step:/g) ?? []).length, STAGES);
