@@ -283,6 +283,14 @@ describe("the docker driver's exec", () => {
     assert.equal(root[root.indexOf("--user") + 1], "root");
   });
 
+  it("answers the Stage's `id -u` check with uid 1000, not root: the check runs with no user asked for", async () => {
+    const { driver, calls } = recordedDriver();
+    await driver.exec("id -u", { workdir: null });
+    const args = calls[0].args;
+    assert.equal(args[args.indexOf("--user") + 1], "1000:1000");
+    assert.equal(args.at(-1), "id -u");
+  });
+
   it("gives uid 1000 a passwd entry and a home as root when the sandbox starts, and again when it is renewed", async () => {
     const { driver, calls } = recordedDriver();
     await driver.start({ registries: [] }).catch(() => {});

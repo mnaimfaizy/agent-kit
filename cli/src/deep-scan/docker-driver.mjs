@@ -52,8 +52,8 @@ import { singleFileOf } from "./tar.mjs";
  * home /home/agent, as in a Docker Sandboxes template (sbx-driver.mjs). A user that is not
  * root is what lets the factory-mode Stage's Snapshot stay read-only to the agent (ADR 0039).
  */
-export const AGENT_USER = "1000:1000";
-export const AGENT_HOME = "/home/agent";
+const AGENT_USER = "1000:1000";
+const AGENT_HOME = "/home/agent";
 
 /**
  * Run as root once the sandbox is up: give uid 1000 a passwd entry (a harness may ask the
