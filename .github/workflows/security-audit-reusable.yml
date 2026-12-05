@@ -338,6 +338,19 @@ jobs:
             echo "launcher=$launcher"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Refuse a Factory audit off the Launcher
+        # The Factory's limits are enforced by the Launcher only, and its
+        # security verdict is trusted only when they were. A harness on
+        # claude-code-action cannot enforce them, and its run would resolve
+        # `clean` unbounded, so it is refused before the agent starts.
+        if: ${{ inputs.factory && steps.settings.outputs.launcher != 'true' }}
+        env:
+          HARNESS: ${{ steps.settings.outputs.harness }}
+        shell: bash
+        run: |
+          echo "::error title=Factory security needs the Launcher::The Factory's security Stage runs on the Launcher only, which enforces its limits. The $HARNESS harness runs on claude-code-action here. Set AGENT_KIT_SECURITY_AUDIT_HARNESS to codex."
+          exit 1
+
       - name: Gate
         id: gate
         env:

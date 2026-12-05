@@ -4,8 +4,11 @@ and that a draft pull request opens only through the trusted opener.
 """
 
 import json
+import os
 import re
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -287,3 +290,83 @@ def test_verify_runs_in_the_sandbox_with_no_agent() -> None:
         mine = step(verify, name)
         theirs = step(jobs()["launch"], name)
         assert mine.get("run") == theirs.get("run") and mine.get("uses") == theirs.get("uses"), name
+
+
+GOOD_FLAGS = "--max-turns 40 --max-tokens 2000000 --scan-minutes 30"
+
+
+def run_factory_launch(tmp: Path, flags: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """The launch step as a Factory run, with a fake `agent-kit` that records its arguments."""
+    fake = tmp / "agent-kit"
+    fake.write_text(f'#!/usr/bin/env bash\nprintf \'%s\\n\' "$@" > "{tmp}/args"\n', encoding="utf-8", newline="\n")
+    fake.chmod(0o755)
+    runner = tmp / "runner"
+    runner.mkdir()
+    work = tmp / "work"
+    work.mkdir()
+    git = ["git", "-C", work.as_posix(), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    sha = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    keys = step(jobs()["launch"], LAUNCH_STEP)["env"]
+    env = {
+        **os.environ,
+        **{k: "x" for k in keys},
+        "HARNESS": "codex",
+        "MODEL": "m",
+        "EFFORT": "",
+        "AGENT_KIT": fake.as_posix(),
+        "TRUSTED_SHA": sha,
+        "BASE_SHA": sha,
+        "SETUP_COMMANDS": "",
+        "SANDBOX_IMAGE": "",
+        "KIT_REPOSITORY": "false",
+        "FACTORY": "true",
+        "FACTORY_FLAGS": flags,
+        "RUNNER_TEMP": runner.as_posix(),
+        "GITHUB_WORKSPACE": work.as_posix(),
+        "GITHUB_SHA": sha,
+        "GITHUB_OUTPUT": (tmp / "out").as_posix(),
+    }
+    result = subprocess.run(
+        [_bash(), "-c", step(jobs()["launch"], LAUNCH_STEP)["run"]],
+        env=env,
+        cwd=work,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    args = (tmp / "args").read_text(encoding="utf-8").split() if (tmp / "args").exists() else []
+    return result, args
+
+
+def test_a_factory_run_refuses_limit_flags_that_are_not_the_three_whole_numbers() -> None:
+    for bad in (
+        "",
+        "--max-turns 40",
+        "--max-turns x --max-tokens 2 --scan-minutes 3",
+        f"{GOOD_FLAGS} --dangerously-bypass",
+        f"{GOOD_FLAGS}\n--proving-run",
+        "--max-turns 40 --max-tokens 2000000 --scan-minutes 30; id",
+        "--scan-minutes 3 --max-turns 40 --max-tokens 2",
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            r, args = run_factory_launch(Path(tmp), bad)
+            assert r.returncode == 1, (bad, r.stdout, r.stderr)
+            assert "::error title=Factory limits missing::" in r.stdout, bad
+            assert args == [], f"the Launcher must not start: {bad!r}"
+
+
+def test_a_factory_run_passes_exactly_the_three_checked_flags_to_the_launcher() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        r, args = run_factory_launch(Path(tmp), GOOD_FLAGS)
+        # The run past the Launcher (its result files) is not this test's: the args are.
+        assert "::error" not in r.stdout, r.stdout
+        assert GOOD_FLAGS.split() == args[args.index("--max-turns") : args.index("--max-turns") + 6]
+
+
+def _bash() -> str:
+    path = shutil.which("bash")
+    assert path, "bash is required to run step scripts"
+    return path

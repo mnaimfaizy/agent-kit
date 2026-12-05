@@ -558,3 +558,30 @@ if __name__ == "__main__":
             else:
                 fn()
     print("security-audit-launcher-contract tests passed")
+
+
+# --- The Factory needs the Launcher ----------------------------------------------
+
+REFUSE = "Refuse a Factory audit off the Launcher"
+
+
+def test_a_factory_audit_on_claude_code_action_is_refused_before_the_agent_starts() -> None:
+    refuse = step(REFUSE)
+    # It runs only for the Factory, on a path that is not the Launcher.
+    assert "inputs.factory" in refuse["if"]
+    assert "steps.settings.outputs.launcher != 'true'" in refuse["if"]
+    assert "${{" not in refuse["run"]
+    r = subprocess.run(
+        [bash(), "-c", refuse["run"]],
+        env={**os.environ, "HARNESS": "claude-code"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 1 and "Factory security needs the Launcher" in r.stdout
+    # After the harness is checked, before the gate, the brief and every agent step.
+    order = names()
+    assert order.index(CHECK) < order.index(REFUSE) < order.index("Gate")
+    assert order.index(REFUSE) < order.index(ACTION)
+    # The settings step is unchanged: it holds no Factory input.
+    assert "FACTORY" not in step(CHECK)["env"]
