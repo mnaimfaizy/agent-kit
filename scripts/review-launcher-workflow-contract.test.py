@@ -196,7 +196,7 @@ def test_publish_names_the_cause_when_the_reviewed_head_is_gone() -> None:
     assert "NODE-RAN" in there.stdout
 
 
-def run_choice(harness: str, has_stage: bool, launcher: str = "true") -> str:
+def run_choice(harness: str, has_stage: bool, launcher: str = "true", kit: bool = True, factory: bool = False) -> str:
     """The path step's output, with `git cat-file` answering `has_stage`."""
     bash = shutil.which("bash")
     assert bash, "bash is required to run step scripts"
@@ -209,6 +209,8 @@ def run_choice(harness: str, has_stage: bool, launcher: str = "true") -> str:
             **os.environ,
             "LAUNCHER": launcher,
             "HARNESS": harness,
+            "KIT_REPOSITORY": str(kit).lower(),
+            "FACTORY": str(factory).lower(),
             "RUNTIME_SHA": "0" * 40,
             "GITHUB_OUTPUT": output.as_posix(),
             "GITHUB_STEP_SUMMARY": (Path(tmp) / "summary").as_posix(),
@@ -223,6 +225,22 @@ def test_the_dogfood_review_waits_for_a_trusted_commit_that_has_the_stage() -> N
     assert run_choice("claude-code", False) == "launcher=false\n"
     assert run_choice("claude-code", True, launcher="false") == "launcher=false\n"
     assert run_choice("codex", False) == "launcher=true\n"
+
+
+def test_a_factory_review_runs_claude_code_on_the_launcher_in_any_repository() -> None:
+    # #679: the settings step leaves a Consumer's claude-code on the action
+    # (launcher=false); the Factory moves it to the Launcher, with no stage
+    # file in the Consumer's own tree to wait for.
+    assert run_choice("claude-code", False, launcher="false", kit=False, factory=True) == "launcher=true\n"
+    assert run_choice("claude-code", True, launcher="false", kit=False, factory=True) == "launcher=true\n"
+    # Without the Factory a Consumer stays on claude-code-action.
+    assert run_choice("claude-code", True, launcher="false", kit=False, factory=False) == "launcher=false\n"
+    # Agent-kit's own repository keeps today's rule, Factory or not.
+    assert run_choice("claude-code", False, kit=True, factory=True) == "launcher=false\n"
+    assert run_choice("claude-code", True, kit=True, factory=True) == "launcher=true\n"
+    assert run_choice("claude-code", True, kit=True, factory=False) == "launcher=true\n"
+    # Another harness is not moved by the Factory.
+    assert run_choice("codex", False, launcher="true", kit=False, factory=True) == "launcher=true\n"
 
 
 if __name__ == "__main__":

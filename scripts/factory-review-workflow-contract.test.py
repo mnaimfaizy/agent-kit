@@ -123,7 +123,7 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs_in_them(
 REFUSE = "Refuse a Factory review off the Launcher"
 
 
-def test_a_factory_review_on_claude_code_action_is_refused_before_the_agent_starts() -> None:
+def test_a_factory_review_off_the_launcher_is_refused_before_the_agent_starts() -> None:
     refuse = step(REFUSE)
     # It runs only for the Factory, once the gate passed and the path is not the Launcher.
     assert "inputs.factory" in refuse["if"]
@@ -132,18 +132,29 @@ def test_a_factory_review_on_claude_code_action_is_refused_before_the_agent_star
     assert "${{" not in refuse["run"]
     r = subprocess.run(
         [bash(), "-c", refuse["run"]],
-        env={**os.environ, "HARNESS": "claude-code"},
+        env={**os.environ, "HARNESS": "cursor"},
         capture_output=True,
         text=True,
         check=False,
     )
     assert r.returncode == 1 and "Factory review needs the Launcher" in r.stdout
+    # claude-code runs the Launcher on every repository (#679): the message names it as a way out.
+    assert "claude-code, codex, gemini or antigravity" in r.stdout
+    assert "codex, gemini, antigravity or cursor" not in r.stdout
     # It comes after the path is chosen and before the brief, the threads and every agent step.
     names = [s.get("name") for s in load(REUSABLE)["jobs"]["review"]["steps"]]
     assert names.index("Choose how the reviewer runs") < names.index(REFUSE)
     assert names.index(REFUSE) < names.index(BRIEF) < names.index("Run code review (Claude Code)")
     # The settings step is the one stage-settings-contract.test.py pins: unchanged.
     assert "FACTORY" not in step(SETTINGS)["env"]
+
+
+def test_the_factory_review_caller_defaults_to_claude_code() -> None:
+    # #679: like plan and build; both copies resolve the same expression.
+    want = "${{ vars.AGENT_KIT_REVIEW_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}"
+    for path in (BLUEPRINT, DOGFOOD):
+        review = load(path)["jobs"]["review"]
+        assert review["with"]["harness"] == want, path
 
 
 def test_the_nit_rule_is_in_the_brief_only_for_the_factory() -> None:
