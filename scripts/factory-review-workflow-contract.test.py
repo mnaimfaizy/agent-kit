@@ -147,8 +147,9 @@ def test_a_factory_review_off_the_launcher_is_refused_before_the_agent_starts() 
     names = [s.get("name") for s in load(REUSABLE)["jobs"]["review"]["steps"]]
     assert names.index("Choose how the reviewer runs") < names.index(REFUSE)
     assert names.index(REFUSE) < names.index(BRIEF) < names.index("Run code review (Claude Code)")
-    # The settings step is the one stage-settings-contract.test.py pins: unchanged.
-    assert "FACTORY" not in step(SETTINGS)["env"]
+    # The settings step is the one stage-settings-contract.test.py pins.
+    # The one addition (#679): it reads whether this is the Factory's review, to pick the Launcher.
+    assert step(SETTINGS)["env"]["FACTORY"] == "${{ inputs.factory }}"
 
 
 def test_the_factory_review_caller_defaults_to_claude_code() -> None:

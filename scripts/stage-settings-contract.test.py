@@ -131,6 +131,8 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
         }
         if name == REVIEW:
             expected["IS_FORK"] = "${{ inputs.is_fork }}"
+            # The Factory's review runs claude-code on the Launcher in any repository (#679).
+            expected["FACTORY"] = "${{ inputs.factory }}"
         if name in LAUNCHED:
             token = STAGE_TOKENS[name]
             if name in CURSOR_RUNS:

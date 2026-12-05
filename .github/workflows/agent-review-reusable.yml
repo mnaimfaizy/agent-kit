@@ -237,6 +237,8 @@ jobs:
           IS_FORK: ${{ inputs.is_fork }}
           # Whether this is Agent-kit's own repository: its dogfood review.
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          # Whether this is the Factory's review Stage, which runs claude-code on the Launcher.
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -255,8 +257,8 @@ jobs:
             *) unknown ;;
           esac
           # claude-code stays on claude-code-action, except in Agent-kit's own
-          # repository, whose runs earn its Support Level on the Launcher (the
-          # path step moves a Factory review to the Launcher in any repository);
+          # repository, whose runs earn its Support Level on the Launcher, and
+          # in the Factory's review (any repository);
           # codex, gemini, antigravity and cursor run the Launcher.
           case "$harness" in
             claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
@@ -266,6 +268,10 @@ jobs:
               exit 1
               ;;
           esac
+          # The Factory's review runs claude-code on the Launcher in any
+          # repository (#679, ADR 0024): the agent writes no Review report and
+          # holds no token, and the publish job writes the strict header.
+          if [ "${FACTORY:-false}" = true ] && [ "$harness" = claude-code ]; then launcher=true; fi
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
@@ -563,15 +569,9 @@ jobs:
           HARNESS: ${{ steps.settings.outputs.harness }}
           RUNTIME_SHA: ${{ steps.restore.outputs.runtime_sha }}
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
-          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
-          # The Factory's review Stage runs claude-code on the Launcher in any
-          # repository (#679, ADR 0024): the agent writes no Review report and
-          # holds no token, and the publish job writes the strict header.
-          # Without the Factory a Consumer stays on claude-code-action.
-          if [ "${FACTORY:-false}" = true ] && [ "$HARNESS" = claude-code ]; then LAUNCHER=true; fi
           # Agent-kit's own repository runs the CLI of the trusted commit. Until
           # that commit has the review Stage, its claude-code review stays on
           # claude-code-action. A Consumer runs the CLI this tag publishes, so
