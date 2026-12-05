@@ -413,11 +413,14 @@ export function createGithubTracker({ gh, repo }) {
     },
 
     /**
-     * The release comments (#515) of every issue, closed ones too, posted or edited since `sinceIso`
-     * (the Daily cap sums the day's): `[{ issue, id, author, body, createdAt, updatedAt }]`. Only
-     * comments that carry the release marker are kept. A failed read throws.
+     * The release comments (#515) and the Claim comments of every issue, closed ones too, posted
+     * or edited since `sinceIso` (the Daily cap sums the day's releases, and counts a Claim on an
+     * issue the sweep did not read): `[{ issue, id, author, body, createdAt, updatedAt, editor }]`.
+     * Only comments that carry the release or the Claim marker are kept. The REST read does not
+     * name an editor, so `editor` is read (GraphQL) only for a Claim whose `updated_at` is after its `created_at`, and is null
+     * elsewhere, and is read only for the engine's own Claims (`isEngine(login)`, given as `{ isEngine }`; an outsider's comment cannot make the read fail). A failed read throws.
      */
-    readReleases(sinceIso) {
+    readReleases(sinceIso, { isEngine = () => true } = {}) {
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(String(sinceIso))) {
         throw new Error(`not a UTC time: ${JSON.stringify(sinceIso)}`);
       }
@@ -428,21 +431,57 @@ export function createGithubTracker({ gh, repo }) {
           "--paginate",
           "--slurp",
         ]) ?? [];
-      return pages
+      const kept = pages
         .flat()
-        .filter((c) => String(c.body ?? "").includes("<!-- factory:release "))
-        .map((c) => ({
-          issue: Number(
-            String(c.issue_url ?? "")
-              .split("/")
-              .pop(),
-          ),
-          id: c.id,
-          author: c.user?.login ?? "",
-          body: c.body ?? "",
-          createdAt: c.created_at,
-          updatedAt: c.updated_at,
-        }));
+        .filter(
+          (c) =>
+            String(c.body ?? "").includes("<!-- factory:release ") ||
+            String(c.body ?? "").includes("<!-- factory:claim "),
+        );
+      // The REST read names no editor. A Claim someone else edited is void (its stage, nonce and
+      // `released` mark cannot be trusted, and an edit can make it count nothing): the last editor
+      // of each edited Claim is read (GraphQL, by node id), and a failed read throws, so no new
+      // Claim starts on a spend that cannot be trusted.
+      const editors = new Map();
+      const edited = kept.filter(
+        (c) =>
+          String(c.body ?? "").includes("<!-- factory:claim ") &&
+          isEngine(c.user?.login ?? "") &&
+          Date.parse(c.updated_at) !== Date.parse(c.created_at),
+      );
+      for (let from = 0; from < edited.length; from += 100) {
+        const ids = edited.slice(from, from + 100).map((c) => c.node_id);
+        if (ids.some((id) => typeof id !== "string" || id === "")) {
+          throw new Error("a Claim comment has no node id: its editor could not be read");
+        }
+        const data = json([
+          "api",
+          "graphql",
+          "-f",
+          "query=query($ids: [ID!]!) { nodes(ids: $ids) { ... on IssueComment { id editor { login } } } }",
+          ...ids.flatMap((id) => ["-f", `ids[]=${id}`]),
+        ]);
+        if (!Array.isArray(data?.data?.nodes) || data.data.nodes.length !== ids.length) {
+          throw new Error("the editors of the edited Claims could not be read");
+        }
+        for (const node of data.data.nodes) editors.set(node?.id, node?.editor?.login ?? null);
+        if (ids.some((id) => !editors.has(id))) {
+          throw new Error("the editors of the edited Claims could not be read");
+        }
+      }
+      return kept.map((c) => ({
+        issue: Number(
+          String(c.issue_url ?? "")
+            .split("/")
+            .pop(),
+        ),
+        id: c.id,
+        author: c.user?.login ?? "",
+        body: c.body ?? "",
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
+        editor: editors.get(c.node_id) ?? null,
+      }));
     },
 
     /** Asks GitHub to merge the base into a pull request's branch, only if the head is still `expectedHead`. */

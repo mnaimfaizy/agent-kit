@@ -1,5 +1,5 @@
 {
-  "note": "#6 is in checking with no Claim and neither check answered; the cap (1000000) is below a Stage's own cap (2000000), so neither QA nor security fits: one notice per Stage, no Claim, and the task stays in checking.",
+  "note": "#6 is in checking with no Claim and neither check answered; the cap (1000000) is below security's own cap (2000000): QA, which counts 0, starts, and security waits with one notice.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {
@@ -65,10 +65,24 @@
   },
   "expect": [
     {
-      "type": "notice",
+      "type": "claim",
       "issue": 6,
-      "code": "daily-cap-wait",
-      "message": "the qa Stage (cap 2000000) does not fit the Daily cap: 0 spent + 0 reserved of 1000000 tokens (budget.daily_tokens): the task waits"
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "qa",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "qa",
+      "attempt": 1,
+      "claim": "n6a1"
     },
     {
       "type": "notice",

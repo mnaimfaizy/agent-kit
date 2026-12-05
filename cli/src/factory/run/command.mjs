@@ -43,6 +43,7 @@ import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
 import { readSecrets, readSinks } from "./secrets.mjs";
 import { createTeardown } from "./teardown.mjs";
 import { checkToken } from "./token.mjs";
+import { createCheckouts } from "./worktree.mjs";
 
 export const DEFAULT_POLL_MS = 60_000;
 export const MIN_POLL_MS = 30_000;
@@ -358,6 +359,15 @@ async function runEngine(
         launch: realLaunch,
         git: (args, opts = {}) =>
           runner("git", args, { cwd, ...(opts.push ? { env: gitPushEnv(secrets.token) } : {}) }),
+        // A detached worktree at one commit, for a Stage that judges a pull request's code.
+        checkout: createCheckouts({
+          runner,
+          cwd,
+          tmpDir: stateDir,
+          fetchUrl: `https://github.com/${slug}.git`,
+          fetchEnv: gitPushEnv(secrets.token),
+          fs,
+        }),
         tmpDir: stateDir,
         now: clock,
         sleep,
