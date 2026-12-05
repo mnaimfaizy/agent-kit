@@ -89,6 +89,8 @@ With no rule matching, or no `publish` key, the plan stays in the working copy. 
 
 ## Places
 
+For run-only readiness Places, pass the same `--answers <file>` used by `check --for plan` to `adapter.mjs plan`. The file is validated and must be inside the merged `working_dir`. Without it, the config supplies the Places.
+
 An item left for a person (a `Review:` box in the plan) carries a **Place**: where a person checks it. `qa-plan` writes each box as `Review: [<place>] <text>`, picking the Place from this list, and `adapter.mjs plan` refuses a box whose Place is not in it. `manual-qa` posts the items under their Places, and counts the ones in a Place that holds a merge as `left-for-person` in the posted header, and the rest as `deferred` (ADR 0033).
 
 ```yml
@@ -135,5 +137,3 @@ when: ["backend/auth/**", "**/login*"]
 - **Capture rules** (required): `qa-plan` inlines it into the plan's Run brief; `manual-qa` obeys it while it runs the plan.
 
 A pack applies when any path the diff changes matches one of its globs. `git diff --name-only <merge-base> <head> | node "<skill>/adapter.mjs" hazards` prints each matching pack with the paths it matched and both sections. A pack named in `hazards` that is missing, or that has no `when:`, an unknown frontmatter key, or a missing or empty section, is a problem.
-
-For run-only readiness Places, pass the same `--answers <file>` used by `check --for plan` to `adapter.mjs plan`. The file is validated and must be inside the merged `working_dir`. Without it, the config supplies the Places.

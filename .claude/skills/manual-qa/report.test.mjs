@@ -2877,3 +2877,38 @@ test("report commands use readiness Places and reject unsafe answers", () => {
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("evidence uses the readiness answers working directory and upload policy", () => {
+  const repo = mkdtempSync(join(tmpdir(), "evidence-readiness-"));
+  try {
+    mkdirSync(join(repo, "alternate", "qa", "qa-report-pr-57"), { recursive: true });
+    writeFileSync(
+      join(repo, "alternate", "qa", "answers.json"),
+      JSON.stringify({
+        working_dir: "alternate/qa",
+        run: { evidence: { upload: "gh-release:review-artifacts" } },
+      }),
+    );
+    writeFileSync(join(repo, "alternate", "qa", "qa-report-pr-57", "s1.png"), "image");
+    const args = ["evidence", "r", "--pick", "qa-report-pr-57/s1.png", "--repo", repo];
+    const result = main([...args, "--answers", "alternate/qa/answers.json"], {
+      readFile: () => PASSED,
+    });
+    assert.equal(result.code, 0, result.out);
+    assert.equal(JSON.parse(result.out).working_dir, "alternate/qa");
+    assert.equal(JSON.parse(result.out).tag, "review-artifacts");
+    assert.equal(JSON.parse(result.out).accepted.length, 1);
+    assert.equal(main(args, { readFile: () => PASSED }).code, 1);
+    writeFileSync(
+      join(repo, "alternate", "qa", "answers.json"),
+      JSON.stringify({ working_dir: "alternate/qa", run: { evidence: { upload: "invalid" } } }),
+    );
+    const invalid = main([...args, "--answers", "alternate/qa/answers.json"], {
+      readFile: () => PASSED,
+    });
+    assert.equal(invalid.code, 1);
+    assert.match(invalid.out, /run\.evidence\.upload/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

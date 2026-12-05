@@ -88,6 +88,7 @@ import {
   effectivePlaces,
   main as adapterMain,
   readQaConfig,
+  runProblems,
   validatePlan,
 } from "./adapter.mjs";
 
@@ -2046,13 +2047,15 @@ export function main(argv, io = {}) {
     return { code: result.problems.length ? 1 : 0, out: json(result) };
   }
   let answerPlaces;
+  let answerEffective;
   if (["summary", "comment", "evidence"].includes(command) && argv.includes("--answers")) {
     const checked = adapterMain(
       ["check", "--for", "plan", "--answers", ...option(argv, "--answers"), "--repo", repo],
       { read: io.read },
     );
     if (checked.code !== 0) return checked;
-    answerPlaces = JSON.parse(checked.out).effective.places;
+    answerEffective = JSON.parse(checked.out).effective;
+    answerPlaces = answerEffective.places;
   }
 
   if (command === "summary") {
@@ -2102,7 +2105,16 @@ export function main(argv, io = {}) {
   );
   if (loaded.runProblems.length)
     return { code: 1, out: json({ path: loaded.path, problems: loaded.runProblems }) };
-  const { working_dir: workingDir, run } = effectiveConfig(loaded.config);
+  const effective = answerEffective ?? effectiveConfig(loaded.config);
+  if (answerEffective) {
+    const problems = runProblems({ working_dir: effective.working_dir, run: effective.run });
+    if (problems.length)
+      return {
+        code: 1,
+        out: json({ path: loaded.path, problems: problems.map((p) => `the answers: ${p}`) }),
+      };
+  }
+  const { working_dir: workingDir, run } = effective;
   const exists =
     io.exists ??
     ((path) => {
