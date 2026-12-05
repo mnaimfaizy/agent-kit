@@ -474,6 +474,42 @@ ${REVIEW_MARKER}`,
     assert.equal(only.replied_after_verdict, false);
   });
 
+  it("marks a User reviewer's reply, so the next head still sees it and refuses a second", () => {
+    const mine = comment(
+      person,
+      `Missing null check.
+
+${REVIEW_MARKER}`,
+    );
+    const [first] = reviewerThreads(
+      [thread({ root: mine, replies: [comment(person, marked("declined"))] })],
+      who,
+    );
+    const [planned] = planReplies(
+      [{ comment_id: Number(first.url.match(/(\d+)$/)[1]), reply: "Still broken." }],
+      [first],
+      who,
+    ).post;
+    assert.ok(planned.body.trimEnd().endsWith(REVIEW_MARKER));
+    const [after] = reviewerThreads(
+      [
+        thread({
+          root: mine,
+          replies: [comment(person, marked("declined")), comment(person, planned.body)],
+        }),
+      ],
+      who,
+    );
+    assert.equal(after.replied_after_verdict, true);
+    const again = planReplies(
+      [{ comment_id: Number(after.url.match(/(\d+)$/)[1]), reply: "Again." }],
+      [after],
+      who,
+    );
+    assert.deepEqual(again.post, []);
+    assert.equal(again.refused.length, 1);
+  });
+
   it("does not take the Workflow engine's Bot threads, nor a marker on someone else's comment", () => {
     const botThread = thread({
       root: comment(

@@ -309,7 +309,7 @@ function publicText(text) {
  * Anything else is refused, with why: the brief told the reviewer to leave a
  * thread with no Verdict alone.
  */
-export function planReplies(replies, threads) {
+export function planReplies(replies, threads, who = IDENTITY) {
   const byId = new Map(threads.map((t) => [Number(THREAD_LINK.exec(t.url)?.[3]), t]));
   const post = [];
   const refused = [];
@@ -334,6 +334,8 @@ export function planReplies(replies, threads) {
         `**The reviewer disagrees** with the \`${thread.verdict}\` Verdict.`,
         publicText(reply),
         "_— Reviewer_",
+        // A User's login also writes the person's own replies: the marker is what makes this one the reviewer's.
+        ...(who.type === "User" ? [REVIEW_MARKER] : []),
       ].join("\n\n"),
     });
   }
