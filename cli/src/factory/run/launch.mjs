@@ -39,10 +39,12 @@ function canRunNonRootHarness({ runner, platform }) {
  * @returns {(opts: object) => Promise<number>} runs one Stage; resolves to the Launcher's exit code
  */
 export function createLauncher({ runner, env, cwd, platform = process.platform, log }) {
-  const launch = ({ signal, ...opts }) =>
+  // `opts.cwd` is the checkout for this one call (a detached worktree at the pull request's head);
+  // without it the Launcher runs on the host's checkout.
+  const launch = ({ signal, cwd: checkout, ...opts }) =>
     runStage({
       ...opts,
-      cwd,
+      cwd: checkout ?? cwd,
       runner,
       env,
       platform,

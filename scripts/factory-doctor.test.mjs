@@ -1,8 +1,9 @@
 // Contract for `agent-kit doctor`'s Factory checks (spec #500, #520). Each check has
-// a passing and a failing case, driven through the CLI's `main` over a real git
-// checkout and a fake `gh`: five file checks (which run in CI mode too) and nine
-// local ones (two of which only report). A checkout with no Factory is checked as it
-// was before. git runs for real against local repositories; gh is always a fake.
+// a passing and a failing case, driven through the CLI's `main` (or, where a test sets the
+// clock, `runDoctor` directly) over a real git checkout and a fake `gh`: five file checks
+// (which run in CI mode too) and nine local ones (two of which only report). A checkout
+// with no Factory is checked as it was before. git runs for real against local repositories;
+// gh is always a fake.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -10,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
-import { runDoctor } from "../cli/src/doctor.mjs";
+import { formatReport, runDoctor } from "../cli/src/doctor.mjs";
 import {
   FACTORY_FILE_CHECKS,
   FACTORY_LOCAL_CHECKS,
@@ -48,10 +49,22 @@ const config = (edit) => {
   return `${JSON.stringify(c, null, 2)}\n`;
 };
 
-/** Run doctor through `main`; the report's text and exit code, and the fake's calls. */
-async function doctor(dir, { routes = goodRoutes(), ci = false, strict = false } = {}) {
+/**
+ * Run doctor through `main`; the report's text and exit code, and the fake's calls. A call that
+ * passes `now` runs `runDoctor` directly instead, skipping `main`'s argument parsing and wiring.
+ */
+async function doctor(dir, { routes = goodRoutes(), ci = false, strict = false, now } = {}) {
   const gh = fakeGh(routes);
   const out = [];
+  if (now) {
+    // `main` does not take a clock; `runDoctor` does, so a test that sets one calls it directly.
+    const report = runDoctor({ cwd: dir, runner: gh.runner, ci, strict, openTag, now });
+    return {
+      code: report.exitCode,
+      text: formatReport(report, { version: "test" }),
+      calls: gh.calls,
+    };
+  }
   const code = await main(["doctor", ...(ci ? ["--ci"] : []), ...(strict ? ["--strict"] : [])], {
     cwd: dir,
     stdout: (s) => out.push(s),
@@ -299,19 +312,33 @@ describe("local checks (an admin gh login)", () => {
 
   it("the control issue shows a live Engine lease, and says so when there is none", async () => {
     const dir = makeConsumer(tmp);
-    // doctor reads the real clock here, so the lease runs far past any day this is run.
-    const lease = `<!-- factory:engine v=1 id=e1 host=laptop expires=2099-01-01T00:00:00Z -->\nlease`;
+    const expires = new Date(NOW + 3_600_000).toISOString().replace(".000Z", "Z");
+    const lease = `<!-- factory:engine v=1 id=e1 host=laptop expires=${expires} -->\nlease`;
+    const now = () => NOW;
     const live = await doctor(dir, {
+      now,
       routes: {
         ...goodRoutes(),
         "repos/acme/app/issues/12/comments?per_page=100": [jsonLine([5, "alice", lease])],
         "repos/acme/app/collaborators/alice/permission": "write\n",
       },
     });
-    assert.match(live.text, /Engine lease live: laptop until 2099-01-01T00:00:00Z/);
+    assert.match(live.text, new RegExp(`Engine lease live: laptop until ${expires}`));
     assert.match(live.text, /written by alice/);
+    // The same lease, read by a clock past its expiry, is not live: doctor uses the clock it is given.
+    const expired = await doctor(dir, {
+      now: () => NOW + 2 * 3_600_000,
+      routes: {
+        ...goodRoutes(),
+        "repos/acme/app/issues/12/comments?per_page=100": [jsonLine([5, "alice", lease])],
+        "repos/acme/app/collaborators/alice/permission": "write\n",
+      },
+    });
+    assert.match(expired.text, /No live Engine lease/);
+    assert.doesNotMatch(expired.text, /Engine lease live/);
     // A lease from someone without write access (or whose access cannot be read) is not shown.
     const planted = await doctor(dir, {
+      now,
       routes: {
         ...goodRoutes(),
         "repos/acme/app/issues/12/comments?per_page=100": [
@@ -323,6 +350,7 @@ describe("local checks (an admin gh login)", () => {
     });
     assert.match(planted.text, /No live Engine lease/);
     const none = await doctor(dir, {
+      now,
       routes: { ...goodRoutes(), "repos/acme/app/issues/12/comments?per_page=100": [] },
     });
     assert.match(none.text, /No live Engine lease/);

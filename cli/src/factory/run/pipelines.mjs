@@ -228,6 +228,24 @@ async function plan(ctx, commands) {
   return { outcome: code === 0 ? "done" : "failed", code };
 }
 
+/**
+ * Runs `fn` on a checkout of the pull request's head: a detached worktree the engine makes and
+ * removes, so the Stage judges that code wherever the host's checkout sits. `fn` gets
+ * `{ git, cwd }`: the git to read the code with, and the directory the Launcher runs in
+ * (undefined: the Launcher's own); a checkout that could not be made gives `{ checkoutError }`.
+ * A context with no `checkout` (a host that does not make one) runs on the host's checkout, which the Stage's own guard then compares with the head.
+ */
+async function onHead(ctx, sha, fn) {
+  if (typeof ctx.checkout !== "function") return fn({ git: ctx.git, cwd: undefined });
+  const made = ctx.checkout(sha);
+  if (made.error) return { checkoutError: made.error };
+  try {
+    return await fn({ git: made.git, cwd: made.path });
+  } finally {
+    made.remove();
+  }
+}
+
 /** The audit's own file, read by the Launcher's caller: the bytes, or null (a missing or empty file). */
 const readText = (ctx, path) => {
   const bytes = (ctx.readFile ?? readBytes)(path);
@@ -241,7 +259,15 @@ const readText = (ctx, path) => {
  * only for an audit the Launcher completed, whose report was filed as a draft advisory and
  * holds no finding.
  */
-async function audit(ctx, commands, { sha, base, dir }) {
+async function audit(ctx, commands, args) {
+  const done = await onHead(ctx, args.sha, (co) => auditOn(ctx, commands, args, co));
+  if (!done.checkoutError) return done;
+  if (ctx.signal.aborted) return { cancelled: true };
+  ctx.log?.(`#${ctx.issue} security: no checkout of the head: ${done.checkoutError}: held`);
+  return { jobResult: "failure", result: "held" };
+}
+
+async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const say = (line) => ctx.log?.(`#${ctx.issue} security: ${line}`);
   const held = (usagePath) => ({ jobResult: "failure", result: "held", usagePath });
   // A harness the audit is not wired for, a model or an effort it refuses: before the Launcher starts.
@@ -261,8 +287,8 @@ async function audit(ctx, commands, { sha, base, dir }) {
   const usagePath = join(dir, "usage.json");
   let trustedRef;
   try {
-    // The Launcher copies the checked-out commit in: it is the audit only when it is the pull request's head.
-    const head = ctx.git(["rev-parse", "HEAD"]);
+    // The Launcher copies the checkout's commit in: it is the audit only when it is the pull request's head.
+    const head = co.git(["rev-parse", "HEAD"]);
     if (head.status !== 0 || String(head.stdout).trim() !== sha) {
       say("the checkout is not at the pull request's head, so it would audit other code: held");
       return held();
@@ -289,8 +315,8 @@ async function audit(ctx, commands, { sha, base, dir }) {
     // from it (the pull request's head must not rewrite the instructions that audit it).
     trustedRef = ctx.trustedCommit();
     if (!trustedRef) throw new Error("the default branch's commit is not known");
-    const names = ctx.git(["diff", "--name-only", `${base}...HEAD`]);
-    const diff = ctx.git([
+    const names = co.git(["diff", "--name-only", `${base}...HEAD`]);
+    const diff = co.git([
       "diff",
       "--text",
       "--no-ext-diff",
@@ -324,6 +350,7 @@ async function audit(ctx, commands, { sha, base, dir }) {
 
   const code = await ctx.launch({
     stage: "audit",
+    cwd: co.cwd,
     harness: settings.harness,
     model: settings.model,
     effort: settings.effort,
@@ -427,7 +454,15 @@ function reviewedHeadStands(ctx, pr, sha) {
  * result the Kit's own publish script posted; anything that goes wrong holds (not published), and
  * review-check then finds no report of this run and writes `error`.
  */
-async function reviewRun(ctx, commands, { sha, base, pr, dir, runId }) {
+async function reviewRun(ctx, commands, args) {
+  const done = await onHead(ctx, args.sha, (co) => reviewOn(ctx, commands, args, co));
+  if (!done.checkoutError) return done;
+  if (ctx.signal.aborted) return { cancelled: true };
+  ctx.log?.(`#${ctx.issue} review: no checkout of the head: ${done.checkoutError}: held`);
+  return { published: false };
+}
+
+async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
   const say = (line) => ctx.log?.(`#${ctx.issue} review: ${line}`);
   const held = (usagePath) => ({ published: false, usagePath });
   const settings = resolveReviewSettings(ctx.env);
@@ -460,8 +495,8 @@ async function reviewRun(ctx, commands, { sha, base, pr, dir, runId }) {
   const script = (args) => ctx.runScript(scriptPath, args, scriptEnv);
   let trustedRef;
   try {
-    // The Launcher copies the checked-out commit in: it reviews the pull request only at its head.
-    const head = ctx.git(["rev-parse", "HEAD"]);
+    // The Launcher copies the checkout's commit in: it reviews the pull request only at its head.
+    const head = co.git(["rev-parse", "HEAD"]);
     if (head.status !== 0 || String(head.stdout).trim() !== sha) {
       say("the checkout is not at the pull request's head, so it would review other code: held");
       return held();
@@ -480,9 +515,9 @@ async function reviewRun(ctx, commands, { sha, base, pr, dir, runId }) {
     if (pull.status !== 0) throw new Error("the pull request could not be read");
     const { title, body } = JSON.parse(pull.stdout);
     const spec = verifiedPlan(ctx.tracker.readComments(ctx.issue), ctx.identity);
-    const names = ctx.git(["diff", "--name-only", `${base}...HEAD`]);
-    const diff = ctx.git(["diff", "--text", "--no-ext-diff", "--no-textconv", `${base}...HEAD`]);
-    const log = ctx.git(["log", "--oneline", `${base}..HEAD`]);
+    const names = co.git(["diff", "--name-only", `${base}...HEAD`]);
+    const diff = co.git(["diff", "--text", "--no-ext-diff", "--no-textconv", `${base}...HEAD`]);
+    const log = co.git(["log", "--oneline", `${base}..HEAD`]);
     if (names.status !== 0 || diff.status !== 0 || log.status !== 0) {
       throw new Error("the pull request's diff could not be read");
     }
@@ -511,6 +546,7 @@ async function reviewRun(ctx, commands, { sha, base, pr, dir, runId }) {
 
   const code = await ctx.launch({
     stage: "review",
+    cwd: co.cwd,
     harness: settings.harness,
     model: settings.model,
     effort: settings.effort,
@@ -543,7 +579,7 @@ async function reviewRun(ctx, commands, { sha, base, pr, dir, runId }) {
     return held(usagePath);
   }
   // Where a comment can go: the same two commits, without --text (a binary file takes no comment).
-  const publishDiff = ctx.git(["diff", "--no-ext-diff", "--no-textconv", `${base}...${sha}`]);
+  const publishDiff = co.git(["diff", "--no-ext-diff", "--no-textconv", `${base}...${sha}`]);
   if (publishDiff.status !== 0) {
     say("the pull request's diff could not be read: nothing published");
     return held(usagePath);
