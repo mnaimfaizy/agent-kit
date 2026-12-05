@@ -111,28 +111,26 @@ export function createCheckouts({ runner, cwd, tmpDir, fetchUrl, fetchEnv, fs = 
     } catch {
       /* nothing to sweep */
     }
-    const add = () => {
-      // No checkout inside `add`, so git runs no post-checkout hook; the files come from `reset`.
-      const made = git(["worktree", "add", "--no-checkout", "--detach", path, sha]);
-      return made.status === 0
-        ? runner("git", [...safe, "reset", "--hard", "--quiet"], { cwd: path })
-        : made;
+    const hold = (why, result) => {
+      cleanup();
+      return {
+        error: `the pull request's head ${sha.slice(0, 7)} could not be checked out: ${String(result.stderr || why).trim()}`,
+      };
     };
+    // No checkout inside `add`, so git runs no post-checkout hook; the files come from `reset`.
+    const add = () => git(["worktree", "add", "--no-checkout", "--detach", path, sha]);
     let added = add();
     if (added.status !== 0) {
       // The head may not be in the host's repository yet: fetch that one commit by URL
-      // (never the checkout's `origin`), then try again.
+      // (never the checkout's `origin`), then try again. Only a failed `add` earns the fetch.
       const fetched = git(["fetch", "--no-tags", "--quiet", "--refmap=", fetchUrl, sha], {
         ...(fetchEnv ? { env: fetchEnv } : {}),
       });
       if (fetched.status === 0) added = add();
     }
-    if (added.status !== 0) {
-      cleanup();
-      return {
-        error: `the pull request's head ${sha.slice(0, 7)} could not be checked out: ${String(added.stderr || "git worktree add failed").trim()}`,
-      };
-    }
+    if (added.status !== 0) return hold("git worktree add failed", added);
+    const filled = runner("git", [...safe, "reset", "--hard", "--quiet"], { cwd: path });
+    if (filled.status !== 0) return hold("git reset failed", filled);
     let removed = false;
     return {
       path,

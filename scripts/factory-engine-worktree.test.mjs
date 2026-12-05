@@ -254,3 +254,26 @@ test("a config listing that fails for any reason but 'no match' holds the checko
     rmSync(state, { recursive: true, force: true });
   }
 });
+
+test("a reset that fails is reported as it is, with no fetch and no second add", () => {
+  const { dir, head } = repo();
+  const state = mkdtempSync(join(tmpdir(), "wt-state-"));
+  try {
+    const calls = [];
+    const fake = (cmd, args, opts) => {
+      calls.push(args);
+      if (args.includes("reset")) return { status: 1, stdout: "", stderr: "disk full" };
+      return runner(cmd, args, opts);
+    };
+    const made = createCheckouts({ runner: fake, cwd: dir, tmpDir: state, fetchUrl: "unused" })(
+      head,
+    );
+    assert.match(made.error, /disk full/);
+    assert.ok(!calls.some((a) => a.includes("fetch")));
+    assert.equal(calls.filter((a) => a.includes("add")).length, 1);
+    assert.ok(calls.some((a) => a.includes("remove")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(state, { recursive: true, force: true });
+  }
+});
