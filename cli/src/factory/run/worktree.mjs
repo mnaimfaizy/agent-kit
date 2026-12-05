@@ -64,6 +64,8 @@ export function createCheckouts({ runner, cwd, tmpDir, fetchUrl, fetchEnv, fs = 
   const mkdtemp = fs.mkdtempSync ?? mkdtempSync;
   const rm = fs.rmSync ?? rmSync;
   const mkdir = fs.mkdirSync ?? mkdirSync;
+  const stat = fs.statSync ?? statSync;
+  const readdir = fs.readdirSync ?? readdirSync;
 
   return (sha) => {
     if (!/^[0-9a-f]{40}$/i.test(String(sha)))
@@ -71,7 +73,7 @@ export function createCheckouts({ runner, cwd, tmpDir, fetchUrl, fetchEnv, fs = 
     let safe;
     try {
       const noHooks = resolve(tmpDir, "no-hooks");
-      (fs.mkdirSync ?? mkdirSync)(noHooks, { recursive: true, mode: 0o700 });
+      mkdir(noHooks, { recursive: true, mode: 0o700 });
       safe = safeArgs(runner, cwd, noHooks);
     } catch (error) {
       return { error: `no safe git for the checkout: ${error.message}` };
@@ -103,9 +105,9 @@ export function createCheckouts({ runner, cwd, tmpDir, fetchUrl, fetchEnv, fs = 
     };
     // A run that was killed leaves its worktree behind: remove the engine's own, a day old.
     try {
-      for (const name of fs.readdirSync?.(root) ?? readdirSync(root)) {
+      for (const name of readdir(root)) {
         const old = join(root, name);
-        if (/^stage-/.test(name) && old !== path && Date.now() - statSync(old).mtimeMs > STALE_MS)
+        if (/^stage-/.test(name) && old !== path && Date.now() - stat(old).mtimeMs > STALE_MS)
           removeOwn(old);
       }
     } catch {
