@@ -77,6 +77,25 @@ export async function readControlIssue(gh, repo) {
   return issues.find((i) => isControlBody(i.body))?.number ?? null;
 }
 
+/**
+ * Whether an issue is locked to collaborators (`locked` on the issue object). Anything but a plain
+ * `true` or `false` throws, so setup never locks on a guess.
+ */
+export async function readIssueLocked(gh, repo, number) {
+  const r = await gh(["api", `repos/${repo}/issues/${number}`, "--jq", ".locked"]);
+  const text = String(r.stdout ?? "").trim();
+  if (r.status !== 0 || !["true", "false"].includes(text)) {
+    throw new ReadError(
+      `read issue #${number}: ${
+        String(r.stderr || text)
+          .trim()
+          .split("\n")[0] || "gh gave no locked state"
+      }`,
+    );
+  }
+  return text === "true";
+}
+
 export async function readPinned(gh, repo) {
   const [owner, name] = repo.split("/");
   const data = await json(

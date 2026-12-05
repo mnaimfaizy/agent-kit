@@ -123,6 +123,58 @@ describe("the first live run wizard", () => {
     assert.deepEqual(readdirSync(box.work), []);
   });
 
+  it("warns before Agent-kit's setup that the GITHUB_TOKEN lock check is not confirmed", () => {
+    const r = run(sandbox(), { dry: true, input: "\n" });
+    assert.match(r.out, /did not confirm that GITHUB_TOKEN can comment on a locked control issue/);
+    assert.match(r.out, /answer NO to/);
+  });
+
+  it("the lock-check log filter drops the echoed script and keeps only error lines", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fn = src.match(/lock_check_errors\(\) \{[\s\S]*?\n\}\n/)?.[0];
+    assert.ok(fn, "lock_check_errors is in the wizard");
+    const log = [
+      'comment\tRun gh issue comment\t2026-01-01T00:00:00Z ##[group]Run gh issue comment "$ISSUE" --body "lock-check: GITHUB_TOKEN can comment on the locked control issue"',
+      "comment\tRun gh issue comment\t2026-01-01T00:00:00Z lock-check: the locked control issue",
+      "comment\tRun gh issue comment\t2026-01-01T00:00:01Z GraphQL: Unable to create comment because issue is locked. (addComment)",
+      "comment\tRun gh issue comment\t2026-01-01T00:00:01Z gh: HTTP 403: Forbidden",
+    ].join("\n");
+    const r = spawnSync("bash", ["-c", `${fn}\nlock_check_errors`], {
+      input: log,
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const lines = r.stdout.trim().split("\n");
+    assert.equal(lines.length, 2, r.stdout);
+    assert.match(lines[0], /issue is locked/);
+    assert.match(lines[1], /HTTP 403/);
+    const echoed = spawnSync("bash", ["-c", `${fn}\nlock_check_errors`], {
+      input: log.split("\n").slice(0, 2).join("\n"),
+      encoding: "utf8",
+    });
+    assert.equal(echoed.stdout.trim(), "", "the echoed script alone matches nothing");
+  });
+
+  it("the lease check counts an edit (expires moved forward, by comment id), not only a new comment", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fn = src.match(/lock_check_lease_moved\(\) \{[\s\S]*?\n\}\n/)?.[0];
+    assert.ok(fn, "lock_check_lease_moved is in the wizard");
+    const row = (id, exp) => `${id}\t2026-01-01T00:00:00Z\t${exp}\tfalse`;
+    const check = (before, after) =>
+      spawnSync("bash", ["-c", `${fn}\nlock_check_lease_moved "$1" "$2"`, "x", before, after], {
+        encoding: "utf8",
+      });
+    const moved = check(row(5, "2026-01-01T00:01:00Z"), row(5, "2026-01-01T00:02:00Z"));
+    assert.equal(moved.status, 0, moved.stdout);
+    assert.match(moved.stdout, /moved forward/);
+    const same = check(row(5, "2026-01-01T00:01:00Z"), row(5, "2026-01-01T00:01:00Z"));
+    assert.notEqual(same.status, 0);
+    assert.match(same.stdout, /did NOT move/);
+    const fresh = check("", row(9, "2026-01-01T00:01:00Z"));
+    assert.notEqual(fresh.status, 0, "a new comment alone is only a post");
+    assert.match(fresh.stdout, /only a post/);
+  });
+
   it("names whose step each stage is and what proves each fake-only part", () => {
     const r = run(sandbox(), { dry: true, input: "\n" });
     assert.equal((r.out.match(/Whose step:/g) ?? []).length, STAGES);

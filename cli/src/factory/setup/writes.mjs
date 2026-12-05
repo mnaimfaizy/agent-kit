@@ -53,6 +53,18 @@ export async function pinIssue(gh, repo, number) {
 }
 
 /**
+ * Lock an issue to collaborators: `PUT /repos/{repo}/issues/{n}/lock`, no reason given. On a
+ * public repository only people with write access can then comment. Locking a locked issue
+ * is the state we want, and GitHub answers it the same way.
+ */
+export async function lockIssue(gh, repo, number) {
+  return done(
+    await gh(["api", "--method", "PUT", `repos/${repo}/issues/${number}/lock`]),
+    `lock issue ${number}`,
+  );
+}
+
+/**
  * The `factory-publish` environment, its deployment branches limited to the
  * default branch. Refused on a private repository of a Free plan (environment
  * secrets there need a paid plan): the caller then falls back to a repository

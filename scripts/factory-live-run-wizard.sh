@@ -290,6 +290,126 @@ save_evidence_in() {
   cd "$prev"
 }
 
+# add_lock_check_workflow: writes a one-off workflow, in the folder you are in, whose one job
+# comments on the control issue with the workflows' GITHUB_TOKEN. The wizard locks that issue,
+# and GitHub's docs do not say whether that token may still comment on a locked issue (#638).
+add_lock_check_workflow() {
+  mkdir -p .github/workflows
+  cat > .github/workflows/lock-check.yml <<'YML'
+name: lock-check
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "The control issue's number"
+        required: true
+permissions:
+  issues: write
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "lock-check: GITHUB_TOKEN can comment on the locked control issue (safe to delete)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+YML
+}
+
+# control_issue_of REPO: the number of the open "Factory control" issue (read-only).
+control_issue_of() {
+  gh issue list --repo "$1" --state open --search "Factory control in:title" --json number --jq '.[0].number'
+}
+
+# lock_check_dispatch REPO: runs the one-off workflow against REPO's control issue.
+lock_check_dispatch() {
+  local n; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  gh workflow run lock-check.yml --repo "$1" -f issue="$n"
+}
+
+# lock_control_issue REPO: locks the control issue to collaborators (what the current `factory setup`
+# does; the CLI at the scratch tag may be older and not lock it).
+lock_control_issue() {
+  local n; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  gh api --method PUT "repos/$1/issues/$n/lock"
+}
+
+# lock_state REPO: prints the control issue's `locked`; succeeds only when it is true.
+lock_state() {
+  local n l; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  l="$(gh api "repos/$1/issues/$n" --jq .locked)" || return 1
+  printf '  control issue #%s: locked=%s\n' "$n" "$l"
+  [[ "$l" == "true" ]] || { warn "the control issue is NOT locked, so nothing below proves anything: lock it first."; return 1; }
+}
+
+# lock_check_errors: reads a run log on stdin and prints only the lines that are errors from the comment
+# step: HTTP 403, forbidden, resource not accessible, GitHub's locked-issue error. GitHub echoes each step's
+# script at the top of its log, and the script's own words ('locked', 'lock-check:') must never match,
+# so the job and step columns (the step is named after its command) are cut and the echoed command (the
+# "Run ..." group line and the gh issue comment line) is dropped first.
+lock_check_errors() {
+  cut -f3- | grep -viE 'gh issue comment|##\[group\]Run|lock-check:' \
+    | grep -iE 'HTTP 403|forbidden|resource not accessible|because issue is locked|issue is locked' || true
+}
+
+# lock_check_run REPO: the lock-check workflow's latest run and its conclusion. Only a `failure` prints log
+# lines (the error forms above): a success is decided by the comment list (lock_check_show), not by the log.
+lock_check_run() {
+  gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId,status,conclusion \
+    --jq '.[0] // "no run: the dispatch itself failed (not a refusal)"'
+  local id c
+  id="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+  [[ -n "$id" ]] || return 0
+  c="$(gh run list --repo "$1" --workflow lock-check.yml --limit 1 --json conclusion --jq '.[0].conclusion')"
+  [[ "$c" == "failure" ]] || return 0
+  gh run view "$id" --repo "$1" --log 2>&1 | lock_check_errors
+}
+
+# lock_check_show REPO: who wrote each comment on REPO's control issue, and the first line of it.
+lock_check_show() {
+  local n; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  gh api "repos/$1/issues/$n/comments" --jq '.[] | "\(.user.login)\t\(.body | split("\n")[0])"'
+}
+
+# lock_check_lease REPO: the engine's lease comment(s) on the control issue: comment id, updated_at, expires=,
+# released. The engine keeps its lease by EDITING one comment (it posts once, renews and releases by editing),
+# so a new comment proves only a post; the edit is proved by `expires=` moving forward.
+lock_check_lease() {
+  local n; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  gh api "repos/$1/issues/$n/comments" --jq '.[] | select(.body | startswith("<!-- factory:engine")) | [.id, .updated_at, (.body | capture("expires=(?<e>[^ ]+)").e), (.body | test("released=1"))] | @tsv'
+}
+
+# lock_check_lease_moved BEFORE AFTER: compares two lease listings (lock_check_lease output). Succeeds only when
+# a lease comment's expires= is later in AFTER than in BEFORE for the same comment id (or AFTER holds a
+# comment BEFORE did not: a restart may reuse an old comment, so the comment is looked up by id, not "newest").
+lock_check_lease_moved() {
+  local before="$1" after="$2" id exp b moved=1
+  while IFS=$'\t' read -r id _ exp _; do
+    [[ -n "$id" ]] || continue
+    b="$(printf '%s\n' "$before" | awk -F'\t' -v i="$id" '$1==i {print $3}')"
+    if [[ -z "$b" ]]; then
+      printf '  lease comment %s is new (only a post so far)\n' "$id"
+    elif [[ "$exp" > "$b" ]]; then
+      printf '  lease comment %s: expires moved forward, %s -> %s (the edit worked)\n' "$id" "$b" "$exp"; moved=0
+    else
+      printf '  lease comment %s: expires did NOT move (%s)\n' "$id" "$exp"
+    fi
+  done <<< "$after"
+  return $moved
+}
+
+# lock_check_unlock REPO: the way back if a writer was refused.
+lock_check_unlock() {
+  local n; n="$(control_issue_of "$1")"
+  [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  gh api --method DELETE "repos/$1/issues/$n/lock"
+}
+
 # add_test_workflow: writes a trivial workflow whose one job is named `test`, in the folder you
 # are in, so the scratch repository's required check `test` reports and a pull request can merge.
 add_test_workflow() {
@@ -392,6 +512,9 @@ say "so nobody could merge unless a check named 'test' reports: the next stage a
 stage "Scratch repository: add the check it requires, commit and push"
 who "the wizard runs it after your yes. 'factory setup' reads the config from the default branch."
 run_write_in "$SCRATCH_DIR" "add a trivial workflow whose job is named 'test' (the ruleset's required check)" add_test_workflow
+say "Also add the one-off lock-check workflow (workflow_dispatch only, so inert until dispatched). It goes in"
+say "this push because the ruleset 'factory setup' imports next blocks a direct push to the default branch."
+run_write_in "$SCRATCH_DIR" "add the one-off lock-check workflow (used in the next stage)" add_lock_check_workflow
 run_write_in "$SCRATCH_DIR" "stage the Factory files" git add -A
 run_write_in "$SCRATCH_DIR" "commit the Factory files" git commit -m "chore: adopt the Factory at $SCRATCH_TAG"
 run_write_in "$SCRATCH_DIR" "push to the default branch" git push
@@ -400,7 +523,7 @@ run_write_in "$SCRATCH_DIR" "push to the default branch" git push
 stage "Scratch repository: factory setup"
 who "YOURS ALONE: it needs a real terminal and an admin gh login, and it refuses in CI."
 say "'factory setup' shows each write and asks before it, in this order: the labels, the control"
-say "issue (pinned), the App by its manifest flow, the key into the factory-publish environment"
+say "issue (pinned; locked to collaborators too when the CLI is this change or later: the CLI at $SCRATCH_TAG does not lock), the App by its manifest flow, the key into the factory-publish environment"
 say "secret AGENT_KIT_APP_PRIVATE_KEY, the client ID into the variable AGENT_KIT_APP_ID, the App bot's"
 say "user ID into the variable AGENT_KIT_APP_BOT_ID, and the ruleset imported from"
 say ".github/factory/ruleset.json. The Dispatcher reads AGENT_KIT_APP_BOT_ID to wake on the App's merges."
@@ -413,6 +536,37 @@ run_write_in "$SCRATCH_DIR" "factory setup on $SCRATCH_REPO (it asks again befor
 say "Check after it: '$KIT_CLI_SCRATCH doctor --repo $SCRATCH_REPO' shows the label, control issue and key checks passing."
 save_evidence_in "$SCRATCH_DIR" "scratch-doctor-after-setup.txt" "doctor on the scratch repository" \
   "${KIT_SCRATCH[@]}" doctor --repo "$SCRATCH_REPO"
+
+# Confirm the workflows' token can still write to a LOCKED control issue (#638).
+say ""
+say "Lock check: the control issue must be locked to collaborators for this to prove anything. The CLI at"
+say "$SCRATCH_TAG ('factory setup' above) does not lock it, so this step locks it itself, then reads it back."
+say "GitHub's docs do not say whether the workflows' GITHUB_TOKEN (github-actions[bot]) can comment on a locked"
+say "issue. The merge gate's trip marker and the sweep's budget notices are written with it. The one-off"
+say "workflow added in Stage 4 comments on the control issue with that token."
+run_write "lock the control issue on $SCRATCH_REPO (PUT .../issues/<n>/lock)" lock_control_issue "$SCRATCH_REPO"
+run_read "the control issue's lock state (must be locked=true before the check counts)" lock_state "$SCRATCH_REPO"
+run_write "dispatch the lock-check workflow on $SCRATCH_REPO" lock_check_dispatch "$SCRATCH_REPO"
+pause "Press Enter once the lock-check run has finished ('gh run list --repo $SCRATCH_REPO')"
+run_read "the lock-check run and its conclusion (error lines only when it failed)" lock_check_run "$SCRATCH_REPO"
+run_read "the control issue's comments (author, first line)" lock_check_show "$SCRATCH_REPO"
+say "Proof (only with locked=true above): the run's conclusion is 'success' AND a comment by github-actions[bot]"
+say "starts 'lock-check:' in the list. The run's log never decides a success."
+say "Refused: the conclusion is 'failure' and the error lines printed above name HTTP 403, forbidden, not accessible or"
+say "'issue is locked', with no such comment."
+say "Neither: 'no run', or a failure with none of those error lines, means the dispatch or the run failed, which says"
+say "nothing about the lock."
+note "If it was refused: unlock the issue (the next step, or by hand: gh api --method DELETE"
+note "repos/$SCRATCH_REPO/issues/<n>/lock) and note the result on #643 (https://github.com/mnaimfaizy/agent-kit/issues/643)."
+run_write "unlock the control issue on $SCRATCH_REPO (ONLY if the check above was refused)" lock_check_unlock "$SCRATCH_REPO"
+note "The lock-check workflow stays in the scratch repository: it only runs when dispatched."
+# Record Stage 5's outcome, so Stage 10 can warn before it offers to lock Agent-kit's control issue.
+LOCK_CHECK_GITHUB_TOKEN="not confirmed"
+if is_dry; then
+  note "dry run: would ask whether the GITHUB_TOKEN comment was accepted on the locked issue."
+elif confirm "Was the GITHUB_TOKEN comment ACCEPTED on the locked control issue (locked=true, a github-actions[bot] 'lock-check:' comment)?"; then
+  LOCK_CHECK_GITHUB_TOKEN="accepted"
+fi
 
 # ── Stage 6 ────────────────────────────────────────────────────────────────
 stage "Scratch repository: install the App"
@@ -472,6 +626,12 @@ warn "main ALREADY has a ruleset (read on 2026-12-04: 'main branch', plus the ta
 warn "Importing .github/factory/ruleset.json adds a SECOND one, 'Agent-kit Factory: default branch',"
 warn "unless the names match, and both then apply. Decide first: rename one, or accept two. Setup"
 warn "leaves a ruleset of the SAME name as it is, and asks before it imports."
+if [[ "$LOCK_CHECK_GITHUB_TOKEN" != "accepted" ]]; then
+  warn "Stage 5's lock check did not confirm that GITHUB_TOKEN can comment on a locked control issue"
+  warn "($LOCK_CHECK_GITHUB_TOKEN). This 'factory setup' offers to lock Agent-kit's control issue: answer NO to"
+  warn "'Lock the control issue' (or unlock it afterwards: gh api --method DELETE repos/$KIT_REPO/issues/<n>/lock),"
+  warn "or the merge gate's trip marker and the sweep's budget notices could not be written there."
+fi
 say "Agent-kit is on the Workflow engine, so 'factory setup' makes the same six writes as before,"
 say "and a second App. Do not turn the Kill switch on here yet: Phase 0 first."
 run_read "existing rulesets" gh api repos/$KIT_REPO/rulesets --jq '.[].name'
@@ -517,6 +677,37 @@ note "GitHub's token page wording is not known for certain; docs/factory/setup.m
 say "The engine also needs Docker, a model key (for example ANTHROPIC_API_KEY) and Node 22 or later."
 run_write "turn the Kill switch on for $ORCH_REPO" \
   gh variable set AGENT_KIT_FACTORY_ENABLED --body true --repo "$ORCH_REPO"
+say ""
+say "Lock check: the engine writes its Engine lease on the control issue with its own token"
+say "(AGENT_KIT_GITHUB_TOKEN). GitHub's docs do not say whether that token may comment on a LOCKED issue (#638)."
+say "The CLI at $SCRATCH_TAG does not lock the issue, so lock it here, and read it back before the engine starts."
+run_write "lock the control issue on $ORCH_REPO (PUT .../issues/<n>/lock)" lock_control_issue "$ORCH_REPO"
+run_read "the control issue's lock state (must be locked=true before the check counts)" lock_state "$ORCH_REPO"
+manual_step "Start the engine on $ORCH_REPO (docs/factory/host.md): 'factory run' takes its lease when it starts."
+pause "Press Enter once the engine has started and taken its lease"
+run_read "the control issue's comments (author, first line)" lock_check_show "$ORCH_REPO"
+say "The engine keeps its lease by EDITING one comment: it posts it once, renews it every --poll (default 60s,"
+say "at least 30s) and edits it again when it stops. A new comment proves only the post, so check the edit too."
+say "A restart may reuse an old lease comment, so look at the lease comment by its id, not only for a new one."
+LEASE_BEFORE=""
+if is_dry; then note "dry run: would read the engine's lease comment now (comment id, updated_at, expires=, released)."
+else LEASE_BEFORE="$(lock_check_lease "$ORCH_REPO" || true)"; printf '%s\n' "$LEASE_BEFORE"; fi
+pause "Wait at least one --poll interval with the engine STILL RUNNING, then press Enter"
+if is_dry; then note "dry run: would read the lease again and compare expires=."
+else
+  LEASE_AFTER="$(lock_check_lease "$ORCH_REPO" || true)"; printf '%s\n' "$LEASE_AFTER"
+  lock_check_lease_moved "$LEASE_BEFORE" "$LEASE_AFTER" || warn "the lease edit is NOT proved: expires did not move forward (or the engine stopped)."
+fi
+say "Proof (only with locked=true above, and the engine still running): the lease comment exists (the post) AND its"
+say "expires= moved forward after a poll (the edit). Both go through the locked issue, so both must work."
+say "Refused: the engine stopped with an error naming the control issue, or the comment appeared but expires never moved."
+say "No comment, no move and no engine error says nothing: check the engine is running."
+note "If it was refused: unlock the issue by hand (gh api --method DELETE repos/$ORCH_REPO/issues/<n>/lock)"
+note "and note the result on #643 (https://github.com/mnaimfaizy/agent-kit/issues/643)."
+manual_step "Stop the engine (Ctrl-C, as docs/factory/host.md says) only when you are ready: it edits its lease once more."
+pause "Press Enter once the engine has stopped"
+run_read "the lease comment after the engine stopped (it should say released)" lock_check_lease "$ORCH_REPO"
+say "Released: the last column reads 'true'. That is the third write through the locked issue (the release edit)."
 run_write "queue a low task on $ORCH_REPO" \
   gh issue create --repo "$ORCH_REPO" \
   --title "Add a CONTRIBUTING line to the README" \

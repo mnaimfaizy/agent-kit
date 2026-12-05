@@ -5,7 +5,7 @@
 // In CI mode `doctor` lists these checks as skipped; a skipped check is never a pass.
 //
 //   factory-labels            the labels `factory setup` creates exist
-//   factory-control           the control issue exists and is pinned; a live Engine lease is shown
+//   factory-control           the control issue exists and is pinned (warns when it is not locked); a live Engine lease is shown
 //   factory-app               the App is installed on only this repository with exactly Contents and
 //                             Pull requests write (Workflow engine)
 //   factory-environment       the `factory-publish` environment and the App key secret
@@ -78,11 +78,12 @@ export function readPinnedNumbers({ runner, cwd, repo, host }) {
 function readControl(github, repo) {
   const issues = github.getLines(
     `repos/${repo}/issues?state=open&per_page=100`,
-    '.[] | select(.pull_request == null) | [.number, (.body // "")] | @json',
+    '.[] | select(.pull_request == null) | [.number, (.body // ""), .locked] | @json',
   );
   for (const line of issues) {
-    const [number, body] = JSON.parse(line);
-    if (isControlBody(body)) return number;
+    const [number, body, locked] = JSON.parse(line);
+    // `locked` is a boolean from GitHub; a read that lacks it is "unknown", never "unlocked".
+    if (isControlBody(body)) return { number, locked: typeof locked === "boolean" ? locked : null };
   }
   return null;
 }
@@ -128,8 +129,8 @@ function checkLabels({ github, repo }) {
 }
 
 function checkControl({ github, runner, cwd, repo, host, now }) {
-  const number = readControl(github, repo);
-  if (number === null) {
+  const control = readControl(github, repo);
+  if (control === null) {
     return make(
       "factory-control",
       "fail",
@@ -140,8 +141,13 @@ function checkControl({ github, runner, cwd, repo, host, now }) {
       },
     );
   }
+  const { number, locked } = control;
   const pinned = readPinnedNumbers({ runner, cwd, repo, host });
   const details = [];
+  // On a public repository anyone can comment on the issue that holds the lease and the trip
+  // marker; locked, only people with write access can.
+  const lockFix = `gh api --method PUT repos/${repo}/issues/${number}/lock`;
+  const lockNote = `The control issue #${number} is not locked: on a public repository anyone can comment on it. Run \`agent-kit factory setup\`, or \`${lockFix}\`.`;
   // `doctor` does not know the Orchestrate engine's identity, so it counts a lease only when its
   // author has write access to the repository, and says who wrote it.
   const comments = readComments(github, repo, number);
@@ -159,8 +165,18 @@ function checkControl({ github, runner, cwd, repo, host, now }) {
   else details.push("No live Engine lease.");
   if (!pinned.includes(number)) {
     return make("factory-control", "fail", `The control issue #${number} is not pinned.`, {
-      details: [...details, "Pin it from the issue's sidebar, or run `agent-kit factory setup`."],
+      details: [
+        ...details,
+        "Pin it from the issue's sidebar, or run `agent-kit factory setup`.",
+        ...(locked === false ? [lockNote] : []),
+      ],
       fix: ["agent-kit factory setup"],
+    });
+  }
+  if (locked === false) {
+    return make("factory-control", "warn", `The control issue #${number} is not locked.`, {
+      details: [...details, lockNote],
+      fix: ["agent-kit factory setup", lockFix],
     });
   }
   return make("factory-control", "pass", `The control issue #${number} is open and pinned.`, {
