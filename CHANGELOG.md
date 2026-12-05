@@ -7,6 +7,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 ## [Unreleased]
 
 - **Patch:** the Factory live-run wizard's `lock-check.yml` is valid YAML now ([#678](https://github.com/mnaimfaizy/agent-kit/issues/678)): its one step's command is a block scalar, so GitHub can dispatch it (before, the unquoted `lock-check: ` inside the command broke the parse, the dispatch started no run and every push logged a failed run with 0 jobs). Stage 5 no longer asks about, or records, a lock result when the dispatch started no run. **Consumer action:** none required for consumers; on a scratch repository set up with the earlier wizard, delete `.github/workflows/lock-check.yml` or rewrite it with the wizard's fixed version.
+- **Patch:** in a Factory run the implement reusable's status comment says "opened a pull request: <url>" instead of "opened a draft pull request", since the Factory opens its pull request ready for review; the standalone path, which opens a draft, and every other outcome keep their wording ([#690](https://github.com/mnaimfaizy/agent-kit/issues/690), part of [#685](https://github.com/mnaimfaizy/agent-kit/issues/685)). **Consumer action:** pin the implement reusable at the release that carries this entry, or later; nothing else changes.
 
 ## [1.0.0-beta.17] - 2026-12-05
 
