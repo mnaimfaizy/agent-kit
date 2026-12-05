@@ -263,7 +263,7 @@ jobs:
             claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
             codex) launcher=true ;;
             *)
-              echo "::error title=Harness not wired::The $harness harness is not yet wired for the security audit Stage. claude-code and codex run it: set one of them (AGENT_KIT_SECURITY_AUDIT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
+              echo "::error title=Harness not wired::The $harness harness is not yet wired for the security audit Stage. claude-code and codex run it: set one of them (AGENT_KIT_SECURITY_AUDIT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code. In the Factory only codex runs it, and the Factory's Caller reads AGENT_KIT_FACTORY_SECURITY_HARNESS alone, not those variables."
               exit 1
               ;;
           esac

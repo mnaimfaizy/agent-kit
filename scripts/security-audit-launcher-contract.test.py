@@ -588,6 +588,22 @@ def test_the_factory_security_caller_reads_only_its_own_harness_variable() -> No
         assert jobs["security"]["with"]["harness"] == FACTORY_HARNESS, caller
 
 
+def test_the_not_wired_advice_names_the_factory_variable_and_that_only_codex_runs_the_factory() -> None:
+    # The settings step's env is pinned (stage-settings-contract.test.py), so it cannot branch on
+    # `factory`: its one message covers both, naming the variable a Factory Caller reads.
+    r = subprocess.run(
+        [bash(), "-c", step(CHECK)["run"]],
+        env={**os.environ, "HARNESS": "gemini", "KIT_REPOSITORY": "false"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 1
+    assert "::error title=Harness not wired::" in r.stdout
+    assert "AGENT_KIT_FACTORY_SECURITY_HARNESS" in r.stdout and "codex" in r.stdout, r.stdout
+    assert "Factory" in r.stdout and "only codex" in r.stdout, r.stdout
+
+
 if __name__ == "__main__":
     import inspect
 
