@@ -4317,7 +4317,8 @@ function runReviewCheck({ gh, env, args, out, err, appendOutput, tracker }) {
 //                    UTC; a total that is missing, unknown or edited counts at
 //                    the Stage's full cap, and so does a Claim written today that
 //                    left no release comment
-//   reserved       = the full cap of every Stage still running
+//   reserved       = the full cap of every Stage still running, once per Stage; QA counts 0,
+//                    and so does a Stage the engine does not run
 //   a Stage starts only if spent + reserved + its own cap <= the cap
 //
 // A value that cannot be read never loosens the cap: an invalid override, an
