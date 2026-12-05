@@ -434,6 +434,23 @@ test("the runner `factory run` gets may run the engine's tools and nothing else"
   assert.deepEqual(allowedCommands("doctor"), ["git", "gh"]);
 });
 
+test("`factory run` may run its own node binary (process.execPath), never a bare `node`", async () => {
+  const { allowedCommands, runnerFor, RUNTIME_CLIS, SECRET_MANAGER_CLIS } =
+    await import("../cli/src/exec.mjs");
+  const list = allowedCommands("factory-run");
+  assert.ok(list.includes(process.execPath));
+  assert.ok(!list.includes("node"));
+  assert.throws(() => runnerFor("factory-run")("node", ["-e", "0"]), /refusing to run node/);
+  // Other subcommands' lists are unchanged.
+  assert.deepEqual(allowedCommands("init"), ["git", "gh"]);
+  assert.deepEqual(allowedCommands("upgrade"), ["git", "gh"]);
+  assert.deepEqual(allowedCommands("doctor"), ["git", "gh"]);
+  assert.deepEqual(allowedCommands("deep-scan"), ["git", ...RUNTIME_CLIS, ...SECRET_MANAGER_CLIS]);
+  for (const name of ["init", "upgrade", "doctor", "deep-scan"]) {
+    assert.ok(!allowedCommands(name).includes(process.execPath), name);
+  }
+});
+
 test("a Ctrl-C while the engine starts up still drains: no sweep, the lease let go, the lock removed", async () => {
   const handlers = new Map();
   const signals = {

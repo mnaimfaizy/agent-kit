@@ -1,6 +1,6 @@
 # Running the Orchestrate engine unattended: the host recipe
 
-> **Linux is the proving OS.** The recipe below is the one the Orchestrate engine is to be proven on (`fastapi_rbac`, on Linux; the preview marker comes off only once it is, and once review runs on the engine; security does: [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500)). The Windows and macOS recipes at the end are **documented but unproven** in v1: they follow the same shape and nothing here has run them.
+> **Linux is the proving OS.** The recipe below is the one the Orchestrate engine is to be proven on (`fastapi_rbac`, on Linux; the preview marker comes off only once it is: [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500)). The Windows and macOS recipes at the end are **documented but unproven** in v1: they follow the same shape and nothing here has run them.
 
 [`agent-kit factory run`](engine.md) is the engine. This page is how to leave it running on a machine with nobody at it: start at boot, restart after a crash, a reboot or a sleep, and read its secrets without a person to type them. Adopt the engine first: [`init --factory --engine orchestrate` and `factory setup`](setup.md). `agent-kit doctor` checks the setup afterwards ([doctor](doctor.md)).
 

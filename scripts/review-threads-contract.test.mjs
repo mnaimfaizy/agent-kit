@@ -11,8 +11,11 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  REVIEW_MARKER,
   blockingFindings,
   checkReport,
+  planPublish,
+  reviewerIdentity,
   isNitBody,
   renderReport,
   reviewHeader,
@@ -417,5 +420,149 @@ describe("the Factory's strict header on the Review report (ADR 0035)", () => {
     ];
     assert.equal(blockingFindings(threads, [{ body: "New bug." }, { body: "nit: new nit" }]), 4);
     assert.equal(blockingFindings([], []), 0);
+  });
+});
+
+describe("the reviewer's identity (the Orchestrate engine posts as a person's token)", () => {
+  const person = { login: "dev", __typename: "User" };
+  const who = reviewerIdentity({
+    AGENT_KIT_REVIEWER_LOGIN: "dev",
+    AGENT_KIT_REVIEWER_TYPE: "User",
+  });
+
+  it("is the Workflow engine's github-actions Bot unless the environment says otherwise", () => {
+    assert.deepEqual(reviewerIdentity({}), {
+      login: "github-actions",
+      type: "Bot",
+      restLogin: "github-actions[bot]",
+    });
+    assert.deepEqual(who, { login: "dev", type: "User", restLogin: "dev" });
+    assert.deepEqual(reviewerIdentity({ AGENT_KIT_REVIEWER_LOGIN: "app[bot]" }), {
+      login: "app",
+      type: "Bot",
+      restLogin: "app[bot]",
+    });
+    assert.throws(() => reviewerIdentity({ AGENT_KIT_REVIEWER_LOGIN: "a b; rm" }));
+  });
+
+  it("takes a User's thread only when its first comment ends with the review's marker", () => {
+    const mine = comment(
+      person,
+      `Missing null check.
+
+${REVIEW_MARKER}`,
+    );
+    const theirs = comment(person, "I, the maintainer, commented on this line.");
+    const listed = reviewerThreads([thread({ root: mine }), thread({ root: theirs })], who);
+    assert.deepEqual(
+      listed.map((t) => t.url),
+      [mine.url],
+    );
+  });
+
+  it("takes a User's reply only when it is a Verdict or ends with the review's marker", () => {
+    const mine = comment(
+      person,
+      `Missing null check.
+
+${REVIEW_MARKER}`,
+    );
+    const verdict = comment(person, marked("declined"));
+    const ownWords = comment(person, "I replied to this myself.");
+    const [only] = reviewerThreads([thread({ root: mine, replies: [verdict, ownWords] })], who);
+    assert.equal(only.verdict, "declined");
+    assert.equal(only.replied_after_verdict, false);
+  });
+
+  it("marks a User reviewer's reply, so the next head still sees it and refuses a second", () => {
+    const mine = comment(
+      person,
+      `Missing null check.
+
+${REVIEW_MARKER}`,
+    );
+    const [first] = reviewerThreads(
+      [thread({ root: mine, replies: [comment(person, marked("declined"))] })],
+      who,
+    );
+    const [planned] = planReplies(
+      [{ comment_id: Number(first.url.match(/(\d+)$/)[1]), reply: "Still broken." }],
+      [first],
+      who,
+    ).post;
+    assert.ok(planned.body.trimEnd().endsWith(REVIEW_MARKER));
+    const [after] = reviewerThreads(
+      [
+        thread({
+          root: mine,
+          replies: [comment(person, marked("declined")), comment(person, planned.body)],
+        }),
+      ],
+      who,
+    );
+    assert.equal(after.replied_after_verdict, true);
+    const again = planReplies(
+      [{ comment_id: Number(after.url.match(/(\d+)$/)[1]), reply: "Again." }],
+      [after],
+      who,
+    );
+    assert.deepEqual(again.post, []);
+    assert.equal(again.refused.length, 1);
+  });
+
+  it("does not take the Workflow engine's Bot threads, nor a marker on someone else's comment", () => {
+    const botThread = thread({
+      root: comment(
+        bot,
+        `Finding.
+
+${REVIEW_MARKER}`,
+      ),
+    });
+    const stranger = thread({
+      root: comment(
+        { login: "other", __typename: "User" },
+        `x
+
+${REVIEW_MARKER}`,
+      ),
+    });
+    assert.deepEqual(reviewerThreads([botThread, stranger], who), []);
+  });
+
+  it("leaves the default alone: no marker is asked of the Bot, and none is written", () => {
+    assert.equal(reviewerThreads([thread()]).length, 1);
+    const result = {
+      entries: [{ axis: "correctness", path: "a.js", line: 2, summary: "s", body: "A bug." }],
+      fixed: {},
+      checked: {},
+      replies: [],
+    };
+    const diff = [
+      "diff --git a/a.js b/a.js",
+      "--- a/a.js",
+      "+++ b/a.js",
+      "@@ -1,2 +1,2 @@",
+      " x",
+      "+y",
+      "",
+    ].join("\n");
+    const plain = planPublish(result, { listed: [], threads: [], diff });
+    assert.equal(plain.comments[0].body, "A bug.");
+    const asUser = planPublish(result, { listed: [], threads: [], diff, who });
+    assert.equal(
+      asUser.comments[0].body,
+      `A bug.
+
+${REVIEW_MARKER}`,
+    );
+    // A nit stays a nit with the marker after it.
+    assert.equal(isNitBody(asUser.comments[0].body), false);
+    assert.equal(
+      isNitBody(`nit: wording
+
+${REVIEW_MARKER}`),
+      true,
+    );
   });
 });
