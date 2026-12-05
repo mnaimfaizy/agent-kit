@@ -388,8 +388,8 @@ lock_check_lease() {
 # a lease comment's expires= is later in AFTER than in BEFORE for the same comment id (or AFTER holds a
 # comment BEFORE did not: a restart may reuse an old comment, so the comment is looked up by id, not "newest").
 lock_check_lease_moved() {
-  local before="$1" after="$2" id upd exp rel b moved=1
-  while IFS=$'\t' read -r id upd exp rel; do
+  local before="$1" after="$2" id exp b moved=1
+  while IFS=$'\t' read -r id _ exp _; do
     [[ -n "$id" ]] || continue
     b="$(printf '%s\n' "$before" | awk -F'\t' -v i="$id" '$1==i {print $3}')"
     if [[ -z "$b" ]]; then
