@@ -377,6 +377,18 @@ lock_check_started_after() {
   [[ -n "$latest" && "$latest" -gt "${2:-0}" ]]
 }
 
+# lock_check_no_run_advice REPO DISPATCHED: what Stage 5 says when no newer run exists. DISPATCHED is 1 only when the
+# dispatch ran and succeeded: then the workflow file is the suspect (one written before #678 does not parse). When the
+# maintainer declined the dispatch or it failed, the file may be fine and the dispatch is what to rerun.
+lock_check_no_run_advice() {
+  warn "the lock-check dispatch started no new run, so there is no lock result to confirm (LOCK_CHECK_GITHUB_TOKEN stays 'not confirmed')."
+  if [[ "$2" == "1" ]]; then
+    warn "The dispatch ran, so lock-check.yml on $1 is the suspect: a scratch repo set up before #678 still has one that does not parse. The ruleset blocks a direct push, so fix it by hand through a pull request (docs/factory/setup.md says how), dispatch it, and read the result yourself: this run does not go back."
+  else
+    warn "The dispatch was declined or failed, so the workflow file may be fine. Dispatch it by hand, then read the result yourself: gh workflow run lock-check.yml --repo $1 -f issue=<the control issue's number>"
+  fi
+}
+
 # lock_check_run REPO BEFORE: the lock-check workflow's latest run and its conclusion, only when that run is newer
 # than BEFORE (see lock_check_started_after): an older run is not this dispatch's. Only a `failure`
 # prints log lines (the error forms above): a success is decided by the comment list (lock_check_show), not by the log.
@@ -577,7 +589,10 @@ run_write "lock the control issue on $SCRATCH_REPO (PUT .../issues/<n>/lock)" lo
 run_read "the control issue's lock state (must be locked=true before the check counts)" lock_state "$SCRATCH_REPO"
 LOCK_CHECK_BEFORE="unknown"
 is_dry || LOCK_CHECK_BEFORE="$(lock_check_latest_id "$SCRATCH_REPO")" || LOCK_CHECK_BEFORE="unknown"
+LOCK_CHECK_WRITES_BEFORE="${#DONE_WRITES[@]}"
 run_write "dispatch the lock-check workflow on $SCRATCH_REPO" lock_check_dispatch "$SCRATCH_REPO"
+LOCK_CHECK_DISPATCHED=0
+[[ "${#DONE_WRITES[@]}" -gt "$LOCK_CHECK_WRITES_BEFORE" ]] && LOCK_CHECK_DISPATCHED=1
 pause "Press Enter once the lock-check run has finished ('gh run list --repo $SCRATCH_REPO')"
 run_read "the lock-check run and its conclusion (error lines only when it failed)" lock_check_run "$SCRATCH_REPO" "$LOCK_CHECK_BEFORE"
 run_read "the control issue's comments (author, first line)" lock_check_show "$SCRATCH_REPO"
@@ -601,8 +616,7 @@ else
   if [[ "$started" -eq 2 ]]; then
     warn "could not read the lock-check runs on $SCRATCH_REPO before or after the dispatch (an API error or an expired 'gh' login), so there is no lock result to confirm (LOCK_CHECK_GITHUB_TOKEN stays 'not confirmed')."
   elif [[ "$started" -ne 0 ]]; then
-    warn "the lock-check dispatch started no new run, so there is no lock result to confirm (LOCK_CHECK_GITHUB_TOKEN stays 'not confirmed')."
-    warn "A scratch repo set up before #678 still has a lock-check.yml that does not parse. The ruleset blocks a direct push, so fix it by hand through a pull request (docs/factory/setup.md says how), dispatch it, and read the result yourself: this run does not go back."
+    lock_check_no_run_advice "$SCRATCH_REPO" "$LOCK_CHECK_DISPATCHED"
   elif confirm "Was the GITHUB_TOKEN comment ACCEPTED on the locked control issue (locked=true, a github-actions[bot] 'lock-check:' comment)?"; then
     LOCK_CHECK_GITHUB_TOKEN="accepted"
   fi

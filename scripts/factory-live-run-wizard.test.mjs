@@ -199,10 +199,12 @@ describe("the first live run wizard", () => {
 
   it("the lock-check run guard compares run ids, not clocks, and tells a failed read from no new run", () => {
     const src = readFileSync(WIZARD, "utf8");
-    const fns = ["lock_check_latest_id", "lock_check_started_after"]
-      .map((n) => src.match(new RegExp(`${n}\\(\\) \\{[\\s\\S]*?\\n\\}\\n`))?.[0])
-      .join("\n");
-    assert.ok(!fns.includes("undefined"), "both helpers are in the wizard");
+    const helper = (n) => {
+      const fn = src.match(new RegExp(`${n}\\(\\) \\{[\\s\\S]*?\\n\\}\\n`))?.[0];
+      assert.ok(fn, `${n} is in the wizard`);
+      return fn;
+    };
+    const fns = [helper("lock_check_latest_id"), helper("lock_check_started_after")].join("\n");
     const rc = (latest, before) =>
       spawnSync(
         "bash",
@@ -215,6 +217,40 @@ describe("the first live run wizard", () => {
     assert.equal(rc("true", "104"), 1, "no run at all");
     assert.equal(rc("return 1", "104"), 2, "a failed read is not 'no new run'");
     assert.equal(rc("echo 105", "unknown"), 2, "an unreadable 'before' decides nothing");
+  });
+
+  it("the no-run advice blames the workflow file only when the dispatch ran", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fn = src.match(/lock_check_no_run_advice\(\) \{[\s\S]*?\n\}\n/)?.[0];
+    assert.ok(fn, "lock_check_no_run_advice is in the wizard");
+    const advice = (dispatched) =>
+      spawnSync(
+        "bash",
+        ["-c", `warn() { echo "$*"; }\n${fn}\nlock_check_no_run_advice o/r "$1"`, "x", dispatched],
+        { encoding: "utf8" },
+      ).stdout;
+    const ran = advice("1");
+    assert.match(ran, /started no new run/);
+    assert.match(ran, /lock-check\.yml on o\/r is the suspect/);
+    assert.doesNotMatch(ran, /gh workflow run/);
+    const notRan = advice("0");
+    assert.match(notRan, /started no new run/);
+    assert.match(notRan, /declined or failed/);
+    assert.match(notRan, /gh workflow run lock-check\.yml --repo o\/r -f issue=/);
+    assert.doesNotMatch(notRan, /is the suspect/);
+  });
+
+  it("Stage 5 tells a declined or failed dispatch from one that ran (the unit case above covers the one that ran)", () => {
+    const declined = run(sandbox({ exit: 0 }), { dry: false, input: "n\n" });
+    assert.equal(declined.status, 0, declined.out);
+    assert.match(declined.out, /started no new run/);
+    assert.match(declined.out, /declined or failed/);
+    assert.doesNotMatch(declined.out, /is the suspect/);
+    // With every answer yes the stubbed gh finds no control issue, so the dispatch itself fails: still not the file's fault.
+    const failed = run(sandbox({ exit: 0 }), { dry: false, input: "y\n" });
+    assert.equal(failed.status, 0, failed.out);
+    assert.match(failed.out, /declined or failed/);
+    assert.doesNotMatch(failed.out, /is the suspect/);
   });
 
   it("the lease check counts an edit (expires moved forward, by comment id), not only a new comment", () => {
