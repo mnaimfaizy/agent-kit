@@ -4,7 +4,8 @@
 // `init`, `upgrade` and `doctor` reach only `git` and `gh`; `deep-scan` and
 // `factory-run` add the accepted sandbox runtimes' CLIs and the 1Password CLI, which
 // reads the model credential (ADR 0019), and `factory-run` adds `gh` beside them and the
-// host's keep-awake tools (`caffeinate`, `systemd-inhibit`). There is no
+// host's keep-awake tools (`caffeinate`, `systemd-inhibit`) and the running Node
+// binary (`process.execPath`, for its trusted child scripts). There is no
 // second runner that bypasses this. Every module takes a runner as a
 // parameter; tests inject a fake one, or a fake spawn behind the real
 // allowlist. A runner also has `start`, the same command run without
@@ -37,6 +38,9 @@ const ALLOWLISTS = Object.freeze({
     ...RUNTIME_CLIS,
     "caffeinate",
     "systemd-inhibit",
+    // The running Node binary, for the engine's trusted child scripts (the review
+    // publish). Exactly this path: not `node` from PATH.
+    process.execPath,
   ]),
 });
 
