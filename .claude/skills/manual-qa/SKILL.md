@@ -70,7 +70,7 @@ A plan at a path is checked where it is. A pasted or attached plan is checked be
 node "<skill>/adapter.mjs" plan "<plan file>"
 ```
 
-When the brief supplies readiness answers for this pull request’s base, add `--answers <working_dir>/qa-readiness.json` to this command before checking the plan.
+When the brief supplies readiness answers for this pull request's base, add `--answers <working_dir>/qa-readiness.json` to this command before checking the plan.
 
 Exit 1: show each problem, with its line, delete the temporary file, and stop. A plan that fails is not run in part. A problem saying the plan _looks like_ it carries a credential stops the run too: tell the person to remove the value and give the role's id and where its values come from instead ([ANATOMY.md](ANATOMY.md#no-credentials-travel-with-a-plan)). `plan.executed: true` means the plan's Execution record is already filled: say so, and ask whether to run it again.
 
@@ -82,7 +82,7 @@ Exit 1: show each problem, with its line, delete the temporary file, and stop. A
 node "<skill>/adapter.mjs" check --for run --plan "<plan file>"
 ```
 
-When the brief supplies readiness answers for this pull request’s base, add `--readiness-answers <working_dir>/qa-readiness.json` to either check command in this step. This is separate from the run-needs answers below.
+When the brief supplies readiness answers for this pull request's base, add `--readiness-answers <working_dir>/qa-readiness.json` to either check command in this step. This is separate from the run-needs answers below.
 
 With `--answers <file>` after the plan (`/manual-qa <plan> --answers <file>`), the run needs were given up front, as an orchestrate run gives them once in its Dispatch Plan. Run `check` with them instead:
 
@@ -390,7 +390,7 @@ With `working-copy`, skip this step. Otherwise pass `--link <file>=<url>` for ea
   node "<skill>/report.mjs" comment "<report file>" --link <file>=<url> … > "<tmp>/comment.md"
   ```
 
-  When the brief provides readiness answers for this pull request’s base, pass that file as `--answers <file>` to `adapter.mjs plan` and `report.mjs comment`, `summary`, and `evidence`, and as `--readiness-answers <file>` to `adapter.mjs check --for run --plan`. The commands read Places from the merged readiness answers and config; otherwise they read the config. `comment` refuses a Review line whose Place is not among them. `report.mjs summary "<tmp>/comment.md"` reads a comment back as strictly as a program does. When a scoped QA Delegation (`d<issue>-qa<k>`) ran scenarios previously left for a person on the same head, `report.mjs merge "<earlier report>" --with "<scoped report>" --delegation <d<issue>-qa<k>> [--scenarios <S1,S2>] [--plan "<plan file>"]` builds the head's one merged QA Report first (replacing only those rows, adding the **Scoped runs:** provenance line, and updating the headline and counts), so `comment` updates the head's summary with the new `left-for-person=` count. With `report: update`, edit that comment: `gh api -X PATCH "repos/{owner}/{repo}/issues/comments/<id>" -F body=@<tmp>/comment.md`. With `create`: `gh pr comment <pr> --body-file "<tmp>/comment.md"`. A re-run edits the comment it finds; it never posts a second. When the edit fails, say why and post nothing new. Name each `duplicates` id for a person to delete; delete none.
+  When the brief provides readiness answers for this pull request's base, pass that file as `--answers <file>` to `adapter.mjs plan` and `report.mjs comment`, `summary`, and `evidence`, and as `--readiness-answers <file>` to `adapter.mjs check --for run --plan`. The commands read Places from the merged readiness answers and config; otherwise they read the config. `comment` refuses a Review line whose Place is not among them. `report.mjs summary "<tmp>/comment.md"` reads a comment back as strictly as a program does. When a scoped QA Delegation (`d<issue>-qa<k>`) ran scenarios previously left for a person on the same head, `report.mjs merge "<earlier report>" --with "<scoped report>" --delegation <d<issue>-qa<k>> [--scenarios <S1,S2>] [--plan "<plan file>"]` builds the head's one merged QA Report first (replacing only those rows, adding the **Scoped runs:** provenance line, and updating the headline and counts), so `comment` updates the head's summary with the new `left-for-person=` count. With `report: update`, edit that comment: `gh api -X PATCH "repos/{owner}/{repo}/issues/comments/<id>" -F body=@<tmp>/comment.md`. With `create`: `gh pr comment <pr> --body-file "<tmp>/comment.md"`. A re-run edits the comment it finds; it never posts a second. When the edit fails, say why and post nothing new. Name each `duplicates` id for a person to delete; delete none.
 
 - **`tracker-issue`:** the plan's issue gets the ticks and the record, not the whole report.
 

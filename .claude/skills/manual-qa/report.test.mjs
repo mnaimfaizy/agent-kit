@@ -2912,3 +2912,13 @@ test("evidence uses the readiness answers working directory and upload policy", 
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("report commands show report usage when readiness answers lack a value", () => {
+  for (const command of ["comment", "summary", "evidence"]) {
+    for (const suffix of [["--answers"], ["--answers", "--repo", "."]]) {
+      const result = main([command, "r", ...suffix], { readFile: () => PASSED });
+      assert.equal(result.code, 2);
+      assert.match(result.out, /^usage: node report\.mjs/);
+    }
+  }
+});

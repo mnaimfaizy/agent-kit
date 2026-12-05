@@ -2049,8 +2049,10 @@ export function main(argv, io = {}) {
   let answerPlaces;
   let answerEffective;
   if (["summary", "comment", "evidence"].includes(command) && argv.includes("--answers")) {
+    const [answersFile] = option(argv, "--answers");
+    if (answersFile === undefined || answersFile.startsWith("--")) return usage;
     const checked = adapterMain(
-      ["check", "--for", "plan", "--answers", ...option(argv, "--answers"), "--repo", repo],
+      ["check", "--for", "plan", "--answers", answersFile, "--repo", repo],
       { read: io.read },
     );
     if (checked.code !== 0) return checked;
