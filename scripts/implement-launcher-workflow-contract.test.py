@@ -382,7 +382,11 @@ def status_comment(factory: str) -> str:
         bin_dir.mkdir()
         fake = bin_dir / "gh"
         fake.write_text(
-            f'#!/usr/bin/env bash\nwhile [ "$#" -gt 0 ]; do\n  if [ "$1" = -f ]; then printf \'%s\' "$2" > "{tmp}/body"; fi\n  shift\ndone\n',
+            "#!/usr/bin/env bash\n"
+            'while [ "$#" -gt 0 ]; do\n'
+            f'  if [ "$1" = -f ]; then printf \'%s\' "$2" > "{tmp}/body"; fi\n'
+            "  shift\n"
+            "done\n",
             encoding="utf-8",
             newline="\n",
         )
