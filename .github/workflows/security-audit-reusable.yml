@@ -348,7 +348,7 @@ jobs:
           HARNESS: ${{ steps.settings.outputs.harness }}
         shell: bash
         run: |
-          echo "::error title=Factory security needs the Launcher::The Factory's security Stage runs on the Launcher only, which enforces its limits. The $HARNESS harness runs on claude-code-action here. Set AGENT_KIT_SECURITY_AUDIT_HARNESS to codex."
+          echo "::error title=Factory security needs the Launcher::The Factory's security Stage runs on the Launcher only, which enforces its limits. The $HARNESS harness runs on claude-code-action here. Set the Caller's harness (the Factory's Caller reads AGENT_KIT_FACTORY_SECURITY_HARNESS) to codex."
           exit 1
 
       - name: Gate

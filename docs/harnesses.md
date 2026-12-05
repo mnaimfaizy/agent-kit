@@ -19,7 +19,7 @@ A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`c
 
 <!-- /generated:stage-harnesses -->
 
-In the Factory (`factory: true`), the static security audit and review run only on the Launcher: a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) is refused before the agent starts, so a Consumer's Factory security Stage runs on `codex` (`AGENT_KIT_SECURITY_AUDIT_HARNESS`).
+In the Factory (`factory: true`), the static security audit and review run only on the Launcher: a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) is refused before the agent starts, so a Consumer's Factory security Stage runs on `codex` (`AGENT_KIT_FACTORY_SECURITY_HARNESS`, which the Factory's Caller reads instead of the shared harness variables).
 
 ## Support Levels
 

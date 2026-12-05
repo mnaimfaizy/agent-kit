@@ -574,6 +574,20 @@ def test_a_factory_audit_on_claude_code_action_is_refused_before_the_agent_start
     assert "FACTORY" not in step(CHECK)["env"]
 
 
+FACTORY_HARNESS = "${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'codex' }}"
+
+
+def test_the_factory_security_caller_reads_only_its_own_harness_variable() -> None:
+    # `init` may set the shared variables to `claude-code`, which the refusal rejects.
+    for caller in (
+        ROOT / "examples" / "factory" / "factory-security.yml",
+        ROOT / ".github" / "workflows" / "factory-security.yml",
+    ):
+        jobs = yaml.safe_load(caller.read_text(encoding="utf-8"))["jobs"]
+        assert jobs["target"]["steps"][-1]["env"]["HARNESS"] == FACTORY_HARNESS, caller
+        assert jobs["security"]["with"]["harness"] == FACTORY_HARNESS, caller
+
+
 if __name__ == "__main__":
     import inspect
 
