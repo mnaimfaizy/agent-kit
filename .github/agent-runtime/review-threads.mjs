@@ -46,8 +46,25 @@ import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const REVIEWER_GRAPHQL_LOGIN = "github-actions";
-const REVIEWER_REST_LOGIN = "github-actions[bot]";
+/**
+ * Who the reviewer is on GitHub. By default the Workflow engine's job token: the Bot
+ * `github-actions` (GraphQL) and `github-actions[bot]` (REST). The Orchestrate engine posts with
+ * a token tied to a person's account, so it sets AGENT_KIT_REVIEWER_LOGIN (and
+ * AGENT_KIT_REVIEWER_TYPE=User). A User's login also writes the maintainer's own comments, so a
+ * thread counts as the reviewer's only when its first comment ends with REVIEW_MARKER, which
+ * `publish` writes under that identity and a person's comment does not carry by accident.
+ */
+export const REVIEW_MARKER = "<!-- agent-kit-review-thread -->";
+export function reviewerIdentity(env = process.env) {
+  const given = String(env.AGENT_KIT_REVIEWER_LOGIN ?? "").replace(/\[bot\]$/, "");
+  if (!given) return { login: "github-actions", type: "Bot", restLogin: "github-actions[bot]" };
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(given)) {
+    throw new Error("AGENT_KIT_REVIEWER_LOGIN is not a GitHub login");
+  }
+  const type = env.AGENT_KIT_REVIEWER_TYPE === "User" ? "User" : "Bot";
+  return { login: given, type, restLogin: type === "User" ? given : `${given}[bot]` };
+}
+const IDENTITY = reviewerIdentity();
 
 /**
  * The Review responder's verdict marker (review-response.mjs). A contract
@@ -58,8 +75,16 @@ const VERDICT_MARKER_LINE = /^<!-- address-pr-review verdict=(fixed|addressed|de
 /** A thread's first comment, as the brief quotes it, at most this long. */
 const MAX_BODY_CHARS = 2000;
 
-const isReviewer = (author) =>
-  author?.__typename === "Bot" && author.login === REVIEWER_GRAPHQL_LOGIN;
+const isReviewer = (author, who = IDENTITY) =>
+  author?.__typename === who.type && author.login === who.login;
+
+/** Whether a thread's first comment is the reviewer's: its author, and for a User, its marker. */
+const isReviewerRoot = (root, who) =>
+  isReviewer(root.author, who) &&
+  (who.type !== "User" ||
+    String(root.body ?? "")
+      .trimEnd()
+      .endsWith(REVIEW_MARKER));
 
 /** The verdict a comment's marker records, or null. Only its last line counts. */
 function markedVerdict(body) {
@@ -82,13 +107,21 @@ function markedVerdict(body) {
  * replied again, unmarked, after that Verdict: the reviewer already disagreed
  * and the responder has not answered yet.
  */
-export function reviewerThreads(threads) {
+export function reviewerThreads(threads, who = IDENTITY) {
   const listed = [];
   for (const thread of threads) {
     const root = thread.root?.nodes?.[0];
-    if (!root || !isReviewer(root.author)) continue;
+    if (!root || !isReviewerRoot(root, who)) continue;
     const replies = (thread.recent?.nodes ?? []).filter(
-      (reply) => reply.databaseId !== root.databaseId && isReviewer(reply.author),
+      (reply) =>
+        reply.databaseId !== root.databaseId &&
+        isReviewer(reply.author, who) &&
+        // A User's login also writes the person's own replies: only a Verdict or a reviewer marker counts.
+        (who.type !== "User" ||
+          markedVerdict(reply.body) ||
+          String(reply.body ?? "")
+            .trimEnd()
+            .endsWith(REVIEW_MARKER)),
     );
     let verdict = null;
     let repliedAfter = false;
@@ -276,7 +309,7 @@ function publicText(text) {
  * Anything else is refused, with why: the brief told the reviewer to leave a
  * thread with no Verdict alone.
  */
-export function planReplies(replies, threads) {
+export function planReplies(replies, threads, who = IDENTITY) {
   const byId = new Map(threads.map((t) => [Number(THREAD_LINK.exec(t.url)?.[3]), t]));
   const post = [];
   const refused = [];
@@ -301,6 +334,8 @@ export function planReplies(replies, threads) {
         `**The reviewer disagrees** with the \`${thread.verdict}\` Verdict.`,
         publicText(reply),
         "_— Reviewer_",
+        // A User's login also writes the person's own replies: the marker is what makes this one the reviewer's.
+        ...(who.type === "User" ? [REVIEW_MARKER] : []),
       ].join("\n\n"),
     });
   }
@@ -314,7 +349,7 @@ function entryProblem(text, { byId, here, pr }) {
   if (base.toLowerCase() !== here || Number(number) !== pr) return "links another pull request";
   const comment = byId.get(id);
   if (!comment) return "links no such comment on this pull request";
-  if (comment.user?.login !== REVIEWER_REST_LOGIN) {
+  if (comment.user?.login !== IDENTITY.restLogin) {
     return `links a comment by another author (${comment.user?.login ?? "unknown"})`;
   }
   if (comment.in_reply_to_id) return "links a reply, not a thread";
@@ -554,11 +589,12 @@ function oneLine(text) {
 }
 
 /** A finding's comment, under the kit's note when it was moved. */
-function commentBody(entry, anchor) {
+function commentBody(entry, anchor, who = IDENTITY) {
   const body = neutralised(entry.body.replace(/\r\n/g, "\n"));
-  if (!anchor.moved) return body;
+  const tail = who.type === "User" ? `\n\n${REVIEW_MARKER}` : "";
+  if (!anchor.moved) return `${body}${tail}`;
   const claimed = neutralised(`${entry.path.replace(/`/g, "'")}:${entry.line}`);
-  return `**Moved here by Agent-kit:** this finding names \`${claimed}\`, which is not a line of this pull request's diff.\n\n${body}`;
+  return `**Moved here by Agent-kit:** this finding names \`${claimed}\`, which is not a line of this pull request's diff.\n\n${body}${tail}`;
 }
 
 /** A report entry's link text, its brackets escaped. */
@@ -641,7 +677,7 @@ export function reviewHeader({ head, blocking }) {
  * @param {ReturnType<typeof parseResult>} result
  * @param {{ listed: string[], threads: ReturnType<typeof reviewerThreads>, diff: string }} against
  */
-export function planPublish(result, { listed, threads, diff }) {
+export function planPublish(result, { listed, threads, diff, who = IDENTITY }) {
   const open = new Map(threads.filter((t) => listed.includes(t.url)).map((t) => [t.url, t]));
   const named = (url, what) => {
     const thread = open.get(url);
@@ -667,7 +703,7 @@ export function planPublish(result, { listed, threads, diff }) {
     }
     const anchor = anchorOf(entry, anchors);
     const { path, line, side } = anchor;
-    const comment = { path, line, side, body: commentBody(entry, anchor) };
+    const comment = { path, line, side, body: commentBody(entry, anchor, who) };
     comments.push(comment);
     entries.push({ axis, summary, path, line, comment });
   }
@@ -722,7 +758,7 @@ function publish(args) {
   // status comment says; every refusal above has written nothing.
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "wrote=true\n");
   const posted = plan.comments.length ? postReview(pr, head, marker, plan.comments) : new Map();
-  const written = (c) => c.user?.login === REVIEWER_REST_LOGIN && c.body?.includes(marker);
+  const written = (c) => c.user?.login === IDENTITY.restLogin && c.body?.includes(marker);
   if (fetchList(`repos/${slug}/issues/${pr}/comments`).some(written)) {
     console.log("The Review report of this result is already posted.");
   } else {
@@ -746,7 +782,7 @@ function postReview(pr, head, marker, comments) {
   const reviews = `repos/${slug}/pulls/${pr}/reviews`;
   const review =
     fetchList(reviews).find(
-      (r) => r.user?.login === REVIEWER_REST_LOGIN && r.body?.includes(marker),
+      (r) => r.user?.login === IDENTITY.restLogin && r.body?.includes(marker),
     ) ??
     post(reviews, {
       commit_id: head,
