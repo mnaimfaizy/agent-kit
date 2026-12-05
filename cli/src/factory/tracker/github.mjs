@@ -413,9 +413,11 @@ export function createGithubTracker({ gh, repo }) {
     },
 
     /**
-     * The release comments (#515) of every issue, closed ones too, posted or edited since `sinceIso`
-     * (the Daily cap sums the day's): `[{ issue, id, author, body, createdAt, updatedAt }]`. Only
-     * comments that carry the release marker are kept. A failed read throws.
+     * The release comments (#515) and the Claim comments of every issue, closed ones too, posted
+     * or edited since `sinceIso` (the Daily cap sums the day's releases, and counts a Claim on an
+     * issue the sweep did not read): `[{ issue, id, author, body, createdAt, updatedAt, editor }]`.
+     * Only comments that carry the release or the Claim marker are kept. The REST read does not
+     * name an editor, so `editor` is null. A failed read throws.
      */
     readReleases(sinceIso) {
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(String(sinceIso))) {
@@ -430,7 +432,11 @@ export function createGithubTracker({ gh, repo }) {
         ]) ?? [];
       return pages
         .flat()
-        .filter((c) => String(c.body ?? "").includes("<!-- factory:release "))
+        .filter(
+          (c) =>
+            String(c.body ?? "").includes("<!-- factory:release ") ||
+            String(c.body ?? "").includes("<!-- factory:claim "),
+        )
         .map((c) => ({
           issue: Number(
             String(c.issue_url ?? "")
@@ -442,6 +448,7 @@ export function createGithubTracker({ gh, repo }) {
           body: c.body ?? "",
           createdAt: c.created_at,
           updatedAt: c.updated_at,
+          editor: null,
         }));
     },
 

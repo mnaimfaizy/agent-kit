@@ -1,5 +1,5 @@
 {
-  "note": "#6 is in checking with both Stage checks pending and no Claim (2000000 each reserved): QA and security start, and their 4000000 stay reserved, so the plan's 1000000 fits the cap exactly; the build #3 (2000000) does not.",
+  "note": "#6 is in checking with both Stage checks pending and no Claim: QA reserves 0 and security 2000000. Both start; the 2000000 stays reserved, so the build #3 (2000000) and the plan #9 (1000000) fit the 5000000 cap.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {
@@ -88,10 +88,30 @@
   },
   "expect": [
     {
-      "type": "notice",
+      "type": "claim",
       "issue": 3,
-      "code": "daily-cap-wait",
-      "message": "the build Stage (cap 2000000) does not fit the Daily cap: 0 spent + 4000000 reserved of 5000000 tokens (budget.daily_tokens): the task waits"
+      "claim": {
+        "engine": "workflow",
+        "claim": "n3a1",
+        "stage": "build",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:15:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n3a1 stage=build attempt=1 run=1001 expires=2026-12-02T11:15:00Z -->\nFactory claim: build stage, attempt 1, run 1001. Expires 2026-12-02T11:15:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 3,
+      "from": "planned",
+      "to": "building"
+    },
+    {
+      "type": "start-stage",
+      "issue": 3,
+      "stage": "build",
+      "attempt": 1,
+      "claim": "n3a1"
     },
     {
       "type": "claim",
