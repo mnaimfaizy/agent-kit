@@ -691,11 +691,11 @@ say "at least 30s) and edits it again when it stops. A new comment proves only t
 say "A restart may reuse an old lease comment, so look at the lease comment by its id, not only for a new one."
 LEASE_BEFORE=""
 if is_dry; then note "dry run: would read the engine's lease comment now (comment id, updated_at, expires=, released)."
-else LEASE_BEFORE="$(lock_check_lease "$ORCH_REPO")"; printf '%s\n' "$LEASE_BEFORE"; fi
+else LEASE_BEFORE="$(lock_check_lease "$ORCH_REPO" || true)"; printf '%s\n' "$LEASE_BEFORE"; fi
 pause "Wait at least one --poll interval with the engine STILL RUNNING, then press Enter"
 if is_dry; then note "dry run: would read the lease again and compare expires=."
 else
-  LEASE_AFTER="$(lock_check_lease "$ORCH_REPO")"; printf '%s\n' "$LEASE_AFTER"
+  LEASE_AFTER="$(lock_check_lease "$ORCH_REPO" || true)"; printf '%s\n' "$LEASE_AFTER"
   lock_check_lease_moved "$LEASE_BEFORE" "$LEASE_AFTER" || warn "the lease edit is NOT proved: expires did not move forward (or the engine stopped)."
 fi
 say "Proof (only with locked=true above, and the engine still running): the lease comment exists (the post) AND its"
