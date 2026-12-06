@@ -30,6 +30,8 @@ Give the token these read permissions:
 | Variables       | The Kill switch, `AGENT_KIT_FACTORY_ENABLED`.                                     |
 | Actions (read)  | The Workflow engine's run links and statuses only; without it they show "unread". |
 
+**On the Orchestrate engine, set `AGENT_KIT_FACTORY_IDENTITY`** to the login of the engine's token (the login `factory run` names in its first line). Without it the dashboard assumes the login it reads with, which is not the engine's when you use a separate dashboard token, and then no Orchestrate Claim or Engine lease is shown.
+
 ## The server
 
 It listens on `127.0.0.1` only, answers `GET` and `HEAD` only, sends no CORS header and refuses a request whose `Host` is not `127.0.0.1` or `localhost` on its own port (so a page on another origin cannot reach it by pointing a name at the loopback). The page comes from `/`, the latest state from `/state.json`, and each change is pushed over Server-Sent Events from `/events`.
@@ -44,7 +46,7 @@ The first panel. Everything in it is computed by the code the sweep itself runs,
 
 - **Claims.** Each live Claim, by task and Stage: its Attempt, its engine, when it was claimed and when it expires. They come from `liveClaimsOf()`. A Claim is **overdue** when it has run longer than its Stage's `limits.<stage>.minutes` and has not been released; the dashboard only reports that and never releases anything.
 - **Stage checks pending.** A Stage check (`qa` or `security`) still `pending` on a task in `factory:checking`.
-- **Actions run (Workflow engine).** Each Workflow-engine Claim shows its Stage's Actions run status, found as `factory stop` and the sweep's `cancelStage()` find it: in the Stage's Caller (`factory-<stage>.yml`), the run whose title ends with exactly ` claim=<nonce>`. A Claim with no such run shows "no run found". The link is shown only when it points at `github.com`.
+- **Actions run (Workflow engine).** Each Workflow-engine Claim shows its Stage's Actions run status, found as `factory stop` and the sweep's `cancelStage()` find it: in the Stage's Caller (`factory-<stage>.yml`), the run whose title ends with exactly ` claim=<nonce>`. The Caller's latest 100 runs are read, so on a very busy Caller an old Claim's run can fall off the list. A Claim with no such run shows "no run found". The link is shown only when it points at `github.com`.
 - **Engine lease (Orchestrate engine).** The host, and when the lease expires, if one stands.
 - **Kill switch (Workflow engine).** Whether `AGENT_KIT_FACTORY_ENABLED` is exactly `true`. The variable is read from the repository, never from your shell.
 

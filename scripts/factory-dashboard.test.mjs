@@ -630,3 +630,31 @@ test("a token that a smaller read's error echoes is scrubbed from every output",
   });
   assert.ok(!readFileSync(join(dir, "factory-dashboard.html"), "utf8").includes(TOKEN));
 });
+
+test("--interval reaches the running server, and the default is two minutes", async () => {
+  for (const [interval, said] of [
+    ["90s", "reads every 90s"],
+    [undefined, "reads every 120s"],
+  ]) {
+    const out = [];
+    const stop = new AbortController();
+    const done = runFactoryDashboard({
+      runner: (cmd, args) => fakeGh()(args),
+      env: {},
+      repo: "o/r",
+      port: "0",
+      interval,
+      clock: () => NOW,
+      tracker: fakeTracker(),
+      signal: stop.signal,
+      out: (l) => out.push(l),
+      err: (l) => out.push(l),
+    });
+    const deadline = Date.now() + 2000;
+    while (!out.length && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+    stop.abort();
+    assert.equal(await done, 0);
+    assert.match(out[0], /http:\/\/127\.0\.0\.1:\d+\//);
+    assert.ok(out[0].includes(said), out[0]);
+  }
+});
