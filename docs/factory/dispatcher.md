@@ -39,7 +39,7 @@ A Claim is one comment the engine writes:
 
 `v` is the marker's version, and a reader that sees a version it does not know treats the comment as no Claim; a marker without `v` is read as version 1. `expires` is the Stage's job timeout plus 15 minutes. A release edits the marker in place, adding `released=<reason>`.
 
-The sweep reads the issue's comments again after writing, and the Claim stands only if its own comment is the oldest live, unexpired Claim by the engine's login. If not, it releases its comment as `lost-race` and moves nothing. A Claim by any other login is never a Claim.
+The sweep reads the issue's comments again after writing, and the Claim stands only if its own comment is the oldest live, unexpired Claim of that Stage by the engine's login (a Claim of another Stage does not compete: QA and security start together). If not, it releases its comment as `lost-race` and moves nothing. A Claim by any other login is never a Claim.
 
 ## The Stage
 
