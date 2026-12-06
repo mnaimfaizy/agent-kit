@@ -7,6 +7,8 @@
 // GitHub token. scripts/factory-engine-review.test.mjs holds the rules below equal to the
 // reusable's.
 
+import { STAGE_WIRED_HARNESSES, stageHarness } from "../run/secrets.mjs";
+
 export const REVIEW_LAUNCHER_RULES =
   "The result file takes the place of the skill's report: its three axes\nare the axis of each entry, and the counts are written for you.\n\nEvery finding is an entry (ADR 0011). That covers all three axes, nits\nincluded, one entry per finding. Each new one becomes an inline review\nthread, which the Review responder answers, so a finding never goes in\na note or a reply.\n\n- Anchor a finding on the changed line that causes it. If its real\n  subject is outside the diff (an unchanged line, a missing file),\n  anchor it on the changed line that causes it, and make the body's\n  first sentence name the real location (path and line). If no line\n  fits, anchor it on the first changed line of the most relevant\n  changed file. A line that is not in the diff is moved for you, to\n  the first changed line.\n\nWhat you checked or confirmed goes in checked, and earlier findings\nthe head has fixed in fixed, under their axis. Keep the three axes\nseparate and do not rerank across them.\n\nRe-review. The threads below are yours, from earlier reviews:\n1. Never write a new entry for a finding one of them already holds,\n   resolved or not.\n2. A thread with verdict null has not been answered yet: leave it\n   alone, with no reply. Add an existing entry for it if the head\n   still has its finding. If the head fixed it, it is not an entry:\n   say so in its axis's fixed notes.\n3. A thread whose verdict you agree with: stay silent. No reply, and\n   no entry.\n4. A thread whose verdict you disagree with: say why in replies, and\n   add an existing entry for it. The reply puts it back on the Review\n   responder's next Work list.\n5. A thread with replied_after_verdict true already has your\n   disagreement, not yet answered: add an existing entry, no reply.\nA thread with resolved true is settled: ignore it. No reply, and no\nentry.\n";
 export const REVIEW_FACTORY_RULES =
@@ -44,7 +46,7 @@ const REVIEW_DEFAULT_MODELS = {
  */
 export function resolveReviewSettings(env) {
   const own = (name) => env[`AGENT_KIT_REVIEW_${name}`] || "";
-  const harness = own("HARNESS") || env.AGENT_KIT_HARNESS || "claude-code";
+  const harness = stageHarness(env, "review");
   if (
     !/^(?:claude-code|codex|gemini|antigravity|opencode|cursor|custom:[A-Za-z0-9][A-Za-z0-9._-]*)$/.test(
       harness,
@@ -58,7 +60,7 @@ export function resolveReviewSettings(env) {
         "Cursor CLI refused: the model proxy cannot front it, so the review cannot keep its key out of the sandbox or cap its spend.",
     };
   }
-  if (!Object.hasOwn(REVIEW_DEFAULT_MODELS, harness)) {
+  if (!STAGE_WIRED_HARNESSES.review.includes(harness)) {
     return {
       refused: `The ${harness} harness is not yet wired for the review Stage. claude-code, codex, gemini and antigravity run it: set one of them (AGENT_KIT_REVIEW_HARNESS or AGENT_KIT_HARNESS), or unset both for claude-code.`,
     };

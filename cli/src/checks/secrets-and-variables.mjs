@@ -31,6 +31,22 @@ const MODEL_INPUTS = new Set([
 /** The Consumer's own GitHub App's key: optional, and the `github-app` check judges it. */
 const APP_INPUT = "app_private_key";
 
+/**
+ * The security audit's advisories token. A plain audit declares it as the reusable at the tag
+ * says, but a Caller that runs the audit with `factory: true` (the Factory's security Stage)
+ * needs it whatever the tag declares: without it the Stage holds every audit (deliberately,
+ * `.out-of-scope/security-audit-without-advisories-token.md`). The one place that rule lives.
+ */
+const SECURITY_AUDIT_REUSABLE = "security-audit-reusable.yml";
+const ADVISORIES_INPUT = "advisories_token";
+export const FACTORY_ADVISORIES_WHY =
+  "the Factory's security Stage holds every audit without it: see docs/factory/setup.md";
+export const isFactoryJob = (job) => String(job.with?.factory ?? "").trim() === "true";
+const holdsWithoutToken = (job, input) =>
+  job.uses.file === SECURITY_AUDIT_REUSABLE &&
+  input.toLowerCase() === ADVISORIES_INPUT &&
+  isFactoryJob(job);
+
 /** GitHub provides `secrets.GITHUB_TOKEN`; no `GITHUB_*` secret can be set by hand. */
 const isProvided = (name) => /^github_/i.test(name);
 
@@ -83,7 +99,7 @@ export function deriveRequirements(callers, readReusable) {
     return specs.get(file);
   };
   // `shown` is false under `secrets: inherit`, where the Caller writes no input.
-  const addSecret = (names, required, job, file, input, shown = true) => {
+  const addSecret = (names, required, job, file, input, shown = true, holds = false) => {
     // A GITHUB_* secret is always set, so an expression that falls back to one is too.
     if (names.some(isProvided)) return;
     const key = names.join(" || ");
@@ -91,6 +107,8 @@ export function deriveRequirements(callers, readReusable) {
     secrets.set(key, {
       names,
       required: Boolean(prev?.required || required),
+      // Required because the Factory's security Stage holds every audit without it.
+      holds: Boolean(prev?.holds || holds),
       where: [...(prev?.where ?? []), shown ? `${job} (${input})` : job],
       // The job, the reusable workflow it calls and the secret input each use fills.
       uses: [...(prev?.uses ?? []), { job, file, input: input.toLowerCase() }],
@@ -109,7 +127,16 @@ export function deriveRequirements(callers, readReusable) {
       if (job.secrets === "inherit") {
         for (const { name, required } of spec.values()) {
           // Inherited, the secret's name is the input's.
-          addSecret([name.toUpperCase()], required, where, job.uses.file, name, false);
+          const holds = holdsWithoutToken(job, name);
+          addSecret(
+            [name.toUpperCase()],
+            required || holds,
+            where,
+            job.uses.file,
+            name,
+            false,
+            holds,
+          );
         }
         continue;
       }
@@ -124,7 +151,8 @@ export function deriveRequirements(callers, readReusable) {
           );
           continue;
         }
-        addSecret(names, declared.required, where, job.uses.file, input);
+        const holds = holdsWithoutToken(job, input);
+        addSecret(names, declared.required || holds, where, job.uses.file, input, true, holds);
       }
       // Optional in the workflow, so nothing refuses a job without either.
       const accepted = CLAUDE_CODE_INPUTS.filter((input) => spec.has(input));
@@ -138,9 +166,11 @@ export function deriveRequirements(callers, readReusable) {
         );
       }
       for (const { name, required } of spec.values()) {
-        if (required && !passed.has(name.toLowerCase())) {
+        const holds = holdsWithoutToken(job, name);
+        if ((required || holds) && !passed.has(name.toLowerCase())) {
           problems.push(
-            `${where}: does not pass required secret ${JSON.stringify(name)} to ${job.uses.file}`,
+            `${where}: does not pass required secret ${JSON.stringify(name)} to ${job.uses.file}` +
+              (holds ? `; ${FACTORY_ADVISORIES_WHY}` : ""),
           );
         }
       }
@@ -289,7 +319,8 @@ export function checkSecrets({
   const uncredentialed = perStageCredential ? [] : jobsWithoutCredential(claudeCode, isSet);
   const doubled = perStageCredential ? [] : jobsWithTwoCredentials(claudeCode, isSet);
   const unpassed = perStageCredential ? [] : noCredential;
-  const describe = (x) => `${x.names.join(" or ")} (${x.where.join(", ")})`;
+  const describe = (x) =>
+    `${x.names.join(" or ")} (${x.where.join(", ")})${x.holds ? `: ${FACTORY_ADVISORIES_WHY}` : ""}`;
   // No --body: gh prompts for the value, so it never lands in shell history.
   const wanted = [...missingRequired, ...uncredentialed.map((x) => x.first), ...missingOptional];
   const { fix, notes } = splitFixes(

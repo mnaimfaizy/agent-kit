@@ -9,7 +9,15 @@ import { test } from "node:test";
 import { main } from "../cli/src/cli.mjs";
 import { renderLease } from "../cli/src/factory/engine/lease.mjs";
 import { parseDuration } from "../cli/src/factory/run/command.mjs";
-import { readSecrets } from "../cli/src/factory/run/secrets.mjs";
+import {
+  describeStageGaps,
+  stageStartupGaps,
+  readSecrets,
+  resolveStageHarness,
+  stageHarness,
+} from "../cli/src/factory/run/secrets.mjs";
+import { resolveReviewSettings } from "../cli/src/factory/review/brief.mjs";
+import { resolveAuditSettings } from "../cli/src/factory/security/audit.mjs";
 import { checkToken } from "../cli/src/factory/run/token.mjs";
 import { PAT_PERMISSIONS, patPermissionsSummary } from "../cli/src/factory/setup/command.mjs";
 
@@ -764,6 +772,7 @@ test("a Stage's context gives the fetched default branch commit and the security
       ...GOOD_ENV,
       AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex",
       AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex",
+      OPENAI_API_KEY: "sk-openai-x",
       AGENT_KIT_SECURITY_AUDIT_MODEL: "m-audit",
       AGENT_KIT_SECURITY_AUDIT_EFFORT: "high",
       GH_TOKEN: "must-not-pass",
@@ -790,4 +799,163 @@ test("a Stage's context gives the fetched default branch commit and the security
   // The environment the Stages and the Launcher get holds no GitHub token.
   assert.ok(!JSON.stringify(seen[0].env).includes(GOOD_ENV.AGENT_KIT_GITHUB_TOKEN));
   assert.ok(!("GH_TOKEN" in seen[0].env));
+});
+
+// ── Each Stage's model key is checked before the first Claim (#681) ─────────────────────────
+
+const KEY_VALUE = GOOD_ENV.ANTHROPIC_API_KEY;
+
+test("started with only a Claude key and AGENT_KIT_REVIEW_HARNESS=codex, the engine names the review Stage and OPENAI_API_KEY before any Claim", async () => {
+  const { code, err, out, github } = await runCli(["factory", "run", "--repo", "o/r"], {
+    env: { ...GOOD_ENV, AGENT_KIT_REVIEW_HARNESS: "codex" },
+  });
+  assert.equal(code, 2);
+  assert.match(err, /factory run: refused: the review Stage runs on codex/);
+  assert.match(err, /AGENT_KIT_REVIEW_HARNESS is codex/);
+  assert.match(err, /OPENAI_API_KEY/);
+  // Only the review Stage: plan, build and security stay on claude-code, whose key is set.
+  assert.doesNotMatch(err, /plan Stage|build Stage|security Stage/);
+  // Before the token check, the lock, the lease and every Claim: GitHub was never called.
+  assert.equal(github.calls.length, 0);
+  // The log names variables, never a value.
+  for (const secret of [KEY_VALUE, GOOD_ENV.AGENT_KIT_GITHUB_TOKEN]) {
+    assert.ok(!err.includes(secret) && !out.includes(secret), "a credential value was printed");
+  }
+});
+
+test("every Stage with a missing key is named in one refusal, with where its harness came from", async () => {
+  const { code, err } = await runCli(["factory", "run", "--repo", "o/r"], {
+    env: {
+      ...GOOD_ENV,
+      AGENT_KIT_HARNESS: "codex",
+      AGENT_KIT_BUILD_HARNESS: "gemini",
+      AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex",
+    },
+  });
+  assert.equal(code, 2);
+  assert.match(err, /the plan Stage runs on codex \(AGENT_KIT_HARNESS is codex\)/);
+  assert.match(
+    err,
+    /the build Stage runs on gemini \(AGENT_KIT_BUILD_HARNESS is gemini\).*GEMINI_API_KEY/,
+  );
+  assert.match(err, /the review Stage runs on codex \(AGENT_KIT_HARNESS is codex\)/);
+  assert.match(
+    err,
+    /the security Stage runs on codex \(AGENT_KIT_FACTORY_SECURITY_HARNESS is codex\)/,
+  );
+});
+
+test("the security Stage's harness is AGENT_KIT_FACTORY_SECURITY_HARNESS alone", async () => {
+  // The shared variables do not move it: it stays on claude-code, whose key is set.
+  const shared = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    env: {
+      ...GOOD_ENV,
+      AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex",
+      AGENT_KIT_HARNESS: "claude-code",
+    },
+  });
+  assert.equal(shared.code, 0, shared.err);
+  const own = await runCli(["factory", "run", "--repo", "o/r"], {
+    env: { ...GOOD_ENV, AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex" },
+  });
+  assert.equal(own.code, 2);
+  assert.match(
+    own.err,
+    /the security Stage runs on codex \(AGENT_KIT_FACTORY_SECURITY_HARNESS is codex\)/,
+  );
+  assert.doesNotMatch(own.err, /the (plan|build|review) Stage/);
+});
+
+test("a key the engine holds satisfies its Stage, and a harness with no credential entry is the Stage's own to refuse", () => {
+  const held = { OPENAI_API_KEY: "k", ANTHROPIC_API_KEY: "k" };
+  assert.deepEqual(stageStartupGaps({ ...held, AGENT_KIT_REVIEW_HARNESS: "codex" }), []);
+  // Any alias the harness accepts counts, as the Stage's own check counts it.
+  assert.deepEqual(
+    stageStartupGaps({
+      ANTHROPIC_API_KEY: "k",
+      AGENT_KIT_REVIEW_HARNESS: "codex",
+      CODEX_API_KEY: "k",
+    }),
+    [],
+  );
+  // A typo is no harness the Kit knows: the Stage refuses it itself, so start-up says nothing.
+  assert.deepEqual(stageStartupGaps({ ANTHROPIC_API_KEY: "k", AGENT_KIT_HARNESS: "nonsense" }), []);
+  // Plan and build have no wired list, and no credential entry for opencode, cursor or a custom one.
+  for (const harness of ["opencode", "cursor", "custom:mine"]) {
+    assert.deepEqual(
+      stageStartupGaps({ ANTHROPIC_API_KEY: "k", AGENT_KIT_PLAN_HARNESS: harness }),
+      [],
+      harness,
+    );
+  }
+  // Review and security run only some harnesses: any other is "not wired", never a missing key.
+  for (const harness of ["opencode", "cursor", "custom:mine"]) {
+    const gaps = stageStartupGaps({ ANTHROPIC_API_KEY: "k", AGENT_KIT_REVIEW_HARNESS: harness });
+    assert.deepEqual(
+      gaps.map(({ kind, stage }) => ({ kind, stage })),
+      [{ kind: "harness", stage: "review" }],
+      harness,
+    );
+  }
+  const gaps = stageStartupGaps({
+    ANTHROPIC_API_KEY: "k",
+    AGENT_KIT_PLAN_HARNESS: "gemini",
+  });
+  assert.deepEqual(
+    gaps.map(({ stage, harness, variable }) => ({ stage, harness, variable })),
+    [{ stage: "plan", harness: "gemini", variable: "AGENT_KIT_PLAN_HARNESS" }],
+  );
+  assert.match(describeStageGaps(gaps), /GEMINI_API_KEY/);
+});
+
+test("the Stages and the start-up check resolve a harness through one function", () => {
+  const envs = [
+    {},
+    { AGENT_KIT_HARNESS: "codex" },
+    { AGENT_KIT_REVIEW_HARNESS: "gemini", AGENT_KIT_HARNESS: "codex" },
+    { AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex", AGENT_KIT_HARNESS: "gemini" },
+    { AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex", AGENT_KIT_HARNESS: "codex" },
+    { AGENT_KIT_PLAN_HARNESS: "codex", AGENT_KIT_BUILD_HARNESS: "gemini" },
+  ];
+  for (const env of envs) {
+    // The review and audit settings take their harness from that one function: they must equal it.
+    const review = resolveReviewSettings(env);
+    const audit = resolveAuditSettings(env);
+    if (review.harness)
+      assert.equal(stageHarness(env, "review"), review.harness, JSON.stringify(env));
+    if (audit.harness)
+      assert.equal(stageHarness(env, "security"), audit.harness, JSON.stringify(env));
+  }
+  assert.deepEqual(resolveStageHarness({ AGENT_KIT_BUILD_HARNESS: "codex" }, "build"), {
+    harness: "codex",
+    variable: "AGENT_KIT_BUILD_HARNESS",
+  });
+  assert.deepEqual(resolveStageHarness({}, "plan"), { harness: "claude-code", variable: null });
+});
+
+test("a Stage's harness it is not wired for is named as that, not as a missing key (security on gemini)", async () => {
+  const env = { ANTHROPIC_API_KEY: "k", AGENT_KIT_FACTORY_SECURITY_HARNESS: "gemini" };
+  const gaps = stageStartupGaps(env);
+  assert.deepEqual(
+    gaps.map(({ kind, stage, harness, refusal }) => ({ kind, stage, harness, refusal })),
+    [{ kind: "harness", stage: "security", harness: "gemini", refusal: "harness:gemini" }],
+  );
+  // Setting the Gemini key does not make it wired: start-up still refuses, and the Stage would too.
+  assert.equal(stageStartupGaps({ ...env, GEMINI_API_KEY: "k" }).length, 1);
+  assert.match(resolveAuditSettings({ ...env, GEMINI_API_KEY: "k" }).refused, /not yet wired/);
+  const { code, err } = await runCli(["factory", "run", "--repo", "o/r"], {
+    env: { ...GOOD_ENV, AGENT_KIT_FACTORY_SECURITY_HARNESS: "gemini" },
+  });
+  assert.equal(code, 2);
+  assert.match(
+    err,
+    /the security Stage runs on gemini \(AGENT_KIT_FACTORY_SECURITY_HARNESS is gemini\), which it is not wired for: it runs claude-code, codex/,
+  );
+  assert.doesNotMatch(err, /GEMINI_API_KEY/);
+  // The review Stage runs gemini, so there a missing key is what is named.
+  const review = stageStartupGaps({ ANTHROPIC_API_KEY: "k", AGENT_KIT_REVIEW_HARNESS: "gemini" });
+  assert.deepEqual(
+    review.map(({ kind }) => kind),
+    ["credential"],
+  );
 });

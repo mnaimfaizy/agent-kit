@@ -44,6 +44,8 @@ function fakeGitHub({
   free = false,
   org = false,
   sinks = {},
+  // The login cannot list the repository's Actions secrets (only an admin can).
+  secretsUnlistable = false,
 } = {}) {
   const state = {
     labels: new Set(["bug"]),
@@ -166,6 +168,16 @@ function fakeGitHub({
         return ok();
       }
       const path = args.find((x, i) => i > 0 && /^(repos|app-manifests)\//.test(x));
+      const listed = /^repos\/acme\/app\/actions\/(secrets|variables)$/.exec(path ?? "");
+      if (method === "GET" && listed) {
+        // What doctor reads: the names (and, for variables, their values) as jq prints them.
+        if (listed[1] === "secrets") {
+          return secretsUnlistable
+            ? fail("gh: Resource not accessible by personal access token (HTTP 403)")
+            : ok(`${[...secretMap("repo").keys()].join("\n")}\n`);
+        }
+        return ok(`${[...state.variables].map(([n, v]) => JSON.stringify([n, v])).join("\n")}\n`);
+      }
       const env = /environments\/([^/]+)$/.exec(path ?? "")?.[1];
       if (method === "GET" && env) {
         return state.environments.has(env) ? ok(env) : fail("gh: Not Found (HTTP 404)");
@@ -1147,5 +1159,178 @@ describe("the App manifest and its flow", () => {
       runManifestFlow({ repoInfo: info, announce: () => {}, timeoutMs: 50 }),
       /nobody clicked Create/,
     );
+  });
+});
+
+describe("factory setup ends with a list of what each Stage still lacks (#681)", () => {
+  const TAG = "v1.0.0-beta.17";
+  const here = (...p) => join(import.meta.dirname, "..", ...p);
+  /** The pinned tag, as a snapshot: the reusables and the shipped harness facts, read from this checkout. */
+  const openTag = () => ({
+    tag: TAG,
+    // The shipped harness facts and every reusable workflow, read from this checkout; nothing else.
+    readFile: (path) => {
+      if (path !== "cli/harnesses.json" && !/^\.github\/workflows\/[\w.-]+\.yml$/.test(path)) {
+        return null;
+      }
+      try {
+        return readFileSync(here(path), "utf8");
+      } catch {
+        return null;
+      }
+    },
+    cleanup() {},
+  });
+  let withCallers;
+  before(() => {
+    withCallers = join(tmp, "app-with-callers");
+    mkdirSync(join(withCallers, ".github/workflows"), { recursive: true });
+    systemRunner("git", ["-C", withCallers, "init", "-q"]);
+    for (const name of ["plan", "build", "review", "security"]) {
+      writeFileSync(
+        join(withCallers, `.github/workflows/factory-${name}.yml`),
+        readFileSync(here("examples/factory", `factory-${name}.yml`), "utf8").replace(
+          /(\.yml)@v[\w.-]+/g,
+          `$1@${TAG}`,
+        ),
+      );
+    }
+  });
+
+  async function run(fake, { engine = "workflow", answers = "n" } = {}) {
+    const out = [];
+    const hidden = [];
+    const code = await runFactorySetup({
+      runner: fake.runner,
+      env: {},
+      cwd: withCallers,
+      engine,
+      prompt: async () => answers,
+      promptSecret: async (q) => (hidden.push(q), ""),
+      openTag,
+      out: (t) => out.push(t),
+      err: (t) => out.push(t),
+    });
+    const text = out.join("\n");
+    return { code, text, hidden, list: text.slice(text.indexOf("Still to set")) };
+  }
+  /** A repository with the labels, the control issue and the model key set; options change one thing. */
+  function repository({
+    secrets = ["CLAUDE_CODE_OAUTH_TOKEN", "AGENT_KIT_ADVISORIES_TOKEN"],
+    variables = {},
+    ...rest
+  } = {}) {
+    const fake = fakeGitHub(rest);
+    for (const l of SETUP_LABELS) fake.state.labels.add(l.name);
+    fake.state.issues.push({
+      number: 1,
+      title: "Factory control",
+      body: "<!-- factory:control v=1 -->",
+    });
+    fake.state.pinned.push(1);
+    fake.state.locked.add(1);
+    fake.state.variables.set("AGENT_KIT_APP_ID", "Iv1.x");
+    fake.state.variables.set("AGENT_KIT_APP_BOT_ID", "1");
+    fake.state.environments.add("factory-publish");
+    fake.state.secrets.set("env:factory-publish", new Map([["AGENT_KIT_APP_PRIVATE_KEY", "x"]]));
+    fake.state.secrets.set("repo", new Map(secrets.map((n) => [n, "x"])));
+    fake.state.variables.set("AGENT_KIT_FACTORY_SECURITY_HARNESS", "claude-code");
+    for (const [n, v] of Object.entries(variables)) fake.state.variables.set(n, v);
+    return fake;
+  }
+
+  it("names a Stage whose harness lacks its key: the Stage, the harness and where it came from, the secret and its command", async () => {
+    const fake = repository({ variables: { AGENT_KIT_REVIEW_HARNESS: "codex" } });
+    const r = await run(fake);
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.list, /^Still to set \(read from your Callers at v1\.0\.0-beta\.17/);
+    const review = r.list.split("\n").filter((l) => l.startsWith("  review:"));
+    assert.equal(review.length, 1, r.list);
+    assert.match(
+      review[0],
+      /review: harness codex \(repository variable AGENT_KIT_REVIEW_HARNESS\) needs openai_api_key/,
+    );
+    assert.match(
+      r.list,
+      /\$ gh secret set OPENAI_API_KEY --repo acme\/app {3}\(gh asks for the value\)/,
+    );
+    // Plan, build and the security Stage are satisfied: one line only.
+    assert.doesNotMatch(r.list, /^  (plan|build|security):/m);
+  });
+
+  it("says where a harness came from when it is the Caller's default", async () => {
+    // The Workflow engine's security Caller defaults to codex.
+    const fake = repository({ variables: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "" } });
+    const r = await run(fake);
+    assert.match(r.list, /security: harness codex \(the Caller's default\) needs openai_api_key/);
+  });
+
+  it("names the missing advisories token for the security Stage", async () => {
+    const fake = repository({ secrets: ["CLAUDE_CODE_OAUTH_TOKEN"] });
+    const r = await run(fake);
+    assert.match(r.list, /security: the advisories token AGENT_KIT_ADVISORIES_TOKEN is not set/);
+    assert.match(r.list, /holds every audit without it/);
+    assert.match(r.list, /\$ gh secret set AGENT_KIT_ADVISORIES_TOKEN --repo acme\/app/);
+    assert.doesNotMatch(r.list, /^  (plan|build|review):/m);
+  });
+
+  it("does not call the advisories token missing when the organization's secrets could not be read", async () => {
+    const fake = repository({ secrets: ["CLAUDE_CODE_OAUTH_TOKEN"], org: true });
+    fake.state.orgUnreadable = true;
+    const r = await run(fake);
+    assert.match(
+      r.list,
+      /security: not checked: AGENT_KIT_ADVISORIES_TOKEN is not among the secrets/,
+    );
+    assert.doesNotMatch(r.list, /gh secret set AGENT_KIT_ADVISORIES_TOKEN/);
+  });
+
+  it("says plainly that nothing is missing", async () => {
+    const r = await run(repository());
+    assert.match(r.list, /^Still to set: nothing\./);
+  });
+
+  it("says so, and guesses nothing, when the login cannot list secrets", async () => {
+    const r = await run(repository({ secretsUnlistable: true }));
+    assert.match(r.list, /^Still to set: not checked, repository secrets could not be listed/);
+    assert.match(r.list, /Nothing is guessed/);
+    assert.doesNotMatch(r.list, /gh secret set/);
+    assert.equal(r.code, 0);
+  });
+
+  it("never asks for a key, sets nothing of its own and prints no value", async () => {
+    const fake = repository({ variables: { AGENT_KIT_REVIEW_HARNESS: "codex" } });
+    const before = fake.writes().length;
+    const r = await run(fake);
+    assert.equal(r.hidden.length, 0, "no hidden prompt for a value");
+    // Declining every question, the list adds no write of its own.
+    assert.equal(fake.writes().length, before);
+    assert.doesNotMatch(r.text, /sk-|x{3}/);
+  });
+
+  it("on the Orchestrate engine points at the engine's own start-up check", async () => {
+    const r = await run(repository(), { engine: "orchestrate" });
+    assert.match(
+      r.list,
+      /^Still to set: on the Orchestrate engine the model keys are not repository secrets/,
+    );
+    assert.match(r.list, /before its first Claim/);
+  });
+
+  it("with no Callers says there is nothing to read, and the rest of setup is unaffected", async () => {
+    const out = [];
+    const fake = repository();
+    const code = await runFactorySetup({
+      runner: fake.runner,
+      env: {},
+      cwd: consumer,
+      prompt: async () => "n",
+      promptSecret: null,
+      openTag,
+      out: (t) => out.push(t),
+      err: (t) => out.push(t),
+    });
+    assert.equal(code, 0, out.join("\n"));
+    assert.match(out.join("\n"), /Still to set: not checked, no single Agent-kit tag is pinned/);
   });
 });
