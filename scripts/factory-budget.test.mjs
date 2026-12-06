@@ -4,6 +4,7 @@
 // reservation, skip-ahead, the midnight reset, missing totals, the override and
 // the notices) are fixtures: scripts/fixtures/factory/sweep/budget-*.json.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -23,7 +24,7 @@ import { UNREADABLE } from "../cli/src/factory/decision/plan.mjs";
 import { stageSpendsTokens } from "../cli/src/factory/limits/limits.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
-import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+import { budgetOf, sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
 
 const BOT = "github-actions[bot]";
@@ -691,4 +692,124 @@ test("a refused run's release is an ordinary 0: it spends 0, an unknown one its 
     undefined,
     "a refused release from another identity is no evidence",
   );
+});
+
+// budgetOf() (#716): the Daily cap's reservation, pure, shared by the sweep and the dashboard.
+const FIXTURES = new URL("./fixtures/factory/sweep/", import.meta.url);
+const ENGINE = { name: "workflow", identity: "github-actions[bot]" };
+const fixtureOf = (name) => JSON.parse(readFileSync(new URL(`${name}.json`, FIXTURES), "utf8"));
+const budgetOfFixture = (name, engine = ENGINE) => {
+  const fixture = fixtureOf(name);
+  return budgetOf({ read: fixture.read, config: fixture.config, engine, now: fixture.now });
+};
+
+test("budgetOf() is null when no cap is named", () => {
+  const fixture = fixtureOf("budget-running-stages-are-reserved-at-their-full-cap");
+  assert.equal(
+    budgetOf({ read: fixture.read, config: {}, engine: ENGINE, now: fixture.now }),
+    null,
+  );
+  assert.equal(
+    budgetOf({ read: fixture.read, config: undefined, engine: ENGINE, now: fixture.now }),
+    null,
+  );
+});
+
+test("budgetOf() is blocked, and reserves nothing, when the cap cannot be read", () => {
+  const state = budgetOfFixture("budget-an-invalid-budget-in-the-config-stops-new-claims");
+  assert.equal(
+    state.blocked,
+    "the Daily cap is not readable: budget.daily_tokens must be a whole number of 1 or more",
+  );
+  assert.equal(state.spent, 0);
+  assert.equal(state.reservedTotal, 0);
+});
+
+test("budgetOf() is blocked when the spend read failed", () => {
+  const state = budgetOfFixture("budget-tokens-spent-that-cannot-be-read-stop-new-claims");
+  assert.equal(state.blocked, "tokens spent today could not be read (gh api failed)");
+  assert.equal(state.cap, 5_000_000);
+  assert.equal(state.source, "budget.daily_tokens");
+});
+
+test("budgetOf() reserves a live Claim's Stage cap and counts a release as spent", () => {
+  const state = budgetOfFixture("budget-running-stages-are-reserved-at-their-full-cap");
+  assert.equal(state.blocked, null);
+  assert.deepEqual(state.notify, ["alice", "bob"]);
+  assert.equal(state.spent, 2_000_000, "the release on #9 is spent");
+  assert.equal(state.reservedTotal, 2_000_000, "#5's build at size s is reserved");
+  assert.deepEqual([...state.reservedBy], [[5, 2_000_000]]);
+  assert.deepEqual([...state.heldBy.get(5)], [["build", 2_000_000]]);
+  assert.equal(state.capFor("plan", 7), 1_000_000);
+});
+
+test("budgetOf() reserves one cap for a Stage whose check is pending", () => {
+  const state = budgetOfFixture(
+    "budget-a-live-security-claim-with-its-check-pending-reserves-one-cap",
+  );
+  assert.equal(state.reservedTotal, 2_000_000);
+  assert.deepEqual([...state.heldBy.get(6)], [["security", 2_000_000]]);
+  const qa = budgetOfFixture("budget-a-qa-and-security-stage-awaiting-checks-are-reserved");
+  assert.ok(qa.reservedTotal > 0, "a pending check holds its Stage's cap");
+});
+
+test("budgetOf() counts a voided Claim at the largest Stage cap", () => {
+  const state = budgetOfFixture(
+    "budget-an-edited-claim-on-an-open-issue-counts-the-largest-cap-whatever-its-stage-says",
+  );
+  assert.equal(state.spent, 8_000_000);
+  assert.equal(state.reservedTotal, 0);
+});
+
+test("budgetOf() is pure: it reads nothing it was not given, changes nothing, and repeats", () => {
+  const fixture = fixtureOf("budget-running-stages-are-reserved-at-their-full-cap");
+  const input = { read: fixture.read, config: fixture.config, engine: ENGINE, now: fixture.now };
+  const before = JSON.stringify(input);
+  const first = budgetOf(input);
+  assert.equal(JSON.stringify(input), before);
+  assert.equal(budgetOf(input).reservedTotal, first.reservedTotal);
+  // The sweep reserves on its own copy: a caller's numbers stay the pre-claim ones.
+  sweep({
+    read: fixture.read,
+    config: fixture.config,
+    killSwitch: "true",
+    now: fixture.now,
+    ctx: { engine: ENGINE, run: "1", nonce: (i, a) => `n${i}a${a}` },
+  });
+  assert.equal(first.reservedTotal, 2_000_000);
+  assert.deepEqual([...first.reservedBy], [[5, 2_000_000]]);
+});
+
+test("budgetOf() gives the spent and reserved numbers the sweep's Daily cap wait names", () => {
+  for (const name of [
+    "budget-a-stage-that-does-not-fit-waits-and-the-task-stays-queued",
+    "budget-a-qa-and-security-stage-that-does-not-fit-waits",
+    "budget-an-edited-claim-on-an-open-issue-counts-the-largest-cap-whatever-its-stage-says",
+  ]) {
+    const fixture = fixtureOf(name);
+    const state = budgetOf({
+      read: fixture.read,
+      config: fixture.config,
+      engine: ENGINE,
+      now: fixture.now,
+    });
+    const actions = sweep({
+      read: fixture.read,
+      config: fixture.config,
+      killSwitch: "true",
+      now: fixture.now,
+      ctx: { engine: ENGINE, run: "1", nonce: (i, a) => `n${i}a${a}` },
+    });
+    const waits = actions.filter((a) => a.code === "daily-cap-wait");
+    assert.ok(waits.length > 0, name);
+    // The first wait of the sweep is the one decided on the pre-claim numbers.
+    const [, spent, reserved] = waits[0].message.match(/(\d+) spent \+ (\d+) reserved/) ?? [];
+    assert.ok(spent !== undefined, `${name}: ${waits[0].message}`);
+    assert.equal(state.spent, Number(spent), name);
+    assert.equal(
+      state.reservedTotal - (state.reservedBy.get(waits[0].issue) ?? 0),
+      Number(reserved),
+      name,
+    );
+  }
 });
