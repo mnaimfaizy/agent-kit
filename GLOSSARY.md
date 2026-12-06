@@ -92,6 +92,10 @@ _Avoid_: global skill
 A Portable skill that works only inside a repository holding its supporting files (repository files it cannot do its job without, not optional configuration), so it is installed into that repository and nowhere else.
 _Avoid_: local skill, project skill
 
+**Maintainer skill**:
+An agent skill Agent-kit keeps for work on its own repository and never ships, so a Consumer never copies it and a Skill installer never offers it.
+_Avoid_: internal skill, repo skill, own skill
+
 **Kit-owned path**:
 A path a Consumer copies verbatim from one tag and replaces whole on upgrade; the Consumer never edits it.
 _Avoid_: vendored files, kit folders
