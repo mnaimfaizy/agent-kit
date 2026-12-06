@@ -2,6 +2,7 @@
 // check step sets `refused` from, its fixed Stage-check description, the way
 // back from the description, and the fix a maintainer is told.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -18,6 +19,7 @@ import { validStageCheck } from "../cli/src/factory/checks/stage-check.mjs";
 const VALUES = [
   ...REFUSAL_SECRETS.map((name) => `credential:${name}`),
   "advisories-token",
+  "threat-pack",
   ...REFUSAL_HARNESSES.map((name) => `harness:${name}`),
 ];
 
@@ -34,6 +36,7 @@ test("every value of the list has a fixed description that reads back to it", ()
   }
   assert.equal(refusalDescription("credential:openai_api_key"), "needs secret openai_api_key");
   assert.equal(refusalDescription("advisories-token"), "needs advisories token");
+  assert.equal(refusalDescription("threat-pack"), "needs threat pack");
   assert.equal(refusalDescription("harness:opencode"), "harness opencode not wired");
 });
 
@@ -51,6 +54,9 @@ test("a value outside the list is no refusal", () => {
     "harness:custom:x",
     "advisories-token\nfoo",
     "ADVISORIES-TOKEN",
+    "threat-pack ",
+    "threat-pack:x",
+    "Threat-Pack",
     "stolen secret",
   ]) {
     assert.equal(parseRefusal(value), null, JSON.stringify(value));
@@ -65,6 +71,7 @@ test("a description outside the templates reads back to nothing", () => {
     "needs secret",
     "needs secret other_key",
     "needs secret openai_api_key now",
+    "needs threat pack now",
     "harness nonesuch not wired",
     "held for a maintainer",
     "",
@@ -87,6 +94,15 @@ test("the fix names what the engine that raised the refusal reads (#687)", () =>
   assert.match(token, /AGENT_KIT_GITHUB_TOKEN/);
   assert.doesNotMatch(token, /AGENT_KIT_ADVISORIES_TOKEN|repository secret/);
   assert.match(refusalFix("harness:opencode", "orchestrate"), /AGENT_KIT_HARNESS/);
+  // The Threat pack is files on a branch: the Workflow engine's reusable reads `trusted_branch`
+  // when it is set, the Orchestrate engine the default branch.
+  assert.match(
+    refusalFix("threat-pack", "workflow"),
+    /the trusted branch \(`trusted_branch`, else the default branch\)/,
+  );
+  assert.match(refusalFix("threat-pack", "orchestrate"), /Threat pack.*to the default branch\./);
+  assert.doesNotMatch(refusalFix("threat-pack", "orchestrate"), /trusted_branch/);
+  assert.equal(refusalFix("threat-pack"), refusalFix("threat-pack", "workflow"));
   for (const value of VALUES) {
     assert.ok(refusalFix(value, "orchestrate").length > 20, value);
   }
@@ -118,4 +134,34 @@ test("the harness fix names each Stage's own variable on each engine (#687)", ()
     engine: "orchestrate",
   });
   assert.match(comment, /AGENT_KIT_FACTORY_SECURITY_HARNESS/);
+});
+
+test("the docs tables list every value and description of the closed list (#684)", () => {
+  const root = new URL("../", import.meta.url);
+  const pause = readFileSync(new URL("docs/factory/pause.md", root), "utf8");
+  const security = readFileSync(new URL("docs/factory/security.md", root), "utf8");
+  const errorRow = security.split("\n").find((line) => line.startsWith("| the audit was refused"));
+  assert.ok(errorRow, "security.md has the refusal row of its state table");
+  const shapes = [
+    ["credential:<secret input>", "needs secret <name>", "credential:openai_api_key"],
+    ["advisories-token", "needs advisories token", "advisories-token"],
+    ["threat-pack", "needs threat pack", "threat-pack"],
+    ["harness:<name>", "harness <name> not wired", "harness:opencode"],
+  ];
+  for (const [, , sample] of shapes) assert.ok(VALUES.includes(sample), sample);
+  assert.equal(shapes.length, 4, "a new kind of refusal needs a row in both tables");
+  for (const [pauseValue, description, sample] of shapes) {
+    assert.ok(pause.includes(`\`${pauseValue}\``), `pause.md lists ${pauseValue}`);
+    assert.ok(errorRow.includes(`"${description}"`), `security.md lists ${description}`);
+    const real = refusalDescription(sample);
+    assert.ok(pause.includes(`\`${real}\``) || description.includes("<"), `pause.md shows ${real}`);
+  }
+  // Every real description is named by its template in both tables.
+  for (const value of VALUES) {
+    const real = refusalDescription(value);
+    const named = shapes.some(([, template]) =>
+      new RegExp(`^${template.replace(/<[^>]+>/g, "[a-z_-]+")}$`).test(real),
+    );
+    assert.ok(named, `${real} has a row`);
+  }
 });

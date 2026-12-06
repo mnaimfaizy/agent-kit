@@ -143,6 +143,11 @@ export const OPERATIONS = Object.freeze({
     github:
       "One GraphQL `issue(number:) { state comments subIssues }`; a sub-issue is merged when it is closed and carries `factory:merged`; more than 100 sub-issues throws.",
   },
+  "close-pull": {
+    implemented: true,
+    does: "Close a pull request the Factory opened and a rebuild replaced, after one comment naming the replacement (its branch is kept).",
+    github: "REST `PATCH repos/{r}/pulls/{n}` with `state=closed`, then `POST` the comment.",
+  },
   "close-issue": {
     implemented: true,
     does: "Close an issue as completed, after one comment (the parent of a split, once every child is merged).",

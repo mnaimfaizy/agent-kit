@@ -54,7 +54,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:note v=1 reason=refused-review-r7 -->\nThe review Stage was refused before it started (`credential:openai_api_key`), for a reason only a maintainer can fix. The task is paused with `factory:paused`; no Attempt was used and nothing was retried.\n\nAdd the `openai_api_key` repository secret and pass it in the Stage's Caller (or change the harness variable to one whose key is set).\n\nSetup: https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory/setup.md\n\nRemove `factory:paused` once it is fixed: the same Stage runs again on the same head."
+      "body": "<!-- factory:note v=1 reason=refused-review-r7 -->\nThe review Stage was refused before it started (`credential:openai_api_key`), for a reason only a maintainer can fix. The task is paused with `factory:paused`; no Attempt was used and nothing was retried.\n\nAdd the `openai_api_key` repository secret and pass it in the Stage's Caller (or change the harness variable to one whose key is set).\n\nSetup: https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory/setup.md\n\nRemove `factory:paused` once it is fixed: the review Stage runs again on the same head."
     },
     {
       "type": "add-label",

@@ -80,4 +80,4 @@ The Factory takes no new Claim once the cap is reached, and starts again at 00:0
 - The variable is read at repository level: an organization-level variable is not seen by a local engine (the dispatcher passes the value in, whatever its level).
 - QA counts 0 (reserved and spent) while it runs no agent, because its release writes `tokens=0`. When the QA Launcher run lands, `stageSpendsTokens` (`cli/src/factory/limits/limits.mjs`) returns true for QA and it reserves `limits.qa.tokens` again.
 - A day's release and Claim comments are read with one paginated REST read, plus one batched GraphQL read of the last editor of every edited Claim, made only when one exists; a repository with a very large number of comments in a day makes that read slow, not wrong.
-- `doctor` refusing a per-run cap above the daily cap, and `factory setup` creating the control issue, are other tickets of spec #500.
+- `doctor`'s `factory-caps` check fails a per-run token cap above `budget.daily_tokens` ([doctor](doctor.md)); it does not read the `AGENT_KIT_FACTORY_DAILY_TOKENS` override. `factory setup` creates the control issue ([setup](setup.md)).

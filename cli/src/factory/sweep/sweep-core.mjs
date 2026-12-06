@@ -79,7 +79,7 @@
 //
 // Pause and drain (docs/factory/pause.md):
 //
-//   factory:paused (a write user's)
+//   factory:paused (a write user's, or the engine's on a refusal)
 //                              -> per live Claim: cancel-stage (by its nonce), release
 //                                 (paused): never an Attempt; nothing else starts or moves
 //   a running review or security Stage whose newest engine check is `error` with a refusal
@@ -199,6 +199,52 @@ const buildPullOf = (issue, claims) => {
         (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
       )
     : undefined;
+};
+
+/** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */
+const supersededReason = (by) => `superseded-by-${by}`;
+
+/** Whether the engine has already said, on this pull request, that pull request `by` replaced it. */
+const supersededBy = (pull, isEngine, by) =>
+  (pull.comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, supersededReason(by)));
+
+/**
+ * The closes of a rebuild's superseded pull requests (#685): once the newest Attempt's pull
+ * request is open and verified, every other OPEN pull request on an earlier Attempt's branch of
+ * this task is closed, with one fixed comment naming the replacement. Only a pull request that is
+ * provably the Factory's is closed: its head branch is `factory/<issue>/attempt-<m>` (m lower
+ * than the newest Attempt), it is not from a fork (`fork` is read as `false`), and its comments
+ * were read. One the engine already commented on for this same replacement is not closed again:
+ * a person reopened it. Branches are never deleted.
+ */
+const supersededClosures = (issue, claims, isEngine, newest) => {
+  const attempt = claims.filter((c) => c.stage === "build").at(-1)?.attempt;
+  // A replacement from a fork is not the Factory's: it closes nothing.
+  if (!attempt || !newest || newest.fork !== false) return [];
+  const own = new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`);
+  return (issue.pulls ?? [])
+    .filter((p) => {
+      const m = own.exec(p.branch ?? "");
+      return (
+        m !== null &&
+        Number(m[1]) < attempt &&
+        p.state === "OPEN" &&
+        p.fork === false &&
+        Array.isArray(p.comments) &&
+        !supersededBy(p, isEngine, newest.number)
+      );
+    })
+    .map((p) => ({
+      type: "close-superseded",
+      issue: issue.number,
+      pull: p.number,
+      by: newest.number,
+      attempt,
+      body:
+        `${noteMarker(supersededReason(newest.number))}\n` +
+        `This pull request was replaced by pull request #${newest.number} (Attempt ${attempt}) ` +
+        `and is closed by the Factory. Its branch is kept, and a person can reopen it.`,
+    }));
 };
 
 /** The Stages that run from `checking`, each under its own Claim. */
@@ -838,7 +884,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
     );
     const live = claims.filter((c) => c.released === undefined);
-    // `factory:paused` (only a write user's label gets this far): the Stage run
+    // `factory:paused` (only a write user's label, or the engine's own add backed by
+    // refusal evidence, gets this far: labels/reconcile.mjs): the Stage run
     // of each live Claim is cancelled by its nonce and the Claim is released
     // `paused`. That is never an Attempt (only `expired`, `failed` and `error`
     // are), whatever the Claim's expiry says. Nothing else starts or moves.
@@ -1311,6 +1358,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         if (pull?.ci === "SUCCESS") {
           // A verified head: pushed, a pull request that closes the issue, CI green.
           actions.push(move("reviewing", "head-verified"), release("done"));
+          // After the move: a close that fails never holds it (the shell lets it fail alone).
+          actions.push(...supersededClosures(issue, claims, isEngine, pull));
           running -= 1;
           continue;
         }
@@ -1349,6 +1398,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // A close that failed after the move is retried here, while the task is still in review.
+      actions.push(...supersededClosures(issue, claims, isEngine, pull));
       const reviewClaims = live.filter((c) => c.stage === "review");
       const releaseReviews = (reason) =>
         reviewClaims.map((claim) => ({
@@ -1521,6 +1572,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      actions.push(...supersededClosures(issue, claims, isEngine, pull));
       // Both Stage checks on the pull request's current head, read only when
       // the engine wrote them. A new head has neither, so it is checked again.
       const statuses = read.statuses?.[pull.head];
@@ -1681,7 +1733,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // the private draft advisory only.
       const notes = {
         qa: `The QA Stage failed on pull request #${pull.number}.`,
-        security: `The security Stage held pull request #${pull.number} for a maintainer. Anything it found is in the private draft advisory only.`,
+        security: `The security Stage held pull request #${pull.number} for a maintainer. If it found anything, that is in the private draft advisory only.`,
       };
       for (const stage of failedStages) {
         const marker = checkFailedMarker(stage, pull.head);

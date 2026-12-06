@@ -966,6 +966,11 @@ const OPERATIONS = Object.freeze({
     github:
       "One GraphQL `issue(number:) { state comments subIssues }`; a sub-issue is merged when it is closed and carries `factory:merged`; more than 100 sub-issues throws.",
   },
+  "close-pull": {
+    implemented: true,
+    does: "Close a pull request the Factory opened and a rebuild replaced, after one comment naming the replacement (its branch is kept).",
+    github: "REST `PATCH repos/{r}/pulls/{n}` with `state=closed`, then `POST` the comment.",
+  },
   "close-issue": {
     implemented: true,
     does: "Close an issue as completed, after one comment (the parent of a split, once every child is merged).",
@@ -1311,7 +1316,7 @@ fragment F on Issue {
   subIssues(first: 1) { totalCount }
   comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
   timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
-  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
 
@@ -1375,6 +1380,8 @@ function parseReadResponse(data) {
           number: p.number,
           state: p.state,
           branch: p.headRefName ?? "",
+          // A pull request from a fork is never the Factory's: unread counts as a fork.
+          fork: p.isCrossRepository !== false,
           head: p.headRefOid,
           // The head commit's checks and statuses together: SUCCESS, FAILURE,
           // ERROR, PENDING or EXPECTED; null when it has none yet.
@@ -1970,6 +1977,33 @@ function createGithubTracker({ gh, repo }) {
       tracker.comment(issue, comment);
     },
 
+    /**
+     * Closes a pull request (it is never merged and its branch is kept), then says why in one
+     * comment. If that comment fails and is not found on a re-read, the pull request is opened again before the
+     * error is raised: without its comment a person's later reopen could not be told from a failed
+     * close, so the next sweep retries the whole step.
+     */
+    closePull(pull, comment) {
+      const path = `repos/${repo}/pulls/${Number(pull)}`;
+      api(path, "-X", "PATCH", "-f", "state=closed");
+      try {
+        tracker.comment(pull, comment);
+      } catch (error) {
+        // A POST can fail after GitHub wrote the comment: if it is there, the step is done.
+        try {
+          if (tracker.readComments(pull).some((c) => c.body === comment)) return;
+        } catch {
+          // Cannot tell: open it again, and the next sweep retries.
+        }
+        try {
+          api(path, "-X", "PATCH", "-f", "state=open");
+        } catch {
+          // Left closed with no comment: nothing closes it twice.
+        }
+        throw error;
+      }
+    },
+
     defaultBranch() {
       return run(["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
     },
@@ -2160,12 +2194,13 @@ function taskSizeOf({ header, answers = [] }) {
 //
 //   credential:<secret input name>   the harness's model credential was not passed
 //   advisories-token                 the security audit's advisories token is missing or cannot write advisories
+//   threat-pack                      the security audit's Threat pack is not on the trusted branch (#684)
 //   harness:<name>                   the harness is not wired for the Stage, or has no Launcher path
 //
 // The Stage check carries it as a fixed-template description, so the sweep
 // reads it back from the engine's own check and nothing else:
 //
-//   needs secret <name>        needs advisories token        harness <name> not wired
+//   needs secret <name>   needs advisories token   needs threat pack   harness <name> not wired
 //
 // A value outside the list is no refusal: the Stage check keeps its generic
 // description and the sweep retries as before. Contract suite:
@@ -2195,6 +2230,7 @@ const REFUSAL_HARNESSES = Object.freeze([
 const WORKFLOW_ENGINE = "workflow";
 
 const ADVISORIES_TOKEN_REFUSAL = "advisories-token";
+const THREAT_PACK_REFUSAL = "threat-pack";
 
 /** Where a maintainer sets the secrets and variables: the setup page. */
 const DOCS = "https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory";
@@ -2204,6 +2240,7 @@ const SETUP_DOCS_URL = `${DOCS}/setup.md`;
 function parseRefusal(value) {
   const text = String(value ?? "");
   if (text === ADVISORIES_TOKEN_REFUSAL) return { kind: "advisories-token" };
+  if (text === THREAT_PACK_REFUSAL) return { kind: "threat-pack" };
   const credential = /^credential:([a-z_]+)$/.exec(text);
   if (credential && REFUSAL_SECRETS.includes(credential[1])) {
     return { kind: "credential", name: credential[1] };
@@ -2221,6 +2258,7 @@ function refusalDescription(value) {
   if (!refusal) return null;
   if (refusal.kind === "credential") return `needs secret ${refusal.name}`;
   if (refusal.kind === "advisories-token") return "needs advisories token";
+  if (refusal.kind === "threat-pack") return "needs threat pack";
   return `harness ${refusal.name} not wired`;
 }
 
@@ -2233,6 +2271,7 @@ function refusalOfDescription(description) {
   const secret = /^needs secret ([a-z_]+)$/.exec(text);
   if (secret) return parseRefusal(`credential:${secret[1]}`) ? `credential:${secret[1]}` : null;
   if (text === "needs advisories token") return ADVISORIES_TOKEN_REFUSAL;
+  if (text === "needs threat pack") return THREAT_PACK_REFUSAL;
   const harness = /^harness ([a-z-]+) not wired$/.exec(text);
   if (harness) return parseRefusal(`harness:${harness[1]}`) ? `harness:${harness[1]}` : null;
   return null;
@@ -2261,6 +2300,14 @@ function refusalFix(value, engine = WORKFLOW_ENGINE, stage) {
     return workflow
       ? "Add the `AGENT_KIT_ADVISORIES_TOKEN` repository secret, a token with repository security advisories write."
       : "Give the engine's GitHub token (`AGENT_KIT_GITHUB_TOKEN`) the Repository security advisories: write permission.";
+  }
+  if (refusal.kind === "threat-pack") {
+    // Files, not a secret or a variable. The Workflow engine's reusable reads them from
+    // `trusted_branch` when the Caller sets it; the Orchestrate engine reads the default branch.
+    const branch = workflow
+      ? "the trusted branch (`trusted_branch`, else the default branch)"
+      : "the default branch";
+    return `Commit the Consumer's Threat pack (the threat model and the findings ledger the security Caller names) to ${branch}.`;
   }
   const names = harnessVariables(workflow, stage);
   return workflow
@@ -5058,12 +5105,13 @@ function decisionForPlan({ header, planNumber, planApproval, criteria }) {
 // with no count, severity or link, because a public commit status must never
 // leak a vulnerability. The check is `pending` at the start, `success` only when
 // the audit job succeeded and its result output is exactly `clean`, and
-// `failure` otherwise. There is no `error` for an audit that cannot run: it is
-// held like one that found something, so the two look alike on the head. The one
-// exception is a refusal (#687): a Stage refused before the Launcher started for
-// a reason only a maintainer can fix is `error` with a fixed description from the
-// closed list (checks/refusal.mjs, `needs advisories token`), which names no
-// finding because none was looked for. Fixtures:
+// `failure` otherwise. An audit that cannot run for a reason outside the refusal
+// list is held like one that found something, so the two look alike on the head,
+// and it counts an Attempt. The exception is a refusal (#687, #684): a Stage
+// refused before the Launcher started for a reason only a maintainer can fix is
+// `error` with a fixed description from the closed list (checks/refusal.mjs,
+// `needs advisories token`, `needs threat pack`), which names no finding because
+// none was looked for; the sweep pauses the task and counts no Attempt. Fixtures:
 // scripts/fixtures/factory/security/; contract suite:
 // scripts/factory-check-security.test.mjs.
 
@@ -6631,9 +6679,21 @@ function renderRefusalComment({ stage, claim, value, engine }) {
     "",
     `Setup: ${SETUP_DOCS_URL}`,
     "",
-    `Remove \`${PAUSED_LABEL}\` once it is fixed: the same Stage runs again on the same head.`,
+    `Remove \`${PAUSED_LABEL}\` once it is fixed: ${RESUMES[stage]}`,
   ].join("\n");
 }
+
+/**
+ * What removing the label does, by Stage: plan resumes from `queued` and build from
+ * `planned` under a new Claim on a new attempt branch; review and security run again on
+ * the same head (sweep-core's resume rules).
+ */
+const RESUMES = Object.freeze({
+  plan: "the plan Stage runs again.",
+  build: "the build Stage runs again, on a new branch.",
+  review: "the review Stage runs again on the same head.",
+  security: "the security Stage runs again on the same head.",
+});
 
 /**
  * The actions that pause a task for a refusal: the comment (unless this Claim's is
@@ -7575,7 +7635,7 @@ function applyVoid(issue, isEngine) {
 //
 // Pause and drain (docs/factory/pause.md):
 //
-//   factory:paused (a write user's)
+//   factory:paused (a write user's, or the engine's on a refusal)
 //                              -> per live Claim: cancel-stage (by its nonce), release
 //                                 (paused): never an Attempt; nothing else starts or moves
 //   a running review or security Stage whose newest engine check is `error` with a refusal
@@ -7638,6 +7698,52 @@ const buildPullOf = (issue, claims) => {
         (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
       )
     : undefined;
+};
+
+/** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */
+const supersededReason = (by) => `superseded-by-${by}`;
+
+/** Whether the engine has already said, on this pull request, that pull request `by` replaced it. */
+const supersededBy = (pull, isEngine, by) =>
+  (pull.comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, supersededReason(by)));
+
+/**
+ * The closes of a rebuild's superseded pull requests (#685): once the newest Attempt's pull
+ * request is open and verified, every other OPEN pull request on an earlier Attempt's branch of
+ * this task is closed, with one fixed comment naming the replacement. Only a pull request that is
+ * provably the Factory's is closed: its head branch is `factory/<issue>/attempt-<m>` (m lower
+ * than the newest Attempt), it is not from a fork (`fork` is read as `false`), and its comments
+ * were read. One the engine already commented on for this same replacement is not closed again:
+ * a person reopened it. Branches are never deleted.
+ */
+const supersededClosures = (issue, claims, isEngine, newest) => {
+  const attempt = claims.filter((c) => c.stage === "build").at(-1)?.attempt;
+  // A replacement from a fork is not the Factory's: it closes nothing.
+  if (!attempt || !newest || newest.fork !== false) return [];
+  const own = new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`);
+  return (issue.pulls ?? [])
+    .filter((p) => {
+      const m = own.exec(p.branch ?? "");
+      return (
+        m !== null &&
+        Number(m[1]) < attempt &&
+        p.state === "OPEN" &&
+        p.fork === false &&
+        Array.isArray(p.comments) &&
+        !supersededBy(p, isEngine, newest.number)
+      );
+    })
+    .map((p) => ({
+      type: "close-superseded",
+      issue: issue.number,
+      pull: p.number,
+      by: newest.number,
+      attempt,
+      body:
+        `${noteMarker(supersededReason(newest.number))}\n` +
+        `This pull request was replaced by pull request #${newest.number} (Attempt ${attempt}) ` +
+        `and is closed by the Factory. Its branch is kept, and a person can reopen it.`,
+    }));
 };
 
 /** The Stages that run from `checking`, each under its own Claim. */
@@ -8277,7 +8383,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
     );
     const live = claims.filter((c) => c.released === undefined);
-    // `factory:paused` (only a write user's label gets this far): the Stage run
+    // `factory:paused` (only a write user's label, or the engine's own add backed by
+    // refusal evidence, gets this far: labels/reconcile.mjs): the Stage run
     // of each live Claim is cancelled by its nonce and the Claim is released
     // `paused`. That is never an Attempt (only `expired`, `failed` and `error`
     // are), whatever the Claim's expiry says. Nothing else starts or moves.
@@ -8750,6 +8857,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         if (pull?.ci === "SUCCESS") {
           // A verified head: pushed, a pull request that closes the issue, CI green.
           actions.push(move("reviewing", "head-verified"), release("done"));
+          // After the move: a close that fails never holds it (the shell lets it fail alone).
+          actions.push(...supersededClosures(issue, claims, isEngine, pull));
           running -= 1;
           continue;
         }
@@ -8788,6 +8897,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // A close that failed after the move is retried here, while the task is still in review.
+      actions.push(...supersededClosures(issue, claims, isEngine, pull));
       const reviewClaims = live.filter((c) => c.stage === "review");
       const releaseReviews = (reason) =>
         reviewClaims.map((claim) => ({
@@ -8960,6 +9071,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      actions.push(...supersededClosures(issue, claims, isEngine, pull));
       // Both Stage checks on the pull request's current head, read only when
       // the engine wrote them. A new head has neither, so it is checked again.
       const statuses = read.statuses?.[pull.head];
@@ -9120,7 +9232,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // the private draft advisory only.
       const notes = {
         qa: `The QA Stage failed on pull request #${pull.number}.`,
-        security: `The security Stage held pull request #${pull.number} for a maintainer. Anything it found is in the private draft advisory only.`,
+        security: `The security Stage held pull request #${pull.number} for a maintainer. If it found anything, that is in the private draft advisory only.`,
       };
       for (const stage of failedStages) {
         const marker = checkFailedMarker(stage, pull.head);
@@ -9618,6 +9730,7 @@ function runSweep({
   }
   if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
   if (!off) attachSplitParents(read, tracker, log);
+  if (!off) attachPullComments(read, tracker, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
   const planned = sweep({
@@ -9651,7 +9764,9 @@ function runSweep({
     } catch (err) {
       // A cancel that fails does not hold the Claim: the run may already be
       // gone, and a result it still posts is ignored by its nonce.
-      if (action.type !== "cancel-stage") failed.add(action.issue);
+      // Nor does a close of a superseded pull request: it never holds the task's move.
+      if (action.type !== "cancel-stage" && action.type !== "close-superseded")
+        failed.add(action.issue);
       const message = err instanceof Error ? err.message : String(err);
       log(`#${action.issue} ${action.type} failed: ${message}`);
       results.push({ action, status: "failed", error: message });
@@ -9718,6 +9833,8 @@ function apply(action, { tracker, engine, clock, log }) {
       return;
     case "split":
       return applySplit(action, tracker);
+    case "close-superseded":
+      return tracker.closePull(action.pull, action.body);
     case "close-parent":
       return tracker.closeIssue(action.parent, renderCloseComment(action.children));
     case "merge":
@@ -9785,6 +9902,42 @@ function applySplit(action, tracker) {
       children: action.entries.map((e) => ({ number: numbers.get(e.index), title: e.title })),
     }),
   );
+}
+
+/**
+ * The comments of each pull request that could be closed as superseded (#685): an open pull
+ * request of the task on an earlier Attempt's branch, while a later Attempt's pull request is
+ * open too. The core closes one only when it has read its comments, so a failed read leaves
+ * `comments` unset and the pull request is left alone this sweep.
+ */
+function attachPullComments(read, tracker, log) {
+  if (typeof tracker.readComments !== "function") return;
+  for (const issue of read.issues ?? []) {
+    const labels = issue.labels ?? [];
+    const attemptOf = (p) =>
+      new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`).exec(p.branch ?? "")?.[1];
+    const open = (issue.pulls ?? []).filter(
+      (p) => p.state === "OPEN" && attemptOf(p) !== undefined,
+    );
+    if (open.length < 2) continue;
+    const newest = open.reduce((a, b) => (Number(attemptOf(b)) > Number(attemptOf(a)) ? b : a));
+    // Only where the core can plan a close: a verified head in building, or review and checking.
+    const planned =
+      labels.includes("factory:reviewing") ||
+      labels.includes("factory:checking") ||
+      (labels.includes("factory:building") && newest.ci === "SUCCESS");
+    if (!planned || newest.fork !== false) continue;
+    for (const p of open) {
+      if (p === newest || p.fork !== false) continue;
+      try {
+        p.comments = tracker.readComments(p.number);
+      } catch (error) {
+        log(
+          `notice #${issue.number}: the comments of pull request #${p.number} could not be read (${error instanceof Error ? error.message : error}); it is not closed this sweep`,
+        );
+      }
+    }
+  }
 }
 
 /**
