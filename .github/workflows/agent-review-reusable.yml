@@ -11,7 +11,9 @@ name: agent-review-reusable
 # package-manager Bash. It authenticates GitHub with the job token, refuses
 # reads of `.git`, and confines Read/Grep/Glob to the workspace; it posts its
 # own threads and writes the Review report, which a trusted step then checks.
-# `codex`, `gemini`, `antigravity` and `cursor` run on Agent-kit's Launcher (`agent-kit stage review`,
+# `codex`, `gemini`, `antigravity` and `cursor` run on Agent-kit's Launcher, and so does
+# `claude-code` in Agent-kit's own repository and in the Factory (`factory: true`, any
+# repository) (`agent-kit stage review`,
 # ADR 0024): a gVisor sandbox with the checkout copied in and no network but
 # the model proxy, which holds the key (ADR 0025); `cursor` is the exception,
 # in the weaker form: the key sits in the sandbox, which reaches Cursor's hosts
@@ -95,7 +97,7 @@ on:
         type: string
         default: ".claude/skills/code-review/SKILL.md"
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini`, `antigravity` and `cursor` run through the Launcher; `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini`, `antigravity` and `cursor` run through the Launcher, and so does `claude-code` with `factory: true` (and in Agent-kit's own repository); `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
         required: false
         type: string
         default: "claude-code"
@@ -110,7 +112,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's review Stage (docs/factory/review.md): only the Launcher path runs (a harness on claude-code-action fails the run before the agent starts), the reviewer starts a nit's thread with `nit:`, and the publish job writes the Review report's strict header. The Caller's own job writes the `factory/review` Stage check. Off by default: a run without it behaves as before."
+        description: "The Factory's review Stage (docs/factory/review.md): only the Launcher path runs (a harness with no Launcher path fails the run before the agent starts), the reviewer starts a nit's thread with `nit:`, and the publish job writes the Review report's strict header. The Caller's own job writes the `factory/review` Stage check. Off by default: a run without it behaves as before."
         required: false
         type: boolean
         default: false
@@ -184,11 +186,12 @@ jobs:
   review:
     if: ${{ !inputs.kill_switch }}
     runs-on: ubuntu-latest
-    # The Launcher path (codex, gemini, antigravity, cursor, and the kit's own repository) gets
+    # The Launcher path (codex, gemini, antigravity, cursor, the kit's own repository, and the
+    # Factory's review, which runs claude-code there too) gets
     # more: its limits alone are 10 minutes of setup and 30 of review, and the
     # gVisor and CLI installs need room around them. The claude-code-action
     # path keeps 40.
-    timeout-minutes: ${{ (inputs.harness == 'codex' || inputs.harness == 'gemini' || inputs.harness == 'antigravity' || inputs.harness == 'cursor' || github.repository == 'mnaimfaizy/agent-kit') && 70 || 40 }}
+    timeout-minutes: ${{ (inputs.factory || inputs.harness == 'codex' || inputs.harness == 'gemini' || inputs.harness == 'antigravity' || inputs.harness == 'cursor' || github.repository == 'mnaimfaizy/agent-kit') && 70 || 40 }}
     # The reviewer reads pull request code: it can comment, never start a run.
     # On the Launcher path the reviewer holds no token, and the job's own only
     # posts the status comment here.
@@ -235,6 +238,8 @@ jobs:
           IS_FORK: ${{ inputs.is_fork }}
           # Whether this is Agent-kit's own repository: its dogfood review.
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          # Whether this is the Factory's review Stage, which runs claude-code on the Launcher.
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -253,7 +258,8 @@ jobs:
             *) unknown ;;
           esac
           # claude-code stays on claude-code-action, except in Agent-kit's own
-          # repository, whose runs earn its Support Level on the Launcher;
+          # repository, whose runs earn its Support Level on the Launcher, and
+          # in the Factory's review (any repository);
           # codex, gemini, antigravity and cursor run the Launcher.
           case "$harness" in
             claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
@@ -263,6 +269,10 @@ jobs:
               exit 1
               ;;
           esac
+          # The Factory's review runs claude-code on the Launcher in any
+          # repository (#679, ADR 0024): the agent writes no Review report and
+          # holds no token, and the publish job writes the strict header.
+          if [ "${FACTORY:-false}" = true ] && [ "$harness" = claude-code ]; then launcher=true; fi
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
@@ -559,13 +569,15 @@ jobs:
           LAUNCHER: ${{ steps.settings.outputs.launcher }}
           HARNESS: ${{ steps.settings.outputs.harness }}
           RUNTIME_SHA: ${{ steps.restore.outputs.runtime_sha }}
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |
           set -euo pipefail
           # Agent-kit's own repository runs the CLI of the trusted commit. Until
           # that commit has the review Stage, its claude-code review stays on
-          # claude-code-action. A Consumer runs the CLI this tag publishes.
-          if [ "$LAUNCHER" = true ] && [ "$HARNESS" = claude-code ] \
+          # claude-code-action. A Consumer runs the CLI this tag publishes, so
+          # its own tree has no stage file to wait for.
+          if [ "$LAUNCHER" = true ] && [ "$HARNESS" = claude-code ] && [ "${KIT_REPOSITORY:-false}" = true ] \
             && ! git cat-file -e "$RUNTIME_SHA:cli/src/stage/review.mjs" 2>/dev/null; then
             LAUNCHER=false
             echo "::notice title=Review on claude-code-action::The trusted commit has no review Stage on the Launcher yet."
@@ -576,14 +588,17 @@ jobs:
       - name: Refuse a Factory review off the Launcher
         # The Factory's review Stage writes a trusted header and Stage check, so
         # a reviewer on claude-code-action, whose Review report the agent writes,
-        # is refused before it starts. After the path is chosen, which may fall
-        # back to claude-code-action.
+        # is refused before it starts. After the path is chosen, the one way here
+        # is Agent-kit's own repository on claude-code while the trusted commit
+        # has no review Stage on the Launcher yet: any other claude-code review
+        # in a Factory takes the Launcher, and the other harnesses are on it
+        # already (cursor is refused earlier, by the Caller's stage-limits step).
         if: ${{ inputs.factory && steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true' }}
         env:
           HARNESS: ${{ steps.settings.outputs.harness }}
         shell: bash
         run: |
-          echo "::error title=Factory review needs the Launcher::The Factory's review Stage runs on the Launcher only (codex, gemini, antigravity or cursor). The $HARNESS harness runs on claude-code-action here, where the agent writes the Review report. Set AGENT_KIT_REVIEW_HARNESS to codex, gemini, antigravity or cursor."
+          echo "::error title=Factory review needs the Launcher::The Factory's review Stage runs on the Launcher only. The trusted commit has no review Stage on the Launcher yet, so the $HARNESS harness would run on claude-code-action, where the agent writes the Review report. Merge the review Stage into the trusted branch, or set AGENT_KIT_REVIEW_HARNESS to codex, gemini or antigravity."
           exit 1
 
       - name: List the reviewer's open threads

@@ -4,7 +4,7 @@ A **harness** is the agent that runs a Stage. A Stage chooses its harness with `
 
 ## Which harness runs each Stage
 
-A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`cli/harnesses.json`](#harnessesjson)); its workflow refuses any other. Every harness but `claude-code` runs through Agent-kit's Launcher ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)); `claude-code` runs on `claude-code-action`, except on the Deep scan and in the kit's own repository, where it runs through the Launcher too. Each Stage links to its Launcher path; [Cursor CLI](#cursor-cli) runs there in a weaker form of the Guards.
+A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`cli/harnesses.json`](#harnessesjson)); its workflow refuses any other. Every harness but `claude-code` runs through Agent-kit's Launcher ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)); `claude-code` runs on `claude-code-action`, except on the Deep scan, in the kit's own repository and in the Factory's review Stage, where it runs through the Launcher too. Each Stage links to its Launcher path; [Cursor CLI](#cursor-cli) runs there in a weaker form of the Guards.
 
 <!-- generated:stage-harnesses -->
 
@@ -19,7 +19,7 @@ A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`c
 
 <!-- /generated:stage-harnesses -->
 
-In the Factory (`factory: true`), the static security audit and review run only on the Launcher: a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) is refused before the agent starts, so a Consumer's Factory security Stage runs on `codex` (`AGENT_KIT_FACTORY_SECURITY_HARNESS`, which the Workflow engine's Factory security Caller reads instead of the shared harness variables; the Orchestrate engine's audit still resolves the shared variables, and parity is a follow-up).
+In the Factory (`factory: true`), the static security audit and review run only on the Launcher. The Factory's review runs `claude-code` on the Launcher in every repository (its Support Level is `tried`, not yet `verified`: [ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)), so the table's `claude-code-action` column holds for review only outside the Factory; a harness with no Launcher path for review is refused before the agent starts. The Factory's security audit still refuses `claude-code` outside Agent-kit's own repository, so a Consumer's Factory security Stage runs on `codex` (`AGENT_KIT_FACTORY_SECURITY_HARNESS`, which the Workflow engine's Factory security Caller reads instead of the shared harness variables; the Orchestrate engine's audit still resolves the shared variables, and parity is a follow-up).
 
 ## Support Levels
 

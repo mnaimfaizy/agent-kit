@@ -108,7 +108,7 @@ With any `harness` input but `claude-code` ([the harnesses the implementer runs 
 - **Caller permissions.** The Caller's implement job must grant `actions: write` and `packages: read` beside `contents`, `issues`, `pull-requests` and `id-token`, as the example Caller does. GitHub refuses the whole run otherwise.
 - **Files to copy.** `.github/agent-runtime/` and `.github/agent-review-response/` at the tag your Caller pins, on the default branch.
 
-In the kit's own repository alone, `claude-code` takes this path too, as a [Proving run](harnesses.md#proving-runs), once the trusted commit holds the Stage. The rest of this page's implementer limits, hooks and App token describe the `claude-code-action` path.
+In the kit's own repository, `claude-code` takes this path too, as a [Proving run](harnesses.md#proving-runs), once the trusted commit holds the Stage; in the Factory (`factory: true`) it takes this path in every repository, with no Proving run outside the kit's own. The rest of this page's implementer limits, hooks and App token describe the `claude-code-action` path.
 
 ### The sandbox image and setup
 
@@ -154,9 +154,9 @@ With any `harness` input but `claude-code` ([the harnesses the review runs on](h
 - **Transcript.** The raw transcript and the error output stay in files on the runner: nothing reads or uploads them, so they end with the job.
 - **Files to copy.** `.github/agent-runtime/review-threads.mjs` must be on the trusted commit, with the rest of `.github/agent-runtime/` at the tag your Caller pins.
 
-In the kit's own repository alone, `claude-code` takes this path too, as a [Proving run](harnesses.md#proving-runs), once the trusted commit holds the Stage.
+In the kit's own repository, `claude-code` takes this path too, as a [Proving run](harnesses.md#proving-runs), once the trusted commit holds the Stage; in the Factory (`factory: true`) it takes this path in every repository, with no Proving run outside the kit's own.
 
-**The Factory's review.** The review reusable takes one more input for the Factory's review Stage ([docs/factory/review.md](factory/review.md)): `factory` (off by default). With it off, nothing above changes. With it on, a harness that runs on claude-code-action is refused before the agent starts (only the Launcher path runs), the reviewer is told to start a nit's thread with `nit:`, and the publish job runs `review-threads.mjs publish --factory`, which adds one strict header line to the Review report: the result, the head and the count of open Findings above nit. With `factory` on it also takes `factory_flags` (the Launcher's limit flags, only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>`) from the Caller's trusted job, and exposes `stage_code` and `stage_usage` outputs: [docs/factory/limits.md](factory/limits.md). The reusable writes no commit status: the `factory-review` Caller's own jobs do, from that header.
+**The Factory's review.** The review reusable takes one more input for the Factory's review Stage ([docs/factory/review.md](factory/review.md)): `factory` (off by default). With it off, nothing above changes. With it on, `claude-code` takes the Launcher path in every repository and a harness with no Launcher path is refused before the agent starts (only the Launcher path runs), the reviewer is told to start a nit's thread with `nit:`, and the publish job runs `review-threads.mjs publish --factory`, which adds one strict header line to the Review report: the result, the head and the count of open Findings above nit. With `factory` on it also takes `factory_flags` (the Launcher's limit flags, only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>`) from the Caller's trusted job, and exposes `stage_code` and `stage_usage` outputs: [docs/factory/limits.md](factory/limits.md). The reusable writes no commit status: the `factory-review` Caller's own jobs do, from that header.
 
 ## Agent limits
 

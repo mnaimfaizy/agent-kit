@@ -21,6 +21,8 @@ The model credentials each harness accepts in CI, completing [ADR 0022](0022-sta
 
 `anthropics/claude-code-action` is transitional. A Stage keeps its Claude Code path on the action until the Launcher's Claude Code adapter reaches `verified` for that Stage, and then the action is dropped from it. Nothing changes for a Consumer on Claude Code until then.
 
+**Amendment (#679): the Factory's review Stage.** The Factory's review Stage is the one exception to that wait: with `factory: true`, it runs Claude Code through the Launcher on every repository from Support Level `tried`, ahead of `verified`. The Factory needs the trusted publish path (no GitHub token in the sandbox, the agent writes no Review report, and the publish job writes the strict header from which `factory/review` is written), and a Claude-only Consumer could not run the Factory review without it. Without `factory`, the review Stage keeps its Claude Code path on the action. The Factory's plan and build, and the Factory's security Stage, are not changed by this amendment.
+
 Decided in [CI runner for non-Claude harnesses](https://github.com/mnaimfaizy/agent-kit/issues/443), on the map [Wayfinder: Stages run on a Consumer-chosen harness](https://github.com/mnaimfaizy/agent-kit/issues/438).
 
 ## Considered Options
