@@ -106,7 +106,7 @@ def test_the_check_job_learns_only_the_job_result_and_the_bare_verdict() -> None
         env = load(path)["jobs"]["check"]["steps"][-1]["env"]
         assert env["AUDIT_JOB_RESULT"] == "${{ needs.security.result }}"
         assert env["AUDIT_RESULT"] == "${{ needs.security.outputs.result }}"
-        assert set(env) == {"GH_TOKEN", "HEAD_SHA", "AUDIT_JOB_RESULT", "AUDIT_RESULT"}
+        assert set(env) == {"GH_TOKEN", "HEAD_SHA", "AUDIT_JOB_RESULT", "AUDIT_RESULT", "REFUSED"}
 
 
 def test_untrusted_values_reach_the_shell_only_through_env() -> None:

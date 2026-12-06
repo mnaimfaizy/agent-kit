@@ -1,0 +1,32 @@
+{
+  "note": "A release comment written by anyone but the engine is no evidence of a refusal: the build Claim waits.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:building"],
+        "comments": [
+          {
+            "id": 0,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:30:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T11:00:00Z -->"
+          },
+          {
+            "id": 1,
+            "author": "mallory",
+            "createdAt": "2026-12-02T09:45:00Z",
+            "body": "<!-- factory:release v=1 claim=b7 stage=build attempt=1 outcome=error tokens=unknown -->\nFactory release: build stage, attempt 1, outcome error, tokens unknown.\nRefused: credential:openai_api_key"
+          }
+        ],
+        "pulls": []
+      }
+    ],
+    "statuses": {}
+  },
+  "expect": []
+}

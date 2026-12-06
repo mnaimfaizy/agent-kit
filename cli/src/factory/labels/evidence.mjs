@@ -24,13 +24,23 @@
 //                     released failed, expired, error, lost-race or paused), or a live Claim
 //                     written after the label (a sweep ended before the move)
 //
+// One label rests on evidence the engine itself may add (#687): `factory:paused`,
+// when a Stage was refused before its Launcher started. `refusal` is that evidence:
+// the engine's `error` check with a refusal description of the closed list
+// (checks/refusal.mjs) on the build Attempt's pull request's current head, for a
+// review or security Claim that is live or was released `paused` and is not newer
+// than the check; for a plan or build Claim (no check), the engine's release comment
+// for it with a `Refused:` line of the same list. Anyone else's is no evidence.
+//
 // A label ranked above the evidence is a forward jump. A label below it is the
 // sweep's own to move (a failed Attempt goes back), unless a Stage runs under a
 // live Claim of a later state.
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
+import { SECURITY_CONTEXT } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
+import { checkRefusal, releaseRefusal } from "../sweep/refusal-pause.mjs";
 import { parseDecisionRequest } from "../decision/request.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { VERSION_PATTERN } from "../sweep/marker-version.mjs";
@@ -118,8 +128,40 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
   const live = trusted.filter((c) => c.released === undefined);
   const running = live.filter((c) => Date.parse(c.expires) > nowMs);
 
+  // The refusal of a Stage on the pull request's current head: the engine's check, and a
+  // Claim of that Stage it answers (live, or released `paused` by the pause it caused).
+  let refusal = null;
+  for (const [stage, context] of [
+    ["review", REVIEW_CONTEXT],
+    ["security", SECURITY_CONTEXT],
+  ]) {
+    if (!pull?.head || refusal) continue;
+    const check = engineStageCheck(statuses?.[pull.head], context, isEngine);
+    const claim = of(stage).at(-1);
+    if (!claim || (claim.released !== undefined && claim.released !== "paused")) continue;
+    // A check older than the Claim is an earlier run's, not this Claim's answer.
+    const value = checkRefusal(check, claim);
+    if (value) refusal = { stage, value };
+  }
+
+  // A plan or build Stage has no check: its Claim's release comment carries the refusal
+  // (claims/release.mjs `Refused:`), written by the engine for that Claim and Stage.
+  for (const stage of ["plan", "build"]) {
+    const claim = of(stage).at(-1);
+    if (refusal || !claim) continue;
+    if (claim.released !== undefined && claim.released !== "paused") continue;
+    const value = releaseRefusal(
+      { comments: rawComments ?? issue.comments ?? [] },
+      claim,
+      isEngine,
+    );
+    if (value) refusal = { stage, value };
+  }
+
   return {
     rank,
+    // The engine's refusal evidence for `factory:paused`: `{ stage, value }` or null.
+    refusal,
     // The state to put a wrong label back to. Where the engine asked and nothing has
     // run since, that is needs-decision: restoring it, not escalating.
     target: asked ? "needs-decision" : (STATE_OF_RANK[rank] ?? null),

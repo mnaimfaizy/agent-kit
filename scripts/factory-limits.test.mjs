@@ -329,6 +329,83 @@ test("stage-release posts the Claim's release once, from the exit code and usage
   assert.equal(again.code, 0);
   assert.equal(t.state.posted.length, 1, "one release per Claim");
 });
+test("stage-release --refused writes a Refused line of the closed list, once (#687)", () => {
+  const t = tracker();
+  const args = ["--issue", "7", "--claim", "n7a1", "--attempt", "1", "--stage", "plan"];
+  const given = [
+    ...args,
+    "--exit-code",
+    "1",
+    "--launcher-code",
+    "none",
+    "--refused",
+    "credential:openai_api_key",
+  ];
+  const first = run(runStageRelease, given, t);
+  assert.equal(first.code, 0, first.err.join("\n"));
+  assert.match(t.state.posted[0].body, /\nRefused: credential:openai_api_key$/);
+  const posted = parseReleaseComment(t.state.posted[0].body);
+  assert.equal(posted.refused, "credential:openai_api_key");
+  assert.equal(posted.tokens, 0, "no Launcher ran, so nothing is charged against the Daily cap");
+  run(runStageRelease, given, t);
+  assert.equal(t.state.posted.length, 1, "one release per Claim");
+});
+
+test("stage-release --refused writes tokens=0 for every Stage but qa, review and security included (#687)", () => {
+  for (const stage of ["plan", "build", "review", "security"]) {
+    const t = tracker();
+    const r = run(
+      runStageRelease,
+      ["--issue", "7", "--claim", "n7a1", "--attempt", "1", "--stage", stage].concat([
+        "--exit-code",
+        "1",
+        "--launcher-code",
+        "none",
+        "--refused",
+        "advisories-token",
+      ]),
+      t,
+    );
+    assert.equal(r.code, 0, stage);
+    const posted = parseReleaseComment(t.state.posted[0].body);
+    assert.deepEqual([posted.refused, posted.tokens], ["advisories-token", 0], stage);
+  }
+  // A run that was not refused keeps `unknown` when no usage file says otherwise.
+  const t = tracker();
+  run(
+    runStageRelease,
+    ["--issue", "7", "--claim", "n7a1", "--attempt", "1", "--stage", "review", "--exit-code", "1"],
+    t,
+  );
+  assert.equal(parseReleaseComment(t.state.posted[0].body).tokens, "unknown");
+});
+
+test("stage-release --refused with a value outside the list writes no Refused line", () => {
+  for (const value of ["credential:evil", "harness:", "anything", "advisories-token\nx"]) {
+    const t = tracker();
+    const r = run(
+      runStageRelease,
+      [
+        "--issue",
+        "7",
+        "--claim",
+        "n7a1",
+        "--attempt",
+        "1",
+        "--stage",
+        "build",
+        "--exit-code",
+        "1",
+        "--refused",
+        value,
+      ],
+      t,
+    );
+    assert.equal(r.code, 0, value);
+    assert.doesNotMatch(t.state.posted[0].body, /Refused:/, value);
+  }
+});
+
 test("stage-release with no usage file writes tokens=unknown, never zero", () => {
   const t = tracker();
   const res = run(

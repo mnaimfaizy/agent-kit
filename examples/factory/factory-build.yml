@@ -103,6 +103,8 @@ jobs:
           ATTEMPT: ${{ inputs.attempt }}
           STAGE_CODE: ${{ needs.build.outputs.stage_code }}
           STAGE_USAGE: ${{ needs.build.outputs.stage_usage }}
+          # Why the Stage was refused before it started, if it was (a value of a closed list, else empty).
+          REFUSED: ${{ needs.build.outputs.refused }}
           ENDING: ${{ needs.build.outputs.factory_ending }}
         run: |
           args=(--issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --stage build)
@@ -119,6 +121,9 @@ jobs:
           if [ -n "$STAGE_USAGE" ]; then
             printf '%s' "$STAGE_USAGE" > "$RUNNER_TEMP/usage.json"
             args+=(--usage "$RUNNER_TEMP/usage.json")
+          fi
+          if [ -n "$REFUSED" ]; then
+            args+=(--refused "$REFUSED")
           fi
           node .github/agent-factory/sweep.mjs stage-release "${args[@]}" || true
 

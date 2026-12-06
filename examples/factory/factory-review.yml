@@ -150,7 +150,9 @@ jobs:
           PR: ${{ needs.target.outputs.pr_number }}
           HEAD_SHA: ${{ needs.target.outputs.head_sha }}
           RUN_ID: ${{ github.run_id }}
-        run: node .github/agent-factory/sweep.mjs review-check --pr "$PR" --sha "$HEAD_SHA" --run-id "$RUN_ID"
+          # Why the review was refused before it started (a value of a closed list, empty otherwise).
+          REFUSED: ${{ needs.review.outputs.refused }}
+        run: node .github/agent-factory/sweep.mjs review-check --pr "$PR" --sha "$HEAD_SHA" --run-id "$RUN_ID" --refused "$REFUSED"
 
   # The Claim's release comment (#515): stage, attempt, outcome and the proxy's
   # tokens, written by the Kit-owned step from the Launcher's exit code and usage
@@ -177,6 +179,8 @@ jobs:
           ATTEMPT: ${{ inputs.attempt }}
           STAGE_CODE: ${{ needs.review.outputs.stage_code }}
           STAGE_USAGE: ${{ needs.review.outputs.stage_usage }}
+          # Why the Stage was refused before it started, if it was (a value of a closed list, else empty).
+          REFUSED: ${{ needs.review.outputs.refused }}
         run: |
           args=(--issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --stage review)
           # No exit code stays `--exit-code 1` (the outcome, as before) and says so with
@@ -189,6 +193,9 @@ jobs:
           if [ -n "$STAGE_USAGE" ]; then
             printf '%s' "$STAGE_USAGE" > "$RUNNER_TEMP/usage.json"
             args+=(--usage "$RUNNER_TEMP/usage.json")
+          fi
+          if [ -n "$REFUSED" ]; then
+            args+=(--refused "$REFUSED")
           fi
           node .github/agent-factory/sweep.mjs stage-release "${args[@]}" || true
 

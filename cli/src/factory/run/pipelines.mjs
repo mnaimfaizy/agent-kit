@@ -23,6 +23,7 @@ import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { createBuildHost } from "../build/host.mjs";
+import { ADVISORIES_TOKEN_REFUSAL, credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
 import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
 import { runIdOf } from "../records/engine-record.mjs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
@@ -162,7 +163,7 @@ const harnessOf = (ctx, stage) =>
  * exit code when it ran and failed, and nothing (no reason) when it exited 0 but the Stage did
  * not pass, which has more than one cause (a held audit, an unpublished review, a failed gate).
  */
-function release(ctx, stage, code, usagePath, commands, launcher) {
+function release(ctx, stage, code, usagePath, commands, launcher, refused = "") {
   const args = [
     "--issue",
     String(ctx.issue),
@@ -180,6 +181,7 @@ function release(ctx, stage, code, usagePath, commands, launcher) {
   if (usagePath && (ctx.readFile ?? readBytes)(usagePath)) args.push("--usage", usagePath);
   if (stage !== "qa" && code !== 0 && launcher !== undefined && launcher !== 0)
     args.push("--launcher-code", launcher === null ? "none" : String(launcher));
+  if (refused) args.push("--refused", refused);
   step(commands.release, ctx, args);
 }
 
@@ -192,6 +194,15 @@ async function plan(ctx, commands) {
   const usagePath = join(dir, "usage.json");
   let code = 1;
   let launched = false;
+  // A model key the engine does not hold: refused before the Launcher (#687). The release comment
+  // carries it (the plan Stage has no check), and the sweep pauses the task.
+  const refused = limits.code === 0 ? (credentialRefusal(ctx.env, harness) ?? "") : "";
+  if (refused) {
+    ctx.log?.(`#${ctx.issue} plan: ${refused}: refused before the Launcher started`);
+    if (ctx.signal.aborted) return { outcome: "cancelled" };
+    release(ctx, "plan", 1, undefined, commands, null, refused);
+    return { outcome: "failed", code: 1 };
+  }
   if (limits.code === 0 && !ctx.signal.aborted) {
     const title = ctx.gh(["api", `repos/${ctx.repo}/issues/${ctx.issue}`, "--jq", ".title"]);
     const issue = ctx.tracker.readIssue(ctx.issue);
@@ -282,14 +293,28 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const say = (line) => ctx.log?.(`#${ctx.issue} security: ${line}`);
   // The Launcher's exit code once it has run; null before (what the release reason is told).
   let launcherCode = null;
-  const held = (usagePath) => ({ jobResult: "failure", result: "held", usagePath, launcherCode });
+  const held = (usagePath, refused = "") => ({
+    jobResult: "failure",
+    result: "held",
+    usagePath,
+    launcherCode,
+    refused,
+  });
   // A harness the audit is not wired for, a model or an effort it refuses: before the Launcher starts.
   const settings = resolveAuditSettings(ctx.env);
   if (settings.refused) {
     say(settings.refused);
-    return held();
+    const harness = ctx.env.AGENT_KIT_FACTORY_SECURITY_HARNESS || "claude-code";
+    return held(undefined, harnessRefusal(harness, ["claude-code", "codex"]) ?? "");
   }
   for (const note of settings.notes) say(note);
+  const missing = credentialRefusal(ctx.env, settings.harness);
+  if (missing) {
+    say(
+      `no model credential for the ${settings.harness} harness (${missing}): held before the Launcher started`,
+    );
+    return held(undefined, missing);
+  }
   const limits = step(commands.limits, ctx, ["--stage", "security", "--harness", settings.harness]);
   if (limits.code !== 0) return held();
 
@@ -358,7 +383,11 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const probe = probeAdvisoryWrite({ gh: ctx.gh, repo: ctx.repo });
   if (!probe.ok) {
     say(`${probe.message}: held before the Launcher started`);
-    return held();
+    // A token the advisories endpoint refuses (401, 403, 404) is a maintainer's to fix.
+    return held(
+      undefined,
+      /\(HTTP (?:401|403|404)\)$/.test(probe.message ?? "") ? ADVISORIES_TOKEN_REFUSAL : "",
+    );
   }
 
   const code = await ctx.launch({
@@ -438,10 +467,15 @@ async function security(ctx, commands) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const done = await audit(ctx, commands, { sha, base, dir });
   if (done.cancelled) return { outcome: "cancelled" };
-  const checked = step(commands.securityCheck, ctx, ["--sha", sha], {
-    AUDIT_JOB_RESULT: done.jobResult,
-    AUDIT_RESULT: done.result,
-  });
+  const checked = step(
+    commands.securityCheck,
+    ctx,
+    ["--sha", sha, ...(done.refused ? ["--refused", done.refused] : [])],
+    {
+      AUDIT_JOB_RESULT: done.jobResult,
+      AUDIT_RESULT: done.result,
+    },
+  );
   const state = checked.outputs.state;
   release(
     ctx,
@@ -450,6 +484,7 @@ async function security(ctx, commands) {
     done.usagePath,
     commands,
     done.launcherCode ?? null,
+    done.refused ?? "",
   );
   return { outcome: state === "success" ? "done" : "failed", state };
 }
@@ -489,13 +524,29 @@ async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
   const say = (line) => ctx.log?.(`#${ctx.issue} review: ${line}`);
   // The Launcher's exit code once it has run; null before (what the release reason is told).
   let launcherCode = null;
-  const held = (usagePath) => ({ published: false, usagePath, launcherCode });
+  const held = (usagePath, refused = "") => ({
+    published: false,
+    usagePath,
+    launcherCode,
+    refused,
+  });
   const settings = resolveReviewSettings(ctx.env);
   if (settings.refused) {
     say(settings.refused);
-    return held();
+    const harness = ctx.env.AGENT_KIT_REVIEW_HARNESS || ctx.env.AGENT_KIT_HARNESS || "claude-code";
+    return held(
+      undefined,
+      harnessRefusal(harness, ["claude-code", "codex", "gemini", "antigravity"]) ?? "",
+    );
   }
   for (const note of settings.notes) say(note);
+  const missing = credentialRefusal(ctx.env, settings.harness);
+  if (missing) {
+    say(
+      `no model credential for the ${settings.harness} harness (${missing}): held before the Launcher started`,
+    );
+    return held(undefined, missing);
+  }
   const limits = step(commands.limits, ctx, ["--stage", "review", "--harness", settings.harness]);
   if (limits.code !== 0) return held();
 
@@ -669,6 +720,8 @@ async function review(ctx, commands) {
     pr,
     "--run-id",
     String(done.published ? runId : 1),
+    // A refusal before the Launcher: the check says what to fix, the sweep pauses the task (#687).
+    ...(done.refused ? ["--refused", done.refused] : []),
   ]);
   const state = checked.outputs.state;
   release(
@@ -678,6 +731,7 @@ async function review(ctx, commands) {
     done.usagePath,
     commands,
     done.launcherCode ?? null,
+    done.refused ?? "",
   );
   return { outcome: state === "success" ? "done" : "failed", state };
 }

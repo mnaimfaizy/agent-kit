@@ -14,7 +14,9 @@
 //                                     place with a count and the latest actor
 //   two state labels               -> an allowed Human move wins (set-state);
 //                                     otherwise the evidence-backed label stays
-//   `factory:paused`               -> only a write user adds or removes it
+//   `factory:paused`               -> only a write user adds or removes it, except the
+//                                     engine's add on a Stage's refusal check (#687:
+//                                     evidence.refusal), which stands
 //
 // A revert is never an Attempt (it releases no Claim as failed) and never a
 // Decision Request. Without a `timeline` (an older read) only the Trigger
@@ -139,9 +141,17 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers }) {
   const pm = pausedMove((issue.timeline ?? []).filter((e) => !skip.has(e)));
   if (pm && !isWriter(pm.actor)) {
     const present = labels.includes(PAUSED_LABEL);
+    // The engine's own add, on the evidence of a Stage it saw refused (#687): the one case
+    // where a label that is not a write user's stands. Without it the engine's add is
+    // reverted like anyone's. Only a person removes it.
+    const refusalPause =
+      present && pm.kind === "labeled" && isEngine(pm.actor) && Boolean(evidence.refusal);
     if (present && pm.kind === "labeled") {
-      wrong({ label: PAUSED_LABEL, actor: pm.actor, at: pm.at, add: [], remove: [PAUSED_LABEL] });
-      out.stop = true;
+      // A refusal pause stands as it is; any other add is reverted.
+      if (!refusalPause) {
+        wrong({ label: PAUSED_LABEL, actor: pm.actor, at: pm.at, add: [], remove: [PAUSED_LABEL] });
+        out.stop = true;
+      }
     } else if (!present && pm.kind === "unlabeled") {
       wrong({
         label: PAUSED_LABEL,

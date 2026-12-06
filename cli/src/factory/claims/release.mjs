@@ -13,10 +13,20 @@
 //   Reason: the agent's run failed.        one line from the closed REASONS list
 //   Run: https://github.com/o/r/actions/runs/9/attempts/1     or   Run: orc-<claim>
 //
+// A plan or build Stage refused before its Launcher started, for a reason only a
+// maintainer can fix, adds one more (#687, ADR 0038), a value of the closed list in
+// checks/refusal.mjs. Those Stages have no Stage check, so this line is how the
+// sweep learns of the refusal. Older readers read the marker line alone and ignore
+// it; a newer reader of an older comment finds no such line:
+//
+//   Refused: credential:openai_api_key
+//
 // `tokens` is the model proxy's count, read from the Launcher's usage file
 // (`agent-kit stage --usage`), never from the transcript (ADR 0036). A missing
 // or malformed usage file is `unknown`, which a reader charges at the Stage's
 // full cap (spec #500, story 78), so tampering can only cost budget.
+
+import { parseRefusal } from "../checks/refusal.mjs";
 
 export const RELEASE_VERSION = 1;
 
@@ -99,7 +109,17 @@ const RELEASE_MARKER = new RegExp(
   `^<!-- factory:release v=(\\d+) claim=(${RELEASE_NONCE.source.slice(1, -1)}) stage=([a-z]+) attempt=([1-9][0-9]*) outcome=([a-z:]+) tokens=([0-9]+|unknown) -->`,
 );
 
-function checkRelease({ claim, stage, attempt, outcome, tokens, reason, runUrl, engineRun }) {
+function checkRelease({
+  claim,
+  stage,
+  attempt,
+  outcome,
+  tokens,
+  reason,
+  runUrl,
+  engineRun,
+  refused,
+}) {
   if (!RELEASE_NONCE.test(String(claim ?? "")))
     throw new Error("release claim is not a plain nonce");
   if (!RELEASE_STAGES.includes(stage)) throw new Error(`release stage is not a Stage: ${stage}`);
@@ -114,11 +134,14 @@ function checkRelease({ claim, stage, attempt, outcome, tokens, reason, runUrl, 
   if (runUrl != null && !RUN_URL.test(runUrl)) throw new Error("release run link is not plain");
   if (engineRun != null && !ENGINE_RUN.test(engineRun))
     throw new Error("release run id is not a plain run id");
+  if (refused != null && !parseRefusal(refused))
+    throw new Error("release refusal is not on the list");
 }
 
 /**
  * The release comment for one Stage run. Throws on a value it cannot write plainly.
- * `reason` is a key of REASONS, `runUrl` an Actions run link, `engineRun` an Orchestrate run id.
+ * `reason` is a key of REASONS, `runUrl` an Actions run link, `engineRun` an Orchestrate run id,
+ * `refused` a value of the refusal list (checks/refusal.mjs).
  */
 export function renderReleaseComment({
   claim,
@@ -129,13 +152,15 @@ export function renderReleaseComment({
   reason,
   runUrl,
   engineRun,
+  refused,
 }) {
-  checkRelease({ claim, stage, attempt, outcome, tokens, reason, runUrl, engineRun });
+  checkRelease({ claim, stage, attempt, outcome, tokens, reason, runUrl, engineRun, refused });
   return [
     `<!-- factory:release v=${RELEASE_VERSION} claim=${claim} stage=${stage} attempt=${attempt} outcome=${outcome} tokens=${tokens} -->`,
     `Factory release: ${stage} stage, attempt ${attempt}, outcome ${outcome}, ${tokens === "unknown" ? "tokens unknown" : `${tokens} tokens`}.`,
     ...(reason ? [`Reason: ${REASONS[reason]}`] : []),
     ...(runUrl ? [`Run: ${runUrl}`] : engineRun ? [`Run: ${engineRun}`] : []),
+    ...(refused ? [`Refused: ${refused}`] : []),
   ].join("\n");
 }
 
@@ -145,12 +170,14 @@ export function parseReleaseComment(body) {
   if (!match || match[1] !== String(RELEASE_VERSION)) return null;
   const [, , claim, stage, attempt, outcome, tokens] = match;
   if (!RELEASE_STAGES.includes(stage) || !OUTCOMES.includes(outcome)) return null;
+  const refused = /^Refused: (\S+)$/m.exec(String(body))?.[1];
   return {
     claim,
     stage,
     attempt: Number(attempt),
     outcome,
     tokens: tokens === "unknown" ? "unknown" : Number(tokens),
+    ...(refused && parseRefusal(refused) ? { refused } : {}),
   };
 }
 

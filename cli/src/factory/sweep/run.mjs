@@ -166,6 +166,8 @@ function describe(action) {
         .join(" ")} (by ${action.actor})`;
     case "remove-label":
       return ` ${action.label}`;
+    case "add-label":
+      return ` +${action.label} (${action.refusal})`;
     case "split":
       return ` into ${action.entries.length} sub-issues (plan ${action.plan})`;
     case "close-parent":

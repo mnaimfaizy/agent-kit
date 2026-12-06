@@ -12,6 +12,7 @@
 // contract suite: scripts/factory-check-review.test.mjs.
 
 import { rulingFindings } from "../outbox/rulings.mjs";
+import { refusalDescription } from "./refusal.mjs";
 import { STAGE_CHECK_CONTEXTS } from "./stage-check.mjs";
 
 export const REVIEW_CONTEXT = STAGE_CHECK_CONTEXTS.review;
@@ -46,11 +47,23 @@ const plural = (n) => `${n} open finding${n === 1 ? "" : "s"} above nit`;
  *   commit the check is for. `unheld` (factory mode, ADR 0040): the Rulings in
  *   the pull request's trusted block that do not hold against the evidence they
  *   cite (`unheldRulings`); each is a Finding above nit, so any fails the check.
+ *   `refused` (#687): the reusable's `refused` output, a value of the closed list
+ *   (checks/refusal.mjs). The Stage was refused before the Launcher started for a
+ *   reason only a maintainer can fix: no report exists, and the check is `error`
+ *   with the fixed description naming it. A value outside the list is ignored.
  * @returns {{ context: string, state: "pending" | "success" | "failure" | "error", description: string }}
  */
-export function reviewStageCheck({ started = false, report = null, head = "", unheld = 0 } = {}) {
+export function reviewStageCheck({
+  started = false,
+  report = null,
+  head = "",
+  unheld = 0,
+  refused = "",
+} = {}) {
   const check = (state, description) => ({ context: REVIEW_CONTEXT, state, description });
   if (started) return check("pending", "review started");
+  const refusal = refusalDescription(refused);
+  if (refusal) return check("error", refusal);
   const header = parseReviewHeader(report);
   if (!header) return check("error", "no valid review result");
   // A header for another commit judged something else: no result for this head.

@@ -131,3 +131,29 @@ test("security-check fails when the status cannot be written, and refuses bad us
   assert.equal(run(runSecurityCheck, { args: [] }).code, 2);
   assert.equal(run(runSecurityCheck, { args: ["--sha", "main"] }).code, 2);
 });
+
+test("security-check writes the refusal description, as an error, for a refused audit (#687)", () => {
+  for (const [refused, description] of [
+    ["advisories-token", "needs advisories token"],
+    ["credential:openai_api_key", "needs secret openai_api_key"],
+    ["harness:gemini", "harness gemini not wired"],
+  ]) {
+    const r = run(runSecurityCheck, {
+      args: ["--sha", HEAD, "--refused", refused],
+      env: { AUDIT_JOB_RESULT: "failure", AUDIT_RESULT: "" },
+    });
+    assert.equal(r.code, 0, r.err.join("\n"));
+    assert.deepEqual(written(r), [["error", "factory/security", description]]);
+    assert.deepEqual(r.output, ["state=error"]);
+  }
+});
+
+test("security-check holds as before for an empty or unknown refusal (#687)", () => {
+  for (const refused of ["", "credential:unknown_key", "7 critical findings"]) {
+    const r = run(runSecurityCheck, {
+      args: ["--sha", HEAD, "--refused", refused],
+      env: { AUDIT_JOB_RESULT: "failure", AUDIT_RESULT: "held" },
+    });
+    assert.deepEqual(written(r), [["failure", "factory/security", "held for a maintainer"]]);
+  }
+});

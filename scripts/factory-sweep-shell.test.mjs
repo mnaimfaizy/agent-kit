@@ -637,3 +637,64 @@ test("a cancel that fails is reported but never holds the Claim: it is still rel
   );
   assert.ok(tracker.state.get(5).labels.includes("factory:queued"));
 });
+
+test("a Stage refused before the Launcher is paused once: the comment, the label, the release, and a second sweep does nothing (#687)", () => {
+  const HEAD = "a".repeat(40);
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:reviewing"],
+      comments: [
+        {
+          id: 1,
+          author: BOT,
+          body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+        },
+        {
+          id: 2,
+          author: BOT,
+          createdAt: "2026-12-02T09:30:00Z",
+          body: "<!-- factory:claim v=1 engine=workflow claim=r7 stage=review attempt=1 run=900 expires=2026-12-02T11:00:00Z -->",
+        },
+      ],
+      pulls: [
+        { number: 9, state: "OPEN", branch: "factory/7/attempt-1", head: HEAD, ci: "SUCCESS" },
+      ],
+    },
+  ]);
+  tracker.statuses[HEAD] = [
+    {
+      context: "factory/review",
+      state: "error",
+      creator: BOT,
+      description: "needs secret openai_api_key",
+      createdAt: "2026-12-02T09:45:00Z",
+    },
+  ];
+  tracker.revertLabels = (issue, { add = [], remove = [] }) => {
+    tracker.calls.push(["revertLabels", issue, add, remove]);
+    const i = tracker.state.get(issue);
+    i.labels = i.labels.filter((l) => !remove.includes(l)).concat(add);
+  };
+  const engine = fakeEngine();
+  const { results } = sweepOnce(tracker, engine);
+  assert.ok(
+    results.every((r) => r.status === "done"),
+    JSON.stringify(results),
+  );
+  assert.deepEqual(
+    tracker.calls.map((c) => c[0]).filter((c) => c !== "readState" && c !== "readHeadStatuses"),
+    ["comment", "revertLabels", "release"],
+  );
+  assert.deepEqual(
+    tracker.calls.find((c) => c[0] === "revertLabels"),
+    ["revertLabels", 7, ["factory:paused"], []],
+  );
+  const issue = tracker.state.get(7);
+  assert.ok(issue.labels.includes("factory:paused") && issue.labels.includes("factory:reviewing"));
+  assert.equal(parseClaim(issue.comments[1].body).released, "paused");
+  assert.equal(engine.started.length, 0);
+  const again = sweepOnce(tracker, engine);
+  assert.deepEqual(again.actions, []);
+  assert.equal(issue.comments.filter((c) => /reason=refused-review-r7/.test(c.body)).length, 1);
+});

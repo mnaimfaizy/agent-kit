@@ -15,13 +15,15 @@
 //                    `base_sha=` and `base_ref=` to GITHUB_OUTPUT. None: exit 1.
 //   security-start   --sha <head> [--run-url <url>]
 //                    writes `factory/security` as `pending` on the head.
-//   security-check   --sha <head> [--run-url <url>]
+//   security-check   --sha <head> [--refused <value>] [--run-url <url>]
 //                    with AUDIT_JOB_RESULT (the audit job's result) and
 //                    AUDIT_RESULT (the reusable's verdict output) in the
 //                    environment, writes `factory/security` on the head:
 //                    `success` ("passed") only for a successful audit whose
 //                    verdict is `clean`, otherwise `failure`
-//                    ("held for a maintainer"). Prints `state=`. Exit 0
+//                    ("held for a maintainer"); with `--refused` a value of the
+//                    closed list (checks/refusal.mjs, #687) writes `error` and
+//                    its fixed description instead. Prints `state=`. Exit 0
 //                    whatever the state (the status is the result); 1 when the
 //                    status cannot be written.
 // Exit 2 is a usage error. The write token is the job's GITHUB_TOKEN, with
@@ -138,6 +140,8 @@ export function runSecurityCheck({ gh, env, args, out, err, appendOutput }) {
   const check = securityStageCheck({
     jobResult: env.AUDIT_JOB_RESULT,
     auditResult: env.AUDIT_RESULT,
+    // The reusable's `refused` output: a value of the closed list is `error`, any other is ignored.
+    refused: c.option("refused") ?? "",
   });
   try {
     writeStageCheck({

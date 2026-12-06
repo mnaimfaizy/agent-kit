@@ -30,7 +30,7 @@ function run({
   session = "transcript",
   publish = 0,
   head = HEAD,
-  env = { AGENT_KIT_HARNESS: "claude-code" },
+  env = { AGENT_KIT_HARNESS: "claude-code", ANTHROPIC_API_KEY: "sk-test" },
   limits = 0,
   cancelAt,
   files = {},
@@ -44,6 +44,7 @@ function run({
   const disk = new Map();
   const controller = new AbortController();
   const advisories = [];
+  const checks = [];
   const logs = [];
   const ctx = {
     repo: "o/r",
@@ -111,11 +112,14 @@ function run({
       appendOutput("flags=--max-turns 5 --max-tokens 900 --scan-minutes 3"),
       limits
     ),
-    securityCheck: ({ env: e, appendOutput }) => {
+    securityCheck: ({ env: e, args, appendOutput }) => {
+      const at = args.indexOf("--refused");
       const check = securityStageCheck({
         jobResult: e.AUDIT_JOB_RESULT,
         auditResult: e.AUDIT_RESULT,
+        refused: at === -1 ? "" : args[at + 1],
       });
+      checks.push(check);
       calls.push(["check", check.state, e.AUDIT_JOB_RESULT, e.AUDIT_RESULT]);
       appendOutput(`state=${check.state}`);
       return 0;
@@ -123,7 +127,7 @@ function run({
     release: ({ args }) => (calls.push(["release", args.join(" ")]), 0),
   };
   const go = () => createPipelines(commands).security(ctx);
-  return { go, calls, written, advisories, logs, controller };
+  return { go, calls, written, advisories, logs, controller, checks };
 }
 
 /** A fake worktree maker: at `head` (the pull request's head unless told), recording its make and removal. */
@@ -255,11 +259,65 @@ test("a cancelled run leaves no check verdict and no release", async () => {
 
 test("a harness the audit is not wired for fails before the Launcher starts, and holds", async () => {
   for (const harness of ["gemini", "antigravity", "opencode", "cursor", "custom:mine"]) {
-    const { go, calls } = run({ env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: harness } });
+    const { go, calls, checks } = run({ env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: harness } });
     assert.equal((await go()).outcome, "failed", harness);
     assert.ok(!calls.some((c) => c[0] === "launch" || c[0] === "limits"), harness);
-    assert.deepEqual(checkOf(calls).slice(1, 2), ["failure"], harness);
+    // Refused for a reason only a maintainer can fix: the check says so (#687), and the sweep pauses.
+    assert.deepEqual(
+      [checks[0].state, checks[0].description],
+      ["error", `harness ${harness.replace(/:.*/, "")} not wired`],
+      harness,
+    );
   }
+});
+
+test("a refused audit's release carries the refusal as well as the check (#687)", async () => {
+  const { go, calls } = run({ env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "opencode" } });
+  await go();
+  assert.match(calls.find((c) => c[0] === "release")[1], /--refused harness:opencode/);
+  const ran = run();
+  await ran.go();
+  assert.doesNotMatch(ran.calls.find((c) => c[0] === "release")[1], /--refused/);
+});
+
+test("a model key the engine does not hold refuses the audit before the Launcher, naming the secret (#687)", async () => {
+  for (const [harness, secret] of [
+    ["claude-code", "claude_code_oauth_token"],
+    ["codex", "openai_api_key"],
+  ]) {
+    const { go, calls, checks } = run({
+      env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: harness, UNRELATED_KEY: "x" },
+    });
+    assert.equal((await go()).outcome, "failed", harness);
+    assert.ok(!calls.some((c) => c[0] === "launch" || c[0] === "limits" || c[0] === "probe"));
+    assert.deepEqual(
+      [checks[0].state, checks[0].description],
+      ["error", `needs secret ${secret}`],
+      harness,
+    );
+  }
+  // Any key of the harness's own is enough.
+  const { go, calls } = run({
+    env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex", CODEX_API_KEY: "k" },
+  });
+  await go();
+  assert.ok(calls.some((c) => c[0] === "launch"));
+});
+
+test("a token the advisories endpoint refuses is an advisories-token refusal; a flaky probe is not (#687)", async () => {
+  for (const probe of ["HTTP 401", "HTTP 403", "HTTP 404"]) {
+    const { go, calls, checks } = run({ probe });
+    await go();
+    assert.ok(!calls.some((c) => c[0] === "launch"), probe);
+    assert.deepEqual(
+      [checks[0].state, checks[0].description],
+      ["error", "needs advisories token"],
+      probe,
+    );
+  }
+  const { go, checks } = run({ probe: "HTTP 502" });
+  await go();
+  assert.deepEqual([checks[0].state, checks[0].description], ["failure", "held for a maintainer"]);
 });
 
 test("limits that refuse, a checkout that is not the head, and a missing trusted file start no Launcher run", async () => {
@@ -402,7 +460,11 @@ test("every trusted file the audit brief reads is in TRUSTED_READS, bar the Cons
 test("a token that cannot write advisories holds before the Launcher starts, with a clear log", async () => {
   for (const probe of ["HTTP 403", "HTTP 404", "HTTP 401", "HTTP 500"]) {
     const { go, calls, logs } = run({ probe });
-    assert.deepEqual(await go(), { outcome: "failed", state: "failure" });
+    // 401, 403 and 404 are a maintainer's to fix (the check is `error`, #687); a 500 is held as before.
+    assert.deepEqual(await go(), {
+      outcome: "failed",
+      state: probe === "HTTP 500" ? "failure" : "error",
+    });
     assert.equal(
       calls.some((c) => c[0] === "launch"),
       false,

@@ -1,0 +1,13 @@
+{
+  "note": "a refusal outranks everything: it is not a pass even beside a clean result",
+  "input": {
+    "jobResult": "success",
+    "auditResult": "clean",
+    "refused": "advisories-token"
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "error",
+    "description": "needs advisories token"
+  }
+}
