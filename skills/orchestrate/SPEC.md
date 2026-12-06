@@ -4,7 +4,7 @@
 
 ## Read the spec
 
-After SKILL.md steps 1 and 2 (the run folder is named for the spec, [RUN.md](RUN.md#layout)), read the spec issue: its body, its comments, its labels, its sub-issues, and each sub-issue's own blocking edges. On GitHub, as read from GitHub's REST API on 2026-11-13. **Check before use:** the first run that relies on an endpoint records in its Activity Log what it returned, as [HARNESSES.md](HARNESSES.md#where-each-fact-comes-from) does for harness facts.
+After SKILL.md steps 1 and 2 (the run folder is named for the spec, [RUN.md](RUN.md#layout)), read the spec issue: its body, its comments, its labels, its sub-issues, and each sub-issue's own blocking edges. On GitHub, as read from GitHub's REST API on 2026-11-13. **Check before use:** the first run that relies on an endpoint records in its Activity Log what it returned, as [HARNESSES.md](HARNESSES.md#facts-and-check-before-use) does for harness facts.
 
 - sub-issues: `gh api --paginate --slurp repos/<owner>/<repo>/issues/<n>/sub_issues`;
 - an issue's native blockers: `gh api --paginate --slurp repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by`;
