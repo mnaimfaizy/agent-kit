@@ -1979,8 +1979,8 @@ function createGithubTracker({ gh, repo }) {
 
     /**
      * Closes a pull request (it is never merged and its branch is kept), then says why in one
-     * comment. If that comment fails, the pull request is opened again before the error is
-     * raised: without its comment a person's later reopen could not be told from a failed
+     * comment. If that comment fails and is not found on a re-read, the pull request is opened again before the
+     * error is raised: without its comment a person's later reopen could not be told from a failed
      * close, so the next sweep retries the whole step.
      */
     closePull(pull, comment) {
@@ -1989,6 +1989,12 @@ function createGithubTracker({ gh, repo }) {
       try {
         tracker.comment(pull, comment);
       } catch (error) {
+        // A POST can fail after GitHub wrote the comment: if it is there, the step is done.
+        try {
+          if (tracker.readComments(pull).some((c) => c.body === comment)) return;
+        } catch {
+          // Cannot tell: open it again, and the next sweep retries.
+        }
         try {
           api(path, "-X", "PATCH", "-f", "state=open");
         } catch {

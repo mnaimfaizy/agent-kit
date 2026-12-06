@@ -741,3 +741,45 @@ test("a close that fails posts no comment (#685)", () => {
   assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 500/);
   assert.equal(calls.length, 1);
 });
+
+// A tracker over a gh that fails the comment POST, with the comment read answered as `reread`.
+const closeWithFailedComment = (reread) => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => {
+      calls.push(args);
+      const line = args.join(" ");
+      if (line.includes("-X POST") && line.includes("/comments"))
+        return { status: 1, stdout: "", stderr: "HTTP 502" };
+      if (line.includes("/comments")) return reread();
+      return ok({});
+    },
+  });
+  return { calls, tracker };
+};
+const reopened = (calls) => calls.some((a) => a.includes("state=open"));
+
+test("a comment POST that errors after the comment landed leaves the pull request closed (#685)", () => {
+  const { calls, tracker } = closeWithFailedComment(() =>
+    ok([[{ id: 1, user: { login: "bot" }, body: "replaced" }]]),
+  );
+  tracker.closePull(8, "replaced");
+  assert.ok(!reopened(calls));
+});
+
+test("a comment POST that errors with no comment on the re-read reopens the pull request (#685)", () => {
+  const { calls, tracker } = closeWithFailedComment(() => ok([[]]));
+  assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 502/);
+  assert.ok(reopened(calls));
+});
+
+test("a re-read that fails reopens the pull request (#685)", () => {
+  const { calls, tracker } = closeWithFailedComment(() => ({
+    status: 1,
+    stdout: "",
+    stderr: "HTTP 500",
+  }));
+  assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 502/);
+  assert.ok(reopened(calls));
+});
