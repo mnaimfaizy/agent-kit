@@ -70,7 +70,7 @@ def test_manifest_format_is_trivially_parseable() -> None:
     raw = KIT_OWNED.read_bytes()
     assert b"\r" not in raw, "kit-owned-paths.txt must use LF line endings"
     lines = manifest_lines()
-    # Every CLI up to v1.0.0-beta.17 refuses any line that is not a path and
+    # Every CLI up to v1.0.0-beta.18 refuses any line that is not a path and
     # quotes it: the format line comes first, so it is the line they quote.
     assert lines and lines[0].startswith(FORMAT_LINE), f"kit-owned-paths.txt must start with '{FORMAT_LINE}...'"
     assert "Update the agent-kit CLI first" in lines[0], "the format line must tell an older CLI's user what to do"

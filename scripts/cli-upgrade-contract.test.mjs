@@ -881,7 +881,7 @@ describe("the shipped manifest", () => {
   });
 
   it("stops an older CLI with a line that tells the user to update it first", () => {
-    // The parser every CLI up to v1.0.0-beta.17 ships: any line that is not a
+    // The parser every CLI up to v1.0.0-beta.18 ships: any line that is not a
     // permitted Kit-owned path is refused, quoted.
     const legacyParse = (text) => {
       const legacyShape =
