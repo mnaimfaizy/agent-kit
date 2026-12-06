@@ -2160,12 +2160,13 @@ function taskSizeOf({ header, answers = [] }) {
 //
 //   credential:<secret input name>   the harness's model credential was not passed
 //   advisories-token                 the security audit's advisories token is missing or cannot write advisories
+//   threat-pack                      the security audit's Threat pack is not on the trusted branch (#684)
 //   harness:<name>                   the harness is not wired for the Stage, or has no Launcher path
 //
 // The Stage check carries it as a fixed-template description, so the sweep
 // reads it back from the engine's own check and nothing else:
 //
-//   needs secret <name>        needs advisories token        harness <name> not wired
+//   needs secret <name>   needs advisories token   needs threat pack   harness <name> not wired
 //
 // A value outside the list is no refusal: the Stage check keeps its generic
 // description and the sweep retries as before. Contract suite:
@@ -2195,6 +2196,7 @@ const REFUSAL_HARNESSES = Object.freeze([
 const WORKFLOW_ENGINE = "workflow";
 
 const ADVISORIES_TOKEN_REFUSAL = "advisories-token";
+const THREAT_PACK_REFUSAL = "threat-pack";
 
 /** Where a maintainer sets the secrets and variables: the setup page. */
 const DOCS = "https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory";
@@ -2204,6 +2206,7 @@ const SETUP_DOCS_URL = `${DOCS}/setup.md`;
 function parseRefusal(value) {
   const text = String(value ?? "");
   if (text === ADVISORIES_TOKEN_REFUSAL) return { kind: "advisories-token" };
+  if (text === THREAT_PACK_REFUSAL) return { kind: "threat-pack" };
   const credential = /^credential:([a-z_]+)$/.exec(text);
   if (credential && REFUSAL_SECRETS.includes(credential[1])) {
     return { kind: "credential", name: credential[1] };
@@ -2221,6 +2224,7 @@ function refusalDescription(value) {
   if (!refusal) return null;
   if (refusal.kind === "credential") return `needs secret ${refusal.name}`;
   if (refusal.kind === "advisories-token") return "needs advisories token";
+  if (refusal.kind === "threat-pack") return "needs threat pack";
   return `harness ${refusal.name} not wired`;
 }
 
@@ -2233,6 +2237,7 @@ function refusalOfDescription(description) {
   const secret = /^needs secret ([a-z_]+)$/.exec(text);
   if (secret) return parseRefusal(`credential:${secret[1]}`) ? `credential:${secret[1]}` : null;
   if (text === "needs advisories token") return ADVISORIES_TOKEN_REFUSAL;
+  if (text === "needs threat pack") return THREAT_PACK_REFUSAL;
   const harness = /^harness ([a-z-]+) not wired$/.exec(text);
   if (harness) return parseRefusal(`harness:${harness[1]}`) ? `harness:${harness[1]}` : null;
   return null;
@@ -2261,6 +2266,14 @@ function refusalFix(value, engine = WORKFLOW_ENGINE, stage) {
     return workflow
       ? "Add the `AGENT_KIT_ADVISORIES_TOKEN` repository secret, a token with repository security advisories write."
       : "Give the engine's GitHub token (`AGENT_KIT_GITHUB_TOKEN`) the Repository security advisories: write permission.";
+  }
+  if (refusal.kind === "threat-pack") {
+    // Files, not a secret or a variable. The Workflow engine's reusable reads them from
+    // `trusted_branch` when the Caller sets it; the Orchestrate engine reads the default branch.
+    const branch = workflow
+      ? "the trusted branch (`trusted_branch`, else the default branch)"
+      : "the default branch";
+    return `Commit the Consumer's Threat pack (the threat model and the findings ledger the security Caller names) to ${branch}.`;
   }
   const names = harnessVariables(workflow, stage);
   return workflow
@@ -5058,12 +5071,13 @@ function decisionForPlan({ header, planNumber, planApproval, criteria }) {
 // with no count, severity or link, because a public commit status must never
 // leak a vulnerability. The check is `pending` at the start, `success` only when
 // the audit job succeeded and its result output is exactly `clean`, and
-// `failure` otherwise. There is no `error` for an audit that cannot run: it is
-// held like one that found something, so the two look alike on the head. The one
-// exception is a refusal (#687): a Stage refused before the Launcher started for
-// a reason only a maintainer can fix is `error` with a fixed description from the
-// closed list (checks/refusal.mjs, `needs advisories token`), which names no
-// finding because none was looked for. Fixtures:
+// `failure` otherwise. An audit that cannot run for a reason outside the refusal
+// list is held like one that found something, so the two look alike on the head,
+// and it counts an Attempt. The exception is a refusal (#687, #684): a Stage
+// refused before the Launcher started for a reason only a maintainer can fix is
+// `error` with a fixed description from the closed list (checks/refusal.mjs,
+// `needs advisories token`, `needs threat pack`), which names no finding because
+// none was looked for; the sweep pauses the task and counts no Attempt. Fixtures:
 // scripts/fixtures/factory/security/; contract suite:
 // scripts/factory-check-security.test.mjs.
 
@@ -9120,7 +9134,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // the private draft advisory only.
       const notes = {
         qa: `The QA Stage failed on pull request #${pull.number}.`,
-        security: `The security Stage held pull request #${pull.number} for a maintainer. Anything it found is in the private draft advisory only.`,
+        security: `The security Stage held pull request #${pull.number} for a maintainer. If it found anything, that is in the private draft advisory only.`,
       };
       for (const stage of failedStages) {
         const marker = checkFailedMarker(stage, pull.head);

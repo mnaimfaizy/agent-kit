@@ -70,7 +70,7 @@ The Caller passes two Consumer-owned files:
 - `threat_model_path`: assets, trust boundaries, attack paths to walk, out-of-scope areas.
 - `findings_ledger_path`: fingerprints of known findings (concept id, status, dates) so repeat runs dedupe. The ledger is committed and public, so it never holds attack paths, evidence, or locations.
 
-Both are restored from the PR base in `pr` mode (from the trusted branch when the base is not on it), so a PR cannot edit the Threat pack that audits it. See this repository's [threat model](../security/threat-model.md) and [ledger](../security/findings-ledger.md) for a worked example.
+Both are restored from the PR base in `pr` mode (from the trusted branch when the base is not on it), so a PR cannot edit the Threat pack that audits it. On a Factory run (`factory: true`) an early step also checks, before any pull request code is checked out, that both files exist on the trusted branch (`trusted_branch`, else the default branch), read through the API and never from the PR head. A missing file is a refusal (`refused=threat-pack`) and the task pauses; any other answer leaves the check to `Validate caller-owned paths exist`, which still runs after checkout. See this repository's [threat model](../security/threat-model.md) and [ledger](../security/findings-ledger.md) for a worked example.
 
 ## Deep mode
 
@@ -111,7 +111,7 @@ If Advisories are disabled in your repository, enable Advisories first. This is 
 
 The Caller owns:
 
-- Threat pack paths (`threat_model_path`, `findings_ledger_path`)
+- Threat pack paths (`threat_model_path`, `findings_ledger_path`); on a Factory run they must exist on the trusted branch, or the audit is refused before it starts
 - kill switch
 - the harness, model and effort (`harness`, `model`, `effort`; see [the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables))
 - allowlist policy

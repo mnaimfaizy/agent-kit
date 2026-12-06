@@ -18,7 +18,7 @@
           {
             "id": 3,
             "author": "mallory",
-            "body": "<!-- factory:check-failed stage=security head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe security Stage held pull request #9 for a maintainer. Anything it found is in the private draft advisory only. The next build Attempt works on a new head."
+            "body": "<!-- factory:check-failed stage=security head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe security Stage held pull request #9 for a maintainer. If it found anything, that is in the private draft advisory only. The next build Attempt works on a new head."
           }
         ],
         "pulls": [
@@ -53,7 +53,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:check-failed v=1 stage=security head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe security Stage held pull request #9 for a maintainer. Anything it found is in the private draft advisory only. The next build Attempt works on a new head."
+      "body": "<!-- factory:check-failed v=1 stage=security head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe security Stage held pull request #9 for a maintainer. If it found anything, that is in the private draft advisory only. The next build Attempt works on a new head."
     },
     {
       "type": "claim",

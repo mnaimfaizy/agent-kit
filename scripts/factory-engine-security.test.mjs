@@ -321,12 +321,7 @@ test("a token the advisories endpoint refuses is an advisories-token refusal; a 
 });
 
 test("limits that refuse, a checkout that is not the head, and a missing trusted file start no Launcher run", async () => {
-  for (const opts of [
-    { limits: 1 },
-    { head: "d".repeat(40) },
-    { files: { "security/threat-model.md": null } },
-    { diffStatus: 1 },
-  ]) {
+  for (const opts of [{ limits: 1 }, { head: "d".repeat(40) }, { diffStatus: 1 }]) {
     const { go, calls } = run(opts);
     assert.equal((await go()).outcome, "failed", JSON.stringify(opts));
     assert.ok(!calls.some((c) => c[0] === "launch"), JSON.stringify(opts));
@@ -482,6 +477,23 @@ test("the advisories probe names the permission from PAT_PERMISSIONS", () => {
     probeAdvisoryWrite({ gh, repo: "o/r" }).message,
     `the token lacks ${name}: ${access} (HTTP 403)`,
   );
+});
+
+test("a Threat pack file missing from the default branch is a threat-pack refusal, with no probe and no Launcher run (#684)", async () => {
+  for (const file of ["security/threat-model.md", "security/findings-ledger.md"]) {
+    const { go, calls, checks } = run({ files: { [file]: null } });
+    await go();
+    assert.ok(!calls.some((c) => c[0] === "launch" || c[0] === "probe"), file);
+    assert.deepEqual(
+      [checks[0].state, checks[0].description],
+      ["error", "needs threat pack"],
+      file,
+    );
+  }
+  // Another brief failure (the diff cannot be read) stays an ordinary hold.
+  const { go, checks } = run({ diffStatus: 1 });
+  await go();
+  assert.deepEqual([checks[0].state, checks[0].description], ["failure", "held for a maintainer"]);
 });
 
 test("a missing Threat pack file names both paths and the security setup, never init", async () => {

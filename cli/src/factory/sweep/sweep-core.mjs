@@ -1681,7 +1681,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // the private draft advisory only.
       const notes = {
         qa: `The QA Stage failed on pull request #${pull.number}.`,
-        security: `The security Stage held pull request #${pull.number} for a maintainer. Anything it found is in the private draft advisory only.`,
+        security: `The security Stage held pull request #${pull.number} for a maintainer. If it found anything, that is in the private draft advisory only.`,
       };
       for (const stage of failedStages) {
         const marker = checkFailedMarker(stage, pull.head);

@@ -135,6 +135,7 @@ test("security-check fails when the status cannot be written, and refuses bad us
 test("security-check writes the refusal description, as an error, for a refused audit (#687)", () => {
   for (const [refused, description] of [
     ["advisories-token", "needs advisories token"],
+    ["threat-pack", "needs threat pack"],
     ["credential:openai_api_key", "needs secret openai_api_key"],
     ["harness:gemini", "harness gemini not wired"],
   ]) {

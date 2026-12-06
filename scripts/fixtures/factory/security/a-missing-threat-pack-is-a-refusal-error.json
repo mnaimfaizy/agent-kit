@@ -1,0 +1,13 @@
+{
+  "note": "refused before the audit because the Threat pack is not on the default branch: the check says what to fix, with no finding",
+  "input": {
+    "jobResult": "failure",
+    "auditResult": "",
+    "refused": "threat-pack"
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "error",
+    "description": "needs threat pack"
+  }
+}

@@ -9,12 +9,13 @@
 // with no count, severity or link, because a public commit status must never
 // leak a vulnerability. The check is `pending` at the start, `success` only when
 // the audit job succeeded and its result output is exactly `clean`, and
-// `failure` otherwise. There is no `error` for an audit that cannot run: it is
-// held like one that found something, so the two look alike on the head. The one
-// exception is a refusal (#687): a Stage refused before the Launcher started for
-// a reason only a maintainer can fix is `error` with a fixed description from the
-// closed list (checks/refusal.mjs, `needs advisories token`), which names no
-// finding because none was looked for. Fixtures:
+// `failure` otherwise. An audit that cannot run for a reason outside the refusal
+// list is held like one that found something, so the two look alike on the head,
+// and it counts an Attempt. The exception is a refusal (#687, #684): a Stage
+// refused before the Launcher started for a reason only a maintainer can fix is
+// `error` with a fixed description from the closed list (checks/refusal.mjs,
+// `needs advisories token`, `needs threat pack`), which names no finding because
+// none was looked for; the sweep pauses the task and counts no Attempt. Fixtures:
 // scripts/fixtures/factory/security/; contract suite:
 // scripts/factory-check-security.test.mjs.
 

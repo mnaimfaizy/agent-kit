@@ -60,7 +60,7 @@ test("a refusal writes only a fixed description of the closed list, never a find
     assert.equal(fixture.expect.description, refusalDescription(fixture.input.refused));
     assert.match(
       fixture.expect.description,
-      /^(needs secret [a-z_]+|needs advisories token|harness [a-z-]+ not wired)$/,
+      /^(needs secret [a-z_]+|needs advisories token|needs threat pack|harness [a-z-]+ not wired)$/,
     );
   }
 });
