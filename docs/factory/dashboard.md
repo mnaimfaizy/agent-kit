@@ -1,0 +1,55 @@
+# `agent-kit factory dashboard`
+
+The **Factory dashboard** is a read-only page on your own machine that shows what one repository's Factory is doing. It reads the tracker with a read-only token, serves a page on `127.0.0.1` and pushes each change to it. It posts nothing and the page has no control that writes. The design is [spec #705](https://github.com/mnaimfaizy/agent-kit/issues/705); the research is [the live Factory dashboard note](../research/live-factory-dashboard.md). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
+
+```bash
+agent-kit factory dashboard [--repo owner/name] [--port n] [--interval 2m] [--once]
+```
+
+| Option       | Does                                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `--repo`     | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).                      |
+| `--port`     | The port on `127.0.0.1` (default `7705`; `0` picks a free one).                                                  |
+| `--interval` | How often the tracker is read: `90s`, `2m` (default `2m`, at least `10s`).                                       |
+| `--once`     | Read once, write one self-contained `factory-dashboard.html` in the current directory (owner-only) and exit `0`. |
+
+Exit codes: `0` stopped with Ctrl-C (or the file written), `1` the read failed with `--once`, `2` usage error. It works for both engines: the Workflow engine's Claims are written by `github-actions[bot]`, the Orchestrate engine's by the login of its token (`AGENT_KIT_FACTORY_IDENTITY`, else your own `gh` login).
+
+## The token
+
+The dashboard reads with `AGENT_KIT_DASHBOARD_TOKEN`, a fine-grained token that can only read, and falls back to your own `gh` login. It **never uses the engine's token**: `GH_TOKEN` and `GITHUB_TOKEN` are blanked for every `gh` call it makes, so a token exported for `factory run` is not used by accident. The token goes to `gh` through its environment only. It is never in a page, an event, a log line or an error message, and the server accepts none from the page.
+
+Give the token these read permissions:
+
+| Permission      | Why                                                                               |
+| --------------- | --------------------------------------------------------------------------------- |
+| Issues          | The Factory's tasks, their labels and Claim comments, and the control issue.      |
+| Pull requests   | A task's pull request, so its pending Stage checks can be found.                  |
+| Commit statuses | The `factory/qa` and `factory/security` checks on a pull request's head.          |
+| Contents        | The factory config on the default branch (the Stages' `minutes`).                 |
+| Variables       | The Kill switch, `AGENT_KIT_FACTORY_ENABLED`.                                     |
+| Actions (read)  | The Workflow engine's run links and statuses only; without it they show "unread". |
+
+## The server
+
+It listens on `127.0.0.1` only, answers `GET` and `HEAD` only, sends no CORS header and refuses a request whose `Host` is not `127.0.0.1` or `localhost` on its own port (so a page on another origin cannot reach it by pointing a name at the loopback). The page comes from `/`, the latest state from `/state.json`, and each change is pushed over Server-Sent Events from `/events`.
+
+The tracker is read every `--interval`, **one read at a time**: the next read starts only an interval after the last one ended. A read that fails does not stop the server. The page keeps the last good data, marks it stale and shows the error, and the next poll tries again. The default of 2 minutes keeps a day's polling within the rate limit of a token ([the research note](../research/live-factory-dashboard.md)).
+
+The data comes from the tracker alone, never the Sink ([ADR 0044](../adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)), and is keyed by repository.
+
+## What's running now
+
+The first panel. Everything in it is computed by the code the sweep itself runs, so it cannot disagree with the sweep:
+
+- **Claims.** Each live Claim, by task and Stage: its Attempt, its engine, when it was claimed and when it expires. They come from `liveClaimsOf()`. A Claim is **overdue** when it has run longer than its Stage's `limits.<stage>.minutes` and has not been released; the dashboard only reports that and never releases anything.
+- **Stage checks pending.** A Stage check (`qa` or `security`) still `pending` on a task in `factory:checking`.
+- **Actions run (Workflow engine).** Each Workflow-engine Claim shows its Stage's Actions run status, found as `factory stop` and the sweep's `cancelStage()` find it: in the Stage's Caller (`factory-<stage>.yml`), the run whose title ends with exactly ` claim=<nonce>`. A Claim with no such run shows "no run found". The link is shown only when it points at `github.com`.
+- **Engine lease (Orchestrate engine).** The host, and when the lease expires, if one stands.
+- **Kill switch (Workflow engine).** Whether `AGENT_KIT_FACTORY_ENABLED` is exactly `true`. The variable is read from the repository, never from your shell.
+
+Issue titles come from the tracker and reach the page only as text.
+
+## Adding a panel
+
+The model has one key per panel under `panels`, and the page has one entry per panel in its `PANELS` list. A later slice (the Daily cap, pauses and refusals, analytics) adds a key in `cli/src/factory/dashboard/model.mjs` and an entry in `page.mjs`, and restructures nothing.

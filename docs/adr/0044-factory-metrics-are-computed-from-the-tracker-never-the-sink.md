@@ -24,3 +24,4 @@ Decided in [Factory metrics in v1: which, from which source, shown where](https:
 - The release comment's fixed format must carry `stage`, `attempt`, `outcome` and `tokens`. The gate's merge must be marked by its own PR comment ("merged at `<sha>`"). A PR is tied to its task by its closing reference. Edited evidence is void ([ADR 0038](0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)).
 - No Run Record field is added for metrics.
 - Per-Stage and per-model breakdowns are not in v1. They would come from the Sink.
+- **Amended for the Factory dashboard ([#705](https://github.com/mnaimfaizy/agent-kit/issues/705)):** the Factory dashboard (`agent-kit factory dashboard`) is a second local renderer of the same tracker-computed metrics, through `buildReport`, and never reads the Sink. It is read-only and stores nothing, so it adds no new decision.

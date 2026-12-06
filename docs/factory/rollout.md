@@ -50,6 +50,8 @@ Anything else is a person's pull request, moving one phase back, when a trailing
 
 These are not demotions: the Kill switch, the Daily cap and [`factory:paused`](pause.md). They stop work without changing a phase.
 
+To watch a phase while it runs, [`factory dashboard`](dashboard.md) is a read-only local page of what the Factory is running now: live and overdue Claims, pending Stage checks, the Engine lease and the Kill switch.
+
 ## Where the values live
 
 The guide is held to the code by `scripts/factory-rollout-contract.test.mjs`, which reads this page and fails if a phase value or a bar number drifts from:
