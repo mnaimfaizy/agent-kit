@@ -14,6 +14,8 @@
 //   factory-required-context  no required status check named `factory/*`
 //   factory-kill-switch       reports the Kill switch; never fails
 //   factory-cap-override      reports the owner's Daily cap override; never fails
+//   factory-sink              reports the optional Run Record sink and its token; a warning at worst,
+//                             and it says so when the token's secret could not be read
 
 import { LABEL_PATTERN, result } from "../../checks/result.mjs";
 import { coversRef, loadRulesets } from "../../checks/rulesets.mjs";
@@ -24,6 +26,7 @@ import { BUDGET_SOURCE_OVERRIDE } from "../budget/budget.mjs";
 import { standingLease } from "../engine/lease.mjs";
 import { isControlBody } from "../init/blueprint.mjs";
 import { APP_PERMISSIONS } from "../setup/app.mjs";
+import { isSinkRepo, SINK_DOCS, SINK_TOKEN, SINK_VARIABLE } from "../setup/sink.mjs";
 import { SETUP_LABELS } from "../setup/labels.mjs";
 import { orchestrateLocalChecks } from "./orchestrate.mjs";
 import {
@@ -44,6 +47,7 @@ export const FACTORY_LOCAL_CHECKS = Object.freeze([
   ["factory-required-context", "No ruleset requires a factory/* check"],
   ["factory-kill-switch", "Kill switch (reported, never failed)"],
   ["factory-cap-override", "Daily cap override (reported, never failed)"],
+  ["factory-sink", "Run Record sink and token (reported, never failed)"],
 ]);
 const TITLE = Object.fromEntries(FACTORY_LOCAL_CHECKS);
 const make = (id, status, summary, opts) => result(id, TITLE[id], status, summary, opts);
@@ -469,6 +473,108 @@ function reportCapOverride({ github, repo, ownerType }) {
 }
 
 /**
+ * The optional Run Record sink, reported and never failed. The token is a secret, so its
+ * presence is read from the secrets list; where that cannot be read (a login or token without the
+ * right, or the organization's secrets unreadable) the report says the token was not checked
+ * and never calls it unset.
+ */
+function reportSink({ github, repo, ownerType, engine }) {
+  if (engine === "orchestrate") {
+    return make(
+      "factory-sink",
+      "skip",
+      `The Orchestrate engine reads ${SINK_VARIABLE} and ${SINK_TOKEN} from its own environment, not from the repository's settings: doctor cannot see them.`,
+    );
+  }
+  let raw;
+  try {
+    raw = readMode(github, repo, ownerType, SINK_VARIABLE);
+  } catch (err) {
+    return make(
+      "factory-sink",
+      "skip",
+      `records: could not read ${SINK_VARIABLE} (${firstLine(err.message)}), so the sink was not checked.`,
+    );
+  }
+  const sink = raw === null ? "" : raw.trim();
+  let token = { set: false };
+  try {
+    const listed = listNames(github, repo, "secret", ownerType);
+    if (listed.names.has(SINK_TOKEN)) token = { set: true };
+    else if (listed.orgNote)
+      token = {
+        unchecked: "the organization's secrets could not be read, and it may be set there",
+      };
+  } catch (err) {
+    token = {
+      unchecked: `this login cannot read the repository's secrets: ${firstLine(err.message)}`,
+    };
+  }
+  const tokenNote = token.unchecked ? `${SINK_TOKEN} was not checked (${token.unchecked}).` : null;
+
+  if (sink === "") {
+    if (token.set) {
+      return make(
+        "factory-sink",
+        "warn",
+        `records: ${SINK_VARIABLE} is not set, so no Run Record is kept (${SINK_TOKEN} is set).`,
+        { details: [`Set ${SINK_VARIABLE} to the private sink repository: ${SINK_DOCS}`] },
+      );
+    }
+    return make(
+      "factory-sink",
+      "pass",
+      tokenNote
+        ? `records: not kept: ${SINK_VARIABLE} is not set. ${tokenNote}`
+        : `records: not kept (optional): neither ${SINK_VARIABLE} nor ${SINK_TOKEN} is set. To keep them: ${SINK_DOCS}`,
+    );
+  }
+  if (!isSinkRepo(sink)) {
+    return make(
+      "factory-sink",
+      "warn",
+      `records: ${SINK_VARIABLE} is ${JSON.stringify(sink.slice(0, 40))}, which is not owner/name, so the record job keeps no Run Record.`,
+      { details: [`Set it to the private sink repository, owner/name: ${SINK_DOCS}`] },
+    );
+  }
+  let isPrivate = null;
+  try {
+    isPrivate = github.getJson(`repos/${sink}`).private === true;
+  } catch {
+    isPrivate = null;
+  }
+  if (isPrivate === false) {
+    return make(
+      "factory-sink",
+      "warn",
+      `records: ${sink} is public: the record job refuses a public sink, so every Run Record write is refused.`,
+      { details: [`Make ${sink} private, or point ${SINK_VARIABLE} at a private repository.`] },
+    );
+  }
+  if (!token.set && !token.unchecked) {
+    return make(
+      "factory-sink",
+      "warn",
+      `records: ${SINK_TOKEN} is not set, so no Run Record is kept in ${sink}.`,
+      {
+        details: [`It is a fine-grained token on ${sink} only, with Contents write: ${SINK_DOCS}`],
+      },
+    );
+  }
+  const where =
+    isPrivate === true
+      ? `${sink} (private)`
+      : `${sink}; could not read ${sink}, so whether it is private was not checked (the record job refuses a public one)`;
+  return make(
+    "factory-sink",
+    "pass",
+    token.unchecked
+      ? `records: ${SINK_VARIABLE} is ${where}. ${tokenNote}`
+      : `records: kept in ${where}.`,
+  );
+}
+
+/**
  * The Factory's local checks. `guard(id, run, title)` turns a throw into a failed check.
  * @param {{ github: object, runner: Function, cwd: string, info: { repo: string, owner: string, ownerType: string, host?: string|null, defaultBranch: string }, engine: "workflow"|"orchestrate", guard: Function, now?: () => number, env?: Record<string, string|undefined> }} input
  */
@@ -508,6 +614,7 @@ export function factoryLocalChecks({
       : skip("factory-required-context", rulesetError),
     g("factory-kill-switch", () => reportKillSwitch(base)),
     g("factory-cap-override", () => reportCapOverride(base)),
+    g("factory-sink", () => reportSink(base)),
     ...(engine === "orchestrate" ? orchestrateLocalChecks({ runner, cwd, info, guard, env }) : []),
   ];
 }

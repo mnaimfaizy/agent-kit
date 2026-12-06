@@ -481,6 +481,93 @@ ask_default() {
 # manual_step "...": a step only you can do; the wizard waits.
 manual_step() { step "$1"; }
 
+# sink_repo_ok NAME: succeeds when NAME is an owner/name that is safe to hand to gh (the shape the
+# CLI's isSinkRepo accepts: no leading dash, one slash, no "." or ".." as the name).
+sink_repo_ok() {
+  [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$ ]] && [[ "${1##*/}" != "." && "${1##*/}" != ".." ]]
+}
+
+# sink_visibility NAME: reads the repository and prints private, public, missing, or error:<gh's first line>.
+# GitHub answers a repository that does not exist and one this login cannot see the same way, so
+# "missing" means either; any other failure is reported as gh said it, never guessed.
+sink_visibility() {
+  local out rc=0
+  out="$(gh repo view "$1" --json isPrivate --jq .isPrivate 2>&1)" || rc=$?
+  if (( rc )); then
+    case "$out" in
+      *"Could not resolve to a Repository"*|*"HTTP 404"*|*"Not Found"*) printf 'missing' ;;
+      *) printf 'error:%s' "${out%%$'\n'*}" ;;
+    esac
+    return 0
+  fi
+  case "$out" in
+    true) printf 'private' ;;
+    false) printf 'public' ;;
+    *) printf 'error:gh gave no visibility' ;;
+  esac
+}
+
+# records_sink_step REPO: the OPTIONAL Run Record sink for REPO's Workflow-engine Callers (#680): the
+# variable AGENT_KIT_RECORDS_SINK (a private repository, owner/name) and the secret
+# AGENT_KIT_RECORDS_TOKEN. The wizard never handles the token: 'gh secret set' asks you for it. It
+# checks the sink exists and is private first, sets the token before the variable, and sets neither
+# value when the repository is refused, the token write is declined or fails, or you skip the step.
+records_sink_step() {
+  local repo="$1" sink="" seen="" before
+  say "OPTIONAL, and you can skip it: keep a Run Record of every Stage run in a private repository you choose."
+  say "Without it every Stage still runs; the record job only says 'no Run Record was kept' in its summary."
+  say "You need a PRIVATE repository to hold the records, and a fine-grained personal access token for it:"
+  say "the sink repository ONLY, with Contents: Read and write. The record job refuses a public sink."
+  say "The token is only ever typed at 'gh secret set's own prompt: this wizard never sees it."
+  note "The Orchestrate engine (the second scratch repository, stages 12-14) reads both names from its own"
+  note "environment instead. Every secret and variable the Factory reads: docs/factory/setup.md#secrets-and-variables"
+  if is_dry; then
+    note "dry run: would ask whether to set this up, then for the sink repository (owner/name), read it"
+    note "with 'gh repo view' to check it exists and is private, then run the two writes below. Skipping leaves both unset."
+    run_write "set the Run Record token on $repo (gh prompts you for the value)" \
+      gh secret set AGENT_KIT_RECORDS_TOKEN --repo "$repo"
+    run_write "set AGENT_KIT_RECORDS_SINK on $repo" \
+      gh variable set AGENT_KIT_RECORDS_SINK --body "<owner/name>" --repo "$repo"
+    return 0
+  fi
+  if ! confirm "Set up Run Records now? (optional; no leaves both settings unset)"; then
+    note "skipped: AGENT_KIT_RECORDS_SINK and AGENT_KIT_RECORDS_TOKEN stay unset."
+    return 0
+  fi
+  ask sink "Sink repository (owner/name, private)" || true
+  if [[ -z "$sink" ]]; then note "no repository given: both settings stay unset."; return 0; fi
+  if ! sink_repo_ok "$sink"; then
+    warn "$sink is not an owner/name. Nothing was set."
+    return 0
+  fi
+  seen="$(sink_visibility "$sink")"
+  case "$seen" in
+    private) ;;
+    public)
+      warn "$sink is public, and the record job refuses a public sink. Make it private or name another. Nothing was set."
+      return 0 ;;
+    missing)
+      warn "$sink does not exist, or this gh login cannot see it. Nothing was set."
+      return 0 ;;
+    *)
+      warn "could not read $sink (${seen#error:}). Nothing was set."
+      return 0 ;;
+  esac
+  before="${#DONE_WRITES[@]}"
+  run_write "set the Run Record token on $repo (gh prompts you for the value)" \
+    gh secret set AGENT_KIT_RECORDS_TOKEN --repo "$repo"
+  if (( ${#DONE_WRITES[@]} == before )); then
+    note "the token was not set, so AGENT_KIT_RECORDS_SINK stays unset too: both settings are unset."
+    return 0
+  fi
+  before="${#DONE_WRITES[@]}"
+  run_write "set AGENT_KIT_RECORDS_SINK to $sink on $repo" \
+    gh variable set AGENT_KIT_RECORDS_SINK --body "$sink" --repo "$repo"
+  if (( ${#DONE_WRITES[@]} == before )); then
+    warn "the token is set, but AGENT_KIT_RECORDS_SINK is not, so no Run Record is kept yet. Run: gh variable set AGENT_KIT_RECORDS_SINK --body $sink --repo $repo"
+  fi
+}
+
 run_wizard() {
 
 TOTAL_STAGES=15
@@ -569,6 +656,7 @@ say "secret AGENT_KIT_APP_PRIVATE_KEY, the client ID into the variable AGENT_KIT
 say "user ID into the variable AGENT_KIT_APP_BOT_ID, and the ruleset imported from"
 say ".github/factory/ruleset.json. The Dispatcher reads AGENT_KIT_APP_BOT_ID to wake on the App's merges."
 say "'factory doctor' does not check it yet: after setup, confirm it is set ('gh variable list')."
+say "The CLI at $SCRATCH_TAG does not offer the optional Run Record sink; Stage 7 does, for this repository."
 manual_step "It serves a page on 127.0.0.1 and sends GitHub the App manifest: click Create there."
 manual_step "GitHub then redirects back; setup trades the one-time code for the key. YOU never copy the key."
 note "This page has not been seen live yet, so its exact button text may differ."
@@ -635,12 +723,15 @@ show_url "https://github.com/settings/installations"
 pause "Press Enter once the App is installed on the scratch repository only"
 
 # ── Stage 7 ────────────────────────────────────────────────────────────────
-stage "Scratch repository: a model key, then the Kill switch"
-who "the key is YOURS ALONE (this wizard never sees it). The Kill switch is the wizard's, after your yes."
+stage "Scratch repository: a model key, Run Records (optional), then the Kill switch"
+who "the keys are YOURS ALONE (this wizard never sees them). The Run Records settings and the Kill switch are the wizard's, after your yes."
 say "The plan Stage needs a model credential. 'gh secret set' asks you for the value itself,"
 say "so the wizard never handles it. Use CLAUDE_CODE_OAUTH_TOKEN, or ANTHROPIC_API_KEY."
 run_write "set the model credential secret on $SCRATCH_REPO (gh prompts you for the value)" \
   gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo "$SCRATCH_REPO"
+say ""
+records_sink_step "$SCRATCH_REPO"
+say ""
 say "The Kill switch is the LAST step: until it is exactly 'true' the Factory drains and moves nothing."
 run_write "turn the Kill switch on for $SCRATCH_REPO" \
   gh variable set AGENT_KIT_FACTORY_ENABLED --body true --repo "$SCRATCH_REPO"
@@ -687,7 +778,9 @@ if [[ "$LOCK_CHECK_GITHUB_TOKEN" != "accepted" ]]; then
   warn "or the merge gate's trip marker and the sweep's budget notices could not be written there."
 fi
 say "Agent-kit is on the Workflow engine, so 'factory setup' makes the same six writes as before,"
-say "and a second App. Do not turn the Kill switch on here yet: Phase 0 first."
+say "and a second App. This CLI is also the one that offers the OPTIONAL Run Record sink (Stage 7 offers it for the"
+say "scratch repository): it asks after the App. Say no to leave both settings unset, or give it a private"
+say "sink repository and type the token at its hidden prompt. Do not turn the Kill switch on here yet: Phase 0 first."
 run_read "existing rulesets" gh api repos/$KIT_REPO/rulesets --jq '.[].name'
 run_write_in "$KIT_ROOT" "factory setup on $KIT_REPO (it asks again before each of its writes)" \
   "${KIT_MAIN[@]}" factory setup --repo "$KIT_REPO"

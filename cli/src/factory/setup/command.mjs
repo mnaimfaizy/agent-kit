@@ -21,6 +21,15 @@ import { CONTROL_MARKER, RULESET_PATH } from "../init/blueprint.mjs";
 import { installUrl, runManifestFlow } from "./app.mjs";
 import { SETUP_LABELS } from "./labels.mjs";
 import * as read from "./reads.mjs";
+import { secretPrompt } from "./secret-prompt.mjs";
+import {
+  isSinkRepo,
+  isTokenShaped,
+  SINK_DOCS,
+  SINK_TOKEN,
+  SINK_TOKEN_SCOPE,
+  SINK_VARIABLE,
+} from "./sink.mjs";
 import * as write from "./writes.mjs";
 
 export const ENVIRONMENT = "factory-publish";
@@ -107,6 +116,7 @@ export function checkRulesetFile(text) {
  * @param {{
  *   runner: any, env: NodeJS.ProcessEnv, repo?: string, engine?: string, cwd: string,
  *   prompt: ((q: string) => Promise<string>) | null,
+ *   promptSecret?: ((q: string) => Promise<string>) | null,
  *   appFlow?: typeof runManifestFlow, signal?: AbortSignal,
  *   out: (s: string) => void, err: (s: string) => void,
  * }} io
@@ -119,6 +129,7 @@ export async function runFactorySetup({
   engine = "workflow",
   cwd,
   prompt,
+  promptSecret = secretPrompt(),
   appFlow = runManifestFlow,
   signal,
   out,
@@ -248,6 +259,13 @@ export async function runFactorySetup({
 
     if (engine === "workflow") await appStep();
     else printPat();
+
+    try {
+      await recordsStep();
+    } catch (e) {
+      // An optional offer never stops the ruleset step.
+      line(`\nRun Records: skipped, ${e.message}`);
+    }
 
     // The ruleset.
     await rulesetStep();
@@ -421,6 +439,129 @@ export async function runFactorySetup({
     out("  4. Give it to `factory run` as AGENT_KIT_GITHUB_TOKEN: the token itself, or an");
     out("     op:// reference read with `op read`. Never `gh auth token`.");
     out(`  5. Run it unattended from the host recipe: ${HOST_DOCS}`);
+  }
+
+  /**
+   * The optional Run Record sink (#680). The Workflow engine's record job reads a repository
+   * variable and a repository secret, so setup can set them. The Orchestrate engine reads the
+   * same two names from its own environment: a repository setting does nothing for it, so setup
+   * prints the names instead. Declining is a normal outcome: it is not "skipped".
+   */
+  async function recordsStep() {
+    if (engine === "orchestrate") {
+      out("");
+      line(
+        `Run Records (optional): the engine reads ${SINK_VARIABLE} (a private repository, owner/name) and ${SINK_TOKEN} (${SINK_TOKEN_SCOPE}) from its own environment when \`factory run\` starts, not from repository settings, so setup sets neither. With either unset it keeps no Run Record. ${SINK_DOCS}`,
+      );
+      return;
+    }
+    const variables = await read.readVariableNames(gh, slug);
+    const secrets = await read.readSecretNames(gh, slug);
+    // An organization's shared values count, as they do for the record job and for doctor.
+    let orgUnreadable = false;
+    if (info.inOrganization) {
+      const orgVariables = await read.readOrgNames(gh, slug, "variable");
+      const orgSecrets = await read.readOrgNames(gh, slug, "secret");
+      orgUnreadable = orgVariables.unreadable || orgSecrets.unreadable;
+      for (const n of orgVariables.names) variables.add(n);
+      for (const n of orgSecrets.names) secrets.add(n);
+    }
+    const hasSink = variables.has(SINK_VARIABLE);
+    const hasToken = secrets.has(SINK_TOKEN);
+    const orgNote = orgUnreadable
+      ? " (the organization's shared settings could not be read, so one may be set there)"
+      : "";
+    if (hasSink && hasToken) {
+      return out(
+        `\nRun Records: ${SINK_VARIABLE} and ${SINK_TOKEN} are set for ${slug} (on it or by its organization); left as they are.`,
+      );
+    }
+    if (hasSink || hasToken) {
+      out("");
+      line(
+        `Run Records: only ${hasSink ? SINK_VARIABLE : SINK_TOKEN} is set for ${slug}${orgNote}, so the record job keeps no Run Record while the other is missing. Left as it is; to set the other on the repository by hand:`,
+      );
+      out(
+        hasSink
+          ? `  $ ${command("gh", "secret", "set", SINK_TOKEN, "--repo", slug)}   (gh asks for the value)`
+          : `  $ ${command("gh", "variable", "set", SINK_VARIABLE, "--repo", slug, "--body", "<owner/name>")}`,
+      );
+      return;
+    }
+    if (
+      !(await ask(
+        `Keep Run Records, in a private repository you name (optional; ${SINK_DOCS})${orgNote}? [y/N] `,
+      ))
+    ) {
+      return;
+    }
+    const answer = String((await prompt("Sink repository (owner/name, private): ")) ?? "").trim();
+    if (answer === "") return out("No sink repository given: Run Records not set up.");
+    if (!isSinkRepo(answer)) {
+      return line(
+        `Run Records: ${JSON.stringify(answer.slice(0, 60))} is not an owner/name. Nothing was set.`,
+      );
+    }
+    const sink = await read.readSink(gh, answer);
+    if (sink.status === "missing") {
+      return line(
+        `Run Records: ${answer} does not exist, or this gh login cannot see it. Nothing was set.`,
+      );
+    }
+    if (sink.status === "error") {
+      return line(`Run Records: could not read ${answer}: ${sink.reason}. Nothing was set.`);
+    }
+    if (sink.status === "public") {
+      return line(
+        `Run Records: ${sink.repo} is public, and the record job refuses a public sink. Make it private or name another. Nothing was set.`,
+      );
+    }
+    const token = (...rest) => command("gh", "secret", "set", SINK_TOKEN, "--repo", slug, ...rest);
+    const variable = command(
+      "gh",
+      "variable",
+      "set",
+      SINK_VARIABLE,
+      "--repo",
+      slug,
+      "--body",
+      sink.repo,
+    );
+    out("");
+    line(`Run Records into ${sink.repo} (private):`);
+    line(`  the secret ${SINK_TOKEN} on ${slug}: ${SINK_TOKEN_SCOPE}`);
+    line(`  the variable ${SINK_VARIABLE} on ${slug}: ${sink.repo}`);
+    line("  A value set on the repository overrides one set by the organization.");
+    if (!promptSecret) {
+      out("This terminal cannot hide what you type, so setup sets nothing. Run both yourself:");
+      out(`  $ ${token()}   (gh asks for the value)`);
+      return out(`  $ ${variable}`);
+    }
+    if (!(await ask("Go ahead? [y/N] "))) return out("Skipped.");
+    const typed = String(
+      (await promptSecret(`The token for ${sink.repo} (hidden; Enter to skip): `)) ?? "",
+    );
+    if (typed === "") return out("No token given: Run Records not set up. Nothing was set.");
+    if (!isTokenShaped(typed)) {
+      return line(
+        "Run Records: that is not a token (it must be one line, with no spaces). Nothing was set.",
+      );
+    }
+    const stored = await write.setSecret(gh, slug, { name: SINK_TOKEN, value: typed });
+    if (!stored.ok) {
+      failed += 1;
+      return line(`FAILED  ${stored.reason}`);
+    }
+    out(`Stored ${SINK_TOKEN} on ${slug}.`);
+    const set = await write.setVariable(gh, slug, { name: SINK_VARIABLE, value: sink.repo });
+    if (!set.ok) {
+      failed += 1;
+      line(`FAILED  ${set.reason}`);
+      return line(
+        `${SINK_TOKEN} is set, but ${SINK_VARIABLE} was refused, so no Run Record is kept yet. Set it by hand: ${variable}`,
+      );
+    }
+    out(`Set ${SINK_VARIABLE}. Run Records go to ${sink.repo}.`);
   }
 
   async function rulesetStep() {
