@@ -5654,8 +5654,9 @@ function revertOf(issue, pull) {
  * The Stage runs of a task and their tokens: one run per Claim of the engine's,
  * whatever its `engine=` (`workflow` or `orchestrate`: its author is what makes
  * it trusted), except a lost race, which ran nothing. Its tokens come from the
- * engine's unedited release comment for that Claim. A run with no release, an edited one or `tokens=unknown` is
- * charged at the Stage's cap, as the Daily cap does (ADR 0042).
+ * engine's unedited release comment for that Claim. A run with no release, an
+ * edited one or `tokens=unknown` is charged at the Stage's cap, as the Daily cap
+ * does (ADR 0042).
  */
 function runsOf(issue, ctx, size) {
   const comments = issue.comments ?? [];

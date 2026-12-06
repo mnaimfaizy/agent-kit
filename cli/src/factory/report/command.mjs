@@ -5,7 +5,8 @@
 // Who the engine is: `github-actions[bot]` (the Workflow engine's identity), or
 // AGENT_KIT_FACTORY_IDENTITY when the Factory runs as another login: on the
 // Orchestrate engine, the login of the engine's token, which the tracker alone
-// cannot name. This is not the maintainer's own login, which the report never needs.
+// cannot name. This is not the maintainer's own login, which the report never
+// needs.
 
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { buildReport } from "./build.mjs";
