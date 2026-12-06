@@ -83,7 +83,9 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
 
     const harness = ctx.env.AGENT_KIT_BUILD_HARNESS || ctx.env.AGENT_KIT_HARNESS || "claude-code";
     const usagePath = join(dir, "usage.json");
-    const release = (code) =>
+    // `launcher` is what the release's reason line is told: `null` when the Launcher never ran,
+    // its exit code when it ran and gave one, and nothing when the engine cannot say.
+    const release = (code, launcher) =>
       step(commands.release, ctx, [
         "--issue",
         String(issueNumber),
@@ -93,13 +95,16 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         String(ctx.attempt),
         "--stage",
         "build",
+        ...(launcher === undefined
+          ? []
+          : ["--launcher-code", launcher === null ? "none" : String(launcher)]),
         "--exit-code",
         String(code),
         ...(host.fs.read(usagePath) !== null ? ["--usage", usagePath] : []),
       ]);
-    const failed = (reasons, code = 1) => {
+    const failed = (reasons, code = 1, launcher = undefined) => {
       host.postComment(renderBuildFailure({ claim: ctx.claim, attempt: ctx.attempt, reasons }));
-      release(code);
+      release(code, launcher);
       return { outcome: "failed", code };
     };
 
@@ -108,7 +113,8 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
 
     const plan = host.readPlan();
     const checkedPlan = plan ? checkPlanHeader(plan.header, { trusted: true }) : { ok: false };
-    if (!plan || !checkedPlan.ok) return failed(["the issue has no valid plan of the engine's"]);
+    if (!plan || !checkedPlan.ok)
+      return failed(["the issue has no valid plan of the engine's"], 1, null);
     const allowedPaths = plan.header.allowed_paths;
     const base = host.base();
     const issue = host.readIssue();
@@ -359,6 +365,8 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
     ctx.signal.addEventListener("abort", () => chiefCtl.abort(), { once: true });
     let exited = false;
     let exitCode = 1;
+    // Whether the Launcher gave a code: a launch that threw gave none, so no reason is told.
+    let launcherGave = false;
     const chief = Promise.resolve()
       .then(() =>
         ctx.launch({
@@ -380,6 +388,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       .then(
         (code) => {
           exitCode = code;
+          launcherGave = true;
         },
         () => {
           exitCode = 1;
@@ -456,6 +465,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
           : "the Chief of Staff's sandbox failed",
       ],
       exitCode === 0 ? 1 : exitCode,
+      launcherGave ? exitCode : undefined,
     );
   };
 }
