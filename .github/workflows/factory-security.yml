@@ -154,7 +154,9 @@ jobs:
           HEAD_SHA: ${{ needs.target.outputs.head_sha }}
           AUDIT_JOB_RESULT: ${{ needs.security.result }}
           AUDIT_RESULT: ${{ needs.security.outputs.result }}
-        run: node .github/agent-factory/sweep.mjs security-check --sha "$HEAD_SHA"
+          # Why the audit was refused before it started (a value of a closed list, empty otherwise).
+          REFUSED: ${{ needs.security.outputs.refused }}
+        run: node .github/agent-factory/sweep.mjs security-check --sha "$HEAD_SHA" --refused "$REFUSED"
 
   # The Claim's release comment (#515): stage, attempt, outcome and the proxy's
   # tokens, written by the Kit-owned step from the Launcher's exit code and usage

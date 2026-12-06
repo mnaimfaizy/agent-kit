@@ -74,6 +74,9 @@ on:
       stage_usage:
         description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. Two numbers, never agent text. Empty when the Launcher wrote none.'
         value: ${{ jobs.plan.outputs.stage_usage }}
+      refused:
+        description: "The reason only a maintainer can fix when the plan Stage was refused before the Launcher started, set only by the early check step (Kit code, before any pull request code is checked out) and only to a value of a closed list: `credential:<secret input name>`, `harness:<name>`. Empty for every other outcome, including every failure after the Launcher starts. Never text from the agent, the pull request or a log."
+        value: ${{ jobs.plan.outputs.refused }}
     secrets:
       claude_code_oauth_token:
         description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
@@ -119,6 +122,7 @@ jobs:
       stage_code: ${{ steps.launch.outputs.code }}
       # The Launcher's usage (`{"tokens":n,"stopped":...}`), Factory runs only: two numbers, no agent text.
       stage_usage: ${{ steps.launch.outputs.usage }}
+      refused: ${{ steps.settings.outputs.refused }}
       result_0: ${{ steps.launch.outputs.result_0 }}
       result_1: ${{ steps.launch.outputs.result_1 }}
       result_2: ${{ steps.launch.outputs.result_2 }}
@@ -170,6 +174,7 @@ jobs:
             claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
             codex | gemini | antigravity | cursor) launcher=true ;;
             *)
+              echo "refused=harness:${harness%%:*}" >> "${GITHUB_OUTPUT:-/dev/null}"
               echo "::error title=Harness not wired::The $harness harness is not yet wired for the plan Stage. claude-code, codex, gemini, antigravity and cursor run it: set one of them (AGENT_KIT_PLAN_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
               exit 1
               ;;
@@ -237,20 +242,24 @@ jobs:
           fi
           if [ "$harness" = codex ]; then
             if [ "$HAS_OPENAI_KEY" != true ]; then
+              echo "refused=credential:openai_api_key" >> "${GITHUB_OUTPUT:-/dev/null}"
               echo "::error title=No model credential::The codex harness needs the openai_api_key secret, and the Caller did not pass it."
               exit 1
             fi
           elif [ "$harness" = cursor ]; then
             if [ "$HAS_CURSOR_KEY" != true ]; then
+              echo "refused=credential:cursor_api_key" >> "${GITHUB_OUTPUT:-/dev/null}"
               echo "::error title=No model credential::The cursor harness needs the cursor_api_key secret, and the Caller did not pass it."
               exit 1
             fi
           elif [ "$harness" = gemini ] || [ "$harness" = antigravity ]; then
             if [ "$HAS_GEMINI_KEY" != true ]; then
+              echo "refused=credential:gemini_api_key" >> "${GITHUB_OUTPUT:-/dev/null}"
               echo "::error title=No model credential::The $harness harness needs the gemini_api_key secret, and the Caller did not pass it."
               exit 1
             fi
           elif [ "$HAS_OAUTH_TOKEN" != true ] && [ "$HAS_API_KEY" != true ]; then
+            echo "refused=credential:claude_code_oauth_token" >> "${GITHUB_OUTPUT:-/dev/null}"
             echo "::error title=No model credential::The claude-code harness needs the claude_code_oauth_token secret or the anthropic_api_key secret, and the Caller passed neither."
             exit 1
           fi
