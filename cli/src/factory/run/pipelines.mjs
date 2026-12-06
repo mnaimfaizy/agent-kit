@@ -24,7 +24,12 @@ import { join } from "node:path";
 
 import { STAGE_WIRED_HARNESSES, stageHarness } from "./secrets.mjs";
 import { createBuildHost } from "../build/host.mjs";
-import { ADVISORIES_TOKEN_REFUSAL, credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
+import {
+  ADVISORIES_TOKEN_REFUSAL,
+  THREAT_PACK_REFUSAL,
+  credentialRefusal,
+  harnessRefusal,
+} from "../checks/refusal.mjs";
 import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
 import { runIdOf } from "../records/engine-record.mjs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
@@ -337,9 +342,12 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
       try {
         return trusted(path);
       } catch {
-        throw new Error(
+        const missing = new Error(
           `the Threat pack is not on the default branch: ${THREAT_MODEL} and ${FINDINGS_LEDGER} are the repository's own files; set them up as the security audit's setup describes (docs/factory/security.md)`,
         );
+        // Only this miss is a refusal (#684); every other brief failure stays a plain hold.
+        missing.threatPack = true;
+        throw missing;
       }
     };
     const files = {
@@ -376,7 +384,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     );
   } catch (error) {
     say(`no audit brief: ${error.message}`);
-    return held();
+    return held(undefined, error.threatPack ? THREAT_PACK_REFUSAL : "");
   }
   if (ctx.signal.aborted) return { cancelled: true };
   // The draft advisory is filed with the engine's token: find out it may before the model runs.
