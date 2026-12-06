@@ -481,6 +481,16 @@ ask_default() {
 # manual_step "...": a step only you can do; the wizard waits.
 manual_step() { step "$1"; }
 
+# still_to_set DIR REPO: the "still to set" list, the one `factory setup` ends with: each Factory Stage's
+# resolved harness and the secret it still lacks, and the security Stage's advisories token. It is this
+# checkout's CLI code, not a copy, run in DIR so it reads that repository's Callers. Read-only: it lists
+# names through gh and never asks for, reads or prints a key.
+still_to_set() {
+  local dir="$1" repo="$2"
+  [[ -d "$dir" ]] || { warn "no folder $dir yet, so there are no Callers to read"; return 0; }
+  ( cd "$dir" && node "$KIT_ROOT/cli/src/factory/setup/still-to-set.mjs" --repo "$repo" )
+}
+
 # sink_repo_ok NAME: succeeds when NAME is an owner/name that is safe to hand to gh (the shape the
 # CLI's isSinkRepo accepts: no leading dash, one slash, no "." or ".." as the name).
 sink_repo_ok() {
@@ -731,6 +741,13 @@ run_write "set the model credential secret on $SCRATCH_REPO (gh prompts you for 
   gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo "$SCRATCH_REPO"
 say ""
 records_sink_step "$SCRATCH_REPO"
+say ""
+say "Still to set: each Factory Stage (plan, build, review, security) runs the harness its Caller resolves, and"
+say "that harness needs its own key; the security Stage also needs AGENT_KIT_ADVISORIES_TOKEN, or it holds every audit."
+say "The Workflow engine's security Caller defaults to codex (OPENAI_API_KEY) unless AGENT_KIT_FACTORY_SECURITY_HARNESS is set."
+say "This list is the one 'factory setup' ended with, read again now (names only, never a key; read-only):"
+run_read "the still-to-set list for $SCRATCH_REPO" still_to_set "$SCRATCH_DIR" "$SCRATCH_REPO"
+say "Set each missing secret with the command it printed: 'gh secret set' asks you for the value itself."
 say ""
 say "The Kill switch is the LAST step: until it is exactly 'true' the Factory drains and moves nothing."
 run_write "turn the Kill switch on for $SCRATCH_REPO" \

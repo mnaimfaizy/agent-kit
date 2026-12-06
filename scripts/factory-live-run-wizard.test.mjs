@@ -544,3 +544,58 @@ describe("the first live run wizard, continued", () => {
     assert.ok(!r.calls.some((c) => /factory:gate/.test(c)));
   });
 });
+
+/** The "still to set" list (#681): the wizard asks the CLI for it, in the scratch repository's folder. */
+describe("the wizard's still-to-set list", () => {
+  const src = readFileSync(WIZARD, "utf8");
+  const fn = src.match(/\nstill_to_set\(\) \{[\s\S]*?\n\}\n/)?.[0];
+
+  it("is printed in a dry run as a planned read, and nothing runs or is written", () => {
+    const box = sandbox();
+    const r = run(box, { dry: true, input: "y\n" });
+    assert.match(r.out, /Still to set: each Factory Stage/);
+    assert.match(r.out, /read-only: still_to_set .*owner\/scratch/);
+    assert.match(r.out, /dry run: would run this \(the still-to-set list for owner\/scratch\)/);
+    assert.deepEqual(r.calls, [], `a dry run called: ${r.calls.join("; ")}`);
+    assert.deepEqual(readdirSync(box.work), []);
+  });
+
+  it("is the CLI's own entry file run in that folder, not a second implementation", () => {
+    assert.ok(fn, "still_to_set is in the wizard");
+    const dir = mkdtempSync(join(tmpdir(), "wizard-still-"));
+    roots.push(dir);
+    mkdirSync(join(dir, "bin"));
+    mkdirSync(join(dir, "repo"));
+    writeFileSync(
+      join(dir, "bin", "node"),
+      `#!/bin/sh\necho "$PWD :: node $*" >> "${join(dir, "calls.log")}"\n`,
+    );
+    chmodSync(join(dir, "bin", "node"), 0o755);
+    const script = `
+      warn() { printf 'WARN %s\\n' "$*"; }
+      KIT_ROOT=/kit
+      ${fn}
+      still_to_set "${join(dir, "repo")}" acme/app
+      still_to_set "${join(dir, "missing")}" acme/app
+    `;
+    const r = spawnSync("bash", ["-c", script], {
+      encoding: "utf8",
+      env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin` },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const calls = readFileSync(join(dir, "calls.log"), "utf8").trim().split("\n");
+    // Run once, inside the repository's folder, with the repository named.
+    assert.equal(calls.length, 1);
+    assert.match(
+      calls[0],
+      /\/repo :: node \/kit\/cli\/src\/factory\/setup\/still-to-set\.mjs --repo acme\/app$/,
+    );
+    assert.match(r.stdout, /WARN no folder .*missing yet, so there are no Callers to read/);
+  });
+
+  it("is a read: it is not among the writes a no-to-everything run refuses", () => {
+    const r = run(sandbox({ exit: 0 }), { dry: false, input: "n\n" });
+    const writes = r.calls.filter((c) => WRITES.some((w) => w.test(c)));
+    assert.deepEqual(writes, []);
+  });
+});
