@@ -6659,9 +6659,21 @@ function renderRefusalComment({ stage, claim, value, engine }) {
     "",
     `Setup: ${SETUP_DOCS_URL}`,
     "",
-    `Remove \`${PAUSED_LABEL}\` once it is fixed: the same Stage runs again on the same head.`,
+    `Remove \`${PAUSED_LABEL}\` once it is fixed: ${RESUMES[stage]}`,
   ].join("\n");
 }
+
+/**
+ * What removing the label does, by Stage: plan resumes from `queued` and build from
+ * `planned` under a new Claim on a new attempt branch; review and security run again on
+ * the same head (sweep-core's resume rules).
+ */
+const RESUMES = Object.freeze({
+  plan: "the plan Stage runs again.",
+  build: "the build Stage runs again, on a new branch.",
+  review: "the review Stage runs again on the same head.",
+  security: "the security Stage runs again on the same head.",
+});
 
 /**
  * The actions that pause a task for a refusal: the comment (unless this Claim's is
@@ -7603,7 +7615,7 @@ function applyVoid(issue, isEngine) {
 //
 // Pause and drain (docs/factory/pause.md):
 //
-//   factory:paused (a write user's)
+//   factory:paused (a write user's, or the engine's on a refusal)
 //                              -> per live Claim: cancel-stage (by its nonce), release
 //                                 (paused): never an Attempt; nothing else starts or moves
 //   a running review or security Stage whose newest engine check is `error` with a refusal
@@ -8350,7 +8362,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
     );
     const live = claims.filter((c) => c.released === undefined);
-    // `factory:paused` (only a write user's label gets this far): the Stage run
+    // `factory:paused` (only a write user's label, or the engine's own add backed by
+    // refusal evidence, gets this far: labels/reconcile.mjs): the Stage run
     // of each live Claim is cancelled by its nonce and the Claim is released
     // `paused`. That is never an Attempt (only `expired`, `failed` and `error`
     // are), whatever the Claim's expiry says. Nothing else starts or moves.

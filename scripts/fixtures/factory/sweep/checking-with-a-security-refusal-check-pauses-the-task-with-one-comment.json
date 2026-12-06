@@ -60,7 +60,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:note v=1 reason=refused-security-s7 -->\nThe security Stage was refused before it started (`advisories-token`), for a reason only a maintainer can fix. The task is paused with `factory:paused`; no Attempt was used and nothing was retried.\n\nAdd the `AGENT_KIT_ADVISORIES_TOKEN` repository secret, a token with repository security advisories write.\n\nSetup: https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory/setup.md\n\nRemove `factory:paused` once it is fixed: the same Stage runs again on the same head."
+      "body": "<!-- factory:note v=1 reason=refused-security-s7 -->\nThe security Stage was refused before it started (`advisories-token`), for a reason only a maintainer can fix. The task is paused with `factory:paused`; no Attempt was used and nothing was retried.\n\nAdd the `AGENT_KIT_ADVISORIES_TOKEN` repository secret, a token with repository security advisories write.\n\nSetup: https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory/setup.md\n\nRemove `factory:paused` once it is fixed: the security Stage runs again on the same head."
     },
     {
       "type": "add-label",
