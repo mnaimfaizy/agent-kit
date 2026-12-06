@@ -2,7 +2,7 @@
 # This repository's config, not part of the kit: it is not in
 # scripts/release-snapshot-manifest.txt or the CLI's copy lists.
 # Template: examples/orchestrate.config.yml. Keys and defaults: CONFIG.md.
-# Check: node .claude/skills/orchestrate/config.mjs check
+# Check: node skills/orchestrate/config.mjs check
 
 run_dir: tmp/orchestrate
 
@@ -30,7 +30,7 @@ routes:
 regate:
   commands:
     - uv run pytest
-    - "node --test --test-skip-pattern='denies an out-of-tree read with the staged hook|exits non-zero from the command line on an unexpected key' scripts/*.test.mjs .claude/skills/*/*.test.mjs"
+    - "node --test --test-skip-pattern='denies an out-of-tree read with the staged hook|exits non-zero from the command line on an unexpected key' scripts/*.test.mjs skills/*/*.test.mjs"
     - uv run ruff check .
     - uv run ruff format --check .
     - npm ci

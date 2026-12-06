@@ -1,6 +1,6 @@
 # Cursor: worktrees, parallel agents, and the `orchestrate` verbs
 
-Research for the `orchestrate` skill ([HARNESSES.md](../../.claude/skills/orchestrate/HARNESSES.md)): how Cursor runs agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto it.
+Research for the `orchestrate` skill ([HARNESSES.md](../../skills/orchestrate/HARNESSES.md)): how Cursor runs agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto it.
 
 - **Read on:** 2026-11-14. Cursor's docs pages carry no publish date, so a fact from a docs page is dated by the read, and by the Cursor version the page names when it names one.
 - **Sources:** primary only. The Markdown form of each docs page (`https://cursor.com/docs/<page>.md`), the changelog (`https://cursor.com/changelog`, pages 1 to 8, back to May 2026), the CLI changelog, the Cloud Agents release notes, and forum replies by Cursor staff. The forum does not label staff; a reply is counted as staff when it speaks for Cursor ("logged your report with the team"), and the name is given.

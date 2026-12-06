@@ -1,6 +1,6 @@
 # Google (Gemini CLI, Antigravity, Jules): worktrees, parallel agents, and the `orchestrate` verbs
 
-Research for the `orchestrate` skill ([HARNESSES.md](../../.claude/skills/orchestrate/HARNESSES.md)): how Google's three agent harnesses run agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto each.
+Research for the `orchestrate` skill ([HARNESSES.md](../../skills/orchestrate/HARNESSES.md)): how Google's three agent harnesses run agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto each.
 
 - **Read on:** 2026-11-14. Neither docs site dates its pages (geminicli.com shows "Last updated: Apr 17, 2026" on its home page only), so a fact from a docs page is dated by the read, and by the version the page or changelog names.
 - **Versions in force on the read date:**

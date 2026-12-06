@@ -1057,7 +1057,7 @@ export const USAGE_ALL = {
 
 // --- The Verification run (#372) ------------------------------------------
 
-export const SKILL_SOURCE = join(import.meta.dirname, "..", ".claude", "skills", "security-audit");
+export const SKILL_SOURCE = join(import.meta.dirname, "..", "skills", "security-audit");
 
 /** The audit flow as adopted, with the real skill files a Verification run hands in. */
 export const VERIFY_ADOPTED = {

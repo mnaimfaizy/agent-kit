@@ -121,6 +121,10 @@ def test_the_dogfood_caller_is_the_blueprint() -> None:
     assert dogfood["name"] == blueprint["name"] == "factory-security"
     local = "./.github/workflows/security-audit-reusable.yml"
     assert dogfood["jobs"]["security"].pop("uses") == local
+    # Agent-kit reads the skill from its source, not through the .claude/skills
+    # link (ADR 0049); a Consumer's blueprint keeps the reusable's default.
+    assert dogfood["jobs"]["security"]["with"].pop("skill_dir") == "skills/security-audit"
+    assert "skill_dir" not in blueprint["jobs"]["security"]["with"]
     assert (
         blueprint["jobs"]["security"]
         .pop("uses")

@@ -5,7 +5,7 @@
  * Chief of Staff and each Delegation write each event, what a human step is,
  * the cause list, and the close-out derive. What a sentence means is for
  * review, and these only keep it from being dropped. The script itself is
- * tested in `.claude/skills/orchestrate/records.test.mjs`.
+ * tested in `skills/orchestrate/records.test.mjs`.
  */
 
 import assert from "node:assert/strict";
@@ -22,19 +22,19 @@ import {
   RECORDS_UPLOADS,
   SECTIONS,
   SINK_TYPES,
-} from "../.claude/skills/orchestrate/config.mjs";
-import { COLUMNS } from "../.claude/skills/orchestrate/pages/board.mjs";
+} from "../skills/orchestrate/config.mjs";
+import { COLUMNS } from "../skills/orchestrate/pages/board.mjs";
 import {
   ACTORS,
   CAUSES,
   EVENT_KINDS,
   STEP_KINDS,
   eventFlags,
-} from "../.claude/skills/orchestrate/records.mjs";
+} from "../skills/orchestrate/records.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
-const SKILL_DIR = ".claude/skills/orchestrate";
+const SKILL_DIR = "skills/orchestrate";
 const SKILL = read(`${SKILL_DIR}/SKILL.md`);
 const RUN = read(`${SKILL_DIR}/RUN.md`);
 const BRIEF = read(`${SKILL_DIR}/BRIEF.md`);

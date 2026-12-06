@@ -132,6 +132,7 @@ def test_the_caller_contract() -> None:
         "pr_number",
         "reviewer_logins",
         "extra_protected_paths",
+        "skill_path",
         "setup_commands",
         "verify_commands",
         "format_commands",
@@ -147,6 +148,9 @@ def test_the_caller_contract() -> None:
     }
     assert contract["inputs"]["pr_number"]["required"] is True
     assert contract["inputs"]["trigger_label"]["default"] == "agent:address-review"
+    # A Consumer copies the skill into .claude/skills/; Agent-kit itself passes its source in skills/ (ADR 0049).
+    assert contract["inputs"]["skill_path"]["default"] == ".claude/skills/address-pr-review/SKILL.md"
+    assert contract["inputs"]["skill_path"]["required"] is False
     assert contract["inputs"]["kill_switch"]["type"] == "boolean"
     # Manual unless the Caller passes exactly `auto`.
     assert contract["inputs"]["response_mode"]["default"] == ""
@@ -234,7 +238,9 @@ def test_the_trusted_runtime_is_read_from_the_trusted_commit() -> None:
     stage = code(step(respond, "Stage the trusted runtime outside the workspace")["run"])
     # From the commit object, never the checked-out pull request tree.
     assert f'git cat-file blob "$TRUSTED_SHA:{SCRIPT}"' in stage
-    assert 'git cat-file blob "$TRUSTED_SHA:.claude/skills/address-pr-review/SKILL.md"' in stage
+    assert 'git cat-file blob "$TRUSTED_SHA:$SKILL_PATH"' in stage
+    staging = step(respond, "Stage the trusted runtime outside the workspace")
+    assert staging["env"]["SKILL_PATH"] == "${{ inputs.skill_path }}"
     assert 'git cat-file blob "$TRUSTED_SHA:.github/agent-runtime/$FILE"' in stage
     assert not re.search(r"\bcp\b", stage)
     assert '"$(git rev-parse HEAD)" != "$HEAD_SHA"' in stage
@@ -921,7 +927,7 @@ def test_the_work_list_and_the_brief_are_built_before_any_pull_request_code_runs
     run = extract["run"]
     # The trusted script and the skill come from the trusted commit's objects.
     assert 'git cat-file blob "$TRUSTED_SHA:.github/agent-review-response/review-response.mjs"' in run
-    assert 'git cat-file blob "$TRUSTED_SHA:.claude/skills/address-pr-review/SKILL.md"' in run
+    assert 'git cat-file blob "$TRUSTED_SHA:$SKILL_PATH"' in run
     assert "--response-file /agent-kit/out/review-response.json" in run
     assert 'node "$SCRIPT" check-protected' in run
     # The Caller's checks go into the brief as text, never onto a command line.

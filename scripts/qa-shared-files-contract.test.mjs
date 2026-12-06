@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const SKILLS = join(dirname(fileURLToPath(import.meta.url)), "..", ".claude", "skills");
+const SKILLS = join(dirname(fileURLToPath(import.meta.url)), "..", "skills");
 const SHARED = ["ANATOMY.md", "adapter.mjs"];
 
 for (const file of SHARED)
@@ -21,7 +21,7 @@ for (const file of SHARED)
     const copy = readFileSync(join(SKILLS, "manual-qa", file));
     assert.ok(
       owner.equals(copy),
-      `.claude/skills/manual-qa/${file} differs from .claude/skills/qa-plan/${file}: ` +
-        `copy it over (cp .claude/skills/qa-plan/${file} .claude/skills/manual-qa/${file})`,
+      `skills/manual-qa/${file} differs from skills/qa-plan/${file}: ` +
+        `copy it over (cp skills/qa-plan/${file} skills/manual-qa/${file})`,
     );
   });

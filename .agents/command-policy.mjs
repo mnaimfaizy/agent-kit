@@ -204,6 +204,12 @@ const SAFE_PYTHON_SCRIPTS = new Set([
 
 const SAFE_NODE_SCRIPTS = new Set([
   "scripts/doc-facts.mjs",
+  // Each Portable skill's source (ADR 0049), and the same file through the
+  // .claude/skills link, as skills' own docs name it.
+  "skills/orchestrate/config.mjs",
+  "skills/qa-plan/adapter.mjs",
+  "skills/manual-qa/adapter.mjs",
+  "skills/address-pr-review/adapter.mjs",
   ".claude/skills/orchestrate/config.mjs",
   ".claude/skills/qa-plan/adapter.mjs",
   ".claude/skills/manual-qa/adapter.mjs",

@@ -46,6 +46,8 @@ const TRIED_CLAUDE = "v1.0.0-alpha.25";
 // This repository's own cli/harnesses.json, then one that runs Codex on plan alone.
 const SHIPPED = "v1.0.0-alpha.26";
 const CODEX_PLAN = "v1.0.0-alpha.27";
+// The kit's own layout from ADR 0049: Portable skills in skills/, mapped by a format-2 manifest.
+const MAPPED = "v1.0.0-alpha.28";
 const GIT_ID = [
   "-c",
   "user.name=t",
@@ -220,6 +222,16 @@ before(() => {
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "codex on plan");
   git(kit, "tag", "-a", CODEX_PLAN, "-m", CODEX_PLAN);
+  git(kit, "rm", "-rq", ".claude");
+  writeTree(kit, {
+    "kit-owned-paths.txt":
+      "# manifest\nformat-2: update the CLI first\n" +
+      "skills/code-review/ -> .claude/skills/code-review/\n.github/agent-runtime/\n",
+    "skills/code-review/SKILL.md": "# code review from skills/\n",
+  });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "skills/ layout");
+  git(kit, "tag", "-a", MAPPED, "-m", MAPPED);
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -372,6 +384,22 @@ describe("init: both flows from flags", () => {
 
   it("commits nothing", () => {
     assert.equal(git(dir, "rev-list", "--count", "HEAD"), "1");
+  });
+});
+
+describe("init: a tag that maps Portable skills from skills/ (format 2)", () => {
+  let dir;
+  let res;
+  before(async () => {
+    dir = makeConsumer();
+    res = await init(dir, ["--tag", MAPPED, ...FULL.slice(2)]);
+  });
+
+  it("copies each skill from its source into .claude/skills/, and doctor agrees", () => {
+    assert.equal(res.code, 0, res.text);
+    assert.equal(read(dir, ".claude/skills/code-review/SKILL.md"), "# code review from skills/\n");
+    assert.equal(existsSync(join(dir, "skills")), false);
+    assert.match(res.text, /PASS {2}Kit-owned paths match the pinned tag/);
   });
 });
 

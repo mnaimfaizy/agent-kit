@@ -72,7 +72,7 @@ function consumeTriggerStep(workflowRel) {
 
 describe("no active kit doc, script, or workflow writes via gh issue edit / gh pr edit", () => {
   const scanRoots = [
-    ...collectFiles(".claude/skills", [".md"]),
+    ...collectFiles("skills", [".md"]),
     ...collectFiles("docs/agents", [".md"]),
     ...collectFiles("examples", [".sh", ".md"]),
     ...collectFiles(".github/workflows", [".yml", ".yaml"]),
@@ -105,7 +105,7 @@ describe("no active kit doc, script, or workflow writes via gh issue edit / gh p
 
 describe("each updated file names the expected gh api REST method and path", () => {
   it("trackers/github.md uses REST POST and DELETE for labels, documents 404 and missing-label creation, drops comma caveat, and dates Facts from 2026-11-26", () => {
-    const text = read(".claude/skills/orchestrate/trackers/github.md");
+    const text = read("skills/orchestrate/trackers/github.md");
     const facts = /^- \*\*Facts from:\*\* (.*)$/m.exec(text)?.[1] ?? "";
     assert.match(facts, /2026-11-26/);
     assert.match(facts, /repos\/\{owner\}\/\{repo\}\/issues\/\{n\}\/labels|labels/i);
@@ -140,12 +140,12 @@ describe("each updated file names the expected gh api REST method and path", () 
   });
 
   it("qa-plan/SKILL.md updates tracker-issue via PATCH repos/{owner}/{repo}/issues/<m> with body=@", () => {
-    const text = read(".claude/skills/qa-plan/SKILL.md");
+    const text = read("skills/qa-plan/SKILL.md");
     assert.match(text, /gh api -X PATCH repos\/\{owner\}\/\{repo\}\/issues\/<m> -F body=@<plan>/);
   });
 
   it("manual-qa/SKILL.md updates tracker-issue via PATCH repos/{owner}/{repo}/issues/<planIssue> with body=@", () => {
-    const text = read(".claude/skills/manual-qa/SKILL.md");
+    const text = read("skills/manual-qa/SKILL.md");
     assert.match(
       text,
       /gh api -X PATCH "repos\/\{owner\}\/\{repo\}\/issues\/<planIssue>" -F "?body=@<tmp>\/issue-new\.md"?/,
@@ -402,10 +402,7 @@ process.exit(1);
     const { logFile, stateFile } = setupFakeGh(["bug", "team: running"]);
     const env = { FAKE_GH_LOG: logFile, FAKE_GH_STATE: stateFile };
 
-    const setState = section(
-      read(".claude/skills/orchestrate/trackers/github.md"),
-      "### `set-state`",
-    );
+    const setState = section(read("skills/orchestrate/trackers/github.md"), "### `set-state`");
     const bashMatch = /```bash\n([\s\S]*?)```/.exec(setState);
     assert.ok(bashMatch, "set-state has a bash code block");
     const blockLines = bashMatch[1].trim().split("\n");
@@ -508,7 +505,7 @@ process.exit(1);
     const { logFile, stateFile } = setupFakeGh([]);
     const env = { FAKE_GH_LOG: logFile, FAKE_GH_STATE: stateFile };
 
-    const qaSkill = read(".claude/skills/qa-plan/SKILL.md");
+    const qaSkill = read("skills/qa-plan/SKILL.md");
     const cmdMatch =
       /`(gh api -X PATCH repos\/\{owner\}\/\{repo\}\/issues\/<m> -F body=@<plan>)`/.exec(qaSkill);
     assert.ok(cmdMatch, "qa-plan/SKILL.md documents PATCH body update command");

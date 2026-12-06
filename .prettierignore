@@ -7,6 +7,6 @@ release-notes/
 /review-response-brief.md
 /review-response.json
 # Hand-tuned Explainer Pages are not formatted (explainer BUILD.md, Constraints).
-.claude/skills/explainer/examples/
+skills/explainer/examples/
 # A generated Explainer Page: its build is the source of truth (docs/explainers/factory-lifecycle/README.md).
 docs/explainers/factory-lifecycle.html

@@ -532,12 +532,16 @@ jobs:
           # A PR must not be able to rewrite the instructions reviewing it, nor the
           # read-confinement hook. Claude Code auto-loads AGENTS.md / CLAUDE.md and
           # .claude/; the skill is the review policy; agent-runtime holds the hook.
+          # The root skills/ is a skill source tree: .agents/skills/ entries can
+          # link into it (Agent-kit's own layout, ADR 0049), and a restore skips
+          # any path that resolves through a link, so it is restored itself.
           for path in \
             AGENTS.md \
             CLAUDE.md \
             .claude \
             .github/agent-runtime \
             .agents/skills \
+            skills \
             "$SKILL_PATH"
           do
             restore_from_base "$path"

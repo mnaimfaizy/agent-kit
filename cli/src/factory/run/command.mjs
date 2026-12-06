@@ -44,6 +44,7 @@ import { describeStageGaps, stageStartupGaps, readSecrets, readSinks } from "./s
 import { createTeardown } from "./teardown.mjs";
 import { checkToken } from "./token.mjs";
 import { createCheckouts } from "./worktree.mjs";
+import { resolveTreeLinks } from "./tree-links.mjs";
 
 export const DEFAULT_POLL_MS = 60_000;
 export const MIN_POLL_MS = 30_000;
@@ -384,7 +385,14 @@ async function runEngine(
         trustedCommit: () => trustedRoot().commit,
         readTrusted: (path) => {
           const { branch, commit } = trustedRoot();
-          const shown = runner("git", ["show", `${commit}:${path}`], { cwd });
+          let shown = runner("git", ["show", `${commit}:${path}`], { cwd });
+          if (shown.status !== 0) {
+            // A path through a link in the tree (Agent-kit's own `.claude/skills`, ADR 0049).
+            const real = resolveTreeLinks((args) => runner("git", args, { cwd }), commit, path);
+            if (real !== null && real !== path) {
+              shown = runner("git", ["show", `${commit}:${real}`], { cwd });
+            }
+          }
           if (shown.status !== 0) {
             throw new Error(
               `${path} is not on the default branch (${branch}): run init --factory --engine orchestrate and merge it`,

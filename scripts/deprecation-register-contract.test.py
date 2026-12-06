@@ -116,7 +116,8 @@ def stale_mentions(root: Path) -> list[str]:
     entries = [(e, mentions(e["kind"], e["old"])) for e in load_register(root)]
     problems = []
     for rel in tracked_files(root):
-        if rel == REGISTER or allowed(rel, HISTORY):
+        # A tracked symlink (the skill tree's links, ADR 0049) is a target path, not prose.
+        if rel == REGISTER or allowed(rel, HISTORY) or (root / rel).is_symlink():
             continue
         try:
             text = (root / rel).read_text(encoding="utf-8")

@@ -30,6 +30,7 @@ import {
 } from "../cli/src/factory/init/blueprint.mjs";
 import { patPermissionsSummary } from "../cli/src/factory/setup/command.mjs";
 import { TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
+import { parseKitOwnedPaths } from "../cli/src/kit-owned-paths.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -276,9 +277,7 @@ describe("init --factory on the Orchestrate engine", () => {
     assert.ok(TRUSTED_READS.includes(".github/agent-factory/planner-header-prompt.md"));
     for (const path of TRUSTED_READS) assert.ok(files.includes(path), `${path} is written`);
     // ... and each is under a Kit-owned path of the real Kit, so the copy above is the Kit's own.
-    const owned = readRepo("kit-owned-paths.txt")
-      .split("\n")
-      .filter((l) => l.endsWith("/"));
+    const owned = parseKitOwnedPaths(readRepo("kit-owned-paths.txt"));
     for (const path of TRUSTED_READS)
       assert.ok(
         owned.some((o) => path.startsWith(o)),

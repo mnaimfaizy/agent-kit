@@ -618,6 +618,8 @@ jobs:
           # Claude Code auto-loads AGENTS.md / CLAUDE.md and .claude/ config; the
           # remaining paths supply the audit prompt, the skill, and the hook.
           # A PR must not be able to rewrite the instructions that audit it.
+          # The root skills/ is a skill source tree .agents/skills/ entries can
+          # link into (ADR 0049); a path through a link is never restored.
           for path in \
             AGENTS.md \
             CLAUDE.md \
@@ -625,6 +627,7 @@ jobs:
             .github/agent-runtime \
             .github/security-audit/prompt.md \
             .agents/skills \
+            skills \
             "$SKILL_DIR" \
             "$AUDIT_PROMPT_PATH" \
             "$THREAT_MODEL_PATH" \

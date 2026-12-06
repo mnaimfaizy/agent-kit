@@ -3,7 +3,7 @@
  *
  * A User-scope skill (GLOSSARY.md, ADR 0002) works from a user's own skills
  * directory in any repository, so its folder alone must be the whole skill.
- * For every `.claude/skills/<name>/` whose SKILL.md declares
+ * For every `skills/<name>/` whose SKILL.md declares
  * `metadata.agent-kit-scope: user`:
  *
  *   - no script imports anything but a Node built-in or a file in the folder;
@@ -208,7 +208,7 @@ function declaredScope(skillMd) {
   return /\bagent-kit-scope[ \t]*:[ \t]*["']?([A-Za-z0-9_-]+)/.exec(frontmatter)?.[1] ?? null;
 }
 
-const SKILLS = join(ROOT, ".claude", "skills");
+const SKILLS = join(ROOT, "skills");
 const skills = readdirSync(SKILLS, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => ({ name: entry.name, dir: join(SKILLS, entry.name) }))
@@ -222,7 +222,7 @@ test("the User-scope skills are found, and Repo-scope skills are exempt", () => 
     assert.ok(
       ["user", "repo"].includes(skill.scope),
       skill.scope === NO_SKILL_MD
-        ? `.claude/skills/${skill.name}/ has no SKILL.md`
+        ? `skills/${skill.name}/ has no SKILL.md`
         : `${skill.name}: agent-kit-scope is ${skill.scope}, expected user or repo`,
     );
   assert.ok(

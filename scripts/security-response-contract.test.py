@@ -19,10 +19,10 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL_DIR = ROOT / ".claude" / "skills" / "security-response"
+SKILL_DIR = ROOT / "skills" / "security-response"
 SKILL = SKILL_DIR / "SKILL.md"
 RUN = SKILL_DIR / "RUN.md"
-TRIAGE_DIR = ROOT / ".claude" / "skills" / "security-finding-triage"
+TRIAGE_DIR = ROOT / "skills" / "security-finding-triage"
 TRIAGE = TRIAGE_DIR / "SKILL.md"
 OUTCOME_FORMAT = TRIAGE_DIR / "OUTCOME-FORMAT.md"
 LEDGER_SKELETON = ROOT / "examples" / "threat-pack" / "findings-ledger.md"

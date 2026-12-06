@@ -16,8 +16,8 @@ PUBLISH = ROOT / ".github" / "security-audit" / "publish-draft-advisory.sh"
 COMMENT = ROOT / ".github" / "security-audit" / "comment-pr-counts.sh"
 SECURITY_AUDIT_DOC = ROOT / "docs" / "security-audit.md"
 CALLER_EXAMPLE = ROOT / "examples" / "security-audit-caller.yml"
-AUDIT_SKILL = ROOT / ".claude" / "skills" / "security-audit" / "SKILL.md"
-RESPONSE_SKILL = ROOT / ".claude" / "skills" / "security-response" / "SKILL.md"
+AUDIT_SKILL = ROOT / "skills" / "security-audit" / "SKILL.md"
+RESPONSE_SKILL = ROOT / "skills" / "security-response" / "SKILL.md"
 # The headings the reusable workflow prints before the Threat pack it inlines into the brief.
 BRIEF_THREAT_PACK_HEADINGS = ("Threat model (inline for CI reliability)", "Findings ledger")
 

@@ -1,6 +1,6 @@
 # Windsurf (now Devin Desktop): worktrees, parallel agents, and the `orchestrate` verbs
 
-Research for the `orchestrate` skill ([HARNESSES.md](../../.claude/skills/orchestrate/HARNESSES.md)): how Windsurf runs agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto it.
+Research for the `orchestrate` skill ([HARNESSES.md](../../skills/orchestrate/HARNESSES.md)): how Windsurf runs agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto it.
 
 - **Read on:** 2026-11-14. Docs pages carry no publish date, so a fact from a docs page is dated by the read; a fact from a changelog is dated by its release.
 - **The product has been renamed.** "Windsurf is now Devin Desktop" (Desktop changelog, v3.0.12, 2026-06-02, [changelog](https://docs.devin.ai/desktop/changelog.md)). `docs.windsurf.com/*` and `windsurf.com/changelog` now redirect (307/308) to `docs.devin.ai/desktop/*` (checked 2026-11-14). The FAQ: "Windsurf becomes Devin Desktop, with the Agent Command Center as the primary view", under one Devin brand with Devin Cloud, Devin CLI and Devin Review ([FAQ](https://docs.devin.ai/desktop/devin-desktop-faq.md)).

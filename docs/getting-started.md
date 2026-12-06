@@ -77,11 +77,13 @@ The reusable workflows run in _your_ checkout and load prompts, the read-confine
 TAG=v1.0.0-beta.17
 rm -rf /tmp/agent-kit
 git clone --depth 1 --branch "$TAG" https://github.com/mnaimfaizy/agent-kit.git /tmp/agent-kit &&
-grep -v -e '^#' -e '^$' /tmp/agent-kit/kit-owned-paths.txt | while read -r path; do
-  path="${path%/}"
+grep -v -e '^#' -e '^$' -e '^format-' /tmp/agent-kit/kit-owned-paths.txt | while read -r src _ dest; do
+  src="${src%/}"
+  path="${dest%/}"
+  path="${path:-$src}"
   rm -rf "./$path"
   mkdir -p "$(dirname "$path")"
-  cp -R "/tmp/agent-kit/$path" "$(dirname "$path")/" || { echo "copy of $path failed" >&2; exit 1; }
+  cp -R "/tmp/agent-kit/$src" "./$path" || { echo "copy of $path failed" >&2; exit 1; }
 done
 rm -rf /tmp/agent-kit
 ```

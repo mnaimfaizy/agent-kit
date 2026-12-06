@@ -15,11 +15,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LAND_REFUSALS } from "../.claude/skills/orchestrate/config.mjs";
+import { LAND_REFUSALS } from "../skills/orchestrate/config.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
-const SKILL_DIR = ".claude/skills/orchestrate";
+const SKILL_DIR = "skills/orchestrate";
 const SKILL = read(`${SKILL_DIR}/SKILL.md`);
 const SPEC = read(`${SKILL_DIR}/SPEC.md`);
 const BRIEF = read(`${SKILL_DIR}/BRIEF.md`);

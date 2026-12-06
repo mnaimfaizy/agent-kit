@@ -70,8 +70,10 @@ def row_names(body: str) -> set[str]:
 
 
 def kit_owned_paths(root: Path = ROOT) -> list[str]:
+    """Each entry's Consumer destination: a mapped skill's is after ` -> `; the format line is no path."""
     lines = (root / "kit-owned-paths.txt").read_text(encoding="utf-8").splitlines()
-    return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+    entries = [line.strip() for line in lines if line.strip() and not line.startswith(("#", "format-"))]
+    return [entry.split(" -> ")[-1] for entry in entries]
 
 
 def cli_commands(root: Path = ROOT) -> list[str]:
