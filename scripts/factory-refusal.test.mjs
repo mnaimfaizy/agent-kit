@@ -94,9 +94,15 @@ test("the fix names what the engine that raised the refusal reads (#687)", () =>
   assert.match(token, /AGENT_KIT_GITHUB_TOKEN/);
   assert.doesNotMatch(token, /AGENT_KIT_ADVISORIES_TOKEN|repository secret/);
   assert.match(refusalFix("harness:opencode", "orchestrate"), /AGENT_KIT_HARNESS/);
-  // The Threat pack is files on the default branch, the same fix on both engines.
-  assert.match(refusalFix("threat-pack", "workflow"), /Threat pack.*default branch/);
-  assert.equal(refusalFix("threat-pack", "orchestrate"), refusalFix("threat-pack", "workflow"));
+  // The Threat pack is files on a branch: the Workflow engine's reusable reads `trusted_branch`
+  // when it is set, the Orchestrate engine the default branch.
+  assert.match(
+    refusalFix("threat-pack", "workflow"),
+    /the trusted branch \(`trusted_branch`, else the default branch\)/,
+  );
+  assert.match(refusalFix("threat-pack", "orchestrate"), /Threat pack.*to the default branch\./);
+  assert.doesNotMatch(refusalFix("threat-pack", "orchestrate"), /trusted_branch/);
+  assert.equal(refusalFix("threat-pack"), refusalFix("threat-pack", "workflow"));
   for (const value of VALUES) {
     assert.ok(refusalFix(value, "orchestrate").length > 20, value);
   }

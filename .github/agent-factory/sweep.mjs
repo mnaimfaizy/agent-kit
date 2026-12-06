@@ -2160,7 +2160,7 @@ function taskSizeOf({ header, answers = [] }) {
 //
 //   credential:<secret input name>   the harness's model credential was not passed
 //   advisories-token                 the security audit's advisories token is missing or cannot write advisories
-//   threat-pack                      the security audit's Threat pack is not on the default branch (#684)
+//   threat-pack                      the security audit's Threat pack is not on the trusted branch (#684)
 //   harness:<name>                   the harness is not wired for the Stage, or has no Launcher path
 //
 // The Stage check carries it as a fixed-template description, so the sweep
@@ -2268,8 +2268,12 @@ function refusalFix(value, engine = WORKFLOW_ENGINE, stage) {
       : "Give the engine's GitHub token (`AGENT_KIT_GITHUB_TOKEN`) the Repository security advisories: write permission.";
   }
   if (refusal.kind === "threat-pack") {
-    // The same on both engines: the pack is files on the default branch, not a secret or a variable.
-    return "Commit the Consumer's Threat pack (the threat model and the findings ledger the security Caller names) to the default branch.";
+    // Files, not a secret or a variable. The Workflow engine's reusable reads them from
+    // `trusted_branch` when the Caller sets it; the Orchestrate engine reads the default branch.
+    const branch = workflow
+      ? "the trusted branch (`trusted_branch`, else the default branch)"
+      : "the default branch";
+    return `Commit the Consumer's Threat pack (the threat model and the findings ledger the security Caller names) to ${branch}.`;
   }
   const names = harnessVariables(workflow, stage);
   return workflow
