@@ -62,6 +62,22 @@ The second panel shows the [Daily cap](../adr/0042-the-daily-token-cap-is-a-rese
 
 It never shows zeros for what it could not read. With **no cap configured** it says so. A cap that cannot be read (a wrong `budget`, an override that is not a whole number, the variable or the config unreadable) and a **spend that cannot be read** each show their reason and "no new Claim until it can be read", as the sweep does, and the spent and reserved numbers are left out. The spend read (the day's release comments) is one extra read through the same token, inside the same one-at-a-time poll, and only when a cap can be read. Per-Stage and per-model spend are not shown: they are not on the tracker ([ADR 0044](../adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)).
 
+## Recent pauses, refusals and escalations
+
+The third panel is a newest-first feed of what stopped or needs a person, from the tracker read the other panels already hold (no extra read, so it adds no failure of its own: if the control issue cannot be read, the feed has no control-issue items and the page says so). It is one exported, pure function, `feedOf()` in `cli/src/factory/sweep/feed.mjs`, which reads each marker with the parser that already reads it. Each item has a time, the task, a kind, a short reason and a link to the comment (or the task). The kinds:
+
+| Kind               | What it is                                                                                                    | Read with                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `paused`           | A task holding `factory:paused`, with the refusal its release comment names, if any                           | label, `parseReleaseComment` |
+| `released-paused`  | A Claim released `paused`                                                                                     | `parseClaim`                 |
+| `refused`          | A release comment with a `Refused:` line                                                                      | `parseReleaseComment`        |
+| `stopped`          | A release whose outcome is `stopped:<limit>`                                                                  | `parseReleaseComment`        |
+| `decision-request` | The newest Decision Request on a task in `factory:needs-decision` (not the build Stage's wider-paths request) | `parseDecisionRequest`       |
+| `budget-notice`    | A Daily cap notice on the control issue                                                                       | `parseBudgetNotice`          |
+| `gate-trip`        | A gate trip on the control issue, while it says `tripped`                                                     | `parseTripComment`           |
+
+Only comments written by an engine identity count, and a comment edited by anyone else counts for nothing (a trip is the exception: a person clears it by editing it, and a cleared one is not listed). The time of a Claim or a release is its comment's creation time, since the read does not say when a Claim was edited. **The bound:** items from the last 7 days only, and at most the newest 50. The panel only shows the feed: it resumes nothing and answers nothing.
+
 ## Adding a panel
 
-The model has one key per panel under `panels`, and the page has one entry per panel in its `PANELS` list. A later slice (pauses and refusals, analytics) adds a key in `cli/src/factory/dashboard/model.mjs` and an entry in `page.mjs`, and restructures nothing.
+The model has one key per panel under `panels`, and the page has one entry per panel in its `PANELS` list. A later slice (analytics) adds a key in `cli/src/factory/dashboard/model.mjs` and an entry in `page.mjs`, and restructures nothing.
