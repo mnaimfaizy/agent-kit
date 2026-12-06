@@ -81,6 +81,7 @@ The sweep reads the `factory/qa` check as it reads the others: the `checking` to
 
 In `factory:checking`, for the pull request of the task's newest build Attempt, the sweep writes a `qa` Claim and starts `factory-qa` (`workflow_dispatch` with `issue`, `attempt` and `claim`) unless a live Claim for QA already stands or the engine's `factory/qa` on the current head has answered (`success` or `failure`). A new head, which has no check, starts QA again. The Claim follows the same rules as the review Stage's ([attempts](attempts.md)):
 
+- It stands after the read-back only if it is the oldest live Claim of that Stage: the security Claim made in the same sweep does not compete with it, and both Stages start.
 - It lasts `limits.qa.minutes` plus the grace; an expired Claim is cancelled by its nonce and released `expired`, and QA starts again.
 - An `error` check newer than the live Claim releases it `error` and starts QA again: free the first time in a row, one failed Attempt for each `error` after it.
 - QA that has run `max_attempts` times without a result sends the task to `factory:needs-decision` with a Decision Request.

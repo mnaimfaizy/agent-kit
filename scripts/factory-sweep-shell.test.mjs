@@ -163,6 +163,97 @@ test("an older live Claim wins the read-back: ours is released, the issue is not
   assert.equal(parseClaim(ours.body).released, "lost-race");
 });
 
+test("a QA Claim and a security Claim made in one sweep both stand, and both Stages start", () => {
+  const HEAD = "a".repeat(40);
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:checking"],
+      comments: [
+        {
+          id: 1,
+          author: BOT,
+          body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+        },
+      ],
+      pulls: [
+        { number: 9, state: "OPEN", branch: "factory/7/attempt-1", head: HEAD, ci: "SUCCESS" },
+      ],
+    },
+  ]);
+  const engine = fakeEngine();
+  let n = 0;
+  const { results } = sweepOnce(tracker, engine, {
+    nonce: (issue, attempt) => `n${issue}a${attempt}-${++n}`,
+  });
+  assert.ok(
+    results.every((r) => r.status === "done"),
+    JSON.stringify(results),
+  );
+  assert.deepEqual(engine.started.map((a) => a.stage).sort(), ["qa", "security"]);
+  const claims = tracker.state
+    .get(7)
+    .comments.filter((c) => c.id >= 1000)
+    .map((c) => parseClaim(c.body));
+  assert.deepEqual(claims.map((c) => c.stage).sort(), ["qa", "security"]);
+  assert.ok(
+    claims.every((c) => c.released === undefined),
+    "no Claim is released",
+  );
+  assert.ok(!tracker.calls.some((c) => c[0] === "release"));
+});
+
+test("two competing Claims of the same Stage still race: the older wins, the other is lost-race and its Stage is skipped", () => {
+  const HEAD = "a".repeat(40);
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:checking"],
+      comments: [
+        {
+          id: 1,
+          author: BOT,
+          body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+        },
+      ],
+      pulls: [
+        { number: 9, state: "OPEN", branch: "factory/7/attempt-1", head: HEAD, ci: "SUCCESS" },
+      ],
+    },
+  ]);
+  const engine = fakeEngine();
+  let n = 0;
+  const readState = tracker.readState.bind(tracker);
+  tracker.readState = () => {
+    const read = readState();
+    tracker.state.get(7).comments.push({
+      id: 999,
+      author: BOT,
+      body: "<!-- factory:claim v=1 engine=workflow claim=rival stage=security attempt=1 run=9 expires=2026-12-02T10:30:00Z -->",
+    });
+    return read;
+  };
+  const { results } = sweepOnce(tracker, engine, {
+    nonce: (issue, attempt) => `n${issue}a${attempt}-${++n}`,
+  });
+  const claimOf = (stage) =>
+    results.find((r) => r.action.type === "claim" && r.action.claim.stage === stage);
+  assert.equal(claimOf("qa").status, "done");
+  assert.equal(claimOf("security").status, "failed");
+  const lost = tracker.state
+    .get(7)
+    .comments.find((c) => c.id >= 1000 && parseClaim(c.body).stage === "security");
+  assert.equal(parseClaim(lost.body).released, "lost-race");
+  assert.deepEqual(
+    engine.started.map((a) => a.stage),
+    ["qa"],
+  );
+  const skipped = results.find(
+    (r) => r.action.type === "start-stage" && r.action.stage === "security",
+  );
+  assert.equal(skipped.status, "skipped");
+});
+
 test("a Claim from someone else's login never wins the read-back", () => {
   const tracker = fakeTracker([queued(7)]);
   const engine = fakeEngine();
