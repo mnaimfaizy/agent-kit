@@ -2,7 +2,11 @@
 // harness, model and effort the audit runs on, the audit brief, and the draft advisory.
 // They are ported from `.github/workflows/security-audit-reusable.yml` (the steps "Check the
 // harness, model, effort and credential" and "Build audit brief") and
-// `.github/security-audit/publish-draft-advisory.sh`, so the two engines audit the same way.
+// `.github/security-audit/publish-draft-advisory.sh`. Both engines read the audit's harness from
+// `AGENT_KIT_FACTORY_SECURITY_HARNESS` alone: the Workflow engine's Caller defaults it to
+// `codex`, because its `claude-code` runs on claude-code-action, which cannot enforce the
+// Launcher's limits; this engine defaults it to `claude-code`, because this engine runs the audit
+// through the Launcher whichever harness it is, and `claude-code` is at `tried` for `security-audit`.
 // The engine's pipeline (`run/pipelines.mjs`) runs them in its own process: the brief and the
 // publish step never run in the sandbox, and the sandbox holds no GitHub token.
 //
@@ -27,26 +31,43 @@ const OTHER_PROVIDER = {
   codex: /^(?:claude|anthropic\.|opus|sonnet|haiku|fable|gemini-|auto$)/,
   "claude-code": /^(?:gpt-|o[0-9]|codex-|gemini-|auto$)/,
 };
+const HARNESS_HINT =
+  "Set AGENT_KIT_FACTORY_SECURITY_HARNESS to claude-code or codex, or unset it for claude-code.";
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const DEFAULTS = { "claude-code": "claude-opus-5-5", codex: "gpt-6.2-sol" };
 const DIFF_LIMIT = 200_000;
 const DESCRIPTION_LIMIT = 65_000;
 
 /**
- * The harness, model and effort of an audit run, resolved as the reusable's Caller does
- * (`AGENT_KIT_SECURITY_AUDIT_*`, then `AGENT_KIT_*`) and checked as its first step does,
- * before the Launcher starts. An inherited model or effort a harness cannot use is dropped
- * with a note; the Stage's own is refused.
+ * Where the harness came from, for a refusal of the Stage's own model or effort that the harness
+ * cannot use. It points at the harness variable only when the other harness would take the value.
+ */
+function harnessCause(env, harness, model) {
+  const from = env.AGENT_KIT_FACTORY_SECURITY_HARNESS
+    ? "AGENT_KIT_FACTORY_SECURITY_HARNESS is"
+    : "AGENT_KIT_FACTORY_SECURITY_HARNESS is unset, so the harness defaults to";
+  const other = harness === "codex" ? "claude-code" : "codex";
+  if (model && OTHER_PROVIDER[other].test(model)) return `${from} ${harness}: change the model.`;
+  return `${from} ${harness}: set AGENT_KIT_FACTORY_SECURITY_HARNESS to ${other}, or change the ${model ? "model" : "effort"}.`;
+}
+
+/**
+ * The harness, model and effort of a Factory audit run, checked as the reusable's first step
+ * does, before the Launcher starts. The harness is `AGENT_KIT_FACTORY_SECURITY_HARNESS` alone
+ * (default `claude-code`); `AGENT_KIT_SECURITY_AUDIT_HARNESS` and `AGENT_KIT_HARNESS` do not
+ * pick it. The model and effort are the Workflow Caller's (`AGENT_KIT_SECURITY_AUDIT_*`, then
+ * `AGENT_KIT_*`). An inherited model or effort a harness cannot use is dropped with a note;
+ * the Stage's own is refused. Only the Factory's Stage calls this: `agent-kit stage audit`
+ * resolves its own harness.
  * @param {Record<string, string | undefined>} env
  * @returns {{ harness: string, model?: string, effort?: string, notes: string[] } | { refused: string }}
  */
 export function resolveAuditSettings(env) {
   const own = (name) => env[`AGENT_KIT_SECURITY_AUDIT_${name}`] || "";
-  const harness = own("HARNESS") || env.AGENT_KIT_HARNESS || "claude-code";
+  const harness = env.AGENT_KIT_FACTORY_SECURITY_HARNESS || "claude-code";
   if (harness === "cursor") {
     return {
-      refused:
-        "Cursor CLI refused: the model proxy cannot front it, so the security audit cannot keep its key out of the sandbox or cap its spend.",
+      refused: `Cursor CLI refused: the model proxy cannot front it, so the security audit cannot keep its key out of the sandbox or cap its spend. ${HARNESS_HINT}`,
     };
   }
   if (
@@ -54,11 +75,13 @@ export function resolveAuditSettings(env) {
       harness,
     )
   ) {
-    return { refused: "Unknown harness: it is not a harness the Kit knows." };
+    return {
+      refused: `Unknown harness: AGENT_KIT_FACTORY_SECURITY_HARNESS is not a harness the Kit knows. ${HARNESS_HINT}`,
+    };
   }
   if (harness !== "claude-code" && harness !== "codex") {
     return {
-      refused: `The ${harness} harness is not yet wired for the security audit Stage. claude-code and codex run it: set one of them (AGENT_KIT_SECURITY_AUDIT_HARNESS or AGENT_KIT_HARNESS), or unset both for claude-code.`,
+      refused: `The ${harness} harness is not yet wired for the security audit Stage. claude-code and codex run it. ${HARNESS_HINT}`,
     };
   }
   const notes = [];
@@ -72,7 +95,7 @@ export function resolveAuditSettings(env) {
   if (model && OTHER_PROVIDER[harness].test(model)) {
     if (!modelInherited) {
       return {
-        refused: `Invalid model: it names another provider's model, which ${harness} cannot use.`,
+        refused: `Invalid model: it names another provider's model, which ${harness} cannot use. ${harnessCause(env, harness, model)}`,
       };
     }
     model = "";
@@ -85,7 +108,11 @@ export function resolveAuditSettings(env) {
   const efforts = harness === "codex" ? [...EFFORTS, "ultra"] : EFFORTS;
   if (effort && !efforts.includes(effort)) {
     if (!effortInherited) {
-      return { refused: `Invalid effort: it must be empty or one of ${efforts.join(", ")}.` };
+      // An effort the other harness accepts is the harness's to change; any other value is just wrong.
+      const cause = [...EFFORTS, "ultra"].includes(effort) ? ` ${harnessCause(env, harness)}` : "";
+      return {
+        refused: `Invalid effort: it must be empty or one of ${efforts.join(", ")}.${cause}`,
+      };
     }
     effort = "";
     notes.push(

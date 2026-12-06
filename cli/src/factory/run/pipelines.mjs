@@ -335,8 +335,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const settings = resolveAuditSettings(ctx.env);
   if (settings.refused) {
     say(settings.refused);
-    const harness =
-      ctx.env.AGENT_KIT_SECURITY_AUDIT_HARNESS || ctx.env.AGENT_KIT_HARNESS || "claude-code";
+    const harness = ctx.env.AGENT_KIT_FACTORY_SECURITY_HARNESS || "claude-code";
     return held(undefined, harnessRefusal(harness, ["claude-code", "codex"]) ?? "");
   }
   for (const note of settings.notes) say(note);
