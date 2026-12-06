@@ -270,6 +270,8 @@ test("result: questions ends the Stage as a Decision Request tied to the Claim, 
   assert.equal(parseDecisionRequest(w.comments[0]).kinds[0], "questions");
   assert.doesNotMatch(w.comments[0], /factory:build-failed/);
   assert.deepEqual(releases.at(-1).slice(-2), ["--exit-code", "0"]);
+  // A release that is not a failure gets no reason.
+  assert.ok(!releases.at(-1).includes("--launcher-code"));
 });
 
 test("a Chief of Staff that ends with no result is one failed Attempt", async () => {
@@ -341,4 +343,45 @@ test("an unreadable Outbox file is refused, never thrown", async () => {
     write(w, { kind: "result", result: "failed" });
     return 0;
   });
+});
+
+// #682: the release's reason line is told only what the engine knows of the Launcher.
+const launcherFlag = (args) => {
+  const at = args.indexOf("--launcher-code");
+  return at === -1 ? null : args[at + 1];
+};
+
+test("a Chief of Staff that ends with no result tells the release the Launcher exited 0", async () => {
+  const { releases } = await run(world(), async () => 0);
+  assert.equal(launcherFlag(releases.at(-1)), "0");
+});
+
+test("a sandbox that fails tells the release its real exit code, a fired limit included", async () => {
+  assert.equal(launcherFlag((await run(world(), async () => 1)).releases.at(-1)), "1");
+  assert.equal(launcherFlag((await run(world(), async () => 3)).releases.at(-1)), "3");
+});
+
+test("a launch that threw gave no code, so the release is told nothing", async () => {
+  const { releases } = await run(world(), async () => {
+    throw new Error("no runtime");
+  });
+  assert.equal(launcherFlag(releases.at(-1)), null);
+  assert.deepEqual(releases.at(-1).slice(-2), ["--exit-code", "1"]);
+});
+
+test("a build with no plan of the engine's never reached the Launcher, and says so", async () => {
+  const w = world();
+  w.host.readPlan = () => null;
+  const { releases } = await run(w, async () => assert.fail("the Launcher must not run"));
+  assert.equal(launcherFlag(releases.at(-1)), "none");
+});
+
+test("a Stage the Chief of Staff ended as failed is told nothing of the Launcher's code", async () => {
+  const w = world();
+  const { releases } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "result", result: "failed" });
+    return 0;
+  });
+  assert.equal(launcherFlag(releases.at(-1)), null);
 });

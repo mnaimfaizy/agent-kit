@@ -38,6 +38,8 @@ The Factory keeps its state on the tracker, in comments and in the control issue
 
 The `factory:note` reasons: `not-ready` and `empty-answer` carry no more fields. `split` (the parent's list of sub-issues) adds `plan=<k> children=<a>,<b>,...`. `split-child` (the first line of a sub-issue's body) adds `parent=<n> plan=<k> index=<i>`. `split-done` (the parent closing once every sub-issue is merged) adds none. See [a plan that splits](split.md).
 
+The `factory:release` marker line is the whole record: the sentence under it, and the `Reason:` and `Run:` lines a release may add below ([limits](limits.md#the-claims-release-comment)), are for people and no reader parses them.
+
 The `agent-kit-review` and `qa-report` markers are a Stage's own report on a pull request, not the Factory's tracker state; `agent-kit-review` has carried `v=1` from its start.
 
 ## Previous versions the sweep still reads

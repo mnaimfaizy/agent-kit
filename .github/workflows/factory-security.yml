@@ -182,8 +182,14 @@ jobs:
           STAGE_CODE: ${{ needs.security.outputs.stage_code }}
           STAGE_USAGE: ${{ needs.security.outputs.stage_usage }}
         run: |
-          code="${STAGE_CODE:-1}"
-          args=(--issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --stage security --exit-code "$code")
+          args=(--issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --stage security)
+          # No exit code stays `--exit-code 1` (the outcome, as before) and says so with
+          # `--launcher-code none`: the absence is passed, never inferred from the 1.
+          if [ -n "$STAGE_CODE" ]; then
+            args+=(--exit-code "$STAGE_CODE" --launcher-code "$STAGE_CODE")
+          else
+            args+=(--exit-code 1 --launcher-code none)
+          fi
           if [ -n "$STAGE_USAGE" ]; then
             printf '%s' "$STAGE_USAGE" > "$RUNNER_TEMP/usage.json"
             args+=(--usage "$RUNNER_TEMP/usage.json")
