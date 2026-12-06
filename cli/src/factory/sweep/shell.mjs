@@ -210,6 +210,9 @@ function apply(action, { tracker, engine, clock, log }) {
       return tracker.revertLabels(action.issue, { add: action.add, remove: action.remove });
     case "remove-label":
       return tracker.removeLabel(action.issue, action.label);
+    case "add-label":
+      // The engine's one label (#687): `factory:paused`, on a refusal check as its evidence.
+      return tracker.revertLabels(action.issue, { add: [action.label], remove: [] });
     case "set-state":
       return tracker.setState(action.issue, action.from, action.to);
     case "comment":

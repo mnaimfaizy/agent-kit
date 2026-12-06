@@ -1,0 +1,80 @@
+{
+  "note": "The next sweep, with the label on, the security Claim released `paused` and the comment posted: nothing more.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:checking", "factory:paused"],
+        "comments": [
+          {
+            "id": 0,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:10:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r6 stage=review attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:30:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s7 stage=security attempt=1 run=900 expires=2026-12-02T11:00:00Z released=paused -->"
+          },
+          {
+            "id": 20,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=refused-security-s7 -->\nThe security Stage was refused (existing)."
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:checking",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:paused",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:50:00Z"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/security",
+          "state": "error",
+          "creator": "github-actions[bot]",
+          "description": "needs advisories token",
+          "createdAt": "2026-12-02T09:45:00Z"
+        }
+      ]
+    },
+    "writers": ["alice"]
+  },
+  "expect": []
+}
