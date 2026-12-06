@@ -64,7 +64,7 @@ The plan and build Stages write no Stage check, so the refusal travels in the en
 
 The sweep pauses a task in `factory:planning` or `factory:building` whose live plan or build Claim has such a release comment **from the engine's identity** for that Claim's nonce and Stage: the same three actions as above (one comment, `factory:paused`, the Claim released `paused`), under the same evidence rule for the label. A comment from anyone else, for another Claim, or with a value outside the list is ignored, and the Claim's expiry keeps its failed Attempt as before.
 
-**Resume.** Add the secret (or set the variable) the comment names, then remove `factory:paused`. The same Stage runs again on the same head, because no Attempt was used; a refusal that is still there pauses it again, with a new comment for the new Claim. The refusal check on the head is older than the new Claim, so it never pauses the new run.
+**Resume.** Add the secret (or set the variable) the comment names, then remove `factory:paused`. The same Stage runs again and no Attempt was used: a review or security Stage on the same head; a plan Stage from `factory:queued`; a build Stage from `factory:planned`, under a new Claim on a new `factory/<issue>/attempt-<n>` branch. A refusal that is still there pauses it again, with a new comment for the new Claim. The refusal check on the head is older than the new Claim, so it never pauses the new run.
 
 ## The Kill switch drain
 
