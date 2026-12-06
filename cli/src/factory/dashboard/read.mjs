@@ -103,7 +103,8 @@ export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given 
   // A failure is carried in the read, and `budgetOf()` turns it into the reason a Claim waits.
   const budget = budgetFromConfig(configText);
   config = { ...config, budget: budget.value, daily_override: dailyOverrideOf({ gh, repo }) };
-  if (!effectiveCap({ budget: config.budget, override: config.daily_override }).none) {
+  const cap = effectiveCap({ budget: config.budget, override: config.daily_override });
+  if (!cap.none && !cap.error) {
     read.spend = readSpend({ tracker, identities, now });
   }
   return { ...read, config, killSwitch, control, identities, warnings, now };

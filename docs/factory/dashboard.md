@@ -64,4 +64,4 @@ It never shows zeros for what it could not read. With **no cap configured** it s
 
 ## Adding a panel
 
-The model has one key per panel under `panels`, and the page has one entry per panel in its `PANELS` list. A later slice (the Daily cap, pauses and refusals, analytics) adds a key in `cli/src/factory/dashboard/model.mjs` and an entry in `page.mjs`, and restructures nothing.
+The model has one key per panel under `panels`, and the page has one entry per panel in its `PANELS` list. A later slice (pauses and refusals, analytics) adds a key in `cli/src/factory/dashboard/model.mjs` and an entry in `page.mjs`, and restructures nothing.

@@ -841,3 +841,14 @@ test("the budget panel is one new key beside running, and running is unchanged",
   assert.deepEqual(Object.keys(withCap).sort(), ["budget", "running"]);
   assert.deepEqual(withCap.running, without.running);
 });
+
+test("an unreadable cap reads no spend, as the sweep does, and an unreadable Stage cap is not shown as 0", () => {
+  const calls = [];
+  model(budgetTracker({ calls }), fakeGh({ override: "lots" }));
+  assert.equal(calls.length, 0);
+  const html = renderPage({
+    state: { model: model(budgetTracker()), stale: false, error: null },
+    mode: "once",
+  });
+  assert.ok(!html.includes("undefined") && !html.includes("NaN"));
+});

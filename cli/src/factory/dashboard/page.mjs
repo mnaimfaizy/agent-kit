@@ -80,7 +80,7 @@ const budget = (data) => {
       h("p", null, "Since 00:00 UTC: " + tokens(e.spent) + " spent, " + tokens(e.reserved) + " reserved, of a cap of " + tokens(e.cap) + " (" + e.source + ")."),
       h("p", { class: e.answer.canStart ? "ok" : "warn" }, answerText(e.answer)));
     out.append(table(["Stage", "Cap", "Answer"],
-      e.answer.stages.map((s) => [s.stage, tokens(s.own ?? 0), s.fits ? "fits" : s.reason]),
+      e.answer.stages.map((s) => [s.stage, s.own == null ? "unreadable" : tokens(s.own), s.fits ? "fits" : s.reason]),
       "No Stage."));
     out.append(h("h3", null, "Reservations"), table(["Task", "Stage", "Tokens held"],
       e.reservations.map((r) => ["#" + r.issue + (r.title ? " " + r.title : ""), r.stage, tokens(r.tokens)]),

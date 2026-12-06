@@ -63,7 +63,7 @@ export function answerOf(budget) {
   const canStart = stages.some((s) => s.fits);
   return {
     canStart,
-    kind: canStart ? "fits" : (stages[0]?.kind ?? "does-not-fit"),
+    kind: canStart ? "fits" : stages.find((s) => !s.fits).kind,
     reason: canStart ? null : (stages.find((s) => !s.fits)?.reason ?? null),
     stages,
   };
