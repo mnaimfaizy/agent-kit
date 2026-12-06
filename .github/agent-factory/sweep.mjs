@@ -7849,10 +7849,37 @@ function claimsOf(issue, engine) {
 
 const stateLabels = (issue) => (issue.labels ?? []).filter((label) => stateOfLabel(label) !== null);
 
-/** The issues the sweep works on: the spec issues (#507) are left out. */
+/** A spec issue is never a Factory task (#507): one with sub-issues of its own, with no Claim of the engine on it. */
+const isSpecIssue = (issue, engine) =>
+  (issue.subIssueCount ?? 0) > 0 && claimsOf(issue, engine).length === 0;
+
+const stateOf = (issue) => {
+  const names = stateLabels(issue);
+  return names.length === 1 ? stateOfLabel(names[0]) : null;
+};
+
+/**
+ * The issues the sweep works on, spec issues left out. Queued tasks are taken oldest
+ * `factory:queued` first: by the time of the latest event that added the label (a restart counts
+ * from its own), then by number. They fill the places the queued issues held, so no other state
+ * changes its turn. The sweep and `budgetOf` walk the same order.
+ */
 function eligibleIssues(read, engine) {
-  const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
-  return numbered.filter((i) => !((i.subIssueCount ?? 0) > 0 && claimsOf(i, engine).length === 0));
+  const queuedAt = (issue) => {
+    const times = (issue.timeline ?? [])
+      .filter((e) => e.kind === "labeled" && e.label === stateLabel("queued"))
+      .map((e) => Date.parse(e.at))
+      .filter(Number.isFinite);
+    return times.length ? Math.max(...times) : Infinity;
+  };
+  const eligible = [...(read.issues ?? [])]
+    .sort((a, b) => a.number - b.number)
+    .filter((issue) => !isSpecIssue(issue, engine));
+  const queuedOldestFirst = eligible
+    .filter((i) => stateOf(i) === "queued")
+    .sort((a, b) => queuedAt(a) - queuedAt(b) || a.number - b.number);
+  let nextQueued = 0;
+  return eligible.map((i) => (stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i));
 }
 
 /** The Task size a build would run at: the plan's, raised by any `A<n>: size m|l` after it
@@ -8084,18 +8111,11 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   const nowMs = toMs(now);
   const actions = [];
 
-  const stateOf = (issue) => {
-    const names = stateLabels(issue);
-    return names.length === 1 ? stateOfLabel(names[0]) : null;
-  };
-
   // A spec issue is never a Factory task (#507): one with sub-issues of its own, on
   // which the engine has written no Claim, is left out of everything below. It holds
   // no slot, is never claimed or moved, and a Factory label on it gets a notice each sweep.
   const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
-  const specIssues = numbered.filter(
-    (i) => (i.subIssueCount ?? 0) > 0 && claimsOf(i, ctx.engine).length === 0,
-  );
+  const specIssues = numbered.filter((i) => isSpecIssue(i, ctx.engine));
   for (const spec of specIssues) {
     if (stateLabels(spec).length === 0) continue;
     actions.push({
@@ -8105,24 +8125,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       message: `This issue has ${spec.subIssueCount} sub-issues, so it is a spec issue, not a Factory task: left alone.`,
     });
   }
-  // Queued tasks are taken oldest `factory:queued` first: by the time of the latest
-  // event that added the label (a restart counts from its own), then by number. They
-  // fill the places the queued issues held, so no other state changes its turn.
-  const queuedAt = (issue) => {
-    const times = (issue.timeline ?? [])
-      .filter((e) => e.kind === "labeled" && e.label === stateLabel("queued"))
-      .map((e) => Date.parse(e.at))
-      .filter(Number.isFinite);
-    return times.length ? Math.max(...times) : Infinity;
-  };
-  const eligible = numbered.filter((i) => !specIssues.includes(i));
-  const queuedOldestFirst = eligible
-    .filter((i) => stateOf(i) === "queued")
-    .sort((a, b) => queuedAt(a) - queuedAt(b) || a.number - b.number);
-  let nextQueued = 0;
-  const issues = eligible.map((i) =>
-    stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i,
-  );
+  const issues = eligibleIssues(read, ctx.engine);
 
   // The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
   // task's Task size (the largest when the plan cannot be read, as the Daily cap does).

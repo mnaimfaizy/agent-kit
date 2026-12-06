@@ -813,3 +813,32 @@ test("budgetOf() gives the spent and reserved numbers the sweep's Daily cap wait
     );
   }
 });
+
+test("budgetOf() walks the issues in the sweep's order: queued tasks oldest-queued first", () => {
+  const live = (n) => ({
+    number: n,
+    labels: ["factory:queued"],
+    timeline: [
+      {
+        kind: "labeled",
+        label: "factory:queued",
+        at: n === 3 ? "2026-12-01T00:00:00Z" : "2026-12-02T00:00:00Z",
+      },
+    ],
+    comments: [
+      {
+        id: n,
+        author: BOT,
+        body: `<!-- factory:claim v=1 engine=workflow claim=p${n} stage=plan attempt=1 run=9 expires=2026-12-02T12:00:00Z -->`,
+        createdAt: "2026-12-02T09:00:00Z",
+      },
+    ],
+  });
+  const state = budgetOf({
+    read: { issues: [live(2), live(3)], spend: { comments: [] } },
+    config: { budget: { daily_tokens: 9_000_000, notify: [] } },
+    engine: ENGINE,
+    now: "2026-12-02T10:00:00Z",
+  });
+  assert.deepEqual([...state.reservedBy.keys()], [3, 2], "#3 was queued first");
+});
