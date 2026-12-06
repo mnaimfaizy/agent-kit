@@ -73,10 +73,20 @@ Failed Attempts are counted per Stage: a failed plan does not count against the 
 
 **What "verified head" means here.** The pull request is on `factory/<issue>/attempt-<n>`, is open, and the head commit's checks and statuses together (`statusCheckRollup`) are `SUCCESS`. The re-gate is not the Dispatcher's to run: on the Workflow engine CI is the check, and on the Orchestrate engine the Chief of Staff attests it and the engine re-reads GitHub ([orchestrate](orchestrate.md)). The Stage checks that follow are [review](review.md), [QA](qa.md) and [security](security.md).
 
+## A rebuild closes the pull requests it replaced
+
+A failed review, a failed QA or security check and a red CI each start a new Attempt on its own branch and its own pull request, which also says `Closes #<issue>`. When the sweep moves the task `building -> reviewing` (`head-verified`), it also closes every other **open** pull request of the task on an earlier Attempt's branch (`factory/<issue>/attempt-<m>`, `m` lower than the newest Attempt), so one open pull request is left to close the task.
+
+- Only a pull request that is provably the Factory's is closed: its head branch is `factory/<issue>/attempt-<m>` of this issue, its head repository is the base repository (not a fork), and it is open (not merged, not closed). Its comments must have been read. Anything else is left alone.
+- Each one gets one comment, written by the engine from fixed text with no untrusted text in it: it was replaced by pull request #<new> (Attempt <n>), and its branch is kept. The comment carries the `factory:note` marker with the reason `superseded-by-<new>` ([markers](markers.md)).
+- The close never blocks the move: it is planned after the move and the Claim's release, a failure is logged and does not skip them, and the next sweep retries it while the task is in `reviewing` or `checking`. A second sweep plans nothing more once the pull request is closed.
+- A pull request a person reopens is not closed again for the same replacement: the engine's marker for that replacement is already on it. The branch is never deleted.
+- The Orchestrate engine runs the same sweep shell, so it closes the same way; nothing in this rule is specific to an engine.
+
 ## Known limits of this slice
 
 - Its limits are the row of `limits.build` that the latest plan's Task size names, raised only by a person's `size: m|l` answer; a fired one is one failed Attempt, and its release comment carries the proxy's tokens: [limits](limits.md).
-- A failed Attempt's pull request (red CI) stays open: closing it, and deleting its branch, is for a person. A later Attempt pushes a new branch and a new pull request, and only that one answers its Claim.
+- A failed Attempt's pull request (red CI) stays open while the rebuild runs, and only the newest Attempt's pull request answers its Claim. Once that pull request is verified, the sweep closes the earlier Attempts' pull requests of the task ([a rebuild closes the pull requests it replaced](#a-rebuild-closes-the-pull-requests-it-replaced)); their branches are kept, deleting one is for a person.
 - If the branch name of an Attempt is already taken (a re-run of the same Attempt), the reusable falls back to its default name; its pull request is then not matched, the Claim expires and the next Attempt runs.
 - `verify_commands` are refused in a factory run: the pull request opens in the publish job, before a verify job could run, so CI is the Stage's check.
 - The build reusable exposes the same trusted `refused` output as the others (a missing credential, a harness not wired: [a Stage refused before it starts](pause.md#a-stage-refused-before-it-starts)). The build Stage writes no Stage check, so the refusal travels in the engine's release comment instead ([dr16](pause.md#a-plan-or-build-stage-refused-before-it-starts)): the Caller's `release` job passes `--refused "$REFUSED"` to `stage-release`, which adds one `Refused: <value>` line to the release comment (and writes `tokens=0`: no Launcher ran). The sweep pauses a running build Stage whose live Claim has such a comment from the engine's identity: one comment, `factory:paused`, the Claim released `paused`, no Attempt. A value outside the closed list is dropped, and a release without the line keeps today's rule (one failed Attempt on expiry).
