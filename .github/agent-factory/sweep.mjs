@@ -7847,6 +7847,245 @@ function claimsOf(issue, engine) {
   return out;
 }
 
+const stateLabels = (issue) => (issue.labels ?? []).filter((label) => stateOfLabel(label) !== null);
+
+/** A spec issue is never a Factory task (#507): one with sub-issues of its own, with no Claim of the engine on it. */
+const isSpecIssue = (issue, engine) =>
+  (issue.subIssueCount ?? 0) > 0 && claimsOf(issue, engine).length === 0;
+
+const stateOf = (issue) => {
+  const names = stateLabels(issue);
+  return names.length === 1 ? stateOfLabel(names[0]) : null;
+};
+
+/**
+ * The issues the sweep works on, spec issues left out. Queued tasks are taken oldest
+ * `factory:queued` first: by the time of the latest event that added the label (a restart counts
+ * from its own), then by number. They fill the places the queued issues held, so no other state
+ * changes its turn. The sweep and `budgetOf` walk the same order.
+ */
+function eligibleIssues(read, engine) {
+  const queuedAt = (issue) => {
+    const times = (issue.timeline ?? [])
+      .filter((e) => e.kind === "labeled" && e.label === stateLabel("queued"))
+      .map((e) => Date.parse(e.at))
+      .filter(Number.isFinite);
+    return times.length ? Math.max(...times) : Infinity;
+  };
+  const eligible = [...(read.issues ?? [])]
+    .sort((a, b) => a.number - b.number)
+    .filter((issue) => !isSpecIssue(issue, engine));
+  const queuedOldestFirst = eligible
+    .filter((i) => stateOf(i) === "queued")
+    .sort((a, b) => queuedAt(a) - queuedAt(b) || a.number - b.number);
+  let nextQueued = 0;
+  return eligible.map((i) => (stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i));
+}
+
+/** The Task size a build would run at: the plan's, raised by any `A<n>: size m|l` after it
+ * (whoever wrote it, so the reservation is never smaller than the run's cap). Undefined when
+ * the plan cannot be read: the reservation then takes the largest size. */
+function taskSizeFor(issue, isEngine) {
+  const plan = latestPlan(issue.comments, isEngine);
+  const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+  if (!checked?.ok) return undefined;
+  const comments = issue.comments ?? [];
+  const planAt = comments.findIndex((c) => String(c.id) === String(plan.commentId));
+  const answers = comments
+    .slice(planAt + 1)
+    .filter((c) => !isEngine(c.author))
+    .flatMap((c) => [...parseAnswers(c.body)].map(([n, answer]) => ({ n, answer })));
+  const sized = taskSizeOf({ header: checked.header, answers });
+  return sized.size;
+}
+
+/**
+ * The Daily cap's reservation (ADR 0042), pure: what is spent today and what the Stages still
+ * running hold, from one tracker read. The sweep calls it once and goes on reserving on its own
+ * copy; a caller that only reads it (the Factory dashboard) gets the numbers before any new Claim.
+ * It reads no tracker, no clock and writes nothing: the `read`, the `config` and `now` are its input.
+ *
+ * @typedef {object} Budget
+ * @property {number} cap the Daily cap, in tokens
+ * @property {string} source where the cap came from (`budget.daily_tokens` or the owner's variable)
+ * @property {string[]} notify who the notice names
+ * @property {string | null} blocked why no new Claim may start (the cap or the spend cannot be read), else null
+ * @property {number} spent tokens spent today, a missing total at its full cap
+ * @property {number} reservedTotal what the Stages still running hold, the sum of `reservedBy`
+ * @property {Map<number, number>} reservedBy tokens held, by issue number
+ * @property {Map<number, Map<string, number>>} [heldBy] tokens held, by issue number and Stage (absent while `blocked`)
+ * @property {(stage: string, issue: number) => number | null} [capFor] what a Stage of an issue would hold (absent when `blocked` before the Stage caps are read)
+ *
+ * @param {{ read: object, config?: object, engine: { name: string, identity: string, stages?: string[] }, now: Date | number | string }} input
+ * @returns {Budget | null} null when no cap is named
+ */
+function budgetOf({ read, config, engine, now }) {
+  const nowMs = toMs(now);
+  const isEngine = (login) => sweepBare(login) === sweepBare(engine.identity);
+  const issues = eligibleIssues(read, engine);
+  const cap = effectiveCap({ budget: config?.budget, override: config?.daily_override });
+  if (cap.none) return null;
+  const state = {
+    cap: cap.cap,
+    source: cap.source,
+    notify: cap.notify,
+    blocked: cap.error ? `the Daily cap is not readable: ${cap.error}` : null,
+    spent: 0,
+    reservedBy: new Map(),
+    reservedTotal: 0,
+  };
+  if (state.blocked) return state;
+  if (!read.spend || read.spend.error || !Array.isArray(read.spend.comments)) {
+    state.blocked = `tokens spent today could not be read${read.spend?.error ? ` (${read.spend.error})` : ""}`;
+    return state;
+  }
+  const limits = config?.budget?.limits;
+  const views = new Map(issues.map((i) => [i.number, applyVoid(i, isEngine)]));
+  const sizes = new Map();
+  const sizeFor = (number) => {
+    // A release on an issue the sweep did not read (a closed one) has no plan to read: the
+    // largest size stands.
+    if (!sizes.has(number)) {
+      sizes.set(number, views.has(number) ? taskSizeFor(views.get(number), isEngine) : undefined);
+    }
+    return sizes.get(number);
+  };
+  // What a Stage run is charged when its total is missing, unknown or edited: its full cap,
+  // except a Stage that spends no tokens (QA). A Stage the engine does not run is still
+  // charged: it may have run earlier today, and tampering must never save budget.
+  const spendCapFor = (stage, number) =>
+    !stageSpendsTokens(stage)
+      ? 0
+      : budgetStageCap({ limits, stage, size: stage === "build" ? sizeFor(number) : undefined });
+  // What a Stage still running holds: also nothing for a Stage the engine does not run (its own
+  // list of Stages, `engine.stages`; an engine with no list runs every Stage), which cannot run.
+  const engineStages = Array.isArray(engine.stages) ? engine.stages : null;
+  const capFor = (stage, number) =>
+    engineStages && !engineStages.includes(stage) ? 0 : spendCapFor(stage, number);
+  state.capFor = capFor;
+  // A voided Claim (edited by someone else) is no evidence of its stage: it counts the largest
+  // Stage cap. Null when a cap cannot be read.
+  const worstSpendStage = (number) => {
+    let worst = { stage: "build", cap: -1 };
+    for (const stage of ["plan", "build", "review", "security"]) {
+      const cap = spendCapFor(stage, number);
+      if (cap === null) return null;
+      if (cap > worst.cap) worst = { stage, cap };
+    }
+    return worst.stage;
+  };
+  // What each running Stage of an issue holds: `Map<issue, Map<stage, tokens>>`.
+  const heldBy = new Map();
+  state.heldBy = heldBy;
+  const hold = (number, stage, tokens) => {
+    const stages = heldBy.get(number) ?? new Map();
+    stages.set(stage, (stages.get(stage) ?? 0) + tokens);
+    heldBy.set(number, stages);
+    state.reservedBy.set(number, (state.reservedBy.get(number) ?? 0) + tokens);
+  };
+  const releases = todaysReleases({ comments: read.spend.comments, isEngine, nowMs });
+  const dayStart = budgetDayStart(nowMs);
+  const missing = [];
+  for (const raw of issues) {
+    const view = views.get(raw.number);
+    const claimsHere = claimsOf(view, engine);
+    const paused = (view.labels ?? []).includes(PAUSED_LABEL);
+    for (const claim of claimsHere) {
+      const key = `${claim.stage}:${claim.claim}`;
+      const live = claim.released === undefined && Date.parse(claim.expires) > nowMs;
+      if (live && !paused && !releases.has(key)) {
+        const own = capFor(claim.stage, raw.number);
+        if (own === null) {
+          state.blocked = `the ${claim.stage} Stage's token cap is not readable`;
+          return state;
+        }
+        hold(raw.number, claim.stage, own);
+      } else if (claim.voided && Date.parse(claim.createdAt) >= dayStart) {
+        // Edited by someone else: void, and what it says of its stage, nonce and release is no
+        // evidence, so no release covers it and it counts the largest Stage cap.
+        const stage = worstSpendStage(raw.number);
+        if (stage === null) {
+          state.blocked = "a Stage's token cap is not readable";
+          return state;
+        }
+        missing.push({ stage, issue: raw.number });
+      } else if (
+        !live &&
+        claim.released !== "lost-race" &&
+        Date.parse(claim.createdAt) >= dayStart &&
+        !releases.has(key)
+      ) {
+        // A run today that left no total counts at its full cap.
+        missing.push({ stage: claim.stage, issue: raw.number });
+      }
+    }
+    // A task in `checking` has its QA and security Stages running until their checks answer.
+    // The Claim loop above already holds a Stage with a live Claim; with no pull request head
+    // nothing starts, so nothing is held.
+    const pull =
+      stateOfLabel(stateLabels(view)[0] ?? "") === "checking" && !paused
+        ? buildPullOf(view, claimsHere)
+        : null;
+    if (pull?.head) {
+      const statuses = read.statuses?.[pull.head];
+      for (const [stage, context] of [
+        ["qa", QA_CONTEXT],
+        ["security", SECURITY_CONTEXT],
+      ]) {
+        const check = engineStageCheck(statuses, context, isEngine);
+        if (check && check.state !== "pending") continue;
+        if (heldBy.get(raw.number)?.has(stage)) continue;
+        const own = capFor(stage, raw.number);
+        if (own === null) {
+          state.blocked = `the ${stage} Stage's token cap is not readable`;
+          return state;
+        }
+        hold(raw.number, stage, own);
+      }
+    }
+  }
+  // Claims on issues the sweep did not read (closed ones, a split parent that lost its state
+  // label): the same rules as above, from the Claim comments the spend read keeps.
+  for (const comment of read.spend.comments) {
+    if (!isEngine(comment.author) || views.has(comment.issue)) continue;
+    const claim = parseClaim(comment.body);
+    if (!claim || claim.engine !== engine.name) continue;
+    const createdAt = Date.parse(comment.createdAt);
+    if (!(createdAt >= dayStart)) continue;
+    // A Claim someone else edited is void (the read names the editor of every edited Claim): as
+    // `claimsOf` does, it loses its `released` mark, and what it says of its stage and nonce is
+    // not trusted, so no release covers it and it counts the largest Stage cap.
+    const voided = editedByOther(comment);
+    if (!voided && releases.has(`${claim.stage}:${claim.claim}`)) continue;
+    if (!voided && claim.released === "lost-race") continue;
+    const live = claim.released === undefined && !voided && Date.parse(claim.expires) > nowMs;
+    if (live) {
+      // Nothing is watching that run: it holds its full cap while it may be running.
+      const own = capFor(claim.stage, comment.issue);
+      if (own === null) {
+        state.blocked = `the ${claim.stage} Stage's token cap is not readable`;
+        return state;
+      }
+      hold(comment.issue, claim.stage, own);
+    } else {
+      const stage = voided ? worstSpendStage(comment.issue) : claim.stage;
+      if (stage === null) {
+        state.blocked = "a Stage's token cap is not readable";
+        return state;
+      }
+      missing.push({ stage, issue: comment.issue });
+    }
+  }
+  const tally = tokensSpent({ releases, missing, capFor: spendCapFor });
+  if (tally.error) {
+    state.blocked = tally.error;
+    return state;
+  }
+  state.spent = tally.spent;
+  state.reservedTotal = [...state.reservedBy.values()].reduce((a, b) => a + b, 0);
+  return state;
+}
+
 /**
  * @param {{
  *   read: { issues: Array<{ number: number, title?: string, labels: string[], comments: Array<{ id: string|number, author: string, body: string }> }> },
@@ -7872,20 +8111,11 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   const nowMs = toMs(now);
   const actions = [];
 
-  const stateLabels = (issue) =>
-    (issue.labels ?? []).filter((label) => stateOfLabel(label) !== null);
-  const stateOf = (issue) => {
-    const names = stateLabels(issue);
-    return names.length === 1 ? stateOfLabel(names[0]) : null;
-  };
-
   // A spec issue is never a Factory task (#507): one with sub-issues of its own, on
   // which the engine has written no Claim, is left out of everything below. It holds
   // no slot, is never claimed or moved, and a Factory label on it gets a notice each sweep.
   const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
-  const specIssues = numbered.filter(
-    (i) => (i.subIssueCount ?? 0) > 0 && claimsOf(i, ctx.engine).length === 0,
-  );
+  const specIssues = numbered.filter((i) => isSpecIssue(i, ctx.engine));
   for (const spec of specIssues) {
     if (stateLabels(spec).length === 0) continue;
     actions.push({
@@ -7895,31 +8125,14 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       message: `This issue has ${spec.subIssueCount} sub-issues, so it is a spec issue, not a Factory task: left alone.`,
     });
   }
-  // Queued tasks are taken oldest `factory:queued` first: by the time of the latest
-  // event that added the label (a restart counts from its own), then by number. They
-  // fill the places the queued issues held, so no other state changes its turn.
-  const queuedAt = (issue) => {
-    const times = (issue.timeline ?? [])
-      .filter((e) => e.kind === "labeled" && e.label === stateLabel("queued"))
-      .map((e) => Date.parse(e.at))
-      .filter(Number.isFinite);
-    return times.length ? Math.max(...times) : Infinity;
-  };
-  const eligible = numbered.filter((i) => !specIssues.includes(i));
-  const queuedOldestFirst = eligible
-    .filter((i) => stateOf(i) === "queued")
-    .sort((a, b) => queuedAt(a) - queuedAt(b) || a.number - b.number);
-  let nextQueued = 0;
-  const issues = eligible.map((i) =>
-    stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i,
-  );
+  const issues = eligibleIssues(read, ctx.engine);
 
   // The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
   // task's Task size (the largest when the plan cannot be read, as the Daily cap does).
   const claimMinutes = (stage, view) => {
     const row = cfg.limits[stage];
     if (stage !== "build") return row?.minutes ?? DEFAULT_CONFIG.limits[stage].minutes;
-    const size = view ? taskSizeFor(view) : undefined;
+    const size = view ? taskSizeFor(view, isEngine) : undefined;
     const sizes = size ? [size] : ["s", "m", "l"];
     return Math.max(
       ...sizes.map((z) => row?.[z]?.minutes ?? DEFAULT_CONFIG.limits.build[z].minutes),
@@ -8073,187 +8286,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   }
 
   // The Daily cap. `budget` stays null when no cap is named, so nothing below changes.
-  const budget = setUpBudget();
-  function setUpBudget() {
-    const cap = effectiveCap({ budget: config?.budget, override: config?.daily_override });
-    if (cap.none) return null;
-    const state = {
-      cap: cap.cap,
-      source: cap.source,
-      notify: cap.notify,
-      blocked: cap.error ? `the Daily cap is not readable: ${cap.error}` : null,
-      spent: 0,
-      reservedBy: new Map(),
-      reservedTotal: 0,
-    };
-    if (state.blocked) return state;
-    if (!read.spend || read.spend.error || !Array.isArray(read.spend.comments)) {
-      state.blocked = `tokens spent today could not be read${read.spend?.error ? ` (${read.spend.error})` : ""}`;
-      return state;
-    }
-    const limits = config?.budget?.limits;
-    const views = new Map(issues.map((i) => [i.number, applyVoid(i, isEngine)]));
-    const sizes = new Map();
-    const sizeFor = (number) => {
-      // A release on an issue the sweep did not read (a closed one) has no plan to read: the
-      // largest size stands.
-      if (!sizes.has(number)) {
-        sizes.set(number, views.has(number) ? taskSizeFor(views.get(number)) : undefined);
-      }
-      return sizes.get(number);
-    };
-    // What a Stage run is charged when its total is missing, unknown or edited: its full cap,
-    // except a Stage that spends no tokens (QA). A Stage the engine does not run is still
-    // charged: it may have run earlier today, and tampering must never save budget.
-    const spendCapFor = (stage, number) =>
-      !stageSpendsTokens(stage)
-        ? 0
-        : budgetStageCap({ limits, stage, size: stage === "build" ? sizeFor(number) : undefined });
-    // What a Stage still running holds: also nothing for a Stage the engine does not run (its own
-    // list of Stages, `engine.stages`; an engine with no list runs every Stage), which cannot run.
-    const engineStages = Array.isArray(ctx.engine.stages) ? ctx.engine.stages : null;
-    const capFor = (stage, number) =>
-      engineStages && !engineStages.includes(stage) ? 0 : spendCapFor(stage, number);
-    state.capFor = capFor;
-    // A voided Claim (edited by someone else) is no evidence of its stage: it counts the largest
-    // Stage cap. Null when a cap cannot be read.
-    const worstSpendStage = (number) => {
-      let worst = { stage: "build", cap: -1 };
-      for (const stage of ["plan", "build", "review", "security"]) {
-        const cap = spendCapFor(stage, number);
-        if (cap === null) return null;
-        if (cap > worst.cap) worst = { stage, cap };
-      }
-      return worst.stage;
-    };
-    // What each running Stage of an issue holds: `Map<issue, Map<stage, tokens>>`.
-    const heldBy = new Map();
-    state.heldBy = heldBy;
-    const hold = (number, stage, tokens) => {
-      const stages = heldBy.get(number) ?? new Map();
-      stages.set(stage, (stages.get(stage) ?? 0) + tokens);
-      heldBy.set(number, stages);
-      state.reservedBy.set(number, (state.reservedBy.get(number) ?? 0) + tokens);
-    };
-    const releases = todaysReleases({ comments: read.spend.comments, isEngine, nowMs });
-    const dayStart = budgetDayStart(nowMs);
-    const missing = [];
-    for (const raw of issues) {
-      const view = views.get(raw.number);
-      const claimsHere = claimsOf(view, ctx.engine);
-      const paused = (view.labels ?? []).includes(PAUSED_LABEL);
-      for (const claim of claimsHere) {
-        const key = `${claim.stage}:${claim.claim}`;
-        const live = claim.released === undefined && Date.parse(claim.expires) > nowMs;
-        if (live && !paused && !releases.has(key)) {
-          const own = capFor(claim.stage, raw.number);
-          if (own === null) {
-            state.blocked = `the ${claim.stage} Stage's token cap is not readable`;
-            return state;
-          }
-          hold(raw.number, claim.stage, own);
-        } else if (claim.voided && Date.parse(claim.createdAt) >= dayStart) {
-          // Edited by someone else: void, and what it says of its stage, nonce and release is no
-          // evidence, so no release covers it and it counts the largest Stage cap.
-          const stage = worstSpendStage(raw.number);
-          if (stage === null) {
-            state.blocked = "a Stage's token cap is not readable";
-            return state;
-          }
-          missing.push({ stage, issue: raw.number });
-        } else if (
-          !live &&
-          claim.released !== "lost-race" &&
-          Date.parse(claim.createdAt) >= dayStart &&
-          !releases.has(key)
-        ) {
-          // A run today that left no total counts at its full cap.
-          missing.push({ stage: claim.stage, issue: raw.number });
-        }
-      }
-      // A task in `checking` has its QA and security Stages running until their checks answer.
-      // The Claim loop above already holds a Stage with a live Claim; with no pull request head
-      // nothing starts, so nothing is held.
-      const pull =
-        stateOfLabel(stateLabels(view)[0] ?? "") === "checking" && !paused
-          ? buildPullOf(view, claimsHere)
-          : null;
-      if (pull?.head) {
-        const statuses = read.statuses?.[pull.head];
-        for (const [stage, context] of [
-          ["qa", QA_CONTEXT],
-          ["security", SECURITY_CONTEXT],
-        ]) {
-          const check = engineStageCheck(statuses, context, isEngine);
-          if (check && check.state !== "pending") continue;
-          if (heldBy.get(raw.number)?.has(stage)) continue;
-          const own = capFor(stage, raw.number);
-          if (own === null) {
-            state.blocked = `the ${stage} Stage's token cap is not readable`;
-            return state;
-          }
-          hold(raw.number, stage, own);
-        }
-      }
-    }
-    // Claims on issues the sweep did not read (closed ones, a split parent that lost its state
-    // label): the same rules as above, from the Claim comments the spend read keeps.
-    for (const comment of read.spend.comments) {
-      if (!isEngine(comment.author) || views.has(comment.issue)) continue;
-      const claim = parseClaim(comment.body);
-      if (!claim || claim.engine !== ctx.engine.name) continue;
-      const createdAt = Date.parse(comment.createdAt);
-      if (!(createdAt >= dayStart)) continue;
-      // A Claim someone else edited is void (the read names the editor of every edited Claim): as
-      // `claimsOf` does, it loses its `released` mark, and what it says of its stage and nonce is
-      // not trusted, so no release covers it and it counts the largest Stage cap.
-      const voided = editedByOther(comment);
-      if (!voided && releases.has(`${claim.stage}:${claim.claim}`)) continue;
-      if (!voided && claim.released === "lost-race") continue;
-      const live = claim.released === undefined && !voided && Date.parse(claim.expires) > nowMs;
-      if (live) {
-        // Nothing is watching that run: it holds its full cap while it may be running.
-        const own = capFor(claim.stage, comment.issue);
-        if (own === null) {
-          state.blocked = `the ${claim.stage} Stage's token cap is not readable`;
-          return state;
-        }
-        hold(comment.issue, claim.stage, own);
-      } else {
-        const stage = voided ? worstSpendStage(comment.issue) : claim.stage;
-        if (stage === null) {
-          state.blocked = "a Stage's token cap is not readable";
-          return state;
-        }
-        missing.push({ stage, issue: comment.issue });
-      }
-    }
-    const tally = tokensSpent({ releases, missing, capFor: spendCapFor });
-    if (tally.error) {
-      state.blocked = tally.error;
-      return state;
-    }
-    state.spent = tally.spent;
-    state.reservedTotal = [...state.reservedBy.values()].reduce((a, b) => a + b, 0);
-    return state;
-  }
-
-  /** The Task size a build would run at: the plan's, raised by any `A<n>: size m|l` after it
-   * (whoever wrote it, so the reservation is never smaller than the run's cap). Undefined when
-   * the plan cannot be read: the reservation then takes the largest size. */
-  function taskSizeFor(issue) {
-    const plan = latestPlan(issue.comments, isEngine);
-    const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
-    if (!checked?.ok) return undefined;
-    const comments = issue.comments ?? [];
-    const planAt = comments.findIndex((c) => String(c.id) === String(plan.commentId));
-    const answers = comments
-      .slice(planAt + 1)
-      .filter((c) => !isEngine(c.author))
-      .flatMap((c) => [...parseAnswers(c.body)].map(([n, answer]) => ({ n, answer })));
-    const sized = taskSizeOf({ header: checked.header, answers });
-    return sized.size;
-  }
+  const budget = budgetOf({ read, config, engine: ctx.engine, now });
 
   /**
    * Whether `stage` may start for `issue` under the Daily cap, and if it may, reserved for it
