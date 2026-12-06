@@ -130,3 +130,43 @@ test("a Claim past its Stage's minutes is overdue, one within it is not, and not
     ],
   );
 });
+
+test("a build Claim is overdue by its Task size's minutes, the largest when no plan is readable", () => {
+  const config = {
+    limits: { build: { s: { minutes: 10 }, m: { minutes: 20 }, l: { minutes: 90 } } },
+  };
+  const out = live(
+    [issue(1, [comment(1, claimBody({}), { createdAt: "2026-12-02T09:00:00Z" })])],
+    config,
+  );
+  // 60 minutes old, no plan: the largest row (90) applies.
+  assert.equal(out.claims[0].overdue, false);
+  const tight = {
+    limits: { build: { s: { minutes: 10 }, m: { minutes: 20 }, l: { minutes: 30 } } },
+  };
+  assert.equal(
+    live([issue(1, [comment(1, claimBody({}), { createdAt: "2026-12-02T09:00:00Z" })])], tight)
+      .claims[0].overdue,
+    true,
+  );
+});
+
+test("a pending check past its Stage's minutes is overdue; a paused task lists no check", () => {
+  const pulls = [{ number: 50, state: "OPEN", branch: "factory/5/attempt-1", head: HEAD }];
+  const statuses = {
+    [HEAD]: [
+      {
+        context: "factory/qa",
+        state: "pending",
+        creator: "github-actions[bot]",
+        createdAt: "2026-12-02T08:00:00Z",
+      },
+    ],
+  };
+  const base = { labels: ["factory:checking"], pulls };
+  const claims = [comment(1, claimBody({ released: "done" }))];
+  const config = { limits: { qa: { minutes: 30 } } };
+  assert.equal(live([issue(5, claims, base)], config, statuses).checks[0].overdue, true);
+  const paused = { ...base, labels: ["factory:checking", "factory:paused"] };
+  assert.deepEqual(live([issue(5, claims, paused)], config, statuses).checks, []);
+});

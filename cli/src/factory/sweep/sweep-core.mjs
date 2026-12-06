@@ -1011,7 +1011,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "paused"));
       continue;
     }
-    const expiredNow = live.filter((c) => !isLiveClaim(c, nowMs));
+    const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
     const unexpired = live.filter((c) => isLiveClaim(c, nowMs));
     // Failed Attempts of one Stage: its Claims released `expired` or `failed`,
     // and those that have expired since.

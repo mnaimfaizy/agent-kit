@@ -36,6 +36,8 @@ A Stage check has no nonce. The tracker therefore reads each status's `createdAt
 - The review's findings are its open review threads on the old pull request. The brief's findings section carries the engine's note about them (the check's description), not the thread text.
 - A plan or build Stage that ends without any result and without a failure note has no check to say `error`: its Claim expires, which counts as a failed Attempt.
 
+`liveClaimsOf()` reads what is running now from one tracker read: each live Claim (not released, not expired) and each pending QA or security check on a task in `factory:checking`. Each entry says whether it is overdue, that is, running longer than its Stage's `limits.<stage>.minutes`. Overdue is only a report: the sweep still releases a Claim only when it expires.
+
 ## Where it lives
 
 | Part                                                                                         | File                                                         |
