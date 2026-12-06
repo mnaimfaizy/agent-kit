@@ -3,7 +3,6 @@
 // in, the report out, so a suite drives it over fixtures and `--json` prints it.
 
 import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
-import { WORKFLOW_ENGINE_NAME } from "../engine/workflow-engine.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { DEFAULT_STAGE_LIMITS, stageLimits } from "../limits/limits.mjs";
 import { bare, DAY, gateDecisions, isoOf, taskFacts } from "./facts.mjs";
@@ -32,7 +31,6 @@ export function buildReport(read, { repo, identity, now, days, gate = false }) {
   const ctx = {
     isEngine: (login) => bare(login) === bare(identity),
     writers: new Set((read.writers ?? []).map((w) => String(w).toLowerCase())),
-    engineName: WORKFLOW_ENGINE_NAME,
     cap: capOf(read.configText ?? null),
   };
   const terminal = (read.issues ?? []).filter((i) => {

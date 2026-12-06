@@ -3,8 +3,10 @@
 // reads and never posts: every `gh` call is a GET or a GraphQL query.
 //
 // Who the engine is: `github-actions[bot]` (the Workflow engine's identity), or
-// AGENT_KIT_FACTORY_IDENTITY when the Factory runs as another login. This is not
-// the maintainer's own login, which the report never needs.
+// AGENT_KIT_FACTORY_IDENTITY when the Factory runs as another login: on the
+// Orchestrate engine, the login of the engine's token, which the tracker alone
+// cannot name, and which may be the maintainer's own. The report never needs
+// the maintainer's login for itself.
 
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { buildReport } from "./build.mjs";

@@ -91,7 +91,6 @@ test("a restart counts as the same task", () => {
   const ctx = {
     isEngine: (l) => bare(l) === bare(BOT),
     writers: new Set(["maintainer"]),
-    engineName: "workflow",
     cap: () => 1,
   };
   const facts = taskFacts(two, ctx);
@@ -420,7 +419,6 @@ test("a sweep fixture's issues are read by the report: the two share one shape",
   const ctx = {
     isEngine: (l) => bare(l) === bare(BOT),
     writers: new Set(),
-    engineName: "workflow",
     cap: () => 10,
   };
   let withBuild = 0;
@@ -750,4 +748,28 @@ test("a run refused before the Launcher counts at 0, not at the Stage's cap; onl
   });
   assert.equal(clean.overall.tokens.total, 1000);
   assert.deepEqual(clean.token_totals, { stage_runs: 3, counted: 3, missing: 0, edited: 0 });
+});
+
+test("an Orchestrate-engine task's Stage runs count: one build is first pass, its release's tokens are counted (#704)", () => {
+  const fx = load("metrics-by-tier-and-path");
+  const LOGIN = "factory-operator";
+  const issue = structuredClone(fx.read.issues.find((i) => i.number === 1));
+  for (const c of [...issue.comments, ...issue.pulls.flatMap((p) => p.comments)]) {
+    if (c.author === BOT) c.author = LOGIN;
+    c.body = c.body.replace("engine=workflow", "engine=orchestrate");
+  }
+  assert.ok(issue.comments.some((c) => c.body.includes("engine=orchestrate")));
+  const r = buildReport(
+    { ...fx.read, issues: [issue] },
+    { repo: "o/r", identity: LOGIN, now: Date.parse(fx.now), days: 30 },
+  );
+  assert.deepEqual(r.overall.first_pass, { tasks: 1, rate: 1 });
+  assert.deepEqual(r.token_totals, { stage_runs: 3, counted: 3, missing: 0, edited: 0 });
+  assert.deepEqual(r.overall.tokens, { merged_tasks: 1, median: 1700, total: 1700 });
+  // Without the engine token's login as the identity, none of it is trusted.
+  const untrusted = buildReport(
+    { ...fx.read, issues: [issue] },
+    { repo: "o/r", identity: BOT, now: Date.parse(fx.now), days: 30 },
+  );
+  assert.equal(untrusted.token_totals.stage_runs, 0);
 });
