@@ -5651,9 +5651,10 @@ function revertOf(issue, pull) {
 }
 
 /**
- * The Stage runs of a task and their tokens: one run per Claim of the engine's
- * (a lost race ran nothing), its tokens from the engine's unedited release comment
- * for that Claim. A run with no release, an edited one or `tokens=unknown` is
+ * The Stage runs of a task and their tokens: one run per Claim of the engine's,
+ * whatever its `engine=` (`workflow` or `orchestrate`: its author is what makes
+ * it trusted), except a lost race, which ran nothing. Its tokens come from the
+ * engine's unedited release comment for that Claim. A run with no release, an edited one or `tokens=unknown` is
  * charged at the Stage's cap, as the Daily cap does (ADR 0042).
  */
 function runsOf(issue, ctx, size) {
@@ -5661,7 +5662,7 @@ function runsOf(issue, ctx, size) {
   const claims = comments
     .filter((c) => ctx.isEngine(c.author))
     .map((c) => ({ comment: c, claim: parseClaim(c.body) }))
-    .filter((x) => x.claim && x.claim.engine === ctx.engineName && x.claim.released !== "lost-race")
+    .filter((x) => x.claim && x.claim.released !== "lost-race")
     .map((x) => x.claim);
   const releases = new Map();
   for (const c of comments) {
@@ -5696,7 +5697,7 @@ function runsOf(issue, ctx, size) {
 /**
  * The facts of one terminal task.
  * @param {object} issue
- * @param {{ isEngine: (login: string) => boolean, writers: Set<string>, engineName: string, cap: (stage: string, size: string) => number }} ctx
+ * @param {{ isEngine: (login: string) => boolean, writers: Set<string>, cap: (stage: string, size: string) => number }} ctx
  */
 function taskFacts(issue, ctx) {
   const pull = mergedPull(issue);
