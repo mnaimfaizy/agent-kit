@@ -562,8 +562,9 @@ const callerFile = (stage) => `factory-${stage}.yml`;
  * exactly ` claim=<nonce>`, so `claim=abc` is not `claim=abcd`. `cancelStage()` finds its run by
  * this, and the Factory dashboard shows that run's status by the same rule.
  */
-const isClaimRun = (run, claim) =>
-  String(run?.display_title ?? "").endsWith(` claim=${claim}`);
+function isClaimRun(run, claim) {
+  return String(run?.display_title ?? "").endsWith(` claim=${claim}`);
+}
 
 /**
  * @param {{ gh: (args: string[]) => { status: number | null, stdout: string, stderr: string }, repo: string, ref: () => string, identity?: string }} deps
