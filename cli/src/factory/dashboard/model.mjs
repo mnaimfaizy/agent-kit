@@ -6,6 +6,7 @@
 // and the Kill switch. Nothing here reads a clock, the Sink or the network.
 
 import { standingLease } from "../engine/lease.mjs";
+import { feedOf } from "../sweep/feed.mjs";
 import { liveClaimsOf } from "../sweep/sweep-core.mjs";
 import { runOfClaim } from "./actions-run.mjs";
 import { budgetPanelOf } from "./budget-panel.mjs";
@@ -70,6 +71,14 @@ export function dashboardOf(read, { repo, now }) {
               .map(([name, identity]) => ({ name, identity })),
             now,
           }),
+          feed: {
+            items: feedOf({
+              read: { issues: tracker.issues, control: read.control },
+              identities: Object.values(read.identities),
+              repo,
+              now,
+            }),
+          },
           running: {
             claims: withRun,
             checks,

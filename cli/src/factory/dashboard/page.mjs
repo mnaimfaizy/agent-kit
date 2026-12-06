@@ -88,10 +88,15 @@ const budget = (data) => {
   }
   return out;
 };
+const feed = (data) => table(["When", "Task", "Kind", "Reason", "Link"],
+  data.items.map((i) => [i.at ?? "unknown", "#" + i.issue, i.kind, i.reason,
+    /^https:\/\/github\.com\//.test(i.url) ? h("a", { href: i.url, rel: "noreferrer" }, "open") : "no link"]),
+  "No pause, refusal or escalation in the last 7 days.");
 // One entry per panel. A later slice adds its own here.
 const PANELS = [
   { id: "running", title: "What's running now", render: running },
   { id: "budget", title: "Today against the Daily cap", render: budget },
+  { id: "feed", title: "Recent pauses, refusals and escalations", render: feed },
 ];
 const draw = (state) => {
   const root = document.getElementById("root");

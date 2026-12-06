@@ -159,7 +159,7 @@ test("the model is keyed by repository and holds the panel under its own key", (
   const m = model();
   assert.equal(m.schema, "factory-dashboard/1");
   assert.deepEqual(Object.keys(m.repos), ["o/r"]);
-  assert.deepEqual(Object.keys(m.repos["o/r"].panels).sort(), ["budget", "running"]);
+  assert.deepEqual(Object.keys(m.repos["o/r"].panels).sort(), ["budget", "feed", "running"]);
 });
 
 test("each live Claim shows task, Stage, Attempt, engine, claimed at and expires at, from liveClaimsOf", () => {
@@ -838,7 +838,7 @@ test("a failed spend read is shown on a stale server like any other: the panel c
 test("the budget panel is one new key beside running, and running is unchanged", () => {
   const without = model().repos["o/r"].panels;
   const withCap = model(budgetTracker()).repos["o/r"].panels;
-  assert.deepEqual(Object.keys(withCap).sort(), ["budget", "running"]);
+  assert.deepEqual(Object.keys(withCap).sort(), ["budget", "feed", "running"]);
   assert.deepEqual(withCap.running, without.running);
 });
 
