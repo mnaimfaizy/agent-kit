@@ -21,14 +21,14 @@ The dashboard reads with `AGENT_KIT_DASHBOARD_TOKEN`, a fine-grained token that 
 
 Give the token these read permissions:
 
-| Permission      | Why                                                                               |
-| --------------- | --------------------------------------------------------------------------------- |
-| Issues          | The Factory's tasks, their labels and Claim comments, and the control issue.      |
-| Pull requests   | A task's pull request, so its pending Stage checks can be found.                  |
-| Commit statuses | The `factory/qa` and `factory/security` checks on a pull request's head.          |
-| Contents        | The factory config on the default branch (the Stages' `minutes`).                 |
-| Variables       | The Kill switch, `AGENT_KIT_FACTORY_ENABLED`.                                     |
-| Actions (read)  | The Workflow engine's run links and statuses only; without it they show "unread". |
+| Permission      | Why                                                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------- |
+| Issues          | The Factory's tasks, their labels and Claim comments, and the control issue.                    |
+| Pull requests   | A task's pull request, so its pending Stage checks can be found.                                |
+| Commit statuses | The `factory/qa` and `factory/security` checks on a pull request's head.                        |
+| Contents        | The factory config on the default branch (the Stages' `minutes`).                               |
+| Variables       | The Kill switch, `AGENT_KIT_FACTORY_ENABLED`, and the owner's `AGENT_KIT_FACTORY_DAILY_TOKENS`. |
+| Actions (read)  | The Workflow engine's run links and statuses only; without it they show "unread".               |
 
 **On the Orchestrate engine, set `AGENT_KIT_FACTORY_IDENTITY`** to the login of the engine's token (the login `factory run` names in its first line). Without it the dashboard assumes the login it reads with, which is not the engine's when you use a separate dashboard token, and then no Orchestrate Claim or Engine lease is shown.
 
@@ -51,6 +51,16 @@ The first panel. Everything in it is computed by the code the sweep itself runs,
 - **Kill switch (Workflow engine).** Whether `AGENT_KIT_FACTORY_ENABLED` is exactly `true`. The variable is read from the repository, never from your shell.
 
 Issue titles come from the tracker and reach the page only as text.
+
+## Today against the Daily cap
+
+The second panel shows the [Daily cap](../adr/0042-the-daily-token-cap-is-a-reservation-summed-from-the-tracker.md) the way the sweep sees it, for the repository since 00:00 UTC, one block per engine:
+
+- **Spent, reserved and the cap.** Tokens spent today, tokens the running Stages still hold, the cap and its source (`budget.daily_tokens`, or the owner's `AGENT_KIT_FACTORY_DAILY_TOKENS` variable, which wins). They are `budgetOf()`'s own output, the function the sweep calls, over the same tracker read: the dashboard sums nothing itself. The cap and the variable are read from the repository (the variable with the dashboard's token, never your shell's environment).
+- **Reservations.** Each Stage that holds a reservation: the task, the Stage and the tokens it holds. A Stage you cannot see on the tracker holds nothing.
+- **The answer.** For each token-spending Stage (plan, build, review, security): whether a new Claim of it can start, or why it waits: the cap is **spent**, the Stage **does not fit** (spent + reserved + the Stage's own cap is over the cap), or the cap or the spend is **blocked** with its reason. The wording is the sweep's. The rule itself is `budgetFits()` over `budgetOf()`'s numbers and its `capFor()`; the sweep keeps that decision inline in `sweep()`, so the dashboard restates only the comparison, never the numbers. A new build is judged at the largest Task size's cap, as the sweep does for a plan it cannot read.
+
+It never shows zeros for what it could not read. With **no cap configured** it says so. A cap that cannot be read (a wrong `budget`, an override that is not a whole number, the variable or the config unreadable) and a **spend that cannot be read** each show their reason and "no new Claim until it can be read", as the sweep does, and the spent and reserved numbers are left out. The spend read (the day's release comments) is one extra read through the same token, inside the same one-at-a-time poll, and only when a cap can be read. Per-Stage and per-model spend are not shown: they are not on the tracker ([ADR 0044](../adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)).
 
 ## Adding a panel
 
