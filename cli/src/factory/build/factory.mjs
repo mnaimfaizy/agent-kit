@@ -26,6 +26,7 @@ import { join } from "node:path";
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { credentialRefusal } from "../checks/refusal.mjs";
+import { stageHarness } from "../run/secrets.mjs";
 import { checkOutbox } from "../outbox/check.mjs";
 import { renderBuildFailure, renderBuildQuestions } from "./notes.mjs";
 import { factoryPullRequestText } from "./pull-request.mjs";
@@ -82,7 +83,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
     const delegationsDir = join(dir, "delegations");
     for (const d of [snapshotDir, outboxDir, delegationsDir]) host.fs.mkdir(d);
 
-    const harness = ctx.env.AGENT_KIT_BUILD_HARNESS || ctx.env.AGENT_KIT_HARNESS || "claude-code";
+    const harness = stageHarness(ctx.env, "build");
     const usagePath = join(dir, "usage.json");
     // `launcher` is what the release's reason line is told: `null` when the Launcher never ran,
     // its exit code when it ran and gave one, and nothing when the engine cannot say.

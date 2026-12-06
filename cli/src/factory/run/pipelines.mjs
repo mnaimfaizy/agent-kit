@@ -22,6 +22,7 @@
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { stageHarness } from "./secrets.mjs";
 import { createBuildHost } from "../build/host.mjs";
 import { ADVISORIES_TOKEN_REFUSAL, credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
 import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
@@ -153,8 +154,7 @@ export function buildPlannerBrief({ prompt, headerPrompt, issue, title, body, an
   ].join("\n");
 }
 
-const harnessOf = (ctx, stage) =>
-  ctx.env[`AGENT_KIT_${stage.toUpperCase()}_HARNESS`] || ctx.env.AGENT_KIT_HARNESS || "claude-code";
+const harnessOf = (ctx, stage) => stageHarness(ctx.env, stage);
 
 /**
  * The release comment of a Stage run (tokens from the Launcher's usage file), best effort.
@@ -304,7 +304,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const settings = resolveAuditSettings(ctx.env);
   if (settings.refused) {
     say(settings.refused);
-    const harness = ctx.env.AGENT_KIT_FACTORY_SECURITY_HARNESS || "claude-code";
+    const harness = harnessOf(ctx, "security");
     return held(undefined, harnessRefusal(harness, ["claude-code", "codex"]) ?? "");
   }
   for (const note of settings.notes) say(note);
@@ -533,7 +533,7 @@ async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
   const settings = resolveReviewSettings(ctx.env);
   if (settings.refused) {
     say(settings.refused);
-    const harness = ctx.env.AGENT_KIT_REVIEW_HARNESS || ctx.env.AGENT_KIT_HARNESS || "claude-code";
+    const harness = harnessOf(ctx, "review");
     return held(
       undefined,
       harnessRefusal(harness, ["claude-code", "codex", "gemini", "antigravity"]) ?? "",

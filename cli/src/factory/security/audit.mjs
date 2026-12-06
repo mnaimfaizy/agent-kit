@@ -14,6 +14,7 @@
 // only `clean` or `held` (docs/factory/security.md). The advisory is private until published.
 
 import { RESULT_PATH, WORKSPACE } from "../../stage/audit.mjs";
+import { stageHarness } from "../run/secrets.mjs";
 import { PAT_PERMISSIONS } from "../setup/command.mjs";
 
 /** The Kit-owned files the audit brief reads from the default branch (all under Kit-owned paths). */
@@ -64,7 +65,7 @@ function harnessCause(env, harness, model) {
  */
 export function resolveAuditSettings(env) {
   const own = (name) => env[`AGENT_KIT_SECURITY_AUDIT_${name}`] || "";
-  const harness = env.AGENT_KIT_FACTORY_SECURITY_HARNESS || "claude-code";
+  const harness = stageHarness(env, "security");
   if (harness === "cursor") {
     return {
       refused: `Cursor CLI refused: the model proxy cannot front it, so the security audit cannot keep its key out of the sandbox or cap its spend. ${HARNESS_HINT}`,

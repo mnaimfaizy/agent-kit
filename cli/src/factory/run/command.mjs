@@ -40,7 +40,12 @@ import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
 import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
-import { readSecrets, readSinks } from "./secrets.mjs";
+import {
+  describeMissingCredentials,
+  missingStageCredentials,
+  readSecrets,
+  readSinks,
+} from "./secrets.mjs";
 import { createTeardown } from "./teardown.mjs";
 import { checkToken } from "./token.mjs";
 import { createCheckouts } from "./worktree.mjs";
@@ -205,6 +210,22 @@ async function runEngine(
     err(`factory run: refused: ${secrets.refused}`);
     return 2;
   }
+  // The Launcher's environment: the model keys and the harness settings, nothing else.
+  const stageEnv = {
+    ...secrets.modelEnv,
+    ...Object.fromEntries(Object.entries(env).filter(([k, v]) => STAGE_SETTING.test(k) && v)),
+    ...(env.PATH ? { PATH: env.PATH } : {}),
+    ...(env.HOME ? { HOME: env.HOME } : {}),
+  };
+  // Each Stage the engine runs on every task (plan, build, review, security) has its harness
+  // resolved the way that Stage resolves it, and its model key checked, before the lock, the
+  // lease and the first Claim (#681): a Stage set to a harness whose key is not held is named
+  // here, not when it is reached. Names only: no value is ever printed.
+  const gaps = missingStageCredentials(stageEnv);
+  if (gaps.length) {
+    err(`factory run: refused: ${describeMissingCredentials(gaps)}`);
+    return 2;
+  }
   // The Sinks' settings and keys: read once, held in these closures only.
   const sinks = readSinks({ env, runner, uploadRaw });
   if (sinks.refused) {
@@ -266,13 +287,6 @@ async function runEngine(
 
   const log = (line) => out(line);
   const awake = createKeepAwake({ runner, platform, log });
-  // The Launcher's environment: the model keys and the harness settings, nothing else.
-  const stageEnv = {
-    ...secrets.modelEnv,
-    ...Object.fromEntries(Object.entries(env).filter(([k, v]) => STAGE_SETTING.test(k) && v)),
-    ...(env.PATH ? { PATH: env.PATH } : {}),
-    ...(env.HOME ? { HOME: env.HOME } : {}),
-  };
   const realLaunch = launch ?? createLauncher({ runner, env: stageEnv, cwd, platform, log });
   const stagePipelines = pipelines ?? createPipelines({}, { factory: realLaunch.factory === true });
   const runsDir = join(stateDir, "runs");
