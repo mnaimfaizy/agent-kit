@@ -41,7 +41,7 @@ const SECURITY_AUDIT_REUSABLE = "security-audit-reusable.yml";
 const ADVISORIES_INPUT = "advisories_token";
 export const FACTORY_ADVISORIES_WHY =
   "the Factory's security Stage holds every audit without it: see docs/factory/setup.md";
-const isFactoryJob = (job) => String(job.with?.factory ?? "").trim() === "true";
+export const isFactoryJob = (job) => String(job.with?.factory ?? "").trim() === "true";
 const holdsWithoutToken = (job, input) =>
   job.uses.file === SECURITY_AUDIT_REUSABLE &&
   input.toLowerCase() === ADVISORIES_INPUT &&

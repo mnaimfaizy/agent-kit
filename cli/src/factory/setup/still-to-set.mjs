@@ -107,6 +107,13 @@ export function stillToSet({ runner, cwd, info, env = {}, openTag = openKitTag }
     // The advisories token of a Factory security Caller: required by doctor's own rule.
     for (const want of requirements.secrets.filter((x) => x.holds)) {
       if (want.names.some((n) => names.has(n.toUpperCase()))) continue;
+      if (needs.orgNote) {
+        // It may be an organization secret this login cannot list: not known, so not guessed.
+        lines.push(
+          `  security: not checked: ${want.names.join(" or ")} is not among the secrets this login could list`,
+        );
+        continue;
+      }
       lines.push(
         `  security: the advisories token ${want.names.join(" or ")} is not set: the Factory's security Stage holds every audit without it (a token with repository security advisories write)`,
       );

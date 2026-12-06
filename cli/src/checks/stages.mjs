@@ -10,7 +10,7 @@ import { effortFor, supportFor } from "../harness/facts.mjs";
 import { isMapping, parseYamlSubset } from "../yaml-subset.mjs";
 import { checkCustomHarness, harnessVariableValues } from "./custom-harness.mjs";
 import { command, NAME_PATTERN, result } from "./result.mjs";
-import { listNames, setCommand } from "./secrets-and-variables.mjs";
+import { isFactoryJob, listNames, setCommand } from "./secrets-and-variables.mjs";
 
 /** Where every kit tag with harness choice publishes its harness facts. */
 export const HARNESSES_PATH = "cli/harnesses.json";
@@ -221,7 +221,7 @@ function stageJobs(callers, values, facts) {
         valid,
         entry: valid && Object.hasOwn(facts.harnesses, name) ? facts.harnesses[name] : null,
         // Whether the Caller runs the Stage as the Factory's (`factory: true`).
-        factory: !hidden && String(job.with.factory ?? "").trim() === "true",
+        factory: !hidden && isFactoryJob(job),
       });
     }
   }

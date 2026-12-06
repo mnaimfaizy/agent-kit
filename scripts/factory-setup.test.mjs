@@ -1280,6 +1280,17 @@ describe("factory setup ends with a list of what each Stage still lacks (#681)",
     assert.doesNotMatch(r.list, /^  (plan|build|review):/m);
   });
 
+  it("does not call the advisories token missing when the organization's secrets could not be read", async () => {
+    const fake = repository({ secrets: ["CLAUDE_CODE_OAUTH_TOKEN"], org: true });
+    fake.state.orgUnreadable = true;
+    const r = await run(fake);
+    assert.match(
+      r.list,
+      /security: not checked: AGENT_KIT_ADVISORIES_TOKEN is not among the secrets/,
+    );
+    assert.doesNotMatch(r.list, /gh secret set AGENT_KIT_ADVISORIES_TOKEN/);
+  });
+
   it("says plainly that nothing is missing", async () => {
     const r = await run(repository());
     assert.match(r.list, /^Still to set: nothing\./);
