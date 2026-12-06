@@ -398,6 +398,22 @@ function taskSizeFor(issue, isEngine) {
   return sized.size;
 }
 
+/** Whether a Claim has no release mark (a voided Claim lost its mark in `claimsOf`). */
+const isUnreleased = (claim) => claim.released === undefined;
+
+/** Whether a Claim is live at `nowMs`: not released, and not expired. The one place that says so. */
+const isLiveClaim = (claim, nowMs) => isUnreleased(claim) && Date.parse(claim.expires) > nowMs;
+
+/** The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
+ * task's Task size (the largest when the plan cannot be read, as the Daily cap does). */
+function stageMinutes(cfg, stage, view, isEngine) {
+  const row = cfg.limits[stage];
+  if (stage !== "build") return row?.minutes ?? DEFAULT_CONFIG.limits[stage].minutes;
+  const size = view ? taskSizeFor(view, isEngine) : undefined;
+  const sizes = size ? [size] : ["s", "m", "l"];
+  return Math.max(...sizes.map((z) => row?.[z]?.minutes ?? DEFAULT_CONFIG.limits.build[z].minutes));
+}
+
 /**
  * The Daily cap's reservation (ADR 0042), pure: what is spent today and what the Stages still
  * running hold, from one tracker read. The sweep calls it once and goes on reserving on its own
@@ -491,7 +507,7 @@ export function budgetOf({ read, config, engine, now }) {
     const paused = (view.labels ?? []).includes(PAUSED_LABEL);
     for (const claim of claimsHere) {
       const key = `${claim.stage}:${claim.claim}`;
-      const live = claim.released === undefined && Date.parse(claim.expires) > nowMs;
+      const live = isLiveClaim(claim, nowMs);
       if (live && !paused && !releases.has(key)) {
         const own = capFor(claim.stage, raw.number);
         if (own === null) {
@@ -557,7 +573,7 @@ export function budgetOf({ read, config, engine, now }) {
     const voided = editedByOther(comment);
     if (!voided && releases.has(`${claim.stage}:${claim.claim}`)) continue;
     if (!voided && claim.released === "lost-race") continue;
-    const live = claim.released === undefined && !voided && Date.parse(claim.expires) > nowMs;
+    const live = !voided && isLiveClaim(claim, nowMs);
     if (live) {
       // Nothing is watching that run: it holds its full cap while it may be running.
       const own = capFor(claim.stage, comment.issue);
@@ -583,6 +599,83 @@ export function budgetOf({ read, config, engine, now }) {
   state.spent = tally.spent;
   state.reservedTotal = [...state.reservedBy.values()].reduce((a, b) => a + b, 0);
   return state;
+}
+
+/**
+ * What is running now, pure (#717): every live Claim of the engine, and every Stage check still
+ * `pending` on a task in `factory:checking`. The sweep decides liveness with the same predicate;
+ * the Factory dashboard reads this. It reads no tracker, no clock and writes nothing. `overdue`
+ * is a report only: nothing here releases a Claim.
+ *
+ * @typedef {object} LiveClaim
+ * @property {number} issue the issue number
+ * @property {string} title the issue title
+ * @property {string} stage the Stage the Claim runs
+ * @property {number} attempt the Attempt number the Claim carries
+ * @property {string} engine the engine named in the Claim
+ * @property {string} claim the Claim nonce
+ * @property {string} run the run id the Claim names
+ * @property {string} claimedAt when the Claim comment was created (its `createdAt`)
+ * @property {string} expiresAt the Claim's `expires`
+ * @property {boolean} overdue claimed longer ago than the Stage's `minutes`, and not released
+ *
+ * @typedef {object} PendingCheck
+ * @property {number} issue the issue number
+ * @property {string} title the issue title
+ * @property {"qa" | "security"} stage the Stage whose engine check is `pending`
+ * @property {string} head the pull request head the check is on
+ * @property {string | null} pendingSince when the check was written, if the read says
+ * @property {boolean} overdue pending longer than the Stage's `minutes`
+ *
+ * @param {{ read: object, config?: object, engine: { name: string, identity: string, stages?: string[] }, now: Date | number | string }} input
+ * @returns {{ claims: LiveClaim[], checks: PendingCheck[] }} in issue-number order
+ */
+export function liveClaimsOf({ read, config, engine, now }) {
+  const nowMs = toMs(now);
+  const cfg = effectiveConfig(config);
+  const isEngine = (login) => sweepBare(login) === sweepBare(engine.identity);
+  const claims = [];
+  const checks = [];
+  const overdueSince = (since, stage, view) =>
+    Number.isFinite(since) && nowMs - since > stageMinutes(cfg, stage, view, isEngine) * 60_000;
+  for (const raw of eligibleIssues(read, engine)) {
+    const view = applyVoid(raw, isEngine);
+    const all = claimsOf(view, engine);
+    for (const claim of all.filter((c) => isLiveClaim(c, nowMs))) {
+      claims.push({
+        issue: raw.number,
+        title: raw.title ?? "",
+        stage: claim.stage,
+        attempt: claim.attempt,
+        engine: claim.engine,
+        claim: claim.claim,
+        run: claim.run,
+        claimedAt: claim.createdAt,
+        expiresAt: claim.expires,
+        overdue: overdueSince(Date.parse(claim.createdAt), claim.stage, view),
+      });
+    }
+    const checking = stateOfLabel(stateLabels(view)[0] ?? "") === "checking";
+    const pull =
+      checking && !(view.labels ?? []).includes(PAUSED_LABEL) ? buildPullOf(view, all) : null;
+    if (!pull?.head) continue;
+    for (const [stage, context] of [
+      ["qa", QA_CONTEXT],
+      ["security", SECURITY_CONTEXT],
+    ]) {
+      const check = engineStageCheck(read.statuses?.[pull.head], context, isEngine);
+      if (check?.state !== "pending") continue;
+      checks.push({
+        issue: raw.number,
+        title: raw.title ?? "",
+        stage,
+        head: pull.head,
+        pendingSince: check.createdAt ?? null,
+        overdue: overdueSince(Date.parse(check.createdAt), stage, view),
+      });
+    }
+  }
+  return { claims, checks };
 }
 
 /**
@@ -628,15 +721,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
 
   // The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
   // task's Task size (the largest when the plan cannot be read, as the Daily cap does).
-  const claimMinutes = (stage, view) => {
-    const row = cfg.limits[stage];
-    if (stage !== "build") return row?.minutes ?? DEFAULT_CONFIG.limits[stage].minutes;
-    const size = view ? taskSizeFor(view, isEngine) : undefined;
-    const sizes = size ? [size] : ["s", "m", "l"];
-    return Math.max(
-      ...sizes.map((z) => row?.[z]?.minutes ?? DEFAULT_CONFIG.limits.build[z].minutes),
-    );
-  };
+  const claimMinutes = (stage, view) => stageMinutes(cfg, stage, view, isEngine);
   const newClaim = (stage, issue, attempt, view) => ({
     engine: ctx.engine.name,
     claim: ctx.nonce(issue, attempt),
@@ -916,7 +1001,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     const claims = claimsRead.map((c) =>
       reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
     );
-    const live = claims.filter((c) => c.released === undefined);
+    const live = claims.filter(isUnreleased);
     // `factory:paused` (only a write user's label, or the engine's own add backed by
     // refusal evidence, gets this far: labels/reconcile.mjs): the Stage run
     // of each live Claim is cancelled by its nonce and the Claim is released
@@ -926,8 +1011,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "paused"));
       continue;
     }
-    const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
-    const unexpired = live.filter((c) => Date.parse(c.expires) > nowMs);
+    const expiredNow = live.filter((c) => !isLiveClaim(c, nowMs));
+    const unexpired = live.filter((c) => isLiveClaim(c, nowMs));
     // Failed Attempts of one Stage: its Claims released `expired` or `failed`,
     // and those that have expired since.
     // A restart (a Human move) starts the Attempts again: only Claims written
