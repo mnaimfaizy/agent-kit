@@ -78,7 +78,8 @@ Commands:
               private files. Writes nothing to GitHub.
   factory    factory setup: the GitHub side of adopting the Factory (after
              init --factory): labels, the pinned and locked control issue, the App and
-             its key, the ruleset. Asks before each write.
+             its key, an optional Run Record sink (Workflow engine), the ruleset.
+             Asks before each write.
              factory sweep: one sweep of this repository's factory issues,
              the same sweep the factory-dispatcher workflow runs. With the
              Kill switch AGENT_KIT_FACTORY_ENABLED exactly true, it claims each
@@ -325,7 +326,7 @@ asks before each write; safe to run again; never sets the Kill switch):
   --repo <o/r>    The repository to set up (default: gh's choice for the
                   current directory).
   --engine <e>    workflow (default: labels, the pinned and locked control issue, the
-                  GitHub App and its key, the ruleset) or orchestrate (labels,
+                  GitHub App and its key, an optional Run Record sink, the ruleset) or orchestrate (labels,
                   control issue and ruleset; no App; prints the PAT's steps:
                   one repository, ${wrapHelp(patPermissionsSummary(), 18, 62)}).
 
