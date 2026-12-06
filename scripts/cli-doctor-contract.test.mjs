@@ -528,6 +528,35 @@ describe("secret and variable derivation", () => {
     assert.deepEqual(byName, { A: false, B: true, C: false });
   });
 
+  it("variables: the Run Record sink and the daily token cap are optional with no ||, a Kill switch is not", () => {
+    const refs = variableRefs(
+      [
+        "env:\n  AGENT_KIT_RECORDS_SINK: ${{ vars.AGENT_KIT_RECORDS_SINK }}",
+        "with:\n  daily_tokens: ${{ vars.AGENT_KIT_FACTORY_DAILY_TOKENS }}",
+        "if: ${{ vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}",
+        "if: ${{ vars.AGENT_KIT_FACTORY_ENABLED }}",
+      ].join("\n") + "\n",
+    );
+    const byName = Object.fromEntries(refs.map((v) => [v.name, v.optional]));
+    assert.deepEqual(byName, {
+      AGENT_KIT_RECORDS_SINK: true,
+      AGENT_KIT_FACTORY_DAILY_TOKENS: true,
+      AGENT_KIT_FACTORY_ENABLED: false,
+    });
+    // Every current example Caller, so no Stage Caller's `record` job is missed.
+    const dir = join(root, "examples/factory");
+    const reads = readdirSync(dir)
+      .filter((f) => /^factory-.*\.yml$/.test(f))
+      .flatMap((f) => variableRefs(readFileSync(join(dir, f), "utf8")))
+      .filter((v) => ["AGENT_KIT_RECORDS_SINK", "AGENT_KIT_FACTORY_DAILY_TOKENS"].includes(v.name));
+    assert.ok(reads.some((v) => v.name === "AGENT_KIT_RECORDS_SINK"));
+    assert.ok(reads.some((v) => v.name === "AGENT_KIT_FACTORY_DAILY_TOKENS"));
+    assert.ok(
+      reads.every((v) => v.optional),
+      JSON.stringify(reads),
+    );
+  });
+
   it("secrets: a model credential is asked for only for claude-code, and either one will do", () => {
     // One job passing every provider secret, as the example Callers do.
     const every = [
