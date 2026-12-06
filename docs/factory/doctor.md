@@ -52,6 +52,16 @@ On the Orchestrate engine (a Factory with no Caller) `doctor` adds two local che
 
 Both are **skipped, never passed**, where `doctor` cannot read the token: unset in its environment (run it with the unit's environment file loaded, see [the host recipe](host.md)), or an `op://` reference (`doctor` runs no `op`; `agent-kit factory run --once` shows the engine resolving it). A write permission cannot be tested without writing, and on a public repository GitHub lets any token read all but Variables, so the Variables: Read-only read is the one that proves itself. The two checks run in a local `doctor` only: in `--ci` mode they are not listed.
 
+## Credentials: what doctor checks, and where
+
+These are `doctor`'s general checks, which run on the Factory's Callers too; they are not Factory-only.
+
+- **`stage-credential`** resolves each Caller job's `harness:` chain (`vars.A || vars.B || 'literal'`) against the repository's variable values, then checks that the matching secret is passed by the job and set. It covers every job that calls an Agent-kit reusable, the Factory Callers included. With only `CLAUDE_CODE_OAUTH_TOKEN` set and no harness variable, plan, build and review (default `claude-code`) pass, and the Workflow engine's security Caller, whose default harness is `codex`, reports `openai_api_key` missing until `AGENT_KIT_FACTORY_SECURITY_HARNESS` is set to `claude-code` or the key is. A review Stage set to `codex` (`AGENT_KIT_REVIEW_HARNESS`) reports the review job missing `openai_api_key`.
+- **`secrets`** reports a missing `AGENT_KIT_ADVISORIES_TOKEN` as **required** (a failure, as for any required secret) for a Caller job that calls the security audit reusable with `factory: true`, and says why: the Factory's security Stage holds every audit without it. A plain security-audit Caller follows what the pinned tag's reusable declares.
+- **CI mode** lists each of these as skipped ("needs a local run with an admin gh login"): GitHub lets only an admin list secret names.
+
+[`factory setup`](setup.md#agent-kit-factory-setup) and the live-run wizard end with the same findings as a "still to set" list, built from this resolution; the Orchestrate engine checks its own environment when `factory run` starts; and the Dispatcher checks none ([what is checked where](setup.md#what-is-checked-where)).
+
 ## Reports, never failures
 
 Three local checks describe deliberate state. The first two always pass (they fail only if the variable cannot be read at all); the Sink check is a pass or a warning and never a failure (it is skipped where it has nothing to read: on the Orchestrate engine, or when it cannot read `AGENT_KIT_RECORDS_SINK`):
