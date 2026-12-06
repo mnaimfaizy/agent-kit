@@ -54,8 +54,45 @@ const running = (data) => {
     h("p", { class: k === "true" ? "ok" : "warn" }, k === "true" ? "On (AGENT_KIT_FACTORY_ENABLED is true)." : k === "false" ? "Off: nothing is claimed or moved." : "Unknown: the variable was not readable."));
   return out;
 };
+const tokens = (n) => n.toLocaleString("en-US") + " tokens";
+const answerText = (a) => {
+  if (a.canStart) {
+    const waits = a.stages.filter((s) => !s.fits).map((s) => s.stage);
+    return waits.length
+      ? "A new Claim can start, except for the Stages that wait: " + waits.join(", ") + "."
+      : "A new Claim can start.";
+  }
+  return "No new Claim can start: " + a.reason;
+};
+const budget = (data) => {
+  const out = h("div", null);
+  if (data.status === "none") {
+    out.append(h("p", { class: "muted" }, "No Daily cap is configured (set budget.daily_tokens in the factory config, or the AGENT_KIT_FACTORY_DAILY_TOKENS variable), so nothing limits a new Claim."));
+    return out;
+  }
+  for (const e of data.engines) {
+    out.append(h("h3", null, e.engine + " engine"));
+    if (e.blocked) {
+      out.append(h("p", { class: "warn" }, e.blocked + ": no new Claim until it can be read."));
+      continue;
+    }
+    out.append(
+      h("p", null, "Since 00:00 UTC: " + tokens(e.spent) + " spent, " + tokens(e.reserved) + " reserved, of a cap of " + tokens(e.cap) + " (" + e.source + ")."),
+      h("p", { class: e.answer.canStart ? "ok" : "warn" }, answerText(e.answer)));
+    out.append(table(["Stage", "Cap", "Answer"],
+      e.answer.stages.map((s) => [s.stage, tokens(s.own ?? 0), s.fits ? "fits" : s.reason]),
+      "No Stage."));
+    out.append(h("h3", null, "Reservations"), table(["Task", "Stage", "Tokens held"],
+      e.reservations.map((r) => ["#" + r.issue + (r.title ? " " + r.title : ""), r.stage, tokens(r.tokens)]),
+      "No Stage is running, so nothing is reserved."));
+  }
+  return out;
+};
 // One entry per panel. A later slice adds its own here.
-const PANELS = [{ id: "running", title: "What's running now", render: running }];
+const PANELS = [
+  { id: "running", title: "What's running now", render: running },
+  { id: "budget", title: "Today against the Daily cap", render: budget },
+];
 const draw = (state) => {
   const root = document.getElementById("root");
   root.replaceChildren();

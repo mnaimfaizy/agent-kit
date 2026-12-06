@@ -8,6 +8,7 @@
 import { standingLease } from "../engine/lease.mjs";
 import { liveClaimsOf } from "../sweep/sweep-core.mjs";
 import { runOfClaim } from "./actions-run.mjs";
+import { budgetPanelOf } from "./budget-panel.mjs";
 
 export const DASHBOARD_SCHEMA = "factory-dashboard/1";
 export const WORKFLOW = "workflow";
@@ -19,6 +20,7 @@ export const ORCHESTRATE = "orchestrate";
  *   killSwitch: string | null, control: { number: number, comments: object[] } | null,
  *   identities: { workflow: string, orchestrate: string | null },
  *   runs?: Record<string, object[] | { error: string }>,
+ *   spend?: { comments: object[] } | { error: string },
  *   warnings?: string[],
  * }} read
  * @param {{ repo: string, now: number }} options
@@ -60,6 +62,14 @@ export function dashboardOf(read, { repo, now }) {
         readAt: new Date(now).toISOString(),
         warnings,
         panels: {
+          budget: budgetPanelOf({
+            read: { ...tracker, spend: read.spend },
+            config: read.config,
+            engines: Object.entries(read.identities)
+              .filter(([, identity]) => identity)
+              .map(([name, identity]) => ({ name, identity })),
+            now,
+          }),
           running: {
             claims: withRun,
             checks,

@@ -7,6 +7,8 @@
 // read as stale. A failure of a smaller read (the config, the Kill switch, the lease, a Stage's
 // Actions runs) becomes a warning or an `unread` note, and the rest still shows.
 
+import { budgetDayStart, budgetFromConfig, effectiveCap } from "../budget/budget.mjs";
+import { UNREADABLE } from "../decision/plan.mjs";
 import { sweepKnobsFromConfig } from "../sweep/knobs.mjs";
 import { SWEEP_CONFIG_PATH } from "../sweep/run.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
@@ -54,8 +56,10 @@ export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given 
 
   // The `minutes` that decide "overdue", from the config on the default branch.
   let config;
+  let configText = UNREADABLE;
   try {
     const text = tracker.readFile(SWEEP_CONFIG_PATH, tracker.defaultBranch());
+    configText = text;
     const knobs = sweepKnobsFromConfig(text);
     config = knobs.value;
     for (const problem of knobs.problems) warnings.push(`${SWEEP_CONFIG_PATH}: ${problem}`);
@@ -93,7 +97,54 @@ export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given 
   }
 
   const identities = { workflow: WORKFLOW_IDENTITY, orchestrate };
+
+  // The Daily cap's inputs, read as the sweep reads them: `budget` and `limits` of the same
+  // config, the owner's variable, and (only when a cap can be read) today's release comments.
+  // A failure is carried in the read, and `budgetOf()` turns it into the reason a Claim waits.
+  const budget = budgetFromConfig(configText);
+  config = { ...config, budget: budget.value, daily_override: dailyOverrideOf({ gh, repo }) };
+  if (!effectiveCap({ budget: config.budget, override: config.daily_override }).none) {
+    read.spend = readSpend({ tracker, identities, now });
+  }
   return { ...read, config, killSwitch, control, identities, warnings, now };
+}
+
+/**
+ * The owner's override of the Daily cap: the repository variable, read with the dashboard's own
+ * token, never this shell's environment. Undefined when none is set; a read that fails other
+ * than for "not found" is carried as text `effectiveCap()` refuses, so the cap shows as unreadable.
+ */
+function dailyOverrideOf({ gh, repo }) {
+  const variable = gh(["api", `repos/${repo}/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS`]);
+  if (variable.status === 0) {
+    try {
+      const value = JSON.parse(variable.stdout)?.value;
+      return typeof value === "string" ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  if (/\b404\b|Not Found/i.test(String(variable.stderr))) return undefined;
+  return `unreadable: ${String(variable.stderr).trim().slice(0, 120)}`;
+}
+
+const bare = (login) =>
+  String(login)
+    .toLowerCase()
+    .replace(/\[bot\]$/, "");
+
+/** The release and Claim comments posted since 00:00 UTC, the read the sweep's spend uses. */
+function readSpend({ tracker, identities, now }) {
+  const since = new Date(budgetDayStart(now)).toISOString().replace(/\.\d+Z$/, "Z");
+  const logins = Object.values(identities).filter(Boolean).map(bare);
+  try {
+    if (typeof tracker.readReleases !== "function") {
+      throw new Error("the tracker cannot read releases");
+    }
+    return { comments: tracker.readReleases(since, { isEngine: (l) => logins.includes(bare(l)) }) };
+  } catch (error) {
+    return { error: message(error) };
+  }
 }
 
 /**

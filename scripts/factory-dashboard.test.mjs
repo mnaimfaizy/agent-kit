@@ -21,6 +21,7 @@ import { readModel } from "../cli/src/factory/dashboard/read.mjs";
 import { runOfClaim, runsPath } from "../cli/src/factory/dashboard/actions-run.mjs";
 import { startDashboardServer } from "../cli/src/factory/dashboard/server.mjs";
 import { createWorkflowEngine, isClaimRun } from "../cli/src/factory/engine/workflow-engine.mjs";
+import { budgetOf } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const BOT = "github-actions[bot]";
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -128,12 +129,19 @@ const runs = [
 ];
 
 const fakeGh =
-  ({ log = [], killSwitch = "true", runsStatus = 0 } = {}) =>
+  ({ log = [], killSwitch = "true", runsStatus = 0, override } = {}) =>
   (args) => {
     log.push(args);
     const path = args.join(" ");
     if (path.includes("actions/variables/AGENT_KIT_FACTORY_ENABLED"))
       return { status: 0, stdout: `${killSwitch}\n`, stderr: "" };
+    if (path.includes("actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS")) {
+      return override === undefined
+        ? { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }
+        : override === "unreadable"
+          ? { status: 1, stdout: "", stderr: "HTTP 403: Resource not accessible" }
+          : { status: 0, stdout: JSON.stringify({ value: override }), stderr: "" };
+    }
     if (path.includes("/actions/workflows/")) {
       return runsStatus === 0
         ? { status: 0, stdout: JSON.stringify({ workflow_runs: runs }), stderr: "" }
@@ -151,7 +159,7 @@ test("the model is keyed by repository and holds the panel under its own key", (
   const m = model();
   assert.equal(m.schema, "factory-dashboard/1");
   assert.deepEqual(Object.keys(m.repos), ["o/r"]);
-  assert.deepEqual(Object.keys(m.repos["o/r"].panels), ["running"]);
+  assert.deepEqual(Object.keys(m.repos["o/r"].panels).sort(), ["budget", "running"]);
 });
 
 test("each live Claim shows task, Stage, Attempt, engine, claimed at and expires at, from liveClaimsOf", () => {
@@ -657,4 +665,179 @@ test("--interval reaches the running server, and the default is two minutes", as
     assert.match(out[0], /http:\/\/127\.0\.0\.1:\d+\//);
     assert.ok(out[0].includes(said), out[0]);
   }
+});
+
+// ---- #719: Today against the Daily cap ----
+const CAP = 30_000_000;
+const configWith = (cap = CAP) => JSON.stringify({ budget: { daily_tokens: cap } });
+const releaseComment = (issue, claim, stage, tokens) => ({
+  issue,
+  author: BOT,
+  body: `<!-- factory:release v=1 claim=${claim} stage=${stage} attempt=1 outcome=done tokens=${tokens} -->`,
+  createdAt: "2026-12-02T08:00:00Z",
+});
+const budgetTracker = ({ cap = CAP, spend, calls = [] } = {}) =>
+  fakeTracker({
+    readFile: () => configWith(cap),
+    readReleases: (since, opts) => {
+      calls.push({ since, opts });
+      if (spend instanceof Error) throw spend;
+      return spend ?? [releaseComment(4, "x4", "plan", 300)];
+    },
+  });
+const panelOf = (m) => m.repos["o/r"].panels.budget;
+const engineOf = (m, name) => panelOf(m).engines.find((e) => e.engine === name);
+
+test("the panel's spent, reserved and cap are budgetOf()'s for the same input", () => {
+  const tracker = budgetTracker();
+  const m = model(tracker);
+  const read = {
+    issues: issues(),
+    statuses: {
+      [HEAD]: [
+        {
+          context: "factory/qa",
+          state: "pending",
+          creator: BOT,
+          createdAt: "2026-12-02T09:59:00Z",
+        },
+      ],
+    },
+    spend: { comments: tracker.readReleases("x", {}) },
+  };
+  for (const [name, identity] of [
+    ["workflow", BOT],
+    ["orchestrate", "maintainer"],
+  ]) {
+    const want = budgetOf({
+      read,
+      config: { budget: { notify: [], daily_tokens: CAP } },
+      engine: { name, identity },
+      now: NOW,
+    });
+    const got = engineOf(m, name);
+    assert.equal(got.spent, want.spent);
+    assert.equal(got.reserved, want.reservedTotal);
+    assert.equal(got.cap, want.cap);
+    assert.equal(got.source, want.source);
+  }
+  assert.equal(
+    engineOf(m, "workflow").spent,
+    8_000_300,
+    "300 released, plus a Claim with no release at its full cap",
+  );
+  assert.equal(engineOf(m, "workflow").reserved, 18_000_000);
+});
+
+test("each reservation lists the task and Stage that holds it, and its tokens", () => {
+  const w = engineOf(model(budgetTracker()), "workflow");
+  assert.deepEqual(
+    w.reservations.map((r) => [r.issue, r.title, r.stage, r.tokens]),
+    [
+      [5, "Checking", "security", 2_000_000],
+      [7, "Fresh build", "build", 8_000_000],
+      [8, "Stuck build <b>x</b>", "build", 8_000_000],
+    ],
+  );
+  assert.equal(
+    w.reserved,
+    w.reservations.reduce((a, r) => a + r.tokens, 0),
+  );
+});
+
+test("the panel gives the answer the sweep would: fits, does not fit, spent, and blocked", () => {
+  const w = engineOf(model(budgetTracker()), "workflow");
+  assert.equal(w.answer.canStart, true);
+  const by = Object.fromEntries(w.answer.stages.map((s) => [s.stage, s]));
+  assert.equal(by.plan.fits, true);
+  assert.equal(by.build.fits, false);
+  assert.equal(by.build.kind, "does-not-fit");
+  assert.match(
+    by.build.reason,
+    /build Stage \(cap 8000000\) does not fit the Daily cap: 8000300 spent \+ 18000000 reserved of 30000000 tokens \(budget.daily_tokens\)/,
+  );
+
+  const spent = engineOf(
+    model(budgetTracker({ cap: 1000, spend: [releaseComment(4, "x4", "plan", 5000)] })),
+    "workflow",
+  );
+  assert.equal(spent.answer.canStart, false);
+  assert.equal(spent.answer.kind, "spent");
+  assert.match(spent.answer.reason, /is spent: no new Claim until 00:00 UTC/);
+});
+
+test("no cap, an unreadable cap and an unreadable spend each say so, never zeros", () => {
+  assert.deepEqual(panelOf(model()), { status: "none" });
+  const html = (m) => renderPage({ state: { model: m, stale: false, error: null }, mode: "once" });
+  assert.match(html(model()), /No Daily cap is configured/);
+
+  const badCap = model(budgetTracker(), fakeGh({ override: "lots" }));
+  const e1 = engineOf(badCap, "workflow");
+  assert.match(e1.blocked, /the Daily cap is not readable/);
+  assert.equal(e1.spent, null);
+  assert.equal(e1.reserved, null);
+  const unreadableVar = engineOf(
+    model(budgetTracker(), fakeGh({ override: "unreadable" })),
+    "workflow",
+  );
+  assert.match(unreadableVar.blocked, /the Daily cap is not readable/);
+  const badConfig = engineOf(
+    model(fakeTracker({ readFile: () => JSON.stringify({ budget: { daily_tokens: 0 } }) })),
+    "workflow",
+  );
+  assert.match(badConfig.blocked, /the Daily cap is not readable/);
+
+  const noSpend = model(budgetTracker({ spend: new Error("HTTP 502") }));
+  const e2 = engineOf(noSpend, "workflow");
+  assert.match(e2.blocked, /tokens spent today could not be read \(HTTP 502\)/);
+  assert.equal(e2.spent, null);
+  assert.equal(e2.answer.canStart, false);
+  assert.match(html(noSpend), /tokens spent today could not be read \(HTTP 502\)/);
+  assert.match(html(badCap), /the Daily cap is not readable/);
+  // A tracker that cannot read releases is the same message.
+  assert.match(
+    engineOf(model(fakeTracker({ readFile: () => configWith() })), "workflow").blocked,
+    /cannot read releases/,
+  );
+});
+
+test("the spend read runs once, from 00:00 UTC, inside the same read; no cap, no extra read", () => {
+  const calls = [];
+  model(budgetTracker({ calls }));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].since, "2026-12-02T00:00:00Z");
+  assert.equal(calls[0].opts.isEngine("github-actions[bot]"), true);
+  assert.equal(calls[0].opts.isEngine("stranger"), false);
+  const none = [];
+  model(fakeTracker({ readReleases: () => none.push(1) }));
+  assert.equal(none.length, 0);
+});
+
+test("the owner's variable wins over the config and is the repository's, read through the dashboard's gh", () => {
+  const log = [];
+  const w = engineOf(model(budgetTracker(), fakeGh({ log, override: "50000000" })), "workflow");
+  assert.equal(w.cap, 50_000_000);
+  assert.equal(w.source, "AGENT_KIT_FACTORY_DAILY_TOKENS");
+  assert.ok(log.some((a) => a.join(" ").includes("variables/AGENT_KIT_FACTORY_DAILY_TOKENS")));
+});
+
+test("a failed spend read is shown on a stale server like any other: the panel carries the error", () => {
+  const html = renderPage({
+    state: {
+      model: model(budgetTracker({ spend: new Error("rate limited") })),
+      stale: false,
+      error: null,
+    },
+    mode: "once",
+  });
+  assert.match(html, /Today against the Daily cap/);
+  assert.match(html, /rate limited/);
+  assert.ok(!/<form|<button|<input/i.test(html));
+});
+
+test("the budget panel is one new key beside running, and running is unchanged", () => {
+  const without = model().repos["o/r"].panels;
+  const withCap = model(budgetTracker()).repos["o/r"].panels;
+  assert.deepEqual(Object.keys(withCap).sort(), ["budget", "running"]);
+  assert.deepEqual(withCap.running, without.running);
 });
