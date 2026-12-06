@@ -23,6 +23,7 @@ import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { createBuildHost } from "../build/host.mjs";
+import { ADVISORIES_TOKEN_REFUSAL, REFUSAL_HARNESSES } from "../checks/refusal.mjs";
 import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
 import { runIdOf } from "../records/engine-record.mjs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
@@ -150,6 +151,47 @@ export function buildPlannerBrief({ prompt, headerPrompt, issue, title, body, an
     answers ?? "",
     "",
   ].join("\n");
+}
+
+/**
+ * The refusals the engine knows from its own environment, before the Launcher starts (#687,
+ * checks/refusal.mjs): a harness the Stage is not wired for, and a model credential the engine
+ * does not hold. The engine writes them on its Stage check as the reusables do (`--refused`), and
+ * the sweep it shares with the Workflow engine pauses the task: Claim released `paused`,
+ * `factory:paused`, one comment. Nothing else is a refusal: a typo, a bad model or an effort is
+ * not on the closed list and keeps today's `error`.
+ */
+const CREDENTIALS = Object.freeze({
+  "claude-code": {
+    input: "claude_code_oauth_token",
+    vars: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
+  },
+  codex: {
+    input: "openai_api_key",
+    vars: ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"],
+  },
+  gemini: {
+    input: "gemini_api_key",
+    vars: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"],
+  },
+  antigravity: {
+    input: "gemini_api_key",
+    vars: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"],
+  },
+});
+
+/** `harness:<name>` for a harness the Stage refused as not wired, or null (a typo is no refusal). */
+function harnessRefusal(harness, wired) {
+  if (wired.includes(harness)) return null;
+  const name = /^custom:[A-Za-z0-9][A-Za-z0-9._-]*$/.test(harness) ? "custom" : harness;
+  return REFUSAL_HARNESSES.includes(name) ? `harness:${name}` : null;
+}
+
+/** `credential:<input>` when the engine holds no model key of the resolved harness, or null. */
+function credentialRefusal(env, harness) {
+  const wanted = CREDENTIALS[harness];
+  if (!wanted || wanted.vars.some((name) => env?.[name])) return null;
+  return `credential:${wanted.input}`;
 }
 
 const harnessOf = (ctx, stage) =>
@@ -282,14 +324,29 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const say = (line) => ctx.log?.(`#${ctx.issue} security: ${line}`);
   // The Launcher's exit code once it has run; null before (what the release reason is told).
   let launcherCode = null;
-  const held = (usagePath) => ({ jobResult: "failure", result: "held", usagePath, launcherCode });
+  const held = (usagePath, refused = "") => ({
+    jobResult: "failure",
+    result: "held",
+    usagePath,
+    launcherCode,
+    refused,
+  });
   // A harness the audit is not wired for, a model or an effort it refuses: before the Launcher starts.
   const settings = resolveAuditSettings(ctx.env);
   if (settings.refused) {
     say(settings.refused);
-    return held();
+    const harness =
+      ctx.env.AGENT_KIT_SECURITY_AUDIT_HARNESS || ctx.env.AGENT_KIT_HARNESS || "claude-code";
+    return held(undefined, harnessRefusal(harness, ["claude-code", "codex"]) ?? "");
   }
   for (const note of settings.notes) say(note);
+  const missing = credentialRefusal(ctx.env, settings.harness);
+  if (missing) {
+    say(
+      `no model credential for the ${settings.harness} harness (${missing}): held before the Launcher started`,
+    );
+    return held(undefined, missing);
+  }
   const limits = step(commands.limits, ctx, ["--stage", "security", "--harness", settings.harness]);
   if (limits.code !== 0) return held();
 
@@ -358,7 +415,11 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const probe = probeAdvisoryWrite({ gh: ctx.gh, repo: ctx.repo });
   if (!probe.ok) {
     say(`${probe.message}: held before the Launcher started`);
-    return held();
+    // A token the advisories endpoint refuses (401, 403, 404) is a maintainer's to fix.
+    return held(
+      undefined,
+      /\(HTTP (?:401|403|404)\)$/.test(probe.message ?? "") ? ADVISORIES_TOKEN_REFUSAL : "",
+    );
   }
 
   const code = await ctx.launch({
@@ -438,10 +499,15 @@ async function security(ctx, commands) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const done = await audit(ctx, commands, { sha, base, dir });
   if (done.cancelled) return { outcome: "cancelled" };
-  const checked = step(commands.securityCheck, ctx, ["--sha", sha], {
-    AUDIT_JOB_RESULT: done.jobResult,
-    AUDIT_RESULT: done.result,
-  });
+  const checked = step(
+    commands.securityCheck,
+    ctx,
+    ["--sha", sha, ...(done.refused ? ["--refused", done.refused] : [])],
+    {
+      AUDIT_JOB_RESULT: done.jobResult,
+      AUDIT_RESULT: done.result,
+    },
+  );
   const state = checked.outputs.state;
   release(
     ctx,
@@ -489,13 +555,29 @@ async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
   const say = (line) => ctx.log?.(`#${ctx.issue} review: ${line}`);
   // The Launcher's exit code once it has run; null before (what the release reason is told).
   let launcherCode = null;
-  const held = (usagePath) => ({ published: false, usagePath, launcherCode });
+  const held = (usagePath, refused = "") => ({
+    published: false,
+    usagePath,
+    launcherCode,
+    refused,
+  });
   const settings = resolveReviewSettings(ctx.env);
   if (settings.refused) {
     say(settings.refused);
-    return held();
+    const harness = ctx.env.AGENT_KIT_REVIEW_HARNESS || ctx.env.AGENT_KIT_HARNESS || "claude-code";
+    return held(
+      undefined,
+      harnessRefusal(harness, ["claude-code", "codex", "gemini", "antigravity"]) ?? "",
+    );
   }
   for (const note of settings.notes) say(note);
+  const missing = credentialRefusal(ctx.env, settings.harness);
+  if (missing) {
+    say(
+      `no model credential for the ${settings.harness} harness (${missing}): held before the Launcher started`,
+    );
+    return held(undefined, missing);
+  }
   const limits = step(commands.limits, ctx, ["--stage", "review", "--harness", settings.harness]);
   if (limits.code !== 0) return held();
 
@@ -669,6 +751,8 @@ async function review(ctx, commands) {
     pr,
     "--run-id",
     String(done.published ? runId : 1),
+    // A refusal before the Launcher: the check says what to fix, the sweep pauses the task (#687).
+    ...(done.refused ? ["--refused", done.refused] : []),
   ]);
   const state = checked.outputs.state;
   release(

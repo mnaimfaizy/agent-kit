@@ -39,7 +39,7 @@ function run({
   publish = 0,
   openThreads = 0,
   head = HEAD,
-  env = { AGENT_KIT_HARNESS: "claude-code" },
+  env = { AGENT_KIT_HARNESS: "claude-code", ANTHROPIC_API_KEY: "sk-test" },
   limits = 0,
   cancelAt,
   files = {},
@@ -57,6 +57,7 @@ function run({
   const logs = [];
   const controller = new AbortController();
   const posted = new Set();
+  const checks = [];
   const ctx = {
     repo: "o/r",
     identity: DEV,
@@ -136,12 +137,15 @@ function run({
     ),
     reviewCheck: ({ args, appendOutput }) => {
       const runId = args[args.indexOf("--run-id") + 1];
+      const at = args.indexOf("--refused");
       const check = reviewStageCheck({
         report: posted.has(runId)
           ? `**Agent-kit review report**\n<!-- agent-kit-review v=1 result=pass head=${HEAD} blocking=0 -->\n`
           : null,
         head: HEAD,
+        refused: at === -1 ? "" : args[at + 1],
       });
+      checks.push(check);
       calls.push(["check", check.state, args.join(" ")]);
       appendOutput(`state=${check.state}`);
       return 0;
@@ -149,7 +153,7 @@ function run({
     release: ({ args }) => (calls.push(["release", args.join(" ")]), 0),
   };
   const go = () => createPipelines(commands).review(ctx);
-  return { go, ctx, commands, calls, written, modes, logs, controller };
+  return { go, ctx, commands, calls, written, modes, logs, controller, checks };
 }
 
 const names = (calls) =>
@@ -344,6 +348,63 @@ test("a harness the review is not wired for fails before the Launcher starts", a
   }
 });
 
+test("a harness the review is not wired for writes the refusal on the check (#687)", async () => {
+  for (const [harness, description] of [
+    ["opencode", "harness opencode not wired"],
+    ["cursor", "harness cursor not wired"],
+    ["custom:mine", "harness custom not wired"],
+  ]) {
+    const { go, checks } = run({ env: { AGENT_KIT_HARNESS: harness } });
+    await go();
+    assert.deepEqual(
+      checks.map((c) => [c.state, c.description]),
+      [["error", description]],
+      harness,
+    );
+  }
+  // A harness that is no harness at all is not on the closed list: today's generic error.
+  const { go, checks } = run({ env: { AGENT_KIT_HARNESS: "nonsense" } });
+  await go();
+  assert.deepEqual(
+    checks.map((c) => [c.state, c.description]),
+    [["error", "no valid review result"]],
+  );
+});
+
+test("a model key the engine does not hold refuses the review before the Launcher, naming the secret (#687)", async () => {
+  for (const [harness, secret] of [
+    ["claude-code", "claude_code_oauth_token"],
+    ["codex", "openai_api_key"],
+    ["gemini", "gemini_api_key"],
+    ["antigravity", "gemini_api_key"],
+  ]) {
+    // A key of another harness is in the environment: it does not stand in.
+    const other = harness === "codex" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
+    const { go, calls, checks, logs } = run({ env: { AGENT_KIT_HARNESS: harness, [other]: "k" } });
+    assert.equal((await go()).outcome, "failed", harness);
+    assert.ok(!calls.some((c) => c[0] === "launch" || c[0] === "script"), harness);
+    assert.deepEqual(
+      checks.map((c) => [c.state, c.description]),
+      [["error", `needs secret ${secret}`]],
+      harness,
+    );
+    assert.ok(logs.some((l) => l.includes(`credential:${secret}`)));
+  }
+  // Any key of the harness's own variables is enough.
+  for (const env of [
+    { AGENT_KIT_HARNESS: "claude-code", CLAUDE_CODE_OAUTH_TOKEN: "t" },
+    { AGENT_KIT_HARNESS: "codex", OPENAI_API_KEY: "k" },
+    { AGENT_KIT_HARNESS: "gemini", GOOGLE_API_KEY: "k" },
+  ]) {
+    const { go, calls } = run({ env });
+    await go();
+    assert.ok(
+      calls.some((c) => c[0] === "launch"),
+      JSON.stringify(Object.keys(env)),
+    );
+  }
+});
+
 test("a missing trusted file stops the Stage before the Launcher, naming the default branch", async () => {
   for (const path of [REVIEW_SKILL, REVIEW_THREADS_SCRIPT]) {
     const { go, calls, logs } = run({ files: { [path]: null } });
@@ -506,6 +567,118 @@ test("on the Orchestrate engine a reviewing task is reviewed, and moves on to ch
     [["setState", "reviewing", "checking"]],
   );
   assert.ok(issue.labels.includes("factory:checking"));
+});
+
+test("on the Orchestrate engine a review refused for a missing model key pauses the task: one comment, factory:paused, the Claim released paused, no Attempt (#687)", async () => {
+  const issue = {
+    number: 7,
+    title: "Issue 7",
+    labels: ["factory:reviewing"],
+    comments: [
+      {
+        id: 1,
+        author: DEV,
+        body: "<!-- factory:claim v=1 engine=orchestrate claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+      },
+    ],
+    pulls: [
+      { number: 12, state: "OPEN", branch: "factory/7/attempt-1", head: HEAD, ci: "SUCCESS" },
+    ],
+  };
+  const statuses = {};
+  const calls = [];
+  let next = 500;
+  const t = {
+    readState: () => ({ issues: [structuredClone(issue)], truncated: [], statuses }),
+    setState(_n, from, to) {
+      calls.push(["setState", from, to]);
+    },
+    claim(_n, body) {
+      const id = next++;
+      issue.comments.push({
+        id,
+        author: DEV,
+        createdAt: "2026-12-02T10:00:00Z",
+        body,
+      });
+      return id;
+    },
+    readClaim: () => structuredClone(issue.comments),
+    release(id, reason) {
+      calls.push(["release", id, reason]);
+      for (const c of issue.comments) if (c.id === id) c.body = releaseClaimBody(c.body, reason);
+    },
+    revertLabels(_n, { add = [], remove = [] }) {
+      calls.push(["labels", add, remove]);
+      issue.labels = issue.labels.filter((l) => !remove.includes(l)).concat(add);
+    },
+    addAssignee() {},
+    comment(_n, body) {
+      calls.push(["comment", body]);
+      issue.comments.push({ id: next++, author: DEV, body });
+    },
+    readControl: () => ({ number: 1, comments: [] }),
+    postComment: () => ({ id: next++ }),
+    editComment() {},
+  };
+  // The engine's environment holds a key of the claude-code harness only; the Stage's harness is codex.
+  const { ctx, commands } = run({ env: { AGENT_KIT_HARNESS: "codex", ANTHROPIC_API_KEY: "k" } });
+  const check = commands.reviewCheck;
+  commands.reviewCheck = (io) => {
+    let description = "";
+    const code = check({
+      ...io,
+      appendOutput: (line) => io.appendOutput(line),
+    });
+    const at = io.args.indexOf("--refused");
+    description = reviewStageCheck({ refused: at === -1 ? "" : io.args[at + 1] }).description;
+    statuses[HEAD] = [
+      {
+        context: "factory/review",
+        state: "error",
+        creator: DEV,
+        description,
+        createdAt: "2026-12-02T10:30:00Z",
+      },
+    ];
+    return code;
+  };
+  const engine = createLocalEngine({
+    identity: DEV,
+    pipelines: createPipelines(commands),
+    context: () => ({ ...ctx, signal: undefined, issue: undefined }),
+  });
+  const sweepOnce = () =>
+    runSweep({
+      tracker: t,
+      engine,
+      killSwitch: "true",
+      clock: () => Date.parse("2026-12-02T10:40:00Z"),
+      run: "local-1",
+      nonce: (n, a) => `n${n}a${a}`,
+    });
+  sweepOnce();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(statuses[HEAD][0].description, "needs secret openai_api_key");
+  assert.ok(!calls.some((c) => c[0] === "setState"));
+  sweepOnce();
+  assert.deepEqual(
+    calls.filter((c) => c[0] !== "comment"),
+    [
+      ["labels", ["factory:paused"], []],
+      ["release", 500, "paused"],
+    ],
+  );
+  const comments = calls.filter((c) => c[0] === "comment");
+  assert.equal(comments.length, 1);
+  assert.match(comments[0][1], /review Stage was refused/);
+  assert.match(comments[0][1], /`openai_api_key`/);
+  assert.ok(issue.labels.includes("factory:paused") && issue.labels.includes("factory:reviewing"));
+  // A third sweep does nothing more.
+  const before = calls.length;
+  sweepOnce();
+  assert.equal(calls.length, before);
 });
 
 /** A fake worktree maker: at `head`, recording its make and removal. */
