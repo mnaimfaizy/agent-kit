@@ -851,3 +851,136 @@ describe("a harnesses.json doctor cannot read", () => {
     assert.equal(byId["stage-credential"].status, "skip");
   });
 });
+
+/** The example Callers the Factory's Workflow engine runs the Stages from (#681). */
+const FACTORY_CALLERS = ["plan", "build", "review", "security"];
+const factoryCallers = () =>
+  Object.fromEntries(
+    FACTORY_CALLERS.map((name) => [`factory-${name}.yml`, example(`factory/factory-${name}.yml`)]),
+  );
+
+describe("stage-credential over the example Factory Callers", () => {
+  const factory = (options) =>
+    doctor({ callers: factoryCallers(), openTag: shippedFacts, ...options });
+  /** The detail lines about a Caller file's jobs. */
+  const aboutFile = (r, file) => r.details.filter((d) => d.includes(`/${file}:`));
+
+  it("with only CLAUDE_CODE_OAUTH_TOKEN and no harness variable: the defaults decide", () => {
+    const r = factory({ secrets: ["CLAUDE_CODE_OAUTH_TOKEN"] }).check("stage-credential");
+    // Plan, build and review default to claude-code, so the key satisfies them.
+    for (const file of ["factory-plan.yml", "factory-build.yml", "factory-review.yml"]) {
+      assert.deepEqual(aboutFile(r, file), [], file);
+    }
+    // The Workflow engine's security Caller defaults to codex (it reads
+    // AGENT_KIT_FACTORY_SECURITY_HARNESS alone), so it is the one Stage left
+    // without a credential: this is what the examples give, run, not inferred.
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.equal(aboutFile(r, "factory-security.yml").length, 1, lines(r));
+    assert.match(
+      aboutFile(r, "factory-security.yml")[0],
+      /security-audit .*:security\): harness codex needs openai_api_key/,
+    );
+    assert.deepEqual(r.fix, ["gh secret set OPENAI_API_KEY --repo acme/app"]);
+  });
+
+  it("with AGENT_KIT_FACTORY_SECURITY_HARNESS=claude-code every Stage is satisfied", () => {
+    const r = factory({
+      secrets: ["CLAUDE_CODE_OAUTH_TOKEN"],
+      variables: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "claude-code" },
+    }).check("stage-credential");
+    assert.equal(r.status, "pass", JSON.stringify(r));
+  });
+
+  it("AGENT_KIT_REVIEW_HARNESS=codex reports the review Stage missing openai_api_key", () => {
+    const r = factory({
+      secrets: ["CLAUDE_CODE_OAUTH_TOKEN"],
+      variables: {
+        AGENT_KIT_REVIEW_HARNESS: "codex",
+        AGENT_KIT_FACTORY_SECURITY_HARNESS: "claude-code",
+      },
+    }).check("stage-credential");
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.equal(r.details.filter((d) => /needs openai_api_key/.test(d)).length, 1, lines(r));
+    assert.match(
+      aboutFile(r, "factory-review.yml")[0],
+      /review .*harness codex needs openai_api_key/,
+    );
+    assert.deepEqual(aboutFile(r, "factory-plan.yml"), []);
+    assert.deepEqual(r.fix, ["gh secret set OPENAI_API_KEY --repo acme/app"]);
+  });
+});
+
+describe("the advisories token of a Factory security Caller", () => {
+  const TOKEN = "AGENT_KIT_ADVISORIES_TOKEN";
+  const AUDIT = ".github/workflows/security-audit-reusable.yml";
+  /** The tag's audit reusable, with advisories_token declared as `required`. */
+  const declaring = (required) => {
+    const text = readRepo(AUDIT).replace(
+      /(advisories_token:\n\s+description:[^\n]*\n\s+required: )true/,
+      `$1${required}`,
+    );
+    assert.ok(text.includes(`required: ${required}`), "the fixture edit found the declaration");
+    return tagWith({
+      "cli/harnesses.json": readRepo("cli/harnesses.json"),
+      [AUDIT]: text,
+    });
+  };
+  const security = (callerName, { required = true, secrets = ["CLAUDE_CODE_OAUTH_TOKEN"] } = {}) =>
+    doctor({
+      callers: { [callerName.split("/").pop()]: example(callerName) },
+      variables: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "claude-code" },
+      secrets,
+      openTag: declaring(required),
+    });
+  const explained = (r) => r.details.find((d) => d.includes(TOKEN));
+
+  for (const declared of [true, false]) {
+    it(`is required for a factory: true Caller whatever the tag declares (${declared}), and says why`, () => {
+      const r = security("factory/factory-security.yml", { required: declared }).check("secrets");
+      assert.equal(r.status, "fail", JSON.stringify(r));
+      assert.match(r.summary, /1 required secret\(s\) missing/);
+      const line = explained(r);
+      assert.match(line, /^required, not set: AGENT_KIT_ADVISORIES_TOKEN \(/);
+      assert.match(line, /the Factory's security Stage holds every audit without it/);
+      assert.match(line, /docs\/factory\/setup\.md/);
+      assert.deepEqual(r.fix, [`gh secret set ${TOKEN} --repo acme/app`]);
+    });
+  }
+
+  it("passes once it is set", () => {
+    const { check } = security("factory/factory-security.yml", {
+      secrets: ["CLAUDE_CODE_OAUTH_TOKEN", TOKEN],
+    });
+    assert.equal(check("secrets").status, "pass", JSON.stringify(check("secrets")));
+  });
+
+  it("stays optional for a plain security-audit Caller on a tag that declares it optional", () => {
+    const r = security("security-audit-caller.yml", { required: false }).check("secrets");
+    assert.equal(r.status, "warn", JSON.stringify(r));
+    assert.match(explained(r), /^optional, not set: AGENT_KIT_ADVISORIES_TOKEN \(/);
+    assert.ok(!/holds every audit/.test(lines(r)), lines(r));
+  });
+
+  it("is required for a plain security-audit Caller on a tag that declares it so, with no Factory reason", () => {
+    const r = security("security-audit-caller.yml", { required: true }).check("secrets");
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(explained(r), /^required, not set: AGENT_KIT_ADVISORIES_TOKEN \(/);
+    assert.ok(!/holds every audit/.test(lines(r)), lines(r));
+  });
+
+  it("is reported when a factory: true Caller passes no advisories_token at all", () => {
+    const text = example("factory/factory-security.yml").replace(/^\s+advisories_token:.*\n/m, "");
+    const r = doctor({
+      callers: { "factory-security.yml": text },
+      variables: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "claude-code" },
+      secrets: ["CLAUDE_CODE_OAUTH_TOKEN"],
+      openTag: declaring(false),
+    }).check("secrets");
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(
+      lines(r),
+      /does not pass required secret "advisories_token" to security-audit-reusable\.yml/,
+    );
+    assert.match(lines(r), /the Factory's security Stage holds every audit without it/);
+  });
+});
