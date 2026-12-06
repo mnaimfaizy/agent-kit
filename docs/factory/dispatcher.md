@@ -98,12 +98,12 @@ An engine supplies exactly what the sweep's shell cannot: start-a-Stage, cancel-
 
 The token is `GITHUB_TOKEN`, with exactly these five permissions, each the least the sweep's calls need. The reusable and both Callers carry the same list and a comment for each, and a contract test holds the exact set.
 
-| Permission             | What uses it                                                                                                                                                                                                                                                          |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contents: write`      | the merge gate's update of a behind branch (PUT pulls/<n>/update-branch).                                                                                                                                                                                             |
-| `issues: write`        | the Factory state labels, Claims, gate and note comments, sub-issues, closing a parent.                                                                                                                                                                               |
-| `pull-requests: write` | the merge gate's branch update (it asks for pull request write too), the reads of a pull request, and closing an earlier Attempt's pull request with its one comment once a rebuild's is verified ([build](build.md#a-rebuild-closes-the-pull-requests-it-replaced)). |
-| `actions: write`       | starting each Stage's and the merge's Caller by workflow_dispatch, and cancelling an expired Claim's run.                                                                                                                                                             |
-| `statuses: write`      | the merge gate's copy of the Stage checks to a new head.                                                                                                                                                                                                              |
+| Permission             | What uses it                                                                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contents: write`      | the merge gate's update of a behind branch (PUT pulls/<n>/update-branch).                                                                                                        |
+| `issues: write`        | the Factory state labels, Claims, gate and note comments, sub-issues, closing a parent.                                                                                          |
+| `pull-requests: write` | the merge gate's branch update (it asks for pull request write too), the reads of a pull request, and closing an earlier Attempt's superseded pull request with its one comment. |
+| `actions: write`       | starting each Stage's and the merge's Caller by workflow_dispatch, and cancelling an expired Claim's run.                                                                        |
+| `statuses: write`      | the merge gate's copy of the Stage checks to a new head.                                                                                                                         |
 
 Nothing else is granted: no `id-token`, no `packages`, no `workflows`.
