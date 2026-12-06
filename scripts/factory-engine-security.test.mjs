@@ -271,6 +271,15 @@ test("a harness the audit is not wired for fails before the Launcher starts, and
   }
 });
 
+test("a refused audit's release carries the refusal as well as the check (#687)", async () => {
+  const { go, calls } = run({ env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "opencode" } });
+  await go();
+  assert.match(calls.find((c) => c[0] === "release")[1], /--refused harness:opencode/);
+  const ran = run();
+  await ran.go();
+  assert.doesNotMatch(ran.calls.find((c) => c[0] === "release")[1], /--refused/);
+});
+
 test("a model key the engine does not hold refuses the audit before the Launcher, naming the secret (#687)", async () => {
   for (const [harness, secret] of [
     ["claude-code", "claude_code_oauth_token"],

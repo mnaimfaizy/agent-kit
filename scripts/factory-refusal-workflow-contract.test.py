@@ -279,3 +279,19 @@ def test_each_caller_passes_refused_to_its_stage_check_in_both_copies() -> None:
             assert f"{command} " in step["run"] and '--refused "$REFUSED"' in step["run"], (directory, name)
             # The value reaches the shell only through env, never interpolated into the script.
             assert "${{" not in step["run"], (directory, name)
+
+
+def test_each_caller_passes_refused_to_its_release_job_in_both_copies() -> None:
+    # Every Stage's release comment carries the refusal (and tokens=0), plan and build included (#687).
+    for name, stage in (
+        ("factory-plan.yml", "plan"),
+        ("factory-build.yml", "build"),
+        ("factory-review.yml", "review"),
+        ("factory-security.yml", "security"),
+    ):
+        for directory in (WORKFLOWS, EXAMPLES):
+            doc = load(directory / name)
+            step = next(s for s in doc["jobs"]["release"]["steps"] if "run" in s)
+            assert step["env"]["REFUSED"] == f"${{{{ needs.{stage}.outputs.refused }}}}", (directory, name)
+            assert "stage-release" in step["run"] and '--refused "$REFUSED"' in step["run"], (directory, name)
+            assert "${{" not in step["run"], (directory, name)

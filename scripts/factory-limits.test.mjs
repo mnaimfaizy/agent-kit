@@ -351,6 +351,35 @@ test("stage-release --refused writes a Refused line of the closed list, once (#6
   assert.equal(t.state.posted.length, 1, "one release per Claim");
 });
 
+test("stage-release --refused writes tokens=0 for every Stage but qa, review and security included (#687)", () => {
+  for (const stage of ["plan", "build", "review", "security"]) {
+    const t = tracker();
+    const r = run(
+      runStageRelease,
+      ["--issue", "7", "--claim", "n7a1", "--attempt", "1", "--stage", stage].concat([
+        "--exit-code",
+        "1",
+        "--launcher-code",
+        "none",
+        "--refused",
+        "advisories-token",
+      ]),
+      t,
+    );
+    assert.equal(r.code, 0, stage);
+    const posted = parseReleaseComment(t.state.posted[0].body);
+    assert.deepEqual([posted.refused, posted.tokens], ["advisories-token", 0], stage);
+  }
+  // A run that was not refused keeps `unknown` when no usage file says otherwise.
+  const t = tracker();
+  run(
+    runStageRelease,
+    ["--issue", "7", "--claim", "n7a1", "--attempt", "1", "--stage", "review", "--exit-code", "1"],
+    t,
+  );
+  assert.equal(parseReleaseComment(t.state.posted[0].body).tokens, "unknown");
+});
+
 test("stage-release --refused with a value outside the list writes no Refused line", () => {
   for (const value of ["credential:evil", "harness:", "anything", "advisories-token\nx"]) {
     const t = tracker();

@@ -484,6 +484,7 @@ async function security(ctx, commands) {
     done.usagePath,
     commands,
     done.launcherCode ?? null,
+    done.refused ?? "",
   );
   return { outcome: state === "success" ? "done" : "failed", state };
 }
@@ -730,6 +731,7 @@ async function review(ctx, commands) {
     done.usagePath,
     commands,
     done.launcherCode ?? null,
+    done.refused ?? "",
   );
   return { outcome: state === "success" ? "done" : "failed", state };
 }

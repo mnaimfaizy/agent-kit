@@ -49,7 +49,8 @@ Run: https://github.com/<owner>/<repo>/actions/runs/<id>/attempts/<n>
 Only the marker line is read back, so older and newer releases parse each other's comments, and the marker is byte for byte what it was.
 
 - `outcome` is `done` (the Launcher exited 0), `failed`, `error`, or `stopped:turns | stopped:minutes | stopped:tokens`.
-- `tokens` is the model proxy's count, from the Launcher's usage file. A missing or malformed file writes `tokens=unknown`, which a reader counts at the Stage's full cap, so tampering can only cost budget ([spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500), story 78).
+- `tokens` is the model proxy's count, from the Launcher's usage file. A missing or malformed file writes `tokens=unknown`, which a reader counts at the Stage's full cap, so tampering can only cost budget ([spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500), story 78). A Stage [refused before it starts](pause.md#a-stage-refused-before-it-starts) never ran the Launcher, so its release writes `tokens=0` and nothing is charged against the [Daily cap](budget.md), whatever the Stage; a value outside the closed list is dropped and the release keeps `unknown`.
+- A refused Stage's release adds one more line, `Refused: <value>` (a value of the closed list in `cli/src/factory/checks/refusal.mjs`), after `Reason:` and `Run:`. The marker line is therefore no longer the only line read back: the sweep reads `Refused:` for a plan or build Stage (which has no Stage check) and pauses the task. Older readers read the marker line alone and ignore the extra line, and a newer reader of an older comment finds none, so the two parse each other's comments.
 
 **The reason** is one sentence from a closed list in `release.mjs`, chosen from trusted values only: the Launcher's exit code (or its absence) and its usage file. No text from a run, a log, a pull request or an agent is ever written.
 

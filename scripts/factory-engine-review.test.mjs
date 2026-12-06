@@ -348,6 +348,20 @@ test("a harness the review is not wired for fails before the Launcher starts", a
   }
 });
 
+test("a refused review's release carries the refusal, and so does the check (#687)", async () => {
+  const { go, calls, checks } = run({ env: { AGENT_KIT_HARNESS: "opencode" } });
+  await go();
+  assert.equal(checks[0].description, "harness opencode not wired");
+  assert.match(
+    calls.find((c) => c[0] === "release")[1],
+    /--refused harness:opencode$|--refused harness:opencode /,
+  );
+  // A review that ran carries none.
+  const ran = run();
+  await ran.go();
+  assert.doesNotMatch(ran.calls.find((c) => c[0] === "release")[1], /--refused/);
+});
+
 test("a harness the review is not wired for writes the refusal on the check (#687)", async () => {
   for (const [harness, description] of [
     ["opencode", "harness opencode not wired"],
