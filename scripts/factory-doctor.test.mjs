@@ -671,9 +671,9 @@ describe("the Run Record sink check (reported, never failed)", () => {
     assert.match(titleOf("factory-sink"), /token/);
   });
 
-  it("reports a Run Record read that fails for any other reason as info, never a failure", async () => {
+  it("reports a sink read that fails for any other reason as skipped, never a failure", async () => {
     const r = await sink(sinkRoutes({ over: { [VAR]: { http: 500 } }, token: true }));
-    assert.equal(r.status, "PASS");
+    assert.equal(r.status, "SKIP");
     assert.match(r.text, /could not read AGENT_KIT_RECORDS_SINK/);
   });
 });

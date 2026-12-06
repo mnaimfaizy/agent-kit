@@ -29,6 +29,7 @@ import {
   S3_SECRET_VAR,
   TOKEN_VAR,
 } from "../cli/src/factory/run/secrets.mjs";
+import { SINK_DOCS } from "../cli/src/factory/setup/sink.mjs";
 import { secretPrompt } from "../cli/src/factory/setup/secret-prompt.mjs";
 import { SETUP_LABELS } from "../cli/src/factory/setup/labels.mjs";
 
@@ -991,6 +992,17 @@ describe("the setup page's one table of Factory secrets and variables", () => {
     ]);
     const missing = [...names].filter((n) => !documented(n));
     assert.deepEqual(missing, [], `not in the table: ${missing.join(", ")}`);
+  });
+
+  it("is reached by the pointer setup and doctor print: its anchor is a heading of the page", () => {
+    const anchor = SINK_DOCS.split("#")[1];
+    const slugs = [...page.matchAll(/^## (.+)$/gm)].map((m) =>
+      m[1]
+        .toLowerCase()
+        .replace(/[^a-z0-9 -]/g, "")
+        .replace(/ /g, "-"),
+    );
+    assert.ok(slugs.includes(anchor), `${anchor} is not a heading of setup.md`);
   });
 
   it("is the only table of them: no other doc page lists the Run Record settings as a table row", () => {

@@ -492,7 +492,7 @@ function reportSink({ github, repo, ownerType, engine }) {
   } catch (err) {
     return make(
       "factory-sink",
-      "pass",
+      "skip",
       `records: could not read ${SINK_VARIABLE} (${firstLine(err.message)}), so the sink was not checked.`,
     );
   }

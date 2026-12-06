@@ -260,7 +260,12 @@ export async function runFactorySetup({
     if (engine === "workflow") await appStep();
     else printPat();
 
-    await recordsStep();
+    try {
+      await recordsStep();
+    } catch (e) {
+      // An optional offer never stops the ruleset step.
+      line(`\nRun Records: skipped, ${e.message}`);
+    }
 
     // The ruleset.
     await rulesetStep();
@@ -443,8 +448,8 @@ export async function runFactorySetup({
    * prints the names instead. Declining is a normal outcome: it is not "skipped".
    */
   async function recordsStep() {
-    out("");
     if (engine === "orchestrate") {
+      out("");
       line(
         `Run Records (optional): the engine reads ${SINK_VARIABLE} (a private repository, owner/name) and ${SINK_TOKEN} (${SINK_TOKEN_SCOPE}) from its own environment when \`factory run\` starts, not from repository settings, so setup sets neither. With either unset it keeps no Run Record. ${SINK_DOCS}`,
       );
@@ -455,12 +460,13 @@ export async function runFactorySetup({
     const hasToken = (await read.readSecretNames(gh, slug)).has(SINK_TOKEN);
     if (hasSink && hasToken) {
       return out(
-        `Run Records: ${SINK_VARIABLE} and ${SINK_TOKEN} are set on ${slug}; left as they are.`,
+        `\nRun Records: ${SINK_VARIABLE} and ${SINK_TOKEN} are set on ${slug}; left as they are.`,
       );
     }
     if (hasSink || hasToken) {
+      out("");
       line(
-        `Run Records: only ${hasSink ? SINK_VARIABLE : SINK_TOKEN} is set on ${slug}, so the record job keeps no Run Record. Left as it is; set the other by hand:`,
+        `Run Records: only ${hasSink ? SINK_VARIABLE : SINK_TOKEN} is set on ${slug} (setup sees repository settings only, not the organization's), so unless the organization sets the other, the record job keeps no Run Record. Left as it is; to set the other on the repository by hand:`,
       );
       out(
         hasSink

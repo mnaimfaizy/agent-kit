@@ -7,7 +7,7 @@ import { REPO_PATTERN } from "../../checks/result.mjs";
 
 export const SINK_VARIABLE = "AGENT_KIT_RECORDS_SINK";
 export const SINK_TOKEN = "AGENT_KIT_RECORDS_TOKEN";
-export const SINK_DOCS = "docs/factory/setup.md#run-records";
+export const SINK_DOCS = "docs/factory/setup.md#run-records-optional";
 /** What the token holds: a fine-grained PAT, on the sink repository only. */
 export const SINK_TOKEN_SCOPE =
   "a fine-grained personal access token on the sink repository only, with Contents: Read and write";
