@@ -294,6 +294,7 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "create-sub-issue",
     "add-blocked-by",
     "read-split-parent",
+    "close-pull",
     "close-issue",
   ]);
   for (const name of OPERATION_NAMES)
@@ -494,6 +495,7 @@ test("a linked pull request is read with its branch, head and the head's check s
             {
               number: 9,
               state: "OPEN",
+              isCrossRepository: false,
               headRefName: "factory/7/attempt-1",
               headRefOid: "a".repeat(40),
               commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
@@ -517,15 +519,25 @@ test("a linked pull request is read with its branch, head and the head's check s
       state: "OPEN",
       branch: "factory/7/attempt-1",
       head: "a".repeat(40),
+      fork: false,
       ci: "SUCCESS",
     },
-    { number: 10, state: "OPEN", branch: "factory/7/attempt-2", head: "b".repeat(40), ci: null },
+    // A pull request whose repository is not read counts as a fork: it is never closed.
+    {
+      number: 10,
+      state: "OPEN",
+      branch: "factory/7/attempt-2",
+      head: "b".repeat(40),
+      fork: true,
+      ci: null,
+    },
   ]);
 });
 
 test("the read asks for each pull request's branch and its head commit's rollup state", () => {
   const query = buildReadQuery();
-  for (const field of ["headRefName", "statusCheckRollup"]) assert.ok(query.includes(field));
+  for (const field of ["headRefName", "statusCheckRollup", "isCrossRepository"])
+    assert.ok(query.includes(field));
 });
 
 const PLAN_HEADER = {
@@ -686,4 +698,20 @@ test("the read carries each issue's body", () => {
     },
   };
   assert.equal(parseReadResponse(data).issues[0].body, "Make it.");
+});
+
+test("a superseded pull request is closed first, then one comment is posted on it, the branch untouched (#685)", () => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => (calls.push(args), ok({ id: 1 })),
+  });
+  tracker.closePull(8, "replaced");
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].join(" ").includes("repos/o/r/pulls/8") && calls[0].includes("state=closed"));
+  assert.match(calls[1].join(" "), /issues\/8\/comments/);
+  assert.ok(
+    !calls.flat().some((a) => /git\/refs|branches/.test(String(a))),
+    "no branch is deleted",
+  );
 });

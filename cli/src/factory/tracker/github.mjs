@@ -46,7 +46,7 @@ fragment F on Issue {
   subIssues(first: 1) { totalCount }
   comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
   timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
-  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
 
@@ -110,6 +110,8 @@ export function parseReadResponse(data) {
           number: p.number,
           state: p.state,
           branch: p.headRefName ?? "",
+          // A pull request from a fork is never the Factory's: unread counts as a fork.
+          fork: p.isCrossRepository !== false,
           head: p.headRefOid,
           // The head commit's checks and statuses together: SUCCESS, FAILURE,
           // ERROR, PENDING or EXPECTED; null when it has none yet.
@@ -703,6 +705,13 @@ export function createGithubTracker({ gh, repo }) {
       // Closed first: a close that fails is tried again by the next sweep without a second comment.
       api(issuePath(issue), "-X", "PATCH", "-f", "state=closed", "-f", "state_reason=completed");
       tracker.comment(issue, comment);
+    },
+
+    /** Closes a pull request (it is never merged and its branch is kept), then says why in one comment. */
+    closePull(pull, comment) {
+      // Closed first: a close that fails is tried again by the next sweep without a second comment.
+      api(`repos/${repo}/pulls/${Number(pull)}`, "-X", "PATCH", "-f", "state=closed");
+      tracker.comment(pull, comment);
     },
 
     defaultBranch() {

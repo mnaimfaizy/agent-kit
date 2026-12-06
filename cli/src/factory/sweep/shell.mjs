@@ -129,6 +129,7 @@ export function runSweep({
   }
   if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
   if (!off) attachSplitParents(read, tracker, log);
+  if (!off) attachPullComments(read, tracker, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
   const planned = sweep({
@@ -162,7 +163,9 @@ export function runSweep({
     } catch (err) {
       // A cancel that fails does not hold the Claim: the run may already be
       // gone, and a result it still posts is ignored by its nonce.
-      if (action.type !== "cancel-stage") failed.add(action.issue);
+      // Nor does a close of a superseded pull request: it never holds the task's move.
+      if (action.type !== "cancel-stage" && action.type !== "close-superseded")
+        failed.add(action.issue);
       const message = err instanceof Error ? err.message : String(err);
       log(`#${action.issue} ${action.type} failed: ${message}`);
       results.push({ action, status: "failed", error: message });
@@ -229,6 +232,8 @@ function apply(action, { tracker, engine, clock, log }) {
       return;
     case "split":
       return applySplit(action, tracker);
+    case "close-superseded":
+      return tracker.closePull(action.pull, action.body);
     case "close-parent":
       return tracker.closeIssue(action.parent, renderCloseComment(action.children));
     case "merge":
@@ -296,6 +301,35 @@ function applySplit(action, tracker) {
       children: action.entries.map((e) => ({ number: numbers.get(e.index), title: e.title })),
     }),
   );
+}
+
+/**
+ * The comments of each pull request that could be closed as superseded (#685): an open pull
+ * request of the task on an earlier Attempt's branch, while a later Attempt's pull request is
+ * open too. The core closes one only when it has read its comments, so a failed read leaves
+ * `comments` unset and the pull request is left alone this sweep.
+ */
+function attachPullComments(read, tracker, log) {
+  if (typeof tracker.readComments !== "function") return;
+  for (const issue of read.issues ?? []) {
+    const attemptOf = (p) =>
+      new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`).exec(p.branch ?? "")?.[1];
+    const open = (issue.pulls ?? []).filter(
+      (p) => p.state === "OPEN" && attemptOf(p) !== undefined,
+    );
+    if (open.length < 2) continue;
+    const newest = Math.max(...open.map((p) => Number(attemptOf(p))));
+    for (const p of open) {
+      if (Number(attemptOf(p)) >= newest || p.fork !== false) continue;
+      try {
+        p.comments = tracker.readComments(p.number);
+      } catch (error) {
+        log(
+          `notice #${issue.number}: the comments of pull request #${p.number} could not be read (${error instanceof Error ? error.message : error}); it is not closed this sweep`,
+        );
+      }
+    }
+  }
 }
 
 /**

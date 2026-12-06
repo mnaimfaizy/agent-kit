@@ -1,0 +1,84 @@
+{
+  "note": "A check-failed rebuild.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:building"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=900 expires=2026-12-02T10:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:check-failed v=1 stage=qa head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nfailed"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=failed -->"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b8 stage=build attempt=2 run=900 expires=2026-12-02T12:15:00Z -->"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 8,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS",
+            "fork": false,
+            "comments": []
+          },
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-2",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "ci": "SUCCESS",
+            "fork": false
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "building",
+      "to": "reviewing",
+      "reason": "head-verified"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 4,
+      "reason": "done"
+    },
+    {
+      "type": "close-superseded",
+      "issue": 7,
+      "pull": 8,
+      "by": 9,
+      "attempt": 2,
+      "body": "<!-- factory:note v=1 reason=superseded-by-9 -->\nThis pull request was replaced by pull request #9 (Attempt 2) and is closed by the Factory. Its branch is kept, and a person can reopen it."
+    }
+  ]
+}
