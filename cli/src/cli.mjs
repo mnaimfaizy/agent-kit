@@ -362,9 +362,9 @@ Options for factory dashboard (reads only; serves on 127.0.0.1, never elsewhere)
   --port <n>      The port on 127.0.0.1 (default 7705; 0 picks a free one).
   --interval <t>  How often to read the tracker: 90s, 2m (default 2m; at least 10s).
   --once          Read once, write factory-dashboard.html here and exit.
-  Token: AGENT_KIT_DASHBOARD_TOKEN (fine-grained, read only: Issues, Pull requests,
-  Commit statuses, Contents, Variables; Actions for the Workflow engine's run
-  links), else your own gh login. Never the engine's token.
+  Token: AGENT_KIT_DASHBOARD_TOKEN (a fine-grained token that can only read; its
+  permissions are in docs/factory/dashboard.md), else your own gh login. Never
+  the engine's token.
 Exit codes: 0 stopped (or wrote the file), 1 the first read failed with --once, 2 usage error.
 
 Options for factory stop (cancels workflow runs only; needs a gh login with
@@ -610,7 +610,7 @@ export async function main(argv, io) {
       !["sweep", "setup", "report", "dashboard", "stop", "run"].includes(rest[0])
     ) {
       stderr(
-        "factory takes `sweep`, `setup`, `report`, `dashboard`, `stop` or `run`, as in: agent-kit factory setup",
+        "factory takes `sweep`, `setup`, `report`, `stop` or `run`, or `dashboard`, as in: agent-kit factory setup",
       );
       return 2;
     }

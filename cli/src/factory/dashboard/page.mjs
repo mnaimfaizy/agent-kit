@@ -61,7 +61,7 @@ const draw = (state) => {
   root.replaceChildren();
   const banner = document.getElementById("banner");
   banner.replaceChildren();
-  if (state.error) banner.append(h("div", { class: "banner" }, "Stale: the last read failed (" + state.error + "). Showing the data from " + (state.model ? Object.values(state.model.repos)[0].readAt : "no read yet") + "."));
+  if (state.error) banner.append(h("div", { class: "banner" }, "Stale: the last read failed (" + state.error + "). Showing the read of " + (state.model ? Object.values(state.model.repos)[0].readAt : "no read yet") + "."));
   if (!state.model) { root.append(h("p", { class: "muted" }, "Reading the tracker...")); return; }
   for (const repo of Object.values(state.model.repos)) {
     root.append(h("h1", null, repo.repo), h("p", { class: "muted" }, "Read at " + repo.readAt));
