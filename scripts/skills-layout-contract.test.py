@@ -26,6 +26,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -214,6 +215,18 @@ def test_npx_skills_lists_exactly_the_portable_skills() -> None:
     )
 
 
+def test_review_and_audit_restore_only_linked_skill_sources() -> None:
+    """The review and audit restore each skills/<name> a base .agents/skills link points at.
+
+    Never the root skills/ whole: in a Consumer that is their own folder.
+    """
+    for name in ("agent-review-reusable.yml", "security-audit-reusable.yml"):
+        text = (WORKFLOWS / name).read_text(encoding="utf-8")
+        assert not re.search(r"^\s*skills \\$", text, re.M), f"{name} restores the whole root skills/"
+        assert 'git ls-tree --full-tree -z "$RUNTIME_SHA" -- .agents/skills/' in text, name
+        assert 'restore_from_base "${target#../../}"' in text, name
+
+
 def test_npx_skills_hides_a_maintainer_skill(tmp_path: Path) -> None:
     # The same layout in miniature, with a Maintainer skill: the CLI must offer
     # the Portable skill once and never the one marked internal.
@@ -242,4 +255,10 @@ if __name__ == "__main__":
     test_no_workflow_of_this_repository_reads_a_skill_through_a_link()
     test_callers_of_skill_reading_workflows_pass_the_skills_source()
     test_npx_skills_lists_exactly_the_portable_skills()
-    print("skills layout contract: ok (run under pytest for the Maintainer-skill probe)")
+    test_review_and_audit_restore_only_linked_skill_sources()
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            test_npx_skills_hides_a_maintainer_skill(Path(tmp))
+        except pytest.skip.Exception as skipped:
+            print(f"skipped the Maintainer-skill probe: {skipped}")
+    print("skills layout contract: ok")

@@ -6,10 +6,11 @@
 // The links are written as git objects, so the test needs no symlink support.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { readHandIn, SKILL_FILES } from "../cli/src/deep-scan/agent.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { resolveTreeLinks } from "../cli/src/factory/run/tree-links.mjs";
 
@@ -38,6 +39,10 @@ before(() => {
     ok(["update-index", "--add", "--cacheinfo", `${mode},${oid},${path}`]);
   add("100644", blob("# code review\n"), "skills/code-review/SKILL.md");
   add("120000", blob("../../skills/code-review"), ".agents/skills/code-review");
+  for (const name of SKILL_FILES) {
+    add("100644", blob(`# ${name}\n`), `skills/security-audit/${name}`);
+  }
+  add("120000", blob("../../skills/security-audit"), ".agents/skills/security-audit");
   add("120000", blob("../.agents/skills"), ".claude/skills");
   add("120000", blob("../../../outside"), ".agents/skills/escape");
   add("120000", blob("/etc"), ".agents/skills/absolute");
@@ -65,10 +70,32 @@ describe("resolveTreeLinks", () => {
     );
   });
 
+  it("reads by path from the repository root when run from a subdirectory", () => {
+    mkdirSync(join(dir, "skills"), { recursive: true });
+    const fromSub = (args) => systemRunner("git", ["-C", join(dir, "skills"), ...args]);
+    assert.equal(
+      resolveTreeLinks(fromSub, commit, ".claude/skills/code-review/SKILL.md"),
+      "skills/code-review/SKILL.md",
+    );
+  });
+
   it("refuses a link out of the repository, an absolute one, a loop, and a missing path", () => {
     assert.equal(resolveTreeLinks(git, commit, ".claude/skills/escape/x"), null);
     assert.equal(resolveTreeLinks(git, commit, ".claude/skills/absolute/passwd"), null);
     assert.equal(resolveTreeLinks(git, commit, ".agents/skills/loop/x"), null);
     assert.equal(resolveTreeLinks(git, commit, ".claude/skills/nope/SKILL.md"), null);
+  });
+});
+
+describe("deep-scan readHandIn", () => {
+  it("reads the security-audit skill through the .claude/skills link", () => {
+    const res = readHandIn({ runner: systemRunner, root: dir, ref: commit, branch: "main" });
+    // The fixture has no Threat pack, so the read stops there, after the skill.
+    const refused = res.refused ?? [];
+    assert.ok(
+      refused.every((line) => !line.includes("security-audit skill")),
+      refused.join("\n"),
+    );
+    if (res.handIn) assert.equal(res.handIn.skill["DEEP.md"], "# DEEP.md\n");
   });
 });

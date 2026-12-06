@@ -26,7 +26,7 @@ export function resolveTreeLinks(git, commit, path) {
   let hops = 0;
   for (let i = 0; i < parts.length; i++) {
     const prefix = parts.slice(0, i + 1).join("/");
-    const listed = git(["ls-tree", "-z", commit, "--", prefix]);
+    const listed = git(["ls-tree", "--full-tree", "-z", commit, "--", prefix]);
     if (listed.status !== 0) return null;
     const entry = listed.stdout.split("\0").find((e) => e.endsWith(`\t${prefix}`));
     if (!entry) return null;

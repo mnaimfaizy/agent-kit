@@ -15,7 +15,7 @@
 # First shipped in v1.0.0-alpha.11; earlier tags have no such file. Format 2
 # from the release that moved Portable skills into skills/.
 
-format-2: older agent-kit CLIs stop here. Update the agent-kit CLI first: npx @mnaimfaizy/agent-kit@latest
+format-2: older agent-kit CLIs stop here. Update the agent-kit CLI first, then run upgrade again.
 
 skills/code-review/ -> .claude/skills/code-review/
 skills/security-audit/ -> .claude/skills/security-audit/

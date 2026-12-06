@@ -618,8 +618,6 @@ jobs:
           # Claude Code auto-loads AGENTS.md / CLAUDE.md and .claude/ config; the
           # remaining paths supply the audit prompt, the skill, and the hook.
           # A PR must not be able to rewrite the instructions that audit it.
-          # The root skills/ is a skill source tree .agents/skills/ entries can
-          # link into (ADR 0049); a path through a link is never restored.
           for path in \
             AGENTS.md \
             CLAUDE.md \
@@ -627,7 +625,6 @@ jobs:
             .github/agent-runtime \
             .github/security-audit/prompt.md \
             .agents/skills \
-            skills \
             "$SKILL_DIR" \
             "$AUDIT_PROMPT_PATH" \
             "$THREAT_MODEL_PATH" \
@@ -635,6 +632,21 @@ jobs:
           do
             restore_from_base "$path"
           done
+
+          # A skill .agents/skills/ links into the root skills/ (Agent-kit's own
+          # layout, ADR 0049) is read through that link, and a restore skips any
+          # path that resolves through one: restore each skills/<name> a link at
+          # base points at. Only those: a Consumer's own skills/ folder is theirs.
+          while IFS= read -r -d '' entry; do
+            case "$entry" in
+              "120000 "*) ;;
+              *) continue ;;
+            esac
+            target="$(git cat-file blob "$RUNTIME_SHA:${entry#*$'\t'}")"
+            if [[ "$target" =~ ^\.\./\.\./skills/[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]]; then
+              restore_from_base "${target#../../}"
+            fi
+          done < <(git ls-tree --full-tree -z "$RUNTIME_SHA" -- .agents/skills/)
 
           # Root paths are not enough. Claude Code loads CLAUDE.md / CLAUDE.local.md
           # from subdirectories on demand and reads .claude/rules recursively.

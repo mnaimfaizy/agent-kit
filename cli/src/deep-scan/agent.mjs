@@ -13,6 +13,7 @@ import { firstLine } from "../exec.mjs";
 import { adapterFor, DEFAULT_HARNESS } from "../harness/adapters.mjs";
 import { checkSafePath, UnsafePathError } from "../safe-paths.mjs";
 import { isMapping, parseYamlSubset, stripBom } from "../yaml-subset.mjs";
+import { resolveTreeLinks } from "../factory/run/tree-links.mjs";
 import { textFor } from "./harness-text.mjs";
 
 /** Where a Consumer's security-audit skill lives, as Agent-kit installs it. */
@@ -115,7 +116,13 @@ export function readHandIn({ runner, root, ref, branch }) {
   const skill = {};
   for (const name of SKILL_FILES) {
     const path = `${SKILL_DIR}/${name}`;
-    const r = read(path);
+    let r = read(path);
+    if (!("error" in r) && r.text === null) {
+      // A path through a link in the tree (Agent-kit's own `.claude/skills`, ADR 0049).
+      const git = (args) => runner("git", ["-C", root, ...args]);
+      const real = resolveTreeLinks(git, ref, path);
+      if (real !== null && real !== path) r = read(real);
+    }
     if ("error" in r) return { refused: [`Could not read ${path} on ${branch}: ${r.error}`] };
     if (r.text === null) {
       return {

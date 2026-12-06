@@ -54,7 +54,7 @@ const MAPPED = "v1.0.0-alpha.13";
 const TOO_NEW = "v1.0.0-alpha.26";
 const MAPPED_MANIFEST = [
   "# manifest",
-  "format-2: older agent-kit CLIs stop here. Update the agent-kit CLI first.",
+  "format-2: older agent-kit CLIs stop here. Update the agent-kit CLI first, then run upgrade again.",
   "skills/code-review/ -> .claude/skills/code-review/",
   "skills/new-skill/ -> .claude/skills/new-skill/",
   ".github/agent-runtime/",
@@ -916,6 +916,9 @@ describe("the shipped manifest", () => {
       "format-2: x\nskills/a/ -> .github/agent-runtime/\n",
       "format-2: x\ndocs/ -> .claude/skills/docs/\n",
       "format-2: x\nskills/../ -> .claude/skills/x/\n",
+      "format-2: x\nskills/../ -> .claude/skills/../\n",
+      "format-2: x\nskills/./ -> .claude/skills/./\n",
+      "format-2: x\nskills/.git/ -> .claude/skills/.git/\n",
     ]) {
       assert.throws(() => parseKitOwnedManifest(bad), /is not a permitted Kit-owned path/, bad);
       assert.throws(

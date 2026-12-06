@@ -287,7 +287,7 @@ jobs:
       - run: npx --yes @mnaimfaizy/agent-kit@1.0.0-beta.18 doctor --ci
 ```
 
-Pin the CLI version as you pin actions; any CLI version checks any tag from `v1.0.0-alpha.11`. Tags before that have no `kit-owned-paths.txt`, and the CLI refuses them: follow that tag's own `docs/adopt.md` instead.
+Pin the CLI version as you pin actions, and bump it with the tag. A CLI checks any tag from `v1.0.0-alpha.11` up to its own release; a tag whose `kit-owned-paths.txt` starts with a `format-2:` line (the first release after `1.0.0-beta.18`) needs a CLI from that release or later, and an older one refuses it, quoting that line. Tags before `v1.0.0-alpha.11` have no `kit-owned-paths.txt`, and the CLI refuses them: follow that tag's own `docs/adopt.md` instead.
 
 ## The Factory (optional)
 
@@ -333,7 +333,7 @@ It does steps 1 to 3 below for you and changes only local files: it replaces eac
 **By hand:**
 
 1. Re-run step 3 with the new tag. It replaces each Kit-owned path whole, so files the kit removed are gone too.
-2. Delete any Kit-owned path the old tag's `kit-owned-paths.txt` lists and the new one does not.
+2. Delete any Kit-owned path the old tag's `kit-owned-paths.txt` lists and the new one does not. Compare destinations: for a line with `->`, the path after it; for any other line, the line itself. So `skills/x/ -> .claude/skills/x/` in the new tag still lists `.claude/skills/x/`.
 3. Bump every `uses: …@<tag>` to the new tag in the same commit.
 4. Diff your Callers against the new `examples/` for new or renamed inputs and secrets.
 

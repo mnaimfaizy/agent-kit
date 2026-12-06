@@ -8,7 +8,7 @@ In a **Team Run**, each teammate's Chief of Staff keeps its own gitignored run f
 
 Recorded in [#306](https://github.com/mnaimfaizy/agent-kit/issues/306), with [#310](https://github.com/mnaimfaizy/agent-kit/issues/310) and [#312](https://github.com/mnaimfaizy/agent-kit/issues/312), on the wayfinder map [#302](https://github.com/mnaimfaizy/agent-kit/issues/302).
 
-The run folder is gitignored because briefs and logs quote issue text and command output the human has not chosen to publish ([DESIGN.md](../../skills/orchestrate/DESIGN.md#the-run-folder)). On a public repository a Shared Board is the open web. A shared store would publish exactly what the run folder keeps back, so the tracker gets a projection, and the run's state stays where `--resume` and verification already read it.
+The run folder is gitignored because briefs and logs quote issue text and command output the human has not chosen to publish ([DESIGN.md](../../.claude/skills/orchestrate/DESIGN.md#the-run-folder)). On a public repository a Shared Board is the open web. A shared store would publish exactly what the run folder keeps back, so the tracker gets a projection, and the run's state stays where `--resume` and verification already read it.
 
 ## Considered Options
 

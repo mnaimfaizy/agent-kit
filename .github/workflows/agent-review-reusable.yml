@@ -532,20 +532,31 @@ jobs:
           # A PR must not be able to rewrite the instructions reviewing it, nor the
           # read-confinement hook. Claude Code auto-loads AGENTS.md / CLAUDE.md and
           # .claude/; the skill is the review policy; agent-runtime holds the hook.
-          # The root skills/ is a skill source tree: .agents/skills/ entries can
-          # link into it (Agent-kit's own layout, ADR 0049), and a restore skips
-          # any path that resolves through a link, so it is restored itself.
           for path in \
             AGENTS.md \
             CLAUDE.md \
             .claude \
             .github/agent-runtime \
             .agents/skills \
-            skills \
             "$SKILL_PATH"
           do
             restore_from_base "$path"
           done
+
+          # A skill .agents/skills/ links into the root skills/ (Agent-kit's own
+          # layout, ADR 0049) is read through that link, and a restore skips any
+          # path that resolves through one: restore each skills/<name> a link at
+          # base points at. Only those: a Consumer's own skills/ folder is theirs.
+          while IFS= read -r -d '' entry; do
+            case "$entry" in
+              "120000 "*) ;;
+              *) continue ;;
+            esac
+            target="$(git cat-file blob "$RUNTIME_SHA:${entry#*$'\t'}")"
+            if [[ "$target" =~ ^\.\./\.\./skills/[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]]; then
+              restore_from_base "${target#../../}"
+            fi
+          done < <(git ls-tree --full-tree -z "$RUNTIME_SHA" -- .agents/skills/)
 
           # The list above names root paths only. Claude Code also loads CLAUDE.md /
           # CLAUDE.local.md from subdirectories on demand and reads .claude/rules
