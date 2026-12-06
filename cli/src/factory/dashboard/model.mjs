@@ -1,0 +1,77 @@
+// The Factory dashboard's model, pure: what the tracker read says, as plain data the page renders.
+// Keyed by repository, so a later slice can hold several (one in v1). Each panel is one key under
+// `panels`; a later slice adds its own beside `running` and touches nothing here.
+//
+// What is running now comes from `liveClaimsOf()` (the sweep's own predicate), the Engine lease
+// and the Kill switch. Nothing here reads a clock, the Sink or the network.
+
+import { standingLease } from "../engine/lease.mjs";
+import { liveClaimsOf } from "../sweep/sweep-core.mjs";
+import { runOfClaim } from "./actions-run.mjs";
+
+export const DASHBOARD_SCHEMA = "factory-dashboard/1";
+export const WORKFLOW = "workflow";
+export const ORCHESTRATE = "orchestrate";
+
+/**
+ * @param {{
+ *   issues: object[], statuses?: object, config?: object,
+ *   killSwitch: string | null, control: { number: number, comments: object[] } | null,
+ *   identities: { workflow: string, orchestrate: string | null },
+ *   runs?: Record<string, object[] | { error: string }>,
+ *   warnings?: string[],
+ * }} read
+ * @param {{ repo: string, now: number }} options
+ */
+export function dashboardOf(read, { repo, now }) {
+  const warnings = [...(read.warnings ?? [])];
+  const tracker = { issues: read.issues ?? [], statuses: read.statuses ?? {} };
+  const claims = [];
+  const checks = [];
+  for (const [name, identity] of Object.entries(read.identities)) {
+    if (!identity) continue;
+    const live = liveClaimsOf({
+      read: tracker,
+      config: read.config,
+      engine: { name, identity },
+      now,
+    });
+    claims.push(...live.claims);
+    checks.push(...live.checks);
+  }
+  claims.sort((a, b) => a.issue - b.issue || Date.parse(a.claimedAt) - Date.parse(b.claimedAt));
+  checks.sort((a, b) => a.issue - b.issue || a.stage.localeCompare(b.stage));
+  const runs = read.runs ?? {};
+  const withRun = claims.map((claim) => {
+    if (claim.engine !== WORKFLOW) return claim;
+    const listed = runs[claim.stage];
+    if (listed === undefined) return { ...claim, actionsRun: { unread: "not read" } };
+    if (!Array.isArray(listed)) return { ...claim, actionsRun: { unread: listed.error } };
+    return { ...claim, actionsRun: runOfClaim(listed, claim.claim) };
+  });
+  const lease = read.identities.orchestrate
+    ? standingLease(read.control?.comments ?? [], now, read.identities.orchestrate)
+    : null;
+  return {
+    schema: DASHBOARD_SCHEMA,
+    repos: {
+      [repo]: {
+        repo,
+        readAt: new Date(now).toISOString(),
+        warnings,
+        panels: {
+          running: {
+            claims: withRun,
+            checks,
+            workflow: { killSwitch: read.killSwitch ?? null },
+            orchestrate: {
+              identity: read.identities.orchestrate ?? null,
+              lease: lease ? { id: lease.id, host: lease.host, expires: lease.expires } : null,
+              controlIssue: read.control?.number ?? null,
+            },
+          },
+        },
+      },
+    },
+  };
+}

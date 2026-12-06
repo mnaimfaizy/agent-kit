@@ -1,0 +1,143 @@
+// What the Factory dashboard reads of the tracker, once, and nothing else. Every call is a `gh`
+// GET or a GraphQL query; nothing is posted (a `-f` field on `gh api graphql` is a query
+// variable). Never the Sink (ADR 0044). The reads run one after another, so a tab or a slow
+// poll never makes two at once (GitHub's secondary limits).
+//
+// A failure of the tracker read itself (the issues) throws: the server then keeps its last good
+// read as stale. A failure of a smaller read (the config, the Kill switch, the lease, a Stage's
+// Actions runs) becomes a warning or an `unread` note, and the rest still shows.
+
+import { sweepKnobsFromConfig } from "../sweep/knobs.mjs";
+import { SWEEP_CONFIG_PATH } from "../sweep/run.mjs";
+import { createGithubTracker } from "../tracker/github.mjs";
+import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
+import { runsPath } from "./actions-run.mjs";
+import { dashboardOf, WORKFLOW } from "./model.mjs";
+
+const message = (error) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * @param {{
+ *   gh: (args: string[]) => { status: number | null, stdout: string, stderr: string },
+ *   repo: string,
+ *   env: Record<string, string | undefined>,
+ *   clock?: () => number,
+ *   tracker?: object,
+ * }} deps
+ * @returns {Promise<object>} the read `dashboardOf()` takes, plus `now`
+ */
+export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given }) {
+  const tracker = given ?? createGithubTracker({ gh, repo });
+  const warnings = [];
+  const now = clock();
+
+  const state = tracker.readState();
+  const read = { issues: state.issues ?? [] };
+  if (state.truncated?.length) {
+    warnings.push(
+      `more than 100 open issues in ${state.truncated.join(", ")}: the rest are not shown`,
+    );
+  }
+  const heads = read.issues
+    .flatMap((i) =>
+      (i.pulls ?? [])
+        .filter((p) => p.state !== "CLOSED" && p.state !== "MERGED")
+        .map((p) => p.head),
+    )
+    .filter(Boolean);
+  try {
+    read.statuses = heads.length ? tracker.readHeadStatuses(heads) : {};
+  } catch (error) {
+    read.statuses = {};
+    warnings.push(`pending Stage checks unread (${message(error)})`);
+  }
+
+  // The `minutes` that decide "overdue", from the config on the default branch.
+  let config;
+  try {
+    const text = tracker.readFile(SWEEP_CONFIG_PATH, tracker.defaultBranch());
+    const knobs = sweepKnobsFromConfig(text);
+    config = knobs.value;
+    for (const problem of knobs.problems) warnings.push(`${SWEEP_CONFIG_PATH}: ${problem}`);
+  } catch (error) {
+    warnings.push(
+      `${SWEEP_CONFIG_PATH} unread (${message(error)}): the default minutes decide overdue`,
+    );
+  }
+
+  // The Kill switch is the repository variable: the tracker's word, never this shell's environment.
+  let killSwitch = null;
+  const variable = gh([
+    "api",
+    `repos/${repo}/actions/variables/AGENT_KIT_FACTORY_ENABLED`,
+    "--jq",
+    ".value",
+  ]);
+  if (variable.status === 0)
+    killSwitch = variable.stdout.replace(/\n$/, "") === "true" ? "true" : "false";
+  else warnings.push("the Kill switch variable was not readable (needs Variables: read)");
+
+  // The Orchestrate engine writes as a login the tracker alone cannot name.
+  let orchestrate = env.AGENT_KIT_FACTORY_IDENTITY || null;
+  if (!orchestrate) {
+    const who = gh(["api", "user", "--jq", ".login"]);
+    if (who.status === 0 && who.stdout.trim()) orchestrate = who.stdout.trim();
+    else warnings.push("who the Orchestrate engine is could not be read: its Claims are not shown");
+  }
+
+  let control = null;
+  try {
+    control = tracker.readControl();
+  } catch (error) {
+    warnings.push(`the control issue is unread (${message(error)}): no Engine lease is shown`);
+  }
+
+  const identities = { workflow: WORKFLOW_IDENTITY, orchestrate };
+  return { ...read, config, killSwitch, control, identities, warnings, now };
+}
+
+/**
+ * Adds each Workflow-engine Stage's Actions runs to a read: one listing per distinct Stage of a
+ * live Claim, newest first. A listing that fails (no Actions: read) is noted per Stage.
+ * Called with the claims `dashboardOf()` found, so only Stages that are running are listed.
+ */
+export function readRuns({ gh, repo, stages }) {
+  const runs = {};
+  for (const stage of stages) {
+    const listed = gh(["api", runsPath(repo, stage)]);
+    if (listed.status !== 0) {
+      runs[stage] = {
+        error: `Actions runs unread (needs Actions: read): ${String(listed.stderr).trim().slice(0, 160)}`,
+      };
+      continue;
+    }
+    try {
+      runs[stage] = JSON.parse(listed.stdout || "{}").workflow_runs ?? [];
+    } catch {
+      runs[stage] = { error: "Actions runs unread (not JSON)" };
+    }
+  }
+  return runs;
+}
+
+/**
+ * One whole read, to the model: the tracker, then the Actions runs of the Stages that have a live
+ * Workflow-engine Claim. Throws when the tracker itself could not be read.
+ */
+export function readModel(deps) {
+  const read = readDashboard(deps);
+  const options = { repo: deps.repo, now: read.now };
+  const first = dashboardOf(read, options);
+  const stages = [
+    ...new Set(
+      first.repos[deps.repo].panels.running.claims
+        .filter((c) => c.engine === WORKFLOW)
+        .map((c) => c.stage),
+    ),
+  ];
+  if (!stages.length) return first;
+  return dashboardOf(
+    { ...read, runs: readRuns({ gh: deps.gh, repo: deps.repo, stages }) },
+    options,
+  );
+}

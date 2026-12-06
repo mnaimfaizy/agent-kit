@@ -1,0 +1,603 @@
+// The Factory dashboard (#718, part of #705): the read, the model, the page and the local
+// server, over fixtures and a fake `gh`. Nothing reaches GitHub; every server binds port 0 on
+// 127.0.0.1 and is closed.
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { main as runCli } from "../cli/src/cli.mjs";
+import {
+  parseInterval,
+  parsePort,
+  runFactoryDashboard,
+  DEFAULT_INTERVAL_MS,
+} from "../cli/src/factory/dashboard/command.mjs";
+import { dashboardOf } from "../cli/src/factory/dashboard/model.mjs";
+import { renderPage } from "../cli/src/factory/dashboard/page.mjs";
+import { readModel } from "../cli/src/factory/dashboard/read.mjs";
+import { runOfClaim, runsPath } from "../cli/src/factory/dashboard/actions-run.mjs";
+import { startDashboardServer } from "../cli/src/factory/dashboard/server.mjs";
+import { createWorkflowEngine, isClaimRun } from "../cli/src/factory/engine/workflow-engine.mjs";
+
+const BOT = "github-actions[bot]";
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+const HEAD = "c".repeat(40);
+const TOKEN = "github_pat_SECRET_dashboard_token_123";
+
+const claimBody = ({
+  nonce,
+  stage = "build",
+  attempt = 1,
+  run = "900",
+  expires = "2026-12-02T12:00:00Z",
+  engine = "workflow",
+}) =>
+  `<!-- factory:claim v=1 engine=${engine} claim=${nonce} stage=${stage} attempt=${attempt} run=${run} expires=${expires} -->`;
+const comment = (id, body, createdAt, author = BOT) => ({ id, author, body, createdAt });
+const leaseBody = `<!-- factory:engine v=1 id=abc host=laptop expires=2026-12-02T10:09:00Z -->`;
+
+const issues = () => [
+  {
+    number: 7,
+    title: "Fresh build",
+    labels: ["factory:building"],
+    comments: [comment(1, claimBody({ nonce: "n7", run: "901" }), "2026-12-02T09:50:00Z")],
+  },
+  {
+    // claimed three hours ago: past the default Stage minutes, so overdue
+    number: 8,
+    title: "Stuck build <b>x</b>",
+    labels: ["factory:building"],
+    comments: [
+      comment(
+        1,
+        claimBody({ nonce: "n8", expires: "2026-12-02T12:00:00Z" }),
+        "2026-12-02T06:00:00Z",
+      ),
+    ],
+  },
+  {
+    number: 9,
+    title: "Orchestrate plan",
+    labels: ["factory:planning"],
+    comments: [
+      comment(
+        1,
+        claimBody({ nonce: "o9", stage: "plan", engine: "orchestrate" }),
+        "2026-12-02T09:55:00Z",
+        "maintainer",
+      ),
+    ],
+  },
+  {
+    number: 5,
+    title: "Checking",
+    labels: ["factory:checking"],
+    comments: [
+      comment(
+        1,
+        `${claimBody({ nonce: "n5" }).replace(" -->", " released=done -->")}`,
+        "2026-12-02T08:00:00Z",
+      ),
+    ],
+    pulls: [{ number: 50, state: "OPEN", branch: "factory/5/attempt-1", head: HEAD }],
+  },
+];
+
+const fakeTracker = (overrides = {}) => ({
+  readState: () => ({ issues: issues() }),
+  readHeadStatuses: () => ({
+    [HEAD]: [
+      { context: "factory/qa", state: "pending", creator: BOT, createdAt: "2026-12-02T09:59:00Z" },
+    ],
+  }),
+  defaultBranch: () => "main",
+  readFile: () => null,
+  readControl: () => ({
+    number: 3,
+    comments: [{ id: 1, author: "maintainer", body: leaseBody, createdAt: "2026-12-02T09:00:00Z" }],
+  }),
+  ...overrides,
+});
+
+const runs = [
+  {
+    id: 1,
+    display_title: "Build #8 claim=n8",
+    status: "in_progress",
+    conclusion: null,
+    html_url: "https://github.com/o/r/actions/runs/1",
+  },
+  {
+    id: 2,
+    display_title: "Build #7 claim=n7",
+    status: "queued",
+    conclusion: null,
+    html_url: "https://github.com/o/r/actions/runs/2",
+  },
+  {
+    id: 3,
+    display_title: "Build #7 claim=n77",
+    status: "completed",
+    conclusion: "success",
+    html_url: "https://example.com/not-github",
+  },
+];
+
+const fakeGh =
+  ({ log = [], killSwitch = "true", runsStatus = 0 } = {}) =>
+  (args) => {
+    log.push(args);
+    const path = args.join(" ");
+    if (path.includes("actions/variables/AGENT_KIT_FACTORY_ENABLED"))
+      return { status: 0, stdout: `${killSwitch}\n`, stderr: "" };
+    if (path.includes("/actions/workflows/")) {
+      return runsStatus === 0
+        ? { status: 0, stdout: JSON.stringify({ workflow_runs: runs }), stderr: "" }
+        : { status: 1, stdout: "", stderr: "HTTP 403: Resource not accessible" };
+    }
+    if (path.startsWith("api user")) return { status: 0, stdout: "maintainer\n", stderr: "" };
+    return { status: 1, stdout: "", stderr: `unexpected: ${path}` };
+  };
+
+const model = (tracker = fakeTracker(), gh = fakeGh()) =>
+  readModel({ gh, repo: "o/r", env: {}, clock: () => NOW, tracker });
+const running = (m) => m.repos["o/r"].panels.running;
+
+test("the model is keyed by repository and holds the panel under its own key", () => {
+  const m = model();
+  assert.equal(m.schema, "factory-dashboard/1");
+  assert.deepEqual(Object.keys(m.repos), ["o/r"]);
+  assert.deepEqual(Object.keys(m.repos["o/r"].panels), ["running"]);
+});
+
+test("each live Claim shows task, Stage, Attempt, engine, claimed at and expires at, from liveClaimsOf", () => {
+  const claims = running(model()).claims;
+  assert.deepEqual(
+    claims.map((c) => [c.issue, c.stage, c.attempt, c.engine]),
+    [
+      [7, "build", 1, "workflow"],
+      [8, "build", 1, "workflow"],
+      [9, "plan", 1, "orchestrate"],
+    ],
+  );
+  const first = claims[0];
+  assert.equal(first.claimedAt, "2026-12-02T09:50:00Z");
+  assert.equal(first.expiresAt, "2026-12-02T12:00:00Z");
+  assert.equal(first.title, "Fresh build");
+});
+
+test("an overdue Claim is marked, a fresh one is not", () => {
+  const claims = running(model()).claims;
+  assert.deepEqual(
+    claims.map((c) => c.overdue),
+    [false, true, false],
+  );
+});
+
+test("a pending Stage check on a checking task is listed", () => {
+  const { checks } = running(model());
+  assert.equal(checks.length, 1);
+  assert.deepEqual([checks[0].issue, checks[0].stage, checks[0].head], [5, "qa", HEAD]);
+});
+
+test("the Orchestrate engine shows the Engine lease, the Workflow engine the Kill switch", () => {
+  const r = running(model());
+  assert.equal(r.orchestrate.lease.host, "laptop");
+  assert.equal(r.workflow.killSwitch, "true");
+  assert.equal(
+    running(model(fakeTracker(), fakeGh({ killSwitch: "false" }))).workflow.killSwitch,
+    "false",
+  );
+  // a lease written by someone else is not the engine's
+  const planted = fakeTracker({
+    readControl: () => ({
+      number: 3,
+      comments: [{ id: 1, author: "mallory", body: leaseBody, createdAt: "2026-12-02T09:00:00Z" }],
+    }),
+  });
+  assert.equal(running(model(planted)).orchestrate.lease, null);
+});
+
+test("on the Workflow engine a Claim shows its Stage's Actions run, found by the exact claim suffix", () => {
+  const [seven, eight, orchestrate] = running(model()).claims;
+  assert.deepEqual(seven.actionsRun, {
+    id: 2,
+    status: "queued",
+    conclusion: null,
+    url: "https://github.com/o/r/actions/runs/2",
+  });
+  assert.equal(eight.actionsRun.status, "in_progress");
+  assert.equal("actionsRun" in orchestrate, false);
+});
+
+test("a run whose title only starts the nonce is not the Claim's run, and a non-GitHub link is dropped", () => {
+  assert.equal(runOfClaim(runs, "n"), null);
+  assert.equal(runOfClaim(runs, "n77").url, null);
+  assert.equal(
+    runsPath("o/r", "build"),
+    "repos/o/r/actions/workflows/factory-build.yml/runs?per_page=100",
+  );
+  assert.throws(() => runsPath("o/r", "../x"));
+});
+
+test("the matcher is the one cancelStage() uses", () => {
+  const cancelled = [];
+  const engine = createWorkflowEngine({
+    gh: (args) => {
+      const path = args.join(" ");
+      if (path.includes("/cancel")) {
+        cancelled.push(Number(/runs\/(\d+)\/cancel/.exec(path)[1]));
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      return {
+        status: 0,
+        stdout: JSON.stringify({ workflow_runs: path.includes("queued") ? runs : [] }),
+        stderr: "",
+      };
+    },
+    repo: "o/r",
+    ref: () => "main",
+  });
+  for (const claim of ["n7", "n77", "n", "gone"]) {
+    cancelled.length = 0;
+    engine.cancelStage({ stage: "build", claim });
+    assert.deepEqual(
+      cancelled,
+      runs.filter((r) => isClaimRun(r, claim)).map((r) => r.id),
+      claim,
+    );
+  }
+});
+
+test("an unreadable Actions listing is noted on the Claim, and the rest still shows", () => {
+  const m = model(fakeTracker(), fakeGh({ runsStatus: 1 }));
+  const [seven] = running(m).claims;
+  assert.match(seven.actionsRun.unread, /Actions: read/);
+  assert.equal(running(m).claims.length, 3);
+});
+
+test("a smaller read that fails is a warning, not a failed read", () => {
+  const tracker = fakeTracker({
+    readControl: () => {
+      throw new Error("boom");
+    },
+    readFile: () => {
+      throw new Error("no contents");
+    },
+    readHeadStatuses: () => {
+      throw new Error("no statuses");
+    },
+  });
+  const r = model(tracker).repos["o/r"];
+  assert.equal(r.panels.running.orchestrate.lease, null);
+  assert.equal(r.warnings.length, 3);
+});
+
+test("a failed tracker read throws, and nothing is posted: every gh call is a read", () => {
+  assert.throws(
+    () =>
+      model(
+        fakeTracker({
+          readState: () => {
+            throw new Error("rate limited");
+          },
+        }),
+      ),
+    /rate limited/,
+  );
+  const log = [];
+  model(fakeTracker(), fakeGh({ log }));
+  for (const args of log)
+    assert.ok(
+      !args.includes("-X") && !args.includes("POST") && !args.includes("--method"),
+      args.join(" "),
+    );
+});
+
+test("dashboardOf is pure over a plain read, with nothing running", () => {
+  const m = dashboardOf(
+    {
+      issues: [],
+      killSwitch: null,
+      control: null,
+      identities: { workflow: BOT, orchestrate: null },
+    },
+    { repo: "o/r", now: NOW },
+  );
+  assert.deepEqual(running(m).claims, []);
+  assert.equal(running(m).orchestrate.lease, null);
+});
+
+test("the page shows the panel's data, escapes titles into text, and has no write control", () => {
+  const html = renderPage({ state: { model: model(), stale: false, error: null }, mode: "once" });
+  assert.match(html, /What's running now/);
+  assert.ok(!html.includes("<b>x</b>"), "a title is never markup");
+  assert.ok(html.includes("Stuck build \\u003cb>x\\u003c/b>"));
+  assert.ok(!/<form|<button|<input|method="post"/i.test(html));
+  assert.ok(
+    !/https?:\/\/(?!github\.com)/.test(html.replace(/http:\/\/www\.w3\.org/g, "")),
+    "no external file",
+  );
+  assert.ok(!html.includes("<script src"));
+});
+
+test("--interval is parsed, and the default is two minutes", () => {
+  assert.equal(DEFAULT_INTERVAL_MS, 120_000);
+  assert.equal(parseInterval(undefined), 120_000);
+  assert.equal(parseInterval("2m"), 120_000);
+  assert.equal(parseInterval("90s"), 90_000);
+  assert.equal(parseInterval("5s"), null);
+  assert.equal(parseInterval("soon"), null);
+  assert.equal(parsePort("0"), 0);
+  assert.equal(parsePort("70000"), null);
+});
+
+const request = (port, { method = "GET", path = "/", host } = {}) =>
+  new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: "127.0.0.1", port, method, path, headers: host ? { host } : {} },
+      (res) => {
+        let body = "";
+        res.on("data", (d) => (body += d));
+        res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body }));
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+
+const withServer = async (deps, fn) => {
+  const server = await startDashboardServer({ port: 0, intervalMs: 60_000, ...deps });
+  try {
+    await fn(server);
+  } finally {
+    await server.close();
+  }
+};
+
+test("the server binds 127.0.0.1 only, answers GET and HEAD only, and sends no CORS header", async () => {
+  await withServer({ read: () => model() }, async (server) => {
+    const bound = server.address?.() ?? null;
+    assert.equal(bound, null);
+    assert.ok(server.url.startsWith("http://127.0.0.1:"));
+    const get = await request(server.port);
+    assert.equal(get.status, 200);
+    assert.match(get.headers["content-type"], /text\/html/);
+    assert.match(get.body, /Factory dashboard/);
+    const head = await request(server.port, { method: "HEAD" });
+    assert.equal(head.status, 200);
+    assert.equal(head.body, "");
+    for (const method of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"]) {
+      const r = await request(server.port, { method });
+      assert.equal(r.status, 405, method);
+      assert.equal(r.headers.allow, "GET, HEAD");
+    }
+    for (const r of [get, head, await request(server.port, { path: "/state.json" })]) {
+      assert.ok(!Object.keys(r.headers).some((h) => h.startsWith("access-control-")));
+    }
+    assert.equal((await request(server.port, { path: "/nope" })).status, 404);
+    // a name pointed at 127.0.0.1 from another origin carries its own Host
+    assert.equal((await request(server.port, { host: "evil.example" })).status, 421);
+  });
+});
+
+test("the bind address is the loopback and no other interface", async () => {
+  const net = await import("node:net");
+  await withServer({ read: () => model() }, async (server) => {
+    const other = Object.values((await import("node:os")).networkInterfaces())
+      .flat()
+      .find((i) => i && !i.internal && i.family === "IPv4");
+    if (other) {
+      const refused = await new Promise((resolve) => {
+        const s = net.connect({ host: other.address, port: server.port });
+        s.once("connect", () => (s.destroy(), resolve(false)));
+        s.once("error", () => resolve(true));
+      });
+      assert.ok(refused, "not reachable on a LAN address");
+    }
+  });
+});
+
+test("it polls on the interval it was given, one read at a time, and pushes each change over SSE", async () => {
+  let n = 0;
+  let inFlight = 0;
+  let overlapped = false;
+  const read = async () => {
+    inFlight += 1;
+    if (inFlight > 1) overlapped = true;
+    await new Promise((r) => setTimeout(r, 15));
+    inFlight -= 1;
+    n += 1;
+    return { n };
+  };
+  await withServer({ read, intervalMs: 30 }, async (server) => {
+    const seen = await new Promise((resolve, reject) => {
+      const frames = [];
+      const req = http.get({ host: "127.0.0.1", port: server.port, path: "/events" }, (res) => {
+        assert.match(res.headers["content-type"], /text\/event-stream/);
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          for (const m of chunk.matchAll(/^data: (.*)$/gm)) frames.push(JSON.parse(m[1]));
+          if (frames.length >= 3) (req.destroy(), resolve(frames));
+        });
+      });
+      req.on("error", (e) => (frames.length >= 3 ? resolve(frames) : reject(e)));
+    });
+    assert.ok(seen.length >= 3);
+    assert.ok(seen[seen.length - 1].model.n > seen[0].model.n, "later frames carry later reads");
+    assert.equal(overlapped, false);
+  });
+});
+
+test("a failed read shows as stale data with the error, and the server keeps polling", async () => {
+  let n = 0;
+  const read = () => {
+    n += 1;
+    if (n === 2) throw new Error(`gh failed with ${TOKEN}`);
+    return { n };
+  };
+  await withServer(
+    { read, intervalMs: 20, redact: (t) => t.split(TOKEN).join("[token]") },
+    async (server) => {
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline && n < 4) await new Promise((r) => setTimeout(r, 10));
+      assert.ok(n >= 4, "it kept polling after the failure");
+    },
+  );
+  // the stale state itself
+  let calls = 0;
+  await withServer(
+    {
+      read: () => {
+        calls += 1;
+        if (calls === 1) return { ok: 1 };
+        throw new Error("rate limited");
+      },
+      intervalMs: 60_000,
+    },
+    async (server) => {
+      await server.refresh();
+      const state = JSON.parse((await request(server.port, { path: "/state.json" })).body);
+      assert.equal(state.stale, true);
+      assert.equal(state.error, "rate limited");
+      assert.deepEqual(state.model, { ok: 1 }, "the last good read stays");
+      const page = (await request(server.port)).body;
+      assert.match(page, /rate limited/);
+    },
+  );
+});
+
+test("the token reaches gh through the environment only, never the engine's, and never a response", async () => {
+  const seen = [];
+  const runner = (cmd, args, opts) => {
+    seen.push({ cmd, args, env: opts?.env });
+    return fakeGh()(args);
+  };
+  const log = [];
+  const dir = mkdtempSync(join(tmpdir(), "dash-"));
+  const code = await runFactoryDashboard({
+    runner: (cmd, args, opts) => {
+      seen.push({ cmd, args, env: opts.env });
+      return { status: 1, stdout: "", stderr: `bad credentials ${TOKEN}` };
+    },
+    env: {
+      AGENT_KIT_DASHBOARD_TOKEN: TOKEN,
+      GH_TOKEN: "ENGINE_TOKEN",
+      GITHUB_TOKEN: "ENGINE_TOKEN",
+    },
+    repo: "o/r",
+    once: true,
+    cwd: dir,
+    out: (l) => log.push(l),
+    err: (l) => log.push(l),
+  });
+  assert.equal(code, 1);
+  assert.ok(seen.length > 0);
+  for (const s of seen) {
+    assert.equal(s.env.GH_TOKEN, TOKEN);
+    assert.equal(s.env.GITHUB_TOKEN, "");
+    assert.ok(!s.args.join(" ").includes(TOKEN));
+  }
+  assert.ok(!log.join("\n").includes(TOKEN), "not in an error line");
+  assert.ok(!log.join("\n").includes("ENGINE_TOKEN"));
+  void runner;
+  // with no dashboard token, the user's own gh login: the engine's variables are blanked
+  const own = [];
+  await runFactoryDashboard({
+    runner: (cmd, args, opts) => (own.push(opts.env), { status: 1, stdout: "", stderr: "x" }),
+    env: { GH_TOKEN: "ENGINE_TOKEN" },
+    repo: "o/r",
+    once: true,
+    cwd: dir,
+    out: () => {},
+    err: () => {},
+  });
+  assert.equal(own[0].GH_TOKEN, "");
+});
+
+test("a response and an event never carry the token, and the server takes none from a request", async () => {
+  await withServer({ read: () => model() }, async (server) => {
+    const res = await new Promise((resolve) => {
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port: server.port,
+          path: `/?token=${TOKEN}`,
+          headers: { authorization: `Bearer ${TOKEN}`, "x-token": TOKEN },
+        },
+        (r) => {
+          let body = "";
+          r.on("data", (d) => (body += d));
+          r.on("end", () => resolve({ body, headers: r.headers }));
+        },
+      );
+      req.end();
+    });
+    assert.ok(!res.body.includes(TOKEN));
+    assert.ok(!JSON.stringify(res.headers).includes(TOKEN));
+    const state = (await request(server.port, { path: "/state.json" })).body;
+    assert.ok(!state.includes(TOKEN));
+  });
+});
+
+test("--once reads once, writes one self-contained HTML file and exits 0", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dash-"));
+  let reads = 0;
+  const tracker = fakeTracker({
+    readState: () => {
+      reads += 1;
+      return { issues: issues() };
+    },
+  });
+  const out = [];
+  const code = await runFactoryDashboard({
+    runner: (cmd, args) => fakeGh()(args),
+    env: {},
+    repo: "o/r",
+    once: true,
+    cwd: dir,
+    clock: () => NOW,
+    tracker,
+    out: (l) => out.push(l),
+    err: (l) => out.push(l),
+  });
+  assert.equal(code, 0);
+  assert.equal(reads, 1);
+  const file = join(dir, "factory-dashboard.html");
+  assert.deepEqual(out, [`wrote ${file}`]);
+  const html = readFileSync(file, "utf8");
+  assert.match(html, /^<!doctype html>/);
+  assert.ok(html.includes('data-mode="once"'));
+  assert.match(html, /"killSwitch":"true"/);
+  assert.ok(!/<script src|<link /.test(html), "no external file");
+});
+
+test("the command line: help lists factory dashboard beside factory report, and the flags are checked", async () => {
+  const run = async (argv, extra = {}) => {
+    const out = [];
+    const err = [];
+    const code = await runCli(argv, {
+      cwd: tmpdir(),
+      stdout: (s) => out.push(s),
+      stderr: (s) => err.push(s),
+      ...extra,
+    });
+    return { code, out: out.join("\n"), err: err.join("\n") };
+  };
+  const help = await run(["--help"]);
+  assert.match(help.out, /factory dashboard/);
+  assert.match(help.out, /Options for factory dashboard/);
+  assert.match(help.out, /--port <n>/);
+  assert.match(help.out, /--interval/);
+  assert.ok(help.out.indexOf("factory report") < help.out.indexOf("factory dashboard"));
+  assert.equal((await run(["factory", "report", "--port", "1"])).code, 2);
+  assert.equal((await run(["factory", "sweep", "--interval", "2m"])).code, 2);
+  assert.equal((await run(["factory", "dashboard", "--interval", "1s", "--repo", "o/r"])).code, 2);
+  assert.equal((await run(["factory", "dashboard", "--port", "x", "--repo", "o/r"])).code, 2);
+  assert.equal((await run(["factory", "dashboard", "--engine", "workflow"])).code, 2);
+  assert.equal((await run(["factory", "dashboard", "--drain", "1m"])).code, 2);
+});

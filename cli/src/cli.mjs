@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { parseArgs } from "node:util";
 import { runDeepScan } from "./deep-scan.mjs";
+import { runFactoryDashboard } from "./factory/dashboard/command.mjs";
 import { runFactoryReport } from "./factory/report/command.mjs";
 import { parseDuration, runFactoryRun } from "./factory/run/command.mjs";
 import { patPermissionsSummary, runFactorySetup } from "./factory/setup/command.mjs";
@@ -93,6 +94,11 @@ Commands:
              escalation and revert rates and tokens per merged pull request,
              by Risk tier; the Rollout phase your config matches and whether
              the next bar is met. Reads only; posts nothing.
+             factory dashboard: a read-only page on 127.0.0.1 for one
+             repository, from the tracker alone and a read-only token: what is
+             running now (live Claims, overdue ones, pending Stage checks, the
+             Engine lease or the Kill switch). Polls and pushes changes to the
+             page; --once writes one HTML file instead. Posts nothing.
              factory stop: stops the Factory at once, as gh run cancel would:
              cancels every queued or running run of the Dispatcher and the
              Stage Callers. Releases no Claim; never sets the Kill switch.
@@ -350,6 +356,17 @@ Options for factory run (the Orchestrate engine, preview; one engine per reposit
 Exit codes: 0 drained or swept, 1 refused (token, lease, lock) or the lease lost
 during the run, 2 usage error or a missing secret, 130 stopped at once.
 
+Options for factory dashboard (reads only; serves on 127.0.0.1, never elsewhere):
+  --repo <o/r>    The repository to show (default: GITHUB_REPOSITORY, else gh's
+                  choice for the current directory).
+  --port <n>      The port on 127.0.0.1 (default 7705; 0 picks a free one).
+  --interval <t>  How often to read the tracker: 90s, 2m (default 2m; at least 10s).
+  --once          Read once, write factory-dashboard.html here and exit.
+  Token: AGENT_KIT_DASHBOARD_TOKEN (fine-grained, read only: Issues, Pull requests,
+  Commit statuses, Contents, Variables; Actions for the Workflow engine's run
+  links), else your own gh login. Never the engine's token.
+Exit codes: 0 stopped (or wrote the file), 1 the first read failed with --once, 2 usage error.
+
 Options for factory stop (cancels workflow runs only; needs a gh login with
 actions write):
   --repo <o/r>    The repository to stop (default: GITHUB_REPOSITORY, else
@@ -389,6 +406,8 @@ const COMMAND_OPTIONS = {
     "drain",
     "poll",
     "upload-raw",
+    "port",
+    "interval",
   ],
   harness: ["trusted-ref", "default-branch"],
   init: [
@@ -466,6 +485,7 @@ const COMMAND_OPTIONS = {
  *   env?: Record<string, string | undefined>,
  *   fetch?: typeof globalThis.fetch,
  *   signals?: { on: Function, off: Function },
+ *   signal?: AbortSignal,
  *   reportDir?: string,
  *   modelApi?: string,
  *   timers?: { setTimeout: Function, clearTimeout: Function },
@@ -503,6 +523,8 @@ export async function main(argv, io) {
         once: { type: "boolean" },
         drain: { type: "string" },
         poll: { type: "string" },
+        port: { type: "string" },
+        interval: { type: "string" },
         "upload-raw": { type: "boolean" },
         factory: { type: "boolean" },
         engine: { type: "string" },
@@ -583,16 +605,27 @@ export async function main(argv, io) {
       return 2;
     }
   } else if (command === "factory") {
-    if (rest.length !== 1 || !["sweep", "setup", "report", "stop", "run"].includes(rest[0])) {
+    if (
+      rest.length !== 1 ||
+      !["sweep", "setup", "report", "dashboard", "stop", "run"].includes(rest[0])
+    ) {
       stderr(
-        "factory takes `sweep`, `setup`, `report`, `stop` or `run`, as in: agent-kit factory setup",
+        "factory takes `sweep`, `setup`, `report`, `dashboard`, `stop` or `run`, as in: agent-kit factory setup",
       );
       return 2;
     }
     const runOnly =
       rest[0] === "run"
         ? []
-        : ["once", "drain", "poll", "upload-raw"].filter((k) => values[k] !== undefined);
+        : ["once", "drain", "poll", "upload-raw"]
+            .filter((k) => !(k === "once" && rest[0] === "dashboard"))
+            .filter((k) => values[k] !== undefined);
+    const dashboardOnly =
+      rest[0] === "dashboard" ? [] : ["port", "interval"].filter((k) => values[k] !== undefined);
+    if (dashboardOnly.length) {
+      stderr(`factory ${rest[0]} does not take ${dashboardOnly.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
     if (runOnly.length) {
       stderr(`factory ${rest[0]} does not take ${runOnly.map((k) => `--${k}`).join(", ")}`);
       return 2;
@@ -809,6 +842,30 @@ export async function main(argv, io) {
       json: Boolean(values.json),
       gate: Boolean(values.gate),
       ...(io.clock ? { clock: io.clock } : {}),
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "factory" && rest[0] === "dashboard") {
+    const unfit = ["dry-run", "engine"].filter((k) => values[k] !== undefined);
+    if (unfit.length) {
+      stderr(`factory dashboard does not take ${unfit.map((k) => `--${k}`).join(", ")}`);
+      return 2;
+    }
+    if (values.repo !== undefined && !REPO_PATTERN.test(values.repo)) {
+      stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
+      return 2;
+    }
+    return runFactoryDashboard({
+      runner,
+      env: io.env ?? process.env,
+      cwd,
+      repo: values.repo,
+      port: values.port,
+      interval: values.interval,
+      once: Boolean(values.once),
+      ...(io.clock ? { clock: io.clock } : {}),
+      ...(io.signal ? { signal: io.signal } : {}),
       out: stdout,
       err: stderr,
     });
