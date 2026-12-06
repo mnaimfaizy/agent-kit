@@ -196,7 +196,7 @@ def test_publish_names_the_cause_when_the_reviewed_head_is_gone() -> None:
     assert "NODE-RAN" in there.stdout
 
 
-def run_choice(harness: str, has_stage: bool, launcher: str = "true") -> str:
+def run_choice(harness: str, has_stage: bool, launcher: str = "true", kit: bool = True) -> str:
     """The path step's output, with `git cat-file` answering `has_stage`."""
     bash = shutil.which("bash")
     assert bash, "bash is required to run step scripts"
@@ -209,6 +209,7 @@ def run_choice(harness: str, has_stage: bool, launcher: str = "true") -> str:
             **os.environ,
             "LAUNCHER": launcher,
             "HARNESS": harness,
+            "KIT_REPOSITORY": str(kit).lower(),
             "RUNTIME_SHA": "0" * 40,
             "GITHUB_OUTPUT": output.as_posix(),
             "GITHUB_STEP_SUMMARY": (Path(tmp) / "summary").as_posix(),
@@ -223,6 +224,70 @@ def test_the_dogfood_review_waits_for_a_trusted_commit_that_has_the_stage() -> N
     assert run_choice("claude-code", False) == "launcher=false\n"
     assert run_choice("claude-code", True, launcher="false") == "launcher=false\n"
     assert run_choice("codex", False) == "launcher=true\n"
+
+
+def test_the_job_timeout_leaves_the_launcher_room_in_the_factory() -> None:
+    # The Factory's claude-code review runs on the Launcher in any repository: the job must
+    # outlast the Launcher's own limits, or GitHub cancels it before `stopped: minutes`.
+    timeout = workflow()["jobs"]["review"]["timeout-minutes"]
+    assert timeout.startswith("${{ (inputs.factory || ") and timeout.endswith(") && 70 || 40 }}")
+
+
+def run_settings(harness: str, kit: bool, factory: bool) -> tuple[dict[str, str], str]:
+    """The settings step's outputs and the run summary it wrote."""
+    bash = shutil.which("bash")
+    assert bash, "bash is required to run step scripts"
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "step.sh"
+        script.write_text(
+            step("Check the harness, model, effort and credential")["run"], encoding="utf-8", newline="\n"
+        )
+        output, summary = Path(tmp) / "output", Path(tmp) / "summary"
+        output.write_text("", encoding="utf-8")
+        summary.write_text("", encoding="utf-8")
+        env = {
+            **os.environ,
+            "HARNESS": harness,
+            "MODEL": "",
+            "EFFORT": "",
+            "EFFORT_INHERITED": "false",
+            "MODEL_INHERITED": "false",
+            "HAS_OAUTH_TOKEN": "true",
+            "HAS_API_KEY": "true",
+            "HAS_OPENAI_KEY": "true",
+            "HAS_GEMINI_KEY": "true",
+            "HAS_CURSOR_KEY": "true",
+            "IS_FORK": "false",
+            "KIT_REPOSITORY": str(kit).lower(),
+            "FACTORY": str(factory).lower(),
+            "GITHUB_OUTPUT": output.as_posix(),
+            "GITHUB_STEP_SUMMARY": summary.as_posix(),
+        }
+        r = subprocess.run([bash, script.as_posix()], env=env, capture_output=True, text=True, check=False)
+        assert r.returncode == 0, r.stdout + r.stderr
+        outputs = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+        return outputs, summary.read_text(encoding="utf-8")
+
+
+def test_a_factory_review_runs_claude_code_on_the_launcher_in_any_repository() -> None:
+    # #679: the Factory moves a Consumer's claude-code review onto the Launcher, which
+    # writes the run summary: the settings step writes no action-path line for it.
+    outputs, summary = run_settings("claude-code", kit=False, factory=True)
+    assert outputs["launcher"] == "true" and summary == ""
+    # Without the Factory a Consumer stays on claude-code-action, with its one summary line.
+    outputs, summary = run_settings("claude-code", kit=False, factory=False)
+    assert outputs["launcher"] == "false" and summary.count("Support Level:") == 1
+    # Agent-kit's own repository keeps today's rule, Factory or not.
+    assert run_settings("claude-code", kit=True, factory=False)[0]["launcher"] == "true"
+    assert run_settings("claude-code", kit=True, factory=True)[0]["launcher"] == "true"
+    # Another harness is not moved by the Factory.
+    assert run_settings("codex", kit=False, factory=True)[0]["launcher"] == "true"
+
+
+def test_a_consumer_has_no_stage_file_to_wait_for() -> None:
+    # The wait for the trusted commit's review Stage is Agent-kit's own repository's alone.
+    assert run_choice("claude-code", False, kit=False) == "launcher=true\n"
+    assert run_choice("claude-code", False, kit=True) == "launcher=false\n"
 
 
 if __name__ == "__main__":
