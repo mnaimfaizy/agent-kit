@@ -763,6 +763,7 @@ test("a Stage's context gives the fetched default branch commit and the security
     env: {
       ...GOOD_ENV,
       AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex",
+      AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex",
       AGENT_KIT_SECURITY_AUDIT_MODEL: "m-audit",
       AGENT_KIT_SECURITY_AUDIT_EFFORT: "high",
       GH_TOKEN: "must-not-pass",
@@ -783,6 +784,7 @@ test("a Stage's context gives the fetched default branch commit and the security
   // One fetch for both calls, and the same commit `readTrusted` would read.
   assert.equal(gitCalls.filter((c) => c.args[0] === "fetch").length, 1);
   assert.equal(seen[0].env.AGENT_KIT_SECURITY_AUDIT_HARNESS, "codex");
+  assert.equal(seen[0].env.AGENT_KIT_FACTORY_SECURITY_HARNESS, "codex");
   assert.equal(seen[0].env.AGENT_KIT_SECURITY_AUDIT_MODEL, "m-audit");
   assert.equal(seen[0].env.AGENT_KIT_SECURITY_AUDIT_EFFORT, "high");
   // The environment the Stages and the Launcher get holds no GitHub token.
