@@ -12,6 +12,7 @@ import {
   outcomeOf,
   parseReleaseComment,
   parseUsage,
+  REASONS,
   reasonOf,
   renderReleaseComment,
   runUrlOf,
@@ -76,7 +77,7 @@ test("the reason comes from the Launcher's code and usage, from a closed list", 
   const stopped = { tokens: 5, stopped: "minutes" };
   const quiet = { tokens: 5, stopped: null };
   const table = [
-    [{ outcome: "failed", launcherCode: null }, "before-agent"],
+    [{ outcome: "failed", launcherCode: null }, "no-code"],
     [{ outcome: "failed", launcherCode: null, usage: quiet }, null],
     [{ outcome: "failed", launcherCode: undefined }, null],
     [{ outcome: "failed", launcherCode: 1 }, "agent-failed"],
@@ -385,9 +386,12 @@ const releaseBody = (extra, { env = RUN_ENV, readFile } = {}) => {
 const reasonLine = (body) => body.split("\n").find((l) => l.startsWith("Reason: "));
 const usageOf = (stopped) => () => Buffer.from(JSON.stringify({ tokens: 9, stopped }));
 
-test("no Launcher exit code says the Stage stopped before the agent started", () => {
+test("no Launcher exit code says the Stage ended before the Launcher reported an exit code", () => {
   const body = releaseBody(["--exit-code", "1", "--launcher-code", "none"]);
-  assert.equal(reasonLine(body), "Reason: the Stage stopped before the agent started.");
+  assert.equal(
+    reasonLine(body),
+    "Reason: the Stage ended before the Launcher reported an exit code.",
+  );
   assert.deepEqual(parseReleaseComment(body), {
     claim: "n7a1",
     stage: "review",
@@ -434,9 +438,9 @@ test("a code the Stage changed after the Launcher gets a reason only from the La
   // The Launcher never ran: said so, whatever the verdict.
   assert.equal(
     reasonLine(releaseBody(["--exit-code", "1", "--launcher-code", "none"])),
-    "Reason: the Stage stopped before the agent started.",
+    "Reason: the Stage ended before the Launcher reported an exit code.",
   );
-  // A usage file means the agent ran: a missing code is not "before the agent started".
+  // A usage file means the agent ran: a missing code is not "no code, so it never ran".
   assert.equal(
     reasonLine(
       releaseBody(["--exit-code", "1", "--launcher-code", "none", "--usage", "u"], {
@@ -549,7 +553,7 @@ test("an Orchestrate release names its run id, and only a plain one", () => {
     { env },
   );
   assert.deepEqual(body.split("\n").slice(2), [
-    "Reason: the Stage stopped before the agent started.",
+    "Reason: the Stage ended before the Launcher reported an exit code.",
     "Run: orc-n7a1",
   ]);
   for (const bad of [
@@ -576,4 +580,14 @@ test("a Caller that passes today's flags only keeps today's reasonless comment",
       tokens: "unknown",
     }),
   );
+});
+
+test("docs/factory/limits.md lists exactly the reasons release.mjs prints, with its own sentences", () => {
+  const doc = readFileSync(new URL("../docs/factory/limits.md", import.meta.url), "utf8");
+  const section = doc.slice(doc.indexOf("**The reason**"), doc.indexOf("The reason always agrees"));
+  const rows = [...section.matchAll(/^\| `([a-z-]+)`\s*\| ([^|]+?)\s*\|/gm)].map((m) => [
+    m[1],
+    m[2],
+  ]);
+  assert.deepEqual(Object.fromEntries(rows), REASONS);
 });

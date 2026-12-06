@@ -2196,7 +2196,7 @@ const LAUNCHER_STOPPED_EXIT = 3;
  * request or an agent is ever written.
  */
 const REASONS = Object.freeze({
-  "before-agent": "the Stage stopped before the agent started.",
+  "no-code": "the Stage ended before the Launcher reported an exit code.",
   "agent-failed": "the agent's run failed.",
   "limit-turns": "a turns limit stopped the run.",
   "limit-minutes": "a minutes limit stopped the run.",
@@ -2216,7 +2216,7 @@ function reasonOf({ outcome, launcherCode, usage = null }) {
   if (launcherCode === undefined) return null;
   if (launcherCode === null) {
     // A usage file means the agent ran, whatever the missing code says.
-    return usage ? null : "before-agent";
+    return usage ? null : "no-code";
   }
   if (launcherCode === LAUNCHER_STOPPED_EXIT && usage?.stopped) {
     // The reason must agree with the marker's outcome: a Stage that kept its own verdict says nothing.
