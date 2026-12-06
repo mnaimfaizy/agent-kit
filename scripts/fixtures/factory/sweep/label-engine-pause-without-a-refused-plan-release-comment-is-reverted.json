@@ -7,10 +7,7 @@
       {
         "number": 7,
         "title": "Issue 7",
-        "labels": [
-          "factory:planning",
-          "factory:paused"
-        ],
+        "labels": ["factory:planning", "factory:paused"],
         "comments": [
           {
             "id": 0,
@@ -48,9 +45,7 @@
       }
     ],
     "statuses": {},
-    "writers": [
-      "alice"
-    ]
+    "writers": ["alice"]
   },
   "note": "The engine added factory:paused with no refusal on the plan Claim's release comment: no evidence, so it comes off like anyone's.",
   "expect": [
@@ -63,9 +58,7 @@
       "type": "revert-label",
       "issue": 7,
       "add": [],
-      "remove": [
-        "factory:paused"
-      ],
+      "remove": ["factory:paused"],
       "label": "factory:paused",
       "target": null,
       "actor": "github-actions",

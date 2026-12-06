@@ -288,7 +288,9 @@ test("a model key the engine does not hold refuses the audit before the Launcher
     );
   }
   // Any key of the harness's own is enough.
-  const { go, calls } = run({ env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex", CODEX_API_KEY: "k" } });
+  const { go, calls } = run({
+    env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex", CODEX_API_KEY: "k" },
+  });
   await go();
   assert.ok(calls.some((c) => c[0] === "launch"));
 });

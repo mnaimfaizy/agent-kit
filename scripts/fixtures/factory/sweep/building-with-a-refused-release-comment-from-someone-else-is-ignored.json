@@ -8,9 +8,7 @@
       {
         "number": 7,
         "title": "Issue 7",
-        "labels": [
-          "factory:building"
-        ],
+        "labels": ["factory:building"],
         "comments": [
           {
             "id": 0,

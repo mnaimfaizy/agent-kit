@@ -7,10 +7,7 @@
       {
         "number": 7,
         "title": "Issue 7",
-        "labels": [
-          "factory:building",
-          "factory:paused"
-        ],
+        "labels": ["factory:building", "factory:paused"],
         "comments": [
           {
             "id": 0,
@@ -48,9 +45,7 @@
       }
     ],
     "statuses": {},
-    "writers": [
-      "alice"
-    ]
+    "writers": ["alice"]
   },
   "note": "The engine added factory:paused on a build Claim's refused release comment: the label stands, nothing more to do.",
   "expect": []
