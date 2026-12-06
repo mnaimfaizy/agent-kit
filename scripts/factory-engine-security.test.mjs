@@ -498,3 +498,36 @@ test("a cancel that lands while the head is being checked out is a cancel, not a
   assert.equal((await t.go()).outcome, "cancelled");
   assert.ok(!t.calls.some((c) => c[0] === "launch"));
 });
+
+test("a Stage's own model or effort the harness cannot use is refused with the harness variable named (#674)", () => {
+  // The Consumer who moved from AGENT_KIT_SECURITY_AUDIT_HARNESS=codex: the harness is now the default.
+  for (const env of [
+    { AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex", AGENT_KIT_SECURITY_AUDIT_MODEL: "gpt-6.2-sol" },
+    { AGENT_KIT_SECURITY_AUDIT_HARNESS: "codex", AGENT_KIT_SECURITY_AUDIT_EFFORT: "ultra" },
+    { AGENT_KIT_FACTORY_SECURITY_HARNESS: "claude-code", AGENT_KIT_SECURITY_AUDIT_EFFORT: "ultra" },
+  ]) {
+    const { refused } = resolveAuditSettings(env);
+    assert.match(refused, /AGENT_KIT_FACTORY_SECURITY_HARNESS/, JSON.stringify(env));
+    assert.match(refused, /codex/, JSON.stringify(env));
+  }
+  // The other way round: a Claude model on codex says to set the variable to claude-code or change the model.
+  const onCodex = resolveAuditSettings({
+    AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex",
+    AGENT_KIT_SECURITY_AUDIT_MODEL: "claude-opus-5-5",
+  });
+  assert.match(onCodex.refused, /AGENT_KIT_FACTORY_SECURITY_HARNESS/);
+  assert.match(onCodex.refused, /claude-code/);
+  // A model neither harness takes is not blamed on the harness choice.
+  const both = resolveAuditSettings({ AGENT_KIT_SECURITY_AUDIT_MODEL: "gemini-3" }).refused;
+  assert.match(both, /change the model/);
+  assert.doesNotMatch(both, /set AGENT_KIT_FACTORY_SECURITY_HARNESS to/);
+  // A value no harness accepts is not blamed on the harness.
+  assert.doesNotMatch(
+    resolveAuditSettings({ AGENT_KIT_SECURITY_AUDIT_EFFORT: "bogus" }).refused,
+    /AGENT_KIT_FACTORY_SECURITY_HARNESS/,
+  );
+  assert.doesNotMatch(
+    resolveAuditSettings({ AGENT_KIT_SECURITY_AUDIT_MODEL: "bad model" }).refused,
+    /AGENT_KIT_FACTORY_SECURITY_HARNESS/,
+  );
+});

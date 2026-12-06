@@ -39,6 +39,19 @@ const DIFF_LIMIT = 200_000;
 const DESCRIPTION_LIMIT = 65_000;
 
 /**
+ * Where the harness came from, for a refusal of the Stage's own model or effort that the harness
+ * cannot use. It points at the harness variable only when the other harness would take the value.
+ */
+function harnessCause(env, harness, model) {
+  const from = env.AGENT_KIT_FACTORY_SECURITY_HARNESS
+    ? "AGENT_KIT_FACTORY_SECURITY_HARNESS is"
+    : "AGENT_KIT_FACTORY_SECURITY_HARNESS is unset, so the harness defaults to";
+  const other = harness === "codex" ? "claude-code" : "codex";
+  if (model && OTHER_PROVIDER[other].test(model)) return `${from} ${harness}: change the model.`;
+  return `${from} ${harness}: set AGENT_KIT_FACTORY_SECURITY_HARNESS to ${other}, or change the ${model ? "model" : "effort"}.`;
+}
+
+/**
  * The harness, model and effort of a Factory audit run, checked as the reusable's first step
  * does, before the Launcher starts. The harness is `AGENT_KIT_FACTORY_SECURITY_HARNESS` alone
  * (default `claude-code`); `AGENT_KIT_SECURITY_AUDIT_HARNESS` and `AGENT_KIT_HARNESS` do not
@@ -82,7 +95,7 @@ export function resolveAuditSettings(env) {
   if (model && OTHER_PROVIDER[harness].test(model)) {
     if (!modelInherited) {
       return {
-        refused: `Invalid model: it names another provider's model, which ${harness} cannot use.`,
+        refused: `Invalid model: it names another provider's model, which ${harness} cannot use. ${harnessCause(env, harness, model)}`,
       };
     }
     model = "";
@@ -95,7 +108,11 @@ export function resolveAuditSettings(env) {
   const efforts = harness === "codex" ? [...EFFORTS, "ultra"] : EFFORTS;
   if (effort && !efforts.includes(effort)) {
     if (!effortInherited) {
-      return { refused: `Invalid effort: it must be empty or one of ${efforts.join(", ")}.` };
+      // An effort the other harness accepts is the harness's to change; any other value is just wrong.
+      const cause = [...EFFORTS, "ultra"].includes(effort) ? ` ${harnessCause(env, harness)}` : "";
+      return {
+        refused: `Invalid effort: it must be empty or one of ${efforts.join(", ")}.${cause}`,
+      };
     }
     effort = "";
     notes.push(
