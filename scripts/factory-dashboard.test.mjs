@@ -601,3 +601,32 @@ test("the command line: help lists factory dashboard beside factory report, and 
   assert.equal((await run(["factory", "dashboard", "--engine", "workflow"])).code, 2);
   assert.equal((await run(["factory", "dashboard", "--drain", "1m"])).code, 2);
 });
+
+test("a token that a smaller read's error echoes is scrubbed from every output", async () => {
+  const tracker = fakeTracker({
+    readControl: () => {
+      throw new Error(`denied for ${TOKEN}`);
+    },
+  });
+  const redact = (t) => t.split(TOKEN).join("[token]");
+  await withServer({ read: () => model(tracker), redact }, async (server) => {
+    for (const path of ["/", "/state.json"]) {
+      const body = (await request(server.port, { path })).body;
+      assert.ok(!body.includes(TOKEN), path);
+      assert.ok(body.includes("[token]"), path);
+    }
+  });
+  const dir = mkdtempSync(join(tmpdir(), "dash-"));
+  await runFactoryDashboard({
+    runner: (cmd, args) => fakeGh()(args),
+    env: { AGENT_KIT_DASHBOARD_TOKEN: TOKEN },
+    repo: "o/r",
+    once: true,
+    cwd: dir,
+    clock: () => NOW,
+    tracker,
+    out: () => {},
+    err: () => {},
+  });
+  assert.ok(!readFileSync(join(dir, "factory-dashboard.html"), "utf8").includes(TOKEN));
+});

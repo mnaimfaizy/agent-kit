@@ -113,7 +113,7 @@ export async function runFactoryDashboard({
       return 1;
     }
     const file = join(cwd, ONCE_FILE);
-    write(file, renderPage({ state: { model, stale: false, error: null }, mode: "once" }));
+    write(file, redact(renderPage({ state: { model, stale: false, error: null }, mode: "once" })));
     out(`wrote ${file}`);
     return 0;
   }

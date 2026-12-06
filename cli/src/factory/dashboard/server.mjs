@@ -37,7 +37,7 @@ export async function startDashboardServer({
   let closed = false;
 
   const push = () => {
-    const frame = `event: state\ndata: ${JSON.stringify(state)}\n\n`;
+    const frame = `event: state\ndata: ${redact(JSON.stringify(state))}\n\n`;
     for (const res of clients) res.write(frame);
   };
 
@@ -87,9 +87,10 @@ export async function startDashboardServer({
       });
       res.end(req.method === "HEAD" ? undefined : body);
     };
-    if (path === "/") return send("text/html; charset=utf-8", renderPage({ state, mode: "live" }));
+    if (path === "/")
+      return send("text/html; charset=utf-8", redact(renderPage({ state, mode: "live" })));
     if (path === "/state.json")
-      return send("application/json; charset=utf-8", JSON.stringify(state));
+      return send("application/json; charset=utf-8", redact(JSON.stringify(state)));
     if (path === "/events") {
       res.writeHead(200, {
         ...headers,
@@ -97,7 +98,7 @@ export async function startDashboardServer({
         Connection: "keep-alive",
       });
       if (req.method === "HEAD") return res.end();
-      res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
+      res.write(`event: state\ndata: ${redact(JSON.stringify(state))}\n\n`);
       clients.add(res);
       const beat = setInterval(() => res.write(": keep-alive\n\n"), HEARTBEAT_MS);
       beat.unref();
