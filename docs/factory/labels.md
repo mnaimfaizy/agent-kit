@@ -25,17 +25,18 @@ The actor of a move comes from the issue's timeline, never from the event that w
 
 Each state rests on what its trusted writer left (the engine's identity for Claims, Plan headers and Decision Requests; a write user for replies; the engine for Stage checks, [ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md)):
 
-| State            | Supported by                                                                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `planning`       | a plan Claim                                                                                                                                                       |
-| `planned`        | a valid Plan header, or a plan Claim released `done`                                                                                                               |
-| `building`       | a build Claim                                                                                                                                                      |
-| `reviewing`      | a build Claim released `done`, a review Claim, or the build Attempt's pull request with green CI                                                                   |
-| `checking`       | a review Claim released `done`, or the engine's `factory/review` success on the head                                                                               |
-| `ready-to-merge` | the same: [the merge gate](merge-gate.md) itself checks QA, security and the head, and sends the task back                                                         |
-| `merged`         | a merged pull request on one of the task's own branches                                                                                                            |
-| `needs-decision` | the engine asked (a Decision Request, a not-ready or empty-answer note) and no Claim was written since                                                             |
-| `queued`         | the engine's own return (the newest Claim is a plan Claim released `failed`, `expired`, `error`, `lost-race` or `paused`), or a live Claim written after the label |
+| State                       | Supported by                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `planning`                  | a plan Claim                                                                                                                                                       |
+| `planned`                   | a valid Plan header, or a plan Claim released `done`                                                                                                               |
+| `building`                  | a build Claim                                                                                                                                                      |
+| `reviewing`                 | a build Claim released `done`, a review Claim, or the build Attempt's pull request with green CI                                                                   |
+| `checking`                  | a review Claim released `done`, or the engine's `factory/review` success on the head                                                                               |
+| `ready-to-merge`            | the same: [the merge gate](merge-gate.md) itself checks QA, security and the head, and sends the task back                                                         |
+| `merged`                    | a merged pull request on one of the task's own branches                                                                                                            |
+| `needs-decision`            | the engine asked (a Decision Request, a not-ready or empty-answer note) and no Claim was written since                                                             |
+| `paused` (the engine's add) | the engine's `error` Stage check with a refusal description on the current head, for a live or `paused` Claim of that Stage                                        |
+| `queued`                    | the engine's own return (the newest Claim is a plan Claim released `failed`, `expired`, `error`, `lost-race` or `paused`), or a live Claim written after the label |
 
 A label ranked above its evidence is a forward jump. A label below it is the sweep's own to move (a failed Attempt goes back to `planned`), unless a Stage runs under a live Claim of a later state. A label the evidence supports is left alone whoever set it; one it does not support is a Human move or a wrong move.
 
@@ -58,7 +59,7 @@ The sweep puts the label back to the state the evidence supports (where the engi
 
 `at` is the offending event's time, so a revert whose label write failed and is retried is not counted twice. A revert is never an Attempt (no Claim is released as failed), never a Decision Request, and never starts a Stage in the same sweep.
 
-Two state labels at once: the newest move wins when it is an allowed Human move; otherwise the evidence-backed label stays and the other comes off. When both are backed by evidence (a sweep that stopped between its two writes), the newer stays and the older comes off with no comment. `factory:paused` is judged on its own: only a write user adds or removes it, and the sweep's own reversal of a pause move is not read as a move.
+Two state labels at once: the newest move wins when it is an allowed Human move; otherwise the evidence-backed label stays and the other comes off. When both are backed by evidence (a sweep that stopped between its two writes), the newer stays and the older comes off with no comment. `factory:paused` is judged on its own: only a write user adds or removes it, and the sweep's own reversal of a pause move is not read as a move. The one exception is the engine's own add for a Stage refused before it started ([pausing](pause.md#a-stage-refused-before-it-starts)): it stands only when its actor is the engine's identity and the engine's refusal check (an `error` Stage check with a refusal description, written by the engine's identity) is on the pull request's current head, for a review or security Claim that is live or was released `paused`. Without that evidence the engine's add is put back like anyone's, and only a person removes it.
 
 ## Trigger labels
 

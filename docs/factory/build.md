@@ -79,6 +79,7 @@ Failed Attempts are counted per Stage: a failed plan does not count against the 
 - A failed Attempt's pull request (red CI) stays open: closing it, and deleting its branch, is for a person. A later Attempt pushes a new branch and a new pull request, and only that one answers its Claim.
 - If the branch name of an Attempt is already taken (a re-run of the same Attempt), the reusable falls back to its default name; its pull request is then not matched, the Claim expires and the next Attempt runs.
 - `verify_commands` are refused in a factory run: the pull request opens in the publish job, before a verify job could run, so CI is the Stage's check.
+- The build reusable exposes the same trusted `refused` output as the others ([a Stage refused before it starts](pause.md#a-stage-refused-before-it-starts)), but the build Stage writes no Stage check for the sweep to read it from, so a refused build still ends as an expired Claim (one failed Attempt) until the sweep can read the output. The review and security Stages are paused on it today.
 - A pull request that opens and then fails to start CI (no checks at all) waits until the Claim expires.
 - The build slots and the overlap check are in [slots](slots.md), the Orchestrate engine in [engine](engine.md), Run Records in [records](records.md), and the review Stage and Stage checks in [review](review.md).
 - Listed for after the integration branch merges: on Agent-kit, a real `low` issue reaching `reviewing` with CI started without approval needs the merged workflows on GitHub, so it is checked live then.

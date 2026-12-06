@@ -4245,8 +4245,8 @@ const REFUSAL_HARNESSES = Object.freeze([
 const ADVISORIES_TOKEN_REFUSAL = "advisories-token";
 
 /** Where a maintainer sets the secrets and variables: the setup page. */
-const SETUP_DOCS_URL =
-  "https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory/setup.md";
+const DOCS = "https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory";
+const SETUP_DOCS_URL = `${DOCS}/setup.md`;
 
 /** A refusal value of the closed list, or null. Anything else (empty, unknown, padded) is no refusal. */
 function parseRefusal(value) {

@@ -2,15 +2,16 @@
 
 A person can stop one task, drain the whole Factory, or stop it at once, and lose no work. None of the three is an Attempt.
 
-| To stop                    | Do                                                     | What happens                                                                                  |
-| -------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| One task                   | add `factory:paused` to the issue                      | Its running Stage is cancelled and released `paused`; the task is frozen. Remove it to resume |
-| The whole Factory, gently  | set `AGENT_KIT_FACTORY_ENABLED` to anything but `true` | The Factory drains: nothing new starts or moves; running Stages finish                        |
-| The whole Factory, at once | `agent-kit factory stop`                               | Every queued or running Factory workflow run is cancelled, as `gh run cancel` would           |
+| To stop                    | Do                                                     | What happens                                                                                   |
+| -------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| One task                   | add `factory:paused` to the issue                      | Its running Stage is cancelled and released `paused`; the task is frozen. Remove it to resume  |
+| A Stage that cannot start  | nothing: the engine pauses it                          | A Stage [refused before it starts](#a-stage-refused-before-it-starts) is paused with a comment |
+| The whole Factory, gently  | set `AGENT_KIT_FACTORY_ENABLED` to anything but `true` | The Factory drains: nothing new starts or moves; running Stages finish                         |
+| The whole Factory, at once | `agent-kit factory stop`                               | Every queued or running Factory workflow run is cancelled, as `gh run cancel` would            |
 
 ## `factory:paused`
 
-Only a person with write access may add or remove it ([label ownership](labels.md)); a label from anyone else is put back.
+Only a person with write access may add or remove it ([label ownership](labels.md)); a label from anyone else is put back. The one exception is the engine's own add for a [refused Stage](#a-stage-refused-before-it-starts), which needs its evidence; only a person removes it.
 
 With the label on, the next sweep (an `issues` `labeled` event wakes the [Dispatcher](dispatcher.md) at once) does this for each live Claim on the issue, whatever its Stage and whatever its expiry:
 
@@ -34,6 +35,30 @@ A late result from the cancelled run is ignored: its nonce no longer matches a l
 | `ready-to-merge` | no Stage Claim was held; the [merge gate](merge-gate.md) goes on as before                  |
 
 The move back is the engine's own, not a person's: a plan Claim released `paused` supports `factory:queued` as evidence, so [label ownership](labels.md) does not revert it.
+
+## A Stage refused before it starts
+
+A Stage can be refused before the Launcher starts, for a reason only a maintainer can fix: a missing credential, a missing or unusable advisories token, a harness not wired for the Stage. Retrying cannot help, and every retry is a run that cannot pass and is charged against the [Daily cap](budget.md). So the engine pauses it instead, on both engines.
+
+**The signal.** Each of the four Factory reusables (plan, implement, review, security audit) has a `refused` output. Only its first step, the check of the harness, model, effort and credential (Kit code from the pinned tag, run before any pull request code is checked out, from the Caller's inputs and the presence of its secrets), sets it, and only to a value of the Kit's closed list:
+
+| Value                       | Meaning                                                                                   | The Stage check's description |
+| --------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------- |
+| `credential:<secret input>` | the resolved harness's model credential was not passed (the secret's input name only)     | `needs secret openai_api_key` |
+| `advisories-token`          | the security audit's advisories token is missing, rejected, or cannot write advisories    | `needs advisories token`      |
+| `harness:<name>`            | the harness is not wired for the Stage, or has no Launcher path (`custom` for `custom:*`) | `harness opencode not wired`  |
+
+It is empty for every other outcome, including every failure after the Launcher starts, a bad model, an effort or a typo in a harness name. Nothing from the agent, the pull request or a log can set it. The `check` job of the [review](review.md) and [security](security.md) Callers passes it to `review-check` or `security-check` (`--refused`), which writes the Stage check as `error` with the fixed description above. A value outside the list is ignored: the check keeps its generic description and the Stage is retried as before. The Orchestrate engine writes the same description on its own Stage check when it refuses the Stage before the Launcher from its own knowledge (a harness not wired, no model key of the harness in its environment, an advisories token the endpoint refuses), so both engines leave the same trail.
+
+**What the sweep does.** For a running review or security Stage whose newest check **created by the engine's identity** is an `error` with such a description, written after the live Claim:
+
+1. `comment`: one engine comment naming the Stage, the refusal and the fix (which secret or variable to set), linking the [setup page](setup.md). It carries a `factory:note` marker with the reason `refused-<stage>-<claim>`, so a later sweep does not post it again. Everything in it comes from the closed list and the Stage's name; no text from the run reaches it.
+2. `add-label`: `factory:paused`. This is the one label the engine adds ([label ownership](labels.md)).
+3. `release`: the Claim, `paused`. It is **never an Attempt** and never the free first `error`: [attempts](attempts.md) counts only `expired`, `failed` and `error`.
+
+The task keeps its state label (`factory:reviewing`, `factory:checking`). The next sweep finds the label on and no live Claim, and does nothing more. A refusal check from any identity but the engine's is ignored, as if it were not there. An `error` check with the generic description keeps today's [retry rule](attempts.md).
+
+**Resume.** Add the secret (or set the variable) the comment names, then remove `factory:paused`. The same Stage runs again on the same head, because no Attempt was used; a refusal that is still there pauses it again, with a new comment for the new Claim. The refusal check on the head is older than the new Claim, so it never pauses the new run.
 
 ## The Kill switch drain
 
@@ -63,12 +88,14 @@ Exit codes: 0 stopped (including nothing to stop), 1 a cancel failed, 2 usage er
 
 ## Where it lives
 
-| Part                                   | File                                                             |
-| -------------------------------------- | ---------------------------------------------------------------- |
-| The pause cancel, resume and the drain | `cli/src/factory/sweep/sweep-core.mjs`                           |
-| Evidence for the resume move           | `cli/src/factory/labels/evidence.mjs`                            |
-| `factory stop`                         | `cli/src/factory/stop/command.mjs`                               |
-| Fixtures                               | `scripts/fixtures/factory/sweep/paused-*`, `resume-*`, `drain-*` |
+| Part                                                    | File                                                                          |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| The pause cancel, resume and the drain                  | `cli/src/factory/sweep/sweep-core.mjs`                                        |
+| Evidence for the resume move and for the engine's pause | `cli/src/factory/labels/evidence.mjs`                                         |
+| The refusal pause (comment, label, release)             | `cli/src/factory/sweep/refusal-pause.mjs`                                     |
+| The closed list and its descriptions                    | `cli/src/factory/checks/refusal.mjs`                                          |
+| `factory stop`                                          | `cli/src/factory/stop/command.mjs`                                            |
+| Fixtures                                                | `scripts/fixtures/factory/sweep/paused-*`, `resume-*`, `drain-*`, `*refusal*` |
 
 ## On the Orchestrate engine
 
