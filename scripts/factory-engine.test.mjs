@@ -715,6 +715,26 @@ test("a Launcher that fails leaves a failure note (no result) and the release", 
   assert.equal(calls.at(-1)[0], "release");
 });
 
+// #682: the release's reason line is told only what the engine knows of the Launcher.
+test("a plan release names the run and tells the reason the Launcher's real code", async () => {
+  const failed = pipelineCtx({ launch: async () => 3 });
+  await createPipelines(fakeCommands(failed.calls)).plan(failed.ctx);
+  const release = failed.calls.find((c) => c[0] === "release")[1].join(" ");
+  assert.match(release, /--exit-code 3 .*--launcher-code 3 --run-id orc-n7a1$/);
+  const done = pipelineCtx();
+  await createPipelines(fakeCommands(done.calls)).plan(done.ctx);
+  const clean = done.calls.find((c) => c[0] === "release")[1].join(" ");
+  assert.doesNotMatch(clean, /--launcher-code/);
+  assert.match(clean, / --run-id orc-n7a1$/);
+});
+
+test("a plan whose limits refused tells the release the Launcher never ran", async () => {
+  const { ctx, calls } = pipelineCtx();
+  await createPipelines(fakeCommands(calls, { limits: 1 })).plan(ctx);
+  const release = calls.find((c) => c[0] === "release")[1].join(" ");
+  assert.match(release, /--exit-code 1 .*--launcher-code none --run-id orc-n7a1$/);
+});
+
 test("limits that refuse start no Launcher run", async () => {
   const { ctx, calls } = pipelineCtx();
   const done = await createPipelines(fakeCommands(calls, { limits: 1 })).plan(ctx);

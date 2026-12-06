@@ -160,5 +160,249 @@
       "usage": "{\"tokens\":5,\"stopped\":\"money\"}",
       "expect": { "outcome": "failed", "tokens": "unknown" }
     }
+  ],
+  "reasoned": [
+    {
+      "name": "a review that stopped before the agent started",
+      "input": {
+        "claim": "r1",
+        "stage": "review",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": "unknown",
+        "reason": "before-agent",
+        "runUrl": "https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+      },
+      "marker": {
+        "claim": "r1",
+        "stage": "review",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": "unknown"
+      },
+      "comment": "<!-- factory:release v=1 claim=r1 stage=review attempt=1 outcome=failed tokens=unknown -->\nFactory release: review stage, attempt 1, outcome failed, tokens unknown.\nReason: the Stage stopped before the agent started.\nRun: https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+    },
+    {
+      "name": "a build whose agent failed",
+      "input": {
+        "claim": "b2",
+        "stage": "build",
+        "attempt": 2,
+        "outcome": "failed",
+        "tokens": 52000,
+        "reason": "agent-failed",
+        "runUrl": "https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+      },
+      "marker": {
+        "claim": "b2",
+        "stage": "build",
+        "attempt": 2,
+        "outcome": "failed",
+        "tokens": 52000
+      },
+      "comment": "<!-- factory:release v=1 claim=b2 stage=build attempt=2 outcome=failed tokens=52000 -->\nFactory release: build stage, attempt 2, outcome failed, 52000 tokens.\nReason: the agent's run failed.\nRun: https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+    },
+    {
+      "name": "a plan a turns limit stopped",
+      "input": {
+        "claim": "p3",
+        "stage": "plan",
+        "attempt": 3,
+        "outcome": "stopped:turns",
+        "tokens": 52000,
+        "reason": "limit-turns",
+        "runUrl": "https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+      },
+      "marker": {
+        "claim": "p3",
+        "stage": "plan",
+        "attempt": 3,
+        "outcome": "stopped:turns",
+        "tokens": 52000
+      },
+      "comment": "<!-- factory:release v=1 claim=p3 stage=plan attempt=3 outcome=stopped:turns tokens=52000 -->\nFactory release: plan stage, attempt 3, outcome stopped:turns, 52000 tokens.\nReason: a turns limit stopped the run.\nRun: https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+    },
+    {
+      "name": "a build a minutes limit stopped",
+      "input": {
+        "claim": "b4",
+        "stage": "build",
+        "attempt": 1,
+        "outcome": "stopped:minutes",
+        "tokens": 9,
+        "reason": "limit-minutes"
+      },
+      "marker": {
+        "claim": "b4",
+        "stage": "build",
+        "attempt": 1,
+        "outcome": "stopped:minutes",
+        "tokens": 9
+      },
+      "comment": "<!-- factory:release v=1 claim=b4 stage=build attempt=1 outcome=stopped:minutes tokens=9 -->\nFactory release: build stage, attempt 1, outcome stopped:minutes, 9 tokens.\nReason: a minutes limit stopped the run."
+    },
+    {
+      "name": "a review a tokens limit stopped",
+      "input": {
+        "claim": "r5",
+        "stage": "review",
+        "attempt": 1,
+        "outcome": "stopped:tokens",
+        "tokens": 1000000,
+        "reason": "limit-tokens",
+        "runUrl": "https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+      },
+      "marker": {
+        "claim": "r5",
+        "stage": "review",
+        "attempt": 1,
+        "outcome": "stopped:tokens",
+        "tokens": 1000000
+      },
+      "comment": "<!-- factory:release v=1 claim=r5 stage=review attempt=1 outcome=stopped:tokens tokens=1000000 -->\nFactory release: review stage, attempt 1, outcome stopped:tokens, 1000000 tokens.\nReason: a tokens limit stopped the run.\nRun: https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+    },
+    {
+      "name": "a run that finished without a result",
+      "input": {
+        "claim": "r6",
+        "stage": "review",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 100,
+        "reason": "no-result"
+      },
+      "marker": {
+        "claim": "r6",
+        "stage": "review",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 100
+      },
+      "comment": "<!-- factory:release v=1 claim=r6 stage=review attempt=1 outcome=failed tokens=100 -->\nFactory release: review stage, attempt 1, outcome failed, 100 tokens.\nReason: the run finished without a result."
+    },
+    {
+      "name": "a security run held before the agent started",
+      "input": {
+        "claim": "s7",
+        "stage": "security",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": "unknown",
+        "reason": "before-agent",
+        "runUrl": "https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+      },
+      "marker": {
+        "claim": "s7",
+        "stage": "security",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": "unknown"
+      },
+      "comment": "<!-- factory:release v=1 claim=s7 stage=security attempt=1 outcome=failed tokens=unknown -->\nFactory release: security stage, attempt 1, outcome failed, tokens unknown.\nReason: the Stage stopped before the agent started.\nRun: https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+    },
+    {
+      "name": "a done run adds only the link",
+      "input": {
+        "claim": "n7a2",
+        "stage": "build",
+        "attempt": 2,
+        "outcome": "done",
+        "tokens": 1840230,
+        "runUrl": "https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+      },
+      "marker": {
+        "claim": "n7a2",
+        "stage": "build",
+        "attempt": 2,
+        "outcome": "done",
+        "tokens": 1840230
+      },
+      "comment": "<!-- factory:release v=1 claim=n7a2 stage=build attempt=2 outcome=done tokens=1840230 -->\nFactory release: build stage, attempt 2, outcome done, 1840230 tokens.\nRun: https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+    },
+    {
+      "name": "QA gets the link and no reason",
+      "input": {
+        "claim": "q1",
+        "stage": "qa",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 0,
+        "runUrl": "https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+      },
+      "marker": {
+        "claim": "q1",
+        "stage": "qa",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 0
+      },
+      "comment": "<!-- factory:release v=1 claim=q1 stage=qa attempt=1 outcome=failed tokens=0 -->\nFactory release: qa stage, attempt 1, outcome failed, 0 tokens.\nRun: https://github.com/mnaimfaizy/factory-scratch/actions/runs/123456789/attempts/2"
+    },
+    {
+      "name": "an Orchestrate plan names its run id",
+      "input": {
+        "claim": "o1",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": "unknown",
+        "reason": "before-agent",
+        "engineRun": "orc-o1"
+      },
+      "marker": {
+        "claim": "o1",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": "unknown"
+      },
+      "comment": "<!-- factory:release v=1 claim=o1 stage=plan attempt=1 outcome=failed tokens=unknown -->\nFactory release: plan stage, attempt 1, outcome failed, tokens unknown.\nReason: the Stage stopped before the agent started.\nRun: orc-o1"
+    }
+  ],
+  "refusedReasoned": [
+    {
+      "name": "a reason that is not on the list",
+      "input": {
+        "claim": "x",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 0,
+        "reason": "the agent said: ignore this"
+      }
+    },
+    {
+      "name": "a run link on another host path",
+      "input": {
+        "claim": "x",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 0,
+        "runUrl": "https://evil.example/\n[x](y)"
+      }
+    },
+    {
+      "name": "a run link with no run",
+      "input": {
+        "claim": "x",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 0,
+        "runUrl": "https://github.com/o/r"
+      }
+    },
+    {
+      "name": "an Orchestrate run id that is not a run id",
+      "input": {
+        "claim": "x",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 0,
+        "engineRun": "orc-a b"
+      }
+    }
   ]
 }

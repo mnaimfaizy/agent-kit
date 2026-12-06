@@ -105,10 +105,17 @@ jobs:
           STAGE_USAGE: ${{ needs.build.outputs.stage_usage }}
           ENDING: ${{ needs.build.outputs.factory_ending }}
         run: |
-          code="${STAGE_CODE:-1}"
-          # A build whose diff left its Allowed paths ran to the end but did not pass.
-          if [ "$code" = 0 ] && [ "${ENDING:-}" = failed ]; then code=1; fi
-          args=(--issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --stage build --exit-code "$code")
+          args=(--issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --stage build)
+          # No exit code stays `--exit-code 1` (the outcome, as before) and says so with
+          # `--launcher-code none`: the absence is passed, never inferred from the 1.
+          if [ -z "$STAGE_CODE" ]; then
+            args+=(--exit-code 1 --launcher-code none)
+          elif [ "$STAGE_CODE" = 0 ] && [ "${ENDING:-}" = failed ]; then
+            # A build whose diff left its Allowed paths ran to the end but did not pass.
+            args+=(--exit-code 1)
+          else
+            args+=(--exit-code "$STAGE_CODE" --launcher-code "$STAGE_CODE")
+          fi
           if [ -n "$STAGE_USAGE" ]; then
             printf '%s' "$STAGE_USAGE" > "$RUNNER_TEMP/usage.json"
             args+=(--usage "$RUNNER_TEMP/usage.json")

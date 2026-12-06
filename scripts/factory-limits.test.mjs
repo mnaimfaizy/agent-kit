@@ -12,7 +12,9 @@ import {
   outcomeOf,
   parseReleaseComment,
   parseUsage,
+  reasonOf,
   renderReleaseComment,
+  runUrlOf,
 } from "../cli/src/factory/claims/release.mjs";
 import { checkFactoryHarness, PROXY_FRONTED } from "../cli/src/factory/limits/harness.mjs";
 import { limitFlags, stageLimits, taskSizeOf } from "../cli/src/factory/limits/limits.mjs";
@@ -40,6 +42,55 @@ for (const c of CASES.refused) {
     assert.throws(() => renderReleaseComment(c.input));
   });
 }
+// #682: the line people read gains a reason and a run link; the marker line is today's, byte for byte.
+const MARKER_LINE =
+  /^<!-- factory:release v=1 claim=\S+ stage=[a-z]+ attempt=[1-9][0-9]* outcome=[a-z:]+ tokens=(?:[0-9]+|unknown) -->$/;
+for (const c of CASES.reasoned) {
+  test(`release comment with a reason and a link: ${c.name}`, () => {
+    const comment = renderReleaseComment(c.input);
+    assert.equal(comment, c.comment);
+    const [marker, sentence, ...more] = comment.split("\n");
+    assert.match(marker, MARKER_LINE);
+    assert.match(sentence, /^Factory release: [a-z]+ stage, attempt [0-9]+, outcome [a-z:]+, /);
+    assert.ok(more.length <= 2 && more.every((l) => /^(Reason|Run): /.test(l)));
+    // The parser reads the marker alone and ignores the new lines.
+    assert.deepEqual(parseReleaseComment(comment), c.marker);
+    // A comment with none of the new fields is today's two lines.
+    const { reason, runUrl, engineRun, ...plain } = c.input;
+    assert.equal(renderReleaseComment(plain).split("\n").length, 2);
+    assert.equal(renderReleaseComment(plain).split("\n")[0], marker);
+  });
+}
+for (const c of CASES.refusedReasoned) {
+  test(`release comment refuses ${c.name}`, () => {
+    assert.throws(() => renderReleaseComment(c.input));
+  });
+}
+test("a done release adds at most the link, never a reason", () => {
+  const done = CASES.reasoned.find((c) => c.name === "a done run adds only the link");
+  assert.equal(done.comment.split("\n").length, 3);
+  assert.equal(reasonOf({ outcome: "done", launcherCode: 0 }), null);
+  assert.equal(reasonOf({ outcome: "done", launcherCode: null }), null);
+});
+test("the reason comes from the Launcher's code and usage, from a closed list", () => {
+  const stopped = { tokens: 5, stopped: "minutes" };
+  const quiet = { tokens: 5, stopped: null };
+  const table = [
+    [{ outcome: "failed", launcherCode: null }, "before-agent"],
+    [{ outcome: "failed", launcherCode: null, usage: quiet }, null],
+    [{ outcome: "failed", launcherCode: undefined }, null],
+    [{ outcome: "failed", launcherCode: 1 }, "agent-failed"],
+    [{ outcome: "failed", launcherCode: 137, usage: quiet }, "agent-failed"],
+    [{ outcome: "stopped:minutes", launcherCode: 3, usage: stopped }, "limit-minutes"],
+    // Exit 3 with no limit named in the usage is not a limit: the Launcher names it.
+    [{ outcome: "failed", launcherCode: 3 }, "agent-failed"],
+    [{ outcome: "failed", launcherCode: 3, usage: quiet }, "agent-failed"],
+    [{ outcome: "failed", launcherCode: 0 }, "no-result"],
+  ];
+  for (const [input, expected] of table)
+    assert.equal(reasonOf(input), expected, JSON.stringify(input));
+});
+
 for (const c of CASES.outcomes) {
   test(`a run's outcome: ${c.name}`, () => {
     assert.deepEqual(outcomeOf({ exitCode: c.exitCode, usageText: c.usage }), c.expect);
@@ -309,5 +360,218 @@ test("QA is covered in shape only: tokens 0 and the check's outcome; the Launche
   assert.match(
     readFileSync(new URL("../docs/factory/qa.md", import.meta.url), "utf8"),
     /QA reusable/,
+  );
+});
+
+// #682: the release command, case by case.
+const RUN_ENV = {
+  GITHUB_REPOSITORY: "o/r",
+  GITHUB_SERVER_URL: "https://github.com",
+  GITHUB_RUN_ID: "4242",
+  GITHUB_RUN_ATTEMPT: "2",
+};
+const RELEASE_ARGS = ["--issue", "7", "--claim", "n7a1", "--attempt", "1", "--stage", "review"];
+const releaseBody = (extra, { env = RUN_ENV, readFile } = {}) => {
+  const t = tracker();
+  const res = run(runStageRelease, [...RELEASE_ARGS, ...extra], t, {
+    env,
+    ...(readFile ? { readFile } : {}),
+  });
+  assert.equal(res.code, 0, res.err.join("\n"));
+  return t.state.posted[0].body;
+};
+const reasonLine = (body) => body.split("\n").find((l) => l.startsWith("Reason: "));
+const usageOf = (stopped) => () => Buffer.from(JSON.stringify({ tokens: 9, stopped }));
+
+test("no Launcher exit code says the Stage stopped before the agent started", () => {
+  const body = releaseBody(["--exit-code", "1", "--launcher-code", "none"]);
+  assert.equal(reasonLine(body), "Reason: the Stage stopped before the agent started.");
+  assert.deepEqual(parseReleaseComment(body), {
+    claim: "n7a1",
+    stage: "review",
+    attempt: 1,
+    outcome: "failed",
+    tokens: "unknown",
+  });
+});
+test("the absence of a code is passed, never inferred: an empty or stray value is refused, and none is no code", () => {
+  for (const args of [
+    [],
+    ["--exit-code", ""],
+    ["--exit-code", "none"],
+    ["--exit-code", "1", "--launcher-code", ""],
+    ["--exit-code", "1", "--launcher-code", "--usage", "u"],
+    ["--exit-code", "1", "--launcher-code", "x"],
+  ]) {
+    const t = tracker();
+    const res = run(runStageRelease, [...RELEASE_ARGS, ...args], t);
+    assert.equal(res.code, 2, JSON.stringify(args));
+    assert.equal(t.state.posted.length, 0);
+  }
+});
+test("a non-limit non-zero exit says the agent's run failed", () => {
+  const body = releaseBody(["--exit-code", "1", "--launcher-code", "1"]);
+  assert.equal(reasonLine(body), "Reason: the agent's run failed.");
+  assert.equal(parseReleaseComment(body).outcome, "failed");
+});
+test("exit 3 with a named limit says a limit stopped it; exit 3 with none does not", () => {
+  const limited = releaseBody(["--exit-code", "3", "--launcher-code", "3", "--usage", "u"], {
+    readFile: usageOf("turns"),
+  });
+  assert.equal(reasonLine(limited), "Reason: a turns limit stopped the run.");
+  assert.equal(parseReleaseComment(limited).outcome, "stopped:turns");
+  const unnamed = releaseBody(["--exit-code", "3", "--launcher-code", "3", "--usage", "u"], {
+    readFile: usageOf(null),
+  });
+  assert.equal(reasonLine(unnamed), "Reason: the agent's run failed.");
+  assert.equal(parseReleaseComment(unnamed).outcome, "failed");
+});
+test("a code the Stage changed after the Launcher gets a reason only from the Launcher's own code", () => {
+  // The code is a check's verdict (1) and the Launcher is unknown: no reason is made up.
+  assert.equal(reasonLine(releaseBody(["--exit-code", "1"])), undefined);
+  // The Launcher never ran: said so, whatever the verdict.
+  assert.equal(
+    reasonLine(releaseBody(["--exit-code", "1", "--launcher-code", "none"])),
+    "Reason: the Stage stopped before the agent started.",
+  );
+  // A usage file means the agent ran: a missing code is not "before the agent started".
+  assert.equal(
+    reasonLine(
+      releaseBody(["--exit-code", "1", "--launcher-code", "none", "--usage", "u"], {
+        readFile: usageOf(null),
+      }),
+    ),
+    undefined,
+  );
+});
+test("a done release is the sentence and the link, with no reason", () => {
+  const body = releaseBody(["--exit-code", "0", "--launcher-code", "0"]);
+  assert.deepEqual(body.split("\n").slice(2), [
+    "Run: https://github.com/o/r/actions/runs/4242/attempts/2",
+  ]);
+});
+test("QA's release gets the link and no reason", () => {
+  const t = tracker();
+  const res = run(
+    runStageRelease,
+    ["--issue", "7", "--claim", "q", "--attempt", "1", "--stage", "qa", "--outcome", "failed"],
+    t,
+    { env: RUN_ENV },
+  );
+  assert.equal(res.code, 0);
+  const lines = t.state.posted[0].body.split("\n");
+  assert.equal(lines.length, 3);
+  assert.equal(lines[2], "Run: https://github.com/o/r/actions/runs/4242/attempts/2");
+});
+test("a security release says nothing of findings, counts or severity", () => {
+  for (const args of [
+    ["--exit-code", "1", "--launcher-code", "none"],
+    ["--exit-code", "1", "--launcher-code", "1"],
+    ["--exit-code", "3", "--launcher-code", "3", "--usage", "u"],
+    ["--exit-code", "0", "--launcher-code", "0"],
+  ]) {
+    const t = tracker();
+    const res = run(
+      runStageRelease,
+      [...RELEASE_ARGS.slice(0, 6), "--stage", "security", ...args],
+      t,
+      {
+        env: RUN_ENV,
+        readFile: usageOf("tokens"),
+      },
+    );
+    assert.equal(res.code, 0);
+    const body = t.state.posted[0].body;
+    assert.doesNotMatch(body, /finding|severity|vulnerab|advisor|critical|\bhigh\b|\bcount/i);
+  }
+});
+
+test("the Actions run link is built from the runner's environment alone", () => {
+  assert.equal(runUrlOf(RUN_ENV), "https://github.com/o/r/actions/runs/4242/attempts/2");
+  assert.equal(
+    runUrlOf({ ...RUN_ENV, GITHUB_SERVER_URL: "https://ghe.example.com/" }),
+    "https://ghe.example.com/o/r/actions/runs/4242/attempts/2",
+  );
+  for (const hostile of [
+    { GITHUB_SERVER_URL: "https://evil.example/x?y=" },
+    { GITHUB_SERVER_URL: "http://github.com" },
+    { GITHUB_SERVER_URL: "https://github.com\n[click](https://evil.example)" },
+    { GITHUB_REPOSITORY: "o/r\n![x](y)" },
+    { GITHUB_REPOSITORY: "o/r/../../x" },
+    { GITHUB_RUN_ID: "1 --> <!-- factory:release" },
+    { GITHUB_RUN_ID: "" },
+    { GITHUB_RUN_ATTEMPT: "x" },
+    { GITHUB_RUN_ATTEMPT: undefined },
+  ]) {
+    assert.equal(runUrlOf({ ...RUN_ENV, ...hostile }), null, JSON.stringify(hostile));
+  }
+});
+test("a hostile input cannot change the link a Workflow release carries", () => {
+  const body = releaseBody(
+    [
+      "--exit-code",
+      "1",
+      "--launcher-code",
+      "1",
+      // Flags a Caller never passes, and an input-looking environment, change nothing.
+      "--run-url",
+      "https://evil.example/x",
+      "--run-id",
+      "orc-evil",
+      "--link",
+      "https://evil.example/y",
+    ],
+    {
+      env: {
+        ...RUN_ENV,
+        ISSUE: "https://evil.example/z",
+        CLAIM: "evil",
+        INPUT_RUN_URL: "https://evil.example",
+      },
+    },
+  );
+  assert.deepEqual(body.split("\n").slice(2), [
+    "Reason: the agent's run failed.",
+    "Run: https://github.com/o/r/actions/runs/4242/attempts/2",
+  ]);
+  // A hostile runner variable leaves the comment with no link, not a changed one.
+  const none = releaseBody(["--exit-code", "1", "--launcher-code", "none"], {
+    env: { ...RUN_ENV, GITHUB_SERVER_URL: "https://evil.example/x?" },
+  });
+  assert.ok(!none.includes("evil") && !none.includes("Run:"));
+});
+test("an Orchestrate release names its run id, and only a plain one", () => {
+  const env = { GITHUB_REPOSITORY: "o/r" };
+  const body = releaseBody(
+    ["--exit-code", "1", "--launcher-code", "none", "--run-id", "orc-n7a1"],
+    { env },
+  );
+  assert.deepEqual(body.split("\n").slice(2), [
+    "Reason: the Stage stopped before the agent started.",
+    "Run: orc-n7a1",
+  ]);
+  for (const bad of [
+    "n7a1",
+    "orc-a b",
+    "orc-x\nRun: https://evil.example",
+    "https://evil.example",
+  ]) {
+    const plain = releaseBody(["--exit-code", "1", "--launcher-code", "none", "--run-id", bad], {
+      env,
+    });
+    assert.ok(!plain.includes("Run:"), bad);
+  }
+});
+test("a Caller that passes today's flags only keeps today's reasonless comment", () => {
+  const body = releaseBody(["--exit-code", "1"], { env: { GITHUB_REPOSITORY: "o/r" } });
+  assert.equal(
+    body,
+    renderReleaseComment({
+      claim: "n7a1",
+      stage: "review",
+      attempt: 1,
+      outcome: "failed",
+      tokens: "unknown",
+    }),
   );
 });

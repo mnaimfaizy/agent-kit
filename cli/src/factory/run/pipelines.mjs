@@ -24,6 +24,7 @@ import { join } from "node:path";
 
 import { createBuildHost } from "../build/host.mjs";
 import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
+import { runIdOf } from "../records/engine-record.mjs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
@@ -154,8 +155,14 @@ export function buildPlannerBrief({ prompt, headerPrompt, issue, title, body, an
 const harnessOf = (ctx, stage) =>
   ctx.env[`AGENT_KIT_${stage.toUpperCase()}_HARNESS`] || ctx.env.AGENT_KIT_HARNESS || "claude-code";
 
-/** The release comment of a Stage run (tokens from the Launcher's usage file), best effort. */
-function release(ctx, stage, code, usagePath, commands) {
+/**
+ * The release comment of a Stage run (tokens from the Launcher's usage file), best effort.
+ * `code` decides the outcome (for a check Stage it is the check's verdict). `launcher` is what the
+ * reason line is told, and only what the engine knows: `null` when the Launcher never ran, its
+ * exit code when it ran and failed, and nothing (no reason) when it exited 0 but the Stage did
+ * not pass, which has more than one cause (a held audit, an unpublished review, a failed gate).
+ */
+function release(ctx, stage, code, usagePath, commands, launcher) {
   const args = [
     "--issue",
     String(ctx.issue),
@@ -171,6 +178,8 @@ function release(ctx, stage, code, usagePath, commands) {
       : ["--exit-code", String(code)]),
   ];
   if (usagePath && (ctx.readFile ?? readBytes)(usagePath)) args.push("--usage", usagePath);
+  if (stage !== "qa" && code !== 0 && launcher !== undefined && launcher !== 0)
+    args.push("--launcher-code", launcher === null ? "none" : String(launcher));
   step(commands.release, ctx, args);
 }
 
@@ -182,6 +191,7 @@ async function plan(ctx, commands) {
   const resultPath = join(dir, "plan.md");
   const usagePath = join(dir, "usage.json");
   let code = 1;
+  let launched = false;
   if (limits.code === 0 && !ctx.signal.aborted) {
     const title = ctx.gh(["api", `repos/${ctx.repo}/issues/${ctx.issue}`, "--jq", ".title"]);
     const issue = ctx.tracker.readIssue(ctx.issue);
@@ -195,6 +205,7 @@ async function plan(ctx, commands) {
       answers: answers.lines.join("\n"),
     });
     ctx.writeFile(join(dir, "planner-brief.md"), brief);
+    launched = true;
     code = await ctx.launch({
       stage: "plan",
       harness,
@@ -224,7 +235,7 @@ async function plan(ctx, commands) {
     String(ctx.attempt),
     ...(code === 0 ? ["--result", resultPath] : []),
   ]);
-  release(ctx, "plan", code, usagePath, commands);
+  release(ctx, "plan", code, usagePath, commands, launched ? code : null);
   return { outcome: code === 0 ? "done" : "failed", code };
 }
 
@@ -269,7 +280,9 @@ async function audit(ctx, commands, args) {
 
 async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const say = (line) => ctx.log?.(`#${ctx.issue} security: ${line}`);
-  const held = (usagePath) => ({ jobResult: "failure", result: "held", usagePath });
+  // The Launcher's exit code once it has run; null before (what the release reason is told).
+  let launcherCode = null;
+  const held = (usagePath) => ({ jobResult: "failure", result: "held", usagePath, launcherCode });
   // A harness the audit is not wired for, a model or an effort it refuses: before the Launcher starts.
   const settings = resolveAuditSettings(ctx.env);
   if (settings.refused) {
@@ -364,6 +377,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     signal: ctx.signal,
   });
   if (ctx.trace) ctx.trace.launcherCode = code;
+  launcherCode = code;
   // A cancelled run files nothing: its Claim is released by the sweep or the drain.
   if (ctx.signal.aborted) return { cancelled: true };
 
@@ -372,7 +386,11 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   let session = readText(ctx, sessionPath);
   const errorLog = readText(ctx, logPath);
   const left = readText(ctx, resultPath);
-  if (code !== 0 && session === null && errorLog === null) return held(); // the agent never ran
+  if (code !== 0 && session === null && errorLog === null) {
+    // The agent never ran: the release says the Stage stopped before it started.
+    launcherCode = null;
+    return held();
+  }
   session ??= "No transcript came out of the sandbox.";
   if (errorLog) session += `\n\n--- harness error output ---\n\n${errorLog}`;
   const report = code === 0 ? left : null;
@@ -404,6 +422,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     jobResult: published.ok && report !== null && code === 0 ? "success" : "failure",
     result: clean ? "clean" : "held",
     usagePath,
+    launcherCode,
   };
 }
 
@@ -427,7 +446,14 @@ async function security(ctx, commands) {
     AUDIT_RESULT: done.result,
   });
   const state = checked.outputs.state;
-  release(ctx, "security", state === "success" ? 0 : 1, done.usagePath, commands);
+  release(
+    ctx,
+    "security",
+    state === "success" ? 0 : 1,
+    done.usagePath,
+    commands,
+    done.launcherCode ?? null,
+  );
   return { outcome: state === "success" ? "done" : "failed", state };
 }
 
@@ -464,7 +490,9 @@ async function reviewRun(ctx, commands, args) {
 
 async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
   const say = (line) => ctx.log?.(`#${ctx.issue} review: ${line}`);
-  const held = (usagePath) => ({ published: false, usagePath });
+  // The Launcher's exit code once it has run; null before (what the release reason is told).
+  let launcherCode = null;
+  const held = (usagePath) => ({ published: false, usagePath, launcherCode });
   const settings = resolveReviewSettings(ctx.env);
   if (settings.refused) {
     say(settings.refused);
@@ -561,6 +589,7 @@ async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
     signal: ctx.signal,
   });
   if (ctx.trace) ctx.trace.launcherCode = code;
+  launcherCode = code;
   // A cancelled run publishes nothing: its Claim is released by the sweep or the drain.
   if (ctx.signal.aborted) return { cancelled: true };
   // Only a completed run's result is published.
@@ -615,7 +644,7 @@ async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
     );
     return held(usagePath);
   }
-  return { published: true, usagePath };
+  return { published: true, usagePath, launcherCode };
 }
 
 /**
@@ -645,7 +674,14 @@ async function review(ctx, commands) {
     String(done.published ? runId : 1),
   ]);
   const state = checked.outputs.state;
-  release(ctx, "review", state === "success" ? 0 : 1, done.usagePath, commands);
+  release(
+    ctx,
+    "review",
+    state === "success" ? 0 : 1,
+    done.usagePath,
+    commands,
+    done.launcherCode ?? null,
+  );
   return { outcome: state === "success" ? "done" : "failed", state };
 }
 
@@ -665,6 +701,16 @@ function checked(stage, { target, start, check }, commands) {
   };
 }
 
+/** `--run-id orc-<claim>` for a release's own `--claim`, or nothing when it names none plain. */
+function engineRunArgs(args) {
+  const at = args.indexOf("--claim");
+  try {
+    return at === -1 ? [] : ["--run-id", runIdOf(args[at + 1])];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The pipelines by Stage name. `ctx` is what `createLocalEngine`'s `context()` gives plus
  * the run: `{ repo, identity, gh, tracker, env, launch, runDir, readTrusted, writeFile, runId, log,
@@ -672,6 +718,10 @@ function checked(stage, { target, start, check }, commands) {
  */
 export function createPipelines(overrides = {}, { factory = false, pumpMs } = {}) {
   const c = { ...COMMANDS, ...overrides };
+  // Every release names this run: the engine's run id (the Run Record's), taken from the Claim.
+  const releaseCommand = c.release;
+  c.release = (opts) =>
+    releaseCommand({ ...opts, args: [...opts.args, ...engineRunArgs(opts.args)] });
   return {
     // The build Stage is the Chief of Staff's factory mode (docs/factory/orchestrate.md).
     // It is offered only when the Launcher can run one (`launch.factory`): the sweep never

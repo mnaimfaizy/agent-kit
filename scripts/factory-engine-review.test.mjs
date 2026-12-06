@@ -576,3 +576,35 @@ test("a cancel that lands while the head is being checked out is a cancel, not a
   assert.equal((await t.go()).outcome, "cancelled");
   assert.ok(!t.calls.some((c) => c[0] === "launch"));
 });
+
+// #682: the release's reason line is told only what the engine knows of the Launcher.
+const releaseOf = (calls) => calls.find((c) => c[0] === "release")[1];
+
+test("every release names the engine's run id, from the Claim", async () => {
+  const { go, calls } = run();
+  await go();
+  assert.match(releaseOf(calls), / --run-id orc-n7a1$/);
+});
+
+test("a Launcher that failed tells the release its code", async () => {
+  const { go, calls } = run({ code: 1 });
+  await go();
+  assert.match(releaseOf(calls), /--exit-code 1 --usage \S+ --launcher-code 1 /);
+});
+
+test("a Stage that never reached the Launcher tells the release so", async () => {
+  const { go, calls } = run({ limits: 1 });
+  await go();
+  assert.ok(!calls.some((c) => c[0] === "launch"));
+  assert.match(releaseOf(calls), /--exit-code 1 --launcher-code none /);
+});
+
+test("a Launcher that exited 0 but left nothing published gives the release no reason", async () => {
+  const { go, calls } = run({ result: null });
+  await go();
+  assert.ok(calls.some((c) => c[0] === "launch"));
+  assert.doesNotMatch(releaseOf(calls), /--launcher-code/);
+  const clean = run();
+  await clean.go();
+  assert.doesNotMatch(releaseOf(clean.calls), /--launcher-code/);
+});
