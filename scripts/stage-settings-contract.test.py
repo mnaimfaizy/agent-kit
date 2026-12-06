@@ -25,6 +25,14 @@ REUSABLE = {
     "agent-review-response-reusable.yml": ("gate", "respond"),
     "security-audit-reusable.yml": ("security_audit", "security_audit"),
 }
+
+
+# The Factory's four Stages write the trusted `refused` output (#687) when they refuse before the
+# Launcher; the Review response is no Factory Stage and writes nothing.
+def refused_output(name: str, value: str) -> str:
+    return f"refused={value}\n" if name != "agent-review-response-reusable.yml" else ""
+
+
 # How each workflow's messages name its Stage.
 STAGE_NAMES = {
     "agent-plan-reusable.yml": "plan",
@@ -366,11 +374,12 @@ def test_check_refuses_a_harness_not_yet_wired_for_the_stage() -> None:
             assert r.returncode == 1, (name, harness)
             if harness == "cursor":
                 assert "::error title=Cursor CLI refused::" in r.stdout, (name, r.stdout)
-                assert output == "", (name, harness)
+                assert output == refused_output(name, "harness:cursor"), (name, harness)
                 continue
             assert "::error title=Harness not wired::" in r.stdout, (name, harness, r.stdout)
             assert f"The {harness} harness is not yet wired for the {stage} Stage" in r.stdout, r.stdout
-            assert output == "", (name, harness)
+            # The Factory's trusted `refused` output (#687): the harness's name, `custom` for custom:<name>.
+            assert output == refused_output(name, f"harness:{harness.split(':')[0]}"), (name, harness)
 
 
 def test_the_audit_runs_codex_through_the_launcher() -> None:
@@ -385,7 +394,7 @@ def test_the_audit_on_codex_needs_the_openai_key() -> None:
     r, output = run_check(AUDIT, model="", harness="codex", oauth=True, api_key=True)
     assert r.returncode == 1, r.stdout
     assert "::error title=No model credential::" in r.stdout and "openai_api_key" in r.stdout
-    assert output == ""
+    assert output == "refused=credential:openai_api_key\n"
 
 
 def test_the_audit_refuses_another_providers_model_unless_it_is_inherited() -> None:
@@ -420,8 +429,9 @@ def test_the_launched_stages_run_codex_gemini_and_antigravity_through_the_launch
             assert output == outputs(name, default, effort, harness), output
         r, output = run_check(name, "", harness=harness, oauth=True, api_key=True)
         assert r.returncode == 1, r.stdout
-        assert "::error title=No model credential::" in r.stdout and output == ""
+        assert "::error title=No model credential::" in r.stdout
         assert f"{'openai' if harness == 'codex' else 'gemini'}_api_key" in r.stdout
+        assert output == refused_output(name, f"credential:{'openai' if harness == 'codex' else 'gemini'}_api_key")
         # A fork's run has no secrets, and the review's gate does nothing for it.
         if name == REVIEW:
             r, _ = run_check(name, "", harness=harness, oauth=False, fork=True)
@@ -489,7 +499,7 @@ def test_check_takes_either_claude_code_credential_and_names_both_when_neither_i
         assert r.returncode == 1, name
         assert "::error title=No model credential::" in r.stdout, (name, r.stdout)
         assert "claude_code_oauth_token" in r.stdout and "anthropic_api_key" in r.stdout
-        assert output == ""
+        assert output == refused_output(name, "credential:claude_code_oauth_token")
 
 
 def test_review_of_a_fork_pull_request_needs_no_credential() -> None:

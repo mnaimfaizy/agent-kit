@@ -774,6 +774,8 @@ def test_the_factory_input_is_off_by_default_and_the_result_output_is_a_bare_ver
         "result": "${{ steps.factory_result.outputs.result }}",
         "stage_code": "${{ steps.launch.outputs.code }}",
         "stage_usage": "${{ steps.launch.outputs.usage }}",
+        # The early check steps' fixed word (#687), never agent text.
+        "refused": "${{ steps.settings.outputs.refused || steps.factory_launcher.outputs.refused || steps.gate.outputs.refused }}",
     }
     assert audit_step("Factory result (a bare verdict)")["if"] == "${{ always() && inputs.factory }}"
 
