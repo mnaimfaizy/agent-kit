@@ -66,7 +66,7 @@ node cli/src/factory/bundle.mjs
 
 ## The tracker adapter
 
-The sweep reads and writes only through named operations (`read-state`, `read-head-statuses`, `set-state`, `claim`, `read-claim`, `release`, `comment`, `create-sub-issue`, plus `revert-label` and `remove-label`), listed with their `github` mapping in `cli/src/factory/tracker/operations.mjs`. One sweep makes one GraphQL query, with one field per Factory state, so a label added a moment ago is never missed by a search index. The same query reads each issue's label timeline and each comment's last editor. Then one status read (every status, newest first) per distinct head of a linked pull request. `create-sub-issue`, `add-blocked-by`, `read-split-parent` and `close-issue` serve [a plan that splits](split.md). A state with more than 100 issues is cut at 100 and noted in the log.
+The sweep reads and writes only through named operations, each listed with its `github` mapping in `cli/src/factory/tracker/operations.mjs`. One sweep makes one GraphQL query, with one field per Factory state, so a label added a moment ago is never missed by a search index. The same query reads each issue's label timeline and each comment's last editor. Then one status read (every status, newest first) per distinct head of a linked pull request. `create-sub-issue`, `add-blocked-by`, `read-split-parent` and `close-issue` serve [a plan that splits](split.md). A state with more than 100 issues is cut at 100 and noted in the log.
 
 Moving a state label adds the new label, then removes the old one. GitHub has no compare-and-swap on labels, so a sweep that stops between the two leaves an issue with two state labels, which the next sweep keeps one of: [label ownership](labels.md).
 
@@ -98,12 +98,12 @@ An engine supplies exactly what the sweep's shell cannot: start-a-Stage, cancel-
 
 The token is `GITHUB_TOKEN`, with exactly these five permissions, each the least the sweep's calls need. The reusable and both Callers carry the same list and a comment for each, and a contract test holds the exact set.
 
-| Permission             | What uses it                                                                                              |
-| ---------------------- | --------------------------------------------------------------------------------------------------------- |
-| `contents: write`      | the merge gate's update of a behind branch (PUT pulls/<n>/update-branch).                                 |
-| `issues: write`        | the Factory state labels, Claims, gate and note comments, sub-issues, closing a parent.                   |
-| `pull-requests: write` | the merge gate's branch update (it asks for pull request write too) and the reads of a pull request.      |
-| `actions: write`       | starting each Stage's and the merge's Caller by workflow_dispatch, and cancelling an expired Claim's run. |
-| `statuses: write`      | the merge gate's copy of the Stage checks to a new head.                                                  |
+| Permission             | What uses it                                                                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contents: write`      | the merge gate's update of a behind branch (PUT pulls/<n>/update-branch).                                                                                                        |
+| `issues: write`        | the Factory state labels, Claims, gate and note comments, sub-issues, closing a parent.                                                                                          |
+| `pull-requests: write` | the merge gate's branch update (it asks for pull request write too), the reads of a pull request, and closing an earlier Attempt's superseded pull request with its one comment. |
+| `actions: write`       | starting each Stage's and the merge's Caller by workflow_dispatch, and cancelling an expired Claim's run.                                                                        |
+| `statuses: write`      | the merge gate's copy of the Stage checks to a new head.                                                                                                                         |
 
 Nothing else is granted: no `id-token`, no `packages`, no `workflows`.

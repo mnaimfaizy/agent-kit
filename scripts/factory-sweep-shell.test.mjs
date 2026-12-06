@@ -63,6 +63,18 @@ function fakeTracker(issues, { failOn } = {}) {
       log("comment", issue);
       state.get(issue).comments.push({ id: nextId++, author: BOT, body });
     },
+    // A pull request's comments, as the issue-comments read gives them (a person's comment too).
+    pullComments: new Map(),
+    readComments(pull) {
+      log("readComments", pull);
+      return structuredClone(this.pullComments.get(pull) ?? []);
+    },
+    closePull(pull, body) {
+      log("closePull", pull);
+      for (const i of state.values())
+        for (const p of i.pulls ?? []) if (p.number === pull) p.state = "CLOSED";
+      this.pullComments.set(pull, [...(this.pullComments.get(pull) ?? []), { author: BOT, body }]);
+    },
   };
 }
 
@@ -697,4 +709,134 @@ test("a Stage refused before the Launcher is paused once: the comment, the label
   const again = sweepOnce(tracker, engine);
   assert.deepEqual(again.actions, []);
   assert.equal(issue.comments.filter((c) => /reason=refused-review-r7/.test(c.body)).length, 1);
+});
+
+// Attempt 2's pull request is verified; attempt 1's is still open (a rebuild after a failed review).
+const rebuiltIssue = () => ({
+  number: 7,
+  labels: ["factory:building"],
+  comments: [
+    {
+      id: 3,
+      author: BOT,
+      body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=failed -->",
+    },
+    {
+      id: 4,
+      author: BOT,
+      body: "<!-- factory:claim v=1 engine=workflow claim=b8 stage=build attempt=2 run=901 expires=2026-12-02T12:15:00Z -->",
+    },
+  ],
+  pulls: [
+    {
+      number: 8,
+      state: "OPEN",
+      branch: "factory/7/attempt-1",
+      head: "a".repeat(40),
+      ci: "SUCCESS",
+      fork: false,
+    },
+    {
+      number: 9,
+      state: "OPEN",
+      branch: "factory/7/attempt-2",
+      head: "b".repeat(40),
+      ci: "SUCCESS",
+      fork: false,
+    },
+  ],
+});
+
+test("a verified rebuild closes the earlier Attempt's pull request once, with one comment, and a second sweep plans no close (#685)", () => {
+  const tracker = fakeTracker([rebuiltIssue()]);
+  const engine = fakeEngine();
+  const first = sweepOnce(tracker, engine);
+  assert.deepEqual(
+    first.results.map((r) => `${r.action.type}:${r.status}`),
+    ["set-state:done", "release:done", "close-superseded:done"],
+  );
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:reviewing"]);
+  const [note] = tracker.pullComments.get(8);
+  assert.match(note.body, /replaced by pull request #9 \(Attempt 2\)/);
+  assert.match(note.body, /branch is kept/);
+  assert.equal(tracker.state.get(7).pulls[0].state, "CLOSED");
+  assert.equal(tracker.state.get(7).pulls[1].state, "OPEN", "the replacement stays open");
+  assert.equal(tracker.calls.filter((c) => c[0] === "closePull").length, 1);
+  const second = sweepOnce(tracker, engine);
+  assert.ok(!second.actions.some((a) => a.type === "close-superseded"));
+  assert.equal(tracker.calls.filter((c) => c[0] === "closePull").length, 1);
+});
+
+test("a close that fails does not stop the move or the release, and the next sweep retries it (#685)", () => {
+  let failing = true;
+  const tracker = fakeTracker([rebuiltIssue()], {
+    failOn: (call) => failing && call[0] === "closePull",
+  });
+  const engine = fakeEngine();
+  const first = sweepOnce(tracker, engine);
+  assert.deepEqual(
+    first.results.map((r) => `${r.action.type}:${r.status}`),
+    ["set-state:done", "release:done", "close-superseded:failed"],
+  );
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:reviewing"]);
+  assert.equal(parseClaim(tracker.state.get(7).comments.at(-1).body).released, "done");
+  assert.equal(tracker.state.get(7).pulls[0].state, "OPEN");
+  failing = false;
+  const retry = sweepOnce(tracker, engine);
+  assert.ok(retry.results.some((r) => r.action.type === "close-superseded" && r.status === "done"));
+  assert.equal(tracker.state.get(7).pulls[0].state, "CLOSED");
+});
+
+test("a pull request a person reopened after the close is not closed again for the same replacement (#685)", () => {
+  const tracker = fakeTracker([rebuiltIssue()]);
+  const engine = fakeEngine();
+  sweepOnce(tracker, engine);
+  tracker.state.get(7).pulls[0].state = "OPEN"; // a person reopens it
+  tracker.pullComments.get(8).push({ author: "someone", body: "reopening, still needed" });
+  const second = sweepOnce(tracker, engine);
+  assert.ok(!second.actions.some((a) => a.type === "close-superseded"));
+  assert.equal(tracker.state.get(7).pulls[0].state, "OPEN");
+});
+
+test("a pull request whose comments cannot be read is left alone this sweep (#685)", () => {
+  const tracker = fakeTracker([rebuiltIssue()], {
+    failOn: (call) => call[0] === "readComments",
+  });
+  const first = sweepOnce(tracker, fakeEngine());
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:reviewing"]);
+  assert.ok(!first.actions.some((a) => a.type === "close-superseded"));
+});
+
+test("the Orchestrate engine closes through the same shell: the action names no engine (#685)", () => {
+  const issue = rebuiltIssue();
+  for (const c of issue.comments) c.body = c.body.replace("engine=workflow", "engine=orchestrate");
+  const tracker = fakeTracker([issue]);
+  const engine = { ...fakeEngine(), name: "orchestrate" };
+  const { actions } = sweepOnce(tracker, engine);
+  const close = actions.find((a) => a.type === "close-superseded");
+  assert.deepEqual(
+    { pull: close.pull, by: close.by, attempt: close.attempt },
+    { pull: 8, by: 9, attempt: 2 },
+  );
+});
+
+test("comments are read only where a close can be planned: not in another state, not on a pending head (#685)", () => {
+  const reads = (issue) => {
+    const tracker = fakeTracker([issue]);
+    sweepOnce(tracker, fakeEngine());
+    return tracker.calls.filter((c) => c[0] === "readComments").length;
+  };
+  assert.equal(reads(rebuiltIssue()), 1, "a verified head in building reads the old pull request");
+  const pending = rebuiltIssue();
+  pending.pulls[1].ci = "PENDING";
+  assert.equal(reads(pending), 0, "a head that is not verified reads nothing");
+  const waiting = rebuiltIssue();
+  waiting.labels = ["factory:planned"];
+  assert.equal(reads(waiting), 0, "another state reads nothing");
+  const single = rebuiltIssue();
+  single.pulls.shift();
+  assert.equal(reads(single), 0, "one Attempt's pull request reads nothing");
+  const fork = rebuiltIssue();
+  fork.pulls[1].fork = true;
+  assert.equal(reads(fork), 0, "a fork's replacement reads nothing");
 });

@@ -24,7 +24,7 @@ permissions:
   contents: write
   # issues: the Factory state labels, Claims, gate and note comments, sub-issues, closing a parent.
   issues: write
-  # pull-requests: the merge gate's branch update (it asks for pull request write too) and the reads of a pull request.
+  # pull-requests: the merge gate's branch update (it asks for pull request write too), the reads of a pull request, and closing an earlier Attempt's superseded pull request with its one comment.
   pull-requests: write
   # actions: starting each Stage's and the merge's Caller by workflow_dispatch, and cancelling an expired Claim's run.
   actions: write

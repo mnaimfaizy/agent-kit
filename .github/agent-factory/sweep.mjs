@@ -966,6 +966,11 @@ const OPERATIONS = Object.freeze({
     github:
       "One GraphQL `issue(number:) { state comments subIssues }`; a sub-issue is merged when it is closed and carries `factory:merged`; more than 100 sub-issues throws.",
   },
+  "close-pull": {
+    implemented: true,
+    does: "Close a pull request the Factory opened and a rebuild replaced, after one comment naming the replacement (its branch is kept).",
+    github: "REST `PATCH repos/{r}/pulls/{n}` with `state=closed`, then `POST` the comment.",
+  },
   "close-issue": {
     implemented: true,
     does: "Close an issue as completed, after one comment (the parent of a split, once every child is merged).",
@@ -1311,7 +1316,7 @@ fragment F on Issue {
   subIssues(first: 1) { totalCount }
   comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
   timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
-  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
 
@@ -1375,6 +1380,8 @@ function parseReadResponse(data) {
           number: p.number,
           state: p.state,
           branch: p.headRefName ?? "",
+          // A pull request from a fork is never the Factory's: unread counts as a fork.
+          fork: p.isCrossRepository !== false,
           head: p.headRefOid,
           // The head commit's checks and statuses together: SUCCESS, FAILURE,
           // ERROR, PENDING or EXPECTED; null when it has none yet.
@@ -1968,6 +1975,33 @@ function createGithubTracker({ gh, repo }) {
       // Closed first: a close that fails is tried again by the next sweep without a second comment.
       api(issuePath(issue), "-X", "PATCH", "-f", "state=closed", "-f", "state_reason=completed");
       tracker.comment(issue, comment);
+    },
+
+    /**
+     * Closes a pull request (it is never merged and its branch is kept), then says why in one
+     * comment. If that comment fails and is not found on a re-read, the pull request is opened again before the
+     * error is raised: without its comment a person's later reopen could not be told from a failed
+     * close, so the next sweep retries the whole step.
+     */
+    closePull(pull, comment) {
+      const path = `repos/${repo}/pulls/${Number(pull)}`;
+      api(path, "-X", "PATCH", "-f", "state=closed");
+      try {
+        tracker.comment(pull, comment);
+      } catch (error) {
+        // A POST can fail after GitHub wrote the comment: if it is there, the step is done.
+        try {
+          if (tracker.readComments(pull).some((c) => c.body === comment)) return;
+        } catch {
+          // Cannot tell: open it again, and the next sweep retries.
+        }
+        try {
+          api(path, "-X", "PATCH", "-f", "state=open");
+        } catch {
+          // Left closed with no comment: nothing closes it twice.
+        }
+        throw error;
+      }
     },
 
     defaultBranch() {
@@ -7666,6 +7700,52 @@ const buildPullOf = (issue, claims) => {
     : undefined;
 };
 
+/** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */
+const supersededReason = (by) => `superseded-by-${by}`;
+
+/** Whether the engine has already said, on this pull request, that pull request `by` replaced it. */
+const supersededBy = (pull, isEngine, by) =>
+  (pull.comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, supersededReason(by)));
+
+/**
+ * The closes of a rebuild's superseded pull requests (#685): once the newest Attempt's pull
+ * request is open and verified, every other OPEN pull request on an earlier Attempt's branch of
+ * this task is closed, with one fixed comment naming the replacement. Only a pull request that is
+ * provably the Factory's is closed: its head branch is `factory/<issue>/attempt-<m>` (m lower
+ * than the newest Attempt), it is not from a fork (`fork` is read as `false`), and its comments
+ * were read. One the engine already commented on for this same replacement is not closed again:
+ * a person reopened it. Branches are never deleted.
+ */
+const supersededClosures = (issue, claims, isEngine, newest) => {
+  const attempt = claims.filter((c) => c.stage === "build").at(-1)?.attempt;
+  // A replacement from a fork is not the Factory's: it closes nothing.
+  if (!attempt || !newest || newest.fork !== false) return [];
+  const own = new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`);
+  return (issue.pulls ?? [])
+    .filter((p) => {
+      const m = own.exec(p.branch ?? "");
+      return (
+        m !== null &&
+        Number(m[1]) < attempt &&
+        p.state === "OPEN" &&
+        p.fork === false &&
+        Array.isArray(p.comments) &&
+        !supersededBy(p, isEngine, newest.number)
+      );
+    })
+    .map((p) => ({
+      type: "close-superseded",
+      issue: issue.number,
+      pull: p.number,
+      by: newest.number,
+      attempt,
+      body:
+        `${noteMarker(supersededReason(newest.number))}\n` +
+        `This pull request was replaced by pull request #${newest.number} (Attempt ${attempt}) ` +
+        `and is closed by the Factory. Its branch is kept, and a person can reopen it.`,
+    }));
+};
+
 /** The Stages that run from `checking`, each under its own Claim. */
 const CHECK_STAGES = ["qa", "security"];
 const CHECK_STAGE_NAMES = { qa: "QA", security: "security" };
@@ -8777,6 +8857,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         if (pull?.ci === "SUCCESS") {
           // A verified head: pushed, a pull request that closes the issue, CI green.
           actions.push(move("reviewing", "head-verified"), release("done"));
+          // After the move: a close that fails never holds it (the shell lets it fail alone).
+          actions.push(...supersededClosures(issue, claims, isEngine, pull));
           running -= 1;
           continue;
         }
@@ -8815,6 +8897,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // A close that failed after the move is retried here, while the task is still in review.
+      actions.push(...supersededClosures(issue, claims, isEngine, pull));
       const reviewClaims = live.filter((c) => c.stage === "review");
       const releaseReviews = (reason) =>
         reviewClaims.map((claim) => ({
@@ -8987,6 +9071,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      actions.push(...supersededClosures(issue, claims, isEngine, pull));
       // Both Stage checks on the pull request's current head, read only when
       // the engine wrote them. A new head has neither, so it is checked again.
       const statuses = read.statuses?.[pull.head];
@@ -9645,6 +9730,7 @@ function runSweep({
   }
   if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
   if (!off) attachSplitParents(read, tracker, log);
+  if (!off) attachPullComments(read, tracker, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
   const planned = sweep({
@@ -9678,7 +9764,9 @@ function runSweep({
     } catch (err) {
       // A cancel that fails does not hold the Claim: the run may already be
       // gone, and a result it still posts is ignored by its nonce.
-      if (action.type !== "cancel-stage") failed.add(action.issue);
+      // Nor does a close of a superseded pull request: it never holds the task's move.
+      if (action.type !== "cancel-stage" && action.type !== "close-superseded")
+        failed.add(action.issue);
       const message = err instanceof Error ? err.message : String(err);
       log(`#${action.issue} ${action.type} failed: ${message}`);
       results.push({ action, status: "failed", error: message });
@@ -9745,6 +9833,8 @@ function apply(action, { tracker, engine, clock, log }) {
       return;
     case "split":
       return applySplit(action, tracker);
+    case "close-superseded":
+      return tracker.closePull(action.pull, action.body);
     case "close-parent":
       return tracker.closeIssue(action.parent, renderCloseComment(action.children));
     case "merge":
@@ -9812,6 +9902,42 @@ function applySplit(action, tracker) {
       children: action.entries.map((e) => ({ number: numbers.get(e.index), title: e.title })),
     }),
   );
+}
+
+/**
+ * The comments of each pull request that could be closed as superseded (#685): an open pull
+ * request of the task on an earlier Attempt's branch, while a later Attempt's pull request is
+ * open too. The core closes one only when it has read its comments, so a failed read leaves
+ * `comments` unset and the pull request is left alone this sweep.
+ */
+function attachPullComments(read, tracker, log) {
+  if (typeof tracker.readComments !== "function") return;
+  for (const issue of read.issues ?? []) {
+    const labels = issue.labels ?? [];
+    const attemptOf = (p) =>
+      new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`).exec(p.branch ?? "")?.[1];
+    const open = (issue.pulls ?? []).filter(
+      (p) => p.state === "OPEN" && attemptOf(p) !== undefined,
+    );
+    if (open.length < 2) continue;
+    const newest = open.reduce((a, b) => (Number(attemptOf(b)) > Number(attemptOf(a)) ? b : a));
+    // Only where the core can plan a close: a verified head in building, or review and checking.
+    const planned =
+      labels.includes("factory:reviewing") ||
+      labels.includes("factory:checking") ||
+      (labels.includes("factory:building") && newest.ci === "SUCCESS");
+    if (!planned || newest.fork !== false) continue;
+    for (const p of open) {
+      if (p === newest || p.fork !== false) continue;
+      try {
+        p.comments = tracker.readComments(p.number);
+      } catch (error) {
+        log(
+          `notice #${issue.number}: the comments of pull request #${p.number} could not be read (${error instanceof Error ? error.message : error}); it is not closed this sweep`,
+        );
+      }
+    }
+  }
 }
 
 /**

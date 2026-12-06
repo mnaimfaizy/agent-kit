@@ -294,6 +294,7 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "create-sub-issue",
     "add-blocked-by",
     "read-split-parent",
+    "close-pull",
     "close-issue",
   ]);
   for (const name of OPERATION_NAMES)
@@ -494,6 +495,7 @@ test("a linked pull request is read with its branch, head and the head's check s
             {
               number: 9,
               state: "OPEN",
+              isCrossRepository: false,
               headRefName: "factory/7/attempt-1",
               headRefOid: "a".repeat(40),
               commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
@@ -517,15 +519,25 @@ test("a linked pull request is read with its branch, head and the head's check s
       state: "OPEN",
       branch: "factory/7/attempt-1",
       head: "a".repeat(40),
+      fork: false,
       ci: "SUCCESS",
     },
-    { number: 10, state: "OPEN", branch: "factory/7/attempt-2", head: "b".repeat(40), ci: null },
+    // A pull request whose repository is not read counts as a fork: it is never closed.
+    {
+      number: 10,
+      state: "OPEN",
+      branch: "factory/7/attempt-2",
+      head: "b".repeat(40),
+      fork: true,
+      ci: null,
+    },
   ]);
 });
 
 test("the read asks for each pull request's branch and its head commit's rollup state", () => {
   const query = buildReadQuery();
-  for (const field of ["headRefName", "statusCheckRollup"]) assert.ok(query.includes(field));
+  for (const field of ["headRefName", "statusCheckRollup", "isCrossRepository"])
+    assert.ok(query.includes(field));
 });
 
 const PLAN_HEADER = {
@@ -686,4 +698,88 @@ test("the read carries each issue's body", () => {
     },
   };
   assert.equal(parseReadResponse(data).issues[0].body, "Make it.");
+});
+
+test("a superseded pull request is closed first, then one comment is posted on it, the branch untouched (#685)", () => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => (calls.push(args), ok({ id: 1 })),
+  });
+  tracker.closePull(8, "replaced");
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].join(" ").includes("repos/o/r/pulls/8") && calls[0].includes("state=closed"));
+  assert.match(calls[1].join(" "), /issues\/8\/comments/);
+  assert.ok(
+    !calls.flat().some((a) => /git\/refs|branches/.test(String(a))),
+    "no branch is deleted",
+  );
+});
+
+test("a comment that fails after the close opens the pull request again and raises the error, so the next sweep retries (#685)", () => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => {
+      calls.push(args);
+      return args.join(" ").includes("/comments")
+        ? { status: 1, stdout: "", stderr: "HTTP 500" }
+        : ok({});
+    },
+  });
+  assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 500/);
+  assert.ok(calls[0].includes("state=closed"));
+  assert.ok(calls.at(-1).includes("state=open") && calls.at(-1).join(" ").includes("pulls/8"));
+});
+
+test("a close that fails posts no comment (#685)", () => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => (calls.push(args), { status: 1, stdout: "", stderr: "HTTP 500" }),
+  });
+  assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 500/);
+  assert.equal(calls.length, 1);
+});
+
+// A tracker over a gh that fails the comment POST, with the comment read answered as `reread`.
+const closeWithFailedComment = (reread) => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => {
+      calls.push(args);
+      const line = args.join(" ");
+      if (line.includes("-X POST") && line.includes("/comments"))
+        return { status: 1, stdout: "", stderr: "HTTP 502" };
+      if (line.includes("/comments")) return reread();
+      return ok({});
+    },
+  });
+  return { calls, tracker };
+};
+const reopened = (calls) => calls.some((a) => a.includes("state=open"));
+
+test("a comment POST that errors after the comment landed leaves the pull request closed (#685)", () => {
+  const { calls, tracker } = closeWithFailedComment(() =>
+    ok([[{ id: 1, user: { login: "bot" }, body: "replaced" }]]),
+  );
+  tracker.closePull(8, "replaced");
+  assert.ok(!reopened(calls));
+});
+
+test("a comment POST that errors with no comment on the re-read reopens the pull request (#685)", () => {
+  const { calls, tracker } = closeWithFailedComment(() => ok([[]]));
+  assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 502/);
+  assert.ok(reopened(calls));
+});
+
+test("a re-read that fails reopens the pull request (#685)", () => {
+  const { calls, tracker } = closeWithFailedComment(() => ({
+    status: 1,
+    stdout: "",
+    stderr: "HTTP 500",
+  }));
+  assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 502/);
+  assert.ok(reopened(calls));
 });
