@@ -12,6 +12,7 @@ import {
   refusalFix,
   refusalOfDescription,
 } from "../cli/src/factory/checks/refusal.mjs";
+import { renderRefusalComment } from "../cli/src/factory/sweep/refusal-pause.mjs";
 import { validStageCheck } from "../cli/src/factory/checks/stage-check.mjs";
 
 const VALUES = [
@@ -71,4 +72,30 @@ test("a description outside the templates reads back to nothing", () => {
   ]) {
     assert.equal(refusalOfDescription(text), null, JSON.stringify(text));
   }
+});
+
+test("the fix names what the engine that raised the refusal reads (#687)", () => {
+  // Workflow engine: repository secrets and the Caller.
+  assert.match(refusalFix("credential:openai_api_key", "workflow"), /repository secret/);
+  assert.match(refusalFix("advisories-token", "workflow"), /AGENT_KIT_ADVISORIES_TOKEN/);
+  assert.equal(refusalFix("advisories-token"), refusalFix("advisories-token", "workflow"));
+  // Orchestrate engine: its environment and its own token, never a repository secret.
+  const key = refusalFix("credential:openai_api_key", "orchestrate");
+  assert.match(key, /OPENAI_API_KEY/);
+  assert.doesNotMatch(key, /repository secret|Caller/);
+  const token = refusalFix("advisories-token", "orchestrate");
+  assert.match(token, /AGENT_KIT_GITHUB_TOKEN/);
+  assert.doesNotMatch(token, /AGENT_KIT_ADVISORIES_TOKEN|repository secret/);
+  assert.match(refusalFix("harness:opencode", "orchestrate"), /AGENT_KIT_HARNESS/);
+  for (const value of VALUES) {
+    assert.ok(refusalFix(value, "orchestrate").length > 20, value);
+  }
+});
+
+test("the refusal comment carries the fix of the Claim's engine", () => {
+  const input = { stage: "review", claim: "r7", value: "credential:openai_api_key" };
+  assert.match(renderRefusalComment({ ...input, engine: "workflow" }), /repository secret/);
+  const orchestrate = renderRefusalComment({ ...input, engine: "orchestrate" });
+  assert.match(orchestrate, /engine's environment/);
+  assert.doesNotMatch(orchestrate, /repository secret/);
 });

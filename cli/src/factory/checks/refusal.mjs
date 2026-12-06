@@ -37,6 +37,9 @@ export const REFUSAL_HARNESSES = Object.freeze([
   "custom",
 ]);
 
+/** The name the Workflow engine writes on its Claims; any other engine is the Orchestrate engine. */
+const WORKFLOW_ENGINE = "workflow";
+
 export const ADVISORIES_TOKEN_REFUSAL = "advisories-token";
 
 /** Where a maintainer sets the secrets and variables: the setup page. */
@@ -81,17 +84,33 @@ export function refusalOfDescription(description) {
   return null;
 }
 
-/** What a maintainer does about a refusal, one fixed sentence. */
-export function refusalFix(value) {
+/**
+ * What a maintainer does about a refusal, one fixed sentence for the engine that raised it: the
+ * Workflow engine's Caller and repository secrets (`engine` "workflow", the default), or the
+ * Orchestrate engine's environment and token (any other name, as written on its Claims).
+ */
+export function refusalFix(value, engine = WORKFLOW_ENGINE) {
   const refusal = parseRefusal(value);
   if (!refusal) return null;
+  // The Orchestrate engine reads its model key from its own environment, and files the advisory
+  // with its own token (AGENT_KIT_GITHUB_TOKEN): sending its maintainer to a repository secret
+  // it never reads would be wrong.
+  const workflow = engine === WORKFLOW_ENGINE;
   if (refusal.kind === "credential") {
-    return `Add the \`${refusal.name}\` repository secret and pass it in the Stage's Caller (or change the harness variable to one whose key is set).`;
+    if (workflow) {
+      return `Add the \`${refusal.name}\` repository secret and pass it in the Stage's Caller (or change the harness variable to one whose key is set).`;
+    }
+    const vars = Object.values(CREDENTIALS).find((c) => c.input === refusal.name)?.vars ?? [];
+    return `Set one of ${vars.map((v) => `\`${v}\``).join(", ")} in the engine's environment (a key or an \`op://\` reference), or change the harness variable to one whose key is set.`;
   }
   if (refusal.kind === "advisories-token") {
-    return "Add the `AGENT_KIT_ADVISORIES_TOKEN` repository secret, a token with repository security advisories write.";
+    return workflow
+      ? "Add the `AGENT_KIT_ADVISORIES_TOKEN` repository secret, a token with repository security advisories write."
+      : "Give the engine's GitHub token (`AGENT_KIT_GITHUB_TOKEN`) the Repository security advisories: write permission.";
   }
-  return `Set a harness that runs this Stage in the Factory's harness variable: \`${refusal.name}\` is not wired for it.`;
+  return workflow
+    ? `Set a harness that runs this Stage in the Factory's harness variable: \`${refusal.name}\` is not wired for it.`
+    : `Set a harness that runs this Stage in the engine's environment (\`AGENT_KIT_<STAGE>_HARNESS\` or \`AGENT_KIT_HARNESS\`): \`${refusal.name}\` is not wired for it.`;
 }
 
 /**

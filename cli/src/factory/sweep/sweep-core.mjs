@@ -83,7 +83,9 @@
 //                              -> per live Claim: cancel-stage (by its nonce), release
 //                                 (paused): never an Attempt; nothing else starts or moves
 //   a running review or security Stage whose newest engine check is `error` with a refusal
-//   description of the closed list (#687, checks/refusal.mjs), newer than its live Claim
+//   description of the closed list (#687, checks/refusal.mjs), newer than its live Claim; or a
+//   running plan or build Stage (no check) whose live Claim has the engine's release comment
+//   with a `Refused:` line of the same list
 //                              -> comment (once per Claim), add-label factory:paused, release
 //                                 (paused): never an Attempt, never retried; a plain `error`
 //                                 keeps the retry rule above

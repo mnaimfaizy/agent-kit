@@ -59,8 +59,8 @@ export const refusalReason = (stage, claim) => `refused-${stage}-${claim}`;
 export const refusalMarker = (stage, claim) => noteMarker(refusalReason(stage, claim));
 
 /** The refusal comment: the Stage, the refusal, the fix, the setup page and how to resume. */
-export function renderRefusalComment({ stage, claim, value }) {
-  const fix = refusalFix(value);
+export function renderRefusalComment({ stage, claim, value, engine }) {
+  const fix = refusalFix(value, engine);
   if (!REFUSABLE_STAGES.includes(stage) || !fix)
     throw new Error("not a refusal the engine can name");
   return [
@@ -90,7 +90,12 @@ export function refusalPauseActions({ issue, claim, value, isEngine }) {
           {
             type: "comment",
             issue: issue.number,
-            body: renderRefusalComment({ stage: claim.stage, claim: claim.claim, value }),
+            body: renderRefusalComment({
+              stage: claim.stage,
+              claim: claim.claim,
+              value,
+              engine: claim.engine,
+            }),
           },
         ]),
     {

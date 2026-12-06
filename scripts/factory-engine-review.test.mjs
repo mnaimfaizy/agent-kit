@@ -673,7 +673,7 @@ test("on the Orchestrate engine a review refused for a missing model key pauses 
   const comments = calls.filter((c) => c[0] === "comment");
   assert.equal(comments.length, 1);
   assert.match(comments[0][1], /review Stage was refused/);
-  assert.match(comments[0][1], /`openai_api_key`/);
+  assert.match(comments[0][1], /`OPENAI_API_KEY`.*engine.s environment/);
   assert.ok(issue.labels.includes("factory:paused") && issue.labels.includes("factory:reviewing"));
   // A third sweep does nothing more.
   const before = calls.length;
