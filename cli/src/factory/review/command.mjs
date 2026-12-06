@@ -11,11 +11,14 @@
 //                  `base_sha=` and `base_ref=` to GITHUB_OUTPUT. None: exit 1.
 //   review-start   --sha <head> [--run-url <url>]
 //                  writes `factory/review` as `pending` on the head.
-//   review-check   --pr <n> --sha <head> --run-id <id> [--run-url <url>]
+//   review-check   --pr <n> --sha <head> --run-id <id> [--refused <value>] [--run-url <url>]
 //                  reads the Review report this run posted, by the engine's
 //                  identity, and writes `factory/review` on the head from its
 //                  strict header: `success` or `failure`, or `error` when the
-//                  run left no valid report. Prints `state=`. Exit 0 whatever
+//                  run left no valid report. `--refused` is the reusable's
+//                  `refused` output (checks/refusal.mjs, #687): a value of the
+//                  closed list writes `error` with its fixed description, and
+//                  any other value is ignored. Prints `state=`. Exit 0 whatever
 //                  the state (the status is the result); 1 when the status
 //                  cannot be written.
 // Exit 2 is a usage error. The write token is the job's GITHUB_TOKEN, with
@@ -164,7 +167,11 @@ export function runReviewCheck({ gh, env, args, out, err, appendOutput, tracker 
           comment.body.includes(`/actions/runs/${runId})`),
       )
       .at(-1);
-    const check = reviewStageCheck({ report: report?.body ?? null, head: sha });
+    const check = reviewStageCheck({
+      report: report?.body ?? null,
+      head: sha,
+      refused: c.option("refused") ?? "",
+    });
     writeStageCheck({
       gh,
       repo: c.repo,

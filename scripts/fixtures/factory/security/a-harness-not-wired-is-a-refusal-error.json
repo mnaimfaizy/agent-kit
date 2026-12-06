@@ -1,0 +1,12 @@
+{
+  "note": "refused before the audit",
+  "input": {
+    "jobResult": "failure",
+    "refused": "harness:gemini"
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "error",
+    "description": "harness gemini not wired"
+  }
+}

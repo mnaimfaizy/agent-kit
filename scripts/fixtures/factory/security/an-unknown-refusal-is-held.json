@@ -1,0 +1,13 @@
+{
+  "note": "a value outside the closed list is no refusal: held as before",
+  "input": {
+    "jobResult": "failure",
+    "auditResult": "held",
+    "refused": "findings: 3 critical"
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "held for a maintainer"
+  }
+}

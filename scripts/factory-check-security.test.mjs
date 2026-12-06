@@ -12,6 +12,7 @@ import {
   SECURITY_PASSED,
   securityStageCheck,
 } from "../cli/src/factory/checks/security.mjs";
+import { refusalDescription } from "../cli/src/factory/checks/refusal.mjs";
 import { validStageCheck } from "../cli/src/factory/checks/stage-check.mjs";
 
 const DIR = new URL("./fixtures/factory/security/", import.meta.url);
@@ -21,7 +22,7 @@ const fixtures = readdirSync(DIR)
   .map((f) => ({ file: f, ...JSON.parse(readFileSync(new URL(f, DIR), "utf8")) }));
 
 test("there is a fixture for each state a security check takes, and for a failed and a skipped audit", () => {
-  for (const state of ["pending", "success", "failure"]) {
+  for (const state of ["pending", "success", "failure", "error"]) {
     assert.ok(
       fixtures.some((f) => f.expect.state === state),
       state,
@@ -44,11 +45,23 @@ for (const fixture of fixtures) {
 test("a result's description is exactly `passed` or `held for a maintainer`, with no count, severity or link", () => {
   assert.equal(SECURITY_PASSED, "passed");
   assert.equal(SECURITY_HELD, "held for a maintainer");
-  const results = fixtures.filter((f) => !f.input.started);
+  const results = fixtures.filter((f) => !f.input.started && !f.input.refused);
   assert.ok(results.length > 0);
   for (const fixture of results) {
     assert.ok([SECURITY_PASSED, SECURITY_HELD].includes(fixture.expect.description), fixture.file);
     assert.doesNotMatch(fixture.expect.description, /[0-9]|https?:|critical|high|medium|low/i);
+  }
+});
+
+test("a refusal writes only a fixed description of the closed list, never a finding", () => {
+  const refusals = fixtures.filter((f) => f.input.refused && f.expect.state === "error");
+  assert.ok(refusals.length >= 3);
+  for (const fixture of refusals) {
+    assert.equal(fixture.expect.description, refusalDescription(fixture.input.refused));
+    assert.match(
+      fixture.expect.description,
+      /^(needs secret [a-z_]+|needs advisories token|harness [a-z-]+ not wired)$/,
+    );
   }
 });
 

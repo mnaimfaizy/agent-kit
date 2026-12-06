@@ -1,0 +1,13 @@
+{
+  "note": "refused before the audit: the check says what to fix, with no finding",
+  "input": {
+    "jobResult": "failure",
+    "auditResult": "",
+    "refused": "advisories-token"
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "error",
+    "description": "needs advisories token"
+  }
+}

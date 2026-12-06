@@ -160,3 +160,32 @@ test("review-check fails when the status cannot be written, and refuses bad usag
     2,
   );
 });
+
+const descriptionWritten = (r) =>
+  r.ghCalls.map((a) => a.find((x) => x.startsWith("description="))?.slice(12));
+
+test("review-check writes the refusal description when the reusable refused the run (#687)", () => {
+  for (const [refused, description] of [
+    ["credential:openai_api_key", "needs secret openai_api_key"],
+    ["harness:opencode", "harness opencode not wired"],
+  ]) {
+    const r = run(runReviewCheck, {
+      args: ["--pr", "11", "--sha", HEAD, "--run-id", "4242", "--refused", refused],
+      tracker: { readComments: () => [] },
+    });
+    assert.equal(r.code, 0, r.err.join("\n"));
+    assert.deepEqual(stateWritten(r), ["error"]);
+    assert.deepEqual(descriptionWritten(r), [description]);
+  }
+});
+
+test("review-check keeps the generic description for an empty or unknown refusal (#687)", () => {
+  for (const refused of ["", "credential:unknown_key", "findings: 3", "harness:nonesuch"]) {
+    const r = run(runReviewCheck, {
+      args: ["--pr", "11", "--sha", HEAD, "--run-id", "4242", "--refused", refused],
+      tracker: { readComments: () => [] },
+    });
+    assert.equal(r.code, 0, r.err.join("\n"));
+    assert.deepEqual(descriptionWritten(r), ["no valid review result"], refused);
+  }
+});

@@ -1,0 +1,13 @@
+{
+  "note": "a value outside the closed list is no refusal",
+  "input": {
+    "report": null,
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "refused": "credential:evil\nkey"
+  },
+  "expect": {
+    "context": "factory/review",
+    "state": "error",
+    "description": "no valid review result"
+  }
+}

@@ -9,11 +9,16 @@
 // with no count, severity or link, because a public commit status must never
 // leak a vulnerability. The check is `pending` at the start, `success` only when
 // the audit job succeeded and its result output is exactly `clean`, and
-// `failure` otherwise. There is no `error`: an audit that cannot run is held
-// like one that found something, so the two look alike on the head. Fixtures:
+// `failure` otherwise. There is no `error` for an audit that cannot run: it is
+// held like one that found something, so the two look alike on the head. The one
+// exception is a refusal (#687): a Stage refused before the Launcher started for
+// a reason only a maintainer can fix is `error` with a fixed description from the
+// closed list (checks/refusal.mjs, `needs advisories token`), which names no
+// finding because none was looked for. Fixtures:
 // scripts/fixtures/factory/security/; contract suite:
 // scripts/factory-check-security.test.mjs.
 
+import { refusalDescription } from "./refusal.mjs";
 import { STAGE_CHECK_CONTEXTS } from "./stage-check.mjs";
 
 export const SECURITY_CONTEXT = STAGE_CHECK_CONTEXTS.security;
@@ -26,11 +31,15 @@ export const SECURITY_HELD = "held for a maintainer";
  *   `started`: the Stage has just begun, no result yet. Otherwise `jobResult` is
  *   the audit job's own result (`success`, `failure`, `cancelled`, `skipped`) and
  *   `auditResult` the reusable's bare verdict output (`clean` or `held`).
- * @returns {{ context: string, state: "pending" | "success" | "failure", description: string }}
+ *   `refused` is the reusable's `refused` output: a value of the closed list is an
+ *   `error` with its description, whatever else is passed; any other value is ignored.
+ * @returns {{ context: string, state: "pending" | "success" | "failure" | "error", description: string }}
  */
-export function securityStageCheck({ started = false, jobResult, auditResult } = {}) {
+export function securityStageCheck({ started = false, jobResult, auditResult, refused = "" } = {}) {
   const check = (state, description) => ({ context: SECURITY_CONTEXT, state, description });
   if (started) return check("pending", "security started");
+  const refusal = refusalDescription(refused);
+  if (refusal) return check("error", refusal);
   // Only the exact pair passes. Nothing the audit or its inputs say reaches the text.
   if (jobResult === "success" && auditResult === "clean") return check("success", SECURITY_PASSED);
   return check("failure", SECURITY_HELD);
