@@ -81,6 +81,7 @@ A failed review, a failed QA or security check and a red CI each start a new Att
 - Each one gets one comment, written by the engine from fixed text with no untrusted text in it: it was replaced by pull request #<new> (Attempt <n>), and its branch is kept. The comment carries the `factory:note` marker with the reason `superseded-by-<new>` ([markers](markers.md)).
 - The close never blocks the move: it is planned after the move and the Claim's release, a failure is logged and does not skip them, and the next sweep retries it while the task is in `reviewing` or `checking`. A second sweep plans nothing more once the pull request is closed.
 - A pull request a person reopens is not closed again for the same replacement: the engine's marker for that replacement is already on it. The branch is never deleted.
+- Limits: the pull requests are the ones GitHub lists as closing the issue (`Closes #<issue>`, the first 10), so one that does not say so is not seen. The close is retried only while the task is in `building`, `reviewing` or `checking`. The close is made before its comment, so a comment that fails after a close that worked is not posted again.
 - The Orchestrate engine runs the same sweep shell, so it closes the same way; nothing in this rule is specific to an engine.
 
 ## Known limits of this slice
