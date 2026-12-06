@@ -668,3 +668,26 @@ test("docs/factory/limits.md lists exactly the reasons release.mjs prints, with 
   ]);
   assert.deepEqual(Object.fromEntries(rows), REASONS);
 });
+
+// #689: a refusal is the only thing that writes tokens=0; the marker is the unchanged v=1 shape.
+for (const c of CASES.refusedRelease) {
+  test(`stage-release with a refusal writes outcome=failed tokens=0: ${c.name}`, () => {
+    const t = tracker();
+    const r = run(runStageRelease, c.args, t);
+    assert.equal(r.code, 0, r.err.join("\n"));
+    assert.equal(t.state.posted[0].body, c.comment);
+    assert.match(
+      c.comment.split("\n")[0],
+      /^<!-- factory:release v=1 claim=\S+ stage=[a-z]+ attempt=1 outcome=failed tokens=0 -->$/,
+    );
+  });
+}
+for (const c of CASES.notRefused) {
+  test(`stage-release without a refusal stays tokens=unknown: ${c.name}`, () => {
+    const t = tracker();
+    const r = run(runStageRelease, c.args, t);
+    assert.equal(r.code, 0, r.err.join("\n"));
+    assert.equal(t.state.posted[0].body, c.comment);
+    assert.doesNotMatch(t.state.posted[0].body, /Refused:/);
+  });
+}

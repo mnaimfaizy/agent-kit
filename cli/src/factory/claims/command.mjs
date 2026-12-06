@@ -208,6 +208,10 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
     // be charged at the Stage's full cap against the Daily cap.
     release.refused = refused;
     release.tokens = 0;
+    // Whatever the exit code and usage file say, a refused run failed (the outcome stays
+    // `failed`, never `done` or `stopped`), and the reason agrees: the Launcher gave no result.
+    release.outcome = "failed";
+    release.reason = option("launcher-code") === undefined ? null : "no-code";
   }
   if (runUrl) release.runUrl = runUrl;
   else if (isEngineRunId(engineRun)) release.engineRun = engineRun;

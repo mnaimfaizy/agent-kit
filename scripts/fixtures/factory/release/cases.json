@@ -57,22 +57,46 @@
     },
     {
       "name": "QA, which has no agent yet",
-      "input": { "claim": "q4", "stage": "qa", "attempt": 1, "outcome": "done", "tokens": 0 },
+      "input": {
+        "claim": "q4",
+        "stage": "qa",
+        "attempt": 1,
+        "outcome": "done",
+        "tokens": 0
+      },
       "comment": "<!-- factory:release v=1 claim=q4 stage=qa attempt=1 outcome=done tokens=0 -->\nFactory release: qa stage, attempt 1, outcome done, 0 tokens."
     }
   ],
   "refused": [
     {
       "name": "a claim that breaks out of the comment",
-      "input": { "claim": "x --> y", "stage": "plan", "attempt": 1, "outcome": "done", "tokens": 1 }
+      "input": {
+        "claim": "x --> y",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "done",
+        "tokens": 1
+      }
     },
     {
       "name": "a stage that is none",
-      "input": { "claim": "a", "stage": "deploy", "attempt": 1, "outcome": "done", "tokens": 1 }
+      "input": {
+        "claim": "a",
+        "stage": "deploy",
+        "attempt": 1,
+        "outcome": "done",
+        "tokens": 1
+      }
     },
     {
       "name": "attempt zero",
-      "input": { "claim": "a", "stage": "plan", "attempt": 0, "outcome": "done", "tokens": 1 }
+      "input": {
+        "claim": "a",
+        "stage": "plan",
+        "attempt": 0,
+        "outcome": "done",
+        "tokens": 1
+      }
     },
     {
       "name": "an outcome that is not known",
@@ -86,11 +110,23 @@
     },
     {
       "name": "negative tokens",
-      "input": { "claim": "a", "stage": "plan", "attempt": 1, "outcome": "done", "tokens": -1 }
+      "input": {
+        "claim": "a",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "done",
+        "tokens": -1
+      }
     },
     {
       "name": "fractional tokens",
-      "input": { "claim": "a", "stage": "plan", "attempt": 1, "outcome": "done", "tokens": 1.5 }
+      "input": {
+        "claim": "a",
+        "stage": "plan",
+        "attempt": 1,
+        "outcome": "done",
+        "tokens": 1.5
+      }
     }
   ],
   "outcomes": [
@@ -98,67 +134,100 @@
       "name": "exit 0 is done",
       "exitCode": 0,
       "usage": "{\"tokens\":120,\"stopped\":null}",
-      "expect": { "outcome": "done", "tokens": 120 }
+      "expect": {
+        "outcome": "done",
+        "tokens": 120
+      }
     },
     {
       "name": "exit 3 with a turn limit",
       "exitCode": 3,
       "usage": "{\"tokens\":900,\"stopped\":\"turns\"}",
-      "expect": { "outcome": "stopped:turns", "tokens": 900 }
+      "expect": {
+        "outcome": "stopped:turns",
+        "tokens": 900
+      }
     },
     {
       "name": "exit 3 with a token cap",
       "exitCode": 3,
       "usage": "{\"tokens\":2000000,\"stopped\":\"tokens\"}",
-      "expect": { "outcome": "stopped:tokens", "tokens": 2000000 }
+      "expect": {
+        "outcome": "stopped:tokens",
+        "tokens": 2000000
+      }
     },
     {
       "name": "exit 3 with the wall clock",
       "exitCode": 3,
       "usage": "{\"tokens\":5,\"stopped\":\"minutes\"}",
-      "expect": { "outcome": "stopped:minutes", "tokens": 5 }
+      "expect": {
+        "outcome": "stopped:minutes",
+        "tokens": 5
+      }
     },
     {
       "name": "exit 1 is failed, tokens kept",
       "exitCode": 1,
       "usage": "{\"tokens\":77,\"stopped\":null}",
-      "expect": { "outcome": "failed", "tokens": 77 }
+      "expect": {
+        "outcome": "failed",
+        "tokens": 77
+      }
     },
     {
       "name": "no usage file",
       "exitCode": 0,
       "usage": null,
-      "expect": { "outcome": "done", "tokens": "unknown" }
+      "expect": {
+        "outcome": "done",
+        "tokens": "unknown"
+      }
     },
     {
       "name": "exit 3 with no usage is failed and unknown",
       "exitCode": 3,
       "usage": null,
-      "expect": { "outcome": "failed", "tokens": "unknown" }
+      "expect": {
+        "outcome": "failed",
+        "tokens": "unknown"
+      }
     },
     {
       "name": "a usage file with an extra key is no usage",
       "exitCode": 0,
       "usage": "{\"tokens\":1,\"stopped\":null,\"note\":\"hi\"}",
-      "expect": { "outcome": "done", "tokens": "unknown" }
+      "expect": {
+        "outcome": "done",
+        "tokens": "unknown"
+      }
     },
     {
       "name": "a usage file with text for tokens is no usage",
       "exitCode": 0,
       "usage": "{\"tokens\":\"9\",\"stopped\":null}",
-      "expect": { "outcome": "done", "tokens": "unknown" }
+      "expect": {
+        "outcome": "done",
+        "tokens": "unknown"
+      }
     },
     {
       "name": "a usage file that is not JSON",
       "exitCode": 0,
       "usage": "tokens=5",
-      "expect": { "outcome": "done", "tokens": "unknown" }
+      "expect": {
+        "outcome": "done",
+        "tokens": "unknown"
+      }
     },
     {
       "name": "a stopped value that is not a limit",
       "exitCode": 3,
       "usage": "{\"tokens\":5,\"stopped\":\"money\"}",
-      "expect": { "outcome": "failed", "tokens": "unknown" }
+      "expect": {
+        "outcome": "failed",
+        "tokens": "unknown"
+      }
     }
   ],
   "reasoned": [
@@ -403,6 +472,106 @@
         "tokens": 0,
         "engineRun": "orc-a b"
       }
+    }
+  ],
+  "refusedRelease": [
+    {
+      "name": "a review refused for a missing model credential",
+      "args": [
+        "--issue",
+        "7",
+        "--claim",
+        "n7a1",
+        "--attempt",
+        "1",
+        "--stage",
+        "review",
+        "--exit-code",
+        "1",
+        "--launcher-code",
+        "none",
+        "--refused",
+        "credential:openai_api_key"
+      ],
+      "comment": "<!-- factory:release v=1 claim=n7a1 stage=review attempt=1 outcome=failed tokens=0 -->\nFactory release: review stage, attempt 1, outcome failed, 0 tokens.\nReason: the Stage ended before the Launcher reported an exit code.\nRefused: credential:openai_api_key"
+    },
+    {
+      "name": "a security run refused for its advisories token",
+      "args": [
+        "--issue",
+        "7",
+        "--claim",
+        "s7a1",
+        "--attempt",
+        "1",
+        "--stage",
+        "security",
+        "--exit-code",
+        "1",
+        "--launcher-code",
+        "none",
+        "--refused",
+        "advisories-token"
+      ],
+      "comment": "<!-- factory:release v=1 claim=s7a1 stage=security attempt=1 outcome=failed tokens=0 -->\nFactory release: security stage, attempt 1, outcome failed, 0 tokens.\nReason: the Stage ended before the Launcher reported an exit code.\nRefused: advisories-token"
+    },
+    {
+      "name": "an exit code 0 does not lower the refusal to done",
+      "args": [
+        "--issue",
+        "7",
+        "--claim",
+        "s7a2",
+        "--attempt",
+        "1",
+        "--stage",
+        "security",
+        "--exit-code",
+        "0",
+        "--launcher-code",
+        "0",
+        "--refused",
+        "advisories-token"
+      ],
+      "comment": "<!-- factory:release v=1 claim=s7a2 stage=security attempt=1 outcome=failed tokens=0 -->\nFactory release: security stage, attempt 1, outcome failed, 0 tokens.\nReason: the Stage ended before the Launcher reported an exit code.\nRefused: advisories-token"
+    },
+    {
+      "name": "a stopped exit code with a usage file does not keep stopped",
+      "args": [
+        "--issue",
+        "7",
+        "--claim",
+        "b7a2",
+        "--attempt",
+        "1",
+        "--stage",
+        "build",
+        "--exit-code",
+        "3",
+        "--refused",
+        "credential:openai_api_key"
+      ],
+      "comment": "<!-- factory:release v=1 claim=b7a2 stage=build attempt=1 outcome=failed tokens=0 -->\nFactory release: build stage, attempt 1, outcome failed, 0 tokens.\nRefused: credential:openai_api_key"
+    }
+  ],
+  "notRefused": [
+    {
+      "name": "a Stage that reported no code and left no usage file",
+      "args": [
+        "--issue",
+        "7",
+        "--claim",
+        "n7a1",
+        "--attempt",
+        "1",
+        "--stage",
+        "review",
+        "--exit-code",
+        "1",
+        "--launcher-code",
+        "none"
+      ],
+      "comment": "<!-- factory:release v=1 claim=n7a1 stage=review attempt=1 outcome=failed tokens=unknown -->\nFactory release: review stage, attempt 1, outcome failed, tokens unknown.\nReason: the Stage ended before the Launcher reported an exit code."
     }
   ]
 }

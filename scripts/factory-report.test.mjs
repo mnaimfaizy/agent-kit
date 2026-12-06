@@ -731,3 +731,23 @@ test("a bad --since or repository is a usage error", () => {
   assert.equal(runFactoryReport({ ...io, repo: "o/r", since: "soon" }), 2);
   assert.equal(runFactoryReport({ ...io, repo: "nope" }), 2);
 });
+
+test("a run refused before the Launcher counts at 0, not at the Stage's cap; only a run with no release is charged the cap (#689)", () => {
+  const fx = load("a-refused-run-counts-at-zero-not-at-the-cap");
+  const r = report(fx);
+  // 4 Stage runs: build 1000, two refused (0 each, counted), one with no release (missing).
+  assert.deepEqual(r.token_totals, { stage_runs: 4, counted: 3, missing: 1, edited: 0 });
+  const charged = r.overall.tokens.total - 1000;
+  assert.ok(charged > 0, "the run with no release is charged a Stage cap");
+  // Without that run the total is exactly the build: the refused runs add nothing.
+  const issue = fx.read.issues[0];
+  const clean = report({
+    ...fx,
+    read: {
+      ...fx.read,
+      issues: [{ ...issue, comments: issue.comments.filter((c) => !/claim=r2/.test(c.body)) }],
+    },
+  });
+  assert.equal(clean.overall.tokens.total, 1000);
+  assert.deepEqual(clean.token_totals, { stage_runs: 3, counted: 3, missing: 0, edited: 0 });
+});
