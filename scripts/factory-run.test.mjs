@@ -907,7 +907,7 @@ test("the Stages and the start-up check resolve a harness through one function",
     { AGENT_KIT_PLAN_HARNESS: "codex", AGENT_KIT_BUILD_HARNESS: "gemini" },
   ];
   for (const env of envs) {
-    // The review and audit settings are what the Stages themselves run on.
+    // The review and audit settings take their harness from that one function: they must equal it.
     const review = resolveReviewSettings(env);
     const audit = resolveAuditSettings(env);
     if (review.harness)
