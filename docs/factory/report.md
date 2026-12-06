@@ -15,7 +15,7 @@ agent-kit factory report [--repo owner/name] [--since 30d] [--json] [--gate]
 
 Exit codes: `0` reported, `1` a read failed (no numbers are printed), `2` usage error.
 
-The engine's login is `github-actions[bot]` (the Workflow engine), or `AGENT_KIT_FACTORY_IDENTITY` when the Factory runs as another login. It is not your own: the report trusts Claims, release comments, plans and gate comments only when that login wrote them.
+The engine's login is `github-actions[bot]` (the Workflow engine), or `AGENT_KIT_FACTORY_IDENTITY` when the Factory runs as another login. The report trusts Claims, release comments, plans and gate comments only when that login wrote them. On the Workflow engine it is not your own login; on the Orchestrate engine it is the user of the token `factory run` uses, which may be yours, and then the report also trusts any such marker you post by hand.
 
 **On the Orchestrate engine, set `AGENT_KIT_FACTORY_IDENTITY` to the login of the engine's token** (the user `factory run` names in its first line, `... as <login> on <host>`), for example `AGENT_KIT_FACTORY_IDENTITY=factory-operator agent-kit factory report`. The report cannot tell that login from the tracker alone, and without it the report trusts none of the engine's Claims, releases, plans or gate comments: every task shows no Stage runs and no tokens. The report trusts one login at a time: a repository whose tasks ran on both engines counts each engine's runs only in the report run with that engine's login.
 
