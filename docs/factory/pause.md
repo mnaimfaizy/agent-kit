@@ -58,6 +58,12 @@ It is empty for every other outcome, including every failure after the Launcher 
 
 The task keeps its state label (`factory:reviewing`, `factory:checking`). The next sweep finds the label on and no live Claim, and does nothing more. A refusal check from any identity but the engine's is ignored, as if it were not there. An `error` check with the generic description keeps today's [retry rule](attempts.md).
 
+### A plan or build Stage refused before it starts
+
+The plan and build Stages write no Stage check, so the refusal travels in the engine's own **release comment** instead (decided in dr16: the human chose this over a new check). The Caller's `release` job passes the reusable's `refused` output to `stage-release` (`--refused`). When it is a value of the closed list, the release comment gets one more anchored line, `Refused: <value>`, and says `tokens=0` (the Launcher never ran, so nothing is charged against the [Daily cap](budget.md)). A value outside the list is dropped; older readers read only the marker line and ignore the new one, and a newer reader of an older comment finds no such line, so the two parse each other's comments.
+
+The sweep pauses a task in `factory:planning` or `factory:building` whose live plan or build Claim has such a release comment **from the engine's identity** for that Claim's nonce and Stage: the same three actions as above (one comment, `factory:paused`, the Claim released `paused`), under the same evidence rule for the label. A comment from anyone else, for another Claim, or with a value outside the list is ignored, and the Claim's expiry keeps its failed Attempt as before.
+
 **Resume.** Add the secret (or set the variable) the comment names, then remove `factory:paused`. The same Stage runs again on the same head, because no Attempt was used; a refusal that is still there pauses it again, with a new comment for the new Claim. The refusal check on the head is older than the new Claim, so it never pauses the new run.
 
 ## The Kill switch drain

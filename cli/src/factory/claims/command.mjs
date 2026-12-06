@@ -16,6 +16,8 @@
 //                  (--exit-code <n> [--usage <file>] | --outcome <o> for qa)
 //                  posts the Claim's release comment: stage, attempt, outcome and
 //                  the proxy's tokens, once per Claim (src/claims/release.mjs).
+//                  `--refused <value>` (a plan or build Stage refused before the
+//                  Launcher, #687) adds a `Refused:` line the sweep pauses on.
 //                  `--launcher-code <n|none>` is the Launcher's real exit code, or
 //                  `none` when it gave none (never inferred from an empty value or
 //                  from `--exit-code 1`, which the outcome still reads), and gives
@@ -44,6 +46,7 @@ import {
   renderReleaseComment,
   runUrlOf,
 } from "./release.mjs";
+import { parseRefusal } from "../checks/refusal.mjs";
 
 const CLAIMS_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const CONFIG_PATH = ".github/factory/config.json";
@@ -196,6 +199,15 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
   // The run's link: the runner's own environment, else the engine's run id. Never an input.
   const runUrl = runUrlOf(env);
   const engineRun = option("run-id");
+  // A plan or build Stage refused before its Launcher started (#687): a value of the closed
+  // list or nothing. Any other value is dropped, so a bad one never blocks the release.
+  const refused = option("refused");
+  if (stage !== "qa" && refused && parseRefusal(refused)) {
+    // The Launcher never started, so no model tokens were spent: 0 is true, and `unknown` would
+    // be charged at the Stage's full cap against the Daily cap.
+    release.refused = refused;
+    release.tokens = 0;
+  }
   if (runUrl) release.runUrl = runUrl;
   else if (isEngineRunId(engineRun)) release.engineRun = engineRun;
   let body;

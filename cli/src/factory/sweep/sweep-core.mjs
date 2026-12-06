@@ -128,11 +128,10 @@ import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/pl
 import { QA_CONTEXT } from "../checks/qa.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import { SECURITY_CONTEXT, securityPassed } from "../checks/security.mjs";
-import { refusalOfDescription } from "../checks/refusal.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
 import { taskPathsOverlap } from "./overlap.mjs";
-import { refusalPauseActions } from "./refusal-pause.mjs";
+import { checkRefusal, refusalPauseActions, releaseRefusal } from "./refusal-pause.mjs";
 import {
   CHILD_LABELS,
   SPLIT_TOO_DEEP_TITLE,
@@ -954,6 +953,20 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // an expired one does, but no Attempt was spent.
     const resumed = live.length === 0 && claims.at(-1)?.released === "paused";
 
+    // A plan or build Stage refused before its Launcher started (#687): it has no Stage check,
+    // so the engine's release comment for its live Claim carries the refusal. Only a maintainer
+    // can fix it: the task is paused, the Claim released `paused`, no Attempt.
+    if (state === "planning" || state === "building") {
+      const stage = state === "planning" ? "plan" : "build";
+      const liveStage = unexpired.filter((c) => c.stage === stage).at(-1);
+      const refusal = liveStage ? releaseRefusal(issue, liveStage, isEngine) : null;
+      if (refusal) {
+        actions.push(...refusalPauseActions({ issue, claim: liveStage, value: refusal, isEngine }));
+        running -= 1;
+        continue;
+      }
+    }
+
     if (state === "planning") {
       if (resumed) {
         actions.push({
@@ -1435,12 +1448,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // the live Claim, whose description is a refusal of the closed list. Only a maintainer can
       // fix it, so the task is paused (comment, `factory:paused`, Claim released `paused`): never
       // an Attempt, never retried.
-      const refusal =
-        check?.state === "error" &&
-        liveReview &&
-        Date.parse(check.createdAt) >= Date.parse(liveReview.createdAt)
-          ? refusalOfDescription(check.description)
-          : null;
+      const refusal = checkRefusal(check, liveReview);
       if (refusal) {
         actions.push(
           ...refusalPauseActions({ issue, claim: liveReview, value: refusal, isEngine }),
@@ -1591,13 +1599,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           }
           const liveStage = unexpired.filter((c) => c.stage === stage).at(-1);
           // A refusal before the Launcher started (#687): the same pause as the review Stage's.
-          const refusal =
-            stage === "security" &&
-            checkOf[stage]?.state === "error" &&
-            liveStage &&
-            Date.parse(checkOf[stage].createdAt) >= Date.parse(liveStage.createdAt)
-              ? refusalOfDescription(checkOf[stage].description)
-              : null;
+          const refusal = stage === "security" ? checkRefusal(checkOf[stage], liveStage) : null;
           if (refusal) {
             actions.push(
               ...refusalPauseActions({ issue, claim: liveStage, value: refusal, isEngine }),

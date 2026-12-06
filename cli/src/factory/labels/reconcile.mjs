@@ -146,11 +146,12 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers }) {
     // reverted like anyone's. Only a person removes it.
     const refusalPause =
       present && pm.kind === "labeled" && isEngine(pm.actor) && Boolean(evidence.refusal);
-    if (refusalPause) {
-      // Left as it is: the revert path below is for a label the evidence does not support.
-    } else if (present && pm.kind === "labeled") {
-      wrong({ label: PAUSED_LABEL, actor: pm.actor, at: pm.at, add: [], remove: [PAUSED_LABEL] });
-      out.stop = true;
+    if (present && pm.kind === "labeled") {
+      // A refusal pause stands as it is; any other add is reverted.
+      if (!refusalPause) {
+        wrong({ label: PAUSED_LABEL, actor: pm.actor, at: pm.at, add: [], remove: [PAUSED_LABEL] });
+        out.stop = true;
+      }
     } else if (!present && pm.kind === "unlabeled") {
       wrong({
         label: PAUSED_LABEL,

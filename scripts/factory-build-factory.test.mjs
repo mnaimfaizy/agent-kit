@@ -105,7 +105,11 @@ let seq = 0;
 const write = (w, entry) =>
   w.files.set(`${OUT}/${String(++seq).padStart(3, "0")}-${entry.kind}.json`, JSON.stringify(entry));
 
-function run(w, chief, { signal = new AbortController().signal } = {}) {
+function run(
+  w,
+  chief,
+  { signal = new AbortController().signal, env = { ANTHROPIC_API_KEY: "sk-test" } } = {},
+) {
   seq = 0;
   const releases = [];
   const step = (command, _ctx, args) => {
@@ -128,7 +132,7 @@ function run(w, chief, { signal = new AbortController().signal } = {}) {
     attempt: 1,
     claim: "c1",
     signal,
-    env: {},
+    env,
     runDir: () => RUN,
     sleep: () => new Promise((r) => setImmediate(r)),
     graceMs: 1,
@@ -384,4 +388,22 @@ test("a Stage the Chief of Staff ended as failed is told nothing of the Launcher
     return 0;
   });
   assert.equal(launcherFlag(releases.at(-1)), null);
+});
+
+test("a model key the engine does not hold refuses the build before the Launcher: the release carries it, with no failure note (#687)", async () => {
+  const w = world();
+  const { out, releases } = await run(
+    w,
+    async () => {
+      throw new Error("the Launcher must not start");
+    },
+    { env: { UNRELATED_KEY: "x" } },
+  );
+  assert.equal(out.outcome, "failed");
+  assert.equal(w.launches.length, 0);
+  assert.equal(w.comments.length, 0, "no build failure note");
+  assert.equal(releases.length, 1);
+  const args = releases[0];
+  assert.equal(args[args.indexOf("--refused") + 1], "credential:claude_code_oauth_token");
+  assert.equal(args[args.indexOf("--launcher-code") + 1], "none");
 });

@@ -651,7 +651,7 @@ function pipelineCtx(overrides = {}) {
     claim: "n7a1",
     signal: controller.signal,
     controller,
-    env: { AGENT_KIT_HARNESS: "codex", AGENT_KIT_MODEL: "m1" },
+    env: { AGENT_KIT_HARNESS: "codex", AGENT_KIT_MODEL: "m1", OPENAI_API_KEY: "sk-test" },
     gh: (args) =>
       args.includes("--jq")
         ? { status: 0, stdout: "A title\n", stderr: "" }
@@ -733,6 +733,19 @@ test("a plan whose limits refused tells the release the Launcher never ran", asy
   await createPipelines(fakeCommands(calls, { limits: 1 })).plan(ctx);
   const release = calls.find((c) => c[0] === "release")[1].join(" ");
   assert.match(release, /--exit-code 1 .*--launcher-code none --run-id orc-n7a1$/);
+});
+
+test("a plan with no model key of its harness is refused before the Launcher: the release carries it, with no failure note (#687)", async () => {
+  const { ctx, calls } = pipelineCtx({ env: { AGENT_KIT_HARNESS: "codex" } });
+  const done = await createPipelines(fakeCommands(calls)).plan(ctx);
+  assert.equal(done.outcome, "failed");
+  assert.deepEqual(
+    calls.map((c) => c[0]),
+    ["limits", "release"],
+  );
+  const release = calls.find((c) => c[0] === "release")[1];
+  assert.equal(release[release.indexOf("--refused") + 1], "credential:openai_api_key");
+  assert.equal(release[release.indexOf("--launcher-code") + 1], "none");
 });
 
 test("limits that refuse start no Launcher run", async () => {

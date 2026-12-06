@@ -29,7 +29,8 @@
 // the engine's `error` check with a refusal description of the closed list
 // (checks/refusal.mjs) on the build Attempt's pull request's current head, for a
 // review or security Claim that is live or was released `paused` and is not newer
-// than the check. A check of anyone else's is no evidence.
+// than the check; for a plan or build Claim (no check), the engine's release comment
+// for it with a `Refused:` line of the same list. Anyone else's is no evidence.
 //
 // A label ranked above the evidence is a forward jump. A label below it is the
 // sweep's own to move (a failed Attempt goes back), unless a Stage runs under a
@@ -37,9 +38,9 @@
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
-import { refusalOfDescription } from "../checks/refusal.mjs";
 import { SECURITY_CONTEXT } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
+import { checkRefusal, releaseRefusal } from "../sweep/refusal-pause.mjs";
 import { parseDecisionRequest } from "../decision/request.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { VERSION_PATTERN } from "../sweep/marker-version.mjs";
@@ -136,13 +137,25 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
   ]) {
     if (!pull?.head || refusal) continue;
     const check = engineStageCheck(statuses?.[pull.head], context, isEngine);
-    const value = check?.state === "error" ? refusalOfDescription(check.description) : null;
     const claim = of(stage).at(-1);
-    if (!value || !claim) continue;
-    if (claim.released !== undefined && claim.released !== "paused") continue;
+    if (!claim || (claim.released !== undefined && claim.released !== "paused")) continue;
     // A check older than the Claim is an earlier run's, not this Claim's answer.
-    if (!(Date.parse(check.createdAt) >= Date.parse(claim.createdAt))) continue;
-    refusal = { stage, value };
+    const value = checkRefusal(check, claim);
+    if (value) refusal = { stage, value };
+  }
+
+  // A plan or build Stage has no check: its Claim's release comment carries the refusal
+  // (claims/release.mjs `Refused:`), written by the engine for that Claim and Stage.
+  for (const stage of ["plan", "build"]) {
+    const claim = of(stage).at(-1);
+    if (refusal || !claim) continue;
+    if (claim.released !== undefined && claim.released !== "paused") continue;
+    const value = releaseRefusal(
+      { comments: rawComments ?? issue.comments ?? [] },
+      claim,
+      isEngine,
+    );
+    if (value) refusal = { stage, value };
   }
 
   return {

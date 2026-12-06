@@ -1,0 +1,57 @@
+{
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": [
+          "factory:building",
+          "factory:paused"
+        ],
+        "comments": [
+          {
+            "id": 0,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:30:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T11:00:00Z released=paused -->"
+          },
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:45:00Z",
+            "body": "<!-- factory:release v=1 claim=b7 stage=build attempt=1 outcome=error tokens=unknown -->\nFactory release: x.\nRefused: credential:openai_api_key"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=refused-build-b7 -->\nsaid"
+          }
+        ],
+        "pulls": [],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:building",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:paused",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:50:00Z"
+          }
+        ]
+      }
+    ],
+    "statuses": {},
+    "writers": [
+      "alice"
+    ]
+  },
+  "note": "The engine added factory:paused on a build Claim's refused release comment: the label stands, nothing more to do.",
+  "expect": []
+}

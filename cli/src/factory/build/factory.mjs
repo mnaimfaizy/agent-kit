@@ -25,6 +25,7 @@
 import { join } from "node:path";
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
+import { credentialRefusal } from "../checks/refusal.mjs";
 import { checkOutbox } from "../outbox/check.mjs";
 import { renderBuildFailure, renderBuildQuestions } from "./notes.mjs";
 import { factoryPullRequestText } from "./pull-request.mjs";
@@ -85,7 +86,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
     const usagePath = join(dir, "usage.json");
     // `launcher` is what the release's reason line is told: `null` when the Launcher never ran,
     // its exit code when it ran and gave one, and nothing when the engine cannot say.
-    const release = (code, launcher) =>
+    const release = (code, launcher, refused = "") =>
       step(commands.release, ctx, [
         "--issue",
         String(issueNumber),
@@ -101,6 +102,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         "--exit-code",
         String(code),
         ...(host.fs.read(usagePath) !== null ? ["--usage", usagePath] : []),
+        ...(refused ? ["--refused", refused] : []),
       ]);
     const failed = (reasons, code = 1, launcher = undefined) => {
       host.postComment(renderBuildFailure({ claim: ctx.claim, attempt: ctx.attempt, reasons }));
@@ -110,6 +112,14 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
 
     const limits = step(commands.limits, ctx, ["--stage", "build", "--harness", harness]);
     if (limits.code !== 0) return { outcome: "failed", code: limits.code };
+    // A model key the engine does not hold: refused before the Launcher (#687). The build Stage has
+    // no check, so the release comment carries it, and the sweep pauses the task: no failure note.
+    const refused = credentialRefusal(ctx.env, harness);
+    if (refused) {
+      ctx.log?.(`#${issueNumber} build: ${refused}: refused before the Launcher started`);
+      release(1, null, refused);
+      return { outcome: "failed", code: 1 };
+    }
 
     const plan = host.readPlan();
     const checkedPlan = plan ? checkPlanHeader(plan.header, { trusted: true }) : { ok: false };

@@ -23,7 +23,7 @@ import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { createBuildHost } from "../build/host.mjs";
-import { ADVISORIES_TOKEN_REFUSAL, REFUSAL_HARNESSES } from "../checks/refusal.mjs";
+import { ADVISORIES_TOKEN_REFUSAL, credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
 import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
 import { runIdOf } from "../records/engine-record.mjs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
@@ -153,47 +153,6 @@ export function buildPlannerBrief({ prompt, headerPrompt, issue, title, body, an
   ].join("\n");
 }
 
-/**
- * The refusals the engine knows from its own environment, before the Launcher starts (#687,
- * checks/refusal.mjs): a harness the Stage is not wired for, and a model credential the engine
- * does not hold. The engine writes them on its Stage check as the reusables do (`--refused`), and
- * the sweep it shares with the Workflow engine pauses the task: Claim released `paused`,
- * `factory:paused`, one comment. Nothing else is a refusal: a typo, a bad model or an effort is
- * not on the closed list and keeps today's `error`.
- */
-const CREDENTIALS = Object.freeze({
-  "claude-code": {
-    input: "claude_code_oauth_token",
-    vars: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
-  },
-  codex: {
-    input: "openai_api_key",
-    vars: ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"],
-  },
-  gemini: {
-    input: "gemini_api_key",
-    vars: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"],
-  },
-  antigravity: {
-    input: "gemini_api_key",
-    vars: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"],
-  },
-});
-
-/** `harness:<name>` for a harness the Stage refused as not wired, or null (a typo is no refusal). */
-function harnessRefusal(harness, wired) {
-  if (wired.includes(harness)) return null;
-  const name = /^custom:[A-Za-z0-9][A-Za-z0-9._-]*$/.test(harness) ? "custom" : harness;
-  return REFUSAL_HARNESSES.includes(name) ? `harness:${name}` : null;
-}
-
-/** `credential:<input>` when the engine holds no model key of the resolved harness, or null. */
-function credentialRefusal(env, harness) {
-  const wanted = CREDENTIALS[harness];
-  if (!wanted || wanted.vars.some((name) => env?.[name])) return null;
-  return `credential:${wanted.input}`;
-}
-
 const harnessOf = (ctx, stage) =>
   ctx.env[`AGENT_KIT_${stage.toUpperCase()}_HARNESS`] || ctx.env.AGENT_KIT_HARNESS || "claude-code";
 
@@ -204,7 +163,7 @@ const harnessOf = (ctx, stage) =>
  * exit code when it ran and failed, and nothing (no reason) when it exited 0 but the Stage did
  * not pass, which has more than one cause (a held audit, an unpublished review, a failed gate).
  */
-function release(ctx, stage, code, usagePath, commands, launcher) {
+function release(ctx, stage, code, usagePath, commands, launcher, refused = "") {
   const args = [
     "--issue",
     String(ctx.issue),
@@ -222,6 +181,7 @@ function release(ctx, stage, code, usagePath, commands, launcher) {
   if (usagePath && (ctx.readFile ?? readBytes)(usagePath)) args.push("--usage", usagePath);
   if (stage !== "qa" && code !== 0 && launcher !== undefined && launcher !== 0)
     args.push("--launcher-code", launcher === null ? "none" : String(launcher));
+  if (refused) args.push("--refused", refused);
   step(commands.release, ctx, args);
 }
 
@@ -234,6 +194,15 @@ async function plan(ctx, commands) {
   const usagePath = join(dir, "usage.json");
   let code = 1;
   let launched = false;
+  // A model key the engine does not hold: refused before the Launcher (#687). The release comment
+  // carries it (the plan Stage has no check), and the sweep pauses the task.
+  const refused = limits.code === 0 ? (credentialRefusal(ctx.env, harness) ?? "") : "";
+  if (refused) {
+    ctx.log?.(`#${ctx.issue} plan: ${refused}: refused before the Launcher started`);
+    if (ctx.signal.aborted) return { outcome: "cancelled" };
+    release(ctx, "plan", 1, undefined, commands, null, refused);
+    return { outcome: "failed", code: 1 };
+  }
   if (limits.code === 0 && !ctx.signal.aborted) {
     const title = ctx.gh(["api", `repos/${ctx.repo}/issues/${ctx.issue}`, "--jq", ".title"]);
     const issue = ctx.tracker.readIssue(ctx.issue);

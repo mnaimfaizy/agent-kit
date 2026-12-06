@@ -93,3 +93,44 @@ export function refusalFix(value) {
   }
   return `Set a harness that runs this Stage in the Factory's harness variable: \`${refusal.name}\` is not wired for it.`;
 }
+
+/**
+ * The refusals the engine knows from its own environment, before the Launcher starts (#687,
+ * checks/refusal.mjs): a harness the Stage is not wired for, and a model credential the engine
+ * does not hold. The engine writes them on its Stage check as the reusables do (`--refused`), and
+ * the sweep it shares with the Workflow engine pauses the task: Claim released `paused`,
+ * `factory:paused`, one comment. Nothing else is a refusal: a typo, a bad model or an effort is
+ * not on the closed list and keeps today's `error`.
+ */
+export const CREDENTIALS = Object.freeze({
+  "claude-code": {
+    input: "claude_code_oauth_token",
+    vars: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
+  },
+  codex: {
+    input: "openai_api_key",
+    vars: ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"],
+  },
+  gemini: {
+    input: "gemini_api_key",
+    vars: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"],
+  },
+  antigravity: {
+    input: "gemini_api_key",
+    vars: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"],
+  },
+});
+
+/** `harness:<name>` for a harness the Stage refused as not wired, or null (a typo is no refusal). */
+export function harnessRefusal(harness, wired) {
+  if (wired.includes(harness)) return null;
+  const name = /^custom:[A-Za-z0-9][A-Za-z0-9._-]*$/.test(harness) ? "custom" : harness;
+  return REFUSAL_HARNESSES.includes(name) ? `harness:${name}` : null;
+}
+
+/** `credential:<input>` when the engine holds no model key of the resolved harness, or null. */
+export function credentialRefusal(env, harness) {
+  const wanted = CREDENTIALS[harness];
+  if (!wanted || wanted.vars.some((name) => env?.[name])) return null;
+  return `credential:${wanted.input}`;
+}
