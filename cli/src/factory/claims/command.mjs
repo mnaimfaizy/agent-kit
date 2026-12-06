@@ -16,8 +16,9 @@
 //                  (--exit-code <n> [--usage <file>] | --outcome <o> for qa)
 //                  posts the Claim's release comment: stage, attempt, outcome and
 //                  the proxy's tokens, once per Claim (src/claims/release.mjs).
-//                  `--refused <value>` (a plan or build Stage refused before the
-//                  Launcher, #687) adds a `Refused:` line the sweep pauses on.
+//                  `--refused <value>` (a Stage refused before the
+//                  Launcher, #687; any Stage but qa) adds a `Refused:` line and writes
+//                  tokens=0; the sweep pauses on the line for plan and build.
 //                  `--launcher-code <n|none>` is the Launcher's real exit code, or
 //                  `none` when it gave none (never inferred from an empty value or
 //                  from `--exit-code 1`, which the outcome still reads), and gives
@@ -199,8 +200,8 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
   // The run's link: the runner's own environment, else the engine's run id. Never an input.
   const runUrl = runUrlOf(env);
   const engineRun = option("run-id");
-  // A plan or build Stage refused before its Launcher started (#687): a value of the closed
-  // list or nothing. Any other value is dropped, so a bad one never blocks the release.
+  // A Stage (any but qa) refused before its Launcher started (#687): a value of the closed
+  // list or nothing. The sweep pauses on the line for plan and build (no check). Any other value is dropped, so a bad one never blocks the release.
   const refused = option("refused");
   if (stage !== "qa" && refused && parseRefusal(refused)) {
     // The Launcher never started, so no model tokens were spent: 0 is true, and `unknown` would

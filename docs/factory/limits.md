@@ -46,7 +46,7 @@ Reason: a tokens limit stopped the run.
 Run: https://github.com/<owner>/<repo>/actions/runs/<id>/attempts/<n>
 ```
 
-Only the marker line is read back, so older and newer releases parse each other's comments, and the marker is byte for byte what it was.
+The marker line and the `Refused:` line are read back; nothing else is. Older and newer releases parse each other's comments, and the marker is byte for byte what it was.
 
 - `outcome` is `done` (the Launcher exited 0), `failed`, `error`, or `stopped:turns | stopped:minutes | stopped:tokens`.
 - `tokens` is the model proxy's count, from the Launcher's usage file. A missing or malformed file writes `tokens=unknown`, which a reader counts at the Stage's full cap, so tampering can only cost budget ([spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500), story 78). A Stage [refused before it starts](pause.md#a-stage-refused-before-it-starts) never ran the Launcher, so its release writes `tokens=0` and nothing is charged against the [Daily cap](budget.md), whatever the Stage; a value outside the closed list is dropped and the release keeps `unknown`.

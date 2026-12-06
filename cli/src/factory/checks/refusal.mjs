@@ -89,7 +89,7 @@ export function refusalOfDescription(description) {
  * Workflow engine's Caller and repository secrets (`engine` "workflow", the default), or the
  * Orchestrate engine's environment and token (any other name, as written on its Claims).
  */
-export function refusalFix(value, engine = WORKFLOW_ENGINE) {
+export function refusalFix(value, engine = WORKFLOW_ENGINE, stage) {
   const refusal = parseRefusal(value);
   if (!refusal) return null;
   // The Orchestrate engine reads its model key from its own environment, and files the advisory
@@ -108,9 +108,27 @@ export function refusalFix(value, engine = WORKFLOW_ENGINE) {
       ? "Add the `AGENT_KIT_ADVISORIES_TOKEN` repository secret, a token with repository security advisories write."
       : "Give the engine's GitHub token (`AGENT_KIT_GITHUB_TOKEN`) the Repository security advisories: write permission.";
   }
+  const names = harnessVariables(workflow, stage);
   return workflow
-    ? `Set a harness that runs this Stage in the Factory's harness variable: \`${refusal.name}\` is not wired for it.`
-    : `Set a harness that runs this Stage in the engine's environment (\`AGENT_KIT_<STAGE>_HARNESS\` or \`AGENT_KIT_HARNESS\`): \`${refusal.name}\` is not wired for it.`;
+    ? `Set a harness that runs this Stage in the Factory's harness variable (${names}): \`${refusal.name}\` is not wired for it.`
+    : `Set a harness that runs this Stage in the engine's environment (${names}): \`${refusal.name}\` is not wired for it.`;
+}
+
+/**
+ * The variables that pick a Stage's harness, as Markdown code: the Caller's repository variables on
+ * the Workflow engine, the engine's environment on the Orchestrate engine. The security audit reads
+ * `AGENT_KIT_FACTORY_SECURITY_HARNESS` alone on both; a Stage not named falls back to the generic pair.
+ */
+function harnessVariables(workflow, stage) {
+  if (stage === "security") return "`AGENT_KIT_FACTORY_SECURITY_HARNESS`";
+  const own = {
+    plan: "AGENT_KIT_PLAN_HARNESS",
+    build: workflow ? "AGENT_KIT_IMPLEMENT_HARNESS" : "AGENT_KIT_BUILD_HARNESS",
+    review: "AGENT_KIT_REVIEW_HARNESS",
+  }[stage];
+  return own
+    ? `\`${own}\` or \`AGENT_KIT_HARNESS\``
+    : "`AGENT_KIT_<STAGE>_HARNESS` or `AGENT_KIT_HARNESS`";
 }
 
 /**

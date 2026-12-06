@@ -2243,7 +2243,7 @@ function refusalOfDescription(description) {
  * Workflow engine's Caller and repository secrets (`engine` "workflow", the default), or the
  * Orchestrate engine's environment and token (any other name, as written on its Claims).
  */
-function refusalFix(value, engine = WORKFLOW_ENGINE) {
+function refusalFix(value, engine = WORKFLOW_ENGINE, stage) {
   const refusal = parseRefusal(value);
   if (!refusal) return null;
   // The Orchestrate engine reads its model key from its own environment, and files the advisory
@@ -2262,9 +2262,27 @@ function refusalFix(value, engine = WORKFLOW_ENGINE) {
       ? "Add the `AGENT_KIT_ADVISORIES_TOKEN` repository secret, a token with repository security advisories write."
       : "Give the engine's GitHub token (`AGENT_KIT_GITHUB_TOKEN`) the Repository security advisories: write permission.";
   }
+  const names = harnessVariables(workflow, stage);
   return workflow
-    ? `Set a harness that runs this Stage in the Factory's harness variable: \`${refusal.name}\` is not wired for it.`
-    : `Set a harness that runs this Stage in the engine's environment (\`AGENT_KIT_<STAGE>_HARNESS\` or \`AGENT_KIT_HARNESS\`): \`${refusal.name}\` is not wired for it.`;
+    ? `Set a harness that runs this Stage in the Factory's harness variable (${names}): \`${refusal.name}\` is not wired for it.`
+    : `Set a harness that runs this Stage in the engine's environment (${names}): \`${refusal.name}\` is not wired for it.`;
+}
+
+/**
+ * The variables that pick a Stage's harness, as Markdown code: the Caller's repository variables on
+ * the Workflow engine, the engine's environment on the Orchestrate engine. The security audit reads
+ * `AGENT_KIT_FACTORY_SECURITY_HARNESS` alone on both; a Stage not named falls back to the generic pair.
+ */
+function harnessVariables(workflow, stage) {
+  if (stage === "security") return "`AGENT_KIT_FACTORY_SECURITY_HARNESS`";
+  const own = {
+    plan: "AGENT_KIT_PLAN_HARNESS",
+    build: workflow ? "AGENT_KIT_IMPLEMENT_HARNESS" : "AGENT_KIT_BUILD_HARNESS",
+    review: "AGENT_KIT_REVIEW_HARNESS",
+  }[stage];
+  return own
+    ? `\`${own}\` or \`AGENT_KIT_HARNESS\``
+    : "`AGENT_KIT_<STAGE>_HARNESS` or `AGENT_KIT_HARNESS`";
 }
 
 /**
@@ -2549,8 +2567,9 @@ function outcomeOf({ exitCode, usageText }) {
 //                  (--exit-code <n> [--usage <file>] | --outcome <o> for qa)
 //                  posts the Claim's release comment: stage, attempt, outcome and
 //                  the proxy's tokens, once per Claim (src/claims/release.mjs).
-//                  `--refused <value>` (a plan or build Stage refused before the
-//                  Launcher, #687) adds a `Refused:` line the sweep pauses on.
+//                  `--refused <value>` (a Stage refused before the
+//                  Launcher, #687; any Stage but qa) adds a `Refused:` line and writes
+//                  tokens=0; the sweep pauses on the line for plan and build.
 //                  `--launcher-code <n|none>` is the Launcher's real exit code, or
 //                  `none` when it gave none (never inferred from an empty value or
 //                  from `--exit-code 1`, which the outcome still reads), and gives
@@ -2713,8 +2732,8 @@ function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
   // The run's link: the runner's own environment, else the engine's run id. Never an input.
   const runUrl = runUrlOf(env);
   const engineRun = option("run-id");
-  // A plan or build Stage refused before its Launcher started (#687): a value of the closed
-  // list or nothing. Any other value is dropped, so a bad one never blocks the release.
+  // A Stage (any but qa) refused before its Launcher started (#687): a value of the closed
+  // list or nothing. The sweep pauses on the line for plan and build (no check). Any other value is dropped, so a bad one never blocks the release.
   const refused = option("refused");
   if (stage !== "qa" && refused && parseRefusal(refused)) {
     // The Launcher never started, so no model tokens were spent: 0 is true, and `unknown` would
@@ -6597,7 +6616,7 @@ const refusalMarker = (stage, claim) => noteMarker(refusalReason(stage, claim));
 
 /** The refusal comment: the Stage, the refusal, the fix, the setup page and how to resume. */
 function renderRefusalComment({ stage, claim, value, engine }) {
-  const fix = refusalFix(value, engine);
+  const fix = refusalFix(value, engine, stage);
   if (!REFUSABLE_STAGES.includes(stage) || !fix)
     throw new Error("not a refusal the engine can name");
   return [

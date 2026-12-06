@@ -99,3 +99,23 @@ test("the refusal comment carries the fix of the Claim's engine", () => {
   assert.match(orchestrate, /engine's environment/);
   assert.doesNotMatch(orchestrate, /repository secret/);
 });
+
+test("the harness fix names each Stage's own variable on each engine (#687)", () => {
+  const fix = (stage, engine) => refusalFix("harness:opencode", engine, stage);
+  // The security audit reads AGENT_KIT_FACTORY_SECURITY_HARNESS alone, on both engines.
+  for (const engine of ["workflow", "orchestrate"]) {
+    assert.match(fix("security", engine), /AGENT_KIT_FACTORY_SECURITY_HARNESS/, engine);
+    assert.doesNotMatch(fix("security", engine), /AGENT_KIT_HARNESS|AGENT_KIT_<STAGE>/, engine);
+  }
+  assert.match(fix("review", "orchestrate"), /AGENT_KIT_REVIEW_HARNESS.*AGENT_KIT_HARNESS/);
+  assert.match(fix("plan", "orchestrate"), /AGENT_KIT_PLAN_HARNESS/);
+  assert.match(fix("build", "orchestrate"), /AGENT_KIT_BUILD_HARNESS/);
+  assert.match(fix("build", "workflow"), /AGENT_KIT_IMPLEMENT_HARNESS/);
+  const comment = renderRefusalComment({
+    stage: "security",
+    claim: "s7",
+    value: "harness:opencode",
+    engine: "orchestrate",
+  });
+  assert.match(comment, /AGENT_KIT_FACTORY_SECURITY_HARNESS/);
+});

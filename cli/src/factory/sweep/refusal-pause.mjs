@@ -60,7 +60,7 @@ export const refusalMarker = (stage, claim) => noteMarker(refusalReason(stage, c
 
 /** The refusal comment: the Stage, the refusal, the fix, the setup page and how to resume. */
 export function renderRefusalComment({ stage, claim, value, engine }) {
-  const fix = refusalFix(value, engine);
+  const fix = refusalFix(value, engine, stage);
   if (!REFUSABLE_STAGES.includes(stage) || !fix)
     throw new Error("not a refusal the engine can name");
   return [
