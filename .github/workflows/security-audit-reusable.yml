@@ -497,6 +497,7 @@ jobs:
                 echo "The Threat pack file $path is not on the default branch ($DEFAULT_BRANCH). Commit the Threat pack there."
                 exit 1
               fi
+              echo "Threat pack check for $path inconclusive (HTTP $(grep -oE 'HTTP [0-9]{3}' "$ERR" | head -n 1 | grep -oE '[0-9]{3}' || echo unknown)); leaving it to the later check."
             fi
             rm -f "$ERR"
           done
