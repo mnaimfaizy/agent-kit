@@ -276,7 +276,7 @@ test("limits that refuse, a checkout that is not the head, and a missing trusted
   }
 });
 
-test("the audit settings resolve as the Workflow engine's Caller does", () => {
+test("the audit's model and effort resolve as the Workflow engine's Caller does", () => {
   assert.deepEqual(resolveAuditSettings({}), {
     harness: "claude-code",
     model: undefined,

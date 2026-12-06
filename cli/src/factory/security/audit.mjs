@@ -5,8 +5,8 @@
 // `.github/security-audit/publish-draft-advisory.sh`. Both engines read the audit's harness from
 // `AGENT_KIT_FACTORY_SECURITY_HARNESS` alone: the Workflow engine's Caller defaults it to
 // `codex`, because its `claude-code` runs on claude-code-action, which cannot enforce the
-// Launcher's limits; this engine defaults it to `claude-code`, because every harness here runs
-// through the Launcher and `claude-code` is at `tried` for `security-audit`.
+// Launcher's limits; this engine defaults it to `claude-code`, because this engine runs the audit
+// through the Launcher whichever harness it is, and `claude-code` is at `tried` for `security-audit`.
 // The engine's pipeline (`run/pipelines.mjs`) runs them in its own process: the brief and the
 // publish step never run in the sandbox, and the sandbox holds no GitHub token.
 //
@@ -31,6 +31,8 @@ const OTHER_PROVIDER = {
   codex: /^(?:claude|anthropic\.|opus|sonnet|haiku|fable|gemini-|auto$)/,
   "claude-code": /^(?:gpt-|o[0-9]|codex-|gemini-|auto$)/,
 };
+const HARNESS_HINT =
+  "Set AGENT_KIT_FACTORY_SECURITY_HARNESS to claude-code or codex, or unset it for claude-code.";
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const DEFAULTS = { "claude-code": "claude-opus-5-5", codex: "gpt-6.2-sol" };
 const DIFF_LIMIT = 200_000;
@@ -52,8 +54,7 @@ export function resolveAuditSettings(env) {
   const harness = env.AGENT_KIT_FACTORY_SECURITY_HARNESS || "claude-code";
   if (harness === "cursor") {
     return {
-      refused:
-        "Cursor CLI refused: the model proxy cannot front it, so the security audit cannot keep its key out of the sandbox or cap its spend. Set AGENT_KIT_FACTORY_SECURITY_HARNESS to claude-code or codex, or unset it for claude-code.",
+      refused: `Cursor CLI refused: the model proxy cannot front it, so the security audit cannot keep its key out of the sandbox or cap its spend. ${HARNESS_HINT}`,
     };
   }
   if (
@@ -62,13 +63,12 @@ export function resolveAuditSettings(env) {
     )
   ) {
     return {
-      refused:
-        "Unknown harness: AGENT_KIT_FACTORY_SECURITY_HARNESS is not a harness the Kit knows. Set it to claude-code or codex, or unset it for claude-code.",
+      refused: `Unknown harness: AGENT_KIT_FACTORY_SECURITY_HARNESS is not a harness the Kit knows. ${HARNESS_HINT}`,
     };
   }
   if (harness !== "claude-code" && harness !== "codex") {
     return {
-      refused: `The ${harness} harness is not yet wired for the security audit Stage. claude-code and codex run it: set AGENT_KIT_FACTORY_SECURITY_HARNESS to one of them, or unset it for claude-code.`,
+      refused: `The ${harness} harness is not yet wired for the security audit Stage. claude-code and codex run it. ${HARNESS_HINT}`,
     };
   }
   const notes = [];
