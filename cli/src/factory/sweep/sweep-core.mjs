@@ -79,7 +79,7 @@
 //
 // Pause and drain (docs/factory/pause.md):
 //
-//   factory:paused (a write user's)
+//   factory:paused (a write user's, or the engine's on a refusal)
 //                              -> per live Claim: cancel-stage (by its nonce), release
 //                                 (paused): never an Attempt; nothing else starts or moves
 //   a running review or security Stage whose newest engine check is `error` with a refusal
@@ -838,7 +838,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
     );
     const live = claims.filter((c) => c.released === undefined);
-    // `factory:paused` (only a write user's label gets this far): the Stage run
+    // `factory:paused` (only a write user's label, or the engine's own add backed by
+    // refusal evidence, gets this far: labels/reconcile.mjs): the Stage run
     // of each live Claim is cancelled by its nonce and the Claim is released
     // `paused`. That is never an Attempt (only `expired`, `failed` and `error`
     // are), whatever the Claim's expiry says. Nothing else starts or moves.

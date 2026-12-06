@@ -71,9 +71,21 @@ export function renderRefusalComment({ stage, claim, value, engine }) {
     "",
     `Setup: ${SETUP_DOCS_URL}`,
     "",
-    `Remove \`${PAUSED_LABEL}\` once it is fixed: the same Stage runs again on the same head.`,
+    `Remove \`${PAUSED_LABEL}\` once it is fixed: ${RESUMES[stage]}`,
   ].join("\n");
 }
+
+/**
+ * What removing the label does, by Stage: plan resumes from `queued` and build from
+ * `planned` under a new Claim on a new attempt branch; review and security run again on
+ * the same head (sweep-core's resume rules).
+ */
+const RESUMES = Object.freeze({
+  plan: "the plan Stage runs again.",
+  build: "the build Stage runs again, on a new branch.",
+  review: "the review Stage runs again on the same head.",
+  security: "the security Stage runs again on the same head.",
+});
 
 /**
  * The actions that pause a task for a refusal: the comment (unless this Claim's is

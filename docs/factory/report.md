@@ -151,7 +151,7 @@ Each `tiers.<tier>` holds the same keys as `overall`. `gate` is present only wit
 - **An empty tier meets no revert bar:** "revert rate 0" needs at least one merged task.
 - **A raised Task size is not read:** a missing total is charged at the plan's size's cap, which a person's `size:` answer could have raised.
 - **A Stage check that was rewritten** is read as its newest status per head, so a `failure` replaced by a `success` on the same head is not seen. The engine writes one per head.
-- **The report does not read the trip marker.** The marker on the control issue is read by the gate ([the merge gate](merge-gate.md#the-trip)); the report counts from the latest revert or regression it sees. There is no Daily cap yet: that is #516.
+- **The report does not read the trip marker.** The marker on the control issue is read by the gate ([the merge gate](merge-gate.md#the-trip)); the report counts from the latest revert or regression it sees. The [Daily cap](budget.md) is not compared when matching a rollout phase.
 
 ## Where it lives
 
