@@ -3,7 +3,9 @@
 // the secret it is passed to as `required: true`; otherwise it is optional.
 // The model credentials are optional there, because only the chosen harness
 // needs one (ADR 0030), so they are asked for as a group.
-// A variable is optional when every read of it falls back with `||`.
+// A variable is optional when every read of it falls back with `||` or only
+// tests `== 'false'`, and the Run Record sink and the daily token cap
+// (`OPTIONAL_SETTINGS` in callers.mjs) are optional however they are read.
 
 import { secretNames } from "../callers.mjs";
 import { parseWorkflowCallSecrets } from "../workflow-call.mjs";
