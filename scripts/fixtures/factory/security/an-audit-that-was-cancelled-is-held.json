@@ -1,5 +1,5 @@
 {
-  "note": "A cancelled audit cannot run: held.",
+  "note": "A cancelled audit cannot run and names no refusal: held (`failure`), counted as an Attempt. A refused audit is `error`, in the refusal fixtures.",
   "input": { "jobResult": "cancelled", "auditResult": "" },
   "expect": {
     "context": "factory/security",

@@ -1,5 +1,5 @@
 {
-  "note": "The audit job failed, whatever the result output says: held.",
+  "note": "A failed audit job, whatever the result output says, is held. Covers an audit that could not run for a reason outside the refusal list (a failed step, an unexpected probe answer): `failure`, never `error`, and it counts an Attempt. A refusal has its own fixtures.",
   "input": { "jobResult": "failure", "auditResult": "clean" },
   "expect": {
     "context": "factory/security",

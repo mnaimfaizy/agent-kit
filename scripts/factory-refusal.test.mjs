@@ -18,6 +18,7 @@ import { validStageCheck } from "../cli/src/factory/checks/stage-check.mjs";
 const VALUES = [
   ...REFUSAL_SECRETS.map((name) => `credential:${name}`),
   "advisories-token",
+  "threat-pack",
   ...REFUSAL_HARNESSES.map((name) => `harness:${name}`),
 ];
 
@@ -34,6 +35,7 @@ test("every value of the list has a fixed description that reads back to it", ()
   }
   assert.equal(refusalDescription("credential:openai_api_key"), "needs secret openai_api_key");
   assert.equal(refusalDescription("advisories-token"), "needs advisories token");
+  assert.equal(refusalDescription("threat-pack"), "needs threat pack");
   assert.equal(refusalDescription("harness:opencode"), "harness opencode not wired");
 });
 
@@ -51,6 +53,9 @@ test("a value outside the list is no refusal", () => {
     "harness:custom:x",
     "advisories-token\nfoo",
     "ADVISORIES-TOKEN",
+    "threat-pack ",
+    "threat-pack:x",
+    "Threat-Pack",
     "stolen secret",
   ]) {
     assert.equal(parseRefusal(value), null, JSON.stringify(value));
@@ -65,6 +70,7 @@ test("a description outside the templates reads back to nothing", () => {
     "needs secret",
     "needs secret other_key",
     "needs secret openai_api_key now",
+    "needs threat pack now",
     "harness nonesuch not wired",
     "held for a maintainer",
     "",
@@ -87,6 +93,9 @@ test("the fix names what the engine that raised the refusal reads (#687)", () =>
   assert.match(token, /AGENT_KIT_GITHUB_TOKEN/);
   assert.doesNotMatch(token, /AGENT_KIT_ADVISORIES_TOKEN|repository secret/);
   assert.match(refusalFix("harness:opencode", "orchestrate"), /AGENT_KIT_HARNESS/);
+  // The Threat pack is files on the default branch, the same fix on both engines.
+  assert.match(refusalFix("threat-pack", "workflow"), /Threat pack.*default branch/);
+  assert.equal(refusalFix("threat-pack", "orchestrate"), refusalFix("threat-pack", "workflow"));
   for (const value of VALUES) {
     assert.ok(refusalFix(value, "orchestrate").length > 20, value);
   }

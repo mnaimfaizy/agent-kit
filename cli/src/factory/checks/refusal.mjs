@@ -6,12 +6,13 @@
 //
 //   credential:<secret input name>   the harness's model credential was not passed
 //   advisories-token                 the security audit's advisories token is missing or cannot write advisories
+//   threat-pack                      the security audit's Threat pack is not on the default branch (#684)
 //   harness:<name>                   the harness is not wired for the Stage, or has no Launcher path
 //
 // The Stage check carries it as a fixed-template description, so the sweep
 // reads it back from the engine's own check and nothing else:
 //
-//   needs secret <name>        needs advisories token        harness <name> not wired
+//   needs secret <name>   needs advisories token   needs threat pack   harness <name> not wired
 //
 // A value outside the list is no refusal: the Stage check keeps its generic
 // description and the sweep retries as before. Contract suite:
@@ -41,6 +42,7 @@ export const REFUSAL_HARNESSES = Object.freeze([
 const WORKFLOW_ENGINE = "workflow";
 
 export const ADVISORIES_TOKEN_REFUSAL = "advisories-token";
+export const THREAT_PACK_REFUSAL = "threat-pack";
 
 /** Where a maintainer sets the secrets and variables: the setup page. */
 const DOCS = "https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory";
@@ -50,6 +52,7 @@ export const SETUP_DOCS_URL = `${DOCS}/setup.md`;
 export function parseRefusal(value) {
   const text = String(value ?? "");
   if (text === ADVISORIES_TOKEN_REFUSAL) return { kind: "advisories-token" };
+  if (text === THREAT_PACK_REFUSAL) return { kind: "threat-pack" };
   const credential = /^credential:([a-z_]+)$/.exec(text);
   if (credential && REFUSAL_SECRETS.includes(credential[1])) {
     return { kind: "credential", name: credential[1] };
@@ -67,6 +70,7 @@ export function refusalDescription(value) {
   if (!refusal) return null;
   if (refusal.kind === "credential") return `needs secret ${refusal.name}`;
   if (refusal.kind === "advisories-token") return "needs advisories token";
+  if (refusal.kind === "threat-pack") return "needs threat pack";
   return `harness ${refusal.name} not wired`;
 }
 
@@ -79,6 +83,7 @@ export function refusalOfDescription(description) {
   const secret = /^needs secret ([a-z_]+)$/.exec(text);
   if (secret) return parseRefusal(`credential:${secret[1]}`) ? `credential:${secret[1]}` : null;
   if (text === "needs advisories token") return ADVISORIES_TOKEN_REFUSAL;
+  if (text === "needs threat pack") return THREAT_PACK_REFUSAL;
   const harness = /^harness ([a-z-]+) not wired$/.exec(text);
   if (harness) return parseRefusal(`harness:${harness[1]}`) ? `harness:${harness[1]}` : null;
   return null;
@@ -107,6 +112,10 @@ export function refusalFix(value, engine = WORKFLOW_ENGINE, stage) {
     return workflow
       ? "Add the `AGENT_KIT_ADVISORIES_TOKEN` repository secret, a token with repository security advisories write."
       : "Give the engine's GitHub token (`AGENT_KIT_GITHUB_TOKEN`) the Repository security advisories: write permission.";
+  }
+  if (refusal.kind === "threat-pack") {
+    // The same on both engines: the pack is files on the default branch, not a secret or a variable.
+    return "Commit the Consumer's Threat pack (the threat model and the findings ledger the security Caller names) to the default branch.";
   }
   const names = harnessVariables(workflow, stage);
   return workflow
