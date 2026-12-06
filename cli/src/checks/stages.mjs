@@ -220,6 +220,8 @@ function stageJobs(callers, values, facts) {
         name,
         valid,
         entry: valid && Object.hasOwn(facts.harnesses, name) ? facts.harnesses[name] : null,
+        // Whether the Caller runs the Stage as the Factory's (`factory: true`).
+        factory: !hidden && String(job.with.factory ?? "").trim() === "true",
       });
     }
   }
@@ -339,6 +341,73 @@ function preferredSecrets(stage, secrets) {
   );
 }
 
+/**
+ * One Stage job's model credential, judged: the one rule `stage-credential` and the "still to set"
+ * list of `factory setup` share, so they cannot disagree.
+ * @returns {{ state: "ok" } |
+ *   { state: "unchecked", text: string } |
+ *   { state: "failed", text: string, notes?: string[], secret?: string, secrets?: string[] }}
+ *   `secret` is the one to set (a Caller job's own name for it), `secrets` the inputs the harness accepts
+ */
+function judgeCredential(item, { values, isSet, orgNote }) {
+  const { stage, label, job, name, entry } = item;
+  if (!entry) return { state: "unchecked", text: noFacts(item) };
+  if (job.secretsUnsupported) {
+    return { state: "unchecked", text: `${label}: not checked: ${job.secretsUnsupported}` };
+  }
+  const read = secretsFor(item, values);
+  if ("unread" in read) {
+    return {
+      state: "unchecked",
+      text: `${label}: not checked: ${unreadableNote(read.unread, "model")}`,
+    };
+  }
+  if ("refused" in read) return { state: "failed", text: `${label}: ${read.refused}` };
+  const accepted = preferredSecrets(stage, read.secrets);
+  // Each accepted input the job passes, with the secrets that fill it.
+  const passed = accepted.flatMap((input) => {
+    if (job.secrets === "inherit") return [{ input, names: [input.toUpperCase()] }];
+    const key = Object.keys(job.secrets).find((k) => k.toLowerCase() === input.toLowerCase());
+    const names = key === undefined ? [] : secretNames(job.secrets[key]);
+    return names.length ? [{ input, names }] : [];
+  });
+  const set = passed.flatMap((p) => p.names.find(isSet) ?? []);
+  // The Deep scan on claude-code takes exactly one of its two credentials.
+  if (stage === "deep-scan" && name === "claude-code" && set.length > 1) {
+    return {
+      state: "failed",
+      text:
+        `${label}: two model credentials set: ${set.join(" and ")}; every run fails. ` +
+        "Delete one: the API key is the supported path.",
+    };
+  }
+  if (set.length) return { state: "ok" };
+  // What it passes may be set where doctor could not look.
+  if (passed.length && orgNote) {
+    const names = passed.flatMap((p) => p.names).join(" or ");
+    return {
+      state: "unchecked",
+      text: `${label}: not checked: ${names} is not among the secrets doctor could list`,
+    };
+  }
+  const secret = passed[0]?.names[0] ?? accepted[0].toUpperCase();
+  const notes = read.secrets
+    .filter((s) => typeof s.whereToGet === "string")
+    .map((s) => `${s.name}: ${s.whereToGet}`);
+  return {
+    state: "failed",
+    secret,
+    secrets: accepted,
+    notes,
+    text:
+      `${label}: harness ${name}${read.provider ? ` on a ${read.provider}/ model` : ""} needs ` +
+      `${accepted.join(" or ")}, passed by the Caller job and set` +
+      (passed.length
+        ? ""
+        : `; pass it in the Caller job: ${accepted[0]}: \${{ secrets.${secret} }}`),
+  };
+}
+
 function checkCredential({ jobs, values, github, repo, ownerType }) {
   const ID = "stage-credential";
   let listed;
@@ -353,61 +422,17 @@ function checkCredential({ jobs, values, github, repo, ownerType }) {
   const fix = [];
   const notes = [];
   for (const item of jobs) {
-    const { stage, label, job, name, entry } = item;
-    if (!entry) {
-      unchecked.push(noFacts(item));
+    const judged = judgeCredential(item, { values, isSet, orgNote: listed.orgNote });
+    if (judged.state === "ok") continue;
+    if (judged.state === "unchecked") {
+      unchecked.push(judged.text);
       continue;
     }
-    if (job.secretsUnsupported) {
-      unchecked.push(`${label}: not checked: ${job.secretsUnsupported}`);
-      continue;
-    }
-    const read = secretsFor(item, values);
-    if ("unread" in read) {
-      unchecked.push(`${label}: not checked: ${unreadableNote(read.unread, "model")}`);
-      continue;
-    }
-    if ("refused" in read) {
-      failed.push(`${label}: ${read.refused}`);
-      continue;
-    }
-    const accepted = preferredSecrets(stage, read.secrets);
-    // Each accepted input the job passes, with the secrets that fill it.
-    const passed = accepted.flatMap((input) => {
-      if (job.secrets === "inherit") return [{ input, names: [input.toUpperCase()] }];
-      const key = Object.keys(job.secrets).find((k) => k.toLowerCase() === input.toLowerCase());
-      const names = key === undefined ? [] : secretNames(job.secrets[key]);
-      return names.length ? [{ input, names }] : [];
-    });
-    const set = passed.flatMap((p) => p.names.find(isSet) ?? []);
-    // The Deep scan on claude-code takes exactly one of its two credentials.
-    if (stage === "deep-scan" && name === "claude-code" && set.length > 1) {
-      failed.push(
-        `${label}: two model credentials set: ${set.join(" and ")}; every run fails. ` +
-          "Delete one: the API key is the supported path.",
-      );
-      continue;
-    }
-    if (set.length) continue;
-    // What it passes may be set where doctor could not look.
-    if (passed.length && listed.orgNote) {
-      const names = passed.flatMap((p) => p.names).join(" or ");
-      unchecked.push(`${label}: not checked: ${names} is not among the secrets doctor could list`);
-      continue;
-    }
-    const secret = passed[0]?.names[0] ?? accepted[0].toUpperCase();
-    failed.push(
-      `${label}: harness ${name}${read.provider ? ` on a ${read.provider}/ model` : ""} needs ` +
-        `${accepted.join(" or ")}, passed by the Caller job and set` +
-        (passed.length
-          ? ""
-          : `; pass it in the Caller job: ${accepted[0]}: \${{ secrets.${secret} }}`),
-    );
-    for (const s of read.secrets) {
-      if (typeof s.whereToGet === "string") notes.push(`${s.name}: ${s.whereToGet}`);
-    }
+    failed.push(judged.text);
+    if (judged.secret === undefined) continue;
+    notes.push(...judged.notes);
     // No --body: gh prompts for the value, so it never lands in shell history.
-    const wanted = setCommand("secret", secret, repo);
+    const wanted = setCommand("secret", judged.secret, repo);
     if (wanted.cmd) fix.push(wanted.cmd);
     else notes.push(wanted.note);
   }
@@ -421,6 +446,55 @@ function checkCredential({ jobs, values, github, repo, ownerType }) {
       skip: (n) => `${n} Stage job(s) were not checked.`,
     },
   );
+}
+
+/** The Stage's name as the Factory and its setup call it (the implement reusable is the build Stage). */
+const FACTORY_STAGE = { implement: "build", "security-audit": "security" };
+
+/**
+ * What each Factory Stage (a Caller job with `factory: true`) still needs, for the "still to set"
+ * list of `factory setup` and the live-run wizard. It is `stage-credential`'s own judgement
+ * (the same Caller parsing, the same `evaluate` chain, the same harness facts), asked of the Factory
+ * jobs only. A model key is never read: only the names of the secrets the login can list.
+ * @returns {{ listed: false, reason: string } |
+ *   { listed: true, orgNote: string | null, stages: { stage: string, label: string, harness: string | null,
+ *     source: string, status: "ok" | "missing" | "unchecked", secret?: string, accepted?: string[], text?: string }[] }}
+ */
+export function factoryStageNeeds({ github, repo, ownerType, callers, facts }) {
+  let values;
+  try {
+    values = listValues(github, repo, ownerType).values;
+  } catch (err) {
+    return { listed: false, reason: `repository variables could not be read: ${err.message}` };
+  }
+  let listed;
+  try {
+    listed = listNames(github, repo, "secret", ownerType);
+  } catch (err) {
+    return { listed: false, reason: `repository secrets could not be listed: ${err.message}` };
+  }
+  const isSet = (name) => listed.names.has(name.toUpperCase());
+  const stages = stageJobs(callers, values, facts)
+    .filter((item) => item.factory)
+    .map((item) => {
+      const judged = judgeCredential(item, { values, isSet, orgNote: listed.orgNote });
+      const base = {
+        stage: FACTORY_STAGE[item.stage] ?? item.stage,
+        label: item.label,
+        harness: item.name,
+        source: "unreadable" in item.harness ? "unknown" : from(item.harness),
+      };
+      if (judged.state === "ok") return { ...base, status: "ok" };
+      if (judged.state === "unchecked") return { ...base, status: "unchecked", text: judged.text };
+      return {
+        ...base,
+        status: "missing",
+        secret: judged.secret,
+        accepted: judged.secrets,
+        text: judged.text,
+      };
+    });
+  return { listed: true, orgNote: listed.orgNote, stages };
 }
 
 function checkEffort(jobs, values) {

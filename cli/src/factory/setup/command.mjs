@@ -18,10 +18,12 @@ import { join } from "node:path";
 import { command, sanitizeLine } from "../../checks/result.mjs";
 import { askYesNo } from "../../prompt.mjs";
 import { CONTROL_MARKER, RULESET_PATH } from "../init/blueprint.mjs";
+import { openKitTag } from "../../kit-tag.mjs";
 import { installUrl, runManifestFlow } from "./app.mjs";
 import { SETUP_LABELS } from "./labels.mjs";
 import * as read from "./reads.mjs";
 import { secretPrompt } from "./secret-prompt.mjs";
+import { ORCHESTRATE_STILL_TO_SET, stillToSet } from "./still-to-set.mjs";
 import {
   isSinkRepo,
   isTokenShaped,
@@ -117,7 +119,7 @@ export function checkRulesetFile(text) {
  *   runner: any, env: NodeJS.ProcessEnv, repo?: string, engine?: string, cwd: string,
  *   prompt: ((q: string) => Promise<string>) | null,
  *   promptSecret?: ((q: string) => Promise<string>) | null,
- *   appFlow?: typeof runManifestFlow, signal?: AbortSignal,
+ *   appFlow?: typeof runManifestFlow, openTag?: typeof openKitTag, signal?: AbortSignal,
  *   out: (s: string) => void, err: (s: string) => void,
  * }} io
  * @returns {Promise<number>} 0 done, 1 a step failed or this login is no admin, 2 refused to start
@@ -131,6 +133,7 @@ export async function runFactorySetup({
   prompt,
   promptSecret = secretPrompt(),
   appFlow = runManifestFlow,
+  openTag = openKitTag,
   signal,
   out,
   err,
@@ -269,6 +272,9 @@ export async function runFactorySetup({
 
     // The ruleset.
     await rulesetStep();
+
+    // The last thing before the result: what each Stage still lacks, as doctor would say.
+    stillToSetStep();
   } catch (e) {
     err(`agent-kit factory setup: ${e.message}`);
     return 1;
@@ -562,6 +568,26 @@ export async function runFactorySetup({
       );
     }
     out(`Set ${SINK_VARIABLE}. Run Records go to ${sink.repo}.`);
+  }
+
+  /**
+   * The "still to set" list (#681): which Factory Stage still lacks a model key, and the security
+   * Stage its advisories token, built from doctor's own resolution (still-to-set.mjs). It only
+   * reads names and never asks for a key's value; a login that cannot list secrets is said so.
+   * Like the Run Record offer, it never stops the steps after it.
+   */
+  function stillToSetStep() {
+    out("");
+    let lines;
+    if (engine === "orchestrate") lines = ORCHESTRATE_STILL_TO_SET;
+    else {
+      try {
+        lines = stillToSet({ runner, cwd, info, env, openTag });
+      } catch (e) {
+        lines = [`Still to set: not checked, ${e.message}. Run agent-kit doctor.`];
+      }
+    }
+    for (const l of lines) line(l);
   }
 
   async function rulesetStep() {
