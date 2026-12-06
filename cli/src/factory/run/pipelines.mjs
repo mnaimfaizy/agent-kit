@@ -22,7 +22,7 @@
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { stageHarness } from "./secrets.mjs";
+import { STAGE_WIRED_HARNESSES, stageHarness } from "./secrets.mjs";
 import { createBuildHost } from "../build/host.mjs";
 import { ADVISORIES_TOKEN_REFUSAL, credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
 import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
@@ -305,7 +305,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   if (settings.refused) {
     say(settings.refused);
     const harness = harnessOf(ctx, "security");
-    return held(undefined, harnessRefusal(harness, ["claude-code", "codex"]) ?? "");
+    return held(undefined, harnessRefusal(harness, STAGE_WIRED_HARNESSES.security) ?? "");
   }
   for (const note of settings.notes) say(note);
   const missing = credentialRefusal(ctx.env, settings.harness);
@@ -534,10 +534,7 @@ async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
   if (settings.refused) {
     say(settings.refused);
     const harness = harnessOf(ctx, "review");
-    return held(
-      undefined,
-      harnessRefusal(harness, ["claude-code", "codex", "gemini", "antigravity"]) ?? "",
-    );
+    return held(undefined, harnessRefusal(harness, STAGE_WIRED_HARNESSES.review) ?? "");
   }
   for (const note of settings.notes) say(note);
   const missing = credentialRefusal(ctx.env, settings.harness);

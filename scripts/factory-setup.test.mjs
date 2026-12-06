@@ -1163,24 +1163,18 @@ describe("the App manifest and its flow", () => {
 });
 
 describe("factory setup ends with a list of what each Stage still lacks (#681)", () => {
-  const AUDIT_FILES = [
-    "agent-plan-reusable.yml",
-    "agent-implement-reusable.yml",
-    "agent-review-reusable.yml",
-    "security-audit-reusable.yml",
-  ];
   const TAG = "v1.0.0-beta.17";
   const here = (...p) => join(import.meta.dirname, "..", ...p);
   /** The pinned tag, as a snapshot: the reusables and the shipped harness facts, read from this checkout. */
   const openTag = () => ({
     tag: TAG,
+    // The shipped harness facts and every reusable workflow, read from this checkout; nothing else.
     readFile: (path) => {
-      const file =
-        path === "cli/harnesses.json" ? path : path.startsWith(".github/workflows/") ? path : null;
+      if (path !== "cli/harnesses.json" && !/^\.github\/workflows\/[\w.-]+\.yml$/.test(path)) {
+        return null;
+      }
       try {
-        return file && (AUDIT_FILES.some((f) => path.endsWith(f)) || file === path)
-          ? readFileSync(here(file), "utf8")
-          : null;
+        return readFileSync(here(path), "utf8");
       } catch {
         return null;
       }

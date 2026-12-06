@@ -6,7 +6,7 @@
 
 import { CREDENTIAL_VARS } from "../../deep-scan/credential.mjs";
 import { firstLine } from "../../exec.mjs";
-import { CREDENTIALS, credentialRefusal } from "../checks/refusal.mjs";
+import { CREDENTIALS, credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
 
 export const TOKEN_VAR = "AGENT_KIT_GITHUB_TOKEN";
 
@@ -83,35 +83,69 @@ export function resolveStageHarness(env, stage) {
 export const stageHarness = (env, stage) => resolveStageHarness(env, stage).harness;
 
 /**
- * The Stages whose harness has a model key the engine does not hold, found before the first
- * Claim (#681) so a missing key is named at start-up, not when the Stage is reached. A harness
- * the credential table has no entry for (opencode, cursor, custom, a typo) is not judged here:
- * the Stage refuses it itself. Reads names only, never a value.
- * @param {Record<string, string | undefined>} env  the Stages' environment: the model keys and the harness settings
- * @returns {{ stage: string, harness: string, variable: string | null, vars: string[], refusal: string }[]}
+ * The harnesses the engine runs each Stage on, where the Stage runs only some. The Stage's own
+ * refusal (`harness:<name>`, pipelines.mjs, security/audit.mjs, review/brief.mjs) reads these same
+ * lists, so start-up and the Stage cannot disagree. Plan and build name none: no list narrows them.
  */
-export function missingStageCredentials(env) {
+export const STAGE_WIRED_HARNESSES = Object.freeze({
+  review: Object.freeze(["claude-code", "codex", "gemini", "antigravity"]),
+  security: Object.freeze(["claude-code", "codex"]),
+});
+
+/**
+ * What would stop a Stage at start-up, found before the first Claim (#681) so it is named then,
+ * not when the Stage is reached: a known harness the Stage is not wired for (`kind: "harness"`),
+ * or a wired one whose model key the engine does not hold (`kind: "credential"`). A harness the
+ * Stage refuses as a typo (not a known name) is not judged here, nor is one with no entry in the
+ * credential table (opencode, a custom harness) on a Stage with no list: the Stage refuses those
+ * itself. Reads names only, never a value.
+ * @param {Record<string, string | undefined>} env  the Stages' environment: the model keys and the harness settings
+ * @returns {{ kind: "harness" | "credential", stage: string, harness: string, variable: string | null, vars?: string[], refusal: string }[]}
+ */
+export function stageStartupGaps(env) {
   const gaps = [];
   for (const stage of Object.keys(STAGE_HARNESS_VARS)) {
     const { harness, variable } = resolveStageHarness(env, stage);
+    const wired = STAGE_WIRED_HARNESSES[stage];
+    if (wired) {
+      const refusal = harnessRefusal(harness, wired);
+      if (refusal) {
+        gaps.push({ kind: "harness", stage, harness, variable, wired, refusal });
+        continue;
+      }
+      if (!wired.includes(harness)) continue;
+    }
     const refusal = credentialRefusal(env, harness);
     if (refusal) {
-      gaps.push({ stage, harness, variable, vars: CREDENTIALS[harness].vars, refusal });
+      gaps.push({
+        kind: "credential",
+        stage,
+        harness,
+        variable,
+        vars: CREDENTIALS[harness].vars,
+        refusal,
+      });
     }
   }
   return gaps;
 }
 
-/** The refusal line for `missingStageCredentials`: Stage, harness, where it came from, what to set. */
-export function describeMissingCredentials(gaps) {
-  const lines = gaps.map(({ stage, harness, variable, vars }) => {
+/** The refusal line for `stageStartupGaps`: Stage, harness, where it came from, what to do. */
+export function describeStageGaps(gaps) {
+  const lines = gaps.map(({ kind, stage, harness, variable, vars, wired }) => {
     const from = variable ? `${variable} is ${harness}` : `${harness} is its default`;
-    return `the ${stage} Stage runs on ${harness} (${from}) and none of ${vars.join(", ")} is set`;
+    if (kind === "harness") {
+      return (
+        `the ${stage} Stage runs on ${harness} (${from}), which it is not wired for: ` +
+        `it runs ${wired.join(", ")}. Set ${variable ?? STAGE_HARNESS_VARS[stage][0]} to one of them`
+      );
+    }
+    return (
+      `the ${stage} Stage runs on ${harness} (${from}) and none of ${vars.join(", ")} is set: ` +
+      "set a key in the engine's environment (a key or an op:// reference), or change the harness variable to one whose key is set"
+    );
   });
-  return (
-    `${lines.join("; ")}. Set a key in the engine's environment (a key or an op:// reference), ` +
-    "or change the harness variable to one whose key is set."
-  );
+  return `${lines.join("; ")}.`;
 }
 
 export const RECORDS_SINK_VAR = "AGENT_KIT_RECORDS_SINK";

@@ -14,7 +14,7 @@
 // only `clean` or `held` (docs/factory/security.md). The advisory is private until published.
 
 import { RESULT_PATH, WORKSPACE } from "../../stage/audit.mjs";
-import { stageHarness } from "../run/secrets.mjs";
+import { STAGE_WIRED_HARNESSES, stageHarness } from "../run/secrets.mjs";
 import { PAT_PERMISSIONS } from "../setup/command.mjs";
 
 /** The Kit-owned files the audit brief reads from the default branch (all under Kit-owned paths). */
@@ -80,7 +80,7 @@ export function resolveAuditSettings(env) {
       refused: `Unknown harness: AGENT_KIT_FACTORY_SECURITY_HARNESS is not a harness the Kit knows. ${HARNESS_HINT}`,
     };
   }
-  if (harness !== "claude-code" && harness !== "codex") {
+  if (!STAGE_WIRED_HARNESSES.security.includes(harness)) {
     return {
       refused: `The ${harness} harness is not yet wired for the security audit Stage. claude-code and codex run it. ${HARNESS_HINT}`,
     };

@@ -40,12 +40,7 @@ import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
 import { moveBack, releaseOwnClaims, removeSandboxes } from "./restart.mjs";
-import {
-  describeMissingCredentials,
-  missingStageCredentials,
-  readSecrets,
-  readSinks,
-} from "./secrets.mjs";
+import { describeStageGaps, stageStartupGaps, readSecrets, readSinks } from "./secrets.mjs";
 import { createTeardown } from "./teardown.mjs";
 import { checkToken } from "./token.mjs";
 import { createCheckouts } from "./worktree.mjs";
@@ -221,9 +216,9 @@ async function runEngine(
   // resolved the way that Stage resolves it, and its model key checked, before the lock, the
   // lease and the first Claim (#681): a Stage set to a harness whose key is not held is named
   // here, not when it is reached. Names only: no value is ever printed.
-  const gaps = missingStageCredentials(stageEnv);
+  const gaps = stageStartupGaps(stageEnv);
   if (gaps.length) {
-    err(`factory run: refused: ${describeMissingCredentials(gaps)}`);
+    err(`factory run: refused: ${describeStageGaps(gaps)}`);
     return 2;
   }
   // The Sinks' settings and keys: read once, held in these closures only.
