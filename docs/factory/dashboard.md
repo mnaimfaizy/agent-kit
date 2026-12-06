@@ -64,7 +64,7 @@ It never shows zeros for what it could not read. With **no cap configured** it s
 
 ## Recent pauses, refusals and escalations
 
-The third panel is a newest-first feed of what stopped or needs a person, from the tracker read the other panels already hold (no extra read, so it adds no failure of its own: if the control issue cannot be read, the feed has no control-issue items and the page says so). It is one exported, pure function, `feedOf()` in `cli/src/factory/sweep/feed.mjs`, which reads each marker with the parser that already reads it. Each item has a time, the task, a kind, a short reason and a link to the comment (or the task). The kinds:
+The third panel is a newest-first feed of what stopped or needs a person, from the tracker read the other panels already hold (no extra read, so it adds no failure of its own: if the control issue cannot be read, the existing warning shows and the feed has no Daily cap notices or gate trips). It is one exported, pure function, `feedOf()` in `cli/src/factory/sweep/feed.mjs`, which reads each marker with the parser that already reads it. Each item has a time, the task, a kind, a short reason and a link to the comment (or the task). The kinds:
 
 | Kind               | What it is                                                                                                    | Read with                    |
 | ------------------ | ------------------------------------------------------------------------------------------------------------- | ---------------------------- |
@@ -76,7 +76,7 @@ The third panel is a newest-first feed of what stopped or needs a person, from t
 | `budget-notice`    | A Daily cap notice on the control issue                                                                       | `parseBudgetNotice`          |
 | `gate-trip`        | A gate trip on the control issue, while it says `tripped`                                                     | `parseTripComment`           |
 
-Only comments written by an engine identity count, and a comment edited by anyone else counts for nothing (a trip is the exception: a person clears it by editing it, and a cleared one is not listed). The time of a Claim or a release is its comment's creation time, since the read does not say when a Claim was edited. **The bound:** items from the last 7 days only, and at most the newest 50. The panel only shows the feed: it resumes nothing and answers nothing.
+Only comments written by an engine identity count, and a comment edited by anyone else counts for nothing; a trip a person edited to `cleared` is not listed. The time of a Claim or a release is its comment's creation time, since the read does not say when a Claim was edited. **The bound:** items from the last 7 days only, and at most the newest 50. A refused Stage can show as two items, its `refused` release and the `paused` task. A task with `factory:paused` is listed whoever added the label (a label is not a marker); one whose label time is not in the read is shown last, with an unknown time. The panel only shows the feed: it resumes nothing and answers nothing.
 
 ## Adding a panel
 

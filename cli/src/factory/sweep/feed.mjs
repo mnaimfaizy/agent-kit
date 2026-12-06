@@ -2,7 +2,8 @@
 // read the sweep and the dashboard already hold in, a newest-first list out. It reads no
 // tracker, no clock and writes nothing; `now` is an input. Every marker is read with the parser
 // that already reads it, and only comments written by an engine identity count (anyone can type
-// a marker); a comment edited by anyone else counts for nothing. This file is not imported by the
+// a marker); a comment edited by anyone else counts for nothing. A pause with no time in the
+// read has `at: null`: it is kept (it is still paused), shown last, and never ages out. This file is not imported by the
 // sweep, so the Kit-owned bundle does not carry it.
 //
 // The kinds, and where each comes from:
@@ -130,9 +131,9 @@ export function feedOf({ read, identities, repo, now }) {
   // The control issue's own markers.
   const control = read.control;
   for (const comment of control?.comments ?? []) {
-    if (!isEngine(comment.author)) continue;
+    if (!trusted(comment)) continue;
     const notice = parseBudgetNotice(comment.body);
-    if (notice && (!comment.editor || isEngine(comment.editor))) {
+    if (notice) {
       add(
         "budget-notice",
         control.number,
@@ -140,8 +141,8 @@ export function feedOf({ read, identities, repo, now }) {
         `Daily cap notice: ${notice.threshold}% of the cap on ${notice.day}`,
       );
     }
+    // Only `tripped` is listed: a person clears a trip by editing it, and then it is not a trip.
     const trip = parseTripComment(comment.body);
-    // A person clears a trip by editing it, so an edit is allowed here: only `tripped` is listed.
     if (trip?.state === "tripped") {
       add("gate-trip", control.number, comment, `the merge gate tripped at ${trip.atIso}`);
     }
