@@ -558,6 +558,14 @@ const MERGE_CALLER = "factory-merge.yml";
 const callerFile = (stage) => `factory-${stage}.yml`;
 
 /**
+ * Whether an Actions run is the one a Claim started: its run-name (`display_title`) ends with
+ * exactly ` claim=<nonce>`, so `claim=abc` is not `claim=abcd`. `cancelStage()` finds its run by
+ * this, and the Factory dashboard shows that run's status by the same rule.
+ */
+const isClaimRun = (run, claim) =>
+  String(run?.display_title ?? "").endsWith(` claim=${claim}`);
+
+/**
  * @param {{ gh: (args: string[]) => { status: number | null, stdout: string, stderr: string }, repo: string, ref: () => string, identity?: string }} deps
  */
 function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTITY }) {
@@ -631,7 +639,6 @@ function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTITY }) {
       if (!/^[A-Za-z0-9._:+-]+$/.test(String(claim))) {
         throw new Error(`not a plain nonce: ${JSON.stringify(claim)}`);
       }
-      const suffix = ` claim=${claim}`;
       const cancelled = [];
       for (const status of ["queued", "in_progress"]) {
         const listed = gh([
@@ -644,7 +651,7 @@ function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTITY }) {
           );
         }
         for (const run of JSON.parse(listed.stdout || "{}").workflow_runs ?? []) {
-          if (!String(run.display_title ?? "").endsWith(suffix)) continue;
+          if (!isClaimRun(run, claim)) continue;
           const result = gh([
             "api",
             `repos/${repo}/actions/runs/${Number(run.id)}/cancel`,
