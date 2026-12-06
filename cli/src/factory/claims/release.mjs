@@ -6,6 +6,13 @@
 //   <!-- factory:release v=1 claim=<nonce> stage=<s> attempt=<n> outcome=<o> tokens=<n|unknown> -->
 //   Factory release: build stage, attempt 2, outcome stopped:tokens, 2000000 tokens.
 //
+// Only the marker line is read back (anchored, strict). The sentence under it is
+// for people, and a run that did not end `done` may add two more lines, both
+// built here from trusted values and never from a run's own text (#682):
+//
+//   Reason: the agent's run failed.        one line from the closed REASONS list
+//   Run: https://github.com/o/r/actions/runs/9/attempts/1     or   Run: orc-<claim>
+//
 // `tokens` is the model proxy's count, read from the Launcher's usage file
 // (`agent-kit stage --usage`), never from the transcript (ADR 0036). A missing
 // or malformed usage file is `unknown`, which a reader charges at the Stage's
@@ -29,12 +36,70 @@ export const OUTCOMES = Object.freeze([
 /** The Launcher's exit code for a run a limit stopped. */
 export const LAUNCHER_STOPPED_EXIT = 3;
 
+/**
+ * Why a run did not end `done`: a closed list, one sentence each. The release code
+ * picks a key from trusted values (`reasonOf`); no text from a run, a log, a pull
+ * request or an agent is ever written.
+ */
+export const REASONS = Object.freeze({
+  "no-code": "the Stage ended before the Launcher reported an exit code.",
+  "agent-failed": "the agent's run failed.",
+  "limit-turns": "a turns limit stopped the run.",
+  "limit-minutes": "a minutes limit stopped the run.",
+  "limit-tokens": "a tokens limit stopped the run.",
+  "no-result": "the run finished without a result.",
+});
+
+/**
+ * The reason key for a run that did not end `done`, or null when none can be told
+ * honestly. `launcherCode` is the Launcher's real exit code, `null` when it never
+ * gave one, `undefined` when the caller does not know. `usage` is `parseUsage`'s result.
+ * A release that is `done` never has a reason; a Launcher code of 3 is a limit only
+ * when the usage file names which one.
+ */
+export function reasonOf({ outcome, launcherCode, usage = null }) {
+  if (outcome === "done") return null;
+  if (launcherCode === undefined) return null;
+  if (launcherCode === null) {
+    // A usage file means the agent ran, whatever the missing code says.
+    return usage ? null : "no-code";
+  }
+  if (launcherCode === LAUNCHER_STOPPED_EXIT && usage?.stopped) {
+    // The reason must agree with the marker's outcome: a Stage that kept its own verdict says nothing.
+    return outcome === `stopped:${usage.stopped}` ? `limit-${usage.stopped}` : null;
+  }
+  return launcherCode === 0 ? "no-result" : "agent-failed";
+}
+
+const RUN_URL =
+  /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._-]+)*\/actions\/runs\/[1-9][0-9]*\/attempts\/[1-9][0-9]*$/;
+const ENGINE_RUN = /^orc-[A-Za-z0-9._:+-]+$/;
+const REPO_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/**
+ * The Actions run's link, from the runner's own environment alone
+ * (`GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT`),
+ * or null when any of them is missing or not plain.
+ */
+export function runUrlOf(env) {
+  const server = String(env?.GITHUB_SERVER_URL ?? "").replace(/\/+$/, "");
+  const repo = String(env?.GITHUB_REPOSITORY ?? "");
+  const id = String(env?.GITHUB_RUN_ID ?? "");
+  const attempt = String(env?.GITHUB_RUN_ATTEMPT ?? "");
+  if (!REPO_SLUG.test(repo)) return null;
+  const url = `${server}/${repo}/actions/runs/${id}/attempts/${attempt}`;
+  return RUN_URL.test(url) ? url : null;
+}
+
+/** Whether `id` is an Orchestrate run id (`orc-<nonce>`). */
+export const isEngineRunId = (id) => ENGINE_RUN.test(String(id ?? ""));
+
 const RELEASE_NONCE = /^[A-Za-z0-9._:+-]+$/;
 const RELEASE_MARKER = new RegExp(
   `^<!-- factory:release v=(\\d+) claim=(${RELEASE_NONCE.source.slice(1, -1)}) stage=([a-z]+) attempt=([1-9][0-9]*) outcome=([a-z:]+) tokens=([0-9]+|unknown) -->`,
 );
 
-function checkRelease({ claim, stage, attempt, outcome, tokens }) {
+function checkRelease({ claim, stage, attempt, outcome, tokens, reason, runUrl, engineRun }) {
   if (!RELEASE_NONCE.test(String(claim ?? "")))
     throw new Error("release claim is not a plain nonce");
   if (!RELEASE_STAGES.includes(stage)) throw new Error(`release stage is not a Stage: ${stage}`);
@@ -44,14 +109,33 @@ function checkRelease({ claim, stage, attempt, outcome, tokens }) {
   if (tokens !== "unknown" && !(Number.isSafeInteger(tokens) && tokens >= 0)) {
     throw new Error("release tokens must be a whole number or unknown");
   }
+  if (reason != null && !Object.hasOwn(REASONS, reason))
+    throw new Error(`release reason is not on the list: ${reason}`);
+  if (runUrl != null && !RUN_URL.test(runUrl)) throw new Error("release run link is not plain");
+  if (engineRun != null && !ENGINE_RUN.test(engineRun))
+    throw new Error("release run id is not a plain run id");
 }
 
-/** The release comment for one Stage run. Throws on a value it cannot write plainly. */
-export function renderReleaseComment({ claim, stage, attempt, outcome, tokens }) {
-  checkRelease({ claim, stage, attempt, outcome, tokens });
+/**
+ * The release comment for one Stage run. Throws on a value it cannot write plainly.
+ * `reason` is a key of REASONS, `runUrl` an Actions run link, `engineRun` an Orchestrate run id.
+ */
+export function renderReleaseComment({
+  claim,
+  stage,
+  attempt,
+  outcome,
+  tokens,
+  reason,
+  runUrl,
+  engineRun,
+}) {
+  checkRelease({ claim, stage, attempt, outcome, tokens, reason, runUrl, engineRun });
   return [
     `<!-- factory:release v=${RELEASE_VERSION} claim=${claim} stage=${stage} attempt=${attempt} outcome=${outcome} tokens=${tokens} -->`,
     `Factory release: ${stage} stage, attempt ${attempt}, outcome ${outcome}, ${tokens === "unknown" ? "tokens unknown" : `${tokens} tokens`}.`,
+    ...(reason ? [`Reason: ${REASONS[reason]}`] : []),
+    ...(runUrl ? [`Run: ${runUrl}`] : engineRun ? [`Run: ${engineRun}`] : []),
   ].join("\n");
 }
 

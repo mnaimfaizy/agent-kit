@@ -161,6 +161,25 @@ def test_the_other_callers_pass_the_launchers_code_and_usage() -> None:
             assert env["STAGE_USAGE"] == f"${{{{ needs.{job}.outputs.stage_usage }}}}"
 
 
+def test_a_missing_launcher_code_is_passed_as_none_beside_the_outcomes_one() -> None:
+    for base in (WORKFLOWS, EXAMPLES):
+        for stage in ("plan", "build", "review", "security"):
+            job = load(base / f"factory-{stage}.yml")["jobs"]["release"]
+            script = " ".join(s.get("run", "") for s in job["steps"])
+            assert ":-1}" not in script, (base.name, stage)
+            assert "--exit-code 1 --launcher-code none" in script, (base.name, stage)
+            assert '--launcher-code "$STAGE_CODE"' in script, (base.name, stage)
+
+
+def test_the_release_step_is_the_same_in_the_kit_and_the_example() -> None:
+    for stage in ("plan", "build", "review", "security", "qa"):
+        steps = {}
+        for base in (WORKFLOWS, EXAMPLES):
+            job = load(base / f"factory-{stage}.yml")["jobs"]["release"]
+            steps[base.name] = [s.get("run") for s in job["steps"]]
+        assert steps[WORKFLOWS.name] == steps[EXAMPLES.name], stage
+
+
 def test_the_bundle_has_the_two_commands() -> None:
     text = BUNDLE.read_text(encoding="utf-8")
     assert 'command === "stage-limits"' in text and 'command === "stage-release"' in text

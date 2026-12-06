@@ -16,6 +16,12 @@
 //                  (--exit-code <n> [--usage <file>] | --outcome <o> for qa)
 //                  posts the Claim's release comment: stage, attempt, outcome and
 //                  the proxy's tokens, once per Claim (src/claims/release.mjs).
+//                  `--launcher-code <n|none>` is the Launcher's real exit code, or
+//                  `none` when it gave none (never inferred from an empty value or
+//                  from `--exit-code 1`, which the outcome still reads), and gives
+//                  the reason line; without it, a run gets no reason. `--run-id orc-<nonce>`
+//                  names an Orchestrate run, used only where the runner's own
+//                  GITHUB_* gives no Actions run link.
 //                  QA has no agent yet, so its tokens are 0 and its outcome the
 //                  check's. A missing or malformed usage file is `tokens=unknown`.
 //                  Exit 0 posted or already there, 1 not written, 2 usage.
@@ -28,7 +34,16 @@ import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { checkFactoryHarness } from "../limits/harness.mjs";
 import { limitFlags, stageLimits, taskSizeOf } from "../limits/limits.mjs";
-import { OUTCOMES, outcomeOf, parseReleaseComment, renderReleaseComment } from "./release.mjs";
+import {
+  OUTCOMES,
+  isEngineRunId,
+  outcomeOf,
+  parseReleaseComment,
+  parseUsage,
+  reasonOf,
+  renderReleaseComment,
+  runUrlOf,
+} from "./release.mjs";
 
 const CLAIMS_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const CONFIG_PATH = ".github/factory/config.json";
@@ -122,6 +137,12 @@ export function runStageLimits({ gh, env, args, out, err, appendOutput, tracker 
   }
 }
 
+/** An exit code option: a whole number, `none` for no code (null), or undefined when absent or not plain. */
+function codeOption(value, { none = false } = {}) {
+  if (none && value === "none") return null;
+  return /^[0-9]{1,3}$/.test(String(value ?? "")) ? Number(value) : undefined;
+}
+
 export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
   const option = claimsOption(args);
   const repo = env.GITHUB_REPOSITORY ?? "";
@@ -131,7 +152,7 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
   const stage = option("stage") ?? "";
   const usage = () =>
     err(
-      "usage: stage-release --issue <n> --claim <nonce> --attempt <n> --stage <s> (--exit-code <n> [--usage <file>] | --outcome <o> for qa)",
+      "usage: stage-release --issue <n> --claim <nonce> --attempt <n> --stage <s> (--exit-code <n> [--launcher-code <n|none>] [--usage <file>] | --outcome <o> for qa)",
     );
   if (!CLAIMS_SLUG.test(repo) || !Number.isInteger(issue) || issue < 1 || !claim) {
     usage();
@@ -148,16 +169,35 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
     }
     release = { claim, stage, attempt, outcome, tokens: 0 };
   } else {
-    const exitCode = Number(option("exit-code"));
-    if (!Number.isInteger(exitCode)) {
+    const exitCode = codeOption(option("exit-code"));
+    const given = option("launcher-code");
+    // Absent: the reason is not told. `none`: the Launcher gave no code.
+    const launcherCode = given === undefined ? undefined : codeOption(given, { none: true });
+    if (exitCode === undefined || (given !== undefined && launcherCode === undefined)) {
       usage();
       return 2;
     }
     const file = option("usage");
     const bytes = file ? readFile(file) : null;
     const text = bytes === null || bytes === undefined ? null : Buffer.from(bytes).toString("utf8");
-    release = { claim, stage, attempt, ...outcomeOf({ exitCode, usageText: text }) };
+    const ended = outcomeOf({ exitCode, usageText: text });
+    release = {
+      claim,
+      stage,
+      attempt,
+      ...ended,
+      reason: reasonOf({
+        outcome: ended.outcome,
+        launcherCode,
+        usage: text === null ? null : parseUsage(text),
+      }),
+    };
   }
+  // The run's link: the runner's own environment, else the engine's run id. Never an input.
+  const runUrl = runUrlOf(env);
+  const engineRun = option("run-id");
+  if (runUrl) release.runUrl = runUrl;
+  else if (isEngineRunId(engineRun)) release.engineRun = engineRun;
   let body;
   try {
     body = renderReleaseComment(release);
