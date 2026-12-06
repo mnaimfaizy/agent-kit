@@ -312,15 +312,22 @@ function applySplit(action, tracker) {
 function attachPullComments(read, tracker, log) {
   if (typeof tracker.readComments !== "function") return;
   for (const issue of read.issues ?? []) {
+    const labels = issue.labels ?? [];
     const attemptOf = (p) =>
       new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`).exec(p.branch ?? "")?.[1];
     const open = (issue.pulls ?? []).filter(
       (p) => p.state === "OPEN" && attemptOf(p) !== undefined,
     );
     if (open.length < 2) continue;
-    const newest = Math.max(...open.map((p) => Number(attemptOf(p))));
+    const newest = open.reduce((a, b) => (Number(attemptOf(b)) > Number(attemptOf(a)) ? b : a));
+    // Only where the core can plan a close: a verified head in building, or review and checking.
+    const planned =
+      labels.includes("factory:reviewing") ||
+      labels.includes("factory:checking") ||
+      (labels.includes("factory:building") && newest.ci === "SUCCESS");
+    if (!planned || newest.fork !== false) continue;
     for (const p of open) {
-      if (Number(attemptOf(p)) >= newest || p.fork !== false) continue;
+      if (p === newest || p.fork !== false) continue;
       try {
         p.comments = tracker.readComments(p.number);
       } catch (error) {

@@ -715,3 +715,29 @@ test("a superseded pull request is closed first, then one comment is posted on i
     "no branch is deleted",
   );
 });
+
+test("a comment that fails after the close opens the pull request again and raises the error, so the next sweep retries (#685)", () => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => {
+      calls.push(args);
+      return args.join(" ").includes("/comments")
+        ? { status: 1, stdout: "", stderr: "HTTP 500" }
+        : ok({});
+    },
+  });
+  assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 500/);
+  assert.ok(calls[0].includes("state=closed"));
+  assert.ok(calls.at(-1).includes("state=open") && calls.at(-1).join(" ").includes("pulls/8"));
+});
+
+test("a close that fails posts no comment (#685)", () => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => (calls.push(args), { status: 1, stdout: "", stderr: "HTTP 500" }),
+  });
+  assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 500/);
+  assert.equal(calls.length, 1);
+});

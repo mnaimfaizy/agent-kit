@@ -1977,11 +1977,25 @@ function createGithubTracker({ gh, repo }) {
       tracker.comment(issue, comment);
     },
 
-    /** Closes a pull request (it is never merged and its branch is kept), then says why in one comment. */
+    /**
+     * Closes a pull request (it is never merged and its branch is kept), then says why in one
+     * comment. If that comment fails, the pull request is opened again before the error is
+     * raised: without its comment a person's later reopen could not be told from a failed
+     * close, so the next sweep retries the whole step.
+     */
     closePull(pull, comment) {
-      // Closed first: a close that fails is tried again by the next sweep without a second comment.
-      api(`repos/${repo}/pulls/${Number(pull)}`, "-X", "PATCH", "-f", "state=closed");
-      tracker.comment(pull, comment);
+      const path = `repos/${repo}/pulls/${Number(pull)}`;
+      api(path, "-X", "PATCH", "-f", "state=closed");
+      try {
+        tracker.comment(pull, comment);
+      } catch (error) {
+        try {
+          api(path, "-X", "PATCH", "-f", "state=open");
+        } catch {
+          // Left closed with no comment: nothing closes it twice.
+        }
+        throw error;
+      }
     },
 
     defaultBranch() {
@@ -7698,7 +7712,8 @@ const supersededBy = (pull, isEngine, by) =>
  */
 const supersededClosures = (issue, claims, isEngine, newest) => {
   const attempt = claims.filter((c) => c.stage === "build").at(-1)?.attempt;
-  if (!attempt || !newest) return [];
+  // A replacement from a fork is not the Factory's: it closes nothing.
+  if (!attempt || !newest || newest.fork !== false) return [];
   const own = new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`);
   return (issue.pulls ?? [])
     .filter((p) => {
@@ -9892,15 +9907,22 @@ function applySplit(action, tracker) {
 function attachPullComments(read, tracker, log) {
   if (typeof tracker.readComments !== "function") return;
   for (const issue of read.issues ?? []) {
+    const labels = issue.labels ?? [];
     const attemptOf = (p) =>
       new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`).exec(p.branch ?? "")?.[1];
     const open = (issue.pulls ?? []).filter(
       (p) => p.state === "OPEN" && attemptOf(p) !== undefined,
     );
     if (open.length < 2) continue;
-    const newest = Math.max(...open.map((p) => Number(attemptOf(p))));
+    const newest = open.reduce((a, b) => (Number(attemptOf(b)) > Number(attemptOf(a)) ? b : a));
+    // Only where the core can plan a close: a verified head in building, or review and checking.
+    const planned =
+      labels.includes("factory:reviewing") ||
+      labels.includes("factory:checking") ||
+      (labels.includes("factory:building") && newest.ci === "SUCCESS");
+    if (!planned || newest.fork !== false) continue;
     for (const p of open) {
-      if (Number(attemptOf(p)) >= newest || p.fork !== false) continue;
+      if (p === newest || p.fork !== false) continue;
       try {
         p.comments = tracker.readComments(p.number);
       } catch (error) {

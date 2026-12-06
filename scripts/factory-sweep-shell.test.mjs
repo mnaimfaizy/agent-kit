@@ -819,3 +819,24 @@ test("the Orchestrate engine closes through the same shell: the action names no 
     { pull: 8, by: 9, attempt: 2 },
   );
 });
+
+test("comments are read only where a close can be planned: not in another state, not on a pending head (#685)", () => {
+  const reads = (issue) => {
+    const tracker = fakeTracker([issue]);
+    sweepOnce(tracker, fakeEngine());
+    return tracker.calls.filter((c) => c[0] === "readComments").length;
+  };
+  assert.equal(reads(rebuiltIssue()), 1, "a verified head in building reads the old pull request");
+  const pending = rebuiltIssue();
+  pending.pulls[1].ci = "PENDING";
+  assert.equal(reads(pending), 0, "a head that is not verified reads nothing");
+  const waiting = rebuiltIssue();
+  waiting.labels = ["factory:planned"];
+  assert.equal(reads(waiting), 0, "another state reads nothing");
+  const single = rebuiltIssue();
+  single.pulls.shift();
+  assert.equal(reads(single), 0, "one Attempt's pull request reads nothing");
+  const fork = rebuiltIssue();
+  fork.pulls[1].fork = true;
+  assert.equal(reads(fork), 0, "a fork's replacement reads nothing");
+});

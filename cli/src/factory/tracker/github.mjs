@@ -707,11 +707,25 @@ export function createGithubTracker({ gh, repo }) {
       tracker.comment(issue, comment);
     },
 
-    /** Closes a pull request (it is never merged and its branch is kept), then says why in one comment. */
+    /**
+     * Closes a pull request (it is never merged and its branch is kept), then says why in one
+     * comment. If that comment fails, the pull request is opened again before the error is
+     * raised: without its comment a person's later reopen could not be told from a failed
+     * close, so the next sweep retries the whole step.
+     */
     closePull(pull, comment) {
-      // Closed first: a close that fails is tried again by the next sweep without a second comment.
-      api(`repos/${repo}/pulls/${Number(pull)}`, "-X", "PATCH", "-f", "state=closed");
-      tracker.comment(pull, comment);
+      const path = `repos/${repo}/pulls/${Number(pull)}`;
+      api(path, "-X", "PATCH", "-f", "state=closed");
+      try {
+        tracker.comment(pull, comment);
+      } catch (error) {
+        try {
+          api(path, "-X", "PATCH", "-f", "state=open");
+        } catch {
+          // Left closed with no comment: nothing closes it twice.
+        }
+        throw error;
+      }
     },
 
     defaultBranch() {

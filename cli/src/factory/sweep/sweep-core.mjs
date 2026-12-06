@@ -219,7 +219,8 @@ const supersededBy = (pull, isEngine, by) =>
  */
 const supersededClosures = (issue, claims, isEngine, newest) => {
   const attempt = claims.filter((c) => c.stage === "build").at(-1)?.attempt;
-  if (!attempt || !newest) return [];
+  // A replacement from a fork is not the Factory's: it closes nothing.
+  if (!attempt || !newest || newest.fork !== false) return [];
   const own = new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`);
   return (issue.pulls ?? [])
     .filter((p) => {
