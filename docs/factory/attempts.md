@@ -38,10 +38,11 @@ A Stage check has no nonce. The tracker therefore reads each status's `createdAt
 
 ## Where it lives
 
-| Part                                  | File                                                         |
-| ------------------------------------- | ------------------------------------------------------------ |
-| Expiry, counting, `error`, exhaustion | `cli/src/factory/sweep/sweep-core.mjs`                       |
-| Cancel by nonce                       | `cli/src/factory/engine/workflow-engine.mjs` (`cancelStage`) |
-| Status times                          | `cli/src/factory/tracker/github.mjs`                         |
-| The findings section                  | `cli/src/factory/build/findings.mjs`                         |
-| Fixtures                              | `scripts/fixtures/factory/sweep/`                            |
+| Part                                                                                         | File                                                         |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Expiry, counting, `error`, exhaustion                                                        | `cli/src/factory/sweep/sweep-core.mjs`                       |
+| What is running now (`liveClaimsOf()`: live Claims, pending QA and security checks, overdue) | `cli/src/factory/sweep/sweep-core.mjs`                       |
+| Cancel by nonce                                                                              | `cli/src/factory/engine/workflow-engine.mjs` (`cancelStage`) |
+| Status times                                                                                 | `cli/src/factory/tracker/github.mjs`                         |
+| The findings section                                                                         | `cli/src/factory/build/findings.mjs`                         |
+| Fixtures                                                                                     | `scripts/fixtures/factory/sweep/`                            |
