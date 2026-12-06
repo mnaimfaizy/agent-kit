@@ -659,7 +659,7 @@ jobs:
           fi
           cd "$RUNNER_TEMP"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.17"
+            "@mnaimfaizy/agent-kit@1.0.0-beta.18"
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 
