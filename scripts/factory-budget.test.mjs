@@ -664,3 +664,31 @@ test("a variable that is not there is no override; one that cannot be read stops
   });
   assert.ok(!broken.tracker.calls.includes("claim"));
 });
+
+test("a refused run's release is an ordinary 0: it spends 0, an unknown one its cap, a Claim with no release its cap (#689)", () => {
+  const capFor = (stage) => ({ plan: 1000, review: 600, build: 8000 })[stage] ?? null;
+  const at = (...rows) => new Map(rows.map((r, i) => [`${r.stage}:${i}`, r]));
+  const refused = { stage: "review", tokens: 0, issue: 3 };
+  assert.deepEqual(tokensSpent({ releases: at(refused), missing: [], capFor }), { spent: 0 });
+  assert.deepEqual(
+    tokensSpent({ releases: at({ ...refused, tokens: "unknown" }), missing: [], capFor }),
+    { spent: 600 },
+  );
+  assert.deepEqual(
+    tokensSpent({ releases: at(), missing: [{ stage: "review", issue: 3 }], capFor }),
+    {
+      spent: 600,
+    },
+  );
+  // A refused release read through the spend read is 0 for the engine's comment only.
+  const body = (claim) =>
+    `<!-- factory:release v=1 claim=${claim} stage=review attempt=1 outcome=failed tokens=0 -->\nFactory release: review stage, attempt 1, outcome failed, 0 tokens.\nRefused: advisories-token`;
+  const tally = (comments) =>
+    todaysReleases({ comments, isEngine, nowMs: NOW }).get("review:a")?.tokens;
+  assert.equal(tally([release("a", "review", 0, { body: body("a") })]), 0);
+  assert.equal(
+    tally([{ ...release("a", "review", 0, { body: body("a") }), author: "mallory" }]),
+    undefined,
+    "a refused release from another identity is no evidence",
+  );
+});

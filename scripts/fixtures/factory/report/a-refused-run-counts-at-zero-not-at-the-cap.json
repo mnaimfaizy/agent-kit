@@ -1,0 +1,95 @@
+{
+  "note": "One merged task with four Stage runs. build b1 spent 1000. Reviews r1 and the security run s1 were refused before the Launcher (#689): their releases say tokens=0 and a Refused line, so they count at 0 and are not charged at the Stage's cap. Review r2 left a Claim and no release: it is missing, counted at the review cap.",
+  "now": "2026-12-03T00:00:00Z",
+  "days": 30,
+  "read": {
+    "writers": ["maintainer"],
+    "configText": null,
+    "configProblem": null,
+    "killSwitch": "true",
+    "warnings": [],
+    "issues": [
+      {
+        "number": 1,
+        "state": "CLOSED",
+        "closedAt": "2026-12-01T10:00:00Z",
+        "createdAt": "2026-11-01T00:00:00Z",
+        "labels": ["factory:merged"],
+        "comments": [
+          {
+            "id": 1001,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-12-01T02:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 1002,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:release v=1 claim=b1 stage=build attempt=1 outcome=done tokens=1000 -->\nFactory release: build stage, attempt 1, outcome done, 1000 tokens.",
+            "createdAt": "2026-12-01T04:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 1003,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-12-01T05:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 1004,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:release v=1 claim=r1 stage=review attempt=1 outcome=failed tokens=0 -->\nFactory release: review stage, attempt 1, outcome failed, 0 tokens.\nRefused: credential:openai_api_key",
+            "createdAt": "2026-12-01T05:30:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 1005,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s1 stage=security attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-12-01T06:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 1006,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:release v=1 claim=s1 stage=security attempt=1 outcome=failed tokens=0 -->\nFactory release: security stage, attempt 1, outcome failed, 0 tokens.\nRefused: advisories-token",
+            "createdAt": "2026-12-01T06:30:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 1007,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r2 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-12-01T07:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [
+          {
+            "type": "labeled",
+            "label": "factory:queued",
+            "actor": "maintainer",
+            "createdAt": "2026-12-01T00:00:00Z"
+          }
+        ],
+        "refs": [],
+        "pulls": [
+          {
+            "number": 101,
+            "state": "MERGED",
+            "merged": true,
+            "mergedAt": "2026-12-01T10:00:00Z",
+            "mergedBy": "maintainer",
+            "branch": "factory/1/attempt-1",
+            "head": "0000000000000000000000000000000000000001",
+            "comments": [],
+            "refs": [],
+            "statuses": []
+          }
+        ]
+      }
+    ]
+  }
+}
