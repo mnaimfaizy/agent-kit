@@ -14,6 +14,7 @@
 Seam: each workflow parsed as YAML, and the bundle's command list.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -23,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 EXAMPLES = ROOT / "examples" / "factory"
 BUNDLE = ROOT / ".github" / "agent-factory" / "sweep.mjs"
-PIN = "@mnaimfaizy/agent-kit@1.0.0-beta.17"
+PIN = f"@mnaimfaizy/agent-kit@{json.loads((ROOT / 'cli' / 'package.json').read_text(encoding='utf-8'))['version']}"
 
 REUSABLES = {
     "plan": "agent-plan-reusable.yml",
