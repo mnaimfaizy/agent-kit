@@ -64,7 +64,10 @@ export function reasonOf({ outcome, launcherCode, usage = null }) {
     // A usage file means the agent ran, whatever the missing code says.
     return usage ? null : "before-agent";
   }
-  if (launcherCode === LAUNCHER_STOPPED_EXIT && usage?.stopped) return `limit-${usage.stopped}`;
+  if (launcherCode === LAUNCHER_STOPPED_EXIT && usage?.stopped) {
+    // The reason must agree with the marker's outcome: a Stage that kept its own verdict says nothing.
+    return outcome === `stopped:${usage.stopped}` ? `limit-${usage.stopped}` : null;
+  }
   return launcherCode === 0 ? "no-result" : "agent-failed";
 }
 

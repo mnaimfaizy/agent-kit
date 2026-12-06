@@ -82,6 +82,8 @@ test("the reason comes from the Launcher's code and usage, from a closed list", 
     [{ outcome: "failed", launcherCode: 1 }, "agent-failed"],
     [{ outcome: "failed", launcherCode: 137, usage: quiet }, "agent-failed"],
     [{ outcome: "stopped:minutes", launcherCode: 3, usage: stopped }, "limit-minutes"],
+    // A Stage that kept a verdict of its own (outcome failed) is not told a limit stopped it.
+    [{ outcome: "failed", launcherCode: 3, usage: stopped }, null],
     // Exit 3 with no limit named in the usage is not a limit: the Launcher names it.
     [{ outcome: "failed", launcherCode: 3 }, "agent-failed"],
     [{ outcome: "failed", launcherCode: 3, usage: quiet }, "agent-failed"],

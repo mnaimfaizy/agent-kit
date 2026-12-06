@@ -386,11 +386,8 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   let session = readText(ctx, sessionPath);
   const errorLog = readText(ctx, logPath);
   const left = readText(ctx, resultPath);
-  if (code !== 0 && session === null && errorLog === null) {
-    // The agent never ran: the release says the Stage stopped before it started.
-    launcherCode = null;
-    return held();
-  }
+  // The agent never ran: held. The release is still told the Launcher's real code, never a guess.
+  if (code !== 0 && session === null && errorLog === null) return held();
   session ??= "No transcript came out of the sandbox.";
   if (errorLog) session += `\n\n--- harness error output ---\n\n${errorLog}`;
   const report = code === 0 ? left : null;
