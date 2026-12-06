@@ -342,10 +342,30 @@ def test_the_pack_is_read_from_the_default_branch_by_the_api_never_the_checkout(
     step = pack_step()
     # No local file read, no pull request value, and it runs before the checkout.
     assert not re.search(r"\btest -[a-z]|\bcat\b|\bsource\b|HEAD_SHA|BASE_SHA|github\.head_ref", step["run"])
-    assert set(step.get("env", {})) <= {"GH_TOKEN", "GH_CONFIG_DIR", "THREAT_MODEL_PATH", "FINDINGS_LEDGER_PATH"}
+    assert set(step.get("env", {})) <= {
+        "GH_TOKEN",
+        "GH_CONFIG_DIR",
+        "THREAT_MODEL_PATH",
+        "FINDINGS_LEDGER_PATH",
+        "TRUSTED_BRANCH",
+    }
     steps = load(WORKFLOWS / "security-audit-reusable.yml")["jobs"]["security_audit"]["steps"]
     names = [s.get("name") for s in steps]
     assert names.index(step["name"]) < names.index("Checkout")
+
+
+def test_the_pack_step_runs_on_factory_runs_only() -> None:
+    assert pack_step()["if"] == "${{ inputs.factory }}"
+
+
+def test_the_pack_is_read_from_trusted_branch_when_it_is_set() -> None:
+    # The branch the audit restores the pack from, not the default branch, when the Caller names one.
+    gh = DEFAULT_MAIN + "exit 0\n"
+    _, _, calls = run_pack(gh, TRUSTED_BRANCH="release")
+    assert "ref=release" in calls and "ref=main" not in calls and "default_branch" not in calls
+    gh = DEFAULT_MAIN + 'case "$*" in *ref=release*) echo "HTTP 404" >&2; exit 1 ;; esac\nexit 0\n'
+    code, outputs, _ = run_pack(gh, TRUSTED_BRANCH="release")
+    assert code == 1 and outputs.get("refused") == "threat-pack"
 
 
 def test_a_path_that_climbs_or_is_absolute_is_left_to_the_backstop() -> None:

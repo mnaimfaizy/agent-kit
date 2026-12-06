@@ -6,7 +6,8 @@ name: security-audit-reusable
 #
 # PR mode checks out the head the Caller names and restores instructions plus
 # the read-confinement hook from the base, so the PR cannot rewrite the audit
-# or disable confinement. Credentialed scripts are copied out of the workspace
+# or disable confinement. A Factory run first checks, through the API, that the
+# Threat pack is on the trusted branch (`refused=threat-pack` if not). Credentialed scripts are copied out of the workspace
 # from that trusted commit and run only after a digest check. The advisory
 # token is preflighted before the agent runs and is not in the agent step's
 # environment.
@@ -139,7 +140,7 @@ on:
         description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. Two numbers, never agent text. Empty when the Launcher wrote none.'
         value: ${{ jobs.security_audit.outputs.stage_usage }}
       refused:
-        description: "The reason only a maintainer can fix when the security audit Stage was refused before the Launcher started, set only by the early check step (Kit code, before any pull request code is checked out) and only to a value of a closed list: `credential:<secret input name>`, `advisories-token`, `threat-pack` (a Threat pack file missing from the default branch, read through the API), `harness:<name>`. Empty for every other outcome, including every failure after the Launcher starts. Never text from the agent, the pull request or a log."
+        description: "The reason only a maintainer can fix when the security audit Stage was refused before the Launcher started, set only by the early check step (Kit code, before any pull request code is checked out) and only to a value of a closed list: `credential:<secret input name>`, `advisories-token`, `threat-pack` (a Threat pack file missing from the trusted branch on a Factory run, read through the API), `harness:<name>`. Empty for every other outcome, including every failure after the Launcher starts. Never text from the agent, the pull request or a log."
         value: ${{ jobs.security_audit.outputs.refused }}
       result:
         description: "With `factory`: `clean` when the audit completed, its draft advisory was filed and it reported no finding; `held` otherwise. Empty without `factory` or when the audit did not run. Never a count or a severity."
@@ -464,25 +465,33 @@ jobs:
           esac
           exit 1
 
-      - name: Check the Threat pack is on the default branch
+      - name: Check the Threat pack is on the trusted branch
         id: pack
-        # Before any pull request code is checked out, and read through the API from the
-        # default branch, never from the checkout or the pull request head: a pull request
-        # that adds the pack does not make a Consumer without one ready. A missing file is
-        # the one answer that is a refusal (a maintainer commits the pack); any other
-        # answer (a 5xx, the network, an unreadable default branch) proves nothing, so the
-        # step proceeds and "Validate caller-owned paths exist" below stays the backstop.
+        # Factory runs only: a Consumer's own full audit may run on any branch and keeps
+        # the later check alone. Before any pull request code is checked out, and read
+        # through the API from the branch the audit restores the pack from
+        # (`trusted_branch`, else the default branch), never from the checkout or the
+        # pull request head: a pull request that adds the pack does not make a Consumer
+        # without one ready. A missing file is the one answer that is a refusal (a
+        # maintainer commits the pack); any other answer (a 5xx, the network, an
+        # unreadable default branch) proves nothing, so the step proceeds and "Validate
+        # caller-owned paths exist" below stays the backstop.
+        if: ${{ inputs.factory }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
           THREAT_MODEL_PATH: ${{ inputs.threat_model_path }}
           FINDINGS_LEDGER_PATH: ${{ inputs.findings_ledger_path }}
+          TRUSTED_BRANCH: ${{ inputs.trusted_branch }}
         shell: bash
         run: |
           set -uo pipefail
-          DEFAULT_BRANCH="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .default_branch 2>/dev/null || true)"
-          if [ -z "$DEFAULT_BRANCH" ]; then
-            echo "Default branch unreadable; leaving the Threat pack to the later check."
+          BRANCH="${TRUSTED_BRANCH:-}"
+          if [ -z "$BRANCH" ]; then
+            BRANCH="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .default_branch 2>/dev/null || true)"
+          fi
+          if [ -z "$BRANCH" ]; then
+            echo "Trusted branch unreadable; leaving the Threat pack to the later check."
             exit 0
           fi
           for path in "$THREAT_MODEL_PATH" "$FINDINGS_LEDGER_PATH"; do
@@ -490,11 +499,11 @@ jobs:
             # A path this check cannot name safely is left to the later check.
             case "$path" in ""|/*|*..*|*[!A-Za-z0-9._/-]*) continue ;; esac
             ERR="$RUNNER_TEMP/pack.err"
-            if ! gh api --method GET "repos/${GITHUB_REPOSITORY}/contents/${path}" -f ref="$DEFAULT_BRANCH" --silent 2>"$ERR"; then
+            if ! gh api --method GET "repos/${GITHUB_REPOSITORY}/contents/${path}" -f ref="$BRANCH" --silent 2>"$ERR"; then
               if grep -qE 'HTTP 404' "$ERR"; then
                 rm -f "$ERR"
                 echo "refused=threat-pack" >> "${GITHUB_OUTPUT:-/dev/null}"
-                echo "The Threat pack file $path is not on the default branch ($DEFAULT_BRANCH). Commit the Threat pack there."
+                echo "The Threat pack file $path is not on the trusted branch ($BRANCH). Commit the Threat pack there."
                 exit 1
               fi
               echo "Threat pack check for $path inconclusive (HTTP $(grep -oE 'HTTP [0-9]{3}' "$ERR" | head -n 1 | grep -oE '[0-9]{3}' || echo unknown)); leaving it to the later check."

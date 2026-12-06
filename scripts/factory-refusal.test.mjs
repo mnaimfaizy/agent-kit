@@ -2,6 +2,7 @@
 // check step sets `refused` from, its fixed Stage-check description, the way
 // back from the description, and the fix a maintainer is told.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -127,4 +128,34 @@ test("the harness fix names each Stage's own variable on each engine (#687)", ()
     engine: "orchestrate",
   });
   assert.match(comment, /AGENT_KIT_FACTORY_SECURITY_HARNESS/);
+});
+
+test("the docs tables list every value and description of the closed list (#684)", () => {
+  const root = new URL("../", import.meta.url);
+  const pause = readFileSync(new URL("docs/factory/pause.md", root), "utf8");
+  const security = readFileSync(new URL("docs/factory/security.md", root), "utf8");
+  const errorRow = security.split("\n").find((line) => line.startsWith("| the audit was refused"));
+  assert.ok(errorRow, "security.md has the refusal row of its state table");
+  const shapes = [
+    ["credential:<secret input>", "needs secret <name>", "credential:openai_api_key"],
+    ["advisories-token", "needs advisories token", "advisories-token"],
+    ["threat-pack", "needs threat pack", "threat-pack"],
+    ["harness:<name>", "harness <name> not wired", "harness:opencode"],
+  ];
+  for (const [, , sample] of shapes) assert.ok(VALUES.includes(sample), sample);
+  assert.equal(shapes.length, 4, "a new kind of refusal needs a row in both tables");
+  for (const [pauseValue, description, sample] of shapes) {
+    assert.ok(pause.includes(`\`${pauseValue}\``), `pause.md lists ${pauseValue}`);
+    assert.ok(errorRow.includes(`"${description}"`), `security.md lists ${description}`);
+    const real = refusalDescription(sample);
+    assert.ok(pause.includes(`\`${real}\``) || description.includes("<"), `pause.md shows ${real}`);
+  }
+  // Every real description is named by its template in both tables.
+  for (const value of VALUES) {
+    const real = refusalDescription(value);
+    const named = shapes.some(([, template]) =>
+      new RegExp(`^${template.replace(/<[^>]+>/g, "[a-z_-]+")}$`).test(real),
+    );
+    assert.ok(named, `${real} has a row`);
+  }
 });
