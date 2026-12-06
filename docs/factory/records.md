@@ -46,8 +46,10 @@ Each Stage Caller (`factory-{plan,build,review,qa,security}.yml`, and its copy i
 - **Its own job.** `if: always()` (with the Kill switch), so a failed or cancelled Stage still leaves a record. It calls no reusable, so no agent shares it; it checks no code out and uploads no artifact, so it runs no pull request code. It runs after the Stage and its Stage check.
 - **One permission.** `statuses: read`, to read the head's Stage check. Every expression in it is one of the Launcher's outputs, the head the `target` job found, the Caller's inputs, `github.token`, or the two Sink settings: nothing a pull request's author can shape.
 - **The secret is its alone.** `AGENT_KIT_RECORDS_TOKEN` (a fine-grained PAT with Contents write on the private sink repository) is read by the last step of this job only. The step before it, which installs the pinned CLI with `--ignore-scripts` (the pin the Launcher uses), has no secret. `AGENT_KIT_RECORDS_SINK` (a variable) is the sink repository, `owner/name`.
-- **No record is said, not hidden.** With no secret or no sink the job summary says `no Run Record was kept`, naming which; so does a refused input, a sink that is not private, different bytes at the path, or a failed write. The job never fails the run.
+- **No record is said, not hidden.** With no secret or no sink the job summary says `no Run Record was kept`, naming which; so does a refused input, a sink that is not private, different bytes at the path, or a failed write. The job never fails the run. You do not have to wait for a run to find out: [`factory setup` and the live-run wizard offer both settings](setup.md#run-records-optional), and [`agent-kit doctor`](doctor.md#reports-never-failures) reports whether the Sink is set, private and complete.
 - **No transcript.** Nothing in the job reads one, and no Caller uploads an artifact. A security transcript goes only where the audit sends it today; the record code has no raw-folder Sink.
+
+Every secret and variable the Factory reads, with what sets or checks each, is in [one table](setup.md#secrets-and-variables).
 
 The record is written create-only at `records/github.com/<owner>/<repo>/github-actions/gha-<run_id>-<run_attempt>.json`. The sink repository must be private: there is no override. Identical bytes already there count as written; different bytes stop the write.
 

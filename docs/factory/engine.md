@@ -81,7 +81,7 @@ A restart collects every working folder a dead run left, and writes a `no-result
 
 ### The Sinks
 
-Set in the environment, like the token: a literal or an `op://` reference, read once into memory, never written to a file, an argument, a log line or a record.
+Set in the environment, like the token: a literal or an `op://` reference, read once into memory, never written to a file, an argument, a log line or a record. Every secret and variable the Factory reads, on both engines, is in [one table](setup.md#secrets-and-variables).
 
 | Variable                                                                                                                | Meaning                                                                                                                                                                                              |
 | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

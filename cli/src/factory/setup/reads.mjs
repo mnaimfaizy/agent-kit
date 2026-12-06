@@ -4,6 +4,7 @@
 
 import { REPO_PATTERN } from "../../checks/result.mjs";
 import { isControlBody } from "../init/blueprint.mjs";
+import { isSinkRepo } from "./sink.mjs";
 
 export class ReadError extends Error {}
 
@@ -134,6 +135,28 @@ export async function readSecretNames(gh, repo, env = null) {
   return new Set(secrets.map((s) => s.name));
 }
 
+/**
+ * The names an organization shares with this repository (`organization-variables` or
+ * `organization-secrets`), as doctor counts them. Only an organization has any; a read that fails
+ * is reported as `unreadable`, never as "none".
+ * @returns {Promise<{ names: Set<string>, unreadable: boolean }>}
+ */
+export async function readOrgNames(gh, repo, kind) {
+  const key = kind === "secret" ? "secrets" : "variables";
+  const r = await gh([
+    "api",
+    "--paginate",
+    `repos/${repo}/actions/organization-${key}`,
+    "--jq",
+    `.${key}[].name`,
+  ]);
+  if (r.status !== 0) return { names: new Set(), unreadable: true };
+  return {
+    names: new Set(String(r.stdout).split(/\r?\n/).filter(Boolean)),
+    unreadable: false,
+  };
+}
+
 /** Whether the environment exists (a 404 is "no"; any other failure throws). */
 export async function readEnvironmentExists(gh, repo, name) {
   const r = await gh(["api", `repos/${repo}/environments/${name}`, "--jq", ".name"]);
@@ -156,4 +179,33 @@ export async function readBotId(gh, slug) {
   const r = await gh(["api", `users/${encodeURIComponent(`${slug}[bot]`)}`, "--jq", ".id"]);
   const id = String(r.stdout ?? "").trim();
   return r.status === 0 && /^[1-9]\d*$/.test(id) ? id : null;
+}
+
+/**
+ * The Run Record sink repository: private, public, or one setup cannot use. GitHub answers a
+ * repository that does not exist and one this login cannot see the same way, so "missing" means
+ * either. Any other failure is "error" with gh's own first line, never a guess at its cause.
+ * @returns {Promise<{ status: "private" | "public", repo: string } | { status: "missing" } | { status: "error", reason: string }>}
+ */
+export async function readSink(gh, sink) {
+  const r = await gh(["repo", "view", sink, "--json", "nameWithOwner,isPrivate"]);
+  if (r.status !== 0) {
+    const line =
+      String(r.stderr || r.stdout)
+        .trim()
+        .split("\n")[0] || "gh failed";
+    return /Could not resolve to a Repository|HTTP 404|Not Found/i.test(line)
+      ? { status: "missing" }
+      : { status: "error", reason: line };
+  }
+  let data;
+  try {
+    data = JSON.parse(r.stdout || "null");
+  } catch {
+    return { status: "error", reason: "gh gave no JSON" };
+  }
+  if (typeof data?.isPrivate !== "boolean" || !isSinkRepo(data?.nameWithOwner ?? "")) {
+    return { status: "error", reason: "gh gave no repository name or visibility" };
+  }
+  return { status: data.isPrivate ? "private" : "public", repo: data.nameWithOwner };
 }
