@@ -656,6 +656,7 @@ say "secret AGENT_KIT_APP_PRIVATE_KEY, the client ID into the variable AGENT_KIT
 say "user ID into the variable AGENT_KIT_APP_BOT_ID, and the ruleset imported from"
 say ".github/factory/ruleset.json. The Dispatcher reads AGENT_KIT_APP_BOT_ID to wake on the App's merges."
 say "'factory doctor' does not check it yet: after setup, confirm it is set ('gh variable list')."
+say "The CLI at $SCRATCH_TAG does not offer the optional Run Record sink; Stage 7 does, for this repository."
 manual_step "It serves a page on 127.0.0.1 and sends GitHub the App manifest: click Create there."
 manual_step "GitHub then redirects back; setup trades the one-time code for the key. YOU never copy the key."
 note "This page has not been seen live yet, so its exact button text may differ."
@@ -777,7 +778,9 @@ if [[ "$LOCK_CHECK_GITHUB_TOKEN" != "accepted" ]]; then
   warn "or the merge gate's trip marker and the sweep's budget notices could not be written there."
 fi
 say "Agent-kit is on the Workflow engine, so 'factory setup' makes the same six writes as before,"
-say "and a second App. Do not turn the Kill switch on here yet: Phase 0 first."
+say "and a second App. This CLI is also the one that offers the OPTIONAL Run Record sink (Stage 7 offers it for the"
+say "scratch repository): it asks after the App. Say no to leave both settings unset, or give it a private"
+say "sink repository and type the token at its hidden prompt. Do not turn the Kill switch on here yet: Phase 0 first."
 run_read "existing rulesets" gh api repos/$KIT_REPO/rulesets --jq '.[].name'
 run_write_in "$KIT_ROOT" "factory setup on $KIT_REPO (it asks again before each of its writes)" \
   "${KIT_MAIN[@]}" factory setup --repo "$KIT_REPO"

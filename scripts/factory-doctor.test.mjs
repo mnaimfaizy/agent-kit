@@ -577,6 +577,25 @@ describe("what doctor reports and never fails on", () => {
   });
 });
 
+describe("doctor.md's 'Reports, never failures' table", () => {
+  const page = readFileSync(join(ROOT, "docs", "factory", "doctor.md"), "utf8");
+  const section = page.slice(
+    page.indexOf("## Reports, never failures"),
+    page.indexOf("## Exit code"),
+  );
+  const documented = [...section.matchAll(/^\| `(factory-[a-z-]+)`/gm)].map((m) => m[1]);
+
+  it("lists exactly the checks whose title says 'reported, never failed', each a real local check", () => {
+    const ids = new Set(FACTORY_LOCAL_CHECKS.map(([id]) => id));
+    const reported = FACTORY_LOCAL_CHECKS.filter(([, title]) =>
+      /reported, never failed/.test(title),
+    ).map(([id]) => id);
+    assert.ok(reported.length >= 3);
+    for (const id of documented) assert.ok(ids.has(id), `${id} is not in FACTORY_LOCAL_CHECKS`);
+    assert.deepEqual([...documented].sort(), [...reported].sort());
+  });
+});
+
 describe("the Run Record sink check (reported, never failed)", () => {
   const VAR = "repos/acme/app/actions/variables/AGENT_KIT_RECORDS_SINK";
   const SECRETS = "repos/acme/app/actions/secrets";

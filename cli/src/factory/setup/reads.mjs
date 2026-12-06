@@ -135,6 +135,28 @@ export async function readSecretNames(gh, repo, env = null) {
   return new Set(secrets.map((s) => s.name));
 }
 
+/**
+ * The names an organization shares with this repository (`organization-variables` or
+ * `organization-secrets`), as doctor counts them. Only an organization has any; a read that fails
+ * is reported as `unreadable`, never as "none".
+ * @returns {Promise<{ names: Set<string>, unreadable: boolean }>}
+ */
+export async function readOrgNames(gh, repo, kind) {
+  const key = kind === "secret" ? "secrets" : "variables";
+  const r = await gh([
+    "api",
+    "--paginate",
+    `repos/${repo}/actions/organization-${key}`,
+    "--jq",
+    `.${key}[].name`,
+  ]);
+  if (r.status !== 0) return { names: new Set(), unreadable: true };
+  return {
+    names: new Set(String(r.stdout).split(/\r?\n/).filter(Boolean)),
+    unreadable: false,
+  };
+}
+
 /** Whether the environment exists (a 404 is "no"; any other failure throws). */
 export async function readEnvironmentExists(gh, repo, name) {
   const r = await gh(["api", `repos/${repo}/environments/${name}`, "--jq", ".name"]);

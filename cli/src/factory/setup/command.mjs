@@ -456,17 +456,30 @@ export async function runFactorySetup({
       return;
     }
     const variables = await read.readVariableNames(gh, slug);
+    const secrets = await read.readSecretNames(gh, slug);
+    // An organization's shared values count, as they do for the record job and for doctor.
+    let orgUnreadable = false;
+    if (info.inOrganization) {
+      const orgVariables = await read.readOrgNames(gh, slug, "variable");
+      const orgSecrets = await read.readOrgNames(gh, slug, "secret");
+      orgUnreadable = orgVariables.unreadable || orgSecrets.unreadable;
+      for (const n of orgVariables.names) variables.add(n);
+      for (const n of orgSecrets.names) secrets.add(n);
+    }
     const hasSink = variables.has(SINK_VARIABLE);
-    const hasToken = (await read.readSecretNames(gh, slug)).has(SINK_TOKEN);
+    const hasToken = secrets.has(SINK_TOKEN);
+    const orgNote = orgUnreadable
+      ? " (the organization's shared settings could not be read, so one may be set there)"
+      : "";
     if (hasSink && hasToken) {
       return out(
-        `\nRun Records: ${SINK_VARIABLE} and ${SINK_TOKEN} are set on ${slug}; left as they are.`,
+        `\nRun Records: ${SINK_VARIABLE} and ${SINK_TOKEN} are set for ${slug} (on it or by its organization); left as they are.`,
       );
     }
     if (hasSink || hasToken) {
       out("");
       line(
-        `Run Records: only ${hasSink ? SINK_VARIABLE : SINK_TOKEN} is set on ${slug} (setup sees repository settings only, not the organization's), so unless the organization sets the other, the record job keeps no Run Record. Left as it is; to set the other on the repository by hand:`,
+        `Run Records: only ${hasSink ? SINK_VARIABLE : SINK_TOKEN} is set for ${slug}${orgNote}, so the record job keeps no Run Record while the other is missing. Left as it is; to set the other on the repository by hand:`,
       );
       out(
         hasSink
@@ -477,7 +490,7 @@ export async function runFactorySetup({
     }
     if (
       !(await ask(
-        `Keep Run Records, in a private repository you name (optional; ${SINK_DOCS})? [y/N] `,
+        `Keep Run Records, in a private repository you name (optional; ${SINK_DOCS})${orgNote}? [y/N] `,
       ))
     ) {
       return;

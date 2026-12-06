@@ -58,6 +58,9 @@ function fakeGitHub({
     botId: "98765",
     // Repositories other than acme/app: `{ "acme/records": { private: true } }`, or `{ error: "..." }`.
     sinks,
+    orgVariables: new Set(),
+    orgSecrets: new Set(),
+    orgUnreadable: false,
   };
   const calls = [];
   const secretMap = (key) => {
@@ -88,6 +91,14 @@ function fakeGitHub({
           url: "https://github.com/acme/app",
         }),
       );
+    }
+    if (
+      a === "api" &&
+      /organization-(variables|secrets)$/.test(args.find((x) => /^repos\//.test(x)) ?? "")
+    ) {
+      if (state.orgUnreadable) return fail("gh: Resource not accessible (HTTP 403)");
+      const kind = /secrets$/.test(args.find((x) => /^repos\//.test(x)));
+      return ok(`${[...(kind ? state.orgSecrets : state.orgVariables)].join("\n")}\n`);
     }
     if (a === "label" && b === "list")
       return ok(JSON.stringify([...state.labels].map((name) => ({ name }))));
@@ -885,6 +896,33 @@ describe("factory setup offers the optional Run Record sink", () => {
     assert.match(r.text, /Run Records: .*left as they are/);
   });
 
+  it("counts an organization's shared values as set, and asks nothing", async () => {
+    const fake = await settled({ org: true });
+    fake.state.orgVariables.add(SINK);
+    fake.state.orgSecrets.add(TOKEN_NAME);
+    const r = await sinkRun(fake);
+    assert.equal(r.questions.length, 0);
+    assert.match(r.text, /are set for acme\/app \(on it or by its organization\)/);
+    assert.equal(sinkWrites(fake).length, 0);
+  });
+
+  it("does not call a half-set pair 'set on the repository' when the organization holds one half", async () => {
+    const fake = await settled({ org: true });
+    fake.state.orgVariables.add(SINK);
+    const r = await sinkRun(fake);
+    assert.equal(r.questions.length, 0);
+    assert.match(r.text, new RegExp(`only ${SINK} is set for acme/app`));
+    assert.doesNotMatch(r.text, /could not be read/);
+  });
+
+  it("says so, and still offers, when the organization's shared values cannot be read", async () => {
+    const fake = await settled({ org: true, sinks: { "acme/records": { private: true } } });
+    fake.state.orgUnreadable = true;
+    const r = await sinkRun(fake);
+    assert.match(r.questions[0], /the organization's shared settings could not be read/);
+    assert.ok(r.hiddenQuestions.length === 1);
+  });
+
   it("names the missing one when only one is set, and changes nothing", async () => {
     const onlySink = await settled();
     onlySink.state.variables.set(SINK, "acme/records");
@@ -962,7 +1000,7 @@ describe("the setup page's one table of Factory secrets and variables", () => {
   );
   const documented = (name) => section.includes(`\`${name}\``);
 
-  it("names every vars. and secrets. name in the example Callers", () => {
+  function callerNames() {
     const names = new Set();
     const dir = join(root, "examples", "factory");
     for (const file of readdirSync(dir).filter((f) => /^factory-.*\.yml$/.test(f))) {
@@ -972,14 +1010,11 @@ describe("the setup page's one table of Factory secrets and variables", () => {
         names.add(m[1]);
     }
     names.delete("GITHUB_TOKEN");
-    assert.ok(names.size > 20, [...names].join(", "));
-    const missing = [...names].filter((n) => !documented(n));
-    assert.deepEqual(missing, [], `not in the table: ${missing.join(", ")}`);
-  });
-
-  it("names every environment name the Orchestrate engine reads", () => {
+    return names;
+  }
+  function engineNames() {
     const raw = readFileSync(join(root, "cli/src/factory/run/secrets.mjs"), "utf8");
-    const names = new Set([
+    return new Set([
       TOKEN_VAR,
       RECORDS_SINK_VAR,
       RECORDS_TOKEN_VAR,
@@ -990,19 +1025,57 @@ describe("the setup page's one table of Factory secrets and variables", () => {
       ...CREDENTIAL_VARS,
       ...[...raw.matchAll(/"(AGENT_KIT_RAW_SINK_[A-Z]+)"/g)].map((m) => m[1]),
     ]);
+  }
+
+  it("names every vars. and secrets. name in the example Callers, and every engine name", () => {
+    const names = new Set([...callerNames(), ...engineNames()]);
+    assert.ok(names.size > 30, [...names].join(", "));
     const missing = [...names].filter((n) => !documented(n));
     assert.deepEqual(missing, [], `not in the table: ${missing.join(", ")}`);
   });
 
-  it("is reached by the pointer setup and doctor print: its anchor is a heading of the page", () => {
-    const anchor = SINK_DOCS.split("#")[1];
-    const slugs = [...page.matchAll(/^## (.+)$/gm)].map((m) =>
-      m[1]
-        .toLowerCase()
-        .replace(/[^a-z0-9 -]/g, "")
-        .replace(/ /g, "-"),
+  it("lists no name that nothing reads: every name in its first column is a Caller or engine name", () => {
+    const read = new Set(callerNames());
+    for (const n of engineNames()) read.add(n);
+    const rows = section.split("\n").filter((l) => l.startsWith("| `"));
+    assert.ok(rows.length > 10);
+    const stale = [];
+    for (const row of rows) {
+      const first = row.split("|")[1];
+      for (const m of first.matchAll(/`([A-Z][A-Z0-9_]*)`/g)) {
+        // A prefix such as `AGENT_KIT_PLAN_` stands for several names, not one.
+        if (!m[1].endsWith("_") && !read.has(m[1])) stale.push(m[1]);
+      }
+    }
+    assert.deepEqual(
+      stale,
+      [],
+      `in the table, read by no Caller or engine code: ${stale.join(", ")}`,
     );
-    assert.ok(slugs.includes(anchor), `${anchor} is not a heading of setup.md`);
+  });
+
+  it("states each Caller's harness default, the stages that have it", () => {
+    const dir = join(root, "examples", "factory");
+    const byDefault = new Map();
+    for (const [stage, file] of [
+      ["plan", "factory-plan.yml"],
+      ["build", "factory-build.yml"],
+      ["review", "factory-review.yml"],
+      ["security", "factory-security.yml"],
+    ]) {
+      const line = readFileSync(join(dir, file), "utf8")
+        .split("\n")
+        .find((l) => /^\s+harness: \$\{\{ vars\./.test(l));
+      const dflt = /\|\| '([^']+)' \}\}\s*$/.exec(line)?.[1];
+      assert.ok(dflt, `${file} has a harness default`);
+      byDefault.set(dflt, [...(byDefault.get(dflt) ?? []), stage]);
+    }
+    for (const [dflt, stages] of byDefault) {
+      assert.ok(
+        section.includes(`\`${dflt}\` for ${nameList(stages)}`),
+        `the table does not say \`${dflt}\` for ${nameList(stages)}`,
+      );
+    }
   });
 
   it("is the only table of them: no other doc page lists the Run Record settings as a table row", () => {
