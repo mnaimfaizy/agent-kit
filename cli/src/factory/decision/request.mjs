@@ -27,6 +27,7 @@ export const REQUEST_MARKER = new RegExp(
 const CONTEXT_MARKER =
   /^<!-- factory:decision-context v=1 plan=([1-9][0-9]*) kinds=([a-z,]+) -->$/m;
 const QUESTION_HEADING = /^### Q([1-9][0-9]*): (.*)$/gm;
+const OPTION_LIST = /^\*\*Options:\*\*\n\n((?:[1-9][0-9]*\. .*(?:\n|$))+)/m;
 
 /** The most questions one request holds. */
 export const MAX_QUESTIONS = 12;
@@ -95,18 +96,25 @@ export function renderDecisionRequest({ attempt, plan, kinds, title, intro, ques
 
 /**
  * What a request comment says, or null when the body is no request.
- * @returns {{ attempt: number, plan: number | null, kinds: string[], questions: Array<{ n: number, question: string }> } | null}
+ * `options` are a question's numbered list in order, so option `<n>` is `options[n - 1]`.
+ * @returns {{ attempt: number, plan: number | null, kinds: string[], questions: Array<{ n: number, question: string, options: string[] }> } | null}
  */
 export function parseDecisionRequest(body) {
-  const text = String(body ?? "");
+  const text = String(body ?? "").replace(/\r\n?/g, "\n");
   const marker = REQUEST_MARKER.exec(text);
   if (!marker) return null;
   const context = CONTEXT_MARKER.exec(text);
   const kinds = context ? context[2].split(",").filter((k) => DECISION_KINDS.includes(k)) : [];
-  const questions = [...text.matchAll(QUESTION_HEADING)].map((m) => ({
-    n: Number(m[1]),
-    question: m[2],
-  }));
+  const headings = [...text.matchAll(QUESTION_HEADING)];
+  const questions = headings.map((m, i) => {
+    const section = text.slice(m.index, headings[i + 1]?.index);
+    const list = OPTION_LIST.exec(section)?.[1].trimEnd().split("\n") ?? [];
+    return {
+      n: Number(m[1]),
+      question: m[2],
+      options: list.map((o) => o.replace(/^[0-9]+\. /, "")),
+    };
+  });
   return {
     attempt: Number(marker[1]),
     plan: context ? Number(context[1]) : null,
