@@ -295,3 +295,16 @@ it("the fixtures README lists exactly the run folders in RUNS", () => {
   );
   assert.deepEqual([...listed].sort(), RUNS.map((r) => r.id).sort());
 });
+
+it("the dashboard scenario's record counts are the fixtures' own", async () => {
+  const out = mkdtempSync(join(tmpdir(), "orchestrate-demo-counts-"));
+  try {
+    const scenarios = await buildOrchestrateDemo(out);
+    const { derived, stages } = await demoRecords();
+    const dashboard = scenarios.find((s) => s.scenario === "orchestrate-dashboard");
+    assert.match(dashboard.description, new RegExp(`over ${derived.length} derived Run Records`));
+    assert.match(dashboard.description, new RegExp(`and ${stages.length} Stage records`));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});

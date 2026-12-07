@@ -382,8 +382,8 @@ export async function buildOrchestrateDemo(outDir) {
       file: "orchestrate/dashboard.html",
       scenario: "orchestrate-dashboard",
       title: "Past-runs dashboard",
-      description:
-        "records.mjs dashboard over 11 derived Run Records and 14 Stage records in three GitHub repositories and one GitLab subgroup project, built offline with no sink. Pages are reached by the hash; the routes below.",
+      // Counted from the fixtures, so the index never names a number the build no longer has.
+      description: `records.mjs dashboard over ${RUNS.filter((r) => r.closed).length} derived Run Records and ${stageRecords().length} Stage records, in GitHub repositories and a GitLab subgroup project, built offline with no sink. Pages are reached by the hash; the routes below.`,
       shows: [
         "#/ All repositories: four skipped-record warnings (a hand-edited record, one that is not JSON, a repeated run id, one not readable); the KPI tiles; the avoidable trend over August, October and November; the per-repository chart",
         "#/ People by host, in the ranges 30 days, 90 days and All, each with data: demo-alice on github.com (two repositories) and on gitlab.com is two people; a run with no repository and one with no login are noted, not shown",
