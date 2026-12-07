@@ -1,0 +1,17 @@
+# Copy to .github/agent-kit/pull-request.yml in your repository and edit both
+# lists. The Kit-owned pull request runner reads it (`agent-kit pr open`,
+# `sweep.mjs open-pr`). With no file, a pull request can carry no label.
+
+# The labels a pull request may be opened with. Leave out labels that start a
+# workflow (such as agent:review) unless an agent may start it.
+labels:
+  - bug
+  - documentation
+  - enhancement
+
+# Your changes a revert does not undo. Whoever writes a pull request's text
+# checks it against these, and says `**Reversible:** no` when one applies. The
+# runner checks that the line is there, not that it is right.
+irreversible:
+  - "A database migration that drops or rewrites data."
+  - "A removed field or endpoint that a shipped client reads."

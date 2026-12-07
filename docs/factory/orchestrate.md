@@ -64,7 +64,7 @@ A `ruling` entry is accepted only with evidence GitHub still shows (`cli/src/fac
 
 Local command output is not evidence: it dies with the sandbox.
 
-The engine renders the accepted Rulings into a **trusted block** in the pull request body, right after `Closes #<issue>` (`cli/src/factory/build/pull-request.mjs`, `renderRulingsBlock`). The builder's own text cannot forge one: its `<!--` is made inert. The block is rebuilt whenever a Ruling is made after the pull request is open. The **review Stage** reads the block and holds each Ruling against the evidence it cites: `unheldRulings` in `cli/src/factory/checks/review.mjs` counts each Ruling that cites nothing GitHub still shows, and the `factory/review` check fails while any is open (`unheld` adds to the open Findings above nit).
+The engine renders the accepted Rulings into a **trusted block** in the pull request body, under `## Decisions` (`cli/src/factory/build/pull-request.mjs`, `renderRulingsBlock`). The builder's own text cannot forge one: its `<!--` is made inert. The block is rebuilt whenever a Ruling is made after the pull request is open. The **review Stage** reads the block and holds each Ruling against the evidence it cites: `unheldRulings` in `cli/src/factory/checks/review.mjs` counts each Ruling that cites nothing GitHub still shows, and the `factory/review` check fails while any is open (`unheld` adds to the open Findings above nit).
 
 ## How a build ends
 

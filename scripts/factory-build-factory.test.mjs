@@ -207,7 +207,10 @@ test("a build ends on a verified head: Delegations as sibling sandboxes, Rulings
   // Only the good push went out; the wide one never reached git.
   assert.equal(w.pushes.length, 1);
   assert.equal(w.pulls[0].branch, "factory/7/attempt-1");
-  assert.ok(w.pulls[0].body.startsWith("Closes #7\n\n"));
+  assert.match(
+    w.pulls[0].body,
+    /^## Issues\n\nCloses #7\n\n## Decisions\n\n<!-- factory:rulings /m,
+  );
   assert.deepEqual(
     parseRulingsBlock(w.pulls[0].body).map((r) => r.id),
     ["R1"],

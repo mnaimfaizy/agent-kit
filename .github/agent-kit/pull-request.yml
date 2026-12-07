@@ -1,0 +1,21 @@
+# This repository's pull request config, read by the Kit-owned runner
+# (`agent-kit pr open`, `sweep.mjs open-pr`; docs/adr/0050-*).
+
+# The labels a pull request may be opened with. No agent:* label is here: those
+# start an agent flow, and a person or the Chief of Staff adds them.
+labels:
+  - accessibility
+  - bug
+  - dependencies
+  - documentation
+  - enhancement
+  - github_actions
+  - javascript
+  - python:uv
+  - qa
+
+# A change a revert does not undo: its pull request says `**Reversible:** no`.
+irreversible:
+  - "A removed or renamed Caller input, secret or output: a Consumer's Caller fails until they edit it."
+  - "A changed tracker marker or Run Record format: what is already written stays as it is."
+  - "A release tag: a tag is never moved or deleted."

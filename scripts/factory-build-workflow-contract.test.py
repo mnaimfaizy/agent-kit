@@ -393,6 +393,8 @@ def test_the_push_step_opens_the_pull_request_only_in_a_factory_run() -> None:
     assert len(factory) == 2 and "implement-publish.mjs push" in factory[0]
     assert "sweep.mjs build-pr" in factory[1]
     assert f"--sha {'a' * 40}" in factory[1] and "--issue 7" in factory[1]
+    # The commit the run started from: the runner proves it is the branch's merge base.
+    assert f"--merge-base {'b' * 40}" in factory[1]
     assert "--branch factory/7/attempt-1" in factory[1]
     env = step("publish", PUSH)["env"]
     assert env["FACTORY"] == "${{ inputs.factory }}" and env["ISSUE"] == "${{ inputs.issue_number }}"

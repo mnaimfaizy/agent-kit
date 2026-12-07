@@ -13,7 +13,7 @@ read_first:
 
 routes:
   commit: "Conventional Commits (fix, feat, ci, docs, chore), one logical change per commit, with git commit and the Co-authored-by trailer the harness adds"
-  pull_request: "gh pr create --draft --base main; fill in the PR template checklist; the body ends with Closes #<n>"
+  pull_request: "with the create-pull-request skill (.agents/skills/create-pull-request/SKILL.md): node cli/bin/agent-kit.mjs pr open --draft --base main --title <title> --body-file <path> --merge-base <sha>; the body has the PR template's sections, with Closes #<n> under Issues and any Ruling under Decisions"
   merge: "gh pr merge <n> --merge"
 
 # The Node line skips two tests that fail on macOS (they fail on main too) and
