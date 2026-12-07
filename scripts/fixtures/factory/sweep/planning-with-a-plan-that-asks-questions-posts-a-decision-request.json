@@ -29,7 +29,7 @@
     {
       "type": "post-decision-request",
       "issue": 7,
-      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=questions -->\n## Decision Request: plan 1 needs your answers\n\nThe planner could not finish plan 1 without these answers. The task plans again with them once you set it to queued.\n\n### Q1: Which page?\n\n**Options:**\n\n1. The new one\n2. The old one\n\n**Evidence:**\n\n> The docs name it.\n\n**Recommendation:** The new one\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=questions -->\n## Decision Request: plan 1 needs your answers\n\nThe planner could not finish plan 1 without these answers. The task plans again with them once you set it to queued.\n\n### Q1: Which page?\n\n**Options:**\n\n1. The new one\n2. The old one\n\n**Evidence:**\n\n> The docs name it.\n\n**Recommendation:** The new one\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
     },
     {
       "type": "set-state",

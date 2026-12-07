@@ -351,6 +351,7 @@ const REQUEST_MARKER = new RegExp(
 const CONTEXT_MARKER =
   /^<!-- factory:decision-context v=1 plan=([1-9][0-9]*) kinds=([a-z,]+) -->$/m;
 const QUESTION_HEADING = /^### Q([1-9][0-9]*): (.*)$/gm;
+const OPTION_LIST = /^\*\*Options:\*\*\n\n((?:[1-9][0-9]*\. .*(?:\n|$))+)/m;
 
 /** The most questions one request holds. */
 const MAX_QUESTIONS = 12;
@@ -408,6 +409,7 @@ function renderDecisionRequest({ attempt, plan, kinds, title, intro, questions }
     "",
     ...sections,
     "**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. " +
+      "To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. " +
       "Only a reply from someone with write access counts, so do not edit this comment. " +
       "Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.",
     "",
@@ -419,18 +421,25 @@ function renderDecisionRequest({ attempt, plan, kinds, title, intro, questions }
 
 /**
  * What a request comment says, or null when the body is no request.
- * @returns {{ attempt: number, plan: number | null, kinds: string[], questions: Array<{ n: number, question: string }> } | null}
+ * `options` are a question's numbered list in order, so option `<n>` is `options[n - 1]`.
+ * @returns {{ attempt: number, plan: number | null, kinds: string[], questions: Array<{ n: number, question: string, options: string[] }> } | null}
  */
 function parseDecisionRequest(body) {
-  const text = String(body ?? "");
+  const text = String(body ?? "").replace(/\r\n?/g, "\n");
   const marker = REQUEST_MARKER.exec(text);
   if (!marker) return null;
   const context = CONTEXT_MARKER.exec(text);
   const kinds = context ? context[2].split(",").filter((k) => DECISION_KINDS.includes(k)) : [];
-  const questions = [...text.matchAll(QUESTION_HEADING)].map((m) => ({
-    n: Number(m[1]),
-    question: m[2],
-  }));
+  const headings = [...text.matchAll(QUESTION_HEADING)];
+  const questions = headings.map((m, i) => {
+    const section = text.slice(m.index, headings[i + 1]?.index);
+    const list = OPTION_LIST.exec(section)?.[1].trimEnd().split("\n") ?? [];
+    return {
+      n: Number(m[1]),
+      question: m[2],
+      options: list.map((o) => o.replace(/^[0-9]+\. /, "")),
+    };
+  });
   return {
     attempt: Number(marker[1]),
     plan: context ? Number(context[1]) : null,
@@ -447,10 +456,13 @@ function parseDecisionRequest(body) {
 // neither is a comment from anyone without write access. Replies are read in
 // order after the latest request, and an `A<n>:` that is filled in replaces an
 // earlier one, so a person may answer in more than one comment. An answer that
-// is empty, or missing, is named, and sends the task back.
+// is empty, or missing, is named, and sends the task back. An answer that is
+// only the number of one of its question's options is read as that option: the
+// answer's `reading`, beside the `answer` as written.
 
 const ANSWER_LINE = /^A([1-9][0-9]*):[ \t]*(.*)$/;
 const AFFIRMATIVE = /^(?:y|yes|approve|approved|ok|okay|accept|accepted)\b/i;
+const OPTION_NUMBER = /^([1-9][0-9]*)\.?$/;
 
 /** The most one answer holds. Past it, it is cut. */
 const ANSWER_CAP = 2000;
@@ -493,12 +505,17 @@ function latestDecisionRequest(comments, isEngine) {
 /** Whether an answer says yes, as `A1: yes` does. */
 const isAffirmative = (answer) => AFFIRMATIVE.test(String(answer ?? "").trim());
 
+/** The option a bare number (`2`, `2.`) names, or the answer as it was written. */
+const pickedOption = (answer, options) =>
+  options[Number(OPTION_NUMBER.exec(answer)?.[1]) - 1] ?? answer;
+
 /**
  * Where the latest request stands.
  *  - `none`      there is no request
  *  - `unknown`   write access could not be read, so no reply can be judged
  *  - `empty`     an answer is empty or missing: `empty` names each, as `A2`
- *  - `answered`  every question has an answer
+ *  - `answered`  every question has an answer: `reading` is the option a bare
+ *                number picked, else the `answer` itself
  * @param {Array<{ id: string|number, author: string, body: string }>} comments
  * @param {{ isEngine: (login: string) => boolean, writers: string[] | null | undefined }} who
  */
@@ -519,21 +536,25 @@ function readAnswers(comments, { isEngine, writers }) {
   if (empty.length || numbers.length === 0) {
     return { status: "empty", request, empty: empty.length ? empty : ["A1"] };
   }
+  const answers = request.questions.map((q) => ({
+    n: q.n,
+    question: q.question,
+    answer: untrustedText(given.get(q.n), ANSWER_CAP),
+    reading: untrustedText(pickedOption(given.get(q.n), q.options), ANSWER_CAP),
+  }));
   return {
     status: "answered",
     request,
-    answers: request.questions.map((q) => ({
-      n: q.n,
-      question: q.question,
-      answer: untrustedText(given.get(q.n), ANSWER_CAP),
-    })),
-    affirmative: request.questions.every((q) => isAffirmative(given.get(q.n))),
+    answers,
+    affirmative: request.questions.every((q) =>
+      isAffirmative(pickedOption(given.get(q.n), q.options)),
+    ),
   };
 }
 
 /** The answered block as the next plan Stage's brief carries it: each question, then its `A<n>:`. */
 function renderAnsweredBrief(answered) {
-  return answered.answers.map((a) => `Q${a.n}: ${a.question}\nA${a.n}: ${a.answer}`).join("\n\n");
+  return answered.answers.map((a) => `Q${a.n}: ${a.question}\nA${a.n}: ${a.reading}`).join("\n\n");
 }
 
 /** `A2`, `A1 and A2`, `A1, A2 and A3`. */
