@@ -45,7 +45,7 @@ Implement reads only a Verified plan comment that:
 ## Implementer contract
 
 - implement only from Verified plan
-- open a draft PR, or post exact `gh` error plus compare link (through the Launcher, a trusted job does both)
+- open a draft PR, or post the exact error plus compare link (through the Launcher, a trusted job does both)
 - no merge, approve, or mark-ready actions
 - no edits to `.github/workflows`, `.github/actions/`, or the Kit-owned `.github/` paths; the full list of limits is in [Agent limits](#agent-limits)
 - verify commands are caller-owned inputs

@@ -1561,7 +1561,7 @@ jobs:
             sha="$(sed -n 's/^sha=//p' "$GITHUB_OUTPUT" | tail -n 1)"
             node .github/agent-factory/sweep.mjs build-pr \
               --issue "$ISSUE" --base-branch "$BASE" --branch "$BRANCH" --sha "$sha" \
-              --result "$IN/implement.json"
+              --merge-base "$BASE_SHA" --result "$IN/implement.json"
           fi
 
   # The Caller's verify commands on the branch. On the Launcher's path they run
@@ -1739,6 +1739,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The runner proves the branch's merge base from its history.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Open draft PR (or post exact error + compare link)
