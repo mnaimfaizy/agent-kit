@@ -1,0 +1,8 @@
+{"at":"2026-12-01T09:00:00Z","kind":"run-opened","actor":"chief-of-staff","repo":"github.com/demo-org/demo-api","tracker":"github","run_kind":"tickets","team":false,"tickets":[33,34],"harness":"claude-code","support_level":"verified","decision_authority":"relay","landing":"per-ticket"}
+{"at":"2026-12-01T09:01:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w1","step_kind":"plan-approval","cause":"by-design","how":"chat"}
+{"at":"2026-12-01T09:05:00Z","kind":"wait-closed","actor":"human","wait_id":"w1"}
+{"at":"2026-12-01T09:05:00Z","kind":"plan-approved","actor":"human"}
+{"at":"2026-12-01T09:06:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d33","issue":33,"harness":"claude-code","delegation_kind":"building","executor":"headless","model":"claude-sonnet-4","start_route":"direct"}
+{"at":"2026-12-01T09:30:00Z","kind":"heartbeat","actor":"chief-of-staff"}
+{"at":"2026-12-01T10:00:00Z","kind":"heartbeat","actor":"chief-of-staff"}
+{"at":"2026-12-01T10:10:00Z","kind":"heartbeat","actor":"chief-of-staff"}

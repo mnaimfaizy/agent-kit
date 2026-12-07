@@ -1,0 +1,22 @@
+{
+  "scenario": "server-first-read-failed",
+  "title": "Server: the first read failed",
+  "description": "The live server's page when its very first tracker read failed: there is no model yet, only the banner with the error. With --once the same failure writes no page and exits 1.",
+  "shows": [
+    "the stale banner with no read yet",
+    "no panel: the page is still reading the tracker",
+    "live mode"
+  ],
+  "now": "2026-12-03T10:00:00Z",
+  "repo": "demo-org/demo-repo",
+  "env": {},
+  "tracker": {
+    "readState": {
+      "throws": "HTTP 502: Bad Gateway (https://api.github.com/graphql)"
+    }
+  },
+  "gh": {},
+  "page": {
+    "mode": "live"
+  }
+}

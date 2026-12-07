@@ -1,0 +1,14 @@
+{"at":"2026-11-21T08:00:00Z","kind":"run-opened","actor":"chief-of-staff","repo":"github.com/demo-org/demo-repo","tracker":"github","run_kind":"team","spec":520,"team":true,"tickets":[521,522],"harness":"claude-code-desktop","support_level":"verified","decision_authority":"relay","landing":"per-ticket"}
+{"at":"2026-11-21T08:05:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w1","step_kind":"plan-approval","cause":"by-design","how":"chat"}
+{"at":"2026-11-21T08:12:00Z","kind":"wait-closed","actor":"human","wait_id":"w1"}
+{"at":"2026-11-21T08:12:00Z","kind":"plan-approved","actor":"human"}
+{"at":"2026-11-21T08:20:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d521","issue":521,"delegation_kind":"building","executor":"live-session","model":"claude-opus-4","start_route":"direct"}
+{"at":"2026-11-21T08:20:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d522","issue":522,"delegation_kind":"building","executor":"live-session","model":"claude-opus-4","start_route":"direct"}
+{"at":"2026-11-21T08:30:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w2","delegation":"d522","issue":522,"blocker":524,"blocker_login":"demo-carol","step_kind":"teammate-blocker","cause":"teammate-blocker","how":"github"}
+{"at":"2026-11-21T09:41:00Z","kind":"delegation-ended","actor":"chief-of-staff","delegation":"d521","outcome":"landed"}
+{"at":"2026-11-21T09:42:00Z","kind":"pull-request","actor":"chief-of-staff","pr":532}
+{"at":"2026-11-21T09:50:00Z","kind":"ci","actor":"chief-of-staff","pr":532,"head":"5210ccc","result":"pass","failed_checks":0}
+{"at":"2026-11-21T10:00:00Z","kind":"wait-closed","actor":"human","wait_id":"w2"}
+{"at":"2026-11-21T11:00:00Z","kind":"delegation-ended","actor":"chief-of-staff","delegation":"d522","outcome":"abandoned"}
+{"at":"2026-11-21T11:10:00Z","kind":"human-step","actor":"human","step_kind":"close-out","cause":"by-design","how":"chat"}
+{"at":"2026-11-21T11:15:00Z","kind":"run-closed","actor":"chief-of-staff","outcome":"partly-merged","pull_requests":[532]}

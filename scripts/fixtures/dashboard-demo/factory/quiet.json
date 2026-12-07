@@ -1,0 +1,45 @@
+{
+  "scenario": "quiet",
+  "title": "Quiet: nothing running",
+  "description": "A repository where the Factory is set up but idle: no Claim, no lease, the Kill switch variable not set, no Daily cap, and nothing in the feed. Read without an Analytics reader, so the Analytics panel is not there yet.",
+  "shows": [
+    "no live Claim and no pending Stage check",
+    "no Engine lease standing (the engine's login is known)",
+    "the Kill switch off (the variable is not set: HTTP 404)",
+    "no Daily cap configured (no factory config on the default branch)",
+    "an empty feed",
+    "no Analytics panel (the report has not been read)"
+  ],
+  "now": "2026-12-03T10:00:00Z",
+  "repo": "demo-org/demo-repo",
+  "env": {},
+  "tracker": {
+    "readState": {
+      "issues": [],
+      "truncated": []
+    },
+    "defaultBranch": "main",
+    "readFile": null,
+    "readControl": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "gh": {
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_ENABLED --jq .value": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Not Found (HTTP 404)"
+    },
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Not Found (HTTP 404)"
+    },
+    "api user --jq .login": {
+      "status": 0,
+      "stdout": "factory-operator\n",
+      "stderr": ""
+    }
+  }
+}

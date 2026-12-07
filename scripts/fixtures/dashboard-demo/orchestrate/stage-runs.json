@@ -1,0 +1,170 @@
+{
+  "about": "Inputs of the Factory's Stage records (run-record/2). The demo builds each record with the Factory's own builders: buildStageRecord (engine workflow) and buildEngineRecord (engine orchestrate), from cli/src/factory/records/.",
+  "workflow": [
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7001",
+      "runAttempt": "1",
+      "stage": "plan",
+      "task": "411",
+      "attempt": "1",
+      "stageCode": "0",
+      "usage": { "tokens": 18250, "stopped": null },
+      "now": "2026-11-23T16:00:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7002",
+      "runAttempt": "1",
+      "stage": "build",
+      "task": "411",
+      "attempt": "1",
+      "headSha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "parentRunId": "7001",
+      "stageCode": "0",
+      "usage": { "tokens": 210400, "stopped": null },
+      "now": "2026-11-23T17:10:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7003",
+      "runAttempt": "1",
+      "stage": "review",
+      "task": "411",
+      "attempt": "1",
+      "headSha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "parentRunId": "7002",
+      "stageCheck": "success",
+      "stageCode": "0",
+      "usage": { "tokens": 64000, "stopped": null },
+      "now": "2026-11-23T17:40:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7004",
+      "runAttempt": "1",
+      "stage": "qa",
+      "task": "411",
+      "attempt": "1",
+      "headSha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "stageCheck": "success",
+      "now": "2026-11-23T17:55:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7005",
+      "runAttempt": "1",
+      "stage": "security",
+      "task": "411",
+      "attempt": "1",
+      "headSha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "stageCheck": "failure",
+      "stageCode": "0",
+      "usage": { "tokens": 31000, "stopped": null },
+      "now": "2026-11-23T18:05:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7101",
+      "runAttempt": "1",
+      "stage": "build",
+      "task": "412",
+      "attempt": "1",
+      "stageCode": "3",
+      "usage": { "tokens": 150000, "stopped": "turns" },
+      "now": "2026-11-23T19:00:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7102",
+      "runAttempt": "1",
+      "stage": "build",
+      "task": "412",
+      "attempt": "2",
+      "stageCode": "3",
+      "usage": { "tokens": 180000, "stopped": "minutes" },
+      "now": "2026-11-23T20:00:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7103",
+      "runAttempt": "1",
+      "stage": "build",
+      "task": "412",
+      "attempt": "3",
+      "stageCode": "3",
+      "usage": { "tokens": 400000, "stopped": "tokens" },
+      "now": "2026-11-23T21:00:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7104",
+      "runAttempt": "2",
+      "stage": "build",
+      "task": "412",
+      "attempt": "4",
+      "stageCode": "1",
+      "now": "2026-11-23T22:00:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7105",
+      "runAttempt": "1",
+      "stage": "review",
+      "task": "412",
+      "attempt": "1",
+      "stageCheck": "pending",
+      "stageCode": "",
+      "now": "2026-11-23T22:30:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "runId": "7106",
+      "runAttempt": "1",
+      "stage": "qa",
+      "task": "412",
+      "attempt": "1",
+      "stageCheck": "error",
+      "now": "2026-11-23T22:40:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-factory",
+      "runId": "7201",
+      "runAttempt": "1",
+      "stage": "plan",
+      "task": "15",
+      "attempt": "1",
+      "stageCode": "0",
+      "usage": { "tokens": 12000, "stopped": null },
+      "now": "2026-11-25T08:00:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-factory",
+      "runId": "7202",
+      "runAttempt": "1",
+      "stage": "build",
+      "task": "15",
+      "attempt": "1",
+      "headSha": "f00dbabe00112233445566778899aabbccddeeff",
+      "parentRunId": "7201",
+      "stageCode": "0",
+      "usage": { "tokens": 98000, "stopped": null },
+      "now": "2026-11-25T09:00:00Z"
+    }
+  ],
+  "orchestrate": [
+    {
+      "repo": "github.com/demo-org/demo-repo",
+      "claim": "demo-claim-412",
+      "stage": "review",
+      "task": 412,
+      "attempt": 2,
+      "headSha": "b2c3d4e5f60718293a4b5c6d7e8f901234567890",
+      "stageCheck": "error",
+      "code": 0,
+      "usage": { "tokens": 52000, "stopped": null },
+      "rawUpload": true,
+      "now": "2026-11-24T08:00:00Z"
+    }
+  ]
+}

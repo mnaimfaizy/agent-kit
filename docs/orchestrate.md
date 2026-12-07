@@ -358,6 +358,8 @@ Without `--local-logs` the page holds no prose, because a Run Record holds none.
 
 - **Hosting it yourself.** The skill never hosts the page, but your team may host `dashboard.html` (never `dashboard.local.html`) itself, behind its own access control. It holds every record it was built from, every login included, so whoever can open it reads them all: give it the same readers as the Sink. Credentials in the environment, and the usual token shapes, are replaced in that prose. Why a file and not a server: [DESIGN.md](../skills/orchestrate/DESIGN.md#the-past-runs-dashboard-is-a-file-on-the-readers-machine).
 
+In this repository, `npm run demo:dashboards` builds this page and a live board for each fixture run folder, covering every outcome, Delegation kind, Executor, cause, step kind and board state, offline and from made-up runs ([The dashboard demo](../CONTRIBUTING.md#the-dashboard-demo)).
+
 #### The live run board
 
 At `go` and `go autonomous` the Chief of Staff gives you a `file://` link to `board.html`, in the run folder beside `board.md`. Open it and leave it open: the Chief of Staff rewrites it each time it rewrites the board, and the page reloads itself about every 15 seconds. It is a file, so it works in every harness, with no server.

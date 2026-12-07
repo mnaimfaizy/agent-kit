@@ -1,0 +1,3 @@
+{"at":"2026-11-26T11:45:00Z","kind":"human-step","actor":"delegation","delegation":"d12-qa2","step_kind":"qa-readiness","cause":"by-design","how":"chat"}
+{"at":"2026-11-26T11:50:00Z","kind":"qa-result","actor":"delegation","delegation":"d12-qa2","target":"stack","route":"brief","result":"waiting"}
+{"at":"2026-11-26T12:10:00Z","kind":"qa-result","actor":"delegation","delegation":"d12-qa2","target":"stack","route":"brief","result":"pass"}

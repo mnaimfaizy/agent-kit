@@ -1,0 +1,11 @@
+{"at":"2026-11-10T15:00:00Z","kind":"run-opened","actor":"chief-of-staff","repo":"gitlab.com/demo-group/platform/demo-web","tracker":"gitlab","run_kind":"team","spec":87,"team":true,"tickets":[88],"harness":"opencode","support_level":"tried","decision_authority":"relay","landing":"per-ticket"}
+{"at":"2026-11-10T15:02:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w1","step_kind":"plan-approval","cause":"by-design","how":"chat"}
+{"at":"2026-11-10T15:06:00Z","kind":"wait-closed","actor":"human","wait_id":"w1"}
+{"at":"2026-11-10T15:06:00Z","kind":"plan-approved","actor":"human"}
+{"at":"2026-11-10T15:08:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d88","issue":88,"harness":"opencode","delegation_kind":"building","executor":"live-session","model":"claude-sonnet-4","start_route":"direct"}
+{"at":"2026-11-10T16:01:00Z","kind":"delegation-ended","actor":"chief-of-staff","delegation":"d88","outcome":"landed"}
+{"at":"2026-11-10T16:02:00Z","kind":"pull-request","actor":"chief-of-staff","pr":89}
+{"at":"2026-11-10T16:10:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w2","step_kind":"merge","cause":"by-design","how":"github"}
+{"at":"2026-11-10T16:30:00Z","kind":"wait-closed","actor":"human","wait_id":"w2"}
+{"at":"2026-11-10T16:35:00Z","kind":"human-step","actor":"human","step_kind":"close-out","cause":"by-design","how":"chat"}
+{"at":"2026-11-10T16:40:00Z","kind":"run-closed","actor":"chief-of-staff","outcome":"merged","pull_requests":[89]}

@@ -1,0 +1,844 @@
+{
+  "scenario": "busy",
+  "title": "Busy: both engines running",
+  "description": "A working day on both engines: live Claims fresh and overdue, every Actions run state, pending Stage checks, the Engine lease and the Kill switch on, a Daily cap some Stages fit and some wait for, every kind of feed item, and the Analytics panel by Risk tier.",
+  "shows": [
+    "live Claims of the Workflow and the Orchestrate engine, fresh and overdue",
+    "Actions runs queued, in progress (a non-GitHub link, shown as plain text), completed with success, completed with failure, no run found, and unread",
+    "a pending qa check (fresh) and a pending security check (overdue)",
+    "the Engine lease held by ci-runner-2",
+    "the Kill switch on",
+    "a Daily cap from budget.daily_tokens: the Workflow engine's plan, review and security fit and build waits; every Stage fits on the Orchestrate engine",
+    "reservations by task and Stage",
+    "a feed item of every kind: paused (with its refusal, and one with no label time), released-paused, refused, stopped, decision-request, budget-notice, gate-trip",
+    "Analytics for both engines by Risk tier, with a report warning",
+    "an issue title holding <b>markup</b>, drawn as text"
+  ],
+  "now": "2026-12-03T10:00:00Z",
+  "repo": "demo-org/demo-repo",
+  "env": {},
+  "tracker": {
+    "readState": {
+      "issues": [
+        {
+          "number": 101,
+          "title": "Add retries to the webhook sender",
+          "labels": ["factory:building"],
+          "comments": [
+            {
+              "id": 5001,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w101 stage=build attempt=1 run=7001 expires=2026-12-03T11:55:00Z -->\nFactory claim: build stage, attempt 1, run 7001. Expires 2026-12-03T11:55:00Z.",
+              "createdAt": "2026-12-03T09:40:00Z"
+            }
+          ]
+        },
+        {
+          "number": 102,
+          "title": "Render <b>markup</b> in release notes as text",
+          "labels": ["factory:reviewing"],
+          "comments": [
+            {
+              "id": 5002,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w102 stage=review attempt=1 run=7010 expires=2026-12-03T10:30:00Z -->\nFactory claim: review stage, attempt 1, run 7010. Expires 2026-12-03T10:30:00Z.",
+              "createdAt": "2026-12-03T09:30:00Z"
+            }
+          ]
+        },
+        {
+          "number": 103,
+          "title": "Speed up the search index rebuild",
+          "labels": ["factory:building"],
+          "comments": [
+            {
+              "id": 5003,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w103 stage=build attempt=1 run=7002 expires=2026-12-03T10:15:00Z -->\nFactory claim: build stage, attempt 1, run 7002. Expires 2026-12-03T10:15:00Z.",
+              "createdAt": "2026-12-03T06:00:00Z"
+            }
+          ]
+        },
+        {
+          "number": 104,
+          "title": "Document the export API",
+          "labels": ["factory:planning"],
+          "comments": [
+            {
+              "id": 5004,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w104 stage=plan attempt=1 run=7020 expires=2026-12-03T10:35:00Z -->\nFactory claim: plan stage, attempt 1, run 7020. Expires 2026-12-03T10:35:00Z.",
+              "createdAt": "2026-12-03T09:50:00Z"
+            }
+          ]
+        },
+        {
+          "number": 106,
+          "title": "Drop the deprecated v1 endpoints",
+          "labels": ["factory:planning"],
+          "comments": [
+            {
+              "id": 5005,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w106 stage=plan attempt=1 run=7021 expires=2026-12-03T10:40:00Z -->\nFactory claim: plan stage, attempt 1, run 7021. Expires 2026-12-03T10:40:00Z.",
+              "createdAt": "2026-12-03T09:55:00Z"
+            }
+          ]
+        },
+        {
+          "number": 107,
+          "title": "Harden the upload size check",
+          "labels": ["factory:checking"],
+          "comments": [
+            {
+              "id": 5006,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w107 stage=security attempt=1 run=7030 expires=2026-12-03T10:45:00Z -->\nFactory claim: security stage, attempt 1, run 7030. Expires 2026-12-03T10:45:00Z.",
+              "createdAt": "2026-12-03T09:45:00Z"
+            }
+          ]
+        },
+        {
+          "number": 110,
+          "title": "Add a dark theme to the settings page",
+          "labels": ["factory:planning"],
+          "comments": [
+            {
+              "id": 5007,
+              "author": "factory-operator",
+              "body": "<!-- factory:claim v=1 engine=orchestrate claim=o110 stage=plan attempt=1 run=orc-110 expires=2026-12-03T10:30:00Z -->\nFactory claim: plan stage, attempt 1, run orc-110. Expires 2026-12-03T10:30:00Z.",
+              "createdAt": "2026-12-03T09:45:00Z"
+            }
+          ]
+        },
+        {
+          "number": 111,
+          "title": "Split the billing module",
+          "labels": ["factory:building"],
+          "comments": [
+            {
+              "id": 5008,
+              "author": "factory-operator",
+              "body": "<!-- factory:claim v=1 engine=orchestrate claim=o111 stage=build attempt=1 run=orc-111 expires=2026-12-03T10:30:00Z -->\nFactory claim: build stage, attempt 1, run orc-111. Expires 2026-12-03T10:30:00Z.",
+              "createdAt": "2026-12-03T05:00:00Z"
+            }
+          ]
+        },
+        {
+          "number": 120,
+          "title": "Validate the CSV import headers",
+          "labels": ["factory:checking"],
+          "comments": [
+            {
+              "id": 5009,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w120b stage=build attempt=1 run=6990 expires=2026-12-02T20:15:00Z released=done -->\nFactory claim: build stage, attempt 1, run 6990. Expires 2026-12-02T20:15:00Z.",
+              "createdAt": "2026-12-02T18:00:00Z"
+            },
+            {
+              "id": 5010,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:release v=1 claim=w120b stage=build attempt=1 outcome=done tokens=2400000 -->\nFactory release: build stage, attempt 1, outcome done, 2400000 tokens.",
+              "createdAt": "2026-12-02T19:30:00Z"
+            }
+          ],
+          "pulls": [
+            {
+              "number": 1120,
+              "state": "OPEN",
+              "branch": "factory/120/attempt-1",
+              "fork": false,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa78",
+              "ci": "SUCCESS"
+            }
+          ]
+        },
+        {
+          "number": 130,
+          "title": "Move the nightly jobs to the new scheduler",
+          "labels": ["factory:building", "factory:paused"],
+          "comments": [
+            {
+              "id": 5011,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w130 stage=build attempt=1 run=6980 expires=2026-12-02T16:00:00Z released=paused -->\nFactory claim: build stage, attempt 1, run 6980. Expires 2026-12-02T16:00:00Z.",
+              "createdAt": "2026-12-02T14:00:00Z"
+            },
+            {
+              "id": 5012,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:release v=1 claim=w130 stage=build attempt=1 outcome=error tokens=0 -->\nFactory release: build stage, attempt 1, outcome error, 0 tokens.\nRefused: credential:anthropic_api_key",
+              "createdAt": "2026-12-02T14:05:00Z"
+            }
+          ],
+          "timeline": [
+            {
+              "kind": "labeled",
+              "label": "factory:building",
+              "actor": "github-actions[bot]",
+              "at": "2026-12-02T14:00:00Z"
+            },
+            {
+              "kind": "labeled",
+              "label": "factory:paused",
+              "actor": "github-actions[bot]",
+              "at": "2026-12-02T14:06:00Z"
+            }
+          ]
+        },
+        {
+          "number": 131,
+          "title": "Upgrade the PDF renderer",
+          "labels": ["factory:planned"],
+          "comments": [
+            {
+              "id": 5013,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w131 stage=build attempt=1 run=6970 expires=2026-12-01T13:15:00Z released=stopped -->\nFactory claim: build stage, attempt 1, run 6970. Expires 2026-12-01T13:15:00Z.",
+              "createdAt": "2026-12-01T11:00:00Z"
+            },
+            {
+              "id": 5014,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:release v=1 claim=w131 stage=build attempt=1 outcome=stopped:tokens tokens=8000000 -->\nFactory release: build stage, attempt 1, outcome stopped:tokens, 8000000 tokens.",
+              "createdAt": "2026-12-01T12:40:00Z"
+            }
+          ]
+        },
+        {
+          "number": 132,
+          "title": "Choose a cache eviction policy",
+          "labels": ["factory:needs-decision"],
+          "comments": [
+            {
+              "id": 5015,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=questions -->\n## Decision Request: Choose a cache eviction policy\n\nThe plan needs one answer before the build can start.\n\n### Q1: Should the cache evict by LRU or by TTL?\n\n**Options:**\n\n1. LRU\n2. TTL\n\n**Recommendation:** LRU",
+              "createdAt": "2026-12-02T11:00:00Z"
+            }
+          ]
+        },
+        {
+          "number": 133,
+          "title": "Rotate the staging certificates",
+          "labels": ["factory:queued", "factory:paused"],
+          "comments": []
+        }
+      ],
+      "truncated": []
+    },
+    "readHeadStatuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa78": [
+        {
+          "context": "factory/qa",
+          "state": "pending",
+          "creator": "github-actions[bot]",
+          "description": "QA is running",
+          "createdAt": "2026-12-03T09:50:00Z"
+        },
+        {
+          "context": "factory/security",
+          "state": "pending",
+          "creator": "github-actions[bot]",
+          "description": "Security review is running",
+          "createdAt": "2026-12-03T08:30:00Z"
+        }
+      ]
+    },
+    "defaultBranch": "main",
+    "readFile": {
+      "json": {
+        "max_running": 6,
+        "budget": {
+          "daily_tokens": 40000000,
+          "notify": ["demo-owner"]
+        }
+      }
+    },
+    "readControl": {
+      "number": 1,
+      "comments": [
+        {
+          "id": 5016,
+          "author": "factory-operator",
+          "body": "<!-- factory:engine v=1 id=lease-7f3a host=ci-runner-2 expires=2026-12-03T10:08:00Z -->\nFactory engine lease: ci-runner-2, until 2026-12-03T10:08:00Z.",
+          "createdAt": "2026-12-01T08:00:00Z"
+        },
+        {
+          "id": 5017,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:trip v=1 at=2026-12-01T18:00:00Z state=tripped -->\n**Merge gate tripped** at `2026-12-01T18:00:00Z`: a revert names pull request #1088, which the gate merged, within 7 days of its merge.",
+          "createdAt": "2026-12-01T18:05:00Z"
+        },
+        {
+          "id": 5018,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:budget-notice v=1 day=2026-12-02 threshold=80 -->\nFactory Daily cap: 80% reached on 2026-12-02 (UTC).",
+          "createdAt": "2026-12-02T16:20:00Z"
+        }
+      ]
+    },
+    "readReleases": [
+      {
+        "issue": 90,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x90 stage=plan attempt=1 outcome=done tokens=850000 -->\nFactory release: plan stage, attempt 1, outcome done, 850000 tokens.",
+        "createdAt": "2026-12-03T01:10:00Z"
+      },
+      {
+        "issue": 91,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x91 stage=build attempt=1 outcome=done tokens=6200000 -->\nFactory release: build stage, attempt 1, outcome done, 6200000 tokens.",
+        "createdAt": "2026-12-03T03:20:00Z"
+      },
+      {
+        "issue": 92,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x92 stage=review attempt=1 outcome=done tokens=unknown -->\nFactory release: review stage, attempt 1, outcome done, tokens unknown.",
+        "createdAt": "2026-12-03T04:00:00Z"
+      },
+      {
+        "issue": 93,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x93 stage=qa attempt=1 outcome=done tokens=0 -->\nFactory release: qa stage, attempt 1, outcome done, 0 tokens.",
+        "createdAt": "2026-12-03T05:00:00Z"
+      },
+      {
+        "issue": 94,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x94 stage=build attempt=1 outcome=done tokens=5000000 -->\nFactory release: build stage, attempt 1, outcome done, 5000000 tokens.",
+        "createdAt": "2026-12-03T07:45:00Z"
+      },
+      {
+        "issue": 95,
+        "author": "factory-operator",
+        "body": "<!-- factory:release v=1 claim=o95 stage=build attempt=1 outcome=done tokens=3100000 -->\nFactory release: build stage, attempt 1, outcome done, 3100000 tokens.",
+        "createdAt": "2026-12-03T02:30:00Z"
+      }
+    ]
+  },
+  "gh": {
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_ENABLED --jq .value": {
+      "status": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Not Found (HTTP 404)"
+    },
+    "api user --jq .login": {
+      "status": 0,
+      "stdout": "factory-operator\n",
+      "stderr": ""
+    },
+    "api repos/demo-org/demo-repo/actions/workflows/factory-build.yml/runs?per_page=100": {
+      "status": 0,
+      "json": {
+        "workflow_runs": [
+          {
+            "id": 7001,
+            "display_title": "Build #101 claim=w101",
+            "status": "queued",
+            "conclusion": null,
+            "html_url": "https://github.com/demo-org/demo-repo/actions/runs/7001"
+          },
+          {
+            "id": 7002,
+            "display_title": "Build #103 claim=w103",
+            "status": "completed",
+            "conclusion": "failure",
+            "html_url": "https://github.com/demo-org/demo-repo/actions/runs/7002"
+          },
+          {
+            "id": 6990,
+            "display_title": "Build #120 claim=w120b",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/demo-org/demo-repo/actions/runs/6990"
+          }
+        ]
+      }
+    },
+    "api repos/demo-org/demo-repo/actions/workflows/factory-review.yml/runs?per_page=100": {
+      "status": 0,
+      "json": {
+        "workflow_runs": [
+          {
+            "id": 7010,
+            "display_title": "Review #102 claim=w102",
+            "status": "in_progress",
+            "conclusion": null,
+            "html_url": "https://ghe.example.com/demo-org/demo-repo/actions/runs/7010"
+          }
+        ]
+      }
+    },
+    "api repos/demo-org/demo-repo/actions/workflows/factory-plan.yml/runs?per_page=100": {
+      "status": 0,
+      "json": {
+        "workflow_runs": [
+          {
+            "id": 7020,
+            "display_title": "Plan #104 claim=w104",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/demo-org/demo-repo/actions/runs/7020"
+          }
+        ]
+      }
+    },
+    "api repos/demo-org/demo-repo/actions/workflows/factory-security.yml/runs?per_page=100": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Resource not accessible by personal access token (HTTP 403) (https://api.github.com/repos/demo-org/demo-repo/actions/workflows/factory-security.yml/runs)"
+    }
+  },
+  "analytics": {
+    "polls": [
+      {
+        "read": {
+          "writers": ["maintainer"],
+          "configText": null,
+          "configProblem": null,
+          "killSwitch": "true",
+          "warnings": ["#2: only the first 100 comments were read"],
+          "issues": [
+            {
+              "number": 1,
+              "state": "CLOSED",
+              "closedAt": "2026-12-01T10:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "comments": [
+                {
+                  "id": 1000,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=1 claim=p1 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-12-01T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1001,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=a1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-12-01T00:30:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1002,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=a1 stage=plan attempt=1 outcome=done tokens=500 -->\nFactory release: plan stage, attempt 1, outcome done, 500 tokens.",
+                  "createdAt": "2026-12-01T00:40:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1003,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-12-01T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1004,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b1 stage=build attempt=1 outcome=done tokens=1000 -->\nFactory release: build stage, attempt 1, outcome done, 1000 tokens.",
+                  "createdAt": "2026-12-01T04:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1005,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-12-01T05:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1006,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=r1 stage=review attempt=1 outcome=done tokens=200 -->\nFactory release: review stage, attempt 1, outcome done, 200 tokens.",
+                  "createdAt": "2026-12-01T05:30:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [
+                {
+                  "type": "labeled",
+                  "label": "factory:queued",
+                  "actor": "maintainer",
+                  "createdAt": "2026-12-01T00:00:00Z"
+                }
+              ],
+              "refs": [],
+              "pulls": [
+                {
+                  "number": 101,
+                  "state": "MERGED",
+                  "merged": true,
+                  "mergedAt": "2026-12-01T10:00:00Z",
+                  "mergedBy": "maintainer",
+                  "branch": "factory/1/attempt-1",
+                  "head": "0000000000000000000000000000000000000001",
+                  "comments": [
+                    {
+                      "id": 1007,
+                      "author": "github-actions[bot]",
+                      "body": "<!-- factory:gate v=1 head=0000000000000000000000000000000000000001 -->\n**Merge gate** (shadow) for `0000000000000000000000000000000000000001`\nRisk tier: low.\nWould merge at `0000000000000000000000000000000000000001`.\n",
+                      "createdAt": "2026-12-01T09:00:00Z",
+                      "editedAt": null
+                    }
+                  ],
+                  "refs": [],
+                  "statuses": []
+                }
+              ]
+            },
+            {
+              "number": 2,
+              "state": "CLOSED",
+              "closedAt": "2026-11-29T00:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "comments": [
+                {
+                  "id": 1008,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=1 claim=p1 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-28T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1009,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=a2 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-28T00:30:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1010,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=a2 stage=plan attempt=1 outcome=done tokens=400 -->\nFactory release: plan stage, attempt 1, outcome done, 400 tokens.",
+                  "createdAt": "2026-11-28T00:40:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1011,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b2 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=failed -->",
+                  "createdAt": "2026-11-28T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1012,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b2 stage=build attempt=1 outcome=failed tokens=800 -->\nFactory release: build stage, attempt 1, outcome failed, 800 tokens.",
+                  "createdAt": "2026-11-28T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1013,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b3 stage=build attempt=2 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-28T07:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1014,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b3 stage=build attempt=2 outcome=done tokens=100 -->\nFactory release: build stage, attempt 2, outcome done, 100 tokens.",
+                  "createdAt": "2026-11-28T09:00:00Z",
+                  "editedAt": "2026-11-28T09:30:00Z"
+                },
+                {
+                  "id": 1015,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r2 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-28T10:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [
+                {
+                  "type": "labeled",
+                  "label": "factory:queued",
+                  "actor": "maintainer",
+                  "createdAt": "2026-11-28T00:00:00Z"
+                },
+                {
+                  "type": "labeled",
+                  "label": "factory:needs-decision",
+                  "actor": "github-actions[bot]",
+                  "createdAt": "2026-11-28T03:00:00Z"
+                },
+                {
+                  "type": "labeled",
+                  "label": "factory:queued",
+                  "actor": "maintainer",
+                  "createdAt": "2026-11-28T06:00:00Z"
+                }
+              ],
+              "refs": [],
+              "pulls": [
+                {
+                  "number": 102,
+                  "state": "MERGED",
+                  "merged": true,
+                  "mergedAt": "2026-11-29T00:00:00Z",
+                  "mergedBy": "maintainer",
+                  "branch": "factory/2/attempt-1",
+                  "head": "0000000000000000000000000000000000000002",
+                  "comments": [],
+                  "refs": [],
+                  "statuses": []
+                }
+              ]
+            },
+            {
+              "number": 3,
+              "state": "CLOSED",
+              "closedAt": "2026-11-25T00:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:needs-decision"],
+              "comments": [
+                {
+                  "id": 1016,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=1 claim=p1 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"medium\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"m\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-24T01:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [
+                {
+                  "type": "labeled",
+                  "label": "factory:queued",
+                  "actor": "maintainer",
+                  "createdAt": "2026-11-24T00:00:00Z"
+                },
+                {
+                  "type": "labeled",
+                  "label": "factory:needs-decision",
+                  "actor": "github-actions[bot]",
+                  "createdAt": "2026-11-24T05:00:00Z"
+                }
+              ],
+              "refs": [],
+              "pulls": []
+            },
+            {
+              "number": 4,
+              "state": "CLOSED",
+              "closedAt": "2026-11-20T00:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "comments": [
+                {
+                  "id": 1017,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=1 claim=p1 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"high\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-19T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1018,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=a4 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-19T00:30:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1019,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=a4 stage=plan attempt=1 outcome=done tokens=100 -->\nFactory release: plan stage, attempt 1, outcome done, 100 tokens.",
+                  "createdAt": "2026-11-19T00:40:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1020,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b4 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-19T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1021,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b4 stage=build attempt=1 outcome=done tokens=100 -->\nFactory release: build stage, attempt 1, outcome done, 100 tokens.",
+                  "createdAt": "2026-11-19T04:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [
+                {
+                  "type": "labeled",
+                  "label": "factory:queued",
+                  "actor": "maintainer",
+                  "createdAt": "2026-11-19T00:00:00Z"
+                }
+              ],
+              "refs": [],
+              "pulls": [
+                {
+                  "number": 104,
+                  "state": "MERGED",
+                  "merged": true,
+                  "mergedAt": "2026-11-20T00:00:00Z",
+                  "mergedBy": "github-actions[bot]",
+                  "branch": "factory/4/attempt-1",
+                  "head": "0000000000000000000000000000000000000004",
+                  "comments": [
+                    {
+                      "id": 1022,
+                      "author": "github-actions[bot]",
+                      "body": "<!-- factory:gate v=1 head=0000000000000000000000000000000000000004 -->\n**Merge gate** (shadow) for `0000000000000000000000000000000000000004`\nRisk tier: high.\nGate merged at `0000000000000000000000000000000000000004`.\n",
+                      "createdAt": "2026-11-20T00:00:00Z",
+                      "editedAt": null
+                    }
+                  ],
+                  "refs": [
+                    {
+                      "kind": "pull",
+                      "number": 150,
+                      "title": "Revert \"Task 4\"",
+                      "body": "",
+                      "merged": true,
+                      "mergedAt": "2026-11-22T00:00:00Z",
+                      "createdAt": "2026-11-22T00:00:00Z"
+                    }
+                  ],
+                  "statuses": []
+                }
+              ]
+            },
+            {
+              "number": 5,
+              "state": "CLOSED",
+              "closedAt": "2026-09-01T00:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "comments": [],
+              "events": [
+                {
+                  "type": "labeled",
+                  "label": "factory:queued",
+                  "actor": "maintainer",
+                  "createdAt": "2026-08-30T00:00:00Z"
+                }
+              ],
+              "refs": [],
+              "pulls": [
+                {
+                  "number": 105,
+                  "state": "MERGED",
+                  "merged": true,
+                  "mergedAt": "2026-09-01T00:00:00Z",
+                  "mergedBy": "maintainer",
+                  "branch": "factory/5/attempt-1",
+                  "head": "0000000000000000000000000000000000000005",
+                  "comments": [],
+                  "refs": [],
+                  "statuses": []
+                }
+              ]
+            },
+            {
+              "number": 6,
+              "state": "CLOSED",
+              "closedAt": "2026-11-30T12:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "comments": [
+                {
+                  "id": 1023,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=1 claim=p1 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-30T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1024,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=a6 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-30T00:30:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1025,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=a6 stage=plan attempt=1 outcome=done tokens=300 -->\nFactory release: plan stage, attempt 1, outcome done, 300 tokens.",
+                  "createdAt": "2026-11-30T00:40:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1026,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b6 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-30T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1027,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b6 stage=build attempt=1 outcome=done tokens=300 -->\nFactory release: build stage, attempt 1, outcome done, 300 tokens.",
+                  "createdAt": "2026-11-30T04:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1028,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r6 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-30T05:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 1029,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=r6 stage=review attempt=1 outcome=done tokens=100 -->\nFactory release: review stage, attempt 1, outcome done, 100 tokens.",
+                  "createdAt": "2026-11-30T05:30:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [
+                {
+                  "type": "labeled",
+                  "label": "factory:queued",
+                  "actor": "maintainer",
+                  "createdAt": "2026-11-30T00:00:00Z"
+                }
+              ],
+              "refs": [],
+              "pulls": [
+                {
+                  "number": 106,
+                  "state": "MERGED",
+                  "merged": true,
+                  "mergedAt": "2026-11-30T12:00:00Z",
+                  "mergedBy": "maintainer",
+                  "branch": "factory/6/attempt-1",
+                  "head": "0000000000000000000000000000000000000006",
+                  "comments": [],
+                  "refs": [],
+                  "statuses": [
+                    {
+                      "head": "0000000000000000000000000000000000000060",
+                      "context": "factory/review",
+                      "state": "failure",
+                      "creator": "github-actions[bot]"
+                    },
+                    {
+                      "head": "0000000000000000000000000000000000000006",
+                      "context": "factory/review",
+                      "state": "success",
+                      "creator": "github-actions[bot]"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
