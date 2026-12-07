@@ -127,6 +127,8 @@ function fakeGh({
   organization = true,
   rulesets = [],
   hiddenOrganization = false,
+  // The factory-publish environment: its secrets, or an HTTP status for a read.
+  environment = null,
 }) {
   return (cmd, args, opts) => {
     if (cmd === "git") return systemRunner(cmd, args, opts);
@@ -145,6 +147,12 @@ function fakeGh({
     const endpoint = args.find((a) => a.startsWith("repos/") || a.startsWith("orgs/"));
     const jq = args[args.indexOf("--jq") + 1] ?? "";
     if (endpoint === "repos/acme/app/actions/secrets") return ok(secrets.join("\n"));
+    const inEnvironment = /environments\/factory-publish(\/secrets)?$/.exec(endpoint);
+    if (inEnvironment && environment) {
+      const status = inEnvironment[1] ? environment.secretsStatus : environment.status;
+      if (status) return { status: 1, stdout: "", stderr: `gh: refused (HTTP ${status})` };
+      return ok(inEnvironment[1] ? (environment.secrets ?? []).join("\n") : "{}");
+    }
     if (/organization-(secrets|variables)$/.test(endpoint)) {
       return hiddenOrganization ? notFound(endpoint) : ok("");
     }
@@ -564,5 +572,109 @@ describe("claude-app: only a Stage that takes the Claude App's token needs it", 
       ),
     };
     assert.equal(doctor({ callers }).check("claude-app").status, "fail");
+  });
+});
+
+describe("github-app and a key in the factory-publish environment (#726)", () => {
+  const KEY = "AGENT_KIT_APP_PRIVATE_KEY";
+  const BUILD = {
+    "factory-build.yml": caller({
+      jobs: ["implement"],
+      inputs: ["factory: true", APP_ID],
+      secrets: [APP_KEY],
+    }),
+  };
+  const factory = (opts = {}) =>
+    doctor({
+      variables: APP.variables,
+      installations: APP.installations,
+      environment: { secrets: [KEY] },
+      callers: BUILD,
+      ...opts,
+    });
+  const REPO_COPY = /gh secret set|repository secret instead/;
+
+  it("counts it as set, agreeing with factory-environment", () => {
+    const { check, report } = factory();
+    const r = check("github-app");
+    assert.equal(r.status, "pass", text(r));
+    // The Factory's build is on the Launcher, though its harness is claude-code.
+    assert.match(r.summary, /each pushing Caller job passes them/);
+    assert.doesNotMatch(text(r), /claude-code-action/);
+    assert.match(text(r), /factory-publish environment secret/);
+    assert.equal(check("github-app-installed").status, "pass");
+    assert.notEqual(check("factory-environment").status, "fail");
+    assert.doesNotMatch(formatReport(report), /gh secret set AGENT_KIT_APP_PRIVATE_KEY/);
+  });
+
+  it("fails on a key in neither place, and the fix is factory setup", () => {
+    for (const [environment, pattern] of [
+      [{ secrets: [] }, /the factory-publish environment does not hold it/],
+      [{ status: 404 }, /there is no factory-publish environment/],
+    ]) {
+      const { check } = factory({ environment });
+      const r = check("github-app");
+      assert.equal(r.status, "fail", text(r));
+      assert.match(r.summary, new RegExp(`${KEY} is not`));
+      assert.match(text(r), pattern);
+      assert.deepEqual(r.fix, ["agent-kit factory setup"]);
+      assert.equal(check("factory-environment").status, "fail");
+    }
+  });
+
+  it("passes on a repository secret as before, whatever the environment read gives", () => {
+    const r = factory({ secrets: [KEY], environment: { status: 403 } }).check("github-app");
+    assert.equal(r.status, "pass", text(r));
+    assert.doesNotMatch(text(r), /factory-publish/);
+  });
+
+  it("skips on an environment it cannot read, never calling the key missing", () => {
+    for (const environment of [{ status: 403 }, { secretsStatus: 403 }, { secretsStatus: 404 }]) {
+      const { check } = factory({ environment });
+      for (const id of ["github-app", "factory-environment"]) {
+        const r = check(id);
+        assert.equal(r.status, "skip", text(r));
+        assert.match(r.summary, /factory-publish environment could not be read/);
+        assert.deepEqual(r.fix, []);
+      }
+    }
+  });
+
+  const OUTSIDE = {
+    ...BUILD,
+    "agent.yml": caller({ jobs: ["review-response"], inputs: [APP_ID], secrets: [APP_KEY] }),
+  };
+
+  it("warns on a job outside the Factory that passes the key, which it cannot read", () => {
+    const r = factory({ callers: OUTSIDE }).check("github-app");
+    assert.equal(r.status, "warn", text(r));
+    assert.match(text(r), /agent\.yml:review-response.*environment secret/);
+    assert.doesNotMatch(text(r), /factory-build\.yml/);
+    assert.deepEqual(r.fix, []);
+    assert.doesNotMatch(text(r), REPO_COPY);
+  });
+
+  it("claims no failure there when the organization's secrets could not be read", () => {
+    const r = factory({ callers: OUTSIDE, hiddenOrganization: true }).check("github-app");
+    assert.equal(r.status, "skip", text(r));
+    assert.match(text(r), /Organization secrets could not be read/);
+  });
+
+  it("fails on the environment key without the variable", () => {
+    const r = factory({ variables: {} }).check("github-app");
+    assert.equal(r.status, "fail", text(r));
+    assert.match(r.summary, /AGENT_KIT_APP_ID is not/);
+    assert.deepEqual(r.fix, ["gh variable set AGENT_KIT_APP_ID --repo acme/app"]);
+  });
+
+  it("reads no environment on a checkout with no Factory", () => {
+    const r = doctor({
+      variables: APP.variables,
+      environment: { secrets: [KEY] },
+      callers: WIRED,
+    }).check("github-app");
+    assert.equal(r.status, "fail", text(r));
+    assert.doesNotMatch(text(r), /factory-publish|factory setup/);
+    assert.ok(r.fix.includes(`gh secret set ${KEY} --repo acme/app`));
   });
 });

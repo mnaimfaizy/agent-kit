@@ -3,12 +3,20 @@
 // implement and Review response Callers pass as `app_id` and
 // `app_private_key`. With both, the App's token makes the implement push and
 // pull request and the Review response push. Set together or not at all.
+// On a Factory the key may be a `factory-publish` environment secret instead,
+// which only the jobs of a Factory run can read.
 
+import { ENVIRONMENT } from "../factory/setup/command.mjs";
 import { parseWorkflowCallInputs } from "../workflow-call.mjs";
 import { parseYamlSubset } from "../yaml-subset.mjs";
 import { result } from "./result.mjs";
 import { readMode } from "./review-response.mjs";
-import { listNames, setCommand } from "./secrets-and-variables.mjs";
+import {
+  isFactoryJob,
+  listNames,
+  readEnvironmentSecrets,
+  setCommand,
+} from "./secrets-and-variables.mjs";
 import { hiddenInputs } from "./stages.mjs";
 
 export const APP_VARIABLE = "AGENT_KIT_APP_ID";
@@ -46,6 +54,7 @@ export function pushingJobs(callers, readReusable = null) {
           stage: PUSHING[job.uses.file],
           job,
           where: `${caller.path}:${job.name}`,
+          factory: isFactoryJob(job),
           passesId: isPassed(job.with.app_id),
           // `secrets: inherit` passes secrets by their own names, so never this one.
           passesKey: job.secrets !== "inherit" && isPassed(job.secrets[APP_KEY_INPUT]),
@@ -64,9 +73,11 @@ export const unreadCallers = (callers) =>
 
 /**
  * Whether the variable and the secret are set. `unknown` says why doctor cannot
- * tell; it is null when it can.
+ * tell; it is null when it can. With `publishEnvironment` (a Factory on the
+ * Workflow engine), a key that is no repository or organization secret is looked
+ * for in that environment, as `factory-environment` does.
  */
-export function readAppSettings({ github, repo, ownerType }) {
+export function readAppSettings({ github, repo, ownerType, publishEnvironment = false }) {
   let variables;
   let secrets;
   try {
@@ -76,10 +87,50 @@ export function readAppSettings({ github, repo, ownerType }) {
     return { idSet: false, keySet: false, unknown: `Could not list them: ${err.message}` };
   }
   const idSet = variables.names.has(APP_VARIABLE);
-  const keySet = secrets.names.has(APP_SECRET);
+  let keySet = secrets.names.has(APP_SECRET);
+  let environment = null;
+  if (publishEnvironment && !keySet) {
+    environment = readEnvironmentSecrets(github, repo, ENVIRONMENT);
+    if (environment.unread) return { idSet, keySet, unknown: environment.unread };
+    keySet = environment.names.has(APP_SECRET);
+  }
   // A missing half may be set at an organization doctor could not read.
   const hidden = (idSet ? null : variables.orgNote) ?? (keySet ? null : secrets.orgNote);
-  return { idSet, keySet, unknown: hidden };
+  return {
+    idSet,
+    keySet,
+    unknown: hidden,
+    publishEnvironment,
+    noEnvironment: environment !== null && environment.environment === null,
+    environmentOnly: environment !== null && keySet,
+    // Set when the organization's secrets, which may hold the key too, were not read.
+    orgNote: secrets.orgNote,
+  };
+}
+
+/** The half-set failure: what is there, what is not, and where the missing one goes. */
+function halfSet(repo, settings, jobs) {
+  const { idSet, publishEnvironment, noEnvironment } = settings;
+  const [there, missing, kind] = idSet
+    ? [APP_VARIABLE, APP_SECRET, "secret"]
+    : [APP_SECRET, APP_VARIABLE, "variable"];
+  const details = ["Set both, or neither: a run whose Caller passes one without the other fails."];
+  // No --body: gh prompts for the value, so it never lands in shell history.
+  let fix = [setCommand(kind, missing, repo).cmd];
+  if (idSet && publishEnvironment) {
+    const environment = noEnvironment
+      ? `there is no ${ENVIRONMENT} environment`
+      : `the ${ENVIRONMENT} environment does not hold it`;
+    details.push(
+      `${APP_SECRET} is not a repository secret, and ${environment}. \`factory setup\` stores ` +
+        "it in that environment (a repository secret on a private repository of a Free plan).",
+      ...jobs
+        .filter((job) => job.passesKey && !job.factory)
+        .map((job) => `${job.where}: not a Factory run, so it reads no environment secret.`),
+    );
+    fix = ["agent-kit factory setup"];
+  }
+  return result(ID, TITLE, "fail", `${there} is set and ${missing} is not.`, { details, fix });
 }
 
 /**
@@ -90,7 +141,7 @@ export function readAppSettings({ github, repo, ownerType }) {
  */
 export function checkGitHubApp(opts) {
   const { repo, settings, jobs, unread = [], tag, onAction = () => false, unreadHarness } = opts;
-  const { idSet, keySet, unknown } = settings;
+  const { idSet, keySet, unknown, environmentOnly, orgNote } = settings;
   if (unknown) return result(ID, TITLE, "skip", unknown);
   if (!idSet && !keySet) {
     return result(
@@ -100,28 +151,25 @@ export function checkGitHubApp(opts) {
       "No GitHub App of your own is set (optional): the job token makes the pushes.",
     );
   }
-  if (idSet !== keySet) {
-    const [there, missing, kind] = idSet
-      ? [APP_VARIABLE, APP_SECRET, "secret"]
-      : [APP_SECRET, APP_VARIABLE, "variable"];
-    // No --body: gh prompts for the value, so it never lands in shell history.
-    const { cmd } = setCommand(kind, missing, repo);
-    return result(ID, TITLE, "fail", `${there} is set and ${missing} is not.`, {
-      details: ["Set both, or neither: a run whose Caller passes one without the other fails."],
-      fix: [cmd],
-    });
-  }
+  if (idSet !== keySet) return halfSet(repo, settings, jobs);
   const failed = [];
   const unpassed = [];
+  const keyless = [];
   const unchecked = [...unread];
   const notes = [];
   for (const item of jobs) {
     const { stage, where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } = item;
+    // A Factory's build runs on the Launcher whatever its harness.
+    const agentPushes = stage === "implement" && !item.factory;
     if (hiddenWith || hiddenSecrets) {
       unchecked.push(`${where}: not checked: ${hiddenWith ?? hiddenSecrets}.`);
-    } else if (stage === "implement" && passesId === passesKey && unreadHarness?.(where)) {
+    } else if (environmentOnly && !item.factory && passesId && passesKey && takes("app_id")) {
+      const cannot = `${where}: not a Factory run, so it reads no ${ENVIRONMENT} environment secret`;
+      if (orgNote) unchecked.push(`${cannot}. ${orgNote}`);
+      else keyless.push(`${cannot}: its runs fail with "GitHub App half set".`);
+    } else if (agentPushes && passesId === passesKey && unreadHarness?.(where)) {
       unchecked.push(`${where}: not checked: its harness could not be read.`);
-    } else if (stage === "implement" && passesId === passesKey && onAction(where)) {
+    } else if (agentPushes && passesId === passesKey && onAction(where)) {
       // Half a pair still fails such a run, so that is left to the checks below.
       notes.push(
         `${where}: runs on claude-code-action, which pushes as the Claude GitHub App, ` +
@@ -142,8 +190,25 @@ export function checkGitHubApp(opts) {
   }
   if (failed.length) {
     return result(ID, TITLE, "fail", `${failed.length} Caller job(s) pass half of your App.`, {
-      details: [...failed, ...unpassed, ...unchecked, ...notes],
+      details: [...failed, ...keyless, ...unpassed, ...unchecked, ...notes],
     });
+  }
+  if (keyless.length) {
+    return result(
+      ID,
+      TITLE,
+      "warn",
+      `${keyless.length} Caller job(s) cannot read your App's key.`,
+      {
+        details: [
+          ...keyless,
+          "Without app_id and app_private_key, such a job pushes with the job token.",
+          ...unpassed,
+          ...unchecked,
+          ...notes,
+        ],
+      },
+    );
   }
   if (unpassed.length) {
     return result(ID, TITLE, "warn", `${unpassed.length} Caller job(s) do not use your App.`, {
@@ -162,6 +227,11 @@ export function checkGitHubApp(opts) {
     summary = `${set}, and each ${which} passes them.`;
   } else if (notes.length) {
     summary = `${set}; no Caller job uses them.`;
+  }
+  if (environmentOnly) {
+    notes.push(
+      `${APP_SECRET} is a ${ENVIRONMENT} environment secret: only a Factory run's jobs read it.`,
+    );
   }
   return result(ID, TITLE, "pass", summary, { details: notes });
 }
