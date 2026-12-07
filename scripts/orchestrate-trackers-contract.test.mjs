@@ -14,10 +14,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { SUPPORT_LEVELS, TRACKERS } from "../.claude/skills/orchestrate/config.mjs";
+import { SUPPORT_LEVELS, TRACKERS } from "../skills/orchestrate/config.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SKILL_DIR = join(root, ".claude/skills/orchestrate");
+const SKILL_DIR = join(root, "skills/orchestrate");
 const DIR = join(SKILL_DIR, "trackers");
 const read = (name) => readFileSync(join(DIR, name), "utf8");
 const LIST = readFileSync(join(SKILL_DIR, "TRACKERS.md"), "utf8");

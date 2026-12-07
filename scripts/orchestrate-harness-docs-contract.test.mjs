@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { HARNESSES } from "../.claude/skills/orchestrate/config.mjs";
+import { HARNESSES } from "../skills/orchestrate/config.mjs";
 
 test("the harness support table agrees with every harness catalog entry", () => {
   const doc = readFileSync(new URL("../docs/orchestrate.md", import.meta.url), "utf8");

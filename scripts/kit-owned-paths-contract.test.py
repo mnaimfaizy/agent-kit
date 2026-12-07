@@ -2,8 +2,10 @@
 
 A Kit-owned path is copied verbatim from one tag and replaced whole on upgrade.
 `kit-owned-paths.txt` at the repository root lists them; `docs/adopt.md`, the
-README quickstart, the getting-started copy step, and the future CLI all read
-it. The quickstart must delete each path before copying it, or files the kit
+README quickstart, the getting-started copy step, and the CLI all read it. A
+Portable skill's entry maps its source in `skills/<name>/` to the Consumer's
+`.claude/skills/<name>/` (format 2, ADR 0049); every other entry is copied
+from the same path. The quickstart must delete each path before copying it, or files the kit
 later removes linger after an upgrade, and it must never touch a Consumer's
 own skills next to the kit's in `.claude/skills/`.
 """
@@ -25,13 +27,30 @@ ENTRY = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*/$")
 ALLOWED_SHAPE = re.compile(
     r"^(?:\.claude/skills/[A-Za-z0-9._-]+/|\.github/(?:agent-runtime|agent-pipeline|security-audit|agent-review-response|agent-factory)/)$"
 )
+# A mapped entry: a Portable skill's source in skills/ and its Consumer folder, same name.
+MAPPED = re.compile(r"^skills/([A-Za-z0-9._-]+)/ -> \.claude/skills/([A-Za-z0-9._-]+)/$")
+FORMAT_LINE = "format-2: "
 ADOPT_SECTION = "## Copy Kit-owned paths from the same tag"
 ADOPT_BULLET = re.compile(r"^- `([^`]+/)`", re.MULTILINE)
 
 
-def manifest_entries() -> list[str]:
+def manifest_lines() -> list[str]:
     lines = KIT_OWNED.read_text(encoding="utf-8").splitlines()
     return [line for line in lines if line and not line.startswith("#")]
+
+
+def manifest_pairs() -> list[tuple[str, str]]:
+    """Every entry as (source in this repository, Consumer destination)."""
+    pairs = []
+    for line in manifest_lines()[1:]:
+        m = MAPPED.match(line)
+        pairs.append((f"skills/{m.group(1)}/", f".claude/skills/{m.group(2)}/") if m else (line, line))
+    return pairs
+
+
+def manifest_entries() -> list[str]:
+    """The Consumer destinations: what a Consumer deletes and copies fresh."""
+    return [dest for _, dest in manifest_pairs()]
 
 
 def adopt_copy_list() -> list[str]:
@@ -50,6 +69,17 @@ def copy_block(text: str, doc: str) -> str:
 def test_manifest_format_is_trivially_parseable() -> None:
     raw = KIT_OWNED.read_bytes()
     assert b"\r" not in raw, "kit-owned-paths.txt must use LF line endings"
+    lines = manifest_lines()
+    # Every CLI up to v1.0.0-beta.18 refuses any line that is not a path and
+    # quotes it: the format line comes first, so it is the line they quote.
+    assert lines and lines[0].startswith(FORMAT_LINE), f"kit-owned-paths.txt must start with '{FORMAT_LINE}...'"
+    assert "Update the agent-kit CLI first" in lines[0], "the format line must tell an older CLI's user what to do"
+    for line in lines[1:]:
+        m = MAPPED.match(line)
+        if m:
+            assert m.group(1) == m.group(2), f"kit-owned-paths.txt: {line!r} maps a skill to another name"
+        else:
+            assert " " not in line, f"kit-owned-paths.txt: {line!r} is neither a path nor a skills/ mapping"
     entries = manifest_entries()
     assert entries, "kit-owned-paths.txt lists no paths"
     for entry in entries:
@@ -75,10 +105,13 @@ def test_manifest_lists_the_expected_folders() -> None:
     # Every Portable skill shipped in this repository is Kit-owned, so a new
     # skill folder cannot ship without a manifest line. skills-list-contract.test.py
     # checks this too, and names every other skill list that is out of step.
-    shipped = {f".claude/skills/{d.name}/" for d in (ROOT / ".claude" / "skills").iterdir() if d.is_dir()}
-    assert skills == shipped, (
-        f"kit-owned-paths.txt skills {sorted(skills)} != .claude/skills/ folders {sorted(shipped)}"
-    )
+    shipped = {f".claude/skills/{d.name}/" for d in (ROOT / "skills").iterdir() if d.is_dir()}
+    assert skills == shipped, f"kit-owned-paths.txt skills {sorted(skills)} != skills/ folders {sorted(shipped)}"
+    # Each one is copied from its source in skills/, never through the
+    # .claude/skills symlink, which a tag's tree holds as a link, not files.
+    for source, dest in manifest_pairs():
+        if dest.startswith(".claude/skills/"):
+            assert source == dest.removeprefix(".claude/"), f"{dest} must be copied from skills/, not {source}"
     # Folder granularity, one skill per line: never the whole skills folder,
     # which would delete a Consumer's own skills on upgrade.
     assert ".claude/skills/" not in entries
@@ -87,18 +120,18 @@ def test_manifest_lists_the_expected_folders() -> None:
 
 
 def test_every_entry_is_an_existing_directory() -> None:
-    for entry in manifest_entries():
-        path = ROOT / entry
-        assert path.is_dir(), f"kit-owned-paths.txt: {entry} is not a directory in this repository"
-        assert any(path.iterdir()), f"kit-owned-paths.txt: {entry} is empty"
+    for source, _ in manifest_pairs():
+        path = ROOT / source
+        assert path.is_dir() and not path.is_symlink(), f"kit-owned-paths.txt: {source} is not a directory here"
+        assert any(path.iterdir()), f"kit-owned-paths.txt: {source} is empty"
 
 
 def test_every_entry_ships_in_the_release_snapshot() -> None:
     lines = SNAPSHOT_MANIFEST.read_text(encoding="utf-8").splitlines()
     snapshot = {line.strip() for line in lines if line.strip() and not line.startswith("#")}
     assert "kit-owned-paths.txt" in snapshot, "release-snapshot-manifest.txt must list kit-owned-paths.txt"
-    for entry in manifest_entries():
-        assert entry in snapshot, f"{entry} is Kit-owned but not in release-snapshot-manifest.txt"
+    for source, _ in manifest_pairs():
+        assert source in snapshot, f"{source} is Kit-owned but not in release-snapshot-manifest.txt"
 
 
 def test_adopt_copy_list_matches_the_manifest() -> None:
@@ -126,9 +159,13 @@ def test_copy_steps_read_the_manifest_and_delete_before_copying() -> None:
         assert "kit-owned-paths.txt" in block, f"{doc}: the copy step must read kit-owned-paths.txt"
         assert re.search(r"while read -r \w+", block), f"{doc}: the copy step must loop over the manifest"
         # BSD cp copies a source's contents when it ends in /; strip it first.
-        assert '"${path%/}"' in block, f"{doc}: strip the trailing / before cp"
+        assert '"${src%/}"' in block and '"${dest%/}"' in block, f"{doc}: strip the trailing / before cp"
+        # The format line is no path, and a mapped entry is `<source> -> <destination>`.
+        assert "-e '^format-'" in block, f"{doc}: skip the manifest's format line"
+        assert "while read -r src _ dest" in block, f"{doc}: read each entry's source and destination"
+        assert '"${path:-$src}"' in block, f"{doc}: an unmapped entry's destination is its source"
         rm = block.find('rm -rf "./$path"')
-        cp = block.find('cp -R "/tmp/agent-kit/$path"')
+        cp = block.find('cp -R "/tmp/agent-kit/$src" "./$path"')
         assert rm != -1, f"{doc}: the copy step must delete each path first"
         assert cp != -1, f"{doc}: the copy step must copy each path from the tag clone"
         assert rm < cp, f"{doc}: the copy step must delete each path before copying it"

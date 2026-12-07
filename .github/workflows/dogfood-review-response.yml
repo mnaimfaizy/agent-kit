@@ -56,6 +56,12 @@ jobs:
       # dogfood-agent-pipeline.yml.
       allowlist_actors: '["mnaimfaizy"]'
       trigger_label: "agent:address-review"
+      # The skill's source in this repository (ADR 0049): `git cat-file blob`
+      # reads a symlink's target path, not the file, so never the default.
+      skill_path: skills/address-pr-review/SKILL.md
+      # Portable skills' sources (ADR 0049). In a Consumer they sit under
+      # .claude/, which is always protected; here .claude/skills is a link to them.
+      extra_protected_paths: skills
       pr_number: ${{ github.event_name == 'pull_request' && format('{0}', github.event.pull_request.number) || inputs.pr_number }}
       # reviewer_logins is left at its default, github-actions (the kit's own
       # reviewer); keep it equal to response_reviewer_logins in

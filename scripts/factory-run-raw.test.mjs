@@ -12,7 +12,7 @@ import { afterEach, test } from "node:test";
 import {
   rawExpiry as skillRawExpiry,
   signRequest as skillSign,
-} from "../.claude/skills/orchestrate/records.mjs";
+} from "../skills/orchestrate/records.mjs";
 import { uploadRawFolder, rawPrefixOf } from "../cli/src/factory/run/raw.mjs";
 import { createS3, rawExpiry, signRequest } from "../cli/src/factory/run/s3.mjs";
 import { readSinks } from "../cli/src/factory/run/secrets.mjs";

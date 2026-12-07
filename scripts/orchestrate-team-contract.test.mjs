@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
-const SKILL_DIR = ".claude/skills/orchestrate";
+const SKILL_DIR = "skills/orchestrate";
 const SKILL = read(`${SKILL_DIR}/SKILL.md`);
 const TEAM = read(`${SKILL_DIR}/TEAM.md`);
 const TRACKERS = read(`${SKILL_DIR}/TRACKERS.md`);
@@ -695,13 +695,13 @@ const {
   TRACKERS: TRACKER_VALUES,
   TRACKER_HOSTS,
   TEAM_STATES,
-} = await import("../.claude/skills/orchestrate/config.mjs");
+} = await import("../skills/orchestrate/config.mjs");
 
 describe("docs/orchestrate.md: the Team Run's facts match the skill", () => {
   it("links both tracker files in the skill-files list", () => {
     const files = DOC.slice(0, DOC.indexOf("\n## What it does"));
-    assert.match(files, /\(\.\.\/\.claude\/skills\/orchestrate\/trackers\/github\.md\)/);
-    assert.match(files, /\(\.\.\/\.claude\/skills\/orchestrate\/trackers\/gitlab\.md\)/);
+    assert.match(files, /\(\.\.\/skills\/orchestrate\/trackers\/github\.md\)/);
+    assert.match(files, /\(\.\.\/skills\/orchestrate\/trackers\/gitlab\.md\)/);
     assert.match(files, /on GitHub and on GitLab/);
   });
 

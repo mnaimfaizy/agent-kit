@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { parseQaHeader, qaStageCheck } from "../cli/src/factory/checks/qa.mjs";
 import { validStageCheck } from "../cli/src/factory/checks/stage-check.mjs";
-import { parseHeader } from "../.claude/skills/manual-qa/report.mjs";
+import { parseHeader } from "../skills/manual-qa/report.mjs";
 
 const DIR = new URL("./fixtures/factory/qa/", import.meta.url);
 const fixtures = readdirSync(DIR)

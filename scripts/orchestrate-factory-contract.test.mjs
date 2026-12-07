@@ -7,11 +7,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { FACTORY_MODE, HARNESSES } from "../.claude/skills/orchestrate/config.mjs";
+import { FACTORY_MODE, HARNESSES } from "../skills/orchestrate/config.mjs";
 import { OUTBOX_KINDS, RESULTS } from "../cli/src/factory/outbox/check.mjs";
 import { MARKER_FILE, SNAPSHOT_FILE } from "../cli/src/factory/snapshot/write.mjs";
 
-const SKILL_DIR = new URL("../.claude/skills/orchestrate/", import.meta.url);
+const SKILL_DIR = new URL("../skills/orchestrate/", import.meta.url);
 const read = (path) => readFileSync(new URL(path, SKILL_DIR), "utf8");
 const SKILL = read("SKILL.md");
 const FACTORY = read("FACTORY.md");

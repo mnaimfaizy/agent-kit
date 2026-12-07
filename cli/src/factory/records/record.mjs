@@ -4,7 +4,7 @@
 // file, and the head's Stage check. The record has no cost field and no free text.
 //
 // The orchestrate skill's safe-field check (`checkRecord` in
-// .claude/skills/orchestrate/records.mjs) is the authority on what may be kept;
+// skills/orchestrate/records.mjs) is the authority on what may be kept;
 // `checkStageRecord` below is this job's own copy, run before every write, and
 // scripts/factory-record.test.mjs holds the two in step. The job installs the
 // published CLI and cannot import the skill.

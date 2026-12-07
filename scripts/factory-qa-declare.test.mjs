@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { parseHeader, parseSummary } from "../.claude/skills/manual-qa/report.mjs";
+import { parseHeader, parseSummary } from "../skills/manual-qa/report.mjs";
 import { parseQaHeader, qaStageCheck, QA_REPORT_MARKER } from "../cli/src/factory/checks/qa.mjs";
 import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
 import { runQaDeclare } from "../cli/src/factory/qa/command.mjs";

@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { GUARDED, decidePush, pushRef } from "../.github/agent-runtime/guard-implementer-push.mjs";
+import { parseKitOwnedPaths } from "../cli/src/kit-owned-paths.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readRepo = (...parts) => readFileSync(join(root, ...parts), "utf8").replace(/\r\n/g, "\n");
@@ -85,10 +86,7 @@ describe("implementer push guard contract", () => {
   });
 
   it("guards every kit-owned .github/ path, and still lets the implementer change skills", () => {
-    const kitOwned = readRepo("kit-owned-paths.txt")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line && !line.startsWith("#"));
+    const kitOwned = parseKitOwnedPaths(readRepo("kit-owned-paths.txt"));
     const github = kitOwned.filter((path) => path.startsWith(".github/"));
     assert.ok(github.length > 0, "kit-owned-paths.txt lists .github/ paths");
     for (const path of github) {

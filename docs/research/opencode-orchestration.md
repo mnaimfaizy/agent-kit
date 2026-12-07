@@ -1,6 +1,6 @@
 # OpenCode: worktrees, parallel agents, and the `orchestrate` verbs
 
-Research for the `orchestrate` skill ([HARNESSES.md](../../.claude/skills/orchestrate/HARNESSES.md)): how OpenCode runs agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto it.
+Research for the `orchestrate` skill ([HARNESSES.md](../../skills/orchestrate/HARNESSES.md)): how OpenCode runs agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto it.
 
 - **Read on:** 2026-11-14. OpenCode's docs pages carry no publish date or version, so a fact from a docs page is dated by the read and by the release current that day: **v2.3.0** (released 2026-11-13, [release notes](https://github.com/anomalyco/opencode/releases/tag/v2.3.0)).
 - **Two product lines.** OpenCode 2 (first tag `v2.0.0`, committed 2026-09-11; GitHub releases from v2.2.0, 2026-10-27) is current, and its docs are at `opencode.ai/docs/...`. OpenCode 1 is still released (latest v1.19.5, 2026-10-28) and its docs moved to `opencode.ai/v1/docs/...`. The two "are no longer installed side by side by default" ([Migrate from V1](https://opencode.ai/docs/migrate-v1)). This study is about **v2** unless a line says v1.

@@ -122,6 +122,8 @@ jobs:
       effort: ${{ vars.AGENT_KIT_SECURITY_AUDIT_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
       threat_model_path: "security/threat-model.md"
       findings_ledger_path: "security/findings-ledger.md"
+      # The skill's source in this repository (ADR 0049), not the default path through a symlink.
+      skill_dir: skills/security-audit
       pr_number: ${{ needs.target.outputs.pr_number }}
       head_sha: ${{ needs.target.outputs.head_sha }}
       base_sha: ${{ needs.target.outputs.base_sha }}

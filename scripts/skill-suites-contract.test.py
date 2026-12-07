@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 PACKAGE = ROOT / "package.json"
-SKILL_SUITES = ".claude/skills/*/*.test.mjs"
+SKILL_SUITES = "skills/*/*.test.mjs"
 
 
 def test_ci_runs_every_skill_suite() -> None:
@@ -26,7 +26,7 @@ def test_npm_test_runs_every_skill_suite() -> None:
 
 
 def test_skills_with_scripts_ship_suites() -> None:
-    for skill in sorted((ROOT / ".claude" / "skills").iterdir()):
+    for skill in sorted((ROOT / "skills").iterdir()):
         if not skill.is_dir():
             continue
         scripts = [p for p in skill.glob("*.mjs") if not p.name.endswith(".test.mjs")]

@@ -27,7 +27,7 @@ def read(path: Path) -> str:
 def test_whole_kit_manifest_covers_required_areas() -> None:
     data = read(MANIFEST)
     assert ".github/workflows/" in data
-    assert ".claude/skills/" in data
+    assert "\nskills/" in data
     assert "docs/" in data
     assert "workflows-archive/copilot/" in data
 

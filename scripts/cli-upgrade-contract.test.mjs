@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -26,7 +27,11 @@ import { PassThrough } from "node:stream";
 import { sanitizeLine } from "../cli/src/checks/result.mjs";
 import { main } from "../cli/src/cli.mjs";
 import { RUNTIME_CLIS, runnerFor, systemRunner } from "../cli/src/exec.mjs";
-import { ALLOWED_SHAPE, parseKitOwnedPaths } from "../cli/src/kit-owned-paths.mjs";
+import {
+  ALLOWED_SHAPE,
+  parseKitOwnedManifest,
+  parseKitOwnedPaths,
+} from "../cli/src/kit-owned-paths.mjs";
 import { openKitRepo, openKitTag } from "../cli/src/kit-tag.mjs";
 import { terminalPrompt } from "../cli/src/prompt.mjs";
 import { caseCollisions, checkSafePath, fileDirConflicts } from "../cli/src/safe-paths.mjs";
@@ -43,6 +48,18 @@ const BAD = {
   badManifest: "v1.0.0-alpha.24",
   fileDir: "v1.0.0-alpha.25",
 };
+// A tag whose manifest maps Portable skills from skills/ (format 2, ADR 0049),
+// and one whose manifest is a format newer than this CLI reads.
+const MAPPED = "v1.0.0-alpha.13";
+const TOO_NEW = "v1.0.0-alpha.26";
+const MAPPED_MANIFEST = [
+  "# manifest",
+  "format-2: older agent-kit CLIs stop here. Update the agent-kit CLI first, then run upgrade again.",
+  "skills/code-review/ -> .claude/skills/code-review/",
+  "skills/new-skill/ -> .claude/skills/new-skill/",
+  ".github/agent-runtime/",
+  "",
+].join("\n");
 // A file at one tag that is a folder at the next.
 const FILE_AT = "v1.0.0-alpha.30";
 const FOLDER_AT = "v1.0.0-alpha.31";
@@ -199,6 +216,29 @@ before(() => {
   plumbTag(kit, TO, FOLDER_AT, ({ run, blob }) =>
     add(run, "100644", blob("now in a folder\n"), ".github/agent-runtime/x/y"),
   );
+  // The kit's own layout: sources in skills/, .claude/skills a symlink to .agents/skills.
+  plumbTag(kit, TO, MAPPED, ({ run, blob }) => {
+    run(
+      "update-index",
+      "--force-remove",
+      ".claude/skills/code-review/SKILL.md",
+      ".claude/skills/new-skill/SKILL.md",
+    );
+    add(run, "100644", blob(MAPPED_MANIFEST), "kit-owned-paths.txt");
+    add(run, "100644", blob("# code review mapped\n"), "skills/code-review/SKILL.md");
+    add(run, "100644", blob("# new skill mapped\n"), "skills/new-skill/SKILL.md");
+    add(run, "120000", blob("../../skills/code-review"), ".agents/skills/code-review");
+    add(run, "120000", blob("../../skills/new-skill"), ".agents/skills/new-skill");
+    add(run, "120000", blob("../.agents/skills"), ".claude/skills");
+  });
+  plumbTag(kit, MAPPED, TOO_NEW, ({ run, blob }) =>
+    add(
+      run,
+      "100644",
+      blob(MAPPED_MANIFEST.replace("format-2:", "format-3:")),
+      "kit-owned-paths.txt",
+    ),
+  );
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -338,6 +378,39 @@ describe("upgrade: the happy path", () => {
   });
 });
 
+describe("upgrade: to a tag that maps skills from skills/ (format 2)", () => {
+  let dir;
+  let res;
+  before(async () => {
+    dir = makeConsumer();
+    res = await upgrade(dir, ["--tag", MAPPED, "--yes"]);
+  });
+
+  it("exits 0 and doctor finds the Kit-owned paths matching the tag", () => {
+    assert.equal(res.code, 0, res.text);
+    assert.match(res.text, /PASS {2}Kit-owned paths match the pinned tag/);
+  });
+
+  it("copies each skill from its source into the Consumer's .claude/skills/", () => {
+    assert.equal(read(dir, ".claude/skills/code-review/SKILL.md"), "# code review mapped\n");
+    assert.equal(existsSync(join(dir, ".claude/skills/code-review/notes")), false);
+    assert.equal(read(dir, ".claude/skills/new-skill/SKILL.md"), "# new skill mapped\n");
+    assert.equal(existsSync(join(dir, ".claude/skills/old-skill")), false);
+    assert.equal(read(dir, ".claude/skills/mine/SKILL.md"), "# my own skill\n");
+  });
+
+  it("writes nothing at the source paths or the kit's own symlinks", () => {
+    assert.equal(existsSync(join(dir, "skills")), false);
+    assert.equal(existsSync(join(dir, ".agents")), false);
+    assert.equal(lstatSync(join(dir, ".claude/skills")).isDirectory(), true);
+  });
+
+  it("names the Consumer destinations in its plan", () => {
+    assert.match(res.text, /\.claude\/skills\/code-review\/ \(1 file\)/);
+    assert.doesNotMatch(res.text, /^ {2}skills\//m);
+  });
+});
+
 describe("upgrade: refusals change nothing", () => {
   const refused = async (dir, args, pattern, extra) => {
     const before = snapshot(dir);
@@ -361,6 +434,15 @@ describe("upgrade: refusals change nothing", () => {
       dir,
       undefined,
       /v1\.0\.0-alpha\.10 has no kit-owned-paths\.txt.*blob\/v1\.0\.0-alpha\.10\/docs\/adopt\.md/,
+    );
+  });
+
+  it("refuses a manifest format newer than the CLI reads, telling the user to update it", async () => {
+    const dir = makeConsumer();
+    await refused(
+      dir,
+      ["--tag", TOO_NEW, "--yes"],
+      /format 3, newer than this CLI reads.*update the CLI first/,
     );
   });
 
@@ -792,7 +874,63 @@ describe("the shipped manifest", () => {
       .split("\n")
       .map((l) => l.replace(/\r$/, ""))
       .filter((l) => l && !l.startsWith("#"));
-    assert.deepEqual(parseKitOwnedPaths(text, { forDeletion: true }), listed);
+    assert.deepEqual(
+      parseKitOwnedPaths(text, { forDeletion: true }),
+      listed.filter((l) => !l.startsWith("format-")).map((l) => l.split(" -> ").at(-1)),
+    );
+  });
+
+  it("stops an older CLI with a line that tells the user to update it first", () => {
+    // The parser every CLI up to v1.0.0-beta.18 ships: any line that is not a
+    // permitted Kit-owned path is refused, quoted.
+    const legacyParse = (text) => {
+      const legacyShape =
+        /^(?:\.claude\/skills\/[A-Za-z0-9._-]+\/|\.github\/(?:agent-runtime|agent-pipeline|security-audit|agent-review-response|agent-factory)\/)$/;
+      for (const raw of text.split("\n")) {
+        const line = raw.replace(/\r$/, "");
+        if (!line || line.startsWith("#")) continue;
+        if (!legacyShape.test(line)) {
+          throw new Error(
+            `kit-owned-paths.txt: ${JSON.stringify(line)} is not a permitted Kit-owned path`,
+          );
+        }
+      }
+    };
+    const text = readFileSync(new URL("../kit-owned-paths.txt", import.meta.url), "utf8");
+    assert.throws(() => legacyParse(text), /"format-2:[^"]*Update the agent-kit CLI first/);
+  });
+
+  it("maps every Portable skill from skills/<name>/ to .claude/skills/<name>/", () => {
+    const text = readFileSync(new URL("../kit-owned-paths.txt", import.meta.url), "utf8");
+    const skills = parseKitOwnedManifest(text).filter((e) => e.source.startsWith("skills/"));
+    assert.ok(skills.length > 0);
+    for (const { source, destination } of skills) {
+      assert.equal(destination, `.claude/${source}`);
+    }
+  });
+
+  it("refuses a mapping before the format line, to another name, or to another place", () => {
+    for (const bad of [
+      "skills/a/ -> .claude/skills/a/\n",
+      "format-2: x\nskills/a/ -> .claude/skills/b/\n",
+      "format-2: x\nskills/a/ -> .github/agent-runtime/\n",
+      "format-2: x\ndocs/ -> .claude/skills/docs/\n",
+      "format-2: x\nskills/../ -> .claude/skills/x/\n",
+      "format-2: x\nskills/../ -> .claude/skills/../\n",
+      "format-2: x\nskills/./ -> .claude/skills/./\n",
+      "format-2: x\nskills/.git/ -> .claude/skills/.git/\n",
+    ]) {
+      assert.throws(() => parseKitOwnedManifest(bad), /is not a permitted Kit-owned path/, bad);
+      assert.throws(
+        () => parseKitOwnedManifest(bad, { forDeletion: false }),
+        /is not a permitted Kit-owned path/,
+        bad,
+      );
+    }
+    assert.throws(
+      () => parseKitOwnedManifest(".github/agent-runtime/\nformat-2: x\n"),
+      /format line must come before every path/,
+    );
   });
 
   it("still refuses paths upgrade may not delete", () => {

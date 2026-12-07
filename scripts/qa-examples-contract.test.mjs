@@ -11,8 +11,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import * as planAdapter from "../.claude/skills/qa-plan/adapter.mjs";
-import * as runAdapter from "../.claude/skills/manual-qa/adapter.mjs";
+import * as planAdapter from "../skills/qa-plan/adapter.mjs";
+import * as runAdapter from "../skills/manual-qa/adapter.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(root, p), "utf8");

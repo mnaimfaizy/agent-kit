@@ -40,6 +40,8 @@ jobs:
       allowlist_actors: '["mnaimfaizy"]'
       threat_model_path: "security/threat-model.md"
       findings_ledger_path: "security/findings-ledger.md"
+      # The skill's source in this repository (ADR 0049), not the default path through a symlink.
+      skill_dir: skills/security-audit
       pr_number: ${{ github.event.pull_request.number && format('{0}', github.event.pull_request.number) || '' }}
       head_sha: ${{ github.event.pull_request.head.sha || '' }}
       base_sha: ${{ github.event.pull_request.base.sha || '' }}

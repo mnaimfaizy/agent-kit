@@ -61,7 +61,7 @@ function listedSteps(text) {
 }
 
 for (const skill of ["qa-plan", "manual-qa"]) {
-  const SKILL = read(`.claude/skills/${skill}/SKILL.md`);
+  const SKILL = read(`skills/${skill}/SKILL.md`);
 
   describe(`${skill}: Run from an autonomous brief`, () => {
     it("has the section, before the workflow, so a brief's reader meets it first", () => {
@@ -101,7 +101,7 @@ for (const skill of ["qa-plan", "manual-qa"]) {
 }
 
 describe("qa-plan: what replaces each wait", () => {
-  const SKILL = read(".claude/skills/qa-plan/SKILL.md");
+  const SKILL = read("skills/qa-plan/SKILL.md");
   const text = section(SKILL, HEADING);
   const row = (n) => text.split("\n").find((line) => new RegExp(`^\\|\\s*${n}\\s*\\|`).test(line));
 
@@ -155,7 +155,7 @@ describe("qa-plan: what replaces each wait", () => {
 });
 
 describe("manual-qa: what replaces each wait", () => {
-  const SKILL = read(".claude/skills/manual-qa/SKILL.md");
+  const SKILL = read("skills/manual-qa/SKILL.md");
   const text = section(SKILL, HEADING);
   const row = (n) => text.split("\n").find((line) => new RegExp(`^\\|\\s*${n}\\s*\\|`).test(line));
 
@@ -257,7 +257,7 @@ describe("manual-qa: what replaces each wait", () => {
 });
 
 describe("qa-plan: --answers in the invocation", () => {
-  const SKILL = read(".claude/skills/qa-plan/SKILL.md");
+  const SKILL = read("skills/qa-plan/SKILL.md");
 
   it("puts --answers in the argument hint", () => {
     const hint = /^argument-hint: "(.+)"$/m.exec(SKILL)[1];

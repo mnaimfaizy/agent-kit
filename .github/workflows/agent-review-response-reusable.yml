@@ -86,6 +86,11 @@ on:
         required: false
         type: string
         default: ""
+      skill_path:
+        description: "Path to the address-pr-review skill's `SKILL.md`, relative to the repository root, read from the default branch's tip like the trusted script. It must be a regular file there, not reached through a symlink: `git cat-file` does not follow one."
+        required: false
+        type: string
+        default: ".claude/skills/address-pr-review/SKILL.md"
       setup_commands:
         description: "Caller-owned setup (toolchain, dependencies), as for the implementer; see examples/setup-presets/. npm, pnpm and Yarn 2+ install scripts are always off. Code the job runs: never build it from issue or PR text. On the Launcher's path it runs in `sandbox_image`, in a setup container of its own, before the network cut, with egress to `setup_registries` alone; the workspace it leaves, with its dependency folders, and the `setup_paths` cross to the agent's fresh container, while system-wide installs and environment variables do not. On the claude-code-action path it runs on the runner."
         required: false
@@ -637,6 +642,7 @@ jobs:
       # checkout executes nothing, and every step before setup is the kit's.
       - name: Stage the trusted runtime outside the workspace
         env:
+          SKILL_PATH: ${{ inputs.skill_path }}
           VERIFY: ${{ inputs.verify_commands }}
           FORMAT: ${{ inputs.format_commands }}
         shell: bash
@@ -659,7 +665,13 @@ jobs:
           mkdir "$STAGED"
           git cat-file blob "$TRUSTED_SHA:.github/agent-review-response/review-response.mjs" \
             > "$STAGED/review-response.mjs"
-          git cat-file blob "$TRUSTED_SHA:.claude/skills/address-pr-review/SKILL.md" \
+          case "$SKILL_PATH" in
+            ''|/*|*..*|*' '*|*:*)
+              echo "skill_path must be a plain path from the repository root: $SKILL_PATH" >&2
+              exit 1
+              ;;
+          esac
+          git cat-file blob "$TRUSTED_SHA:$SKILL_PATH" \
             > "$STAGED/SKILL.md"
           test -s "$STAGED/review-response.mjs"
           test -s "$STAGED/SKILL.md"
@@ -1128,6 +1140,7 @@ jobs:
           ALLOWLIST: ${{ needs.gate.outputs.allowlist }}
           REVIEWER_LOGINS: ${{ needs.gate.outputs.reviewer_logins }}
           EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+          SKILL_PATH: ${{ inputs.skill_path }}
           VERIFY: ${{ inputs.verify_commands }}
           FORMAT: ${{ inputs.format_commands }}
         shell: bash
@@ -1151,7 +1164,13 @@ jobs:
           mkdir "$STAGED" "$IN"
           git cat-file blob "$TRUSTED_SHA:.github/agent-review-response/review-response.mjs" \
             > "$STAGED/review-response.mjs"
-          git cat-file blob "$TRUSTED_SHA:.claude/skills/address-pr-review/SKILL.md" \
+          case "$SKILL_PATH" in
+            ''|/*|*..*|*' '*|*:*)
+              echo "skill_path must be a plain path from the repository root: $SKILL_PATH" >&2
+              exit 1
+              ;;
+          esac
+          git cat-file blob "$TRUSTED_SHA:$SKILL_PATH" \
             > "$STAGED/SKILL.md"
           test -s "$STAGED/review-response.mjs"
           test -s "$STAGED/SKILL.md"

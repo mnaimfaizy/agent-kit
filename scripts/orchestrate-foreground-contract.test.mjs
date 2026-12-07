@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
-const SKILL_DIR = ".claude/skills/orchestrate";
+const SKILL_DIR = "skills/orchestrate";
 const BRIEF = read(`${SKILL_DIR}/BRIEF.md`);
 const DESKTOP = read(`${SKILL_DIR}/harnesses/claude-code-desktop.md`);
 

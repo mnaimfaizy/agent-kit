@@ -2,24 +2,32 @@
 # upgrade (delete, then copy fresh). Never edit them; see GLOSSARY.md.
 # Your own skills next to these in .claude/skills/ are never touched.
 #
-# Format, kept trivially parseable (the README quickstart, docs/adopt.md and
+# Format 2, kept trivially parseable (the README quickstart, docs/adopt.md and
 # the CLI read this file from a tag):
-# - one path per line, relative to the repository root, ending in /
+# - the first line that is not a comment is the format line; a CLI older than
+#   format 2 refuses it, quoting it, so it says what to do
+# - then one entry per line, relative to the repository root, ending in /:
+#   - `<path>/`: copied from the same path in the tag
+#   - `skills/<name>/ -> .claude/skills/<name>/`: a Portable skill, copied
+#     from its source in skills/ into .claude/skills/ (ADR 0049)
 # - lines starting with # are comments; blank lines are ignored
-# - no globs, no spaces, no inline comments
-# First shipped in v1.0.0-alpha.11; earlier tags have no such file.
+# - no globs, no inline comments
+# First shipped in v1.0.0-alpha.11; earlier tags have no such file. Format 2
+# from the release that moved Portable skills into skills/.
 
-.claude/skills/code-review/
-.claude/skills/security-audit/
-.claude/skills/security-finding-triage/
-.claude/skills/security-response/
-.claude/skills/explainer/
-.claude/skills/instruction-drift-audit/
-.claude/skills/qa-plan/
-.claude/skills/manual-qa/
-.claude/skills/plain-prose/
-.claude/skills/orchestrate/
-.claude/skills/address-pr-review/
+format-2: older agent-kit CLIs stop here. Update the agent-kit CLI first, then run upgrade again.
+
+skills/code-review/ -> .claude/skills/code-review/
+skills/security-audit/ -> .claude/skills/security-audit/
+skills/security-finding-triage/ -> .claude/skills/security-finding-triage/
+skills/security-response/ -> .claude/skills/security-response/
+skills/explainer/ -> .claude/skills/explainer/
+skills/instruction-drift-audit/ -> .claude/skills/instruction-drift-audit/
+skills/qa-plan/ -> .claude/skills/qa-plan/
+skills/manual-qa/ -> .claude/skills/manual-qa/
+skills/plain-prose/ -> .claude/skills/plain-prose/
+skills/orchestrate/ -> .claude/skills/orchestrate/
+skills/address-pr-review/ -> .claude/skills/address-pr-review/
 .github/agent-runtime/
 .github/agent-pipeline/
 .github/security-audit/

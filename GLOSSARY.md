@@ -81,7 +81,7 @@ A run on a harness whose Support Level is below what a Stage requires, made on p
 _Avoid_: trial run, test run, override
 
 **Portable skill**:
-An agent skill vendored in Agent-kit that a Consumer copies into `.claude/skills/` unchanged, and that a Skill installer may install on its own.
+An agent skill vendored in Agent-kit, with its source in `skills/<name>/`, that a Consumer copies into `.claude/skills/` unchanged, and that a Skill installer may install on its own.
 _Avoid_: kit skill, core skill
 
 **User-scope skill**:
@@ -93,7 +93,7 @@ A Portable skill that works only inside a repository holding its supporting file
 _Avoid_: local skill, project skill
 
 **Maintainer skill**:
-An agent skill Agent-kit keeps for work on its own repository and never ships, so a Consumer never copies it and a Skill installer never offers it.
+An agent skill Agent-kit keeps for work on its own repository and never ships, so a Consumer never copies it and a Skill installer never offers it. It lives in `.agents/skills/<name>/` and declares `metadata.internal: true` ([ADR 0049](docs/adr/0049-portable-skills-live-in-skills-and-maintainer-skills-in-dot-agents-skills.md)).
 _Avoid_: internal skill, repo skill, own skill
 
 **Kit-owned path**:
@@ -105,7 +105,7 @@ A self-contained HTML page, produced by the `explainer` Portable skill, that let
 _Avoid_: design page, onboarding page
 
 **Upstream Brief**:
-A dated, cited report, produced by the `instruction-drift-audit` Portable skill, comparing a repository's own agent instructions to the official upstream documentation for the Ecosystems a human names. The skill's other terms (Ecosystem, Baseline, Horizon, Instruction Claim, Upstream Finding, Evidence, Upstream Opportunity, Incidental Observation) are defined in its [`DESIGN.md`](.claude/skills/instruction-drift-audit/DESIGN.md#glossary).
+A dated, cited report, produced by the `instruction-drift-audit` Portable skill, comparing a repository's own agent instructions to the official upstream documentation for the Ecosystems a human names. The skill's other terms (Ecosystem, Baseline, Horizon, Instruction Claim, Upstream Finding, Evidence, Upstream Opportunity, Incidental Observation) are defined in its [`DESIGN.md`](skills/instruction-drift-audit/DESIGN.md#glossary).
 _Avoid_: upgrade plan, dependency audit
 
 **Companion skill**:
@@ -189,7 +189,7 @@ _Avoid_: security board, advisory run, triage session
 
 ### Manual QA
 
-The `qa-plan` and `manual-qa` Portable skills; why they are two skills: [ADR 0003](docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md); how an autonomous `orchestrate` run follows them from a brief: [ADR 0032](docs/adr/0032-autonomous-qa-handover-nothing-asked-mid-run.md), which supersedes ADR 0013. Each skill's `DESIGN.md` ([`qa-plan`](.claude/skills/qa-plan/DESIGN.md#glossary), [`manual-qa`](.claude/skills/manual-qa/DESIGN.md#glossary)) carries the same definitions, word for word, so the skill keeps them when it is installed alone; `scripts/qa-glossary-contract.test.py` keeps the three the same.
+The `qa-plan` and `manual-qa` Portable skills; why they are two skills: [ADR 0003](docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md); how an autonomous `orchestrate` run follows them from a brief: [ADR 0032](docs/adr/0032-autonomous-qa-handover-nothing-asked-mid-run.md), which supersedes ADR 0013. Each skill's `DESIGN.md` ([`qa-plan`](skills/qa-plan/DESIGN.md#glossary), [`manual-qa`](skills/manual-qa/DESIGN.md#glossary)) carries the same definitions, word for word, so the skill keeps them when it is installed alone; `scripts/qa-glossary-contract.test.py` keeps the three the same.
 
 **QA Plan**:
 The Markdown file `qa-plan` writes for one pull request at one head, in the format its `ANATOMY.md` gives, carrying only the Residue and runnable from the plan alone.
@@ -273,7 +273,7 @@ _Avoid_: environment, stage
 
 ### Hosted targets
 
-How a `url` QA target names more than one address, and who confirms each: the terms [`manual-qa`](.claude/skills/manual-qa/SKILL.md) and the `orchestrate` Dispatch Plan share. `manual-qa` alone carries them, in its [`DESIGN.md`](.claude/skills/manual-qa/DESIGN.md#glossary), word for word, since it uses them; `scripts/qa-glossary-contract.test.py` keeps the two the same.
+How a `url` QA target names more than one address, and who confirms each: the terms [`manual-qa`](skills/manual-qa/SKILL.md) and the `orchestrate` Dispatch Plan share. `manual-qa` alone carries them, in its [`DESIGN.md`](skills/manual-qa/DESIGN.md#glossary), word for word, since it uses them; `scripts/qa-glossary-contract.test.py` keeps the two the same.
 
 **Host candidate**:
 A hosted address that a QA config lists under `run.hosts`. No config key confirms a hosted address, so it counts as a host only once the human types it, per host and per run (in chat, or in an approved-QA run's Dispatch Plan), and `adapter.mjs host` gives `hosted`.
@@ -285,7 +285,7 @@ _Avoid_: backend, microservice, a suite's `services`
 
 ### Orchestration
 
-The `orchestrate` Portable skill; why it is a core plus a per-repository config: [ADR 0004](docs/adr/0004-orchestrate-is-a-core-plus-a-config.md). The skill's [`DESIGN.md`](.claude/skills/orchestrate/DESIGN.md#glossary) carries the same definitions, word for word, so the skill keeps them when it is installed alone; `scripts/orchestrate-glossary-contract.test.py` keeps the two the same. "Live Session" is always written in full: a **Session** alone is a QA term.
+The `orchestrate` Portable skill; why it is a core plus a per-repository config: [ADR 0004](docs/adr/0004-orchestrate-is-a-core-plus-a-config.md). The skill's [`DESIGN.md`](skills/orchestrate/DESIGN.md#glossary) carries the same definitions, word for word, so the skill keeps them when it is installed alone; `scripts/orchestrate-glossary-contract.test.py` keeps the two the same. "Live Session" is always written in full: a **Session** alone is a QA term.
 
 **Chief of Staff**:
 The session that runs `orchestrate`: it analyses the work, proposes the Dispatch Plan, hands out each Delegation, relays every Decision Request (or, in an autonomous run, makes a Ruling on those it may) and verifies every report, and never does a Delegation's work or merges.
@@ -545,7 +545,7 @@ _Avoid_: stage (a Stage is one agent run), level, autonomy level
 
 ### Review response
 
-The `address-pr-review` Portable skill, which answers the code review on a pull request. Its [`DESIGN.md`](.claude/skills/address-pr-review/DESIGN.md#glossary) carries the same definitions, so the skill keeps them when it is installed alone. **Handoff** names the Auto mode that the Review response First-class flow adds; the skill alone has none.
+The `address-pr-review` Portable skill, which answers the code review on a pull request. Its [`DESIGN.md`](skills/address-pr-review/DESIGN.md#glossary) carries the same definitions, so the skill keeps them when it is installed alone. **Handoff** names the Auto mode that the Review response First-class flow adds; the skill alone has none.
 
 **Review responder**:
 The agent addressing a review.

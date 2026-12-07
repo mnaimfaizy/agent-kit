@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { checkRecord } from "../.claude/skills/orchestrate/records.mjs";
+import { checkRecord } from "../skills/orchestrate/records.mjs";
 import {
   buildEngineRecord,
   delegationRunIdOf,

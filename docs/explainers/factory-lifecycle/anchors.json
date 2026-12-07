@@ -615,7 +615,7 @@
       "start": "function stagedBar(tasks, bar = STAGED_BAR) {",
       "end": "];"
     },
-    "cli/src/factory/run/command.mjs:215-223": {
+    "cli/src/factory/run/command.mjs:216-224": {
       "file": "cli/src/factory/run/command.mjs",
       "start": "// Each Stage the engine runs on every task (plan, build, review, security) has its harness",
       "end": "}"

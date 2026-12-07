@@ -48,17 +48,17 @@ docs/patterns/planning-chain.md
 .github/agent-factory/
 .github/workflows-archive/copilot/
 
-.claude/skills/code-review/
-.claude/skills/security-audit/
-.claude/skills/security-finding-triage/
-.claude/skills/security-response/
-.claude/skills/explainer/
-.claude/skills/instruction-drift-audit/
-.claude/skills/qa-plan/
-.claude/skills/manual-qa/
-.claude/skills/plain-prose/
-.claude/skills/orchestrate/
-.claude/skills/address-pr-review/
+skills/code-review/
+skills/security-audit/
+skills/security-finding-triage/
+skills/security-response/
+skills/explainer/
+skills/instruction-drift-audit/
+skills/qa-plan/
+skills/manual-qa/
+skills/plain-prose/
+skills/orchestrate/
+skills/address-pr-review/
 
 examples/security-audit-caller.yml
 examples/deep-scan-caller.yml
