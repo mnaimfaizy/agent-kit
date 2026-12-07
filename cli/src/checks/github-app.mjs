@@ -159,11 +159,13 @@ export function checkGitHubApp(opts) {
   const notes = [];
   for (const item of jobs) {
     const { stage, where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } = item;
+    // With app_id and no key a run fails whatever an unread organization secret holds.
+    const halfAnyway = Boolean(orgNote) && passesId && !passesKey;
     // A Factory's build runs on the Launcher whatever its harness.
     const mayRunOnAction = stage === "implement" && !item.factory;
     if (hiddenWith || hiddenSecrets) {
       unchecked.push(`${where}: not checked: ${hiddenWith ?? hiddenSecrets}.`);
-    } else if (environmentOnly && !item.factory && takes("app_id") && (passesKey || !passesId)) {
+    } else if (environmentOnly && !item.factory && takes("app_id") && !halfAnyway) {
       // The key resolves empty here: with app_id the run fails, without it the job token pushes.
       const cannot = `${where}: not a Factory run, so it reads no ${ENVIRONMENT} environment secret`;
       if (orgNote) unchecked.push(`${cannot}. ${orgNote}`);

@@ -667,6 +667,21 @@ describe("github-app and a key in the factory-publish environment (#726)", () =>
     }
   });
 
+  it("words a job outside the Factory that passes app_id alone as one that cannot read the key", () => {
+    const callers = {
+      ...BUILD,
+      "agent.yml": caller({ jobs: ["review-response"], inputs: [APP_ID] }),
+    };
+    const r = factory({ callers }).check("github-app");
+    assert.equal(r.status, "warn", text(r));
+    assert.match(
+      text(r),
+      /agent\.yml:review-response.*reads no factory-publish environment secret/,
+    );
+    assert.match(text(r), /Without app_id and app_private_key.*job token/);
+    assert.doesNotMatch(text(r), /not the app_private_key secret/);
+  });
+
   it("claims no failure there when the organization's secrets could not be read", () => {
     const r = factory({ callers: OUTSIDE, hiddenOrganization: true }).check("github-app");
     assert.equal(r.status, "skip", text(r));
