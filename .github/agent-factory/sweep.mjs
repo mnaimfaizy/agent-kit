@@ -3951,7 +3951,8 @@ function openPullRequest({
   }
   const problems = checkPullRequestBody(body);
   if (problems.length) throw new PullRequestRefusal(`the body is refused: ${problems.join("; ")}`);
-  const allowed = parsePullRequestConfig(config).labels;
+  // Read only for a label, so a bad line in it stops no run that asks for none.
+  const allowed = labels.length ? parsePullRequestConfig(config).labels : [];
   for (const label of labels) {
     if (!allowed.includes(label)) {
       throw new PullRequestRefusal(

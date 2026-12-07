@@ -185,6 +185,17 @@ test("with no config file every label is refused", () => {
   assert.equal(r.gh.calls.length, 0);
 });
 
+test("a malformed config stops only a run that asks for a label", () => {
+  const repo = repository({ config: "labels: [bug]\n" });
+  const refused = run(repo, ["--label", "bug"]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /pull-request\.yml/);
+  assert.equal(refused.gh.calls.length, 0);
+  const r = run(repo);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.gh.writes().length, 1);
+});
+
 test("a label outside the allowlist is refused, one on it is set", () => {
   const repo = repository({ config: "labels:\n  - bug\n" });
   const refused = run(repo, ["--label", "bug", "--label", "agent:review"]);

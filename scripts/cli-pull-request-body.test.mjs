@@ -1,8 +1,13 @@
 // The pull request body's one shape and the per-repository config (ADR 0050).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { checkPullRequestBody, renderPullRequestBody } from "../cli/src/pull-request/body.mjs";
+import {
+  PR_SECTIONS,
+  checkPullRequestBody,
+  renderPullRequestBody,
+} from "../cli/src/pull-request/body.mjs";
 import { parsePullRequestConfig } from "../cli/src/pull-request/config.mjs";
 
 const SECTIONS = ["Why", "Summary", "Changes", "Issues", "Test plan", "Merge risk"];
@@ -146,4 +151,13 @@ test("ordinary markdown under Changes is not refused", () => {
     const body = bodyOf(SECTIONS, (n) => (n === "Changes" ? text : content(n)));
     assert.deepEqual(checkPullRequestBody(body), [], text);
   }
+});
+
+test("the pull request template has the checker's sections, in order", () => {
+  const url = new URL("../.github/pull_request_template.md", import.meta.url);
+  const headings = [...readFileSync(url, "utf8").matchAll(/^## (.+?)\r?$/gm)].map((m) => m[1]);
+  assert.deepEqual(
+    headings,
+    PR_SECTIONS.map((s) => s.title),
+  );
 });
