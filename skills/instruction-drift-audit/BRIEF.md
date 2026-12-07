@@ -29,7 +29,7 @@ The renderer emits **every** section, always, in this order, and an empty one sa
 | 8   | `Failed hops`             | An Ecosystem whose lead is not installed, or whose research hop failed. A failed hop still yields a partial brief.                   |
 | 9   | `Scanned`                 | Every path, glob, and page the run actually read. "None in scanned files" means nothing until the scanned files are named.           |
 
-The order above is `BRIEF_SECTIONS` in `render.mjs`, and `render.test.mjs` asserts this table against it — a heading added, removed, or reordered in either place fails there rather than drifting.
+The order above is `BRIEF_SECTIONS` in `render.mjs`, and `render.test.mjs` (in the kit's tests) asserts this table against it — a heading added, removed, or reordered in either place fails there rather than drifting.
 
 Above the first section the brief records its date, the commit every local citation was checked against, and one line per Ecosystem: the Baseline, the Horizon or `no Horizon`, the members, and any drift notes.
 

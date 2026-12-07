@@ -492,7 +492,7 @@ def test_bump_leaves_pre_releases_prose_and_tooling_of_a_stable_tag_alone() -> N
     for path in (
         "scripts/release.py",
         "scripts/release-notes-template.md",
-        "skills/qa-plan/x.test.mjs",
+        "tests/skills/qa-plan/x.test.mjs",
         "package-lock.json",
         "cli/uv.lock",
     ):

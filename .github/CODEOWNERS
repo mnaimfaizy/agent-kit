@@ -1,5 +1,5 @@
 # Changes under these paths request review from the maintainer: the reusable
-# workflows, the runtime files and skills Consumers copy, the manifest that
+# workflows, the runtime files and skills Consumers copy and their suites, the manifest that
 # lists them, the Caller templates Consumers copy, the contract tests and
 # release scripts, the npm CLI, the Harness images, the live suite's workflow
 # scripts, this repository's Threat pack and Scan recipe
@@ -15,6 +15,7 @@
 /.github/harness-live/   @mnaimfaizy
 /skills/                  @mnaimfaizy
 /.agents/skills/          @mnaimfaizy
+/tests/skills/            @mnaimfaizy
 /.claude/                 @mnaimfaizy
 /kit-owned-paths.txt      @mnaimfaizy
 /security/                @mnaimfaizy

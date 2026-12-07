@@ -9,7 +9,8 @@
  *   - no script imports anything but a Node built-in or a file in the folder;
  *   - no document links outside the folder, or to a file it does not ship;
  *   - copied alone into a directory outside any repository, its links still
- *     resolve and the suites it ships still pass.
+ *     resolve, and its suites (`tests/skills/<name>/`, kept apart so a
+ *     Consumer's copy holds only what the skill runs) pass against that copy.
  *
  * Repo-scope skills are exempt: they need supporting files in the repository.
  */
@@ -240,23 +241,30 @@ for (const skill of userScope) {
 /**
  * Copy `dir` alone into a skills directory outside every repository, as a
  * User-scope install does, and return what breaks there: links or imports the
- * copy does not carry, and the suites the folder ships failing in the copy.
+ * copy does not carry, and the skill's suites (`tests`, copied beside it as
+ * `tests/skills/<name>/`, which reach the skill as `../../../skills/<name>/`)
+ * failing against the copy.
  */
-function outsideRepoProblems(dir) {
+function outsideRepoProblems(dir, tests) {
   const name = basename(dir);
-  const copy = join(mkdtempSync(join(scratch, "home-")), "skills", name);
+  const home = mkdtempSync(join(scratch, "home-"));
+  const copy = join(home, "skills", name);
   mkdirSync(dirname(copy), { recursive: true });
   cpSync(dir, copy, { recursive: true });
+  const testsCopy = join(home, "tests", "skills", name);
+  if (existsSync(tests)) cpSync(tests, testsCopy, { recursive: true });
   const git = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: copy, encoding: "utf8" });
   if (git.status === 0)
     return [
       `${name}: the temporary directory ${copy} is inside a repository, so nothing was checked`,
     ];
   const problems = portabilityProblems(copy).map((problem) => `${name}: ${problem}`);
-  const suites = readdirSync(copy).filter((file) => file.endsWith(".test.mjs"));
+  const suites = existsSync(testsCopy)
+    ? readdirSync(testsCopy).filter((file) => file.endsWith(".test.mjs"))
+    : [];
   if (suites.length > 0) {
     const run = spawnSync(process.execPath, ["--test", ...suites], {
-      cwd: copy,
+      cwd: testsCopy,
       encoding: "utf8",
       // Under a test runner, an inherited NODE_TEST_CONTEXT makes the child report to
       // its parent and exit 0 even when its tests fail.
@@ -271,8 +279,8 @@ function outsideRepoProblems(dir) {
 }
 
 test("a skill whose suite needs a surrounding repository fails outside one", () => {
-  const dir = fixtureSkill("needs-repo", {
-    "SKILL.md": "---\nname: needs-repo\n---\n",
+  const dir = fixtureSkill("needs-repo", { "SKILL.md": "---\nname: needs-repo\n---\n" });
+  const tests = fixtureSkill("needs-repo-tests", {
     "where.test.mjs": [
       'import assert from "node:assert/strict";',
       'import { spawnSync } from "node:child_process";',
@@ -284,13 +292,13 @@ test("a skill whose suite needs a surrounding repository fails outside one", () 
       "",
     ].join("\n"),
   });
-  const problems = outsideRepoProblems(dir);
+  const problems = outsideRepoProblems(dir, tests);
   assert.equal(problems.length, 1, problems.join("\n"));
   assert.match(problems[0], /^needs-repo: its suites fail when copied outside any repository/);
 });
 
 for (const skill of userScope) {
   test(`${skill.name} works copied alone outside any repository`, () => {
-    assert.deepEqual(outsideRepoProblems(skill.dir), []);
+    assert.deepEqual(outsideRepoProblems(skill.dir, join(ROOT, "tests", "skills", skill.name)), []);
   });
 }
