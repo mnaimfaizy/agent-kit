@@ -1635,11 +1635,11 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
             </tbody>
           </table></div>
           <ul>
-            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its <code>Refused:</code> line. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1212-1224</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:43-52</code>, <code>cli/src/factory/claims/release.mjs:163</code></p></li>
+            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its <code>Refused:</code> line. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1212-1224</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:43-52</code>, <code>cli/src/factory/claims/release.mjs:177</code></p></li>
             <li>Review and security write an <code>error</code> Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. <p class="refs">Refs: <code>cli/src/factory/checks/review.mjs:65-66</code>, <code>cli/src/factory/checks/security.mjs:42-43</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1720-1731</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1874-1883</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1927-1930</code></p></li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason <code>refused-&lt;stage&gt;-&lt;claim&gt;</code>); add <code>factory:paused</code> (reason <code>refused</code>); release the Claim <code>paused</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:58-59</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:62-76</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:95-122</code></p></li>
             <li>The comment tells the person to remove <code>factory:paused</code> once it is fixed. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:74</code></p></li>
-            <li>The refused run's release comment carries <code>tokens=0</code> and outcome <code>failed</code>; the Daily cap and the report count it at 0. The sweep still releases the Claim <code>paused</code>, so no Attempt is spent. <p class="refs">Refs: <code>cli/src/factory/claims/command.mjs:203-215</code></p></li>
+            <li>The refused run's release comment reads <code>refused before it started</code> and carries <code>tokens=0</code>; its marker keeps outcome <code>failed</code>, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim <code>paused</code>, so no Attempt is spent. <p class="refs">Refs: <code>cli/src/factory/claims/command.mjs:204-216</code>, <code>cli/src/factory/claims/release.mjs:172-177</code></p></li>
             <li>Resume after the label is removed: <code>planning</code> → <code>queued</code>, <code>building</code> → <code>planned</code> (the next build is a new Attempt number, so a new branch); review and security claim again. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1226-1235</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1507-1515</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1491</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1769-1779</code></p></li>
           </ul>
         </div>
@@ -1649,9 +1649,9 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
         <div class="ref-body" id="ref-evidence">
           <p class="settles">Settles: where do the numbers come from?</p>
           <ul>
-            <li>Every Stage run ends with an engine release comment on the issue: <code>&lt;!-- factory:release v=1 claim=… stage=… attempt=… outcome=… tokens=… --&gt;</code>. <p class="refs">Refs: <code>cli/src/factory/claims/release.mjs:6</code>, <code>cli/src/factory/claims/release.mjs:109</code></p></li>
-            <li>Its outcomes are <code>done</code>, <code>failed</code>, <code>error</code>, <code>stopped:turns</code>, <code>stopped:minutes</code> and <code>stopped:tokens</code>. <p class="refs">Refs: <code>cli/src/factory/claims/release.mjs:37-44</code></p></li>
-            <li>A run that did not end <code>done</code> may add human lines <code>Reason:</code>, <code>Run:</code> and <code>Refused:</code>; the reasons are <code>no-code</code>, <code>agent-failed</code>, <code>limit-turns</code>, <code>limit-minutes</code>, <code>limit-tokens</code> and <code>no-result</code>. <p class="refs">Refs: <code>cli/src/factory/claims/release.mjs:54-61</code>, <code>cli/src/factory/claims/release.mjs:158-163</code></p></li>
+            <li>Every Stage run ends with an engine release comment on the issue: <code>&lt;!-- factory:release v=1 claim=… stage=… attempt=… outcome=… tokens=… --&gt;</code>. <p class="refs">Refs: <code>cli/src/factory/claims/release.mjs:6</code>, <code>cli/src/factory/claims/release.mjs:116</code></p></li>
+            <li>Its outcomes are <code>done</code>, <code>failed</code>, <code>error</code>, <code>stopped:turns</code>, <code>stopped:minutes</code> and <code>stopped:tokens</code>. <p class="refs">Refs: <code>cli/src/factory/claims/release.mjs:41-48</code></p></li>
+            <li>A run that did not end <code>done</code> may add human lines <code>Reason:</code>, <code>Run:</code> and <code>Refused:</code>; the reasons are <code>no-code</code>, <code>agent-failed</code>, <code>limit-turns</code>, <code>limit-minutes</code>, <code>limit-tokens</code>, <code>no-result</code> and <code>refused</code>. <p class="refs">Refs: <code>cli/src/factory/claims/release.mjs:58-66</code>, <code>cli/src/factory/claims/release.mjs:172-177</code></p></li>
             <li>The gate leaves one gate comment on the pull request: <code>Would merge at &lt;sha&gt;.</code> in shadow, or <code>Held: tier &lt;t&gt; only (would merge at &lt;sha&gt;).</code> when the tier alone holds. <p class="refs">Refs: <code>cli/src/factory/gate/comment.mjs:52</code>, <code>cli/src/factory/gate/comment.mjs:63</code>, <code>cli/src/factory/report/facts.mjs:48-71</code></p></li>
             <li>Each Stage run also yields a <code>run-record/2</code> Run Record; its <code>exit</code> is one of a closed list. <p class="refs">Refs: <code>cli/src/factory/records/record.mjs:14</code>, <code>cli/src/factory/records/record.mjs:21-28</code>, <code>cli/src/factory/records/record.mjs:148-173</code></p></li>
             <li>On the Workflow engine the record goes to a private sink repository, create-only; a sink that is not private gets nothing. <p class="refs">Refs: <code>cli/src/factory/records/sink.mjs:23-57</code></p></li>
@@ -3557,7 +3557,8 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
     "limit-turns",
     "limit-minutes",
     "limit-tokens",
-    "no-result"
+    "no-result",
+    "refused"
   ],
   "rolloutPhases": [
     {
@@ -3752,30 +3753,30 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "export const STAGE_CHECK_CONTEXTS = Object.freeze({",
    "end": "export const STAGE_CHECK_STATES = Object.freeze([\"pending\", \"success\", \"failure\", \"error\"]);"
   },
-  "cli/src/factory/claims/command.mjs:203-215": {
+  "cli/src/factory/claims/command.mjs:204-216": {
    "file": "cli/src/factory/claims/command.mjs",
    "start": "// A Stage (any but qa) refused before its Launcher started (#687): a value of the closed",
    "end": "}"
   },
-  "cli/src/factory/claims/release.mjs:109": {
+  "cli/src/factory/claims/release.mjs:116": {
    "file": "cli/src/factory/claims/release.mjs",
    "start": "`^\u003c!-- factory:release v=(\\\\d+) claim=(${RELEASE_NONCE.source.slice(1, -1)}) stage=([a-z]+) attempt=([1-9][0-9]*) outcome=([a-z:]+) tokens=([0-9]+|unknown) -->`,"
   },
-  "cli/src/factory/claims/release.mjs:158-163": {
+  "cli/src/factory/claims/release.mjs:172-177": {
    "file": "cli/src/factory/claims/release.mjs",
    "start": "return [",
    "end": "...(refused ? [`Refused: ${refused}`] : []),"
   },
-  "cli/src/factory/claims/release.mjs:163": {
+  "cli/src/factory/claims/release.mjs:177": {
    "file": "cli/src/factory/claims/release.mjs",
    "start": "...(refused ? [`Refused: ${refused}`] : []),"
   },
-  "cli/src/factory/claims/release.mjs:37-44": {
+  "cli/src/factory/claims/release.mjs:41-48": {
    "file": "cli/src/factory/claims/release.mjs",
    "start": "export const OUTCOMES = Object.freeze([",
    "end": "]);"
   },
-  "cli/src/factory/claims/release.mjs:54-61": {
+  "cli/src/factory/claims/release.mjs:58-66": {
    "file": "cli/src/factory/claims/release.mjs",
    "start": "export const REASONS = Object.freeze({",
    "end": "});"
@@ -4412,6 +4413,10 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "// The sweep core: one tracker read, the config, the Kill switch and the clock",
    "end": "// scripts/fixtures/factory/sweep/."
   },
+  "cli/src/factory/sweep/sweep-core.mjs:1009": {
+   "file": "cli/src/factory/sweep/sweep-core.mjs",
+   "start": "const admitCheckStage = (issue, stage) => {"
+  },
   "cli/src/factory/sweep/sweep-core.mjs:1094-1102": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// `factory:paused` (only a write user's label, or the engine's own add backed by",
@@ -4456,23 +4461,23 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "if (!already) {",
    "end": "});"
   },
+  "cli/src/factory/sweep/sweep-core.mjs:13": {
+   "file": "cli/src/factory/sweep/sweep-core.mjs",
+   "start": "// a Claim that expired -> release (expired), back to queued"
+  },
   "cli/src/factory/sweep/sweep-core.mjs:1300-1312": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push({",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:13": {
+  "cli/src/factory/sweep/sweep-core.mjs:135": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
-   "start": "// a Claim that expired -> release (expired), back to queued"
+   "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
   },
   "cli/src/factory/sweep/sweep-core.mjs:1365-1380": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const failure = planFailureFor(issue.comments, isEngine, current.claim);",
    "end": "});"
-  },
-  "cli/src/factory/sweep/sweep-core.mjs:135": {
-   "file": "cli/src/factory/sweep/sweep-core.mjs",
-   "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
   },
   "cli/src/factory/sweep/sweep-core.mjs:1491": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
@@ -4607,15 +4612,15 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "if (!admit(issue, \"build\", { keepHeld: true })) continue;",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2068-2084": {
-   "file": "cli/src/factory/sweep/sweep-core.mjs",
-   "start": "if (!noted) {",
-   "end": "});"
-  },
   "cli/src/factory/sweep/sweep-core.mjs:205-249": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "/** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */",
    "end": "};"
+  },
+  "cli/src/factory/sweep/sweep-core.mjs:2068-2084": {
+   "file": "cli/src/factory/sweep/sweep-core.mjs",
+   "start": "if (!noted) {",
+   "end": "});"
   },
   "cli/src/factory/sweep/sweep-core.mjs:2103-2123": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
@@ -4687,10 +4692,6 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// a Kill switch that is not exactly `true`",
    "end": "// merge; a running Stage finishes and is read when it is on"
-  },
-  "cli/src/factory/sweep/sweep-core.mjs:1009": {
-   "file": "cli/src/factory/sweep/sweep-core.mjs",
-   "start": "const admitCheckStage = (issue, stage) => {"
   },
   "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:11": {
    "file": "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md",
