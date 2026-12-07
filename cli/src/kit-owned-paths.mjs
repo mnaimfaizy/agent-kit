@@ -83,7 +83,12 @@ export function parseKitOwnedManifest(text, { forDeletion = true } = {}) {
     const mapped = MAPPED_SHAPE.exec(line);
     if (mapped) {
       entry = { source: `skills/${mapped[1]}/`, destination: `.claude/skills/${mapped[2]}/` };
-      if (format < 2 || mapped[1] !== mapped[2] || !safe(entry.source) || !safe(entry.destination)) {
+      if (
+        format < 2 ||
+        mapped[1] !== mapped[2] ||
+        !safe(entry.source) ||
+        !safe(entry.destination)
+      ) {
         throw rejected(line);
       }
     } else {
