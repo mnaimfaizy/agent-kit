@@ -2428,10 +2428,13 @@ function credentialRefusal(env, harness) {
 //   Reason: the agent's run failed.        one line from the closed REASONS list
 //   Run: https://github.com/o/r/actions/runs/9/attempts/1     or   Run: orc-<claim>
 //
-// A plan or build Stage refused before its Launcher started, for a reason only a
-// maintainer can fix, adds one more (#687, ADR 0038), a value of the closed list in
-// checks/refusal.mjs. Those Stages have no Stage check, so this line is how the
-// sweep learns of the refusal. Older readers read the marker line alone and ignore
+// A Stage refused before its Launcher started, for a reason only a maintainer can
+// fix, reads as a refusal (#731): the sentence says `refused before it started` and
+// the reason is `refused`. Its marker keeps `outcome=failed`, so a reader older than
+// #731 still reads the release; the line below, not the outcome, says it was refused.
+// It adds one more line (#687, ADR 0038), a value of the closed list in
+// checks/refusal.mjs. Plan and build have no Stage check, so this line is how the
+// sweep learns of their refusal. Older readers read the marker line alone and ignore
 // it; a newer reader of an older comment finds no such line:
 //
 //   Refused: credential:openai_api_key
@@ -2471,17 +2474,20 @@ const REASONS = Object.freeze({
   "limit-minutes": "a minutes limit stopped the run.",
   "limit-tokens": "a tokens limit stopped the run.",
   "no-result": "the run finished without a result.",
+  refused: "the Stage was refused before the Launcher started.",
 });
 
 /**
  * The reason key for a run that did not end `done`, or null when none can be told
  * honestly. `launcherCode` is the Launcher's real exit code, `null` when it never
  * gave one, `undefined` when the caller does not know. `usage` is `parseUsage`'s result.
+ * `refused` is the run's refusal value, which says why on its own: the code and usage are not read.
  * A release that is `done` never has a reason; a Launcher code of 3 is a limit only
  * when the usage file names which one.
  */
-function reasonOf({ outcome, launcherCode, usage = null }) {
+function reasonOf({ outcome, launcherCode, usage = null, refused }) {
   if (outcome === "done") return null;
+  if (refused) return "refused";
   if (launcherCode === undefined) return null;
   if (launcherCode === null) {
     // A usage file means the agent ran, whatever the missing code says.
@@ -2549,12 +2555,17 @@ function checkRelease({
     throw new Error("release run id is not a plain run id");
   if (refused != null && !parseRefusal(refused))
     throw new Error("release refusal is not on the list");
+  if (refused != null && outcome !== "failed")
+    throw new Error("a refused release has the outcome failed");
+  if (refused == null && reason === "refused")
+    throw new Error("release reason refused needs the refusal");
 }
 
 /**
  * The release comment for one Stage run. Throws on a value it cannot write plainly.
  * `reason` is a key of REASONS, `runUrl` an Actions run link, `engineRun` an Orchestrate run id,
- * `refused` a value of the refusal list (checks/refusal.mjs).
+ * `refused` a value of the refusal list (checks/refusal.mjs). With it, the comment reads as a
+ * refusal and `reason` is not read.
  */
 function renderReleaseComment({
   claim,
@@ -2568,10 +2579,12 @@ function renderReleaseComment({
   refused,
 }) {
   checkRelease({ claim, stage, attempt, outcome, tokens, reason, runUrl, engineRun, refused });
+  const ended = refused ? "refused before it started" : `outcome ${outcome}`;
+  const why = refused ? "refused" : reason;
   return [
     `<!-- factory:release v=${RELEASE_VERSION} claim=${claim} stage=${stage} attempt=${attempt} outcome=${outcome} tokens=${tokens} -->`,
-    `Factory release: ${stage} stage, attempt ${attempt}, outcome ${outcome}, ${tokens === "unknown" ? "tokens unknown" : `${tokens} tokens`}.`,
-    ...(reason ? [`Reason: ${REASONS[reason]}`] : []),
+    `Factory release: ${stage} stage, attempt ${attempt}, ${ended}, ${tokens === "unknown" ? "tokens unknown" : `${tokens} tokens`}.`,
+    ...(why ? [`Reason: ${REASONS[why]}`] : []),
     ...(runUrl ? [`Run: ${runUrl}`] : engineRun ? [`Run: ${engineRun}`] : []),
     ...(refused ? [`Refused: ${refused}`] : []),
   ].join("\n");
@@ -2654,8 +2667,9 @@ function outcomeOf({ exitCode, usageText }) {
 //                  posts the Claim's release comment: stage, attempt, outcome and
 //                  the proxy's tokens, once per Claim (src/claims/release.mjs).
 //                  `--refused <value>` (a Stage refused before the
-//                  Launcher, #687; any Stage but qa) adds a `Refused:` line and writes
-//                  tokens=0; the sweep pauses on the line for plan and build.
+//                  Launcher, #687; any Stage but qa) adds a `Refused:` line, reads as a
+//                  refusal (#731) and writes tokens=0; the sweep pauses on the line for plan
+//                  and build. The marker keeps outcome=failed for older readers.
 //                  `--launcher-code <n|none>` is the Launcher's real exit code, or
 //                  `none` when it gave none (never inferred from an empty value or
 //                  from `--exit-code 1`, which the outcome still reads), and gives
@@ -2826,10 +2840,10 @@ function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
     // be charged at the Stage's full cap against the Daily cap.
     release.refused = refused;
     release.tokens = 0;
-    // Whatever the exit code and usage file say, a refused run failed (the outcome stays
-    // `failed`, never `done` or `stopped`), and the reason agrees: the Launcher gave no result.
+    // Whatever the exit code and usage file say, the marker's outcome is `failed`, never `done`
+    // or `stopped`: older readers drop a release with an outcome they do not know (#731).
     release.outcome = "failed";
-    release.reason = option("launcher-code") === undefined ? null : "no-code";
+    release.reason = reasonOf({ outcome: release.outcome, refused });
   }
   if (runUrl) release.runUrl = runUrl;
   else if (isEngineRunId(engineRun)) release.engineRun = engineRun;
@@ -2853,7 +2867,8 @@ function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
       return 0;
     }
     t.postComment(issue, body);
-    out(`Release: ${stage} attempt ${attempt}, ${release.outcome}, tokens ${release.tokens}.`);
+    const ended = release.refused ? "refused" : release.outcome;
+    out(`Release: ${stage} attempt ${attempt}, ${ended}, tokens ${release.tokens}.`);
     return 0;
   } catch (error) {
     err(claimsFailure(error, "Release not written"));

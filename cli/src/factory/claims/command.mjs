@@ -17,8 +17,9 @@
 //                  posts the Claim's release comment: stage, attempt, outcome and
 //                  the proxy's tokens, once per Claim (src/claims/release.mjs).
 //                  `--refused <value>` (a Stage refused before the
-//                  Launcher, #687; any Stage but qa) adds a `Refused:` line and writes
-//                  tokens=0; the sweep pauses on the line for plan and build.
+//                  Launcher, #687; any Stage but qa) adds a `Refused:` line, reads as a
+//                  refusal (#731) and writes tokens=0; the sweep pauses on the line for plan
+//                  and build. The marker keeps outcome=failed for older readers.
 //                  `--launcher-code <n|none>` is the Launcher's real exit code, or
 //                  `none` when it gave none (never inferred from an empty value or
 //                  from `--exit-code 1`, which the outcome still reads), and gives
@@ -208,10 +209,10 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
     // be charged at the Stage's full cap against the Daily cap.
     release.refused = refused;
     release.tokens = 0;
-    // Whatever the exit code and usage file say, a refused run failed (the outcome stays
-    // `failed`, never `done` or `stopped`), and the reason agrees: the Launcher gave no result.
+    // Whatever the exit code and usage file say, the marker's outcome is `failed`, never `done`
+    // or `stopped`: older readers drop a release with an outcome they do not know (#731).
     release.outcome = "failed";
-    release.reason = option("launcher-code") === undefined ? null : "no-code";
+    release.reason = reasonOf({ outcome: release.outcome, refused });
   }
   if (runUrl) release.runUrl = runUrl;
   else if (isEngineRunId(engineRun)) release.engineRun = engineRun;
@@ -235,7 +236,8 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
       return 0;
     }
     t.postComment(issue, body);
-    out(`Release: ${stage} attempt ${attempt}, ${release.outcome}, tokens ${release.tokens}.`);
+    const ended = release.refused ? "refused" : release.outcome;
+    out(`Release: ${stage} attempt ${attempt}, ${ended}, tokens ${release.tokens}.`);
     return 0;
   } catch (error) {
     err(claimsFailure(error, "Release not written"));

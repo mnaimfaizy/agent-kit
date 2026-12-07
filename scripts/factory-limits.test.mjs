@@ -67,6 +67,42 @@ for (const c of CASES.refusedReasoned) {
     assert.throws(() => renderReleaseComment(c.input));
   });
 }
+// #731: a refused Stage's release reads as a refusal; the marker stays what older readers parse.
+test("a refused run's reason is the refusal, whatever the Launcher's code says", () => {
+  for (const launcherCode of [null, undefined, 0, 1]) {
+    assert.equal(
+      reasonOf({ outcome: "failed", launcherCode, refused: "advisories-token" }),
+      "refused",
+    );
+  }
+});
+for (const c of CASES.refusedRender) {
+  test(`release comment of a refusal: ${c.name}`, () => {
+    assert.equal(renderReleaseComment(c.input), c.comment);
+    assert.match(c.comment.split("\n")[0], MARKER_LINE);
+    assert.doesNotMatch(c.comment.slice(c.comment.indexOf("\n")), /failed|reported an exit code/);
+    assert.deepEqual(parseReleaseComment(c.comment), c.parsed);
+    // The comment the same run left before #731 parses to the same release.
+    assert.deepEqual(parseReleaseComment(c.before), c.parsed);
+  });
+}
+test("a refusal is written only as one: no other reason, no other outcome", () => {
+  const refusal = {
+    claim: "s1",
+    stage: "security",
+    attempt: 1,
+    outcome: "failed",
+    tokens: 0,
+    refused: "advisories-token",
+  };
+  assert.equal(
+    renderReleaseComment({ ...refusal, reason: "no-code" }),
+    renderReleaseComment(refusal),
+  );
+  assert.throws(() => renderReleaseComment({ ...refusal, outcome: "done" }));
+  assert.throws(() => renderReleaseComment({ ...refusal, refused: undefined, reason: "refused" }));
+});
+
 test("a done release adds at most the link, never a reason", () => {
   const done = CASES.reasoned.find((c) => c.name === "a done run adds only the link");
   assert.equal(done.comment.split("\n").length, 3);

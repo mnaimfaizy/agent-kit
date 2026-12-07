@@ -842,3 +842,34 @@ test("budgetOf() walks the issues in the sweep's order: queued tasks oldest-queu
   });
   assert.deepEqual([...state.reservedBy.keys()], [3, 2], "#3 was queued first");
 });
+
+// #731: a refused Stage's release reads as a refusal, and still spends nothing.
+test("the release a refused Stage leaves spends nothing, not the Stage's cap", () => {
+  const posted = [];
+  const tracker = {
+    readComments: () => [],
+    postComment: (issue, body) => posted.push(body),
+  };
+  const code = runStageRelease({
+    env: { GITHUB_REPOSITORY: "o/r" },
+    args: ["--issue", "7", "--claim", "s7a1", "--attempt", "1", "--stage", "security"].concat([
+      "--exit-code",
+      "1",
+      "--launcher-code",
+      "none",
+      "--refused",
+      "advisories-token",
+    ]),
+    out: () => {},
+    err: () => {},
+    tracker,
+  });
+  assert.equal(code, 0);
+  assert.match(posted[0], /refused before it started/);
+  const releases = todaysReleases({
+    comments: [{ author: BOT, body: posted[0], createdAt: "2026-12-02T08:00:00Z" }],
+    isEngine,
+    nowMs: NOW,
+  });
+  assert.deepEqual(tokensSpent({ releases, missing: [], capFor: () => 1_000_000 }), { spent: 0 });
+});
