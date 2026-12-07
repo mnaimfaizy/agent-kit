@@ -7924,6 +7924,63 @@ function stageMinutes(cfg, stage, view, isEngine) {
 }
 
 /**
+ * The Daily cap's admission rule (ADR 0042, #719), pure: whether a new Claim of `stage` may start
+ * under `budget`, and when it may not, why. The one place that says so: `admit()` in `sweep()`
+ * calls it and then reserves; the Factory dashboard calls it per Stage and shows the answer. It
+ * reads `budget` and mutates nothing; it reads no tracker and no clock.
+ *
+ * @param {Budget} budget what `budgetOf()` returned (not null)
+ * @param {string} stage the Stage that would start
+ * @param {{ issue?: number, keepHeld?: boolean }} [options] `issue`: the task's number (absent for
+ *   a new task); `keepHeld`: what the issue already holds is not counted against it (the task's
+ *   other Stage check is still running)
+ * @returns {{ fits: true, kind: "fits", own: number, held: number, reason: null }
+ *   | { fits: false, kind: "blocked" | "unreadable" | "spent" | "does-not-fit", own: number | null, held: number, reason: string }}
+ *   `own` is what the Stage would hold; `held` what the issue holds now; `reason` the wait message
+ */
+function admissionOf(budget, stage, { issue, keepHeld = false } = {}) {
+  const held = issue === undefined ? 0 : (budget.reservedBy?.get(issue) ?? 0);
+  if (budget.blocked) {
+    return {
+      fits: false,
+      kind: "blocked",
+      own: null,
+      held,
+      reason: `${budget.blocked}: no new Claim until it can be read`,
+    };
+  }
+  const own = budget.capFor(stage, issue);
+  if (own === null) {
+    return {
+      fits: false,
+      kind: "unreadable",
+      own,
+      held,
+      reason: `the ${stage} Stage's token cap is not readable: the task waits`,
+    };
+  }
+  const reserved = budget.reservedTotal - (keepHeld ? 0 : held);
+  if (budgetFits({ cap: budget.cap, spent: budget.spent, reserved, own })) {
+    return { fits: true, kind: "fits", own, held, reason: null };
+  }
+  return budget.spent >= budget.cap
+    ? {
+        fits: false,
+        kind: "spent",
+        own,
+        held,
+        reason: `the Daily cap (${budget.cap} tokens, ${budget.source}) is spent: no new Claim until 00:00 UTC`,
+      }
+    : {
+        fits: false,
+        kind: "does-not-fit",
+        own,
+        held,
+        reason: `the ${stage} Stage (cap ${own}) does not fit the Daily cap: ${budget.spent} spent + ${reserved} reserved of ${budget.cap} tokens (${budget.source}): the task waits`,
+      };
+}
+
+/**
  * The Daily cap's reservation (ADR 0042), pure: what is spent today and what the Stages still
  * running hold, from one tracker read. The sweep calls it once and goes on reserving on its own
  * copy; a caller that only reads it (the Factory dashboard) gets the numbers before any new Claim.
@@ -8396,18 +8453,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       });
       return false;
     };
-    if (budget.blocked) return wait(`${budget.blocked}: no new Claim until it can be read`);
-    const own = budget.capFor(stage, issue.number);
-    if (own === null) return wait(`the ${stage} Stage's token cap is not readable: the task waits`);
-    const held = budget.reservedBy.get(issue.number) ?? 0;
-    const reserved = budget.reservedTotal - (keepHeld ? 0 : held);
-    if (!budgetFits({ cap: budget.cap, spent: budget.spent, reserved, own })) {
-      return wait(
-        budget.spent >= budget.cap
-          ? `the Daily cap (${budget.cap} tokens, ${budget.source}) is spent: no new Claim until 00:00 UTC`
-          : `the ${stage} Stage (cap ${own}) does not fit the Daily cap: ${budget.spent} spent + ${reserved} reserved of ${budget.cap} tokens (${budget.source}): the task waits`,
-      );
-    }
+    const verdict = admissionOf(budget, stage, { issue: issue.number, keepHeld });
+    if (!verdict.fits) return wait(verdict.reason);
+    const { own, held } = verdict;
     // The reservation a Claim reaches here replaces is the one its release ended; in `checking`
     // the other Stage check may still be running, so its reservation stays.
     const next = keepHeld ? held + own : own;

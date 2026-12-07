@@ -1,64 +1,29 @@
 // The Factory dashboard's "Today against the Daily cap" panel (#719), pure. The numbers are
 // `budgetOf()`'s own (the sweep calls the same function); nothing here sums, filters or parses a
 // Claim or a release again. The one thing this file adds is the sweep's answer to "may a new
-// Claim start": `admit()` in `sweep()` holds that rule inline (it also mutates the reservation),
-// so the rule is restated here from the same two pieces it uses: `budgetFits()` and the
-// `capFor()` that `budgetOf()` returns. The wording of a wait is the sweep's.
+// Claim start": `admissionOf()` in `sweep-core.mjs`, the same pure function `admit()` calls, so
+// the rule and the wording of a wait live there only.
 
-import { budgetFits } from "../budget/budget.mjs";
-import { budgetOf } from "../sweep/sweep-core.mjs";
+import { admissionOf, budgetOf } from "../sweep/sweep-core.mjs";
 
 /** The Stages that spend tokens, in pipeline order (QA spends none, so it always fits). */
 export const TOKEN_STAGES = ["plan", "build", "review", "security"];
 
 /**
- * What the sweep would answer for a new Claim of each Stage: it starts, or why it waits.
+ * What the sweep would answer for a new Claim of each Stage: it starts, or why it waits. The
+ * answer is `admissionOf()`'s, per Stage; the wait wording is the sweep's, not restated here.
  * @param {import("../sweep/sweep-core.mjs").Budget} budget
  */
 export function answerOf(budget) {
   if (budget.blocked) {
-    return {
-      canStart: false,
-      kind: "blocked",
-      reason: `${budget.blocked}: no new Claim until it can be read`,
-      stages: [],
-    };
+    const { kind, reason } = admissionOf(budget, "plan");
+    return { canStart: false, kind, reason, stages: [] };
   }
+  // No issue number: a new task's build holds the largest Task size's cap, as the sweep's does
+  // for a plan it cannot read.
   const stages = TOKEN_STAGES.map((stage) => {
-    // No issue number: a new task's build holds the largest Task size's cap, as the sweep's does
-    // for a plan it cannot read.
-    const own = budget.capFor(stage, undefined);
-    if (own === null) {
-      return {
-        stage,
-        own,
-        fits: false,
-        kind: "unreadable",
-        reason: `the ${stage} Stage's token cap is not readable: the task waits`,
-      };
-    }
-    const fits = budgetFits({
-      cap: budget.cap,
-      spent: budget.spent,
-      reserved: budget.reservedTotal,
-      own,
-    });
-    if (fits) return { stage, own, fits, kind: "fits", reason: null };
-    return budget.spent >= budget.cap
-      ? {
-          stage,
-          own,
-          fits,
-          kind: "spent",
-          reason: `the Daily cap (${budget.cap} tokens, ${budget.source}) is spent: no new Claim until 00:00 UTC`,
-        }
-      : {
-          stage,
-          own,
-          fits,
-          kind: "does-not-fit",
-          reason: `the ${stage} Stage (cap ${own}) does not fit the Daily cap: ${budget.spent} spent + ${budget.reservedTotal} reserved of ${budget.cap} tokens (${budget.source}): the task waits`,
-        };
+    const { fits, kind, own, reason } = admissionOf(budget, stage);
+    return { stage, own, fits, kind, reason };
   });
   const canStart = stages.some((s) => s.fits);
   return {
