@@ -232,6 +232,7 @@ const MARKERS = {
   "factory:build-questions": "this file",
   "factory:check-failed": "scripts/factory-sweep-core.test.mjs",
   "factory:review-findings": "scripts/factory-sweep-core.test.mjs",
+  "factory:ci-failed": "scripts/factory-sweep-core.test.mjs",
   "factory:control": "this file",
   "agent-kit-plan": "this file",
   "factory:release": "scripts/factory-limits.test.mjs",
