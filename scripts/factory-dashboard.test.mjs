@@ -21,7 +21,7 @@ import { readModel } from "../cli/src/factory/dashboard/read.mjs";
 import { runOfClaim, runsPath } from "../cli/src/factory/dashboard/actions-run.mjs";
 import { startDashboardServer } from "../cli/src/factory/dashboard/server.mjs";
 import { createWorkflowEngine, isClaimRun } from "../cli/src/factory/engine/workflow-engine.mjs";
-import { budgetOf } from "../cli/src/factory/sweep/sweep-core.mjs";
+import { admissionOf, budgetOf } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const BOT = "github-actions[bot]";
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -764,6 +764,29 @@ test("the panel gives the answer the sweep would: fits, does not fit, spent, and
   assert.equal(spent.answer.canStart, false);
   assert.equal(spent.answer.kind, "spent");
   assert.match(spent.answer.reason, /is spent: no new Claim until 00:00 UTC/);
+});
+
+test("a blocked budget's line on the page is admissionOf()'s own reason, not a copy of the wording", () => {
+  const m = model(budgetTracker({ spend: new Error("HTTP 502") }));
+  const e = engineOf(m, "workflow");
+  // The sweep's own call, over a budget blocked the same way (the day's spend not readable).
+  const blockedBudget = budgetOf({
+    read: { issues: issues(), spend: { error: "HTTP 502" } },
+    config: { budget: { notify: [], daily_tokens: CAP } },
+    engine: { name: "workflow", identity: BOT },
+    now: NOW,
+  });
+  assert.equal(admissionOf(blockedBudget, "plan").reason, e.answer.reason);
+  assert.equal(e.answer.kind, "blocked");
+  const html = renderPage({ state: { model: m, stale: false, error: null }, mode: "once" });
+  // The model carries the sweep's string, and the page's script draws it from there.
+  assert.ok(html.includes(JSON.stringify(e.answer.reason).slice(1, -1)));
+  const script = readFileSync(
+    new URL("../cli/src/factory/dashboard/page.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(script, /no new Claim until it can be read/);
+  assert.match(script, /e\.answer\.reason/);
 });
 
 test("no cap, an unreadable cap and an unreadable spend each say so, never zeros", () => {

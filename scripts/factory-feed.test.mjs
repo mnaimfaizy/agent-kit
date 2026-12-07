@@ -221,6 +221,25 @@ test("a Refused: line by someone else is not the reason of a pause", () => {
   assert.doesNotMatch(items[0].reason, /threat-pack/);
 });
 
+test("a wider-paths Decision Request is not a feed item, though the task is in needs-decision", () => {
+  const items = feed({
+    issues: [
+      issue(
+        8,
+        [
+          c(
+            17,
+            "<!-- factory:decision-request v=1 kind=wider-paths attempt=1 -->\n### Q1: Allow wider paths?",
+            "2026-12-10T10:00:00Z",
+          ),
+        ],
+        ["factory:needs-decision"],
+      ),
+    ],
+  });
+  assert.deepEqual(items, []);
+});
+
 test("a comment edited by someone else is ignored", () => {
   const items = feed({
     issues: [

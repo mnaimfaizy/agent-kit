@@ -2,8 +2,9 @@
 // The page only reads: it has no form, no button that writes and no token. Everything from the
 // tracker (issue titles included) reaches the DOM through `textContent`, never as markup.
 //
-// Room for the next panels: the script keeps a `PANELS` list, and each panel is one function from
-// the model's `panels.<id>` to a section. A later slice adds an entry there and a key in
+// The four panels (What's running now, Today against the Daily cap, Recent pauses, refusals and
+// escalations, Analytics): the script keeps a `PANELS` list, and each panel is one function from
+// the model's `panels.<id>` to a section. Another panel adds an entry there and a key in
 // `model.mjs`, and restructures nothing.
 
 const STYLE = `
@@ -73,7 +74,8 @@ const budget = (data) => {
   for (const e of data.engines) {
     out.append(h("h3", null, e.engine + " engine"));
     if (e.blocked) {
-      out.append(h("p", { class: "warn" }, e.blocked + ": no new Claim until it can be read."));
+      // The sweep's own wording, carried by the model from admissionOf(): the page does not rebuild it.
+      out.append(h("p", { class: "warn" }, e.answer.reason + "."));
       continue;
     }
     out.append(
@@ -109,7 +111,7 @@ const analytics = (data) => {
   }
   return out;
 };
-// One entry per panel. A later slice adds its own here.
+// One entry per panel, in page order: the four panels above. Another panel adds its own here.
 const PANELS = [
   { id: "running", title: "What's running now", render: running },
   { id: "budget", title: "Today against the Daily cap", render: budget },

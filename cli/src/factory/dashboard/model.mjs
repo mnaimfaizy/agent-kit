@@ -1,9 +1,12 @@
 // The Factory dashboard's model, pure: what the tracker read says, as plain data the page renders.
-// Keyed by repository, so a later slice can hold several (one in v1). Each panel is one key under
-// `panels`; a later slice adds its own beside `running` and touches nothing here.
+// Keyed by repository, so a later version can hold several (one in v1). Each panel is one key
+// under `panels`: `running`, `budget`, `feed` and `analytics`; another panel adds its own beside
+// them and touches nothing here.
 //
 // What is running now comes from `liveClaimsOf()` (the sweep's own predicate), the Engine lease
-// and the Kill switch. Nothing here reads a clock, the Sink or the network.
+// and the Kill switch; the Daily cap from `budgetOf()` and `admissionOf()`; the feed from
+// `feedOf()`; the analytics are `factory report`'s. Nothing here reads a clock, the Sink or the
+// network.
 
 import { standingLease } from "../engine/lease.mjs";
 import { feedOf } from "../sweep/feed.mjs";
