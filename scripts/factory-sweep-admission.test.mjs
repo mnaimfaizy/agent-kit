@@ -15,6 +15,7 @@ const budgetWith = ({ cap = 1000, spent = 0, held = 0, others = 0, caps = {}, ..
   spent,
   reservedBy: new Map(held ? [[7, held]] : []),
   reservedTotal: held + others,
+  heldBy: new Map(held ? [[7, new Map([["build", held]])]] : []),
   capFor: (stage) => (stage in caps ? caps[stage] : 100),
   ...rest,
 });
@@ -84,8 +85,14 @@ test("what the issue holds is replaced, or kept with keepHeld", () => {
 
 test("it never mutates the budget", () => {
   const budget = budgetWith({ spent: 500, held: 300, others: 100 });
-  const before = JSON.stringify([budget.reservedTotal, [...budget.reservedBy]]);
+  const snapshot = () =>
+    JSON.stringify([
+      budget.reservedTotal,
+      [...budget.reservedBy],
+      [...budget.heldBy].map(([n, m]) => [n, [...m]]),
+    ]);
+  const before = snapshot();
   admissionOf(budget, "plan", { issue: 7 });
   admissionOf(budget, "plan", { issue: 7, keepHeld: true });
-  assert.equal(JSON.stringify([budget.reservedTotal, [...budget.reservedBy]]), before);
+  assert.equal(snapshot(), before);
 });

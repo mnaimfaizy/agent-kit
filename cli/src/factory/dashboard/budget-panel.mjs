@@ -16,6 +16,7 @@ export const TOKEN_STAGES = ["plan", "build", "review", "security"];
  */
 export function answerOf(budget) {
   if (budget.blocked) {
+    // A blocked budget answers the same for every Stage: any Stage borrows the verdict.
     const { kind, reason } = admissionOf(budget, "plan");
     return { canStart: false, kind, reason, stages: [] };
   }
