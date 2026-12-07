@@ -1,0 +1,8 @@
+{"at":"2026-11-18T10:00:00Z","kind":"run-opened","actor":"chief-of-staff","repo":"github.com/demo-org/demo-repo","tracker":"github","run_kind":"team","spec":520,"team":true,"tickets":[521,522],"harness":"cursor","support_level":"documented","decision_authority":"relay","landing":"per-ticket"}
+{"at":"2026-11-18T10:05:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w1","step_kind":"plan-approval","cause":"by-design","how":"chat"}
+{"at":"2026-11-18T10:15:00Z","kind":"wait-closed","actor":"human","wait_id":"w1"}
+{"at":"2026-11-18T10:15:00Z","kind":"plan-approved","actor":"human"}
+{"at":"2026-11-18T10:20:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d521","issue":521,"harness":"cursor","delegation_kind":"building","executor":"live-session","model":"composer-1","start_route":"direct"}
+{"at":"2026-11-18T11:30:00Z","kind":"delegation-ended","actor":"chief-of-staff","delegation":"d521","outcome":"abandoned"}
+{"at":"2026-11-18T11:35:00Z","kind":"human-step","actor":"human","step_kind":"close-out","cause":"by-design","how":"chat"}
+{"at":"2026-11-18T11:40:00Z","kind":"run-closed","actor":"chief-of-staff","outcome":"abandoned"}

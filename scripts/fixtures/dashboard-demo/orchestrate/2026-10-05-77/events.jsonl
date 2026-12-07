@@ -1,0 +1,14 @@
+{"at":"2026-10-05T14:00:00Z","kind":"run-opened","actor":"chief-of-staff","repo":"github.com/demo-org/demo-api","tracker":"github","run_kind":"tickets","team":false,"tickets":[77],"harness":"claude-code","support_level":"verified","decision_authority":"relay","landing":"per-ticket"}
+{"at":"2026-10-05T14:02:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w1","step_kind":"plan-approval","cause":"by-design","how":"chat"}
+{"at":"2026-10-05T14:05:00Z","kind":"wait-closed","actor":"human","wait_id":"w1"}
+{"at":"2026-10-05T14:05:00Z","kind":"plan-approved","actor":"human"}
+{"at":"2026-10-05T14:06:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d77","issue":77,"harness":"claude-code","delegation_kind":"building","executor":"headless","model":"claude-sonnet-4","start_route":"direct"}
+{"at":"2026-10-05T14:30:00Z","kind":"human-step","actor":"human","delegation":"d77","step_kind":"write-as-human","cause":"other","how":"chat"}
+{"at":"2026-10-05T14:30:00Z","kind":"write","actor":"chief-of-staff","delegation":"d77","write_kind":"post-comment","as_human":true}
+{"at":"2026-10-05T15:11:00Z","kind":"delegation-ended","actor":"chief-of-staff","delegation":"d77","outcome":"landed"}
+{"at":"2026-10-05T15:12:00Z","kind":"pull-request","actor":"chief-of-staff","pr":80}
+{"at":"2026-10-05T15:15:00Z","kind":"ci","actor":"chief-of-staff","pr":80,"head":"7700abc","result":"pass","failed_checks":0}
+{"at":"2026-10-05T15:20:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w2","step_kind":"merge","cause":"human-choice","how":"github"}
+{"at":"2026-10-05T15:45:00Z","kind":"wait-closed","actor":"human","wait_id":"w2"}
+{"at":"2026-10-05T15:50:00Z","kind":"human-step","actor":"human","step_kind":"close-out","cause":"by-design","how":"chat"}
+{"at":"2026-10-05T15:55:00Z","kind":"run-closed","actor":"chief-of-staff","outcome":"merged","pull_requests":[80]}

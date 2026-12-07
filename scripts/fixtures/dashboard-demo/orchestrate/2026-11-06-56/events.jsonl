@@ -1,0 +1,7 @@
+{"at":"2026-11-06T13:00:00Z","kind":"run-opened","actor":"chief-of-staff","run_kind":"tickets","team":false,"tickets":[56],"harness":"claude-code","support_level":"tried","decision_authority":"relay"}
+{"at":"2026-11-06T13:01:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w1","step_kind":"plan-approval","cause":"by-design","how":"chat"}
+{"at":"2026-11-06T13:03:00Z","kind":"wait-closed","actor":"human","wait_id":"w1"}
+{"at":"2026-11-06T13:03:00Z","kind":"plan-approved","actor":"human"}
+{"at":"2026-11-06T13:05:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d56","issue":56,"delegation_kind":"building","executor":"live-session","model":"claude-sonnet-4","start_route":"direct"}
+{"at":"2026-11-06T13:40:00Z","kind":"delegation-ended","actor":"chief-of-staff","delegation":"d56","outcome":"abandoned"}
+{"at":"2026-11-06T13:45:00Z","kind":"run-closed","actor":"chief-of-staff","outcome":"abandoned"}

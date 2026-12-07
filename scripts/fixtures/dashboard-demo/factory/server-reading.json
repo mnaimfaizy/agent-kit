@@ -1,0 +1,11 @@
+{
+  "extends": "quiet",
+  "scenario": "server-reading",
+  "title": "Server: the first read has not finished",
+  "description": "The live server's page while its first tracker read is still running: no model and no error, just the reading line.",
+  "shows": ["the reading line before the first read lands", "live mode"],
+  "page": {
+    "mode": "live",
+    "state": "reading"
+  }
+}

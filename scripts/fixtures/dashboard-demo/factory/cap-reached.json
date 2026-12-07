@@ -1,0 +1,119 @@
+{
+  "scenario": "cap-reached",
+  "title": "Cap reached: no new Claim can start",
+  "description": "The owner's AGENT_KIT_FACTORY_DAILY_TOKENS variable sets the Daily cap, and today's spend has passed it, so the Workflow engine starts nothing until 00:00 UTC. The config's review row has no readable token cap, and the Orchestrate engine, which has a review running, is blocked by it.",
+  "shows": [
+    "the Daily cap from the owner's variable (AGENT_KIT_FACTORY_DAILY_TOKENS)",
+    "the cap spent: no new Claim until 00:00 UTC",
+    "a Stage whose token cap is unreadable",
+    "an engine blocked, with admissionOf()'s own reason",
+    "no reservation on the Workflow engine",
+    "the Kill switch off (the variable says false)",
+    "an Engine lease that was let go, so none stands",
+    "the 80% and 100% Daily cap notices in the feed"
+  ],
+  "now": "2026-12-03T10:00:00Z",
+  "repo": "demo-org/demo-repo",
+  "env": {},
+  "tracker": {
+    "readState": {
+      "issues": [
+        {
+          "number": 140,
+          "title": "Tidy the logging configuration",
+          "labels": ["factory:reviewing"],
+          "comments": [
+            {
+              "id": 5019,
+              "author": "factory-operator",
+              "body": "<!-- factory:claim v=1 engine=orchestrate claim=o140 stage=review attempt=1 run=orc-140 expires=2026-12-03T10:50:00Z -->\nFactory claim: review stage, attempt 1, run orc-140. Expires 2026-12-03T10:50:00Z.",
+              "createdAt": "2026-12-03T09:20:00Z"
+            }
+          ]
+        }
+      ],
+      "truncated": []
+    },
+    "defaultBranch": "main",
+    "readFile": {
+      "json": {
+        "budget": {
+          "daily_tokens": 40000000
+        },
+        "limits": {
+          "review": {
+            "turns": 40,
+            "minutes": 45,
+            "tokens": "1M"
+          }
+        }
+      }
+    },
+    "readControl": {
+      "number": 1,
+      "comments": [
+        {
+          "id": 5020,
+          "author": "factory-operator",
+          "body": "<!-- factory:engine v=1 id=lease-2b91 host=laptop-ana expires=2026-12-03T09:30:00Z released=1 -->\nFactory engine lease: laptop-ana let go.",
+          "createdAt": "2026-12-02T08:00:00Z"
+        },
+        {
+          "id": 5021,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:budget-notice v=1 day=2026-12-03 threshold=80 -->\nFactory Daily cap: 80% reached on 2026-12-03 (UTC).",
+          "createdAt": "2026-12-03T06:40:00Z"
+        },
+        {
+          "id": 5022,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:budget-notice v=1 day=2026-12-03 threshold=100 -->\nFactory Daily cap: 100% reached on 2026-12-03 (UTC).",
+          "createdAt": "2026-12-03T08:05:00Z"
+        }
+      ]
+    },
+    "readReleases": [
+      {
+        "issue": 141,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x141 stage=build attempt=1 outcome=done tokens=7900000 -->\nFactory release: build stage, attempt 1, outcome done, 7900000 tokens.",
+        "createdAt": "2026-12-03T03:00:00Z"
+      },
+      {
+        "issue": 142,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x142 stage=plan attempt=1 outcome=done tokens=950000 -->\nFactory release: plan stage, attempt 1, outcome done, 950000 tokens.",
+        "createdAt": "2026-12-03T05:30:00Z"
+      },
+      {
+        "issue": 143,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x143 stage=build attempt=1 outcome=done tokens=3650000 -->\nFactory release: build stage, attempt 1, outcome done, 3650000 tokens.",
+        "createdAt": "2026-12-03T07:55:00Z"
+      },
+      {
+        "issue": 144,
+        "author": "factory-operator",
+        "body": "<!-- factory:release v=1 claim=o144 stage=plan attempt=1 outcome=done tokens=700000 -->\nFactory release: plan stage, attempt 1, outcome done, 700000 tokens.",
+        "createdAt": "2026-12-03T04:10:00Z"
+      }
+    ]
+  },
+  "gh": {
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_ENABLED --jq .value": {
+      "status": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS": {
+      "status": 0,
+      "stdout": "{\"name\":\"AGENT_KIT_FACTORY_DAILY_TOKENS\",\"value\":\"12000000\"}",
+      "stderr": ""
+    },
+    "api user --jq .login": {
+      "status": 0,
+      "stdout": "factory-operator\n",
+      "stderr": ""
+    }
+  }
+}

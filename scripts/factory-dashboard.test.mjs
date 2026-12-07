@@ -356,6 +356,19 @@ test("the page shows the panel's data, escapes titles into text, and has no writ
   assert.ok(!html.includes("<script src"));
 });
 
+test("the page's client script parses in both modes, so a browser draws it", () => {
+  for (const mode of ["once", "live"]) {
+    const html = renderPage({ state: { model: model(), stale: false, error: null }, mode });
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+    assert.doesNotThrow(() => new Function(script), mode);
+    assert.match(
+      script,
+      /\/\^https:\\\/\\\/github\\\.com\\\/\//,
+      "the link check keeps its escapes",
+    );
+  }
+});
+
 test("--interval is parsed, and the default is two minutes", () => {
   assert.equal(DEFAULT_INTERVAL_MS, 120_000);
   assert.equal(parseInterval(undefined), 120_000);

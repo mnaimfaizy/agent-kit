@@ -1,0 +1,5 @@
+{"at":"2026-08-14T10:00:00Z","kind":"run-opened","actor":"chief-of-staff","repo":"github.com/demo-org/demo-api","tracker":"github","run_kind":"tickets","team":false,"tickets":[31],"harness":"gemini-cli","support_level":"documented","decision_authority":"relay"}
+{"at":"2026-08-14T10:05:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d31","issue":31,"delegation_kind":"building","executor":"live-session","model":"gemini-2.5-pro","start_route":"direct"}
+{"at":"2026-08-14T10:40:00Z","kind":"human-step","actor":"human","delegation":"d31","step_kind":"other","cause":"other","how":"chat"}
+{"at":"2026-08-14T11:00:00Z","kind":"delegation-ended","actor":"chief-of-staff","delegation":"d31","outcome":"abandoned"}
+{"at":"2026-08-14T11:05:00Z","kind":"run-closed","actor":"chief-of-staff","outcome":"abandoned"}

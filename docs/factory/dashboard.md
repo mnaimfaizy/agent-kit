@@ -118,3 +118,5 @@ Between those polls the panel carries the last figures and the time of the read.
 ## Adding a panel
 
 The model has one key per panel under `panels`, and the page has one entry per panel in its `PANELS` list. Another panel adds a key in `cli/src/factory/dashboard/model.mjs` and an entry in `page.mjs`, and restructures nothing.
+
+To see every state of the page, run `npm run demo:dashboards` in this repository: it renders each fixture scenario (busy, quiet, the cap reached, failed reads, and the server's stale and failed states) through the real read, model and page ([The dashboard demo](../../CONTRIBUTING.md#the-dashboard-demo)). A new panel, or a new state of one, gets a fixture there.
