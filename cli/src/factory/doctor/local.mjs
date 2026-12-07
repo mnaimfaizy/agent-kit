@@ -20,7 +20,7 @@
 import { LABEL_PATTERN, result } from "../../checks/result.mjs";
 import { coversRef, loadRulesets } from "../../checks/rulesets.mjs";
 import { readMode } from "../../checks/review-response.mjs";
-import { listNames } from "../../checks/secrets-and-variables.mjs";
+import { listNames, readEnvironmentSecrets } from "../../checks/secrets-and-variables.mjs";
 import { firstLine } from "../../exec.mjs";
 import { BUDGET_SOURCE_OVERRIDE } from "../budget/budget.mjs";
 import { standingLease } from "../engine/lease.mjs";
@@ -268,12 +268,8 @@ function checkEnvironment({ github, repo, ownerType, engine }) {
       "The Orchestrate engine uses a PAT: it has no environment or key secret.",
     );
   }
-  let environment = null;
-  try {
-    environment = github.getJson(`repos/${repo}/environments/${ENVIRONMENT}`);
-  } catch (err) {
-    if (!notFound(err)) throw err;
-  }
+  const { environment, names, unread } = readEnvironmentSecrets(github, repo, ENVIRONMENT);
+  if (unread) return make("factory-environment", "skip", unread);
   const repoSecret = listNames(github, repo, "secret", ownerType).names.has(APP_SECRET);
   if (!environment) {
     if (repoSecret) {
@@ -297,11 +293,7 @@ function checkEnvironment({ github, repo, ownerType, engine }) {
       },
     );
   }
-  const inEnv = github.getLines(
-    `repos/${repo}/environments/${ENVIRONMENT}/secrets`,
-    ".secrets[].name",
-  );
-  if (!inEnv.includes(APP_SECRET) && !repoSecret) {
+  if (!names.has(APP_SECRET) && !repoSecret) {
     return make("factory-environment", "fail", `${APP_SECRET} is not set in ${ENVIRONMENT}.`, {
       fix: ["agent-kit factory setup"],
     });
