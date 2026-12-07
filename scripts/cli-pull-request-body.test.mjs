@@ -133,3 +133,17 @@ test("a comment opener in the middle of a line hides nothing it does not close",
     assert.deepEqual(checkPullRequestBody(body), [], text);
   }
 });
+
+test("ordinary markdown under Changes is not refused", () => {
+  for (const text of [
+    "- ```sh\n  npm test\n  ```",
+    "10. ```\n    ## not a heading\n    ```",
+    "- item\n  continuation\n---",
+    "> quote\nlazy\n---",
+    "a | b\n-|-\n1 | 2\n---",
+    "<details>\n<summary>x</summary>\n---\n</details>",
+  ]) {
+    const body = bodyOf(SECTIONS, (n) => (n === "Changes" ? text : content(n)));
+    assert.deepEqual(checkPullRequestBody(body), [], text);
+  }
+});

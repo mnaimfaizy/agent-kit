@@ -144,7 +144,7 @@ Options for pr open (--title, --body-file and --merge-base are required):
   --draft                 Open it as a draft.
   --head <branch>         Open it from this already pushed branch; push nothing.
   --force-with-lease      After a rebase: replace the remote branch, but only
-                          a commit this clone has already seen.
+                          a commit this branch itself once held.
   --repo <owner/name>     The GitHub repository (default: GITHUB_REPOSITORY,
                           else gh's choice).
 

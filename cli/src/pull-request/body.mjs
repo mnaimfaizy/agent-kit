@@ -23,10 +23,12 @@ export const PR_REVERSIBLE_NOT_ASSESSED =
 // At most three spaces in front: four would show as code. `<reason>` is the template's blank.
 const REVERSIBLE_LINE = /^ {0,3}\*\*Reversible:\*\* (?:yes|no) — (?!<[^>]*>\s*$)\S.*$/;
 const UNDERLINE = /^ {0,3}-+[ \t]*$/;
-// A line an underline cannot turn into a heading: blank, code, a list, a quote, a table or a heading.
-const NOT_A_PARAGRAPH = /^\s*$|^ {4}|^ {0,3}(?:[-*+>#|]|\d+[.)])/;
+// A block an underline cannot turn into a heading: code, a list, a quote, a heading,
+// HTML or a table.
+const NOT_A_PARAGRAPH = /^ {4}|^ {0,3}(?:[-*+>#<]|\d+[.)])|\|/;
 const SECTION_HEADING = /^ {0,3}##(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
-const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+// A fence may open on a list item's own line; its end is then indented with the item.
+const CODE_FENCE = /^( *(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)(`{3,}|~{3,})(.*)$/;
 
 /**
  * The body's lines as GitHub would show them: HTML comments cut out, and each
@@ -40,7 +42,15 @@ function shownLines(body) {
   for (const raw of String(body).replace(/\r\n?/g, "\n").split("\n")) {
     if (fence) {
       const close = CODE_FENCE.exec(raw);
-      if (close && close[1].startsWith(fence) && close[2].trim() === "") fence = null;
+      if (
+        close &&
+        close[1].trim() === "" &&
+        close[1].length <= fence.indent + 3 &&
+        close[2].startsWith(fence.marks) &&
+        close[3].trim() === ""
+      ) {
+        fence = null;
+      }
       lines.push({ text: raw, code: true });
       continue;
     }
@@ -80,8 +90,10 @@ function shownLines(body) {
       rest = end === -1 ? "" : rest.slice(end + 3);
     }
     const open = CODE_FENCE.exec(text);
-    if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
-      fence = open[1];
+    // Four spaces with no list marker is a code block of its own, not a fence.
+    const listed = open && open[1].trim() !== "";
+    if (open && (listed || open[1].length <= 3) && !(open[2][0] === "`" && open[3].includes("`"))) {
+      fence = { marks: open[2], indent: open[1].length };
       lines.push({ text, code: true });
       continue;
     }
@@ -97,17 +109,22 @@ function shownLines(body) {
  */
 export function checkPullRequestBody(body) {
   const found = [];
-  let previous = null;
+  // The lines since the last blank line, heading or fence.
+  let block = [];
   for (const line of shownLines(body)) {
     const heading = line.code ? null : SECTION_HEADING.exec(line.text);
     const underlined =
-      !line.code && UNDERLINE.test(line.text) && previous && !NOT_A_PARAGRAPH.test(previous.text);
+      !line.code &&
+      UNDERLINE.test(line.text) &&
+      block.length > 0 &&
+      !block.some((l) => NOT_A_PARAGRAPH.test(l.text));
     if (heading) found.push({ title: (heading[1] ?? "").trim(), lines: [] });
     else if (underlined) {
-      found.at(-1)?.lines.pop();
-      found.push({ title: previous.text.trim(), lines: [] });
+      found.at(-1)?.lines.splice(-block.length);
+      found.push({ title: block.map((l) => l.text.trim()).join(" "), lines: [] });
     } else found.at(-1)?.lines.push(line);
-    previous = line.code || heading ? null : line;
+    const ends = line.code || heading || underlined || line.text.trim() === "";
+    block = ends ? [] : [...block, line];
   }
 
   const problems = [];

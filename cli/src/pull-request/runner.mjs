@@ -26,12 +26,17 @@ function must(result, what) {
   return result.stdout.trim();
 }
 
+/** Whether `commit` is in anything the local branch has pointed at, by its reflog. */
+function branchHeld(git, ref, commit) {
+  const log = must(git(["reflog", "show", "--format=%H", "-n", "200", ref]), "git reflog");
+  return [...new Set(log.split("\n").filter(Boolean))].some(
+    (tip) => git(["merge-base", "--is-ancestor", commit, tip]).status === 0,
+  );
+}
+
 /** Pushes HEAD to its own branch. A diverged remote is replaced only under a lease. */
 function pushBranch(git, branch, forceWithLease) {
   const ref = `refs/heads/${branch}`;
-  // What this clone last saw of the branch, read before the fetch below moves it.
-  const tracked = git(["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`]);
-  const seen = tracked.status === 0 ? tracked.stdout.trim() : "";
   const remote = must(git(["ls-remote", "origin", ref]), "git ls-remote").split(/\s/)[0];
   if (remote) {
     must(git(["fetch", "--quiet", "--no-tags", "origin", ref]), `git fetch of ${branch}`);
@@ -52,10 +57,11 @@ function pushBranch(git, branch, forceWithLease) {
           `origin/${branch} has commits this branch does not: after a rebase, run again with --force-with-lease`,
         );
       }
-      // As `git push --force-with-lease` would: replace only what this clone has seen.
-      if (seen !== remote) {
+      // A lease alone trusts whatever was last fetched, and this run fetches. So
+      // only a commit this branch itself once held is replaced.
+      if (!branchHeld(git, ref, remote)) {
         throw new PullRequestRefusal(
-          `origin/${branch} holds commits this clone has not seen: someone else pushed, so look at them before replacing anything`,
+          `origin/${branch} holds commits this branch never held: someone else pushed, so take their commits in before replacing anything`,
         );
       }
       must(

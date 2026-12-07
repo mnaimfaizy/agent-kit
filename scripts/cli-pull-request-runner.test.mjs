@@ -344,21 +344,6 @@ test("a local run with --head reads origin again before it trusts the merge base
   assert.match(r.err, new RegExp(newer));
 });
 
-test("a lease never overwrites a commit this clone has not seen", () => {
-  const repo = repository({ push: true });
-  // Someone else pushes: origin moves, and this clone's tracking ref does not.
-  repo.commit("theirs");
-  const theirs = repo.must("rev-parse", "HEAD");
-  repo.must("push", "-q", "origin", "feat/x");
-  repo.must("update-ref", "refs/remotes/origin/feat/x", repo.head);
-  repo.must("reset", "-q", "--hard", repo.base);
-  repo.commit("rebased");
-  const r = run(repo, ["--force-with-lease"]);
-  assert.equal(r.code, 1);
-  assert.match(r.err, /not seen/);
-  assert.equal(repo.remoteHead(), theirs);
-});
-
 test("a push to a clone's fork with the pull request aimed elsewhere is refused", () => {
   const repo = repository();
   const url = repo.must("remote", "get-url", "origin");
@@ -373,4 +358,27 @@ test("a push to a clone's fork with the pull request aimed elsewhere is refused"
   assert.equal(r.code, 1);
   assert.match(r.err, /someone\/r.*o\/r/);
   assert.equal(repo.remoteHead(), "", url);
+});
+
+test("running again does not turn an unseen commit into a seen one", () => {
+  const repo = repository({ push: true });
+  const origin = repo.must("remote", "get-url", "origin");
+  const other = join(repo.work, "..", "other");
+  gitIn(join(repo.work, ".."))(["clone", "-q", "-b", "feat/x", origin, other]);
+  const theirsGit = gitIn(other);
+  const ident = ["-c", "user.name=o", "-c", "user.email=o@o"];
+  theirsGit([...ident, "commit", "-q", "--allow-empty", "-m", "theirs"]);
+  theirsGit(["push", "-q", "origin", "feat/x"]);
+  const theirs = repo.remoteHead();
+  repo.must("reset", "-q", "--hard", repo.base);
+  repo.commit("rebased");
+  assert.match(run(repo).err, /not seen|--force-with-lease/);
+  for (const attempt of [1, 2]) {
+    const r = run(repo, ["--force-with-lease"]);
+    assert.equal(r.code, 1, `attempt ${attempt}`);
+    assert.match(r.err, /never held/);
+    // Even a fetch of the branch does not make it this branch's own.
+    repo.must("fetch", "-q", "origin");
+  }
+  assert.equal(repo.remoteHead(), theirs);
 });
