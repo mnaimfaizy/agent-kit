@@ -8,7 +8,8 @@
     "a live Claim that reserves nothing while the budget is blocked",
     "the Kill switch on, the Engine lease held",
     "the Analytics panel stale: the last good read, with the error of the next",
-    "a pending Stage check whose status has no time: pending since unknown, never overdue"
+    "a pending Stage check whose status has no time: pending since unknown, never overdue",
+    "the live server's page: a report read that failed keeps the last good figures, which a --once page (one read) cannot show"
   ],
   "now": "2026-12-03T10:00:00Z",
   "repo": "demo-org/demo-repo",
@@ -217,5 +218,8 @@
         "throws": "gh: API rate limit exceeded (HTTP 403)"
       }
     ]
+  },
+  "page": {
+    "mode": "live"
   }
 }

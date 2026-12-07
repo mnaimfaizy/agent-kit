@@ -338,3 +338,11 @@ test("the page's client script parses", () => {
     assert.doesNotThrow(() => new Function(script), f.scenario);
   }
 });
+
+test("a --once page makes one read, so a fixture cannot give it a second Analytics poll", () => {
+  const twoPolls = scenarios.find((f) => (f.analytics?.polls.length ?? 0) > 1);
+  assert.ok(twoPolls, "a fixture with two Analytics polls");
+  assert.notEqual(twoPolls.page?.mode ?? "once", "once", `${twoPolls.scenario} is a live page`);
+  const once = { ...twoPolls, page: { ...twoPolls.page, mode: "once" } };
+  assert.throws(() => readFactoryScenario(once), /--once page makes one read/);
+});

@@ -284,3 +284,14 @@ describe("the Orchestrate dashboard demo", () => {
     }
   });
 });
+
+it("the fixtures README lists exactly the run folders in RUNS", () => {
+  const readme = readFileSync(
+    new URL("./fixtures/dashboard-demo/orchestrate/README.md", import.meta.url),
+    "utf8",
+  );
+  const listed = [...readme.matchAll(/^\| `([0-9]{4}-[0-9]{2}-[0-9]{2}-[^`]+)` +\|/gm)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual([...listed].sort(), RUNS.map((r) => r.id).sort());
+});

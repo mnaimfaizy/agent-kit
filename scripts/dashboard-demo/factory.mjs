@@ -23,7 +23,19 @@
 //                 poll (`readTracker()`'s answer, fed to the real `buildReport()`), the polls two
 //                 minutes apart and ending at `now`. Left out, the read has no Analytics reader.
 //   page          `{ mode: "once" | "live", state?: "reading", nextReadFails?: "<message>" }`:
-//                 the server's state, as `server.mjs` keeps it (default: `--once`, a good read)
+//                 the server's state, as `server.mjs` keeps it (default: `--once`, a good read).
+//                 A `--once` page has one read, so it takes at most one Analytics poll.
+//
+// States no fixture reaches, by design of the product, not of the fixtures:
+//   - "The report has not been read yet.": `createAnalyticsReader()` reads on the first poll and a
+//     failure sets an error, so the line never draws; "not read" is shown as no Analytics panel
+//     (a read with no reader, in `quiet`), which the real command never does.
+//   - an Actions run "not read": `readModel()` lists the runs of every Workflow Claim's Stage.
+//   - a feed item with "no link": the link is always built from `https://github.com/<repo>`.
+//   - the Daily cap's "No Stage." table: Stages are empty only when the engine is blocked, and the
+//     page skips the table then.
+//   - an error page in `--once` mode: `--once` exits 1 and writes no page when the read fails, so
+//     the error states are drawn in live mode.
 
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -191,6 +203,9 @@ export function readFactoryScenario(fixture) {
   };
 
   const polls = fixture.analytics?.polls.length ?? 1;
+  // `--once` makes exactly one read with a new Analytics reader: it has no earlier read to keep.
+  if (mode === "once" && polls > 1)
+    throw new Error(`${scenario}: a --once page makes one read, but analytics has ${polls} polls`);
   let state = { model: null, stale: false, error: null };
   for (let i = 0; i < polls; i++) {
     const at = now - (polls - 1 - i) * DEFAULT_INTERVAL_MS;

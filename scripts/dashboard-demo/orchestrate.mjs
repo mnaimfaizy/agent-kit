@@ -12,6 +12,19 @@
 // The pages name the records script they rebuild with. It sits outside the temp folder, so the
 // command would print its absolute path; the demo writes it repository-relative instead, so the
 // pages are the same bytes on every machine.
+//
+// States no fixture reaches, because the demo is offline with no sink and no server:
+//   - anything read from a sink: the sink-read, cached and could-not-read lines, the "not
+//     uploaded" badge, records whose source is the sink or both, "local and sink copies differ",
+//     and the skipped sink paths list;
+//   - qualified slugs and aliases for two runs that share an id (local records are keyed
+//     `<id>.json`, so a second local copy is skipped as a repeated run id instead);
+//   - the served live board (`serve`): its notify button, and its server-stopped and
+//     server-trouble banners;
+//   - "No run names its repository" on All repositories, which needs every record to lack one;
+//   - a board's "No Ruling made yet." (both autonomous fixtures have Rulings);
+//   - credential redaction and the 60,000-character cut of an Activity Log (no fixture holds a
+//     token-shaped string or a log that long).
 
 import {
   cpSync,

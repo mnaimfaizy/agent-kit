@@ -5,7 +5,8 @@
 // read, so the same fixtures always give the same pages.
 //
 //   npm run demo:dashboards            # writes tmp/dashboard-demo/, prints the index's link
-//   node scripts/dashboard-demo.mjs --out <dir>
+//   node scripts/dashboard-demo.mjs --out <dir>   # replaces index.html, factory/ and orchestrate/
+//                                                 # in <dir>, and touches nothing else there
 //
 // Change a page, run this, and open the index: each scenario says what it shows.
 
@@ -69,10 +70,16 @@ ${groups.map(section).join("\n")}
 `;
 }
 
-/** Builds both demos into `outDir` (emptied first) and returns the index's path. */
+/** What the demo writes in its folder, and the only things it removes there before a build. */
+export const OWNED = ["index.html", "factory", "orchestrate"];
+
+/**
+ * Builds both demos into `outDir` and returns the index's path. Only the demo's own entries
+ * (`OWNED`) are replaced; anything else in the folder is left as it is.
+ */
 export async function buildDemo(outDir = DEFAULT_OUT) {
-  rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
+  for (const entry of OWNED) rmSync(join(outDir, entry), { recursive: true, force: true });
   const groups = [
     {
       title: "Factory dashboard",
@@ -98,7 +105,9 @@ if (invoked) {
   let out = DEFAULT_OUT;
   if (args.length === 2 && args[0] === "--out") out = resolve(args[1]);
   else if (args.length) {
-    process.stderr.write("usage: node scripts/dashboard-demo.mjs [--out <dir>]\n");
+    process.stderr.write(
+      "usage: node scripts/dashboard-demo.mjs [--out <dir>] (replaces index.html, factory/ and orchestrate/ in <dir>, and nothing else)\n",
+    );
     process.exit(2);
   }
   const index = await buildDemo(out);
