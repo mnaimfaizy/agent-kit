@@ -65,13 +65,13 @@ The Factory takes no new Claim once the cap is reached, and starts again at 00:0
 
 ## Where it lives
 
-| Part                                        | File                                                                                           |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| The arithmetic, pure                        | `cli/src/factory/budget/budget.mjs`                                                            |
-| The reservation and the notice in the sweep | `cli/src/factory/sweep/sweep-core.mjs`                                                         |
-| The reads and the notice write              | `cli/src/factory/sweep/shell.mjs`, `cli/src/factory/tracker/github.mjs` (`readReleases`)       |
-| The override and the config                 | `cli/src/factory/sweep/run.mjs`, `.github/workflows/factory-dispatcher-reusable.yml`           |
-| Tests                                       | `scripts/factory-budget.test.mjs`, the fixtures `scripts/fixtures/factory/sweep/budget-*.json` |
+| Part                                                | File                                                                                           |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| The arithmetic, pure                                | `cli/src/factory/budget/budget.mjs`                                                            |
+| The reservation (`budgetOf()`, pure) and the notice | `cli/src/factory/sweep/sweep-core.mjs`                                                         |
+| The reads and the notice write                      | `cli/src/factory/sweep/shell.mjs`, `cli/src/factory/tracker/github.mjs` (`readReleases`)       |
+| The override and the config                         | `cli/src/factory/sweep/run.mjs`, `.github/workflows/factory-dispatcher-reusable.yml`           |
+| Tests                                               | `scripts/factory-budget.test.mjs`, the fixtures `scripts/fixtures/factory/sweep/budget-*.json` |
 
 ## Known limits of this slice
 

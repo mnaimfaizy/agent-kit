@@ -475,6 +475,10 @@ _Avoid_: headless orchestrate, unattended mode
 The one running Orchestrate engine's hold on a repository, renewed every sweep, so a second engine finds it and refuses to start.
 _Avoid_: engine lock, heartbeat
 
+**Factory dashboard**:
+The read-only page `agent-kit factory dashboard` serves on 127.0.0.1 for one repository, built from the tracker alone and a read-only token. It has four panels: what the Factory is running now, today against the Daily cap, recent pauses, refusals and escalations, and the report's analytics. It shows and never writes.
+_Avoid_: live board, Run Record dashboard
+
 **Factory control issue**:
 The one pinned issue per Factory repository that holds what belongs to the whole Factory rather than to a task: the Engine lease, the merge gate's trip marker, and the daily cap's notices.
 _Avoid_: control panel, status issue, dashboard issue

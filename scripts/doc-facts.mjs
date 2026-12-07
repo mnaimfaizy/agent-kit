@@ -60,7 +60,23 @@ const { PAT_PERMISSIONS } = await constants("cli/src/factory/setup/command.mjs",
   "PAT_PERMISSIONS",
 ]);
 
+// `factory dashboard`: its defaults, the feed's bounds and kinds, and the Analytics cadence.
+const dashboard = {
+  ...(await constants("cli/src/factory/dashboard/command.mjs", [
+    "DEFAULT_PORT",
+    "DEFAULT_INTERVAL_MS",
+    "MIN_INTERVAL_MS",
+  ])),
+  ...(await constants("cli/src/factory/dashboard/analytics-panel.mjs", ["ANALYTICS_EVERY"])),
+  ...(await constants("cli/src/factory/sweep/feed.mjs", [
+    "FEED_WINDOW_DAYS",
+    "FEED_MAX_ITEMS",
+    "FEED_KINDS",
+  ])),
+};
+
 const facts = {
+  "factory-dashboard": dashboard,
   "review-response-protected-paths": await constants(
     ".github/agent-review-response/review-response.mjs",
     ["PROTECTED_FILES", "PROTECTED_DIRS_ANY_DEPTH", "PROTECTED_ROOT_DIRS", "KIT_OWNED_PATHS"],

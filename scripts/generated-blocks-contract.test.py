@@ -22,7 +22,8 @@ from gen_doc_blocks import DOC_PAGES, DOC_TREES, FIX_COMMAND  # noqa: E402 - nee
 GENERATOR = ROOT / "scripts" / "gen_doc_blocks.py"
 # Every Doc fact's source, copied with the docs so the copy can be regenerated.
 # cli/src/tags.mjs, imported by init.mjs, reads cli/package.json when it loads.
-# cli/src holds the deep-scan facts' sources too: limits.mjs and recipe.mjs.
+# cli/src holds the factory dashboard facts too (command.mjs, analytics-panel.mjs, sweep/feed.mjs and
+# what they import), and the deep-scan facts' sources too: limits.mjs and recipe.mjs.
 HARNESSES_FILE = Path("cli/harnesses.json")
 FACT_SOURCES = [
     ".github/agent-review-response",
@@ -43,6 +44,16 @@ LIMITS_BLOCK = "deep-scan-limits"
 RECIPE_FIELDS_BLOCK = "deep-scan-recipe-fields"
 PAT_BLOCK = "factory-pat-permissions"
 PAT_SCRIPT = Path("cli/src/factory/setup/command.mjs")
+DASHBOARD_COMMAND = Path("cli/src/factory/dashboard/command.mjs")
+DASHBOARD_ANALYTICS = Path("cli/src/factory/dashboard/analytics-panel.mjs")
+FEED_SCRIPT = Path("cli/src/factory/sweep/feed.mjs")
+DASHBOARD_PAGE = "docs/factory/dashboard.md"
+DASHBOARD_BLOCKS = [
+    "factory-dashboard-options",
+    "factory-feed-kinds",
+    "factory-feed-bound",
+    "factory-analytics-cadence",
+]
 LEVELS_BLOCK = "support-levels"
 STAGE_HARNESSES_BLOCK = "stage-harnesses"
 PIPELINE_CALLER = Path("examples/plan-implement-review-caller.yml")
@@ -59,6 +70,7 @@ BLOCK_PAGES = {
     PAT_BLOCK: ["docs/factory/setup.md"],
     LEVELS_BLOCK: ["docs/harnesses.md"],
     STAGE_HARNESSES_BLOCK: ["docs/harnesses.md"],
+    **{name: [DASHBOARD_PAGE] for name in DASHBOARD_BLOCKS},
 }
 
 
@@ -474,3 +486,47 @@ def test_a_new_pat_permission_without_regenerating_fails() -> None:
 
     assert result.returncode == 1, f"--check passed after a permission was added:\n{result.stdout}"
     assert f"docs/factory/setup.md: generated:{PAT_BLOCK} is stale" in result.stderr, result.stderr
+
+
+def test_a_changed_dashboard_default_without_regenerating_fails() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(root / DASHBOARD_COMMAND, "export const DEFAULT_PORT = 7705;", "export const DEFAULT_PORT = 7706;")
+
+        result = check(root)
+
+    assert result.returncode == 1, f"--check passed after the default port changed:\n{result.stdout}"
+    assert f"{DASHBOARD_PAGE}: generated:factory-dashboard-options is stale" in result.stderr, result.stderr
+
+
+def test_a_changed_feed_bound_without_regenerating_fails() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(root / FEED_SCRIPT, "export const FEED_WINDOW_DAYS = 7;", "export const FEED_WINDOW_DAYS = 14;")
+
+        result = check(root)
+
+    assert result.returncode == 1, f"--check passed after the feed window changed:\n{result.stdout}"
+    assert f"{DASHBOARD_PAGE}: generated:factory-feed-bound is stale" in result.stderr, result.stderr
+
+
+def test_a_changed_analytics_cadence_without_regenerating_fails() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(root / DASHBOARD_ANALYTICS, "export const ANALYTICS_EVERY = 5;", "export const ANALYTICS_EVERY = 6;")
+
+        result = check(root)
+
+    assert result.returncode == 1, f"--check passed after the cadence changed:\n{result.stdout}"
+    assert f"{DASHBOARD_PAGE}: generated:factory-analytics-cadence is stale" in result.stderr, result.stderr
+
+
+def test_a_new_feed_kind_must_be_described_before_the_check_passes() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(root / FEED_SCRIPT, '  "gate-trip",\n];', '  "gate-trip",\n  "widget",\n];')
+
+        result = check(root)
+
+    assert result.returncode != 0, f"--check passed after a feed kind was added:\n{result.stdout}"
+    assert "widget" in result.stderr, result.stderr
