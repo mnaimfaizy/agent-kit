@@ -32,7 +32,7 @@ Give the token these read permissions:
 | Commit statuses | The `factory/qa` and `factory/security` checks on a pull request's head.                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Contents        | The factory config on the default branch (the Stages' `minutes`).                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Variables       | The Kill switch, `AGENT_KIT_FACTORY_ENABLED`, and the owner's `AGENT_KIT_FACTORY_DAILY_TOKENS`.                                                                                                                                                                                                                                                                                                                                                                                |
-| Actions (read)  | The Workflow engine's run links and statuses only; without it they show "unread".                                                                                                                                                                                                                                                                                                                                                                                              |
+| Actions (read)  | The Workflow engine's run links and statuses only; without it they show "unknown".                                                                                                                                                                                                                                                                                                                                                                                             |
 | Metadata (read) | The report's collaborator-permission read (`GET /repos/{owner}/{repo}/collaborators/{username}/permission`), which decides whose label moves count. GitHub lists Metadata (read) as the permission this endpoint needs on a fine-grained token ([REST docs: Get repository permissions for a user](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)); GitHub grants it to every fine-grained token, so nothing needs adding. |
 
 **On the Orchestrate engine, set `AGENT_KIT_FACTORY_IDENTITY`** to the login of the engine's token (the login `factory run` names in its first line). Without it the dashboard assumes the login it reads with, which is not the engine's when you use a separate dashboard token, and then no Orchestrate Claim or Engine lease is shown. When the engine's login cannot be found at all, the Analytics panel leaves the Orchestrate engine out (the Workflow engine's figures still show).
@@ -45,13 +45,24 @@ The tracker is read every `--interval`, **one read at a time**: the next read st
 
 The data comes from the tracker alone, never the Sink ([ADR 0044](../adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)), and is keyed by repository.
 
+## The page
+
+The page uses the shared dashboard theme, [`theme.css`](../design/dashboard-foundation/README.md), the same file as the Orchestrate pages. It follows the system's light or dark mode unless you pick one with the **System / Light / Dark** toggle in the header (kept in this browser). Every status is a word with a shape as well as a colour.
+
+- **The header** names the repository and when it was read, and says what the page shows now: **Live** (with the interval), **Stale** (the last read failed; severe once the last good read is three intervals old), **Retrying** (the first read failed), or **Snapshot** for a `--once` file. **Pause** stops the page drawing pushed changes until you resume; it is kept for this tab only and changes nothing on the server.
+- **The summary strip** answers the first questions before any table: what is overdue (and the oldest), what is running on each engine, whether a new Claim can start (and what waits), and each engine's share of its Daily cap spent and held.
+- **At most one banner**: a stale read, or the parts of the read that are missing or use defaults.
+- **Times** are relative within a day ("4m ago", "in 30m") and the short UTC form after that ("1 Dec 18:05"); the exact time is on hover. Ages are measured from the read, not from your clock.
+
+Overdue Claims and Stage checks are listed first, oldest first.
+
 ## What's running now
 
 The first panel. Everything in it is computed by the code the sweep itself runs, so it cannot disagree with the sweep:
 
 - **Claims.** Each live Claim, by task and Stage: its Attempt, its engine, when it was claimed and when it expires. They come from `liveClaimsOf()`. A Claim is **overdue** when it has run longer than its Stage's `limits.<stage>.minutes` and has not been released; the dashboard only reports that and never releases anything.
 - **Stage checks pending.** A Stage check (`qa` or `security`) still `pending` on a task in `factory:checking`.
-- **Actions run (Workflow engine).** Each Workflow-engine Claim shows its Stage's Actions run status, found as `factory stop` and the sweep's `cancelStage()` find it: in the Stage's Caller (`factory-<stage>.yml`), the run whose title ends with exactly ` claim=<nonce>`. The Caller's latest 100 runs are read, so on a very busy Caller an old Claim's run can fall off the list. A Claim with no such run shows "no run found". The link is shown only when it points at `github.com`.
+- **Actions run (Workflow engine).** Each Workflow-engine Claim shows its Stage's Actions run status, found as `factory stop` and the sweep's `cancelStage()` find it: in the Stage's Caller (`factory-<stage>.yml`), the run whose title ends with exactly ` claim=<nonce>`. The Caller's latest 100 runs are read, so on a very busy Caller an old Claim's run can fall off the list. The status is a word: passed, failed, in progress, queued, cancelled. A Claim with no such run shows "no run found". The link is shown only when it points at `github.com`.
 - **Engine lease (Orchestrate engine).** The host, and when the lease expires, if one stands.
 - **Kill switch (Workflow engine).** Whether `AGENT_KIT_FACTORY_ENABLED` is exactly `true`. The variable is read from the repository, never from your shell.
 
@@ -98,7 +109,7 @@ A refused Stage can show as two items, its `refused` release and the `paused` ta
 
 ## Analytics
 
-The fourth panel shows what [`factory report`](report.md) computes, for the last 30 days (the report's default window) and for each engine: the merge rate, first-pass success, lead time (median and p90), escalation rate, reverts and tokens per merged pull request, as one row for all tasks and one per Risk tier (`low`, `medium`, `high`, `unplanned`). The figures are `buildReport()`'s own output over `readTracker()`'s read, passed through untouched: the dashboard sums, divides and averages nothing for this panel (the page only formats a ratio as a percentage and a number with separators). A rate with no task under it reads `n/a`, never 0%.
+The fourth panel shows what [`factory report`](report.md) computes, for the last 30 days (the report's default window) and for each engine: the merge rate, first-pass success, lead time (median and p90), escalation rate, reverts and tokens per merged pull request, as one row for all tasks and one per Risk tier (`low`, `medium`, `high`, `unplanned`). The figures are `buildReport()`'s own output over `readTracker()`'s read, passed through untouched: the dashboard sums, divides and averages nothing for this panel (the page only formats a ratio as a percentage and a number with separators). A rate with no task under it reads —, never 0%.
 
 The report trusts one login at a time, so the panel builds the report once for the Workflow engine (`github-actions[bot]`) and once for the Orchestrate engine (its login, the same one the other panels use), from one read. A login that is not the engine's is trusted for nothing, so an engine with no Stage runs under its login shows no tokens.
 

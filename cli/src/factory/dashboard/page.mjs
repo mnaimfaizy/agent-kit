@@ -1,63 +1,197 @@
 // The Factory dashboard's page: one self-contained HTML string, no external file, font or script.
-// The page only reads: it has no form, no button that writes and no token. Everything from the
-// tracker (issue titles included) reaches the DOM through `textContent`, never as markup.
+// The page only reads: it has no form, no input and nothing that writes, and holds no token. Its
+// only controls are Pause (the page stops drawing pushed changes) and the theme toggle, both kept
+// in this browser. Everything from the tracker (issue titles included) reaches the DOM through
+// `textContent`, never as markup.
 //
-// The four panels (What's running now, Today against the Daily cap, Recent pauses, refusals and
-// escalations, Analytics): the script keeps a `PANELS` list, and each panel is one function from
-// the model's `panels.<id>` to a section. Another panel adds an entry there and a key in
+// The look is the shared dashboard theme: `THEME` from `theme.mjs` beside this file, which is
+// `skills/orchestrate/pages/theme.css` byte for byte (docs/design/dashboard-foundation/README.md),
+// inlined with a few page rules that use its tokens only.
+//
+// The page opens with a row of summary tiles, then the four panels (What's running now, with the
+// engines beside it; Today against the Daily cap; Recent pauses, refusals and escalations;
+// Analytics): the script keeps a `PANELS` list, and each panel is one function from the model's
+// `panels.<id>` to sections of the page grid. Another panel adds an entry there and a key in
 // `model.mjs`, and restructures nothing.
 
 import { FEED_WINDOW_DAYS } from "../sweep/feed.mjs";
+import { THEME } from "./theme.mjs";
 
-const STYLE = `
-:root { color-scheme: light dark; --bg:#fff; --fg:#1b1f24; --muted:#59636e; --line:#d1d9e0; --warn:#9a6700; --bad:#cf222e; --ok:#1a7f37; }
-@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --line:#30363d; --warn:#d29922; --bad:#ff7b72; --ok:#3fb950; } }
-body { font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0 auto; max-width: 70rem; padding: 1rem 16px 3rem; }
-h1 { font-size: 1.25rem; margin: 0 0 .25rem; } h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; } h3 { font-size: .95rem; margin: 1rem 0 .25rem; }
-.muted { color: var(--muted); } .overdue { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); } .ok { color: var(--ok); }
-.banner { border: 1px solid var(--warn); color: var(--warn); padding: .5rem .75rem; border-radius: 6px; margin: .75rem 0; }
-.table-wrap { overflow-x: auto; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid var(--line); white-space: nowrap; } th { color: var(--muted); font-weight: 600; }
-section { border-top: 1px solid var(--line); }
+// The page's own rules: layout only, every value a theme token.
+const PAGE_STYLE = `
+.ak{margin:0;min-height:100vh}
+.ak-summary{margin-bottom:var(--space-6)}
+.ak-tile__sub{font-size:var(--text-sm);color:var(--color-fg-muted)}
+.ak-tile__value .ak-unknown,.ak-tile__value--word{font-size:var(--text-xl);line-height:1.4}
+.ak-banner{margin-bottom:var(--space-7)}
+.ak-banner ul{margin:var(--space-4) 0 0;padding-left:var(--space-6);font-size:var(--text-md);display:grid;gap:var(--space-1)}
+.ak-grid>.ak-section-title{grid-column:1/-1;margin:var(--space-6) 0 calc(-1*var(--space-2));font-size:var(--text-lg)}
+.ak-section-title small{font-weight:var(--weight-regular);font-size:var(--text-md);color:var(--color-fg-muted)}
+.ak-panel .ak-panel__sub:first-child{margin-top:0}
+.ak-panel>.ak-panel__sub{margin:var(--space-5) var(--space-6) var(--space-3)}
+.ak-panel>.ak-panel__sub:first-of-type{margin-top:0}
+.ak-panel>.ak-note,.ak-panel>.ak-empty{margin:0 var(--space-6) var(--space-6)}
+.ak-panel>.ak-scroll{padding-bottom:var(--space-2)}
+.ak-fits{display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-6);margin-top:var(--space-6);font-size:var(--text-md)}
+.ak-fits>span{display:inline-flex;align-items:center;gap:var(--space-3)}
+.ak-waits{display:grid;gap:var(--space-3);margin-top:var(--space-5)}
+.ak-flush{margin:0 calc(-1*var(--space-6));width:calc(100% + 2*var(--space-6))}
+.ak-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:var(--space-4);margin:var(--space-4) 0}
+.ak-metric{padding:var(--space-4) var(--space-5);background:var(--color-bg-subtle);border-radius:var(--radius-md)}
+.ak-metric b{display:block;font-size:var(--text-xl);font-variant-numeric:tabular-nums}
+.ak-engine+.ak-engine{margin-top:var(--space-8)}
+.ak-skel-lines{display:grid;gap:var(--space-5)}
 `;
 
 // The client script. `STATE` is the first state; in live mode `/events` pushes each change.
+// Written without template literals, so nothing in it is read as this module's interpolation.
 const SCRIPT = `
+const store = (kind) => { try { return window[kind]; } catch { return null; } };
+const THEMES = ["system", "light", "dark"];
+const applyTheme = (t) => { if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+applyTheme(store("localStorage")?.getItem("ak-theme"));
+
 const h = (tag, attrs, ...kids) => {
   const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs ?? {})) if (v != null) el.setAttribute(k, v);
-  for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  for (const [k, v] of Object.entries(attrs ?? {})) if (v != null && v !== false) el.setAttribute(k, v === true ? "" : v);
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   return el;
 };
-const table = (head, rows, empty) => rows.length
-  ? h("div", { class: "table-wrap" }, h("table", null, h("thead", null, h("tr", null, head.map((c) => h("th", null, c)))), h("tbody", null, rows.map((r) => h("tr", null, r.map((c) => h("td", null, c)))))))
-  : h("p", { class: "muted" }, empty);
-const runCell = (claim) => {
-  if (claim.engine !== "workflow") return h("span", { class: "muted" }, "n/a");
-  const r = claim.actionsRun;
-  if (r == null) return h("span", { class: "muted" }, "no run found");
-  if (r.unread) return h("span", { class: "warn", title: r.unread }, "unread");
-  const label = r.status + (r.conclusion ? " (" + r.conclusion + ")" : "");
-  return r.url ? h("a", { href: r.url, rel: "noreferrer noopener", target: "_blank" }, label) : label;
+const pill = (role, text, title) => h("span", { class: "ak-pill ak-role-" + role, title }, text);
+const mark = (role) => h("i", { class: "ak-mark ak-role-" + role, "aria-hidden": "true" });
+const unknown = (title) => h("span", { class: "ak-unknown", title }, "unknown");
+const muted = (text, title) => h("span", { class: "ak-muted", title }, text);
+const empty = (text) => h("div", { class: "ak-empty" }, text);
+const task = (issue, title) => h("div", { class: "ak-trunc", title: "#" + issue + (title ? " " + title : "") },
+  h("span", { class: "ak-mono ak-muted" }, "#" + issue), title ? " " + title : "");
+const table = (head, rows, opts) => h("div", { class: "ak-scroll" },
+  h("table", { class: "ak-table ak-table--condensed" + (opts?.sticky ? " ak-table--sticky" : ""), style: opts?.min ? "min-width:" + opts.min + "px" : null },
+    h("thead", null, h("tr", null, head.map((c) => h("th", { class: c.num ? "num" : null }, c.label ?? c)))),
+    h("tbody", null, rows.map((r) => h("tr", { class: r.severe ? "is-severe" : null },
+      r.cells.map((c, i) => h("td", { class: head[i].num ? "num" : head[i].cls ?? null }, c)))))));
+const panel = (id, span, title, meta, end, ...body) => h("section", { class: "ak-panel ak-span-" + span, id },
+  h("div", { class: "ak-panel__head" }, h("h2", null, title), meta ? h("span", { class: "ak-panel__meta" }, meta) : null,
+    end ? h("div", { class: "ak-panel__end" }, end) : null), ...body);
+const body = (...kids) => h("div", { class: "ak-panel__body" }, ...kids);
+
+// Times: a relative age within a day, then the short UTC form; the exact value on hover.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const pad = (n) => String(n).padStart(2, "0");
+const clock = (d) => pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes());
+const short = (iso) => { const d = new Date(iso); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " + clock(d); };
+const span = (ms) => {
+  const m = Math.round(Math.abs(ms) / 60000);
+  if (m < 1) return "under 1m";
+  if (m < 60) return m + "m";
+  const hrs = Math.floor(m / 60), min = m % 60;
+  return hrs < 3 && min ? hrs + "h " + min + "m" : hrs + "h";
 };
-const running = (data) => {
-  const out = h("div", null);
-  out.append(h("h3", null, "Claims"), table(
-    ["Task", "Stage", "Attempt", "Engine", "Claimed at", "Expires at", "Actions run", ""],
-    data.claims.map((c) => ["#" + c.issue + " " + c.title, c.stage, c.attempt, c.engine, c.claimedAt, c.expiresAt, runCell(c), c.overdue ? h("span", { class: "overdue" }, "overdue") : ""]),
-    "No live Claim."));
-  out.append(h("h3", null, "Stage checks pending"), table(
-    ["Task", "Stage", "Head", "Pending since", ""],
-    data.checks.map((c) => ["#" + c.issue + " " + c.title, c.stage, c.head.slice(0, 7), c.pendingSince ?? "unknown", c.overdue ? h("span", { class: "overdue" }, "overdue") : ""]),
-    "No Stage check is pending."));
-  const o = data.orchestrate;
-  out.append(h("h3", null, "Orchestrate engine: Engine lease"),
-    o.lease ? h("p", null, "Held by " + o.lease.host + ", until " + o.lease.expires + ".") : h("p", { class: "muted" }, o.identity ? "No Engine lease stands." : "The engine's login is unknown, so no lease is looked for."));
-  const k = data.workflow.killSwitch;
-  out.append(h("h3", null, "Workflow engine: Kill switch"),
-    h("p", { class: k === "true" ? "ok" : "warn" }, k === "true" ? "On (AGENT_KIT_FACTORY_ENABLED is true)." : k === "false" ? "Off: nothing is claimed or moved." : "Unknown: the variable was not readable."));
+const DAY = 86400000;
+const when = (iso, ref) => {
+  if (!iso) return null;
+  const ms = Date.parse(ref) - Date.parse(iso);
+  const text = Math.abs(ms) >= DAY ? short(iso) : ms >= 0 ? span(ms) + " ago" : "in " + span(ms);
+  return h("time", { datetime: iso, title: short(iso) + " UTC" }, text);
+};
+const tokens = (n) => {
+  if (n == null) return null;
+  const f = (v, u) => (Math.round(v * 10) / 10).toLocaleString("en-US") + u;
+  return n >= 1e6 ? f(n / 1e6, "M") : n >= 1e3 ? f(n / 1e3, "K") : n.toLocaleString("en-US");
+};
+const percent = (part, whole) => Math.round((part / whole) * 100) + "%";
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many ?? one + "s");
+
+// An Actions run as a status word: each branch of the run's status crossed with its conclusion.
+const runCell = (claim) => {
+  if (claim.engine !== "workflow") return muted("\\u2014", "Orchestrate Claims have no Actions run");
+  const r = claim.actionsRun;
+  if (r == null) return pill("neutral", "no run found");
+  if (r.unread) return pill("attention", "unknown", "Actions runs unread: " + r.unread);
+  const word = r.status === "completed"
+    ? ({ success: ["success", "passed"], failure: ["danger", "failed"], timed_out: ["danger", "timed out"], startup_failure: ["danger", "failed"], cancelled: ["neutral", "cancelled"], skipped: ["neutral", "skipped"] })[r.conclusion] ?? ["neutral", r.conclusion ?? "completed"]
+    : r.status === "in_progress" ? ["accent", "in progress"] : ["neutral", (r.status ?? "queued").replace(/_/g, " ")];
+  const p = pill(word[0], word[1], r.status + (r.conclusion ? " (" + r.conclusion + ")" : ""));
+  return r.url ? h("a", { href: r.url, rel: "noreferrer noopener", target: "_blank", class: "ak-ext", style: "text-decoration:none" }, p) : p;
+};
+const overdueFirst = (at) => (a, b) => (b.overdue === true) - (a.overdue === true) || Date.parse(at(a) ?? 0) - Date.parse(at(b) ?? 0);
+
+// The summary strip: what is stuck, what runs, whether new work can start, and each engine's budget.
+const tile = (label, value, sub, role) => h("div", { class: "ak-tile" + (role ? " is-role ak-role-" + role : "") },
+  h("span", { class: "ak-tile__label" }, label), h("span", { class: "ak-tile__value" }, value), sub ? h("span", { class: "ak-tile__sub" }, sub) : null);
+const word = (text) => h("span", { class: "ak-tile__value--word" }, text);
+const summary = (repo) => {
+  const run = repo.panels.running, budget = repo.panels.budget, ref = repo.readAt;
+  const out = h("div", { class: "ak-tiles ak-summary" });
+  if (run) {
+    const claims = run.claims.filter((c) => c.overdue), checks = run.checks.filter((c) => c.overdue);
+    const ages = [...claims.map((c) => c.claimedAt), ...checks.map((c) => c.pendingSince)].filter(Boolean).map(Date.parse);
+    const n = claims.length + checks.length;
+    out.append(tile("Overdue", n, n
+      ? [claims.length && plural(claims.length, "Claim"), checks.length && plural(checks.length, "Stage check")].filter(Boolean).join(", ") + (ages.length ? " \\u00b7 oldest " + span(Date.parse(ref) - Math.min(...ages)) : "")
+      : "nothing is stuck", n ? "severe" : null));
+    const engines = {};
+    for (const c of run.claims) engines[c.engine] = (engines[c.engine] ?? 0) + 1;
+    const parts = Object.entries(engines).map(([e, k]) => k + " " + e);
+    out.append(tile("Running", run.claims.length, run.claims.length || run.checks.length
+      ? [plural(run.claims.length, "Claim") + (parts.length ? " \\u00b7 " + parts.join(", ") : ""), run.checks.length && plural(run.checks.length, "Stage check")].filter(Boolean).join(" \\u00b7 ")
+      : "no Claim, no Stage check"));
+    const k = run.workflow.killSwitch;
+    if (k === "false") out.append(tile("New Claims", word("None start"), "the Kill switch is off", "attention"));
+    else if (budget?.status === "ok") {
+      const starts = budget.engines.filter((e) => e.answer.canStart);
+      const waits = budget.engines.flatMap((e) => e.blocked ? [e.engine + ": unreadable"] : e.answer.stages.filter((s) => !s.fits).map((s) => e.engine + ": " + s.stage + " waits"));
+      out.append(starts.length
+        ? tile("New Claims", word("Can start"), waits.length ? waits.join(" \\u00b7 ") : (k === "true" ? "every Stage fits" : "the Kill switch is unread"), k === "true" ? null : "attention")
+        : tile("New Claims", word("None start"), waits.join(" \\u00b7 "), "danger"));
+    } else out.append(tile("New Claims", word(k === "true" ? "Can start" : "Unknown"), k === "true" ? "no Daily cap limits them" : "the Kill switch is unread", k === "true" ? null : "attention"));
+  }
+  if (budget?.status === "ok") {
+    for (const e of budget.engines) {
+      out.append(e.blocked || e.cap == null
+        ? tile("Budget \\u00b7 " + e.engine, unknown(e.blocked ?? "the cap is unreadable"), e.cap == null ? "cap unreadable" : "cap " + tokens(e.cap))
+        : tile("Budget \\u00b7 " + e.engine, [percent(e.spent, e.cap), " ", h("small", null, "+ " + percent(e.reserved, e.cap) + " held")],
+          tokens(e.spent) + " spent of " + tokens(e.cap), e.spent >= e.cap ? "severe" : null));
+    }
+  } else if (budget) out.append(tile("Daily cap", word("not configured"), "nothing limits a new Claim"));
   return out;
 };
-const tokens = (n) => n.toLocaleString("en-US") + " tokens";
+
+const running = (data, repo) => {
+  const ref = repo.readAt;
+  const claims = [...data.claims].sort(overdueFirst((c) => c.claimedAt));
+  const checks = [...data.checks].sort(overdueFirst((c) => c.pendingSince));
+  const meta = plural(data.claims.length, "Claim") + " \\u00b7 " + plural(data.checks.length, "Stage check");
+  const main = data.claims.length || data.checks.length
+    ? panel("running", 8, "What\\u2019s running now", meta, null,
+      h("div", { class: "ak-panel__sub" }, "Claims"),
+      claims.length ? table([{ label: "Task", cls: "title" }, "Claim", "Stage", { label: "Attempt", num: true }, "Engine", { label: "Claimed", cls: "nowrap" }, { label: "Expires", cls: "nowrap" }, "Actions run"],
+        claims.map((c) => ({ severe: c.overdue, cells: [task(c.issue, c.title), c.overdue ? pill("severe", "overdue") : pill("accent", "claimed"), c.stage, c.attempt, c.engine, when(c.claimedAt, ref), when(c.expiresAt, ref), runCell(c)] })),
+        { sticky: true, min: 820 }) : empty("No live Claim."),
+      h("div", { class: "ak-panel__sub" }, "Stage checks pending"),
+      checks.length ? table([{ label: "Task", cls: "title" }, "Check", "Stage", "Head", { label: "Pending since", cls: "nowrap" }],
+        checks.map((c) => ({ severe: c.overdue, cells: [task(c.issue, c.title), c.overdue ? pill("severe", "overdue") : pill("accent", "pending"), c.stage, h("span", { class: "ak-mono" }, c.head.slice(0, 7)), when(c.pendingSince, ref) ?? unknown("not read")] })),
+        { min: 620 }) : empty("No Stage check is pending."))
+    : panel("running", 8, "What\\u2019s running now", null, null, body(empty("No live Claim and no pending Stage check.")));
+  const k = data.workflow.killSwitch, o = data.orchestrate;
+  const dl = (...rows) => h("dl", { class: "ak-facts" }, rows.flat());
+  const issueLink = (n) => /^[\\w.-]+\\/[\\w.-]+$/.test(repo.repo) ? h("a", { href: "https://github.com/" + repo.repo + "/issues/" + n, rel: "noreferrer" }, "#" + n) : "#" + n;
+  const engines = panel("engines", 4, "Engines", null, null, body(
+    h("div", { class: "ak-label" }, "Workflow engine"),
+    dl(h("dt", null, "Kill switch"), h("dd", null,
+      k === "true" ? [pill("success", "on"), " ", muted(["AGENT_KIT_FACTORY_ENABLED is true"])]
+        : k === "false" ? [pill("attention", "off"), " ", muted("nothing is claimed or moved")]
+          : [unknown(), " ", muted("the variable was not readable")])),
+    h("div", { class: "ak-label", style: "margin-top:var(--space-6)" }, "Orchestrate engine"),
+    o.identity
+      ? dl(h("dt", null, "Engine lease"), h("dd", null, o.lease
+          ? [pill("success", "held"), " ", h("span", { class: "ak-mono" }, o.lease.host), " ", muted("until " + clock(new Date(o.lease.expires)) + " UTC", short(o.lease.expires) + " UTC")]
+          : [pill("neutral", "none"), " ", muted("no Engine lease stands")]),
+        h("dt", null, "Login"), h("dd", null, h("span", { class: "ak-mono" }, o.identity), o.controlIssue ? [" \\u00b7 control issue ", issueLink(o.controlIssue)] : null))
+      : h("p", { class: "ak-muted", style: "margin:0" }, "The engine's login is unknown, so no lease is looked for.")));
+  engines.style.alignSelf = "start";
+  return [main, engines];
+};
+
 const answerText = (a) => {
   if (a.canStart) {
     const waits = a.stages.filter((s) => !s.fits).map((s) => s.stage);
@@ -67,78 +201,174 @@ const answerText = (a) => {
   }
   return "No new Claim can start: " + a.reason;
 };
-const budget = (data) => {
-  const out = h("div", null);
+const budget = (data, repo) => {
+  const title = h("h2", { class: "ak-section-title" }, "Today against the Daily cap ", h("small", null, "since 00:00 UTC"));
   if (data.status === "none") {
-    out.append(h("p", { class: "muted" }, "No Daily cap is configured (set budget.daily_tokens in the factory config, or the AGENT_KIT_FACTORY_DAILY_TOKENS variable), so nothing limits a new Claim."));
-    return out;
+    return [title, panel("budget", 12, "Daily cap", null, null, body(empty("No Daily cap is configured (set budget.daily_tokens in the factory config, or the AGENT_KIT_FACTORY_DAILY_TOKENS variable), so nothing limits a new Claim.")))];
   }
-  for (const e of data.engines) {
-    out.append(h("h3", null, e.engine + " engine"));
+  const wide = data.engines.length === 1 ? 12 : 6;
+  return [title, ...data.engines.map((e) => {
+    const meta = [e.cap != null ? "cap " + tokens(e.cap) : "cap unreadable", e.source ? [" \\u00b7 ", h("code", null, e.source)] : null];
     if (e.blocked) {
       // The sweep's own wording, carried by the model from admissionOf(): the page does not rebuild it.
-      out.append(h("p", { class: "warn" }, e.answer.reason + "."));
-      continue;
+      return panel("budget-" + e.engine, wide, e.engine + " engine", meta, pill("danger", "none start"),
+        body(h("div", { class: "ak-note ak-role-danger" }, mark("danger"), h("span", null, h("b", null, "No new Claim. "), e.answer.reason + "."))));
     }
-    out.append(
-      h("p", null, "Since 00:00 UTC: " + tokens(e.spent) + " spent, " + tokens(e.reserved) + " reserved, of a cap of " + tokens(e.cap) + " (" + e.source + ")."),
-      h("p", { class: e.answer.canStart ? "ok" : "warn" }, answerText(e.answer)));
-    out.append(table(["Stage", "Cap", "Answer"],
-      e.answer.stages.map((s) => [s.stage, s.own == null ? "unreadable" : tokens(s.own), s.fits ? "fits" : s.reason]),
-      "No Stage."));
-    out.append(h("h3", null, "Reservations"), table(["Task", "Stage", "Tokens held"],
-      e.reservations.map((r) => ["#" + r.issue + (r.title ? " " + r.title : ""), r.stage, tokens(r.tokens)]),
-      "No Stage is running, so nothing is reserved."));
-  }
-  return out;
+    const free = Math.max(e.cap - e.spent - e.reserved, 0);
+    const width = (n) => Math.min(Math.max(n / e.cap, 0), 1) * 100 + "%";
+    const swatch = (style, cls) => h("i", { class: "ak-swatch" + (cls ? " " + cls : ""), style });
+    const meter = h("div", { class: "ak-meter" },
+      h("div", { class: "ak-meter__top" },
+        h("span", { class: "ak-num" }, h("b", null, tokens(e.spent)), " spent \\u00b7 ", h("b", null, tokens(e.reserved)), " reserved \\u00b7 " + tokens(free) + " free"),
+        h("span", { class: "ak-num ak-muted" }, "cap " + tokens(e.cap))),
+      h("div", { class: "ak-meter__track", role: "img", "aria-label": tokens(e.spent) + " spent and " + tokens(e.reserved) + " reserved of " + tokens(e.cap) },
+        h("span", { class: "ak-meter__fill", style: "width:" + width(e.spent) + (e.spent >= e.cap ? ";--fill:var(--color-severe-fg)" : "") }),
+        h("span", { class: "ak-meter__fill ak-meter__fill--reserved", style: "width:" + width(e.reserved) })),
+      h("div", { class: "ak-meter__legend" },
+        h("span", null, swatch("--fill:var(--color-accent-fg)"), " spent"),
+        h("span", null, swatch("--fill:var(--color-accent-fg)", "ak-hatch"), " reserved"),
+        h("span", null, swatch("--fill:var(--color-bg-subtle);box-shadow:inset 0 0 0 1px var(--color-border-strong)"), " free")));
+    const stages = e.answer.stages;
+    const fits = h("div", { class: "ak-fits", "aria-label": answerText(e.answer) }, stages.map((s) => h("span", null, muted(s.stage),
+      s.own == null ? unknown("this Stage's cap is unreadable") : s.fits ? pill("success", "fits", tokens(s.own) + " needed") : pill("attention", "does not fit", s.reason))));
+    const waits = stages.filter((s) => !s.fits && s.reason);
+    return panel("budget-" + e.engine, wide, e.engine + " engine", meta,
+      e.answer.canStart ? pill(waits.length ? "attention" : "success", waits.length ? "some wait" : "can start") : pill("danger", "none start"),
+      body(meter, fits,
+        waits.length ? h("div", { class: "ak-waits" }, waits.map((s) => h("div", { class: "ak-note ak-role-attention" }, mark("attention"), h("span", null, h("b", null, s.stage + " waits. "), s.reason)))) : null,
+        h("div", { class: "ak-panel__sub" }, "Reservations ", h("span", { class: "ak-badge" }, e.reservations.length)),
+        e.reservations.length
+          ? h("div", { class: "ak-flush" }, table([{ label: "Task", cls: "title" }, "Stage", { label: "Held", num: true }],
+            e.reservations.map((r) => ({ cells: [task(r.issue, r.title), r.stage, tokens(r.tokens)] }))))
+          : empty("No Stage is running, so nothing is reserved.")));
+  })];
 };
-const feed = (data) => table(["When", "Task", "Kind", "Reason", "Link"],
-  data.items.map((i) => [i.at ?? "unknown", "#" + i.issue, i.kind, i.reason,
-    /^https:\\/\\/github\\.com\\//.test(i.url) ? h("a", { href: i.url, rel: "noreferrer" }, "open") : "no link"]),
-  "No pause, refusal or escalation in the last ${FEED_WINDOW_DAYS} days.");
-const pct = (r) => r == null ? "n/a" : new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 }).format(r);
-const secs = (s) => s == null ? "n/a" : new Intl.NumberFormat("en-US", { style: "unit", unit: "second", unitDisplay: "narrow" }).format(s);
-const num = (n) => n == null ? "n/a" : n.toLocaleString("en-US");
+
+const KIND_ROLE = { "paused": "attention", "released-paused": "attention", "decision-request": "attention", "budget-notice": "attention", "refused": "danger", "gate-trip": "danger", "stopped": "severe" };
+const feed = (data, repo) => panel("feed", 12, "Recent pauses, refusals and escalations", "last ${FEED_WINDOW_DAYS} days \\u00b7 " + data.items.length, null,
+  data.items.length
+    ? table(["When", "Task", "Kind", { label: "Reason", cls: "wrap" }, ""],
+      data.items.map((i) => ({ cells: [when(i.at, repo.readAt) ?? unknown("no time recorded"), h("span", { class: "ak-mono" }, "#" + i.issue),
+        pill(KIND_ROLE[i.kind] ?? "neutral", i.kind.replace(/-/g, " ")), i.reason,
+        /^https:\\/\\/github\\.com\\//.test(i.url) ? h("a", { href: i.url, rel: "noreferrer", class: "ak-ext" }, "open") : muted("no link")] })),
+      { min: 640 })
+    : body(empty("No pause, refusal or escalation in the last ${FEED_WINDOW_DAYS} days.")));
+
+const pct = (r) => r == null ? "\\u2014" : new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 }).format(r);
+const secs = (s) => {
+  if (s == null) return "\\u2014";
+  const m = Math.round(s / 60), d = Math.floor(m / 1440), hr = Math.floor((m % 1440) / 60);
+  return d ? d + "d" + (d < 3 && hr ? " " + hr + "h" : "") : hr ? hr + "h" + (hr < 3 && m % 60 ? " " + (m % 60) + "m" : "") : m + "m";
+};
+const num = (n) => n == null ? "\\u2014" : tokens(n);
 const metricRow = (label, m) => [label, m.terminal, m.merged, pct(m.merge_rate), pct(m.first_pass.rate), secs(m.lead_time_seconds.median), secs(m.lead_time_seconds.p90), pct(m.escalation.rate), m.revert.reverted + " of " + m.revert.merged, num(m.tokens.median), num(m.tokens.total)];
 const analytics = (data) => {
-  const out = h("div", null);
-  if (data.error) out.append(h("p", { class: "warn" }, "Stale: the report read failed (" + data.error + ")." + (data.readAt ? " Showing the read of " + data.readAt + "." : " No read yet.")));
-  if (!data.engines.length) { if (!data.error) out.append(h("p", { class: "muted" }, "The report has not been read yet.")); return out; }
-  out.append(h("p", { class: "muted" }, "The last " + data.days + " days, as factory report computes them. Read at " + data.readAt + "."));
-  for (const e of data.engines) {
-    out.append(h("h3", null, e.engine + " engine (" + e.identity + ")"));
-    out.append(table(["", "Terminal", "Merged", "Merge rate", "First pass", "Lead median", "Lead p90", "Escalated", "Reverted", "Tokens median", "Tokens total"],
-      [metricRow("All", e.report.overall), ...Object.entries(e.report.tiers).map(([tier, m]) => metricRow(tier, m))], "No task."));
-    for (const w of e.report.warnings) out.append(h("p", { class: "warn" }, w));
-  }
-  return out;
+  const meta = "last " + data.days + " days" + (data.readAt ? " \\u00b7 read " + short(data.readAt) + " UTC" : "");
+  const stale = data.error ? h("div", { class: "ak-note ak-role-attention" }, mark("attention"), h("span", null, h("b", null, "Stale. "), "The report read failed (" + data.error + ")." + (data.readAt ? " Showing the read of " + short(data.readAt) + " UTC." : " No read yet."))) : null;
+  const p = panel("analytics", 12, "Analytics", meta, null);
+  if (data.error) p.classList.add("is-stale");
+  if (!data.engines.length) { p.append(body(stale ?? empty("The report has not been read yet."))); return p; }
+  p.append(body(stale, data.engines.map((e) => {
+    const o = e.report.overall;
+    const metric = (label, value) => h("div", { class: "ak-metric" }, h("span", { class: "ak-tile__label" }, label), h("b", null, value));
+    return h("div", { class: "ak-engine" },
+      h("div", null, h("b", null, e.engine + " engine "), h("span", { class: "ak-mono ak-muted" }, e.identity)),
+      h("div", { class: "ak-metrics" }, metric("Merge rate", pct(o.merge_rate)), metric("First pass", pct(o.first_pass.rate)), metric("Lead time p50", secs(o.lead_time_seconds.median)),
+        metric("Lead time p90", secs(o.lead_time_seconds.p90)), metric("Escalated", pct(o.escalation.rate)), metric("Reverted", o.revert.reverted + " of " + o.revert.merged)),
+      h("div", { class: "ak-flush" }, table(["Tier", { label: "Done", num: true }, { label: "Merged", num: true }, { label: "Merge rate", num: true }, { label: "First pass", num: true }, { label: "Lead p50", num: true }, { label: "Lead p90", num: true }, { label: "Escalated", num: true }, { label: "Reverted", num: true }, { label: "Tokens median", num: true }, { label: "Tokens total", num: true }],
+        [metricRow("All", o), ...Object.entries(e.report.tiers).map(([tier, m]) => metricRow(tier, m))].map((cells) => ({ cells })), { min: 820 })),
+      e.report.warnings.map((w) => h("div", { class: "ak-note ak-role-attention", style: "margin-top:var(--space-4)" }, mark("attention"), h("span", null, w))));
+  })));
+  return p;
 };
-// One entry per panel, in page order: the four panels above. Another panel adds its own here.
+
+// One entry per panel, in page order. Another panel adds its own here.
 const PANELS = [
   { id: "running", title: "What's running now", render: running },
   { id: "budget", title: "Today against the Daily cap", render: budget },
   { id: "feed", title: "Recent pauses, refusals and escalations", render: feed },
   { id: "analytics", title: "Analytics", render: analytics },
 ];
+
+// The header's refresh control: what this page shows now, and Pause. Pause is kept for this tab
+// in sessionStorage, so the address's hash stays free.
+const LIVE = document.body.dataset.mode === "live";
+const INTERVAL = Number(document.body.dataset.interval) || null;
+let paused = LIVE && store("sessionStorage")?.getItem("ak-paused") === "1";
+let latest = null;
+const button = (text, onClick, attrs) => { const b = h("button", { type: "button", class: "ak-btn ak-btn--sm", ...attrs }, text); b.addEventListener("click", onClick); return b; };
+const refresh = (state) => {
+  const readAt = state.model ? Object.values(state.model.repos)[0]?.readAt : null;
+  const every = INTERVAL ? "every " + span(INTERVAL).replace(/m$/, " min") : null;
+  let role, word, detail;
+  if (!LIVE) [role, word, detail] = ["neutral", "Snapshot", readAt ? "read " + short(readAt) + " UTC" : null];
+  else if (paused) [role, word, detail] = ["neutral", "Paused", "changes are held until you resume"];
+  else if (state.error && !state.model) [role, word, detail] = ["danger", "Retrying", every];
+  else if (state.error) {
+    const age = Date.now() - Date.parse(readAt);
+    [role, word, detail] = [INTERVAL && age > 3 * INTERVAL ? "severe" : "attention", "Stale", "last good read " + (age >= DAY ? short(readAt) + " UTC" : span(age) + " ago")];
+  } else if (!state.model) [role, word, detail] = ["neutral", "Reading the tracker\\u2026", null];
+  else [role, word, detail] = ["success", "Live", every];
+  return h("span", { class: "ak-refresh ak-role-" + role, role: "status" }, mark(role), h("b", null, word), detail ? " \\u00b7 " + detail + " " : " ",
+    LIVE ? button(paused ? "Resume" : "Pause", () => { paused = !paused; store("sessionStorage")?.setItem("ak-paused", paused ? "1" : "0"); draw(latest); }, { "aria-pressed": String(paused) }) : null);
+};
+const themeToggle = () => {
+  const now = store("localStorage")?.getItem("ak-theme") ?? "system";
+  return h("div", { class: "ak-theme", role: "group", "aria-label": "Theme" }, THEMES.map((t) =>
+    button(t[0].toUpperCase() + t.slice(1), () => { store("localStorage")?.setItem("ak-theme", t); applyTheme(t); draw(latest); }, { class: null, "aria-pressed": String(t === now) })));
+};
+
 const draw = (state) => {
+  latest = state;
+  const repo = state.model ? Object.values(state.model.repos)[0] : null;
+  const name = repo?.repo ?? document.body.dataset.repo ?? "Factory";
+  const header = document.getElementById("header");
+  header.replaceChildren(h("div", { class: "ak-header__in" },
+    h("div", { class: "ak-header__title" }, h("span", { class: "ak-brand ak-label" }, "Factory"), h("h1", null, name),
+      h("span", { class: "ak-header__meta" }, repo ? (state.error ? "Last good read " : "Read ") + short(repo.readAt) + " UTC" : state.error ? "Not read yet" : "Reading\\u2026")),
+    h("div", { class: "ak-header__actions" }, refresh(state), themeToggle())));
   const root = document.getElementById("root");
   root.replaceChildren();
-  const banner = document.getElementById("banner");
-  banner.replaceChildren();
-  if (state.error) banner.append(h("div", { class: "banner" }, "Stale: the last read failed (" + state.error + "). Showing the read of " + (state.model ? Object.values(state.model.repos)[0].readAt : "no read yet") + "."));
-  if (!state.model) { root.append(h("p", { class: "muted" }, "Reading the tracker...")); return; }
-  for (const repo of Object.values(state.model.repos)) {
-    root.append(h("h1", null, repo.repo), h("p", { class: "muted" }, "Read at " + repo.readAt));
-    for (const w of repo.warnings) root.append(h("p", { class: "warn" }, w));
-    for (const panel of PANELS) {
-      if (repo.panels[panel.id]) root.append(h("section", { id: panel.id }, h("h2", null, panel.title), panel.render(repo.panels[panel.id])));
+  const every = INTERVAL ? " The page reads again every " + span(INTERVAL).replace(/m$/, " min") + "." : "";
+  if (state.error && !state.model) {
+    root.append(h("div", { class: "ak-banner ak-role-danger", role: "alert" }, mark("danger"), h("div", { class: "ak-banner__body" },
+      h("b", null, "The first read failed. "), state.error + ". Nothing has been read yet, so there is nothing to show." + every)),
+      h("section", { class: "ak-panel" }, body(empty("No data yet. If this keeps failing, check that gh auth status works on this machine and that GitHub is up."))));
+    return;
+  }
+  if (!state.model) {
+    root.append(h("div", { class: "ak-loading" }, mark("neutral"), "Reading the tracker\\u2026 the first read can take a minute."),
+      h("div", { class: "ak-grid", style: "margin-top:var(--space-6)" }, [["What\\u2019s running now", 8], ["Engines", 4], ["Today against the Daily cap", 12]].map(([t, s]) =>
+        panel(null, s, t, null, null, body(h("div", { class: "ak-skel-lines" }, ["92%", "78%", "85%"].map((w) => h("div", { class: "ak-skel", style: "width:" + w }))))))));
+    return;
+  }
+  // One banner at most: a stale read, with the read's own warnings inside it.
+  const warnings = repo.warnings;
+  if (state.error || warnings.length) {
+    const role = "attention";
+    const list = warnings.length ? h("ul", null, warnings.map((w) => h("li", null, w))) : null;
+    root.append(h("div", { class: "ak-banner ak-role-" + role, role: "status" }, mark(role), h("div", { class: "ak-banner__body" },
+      state.error
+        ? [h("b", null, "Stale. "), "The last read failed (" + state.error + "). Everything below is from the read of " + short(repo.readAt) + " UTC." + every]
+        : [h("b", null, warnings.length === 1 ? "One part of this read is missing or uses a default. " : warnings.length + " parts of this read are missing or use defaults. "), "Each panel shows what it could read."],
+      list)));
+  }
+  root.append(summary(repo));
+  const grid = h("div", { class: "ak-grid" });
+  for (const p of PANELS) {
+    if (!repo.panels[p.id]) continue;
+    const drawn = [p.render(repo.panels[p.id], repo)].flat();
+    for (const section of drawn) {
+      if (state.error && section.classList.contains("ak-panel")) section.classList.add("is-stale");
+      grid.append(section);
     }
   }
+  root.append(grid);
 };
 draw(JSON.parse(document.getElementById("state").textContent));
-if (document.body.dataset.mode === "live") {
+if (LIVE) {
   const events = new EventSource("/events");
-  events.addEventListener("state", (e) => draw(JSON.parse(e.data)));
+  events.addEventListener("state", (e) => { const s = JSON.parse(e.data); if (paused) latest = s; else draw(s); });
 }
 `;
 
@@ -149,21 +379,27 @@ export const embedJson = (value) =>
     .replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
 
 /**
- * @param {{ state: { model: object | null, stale: boolean, error: string | null }, mode: "live" | "once" }} input
+ * @param {{ state: { model: object | null, stale: boolean, error: string | null }, mode: "live" | "once", intervalMs?: number, repo?: string }} input
+ *   `repo` names the page before its first read lands.
  * @returns {string} the whole page
  */
-export function renderPage({ state, mode }) {
+export function renderPage({ state, mode, intervalMs, repo }) {
+  const interval =
+    Number.isInteger(intervalMs) && intervalMs > 0 ? ` data-interval="${intervalMs}"` : "";
+  const named =
+    typeof repo === "string" && repo ? ` data-repo="${repo.replace(/[^\w./-]/g, "")}"` : "";
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Factory dashboard</title>
-<style>${STYLE}</style>
+<style>${THEME}
+${PAGE_STYLE}</style>
 </head>
-<body data-mode="${mode}">
-<div id="banner"></div>
-<div id="root"></div>
+<body class="ak" data-mode="${mode}"${interval}${named}>
+<header class="ak-header" id="header"></header>
+<main class="ak-container" id="root"></main>
 <script type="application/json" id="state">${embedJson(state)}</script>
 <script>${SCRIPT}</script>
 </body>

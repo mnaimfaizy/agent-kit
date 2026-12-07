@@ -116,7 +116,10 @@ export async function runFactoryDashboard({
       return 1;
     }
     const file = join(cwd, ONCE_FILE);
-    write(file, redact(renderPage({ state: { model, stale: false, error: null }, mode: "once" })));
+    write(
+      file,
+      redact(renderPage({ state: { model, stale: false, error: null }, mode: "once", repo: slug })),
+    );
     out(`wrote ${file}`);
     return 0;
   }
@@ -126,6 +129,7 @@ export async function runFactoryDashboard({
     server = await startDashboardServer({
       read,
       intervalMs,
+      repo: slug,
       port: portNumber,
       redact,
       log: (line) => err(`factory dashboard: ${line}`),

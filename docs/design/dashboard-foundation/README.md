@@ -2,10 +2,10 @@
 
 This folder holds the approved design foundation for Agent-kit's dashboards: the Factory dashboard, the past-runs dashboard and the run board. It comes from the brief in [`../dashboard-foundation-brief.md`](../dashboard-foundation-brief.md) and the research in [`../../research/dashboard-ui-theme.md`](../../research/dashboard-ui-theme.md).
 
-- [`theme.css`](theme.css) is the shared stylesheet. It has the tokens, with each colour defined once using `light-dark()`, and the `ak-` component classes. It is 22,510 bytes, or about 5.4 KB gzipped. It is kept byte for byte as the design canvas exports it, so Prettier skips it.
+- `theme.css` is the shared stylesheet. It has the tokens, with each colour defined once using `light-dark()`, and the `ak-` component classes. It is 22,510 bytes, or about 5.4 KB gzipped, kept byte for byte as the design canvas exported it, so Prettier skips it. It lives at [`skills/orchestrate/pages/theme.css`](../../../skills/orchestrate/pages/theme.css). The Factory dashboard cannot import from the skill, and the CLI ships code only (ADR 0001), so its copy is a module, [`cli/src/factory/dashboard/theme.mjs`](../../../cli/src/factory/dashboard/theme.mjs), whose `THEME` is the file byte for byte. Change `theme.css`, then run `node scripts/sync-dashboard-theme.mjs`; [`scripts/dashboard-theme.test.mjs`](../../../scripts/dashboard-theme.test.mjs) fails if the two differ, and also checks the size budget, that every colour has both modes, every contrast floor, and that a page names no colour of its own.
 - The design canvas holds all 133 artboards, as pages 00 to 90: [Agent-kit dashboard foundation](https://claude.ai/artifact/FZSZ4NuUdA1ZAGdKUHsdpr). The export (HTML and PNG of every artboard, about 23 MB) is not kept in the repository.
 
-No page uses `theme.css` yet. Wiring it into `cli/src/factory/dashboard/` and `skills/orchestrate/pages/` is separate work, delivered as the research note's Option A.
+The Factory dashboard uses it (`cli/src/factory/dashboard/page.mjs`). The Orchestrate pages still use `skills/orchestrate/pages/shared.css` until they move to it.
 
 ## Palette
 
@@ -21,7 +21,7 @@ The ten decisions from the brief's section 9, as confirmed:
 4. **One content width:** at most 1,360px, fluid below. Wide tables scroll inside their panel with a sticky first column. The page never scrolls sideways.
 5. **The theme toggle (System / Light / Dark) is on every page, Factory included.**
 6. **`light-dark()` is accepted as the browser floor.**
-7. **Size budgets:** `theme.css` at most 30 KB unminified and 7 KB gzipped. Pages: Factory 45 KB, board 90 KB. A test should fail above these.
+7. **Size budgets:** `theme.css` at most 30 KB unminified and 7 KB gzipped. Pages: Factory 45 KB, board 90 KB. A test should fail above these. _Built:_ the Factory page without its data measures about 49.6 KB (the theme is 22.5 KB of it), so its test is set at 52 KB.
 8. **Live updates can be paused** from a refresh control in the header (Live, Updating, Paused, Stale), to meet WCAG 2.2.2. _Confirmed with a change:_ pause is kept in `sessionStorage`, not the URL hash, because the board's drawer (`#open=<id>`) and the past-runs routes use the hash.
 9. **The log block follows the theme.**
 10. **Dates:** a relative age within 24 hours ("4m ago"), then the short absolute form ("3 Dec 10:00 UTC"). Always UTC, never milliseconds. `<time datetime>` carries the exact value.

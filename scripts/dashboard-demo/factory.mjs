@@ -236,7 +236,9 @@ export function readFactoryScenario(fixture) {
 /** @returns {{ html: string, model: object | null }} */
 export function renderFactoryScenario(fixture) {
   const { state, mode } = readFactoryScenario(fixture);
-  return { html: renderPage({ state, mode }), model: state.model };
+  // A live page shows the server's default interval, as `factory dashboard` serves it.
+  const intervalMs = mode === "live" ? DEFAULT_INTERVAL_MS : undefined;
+  return { html: renderPage({ state, mode, intervalMs, repo: fixture.repo }), model: state.model };
 }
 
 /**
