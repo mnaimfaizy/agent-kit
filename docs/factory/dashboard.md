@@ -6,12 +6,16 @@ The **Factory dashboard** is a read-only page on your own machine that shows wha
 agent-kit factory dashboard [--repo owner/name] [--port n] [--interval 2m] [--once]
 ```
 
+<!-- generated:factory-dashboard-options -->
+
 | Option       | Does                                                                                                             |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `--repo`     | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).                      |
 | `--port`     | The port on `127.0.0.1` (default `7705`; `0` picks a free one).                                                  |
 | `--interval` | How often the tracker is read: `90s`, `2m` (default `2m`, at least `10s`).                                       |
 | `--once`     | Read once, write one self-contained `factory-dashboard.html` in the current directory (owner-only) and exit `0`. |
+
+<!-- /generated:factory-dashboard-options -->
 
 Exit codes: `0` stopped with Ctrl-C (or the file written), `1` the read failed with `--once` or the port could not be bound (taken, or not allowed; `--port 0` picks a free one), `2` usage error. It works for both engines: the Workflow engine's Claims are written by `github-actions[bot]`, the Orchestrate engine's by the login of its token (`AGENT_KIT_FACTORY_IDENTITY`, else your own `gh` login).
 
@@ -67,6 +71,8 @@ It never shows zeros for what it could not read. With **no cap configured** it s
 
 The third panel is a newest-first feed of what stopped or needs a person, from the tracker read the other panels already hold (no extra read, so it adds no failure of its own: if the control issue cannot be read, the existing warning shows and the feed has no Daily cap notices or gate trips). It is one exported, pure function, `feedOf()` in `cli/src/factory/sweep/feed.mjs`, which reads each marker with the parser that already reads it. Each item has a time, the task, a kind, a short reason and a link to the comment (or the task). The kinds:
 
+<!-- generated:factory-feed-kinds -->
+
 | Kind               | What it is                                                                                                    | Read with                    |
 | ------------------ | ------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | `paused`           | A task holding `factory:paused`, with the refusal its release comment names, if any                           | label, `parseReleaseComment` |
@@ -77,7 +83,18 @@ The third panel is a newest-first feed of what stopped or needs a person, from t
 | `budget-notice`    | A Daily cap notice on the control issue                                                                       | `parseBudgetNotice`          |
 | `gate-trip`        | A gate trip on the control issue, while it says `tripped`                                                     | `parseTripComment`           |
 
-Only comments written by an engine identity count, and a comment edited by anyone else counts for nothing; a trip a person edited to `cleared` is not listed. The time of a Claim or a release is its comment's creation time, since the read does not say when a Claim was edited. **The bound:** items from the last 7 days only, and at most the newest 50. A refused Stage can show as two items, its `refused` release and the `paused` task. A task with `factory:paused` is listed whoever added the label (a label is not a marker, and this is the accepted behaviour: the panel shows that the task is paused, and the refusal only when the engine's release comment names one); one whose label time is not in the read is shown last, with an unknown time. The panel only shows the feed: it resumes nothing and answers nothing.
+<!-- /generated:factory-feed-kinds -->
+
+Only comments written by an engine identity count, and a comment edited by anyone else counts for nothing; a trip a person edited to `cleared` is not listed. The time of a Claim or a release is its comment's creation time, since the read does not say when a Claim was edited. **The bound:**
+
+<!-- generated:factory-feed-bound -->
+
+- Age: items from the last 7 days only.
+- Count: at most the newest 50.
+
+<!-- /generated:factory-feed-bound -->
+
+A refused Stage can show as two items, its `refused` release and the `paused` task. A task with `factory:paused` is listed whoever added the label (a label is not a marker, and this is the accepted behaviour: the panel shows that the task is paused, and the refusal only when the engine's release comment names one); one whose label time is not in the read is shown last, with an unknown time. The panel only shows the feed: it resumes nothing and answers nothing.
 
 ## Analytics
 
@@ -85,9 +102,18 @@ The fourth panel shows what [`factory report`](report.md) computes, for the last
 
 The report trusts one login at a time, so the panel builds the report once for the Workflow engine (`github-actions[bot]`) and once for the Orchestrate engine (its login, the same one the other panels use), from one read. A login that is not the engine's is trusted for nothing, so an engine with no Stage runs under its login shows no tokens.
 
-**How often.** The report's reads are many (four searches by state label and their pages, a status query per pull request, a collaborator-permission read per person who moved a label), so they run on the first poll and then on every fifth poll, in the same one-at-a-time poll and with the dashboard's own token: every 10 minutes at the default `--interval 2m`. Between those polls the panel carries the last figures and the time of the read. The multiple is fixed (there is no flag for it; `--once` reads once). A read that fails keeps the last good figures, marked stale with the error, on this panel alone; the other panels and the poll go on, and the next scheduled report read tries again.
+**How often.** The report's reads are many (four searches by state label and their pages, a status query per pull request, a collaborator-permission read per person who moved a label), so they run in the same one-at-a-time poll and with the dashboard's own token, on this schedule:
 
-**Cost.** Measured on 2026-12-07 against `mnaimfaizy/agent-kit` with a `gh` login, as the `remaining` of `gh api graphql -f query='{ rateLimit { cost remaining } }'` before and after one run, each run being one full read (every poll is one read). `agent-kit factory dashboard --once --repo mnaimfaizy/agent-kit` (panels 1 to 4) took the remaining from 4998 to 4764, 233 points once the measuring query's own point is taken off. The same read without this panel (`readModel()` with no analytics reader) took it from 4764 to 4620, 143 points. So the report's reads cost about 90 GraphQL points, and are spent once per five polls. The counts grow with the closed Factory issues of the window, so measure again on a busy repository.
+<!-- generated:factory-analytics-cadence -->
+
+- Report reads: on the first poll, then on every 5th poll after it.
+- At the default `--interval 2m`: every 10 minutes.
+
+<!-- /generated:factory-analytics-cadence -->
+
+Between those polls the panel carries the last figures and the time of the read. The multiple is fixed (there is no flag for it; `--once` reads once). A read that fails keeps the last good figures, marked stale with the error, on this panel alone; the other panels and the poll go on, and the next scheduled report read tries again.
+
+**Cost.** Measured on 2026-12-07 against `mnaimfaizy/agent-kit` with a `gh` login, as the `remaining` of `gh api graphql -f query='{ rateLimit { cost remaining } }'` before and after one run, each run being one full read (every poll is one read). `agent-kit factory dashboard --once --repo mnaimfaizy/agent-kit` (panels 1 to 4) took the remaining from 4998 to 4764, 233 points once the measuring query's own point is taken off. The same read without this panel (`readModel()` with no analytics reader) took it from 4764 to 4620, 143 points. So the report's reads cost about 90 GraphQL points, and are spent once per scheduled report read. The counts grow with the closed Factory issues of the window, so measure again on a busy repository.
 
 ## Adding a panel
 

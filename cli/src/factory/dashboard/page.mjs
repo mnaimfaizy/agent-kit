@@ -7,6 +7,8 @@
 // the model's `panels.<id>` to a section. Another panel adds an entry there and a key in
 // `model.mjs`, and restructures nothing.
 
+import { FEED_WINDOW_DAYS } from "../sweep/feed.mjs";
+
 const STYLE = `
 :root { color-scheme: light dark; --bg:#fff; --fg:#1b1f24; --muted:#59636e; --line:#d1d9e0; --warn:#9a6700; --bad:#cf222e; --ok:#1a7f37; }
 @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --line:#30363d; --warn:#d29922; --bad:#ff7b72; --ok:#3fb950; } }
@@ -93,7 +95,7 @@ const budget = (data) => {
 const feed = (data) => table(["When", "Task", "Kind", "Reason", "Link"],
   data.items.map((i) => [i.at ?? "unknown", "#" + i.issue, i.kind, i.reason,
     /^https:\/\/github\.com\//.test(i.url) ? h("a", { href: i.url, rel: "noreferrer" }, "open") : "no link"]),
-  "No pause, refusal or escalation in the last 7 days.");
+  "No pause, refusal or escalation in the last ${FEED_WINDOW_DAYS} days.");
 const pct = (r) => r == null ? "n/a" : new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 }).format(r);
 const secs = (s) => s == null ? "n/a" : new Intl.NumberFormat("en-US", { style: "unit", unit: "second", unitDisplay: "narrow" }).format(s);
 const num = (n) => n == null ? "n/a" : n.toLocaleString("en-US");

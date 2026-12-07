@@ -34,6 +34,17 @@ export const FEED_WINDOW_DAYS = 7;
 /** The most items the feed holds (the newest). */
 export const FEED_MAX_ITEMS = 50;
 
+/** Every kind of item the feed holds, in the order the docs list them. */
+export const FEED_KINDS = [
+  "paused",
+  "released-paused",
+  "refused",
+  "stopped",
+  "decision-request",
+  "budget-notice",
+  "gate-trip",
+];
+
 /**
  * @typedef {{
  *   kind: "paused" | "released-paused" | "refused" | "stopped" | "decision-request" | "budget-notice" | "gate-trip",

@@ -379,6 +379,73 @@ def factory_pat_permissions(sources: Sources) -> str:
     return _table(["Permission", "Access"], rows)
 
 
+def _duration(ms: int) -> str:
+    """120000 -> 2m, 10000 -> 10s: the form --interval takes."""
+    return f"{ms // 60_000}m" if ms % 60_000 == 0 else f"{ms // 1000}s"
+
+
+def factory_dashboard_options(sources: Sources) -> str:
+    """The dashboard's options and their defaults: command.mjs's constants (#705)."""
+    fact = sources.js["factory-dashboard"]
+    rows = [
+        ["`--repo`", "The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory)."],
+        ["`--port`", f"The port on `127.0.0.1` (default `{fact['DEFAULT_PORT']}`; `0` picks a free one)."],
+        [
+            "`--interval`",
+            "How often the tracker is read: `90s`, `2m`"
+            f" (default `{_duration(fact['DEFAULT_INTERVAL_MS'])}`, at least `{_duration(fact['MIN_INTERVAL_MS'])}`).",
+        ],
+        [
+            "`--once`",
+            "Read once, write one self-contained `factory-dashboard.html` in the current directory (owner-only)"
+            " and exit `0`.",
+        ],
+    ]
+    return _table(["Option", "Does"], rows)
+
+
+FEED_KIND_ROWS = {
+    "paused": (
+        "A task holding `factory:paused`, with the refusal its release comment names, if any",
+        "label, `parseReleaseComment`",
+    ),
+    "released-paused": ("A Claim released `paused`", "`parseClaim`"),
+    "refused": ("A release comment with a `Refused:` line", "`parseReleaseComment`"),
+    "stopped": ("A release whose outcome is `stopped:<limit>`", "`parseReleaseComment`"),
+    "decision-request": (
+        "The newest Decision Request on a task in `factory:needs-decision` (not the build Stage's wider-paths request)",
+        "`parseDecisionRequest`",
+    ),
+    "budget-notice": ("A Daily cap notice on the control issue", "`parseBudgetNotice`"),
+    "gate-trip": ("A gate trip on the control issue, while it says `tripped`", "`parseTripComment`"),
+}
+
+
+def factory_feed_kinds(sources: Sources) -> str:
+    kinds = sources.js["factory-dashboard"]["FEED_KINDS"]
+    _missing_prose("The feed kinds", kinds, FEED_KIND_ROWS)
+    rows = [[f"`{kind}`", *FEED_KIND_ROWS[kind]] for kind in kinds]
+    return _table(["Kind", "What it is", "Read with"], rows)
+
+
+def factory_feed_bound(sources: Sources) -> str:
+    fact = sources.js["factory-dashboard"]
+    return (
+        f"- Age: items from the last {fact['FEED_WINDOW_DAYS']} days only.\n"
+        f"- Count: at most the newest {fact['FEED_MAX_ITEMS']}."
+    )
+
+
+def factory_analytics_cadence(sources: Sources) -> str:
+    fact = sources.js["factory-dashboard"]
+    every, interval = fact["ANALYTICS_EVERY"], fact["DEFAULT_INTERVAL_MS"]
+    minutes = every * interval / 60_000
+    return (
+        f"- Report reads: on the first poll, then on every {every}th poll after it.\n"
+        f"- At the default `--interval {_duration(interval)}`: every {minutes:g} minutes."
+    )
+
+
 def support_levels(sources: Sources) -> str:
     """The Support Level table of cli/harnesses.json: a row per Stage, a column per harness (ADR 0028)."""
     facts = _harness_facts(sources)
@@ -457,6 +524,10 @@ FACTS: dict[str, Callable[[Sources], str]] = {
     "factory-pat-permissions": factory_pat_permissions,
     "support-levels": support_levels,
     "stage-harnesses": stage_harnesses,
+    "factory-dashboard-options": factory_dashboard_options,
+    "factory-feed-kinds": factory_feed_kinds,
+    "factory-feed-bound": factory_feed_bound,
+    "factory-analytics-cadence": factory_analytics_cadence,
 }
 
 

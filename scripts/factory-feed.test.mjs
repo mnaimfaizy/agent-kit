@@ -5,7 +5,12 @@ import { test } from "node:test";
 
 import { dashboardOf } from "../cli/src/factory/dashboard/model.mjs";
 import { renderPage } from "../cli/src/factory/dashboard/page.mjs";
-import { FEED_MAX_ITEMS, FEED_WINDOW_DAYS, feedOf } from "../cli/src/factory/sweep/feed.mjs";
+import {
+  FEED_KINDS,
+  FEED_MAX_ITEMS,
+  FEED_WINDOW_DAYS,
+  feedOf,
+} from "../cli/src/factory/sweep/feed.mjs";
 
 const BOT = "github-actions[bot]";
 const NOW = Date.parse("2026-12-10T12:00:00Z");
@@ -263,4 +268,8 @@ test("a paused task whose label event is not in the read stays in the feed with 
   assert.equal(items.length, 1);
   assert.equal(items[0].kind, "paused");
   assert.equal(items[0].at, null);
+});
+
+test("FEED_KINDS, which the docs list, is exactly the kinds the fixtures cover", () => {
+  assert.deepEqual([...FEED_KINDS].sort(), Object.keys(FIXTURES).sort());
 });
