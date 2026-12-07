@@ -81,7 +81,7 @@ A run on a harness whose Support Level is below what a Stage requires, made on p
 _Avoid_: trial run, test run, override
 
 **Portable skill**:
-An agent skill vendored in Agent-kit, with its source in `skills/<name>/`, that a Consumer copies into `.claude/skills/` unchanged, and that a Skill installer may install on its own.
+An agent skill vendored in Agent-kit, with its source in `skills/<name>/`, that a Consumer copies unchanged into `.agents/skills/` and links from the skill folder of each other Harness it picks (`.claude/skills/` for Claude Code), and that a Skill installer may install on its own.
 _Avoid_: kit skill, core skill
 
 **User-scope skill**:
