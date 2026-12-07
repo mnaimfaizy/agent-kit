@@ -17,6 +17,7 @@ npx @mnaimfaizy/agent-kit stage implement --brief brief.md --result implement.js
 npx @mnaimfaizy/agent-kit stage review-response --brief brief.md --result review-response.json --bundle branch.bundle
 npx @mnaimfaizy/agent-kit harness test custom:<name>                               # probe your own harness file
 npx @mnaimfaizy/agent-kit factory dashboard --repo o/r                             # read-only local page: what the Factory is running now
+npx @mnaimfaizy/agent-kit pr open --title t --body-file body.md --merge-base <sha>  # push the branch, open or update its pull request
 ```
 
 - `--proving-run` is needed while the scan's harness is below the `tried` [Support Level](../docs/harnesses.md#proving-runs) for the Deep scan, where every pair starts.
@@ -45,6 +46,15 @@ npx @mnaimfaizy/agent-kit factory dashboard --repo o/r                          
 - `factory dashboard [--repo o/r] [--port n] [--interval 2m] [--once]` serves a read-only page on 127.0.0.1 for one repository, from the tracker alone, with four panels: what the Factory is running now (live and overdue Claims, pending Stage checks, the Engine lease or the Kill switch), today against the Daily cap, recent pauses, refusals and escalations, and the report's analytics. It reads with `AGENT_KIT_DASHBOARD_TOKEN` (a read-only token) or your own `gh` login, never the engine's token, and posts nothing. `--once` writes one HTML file instead. See [the Factory dashboard](../docs/factory/dashboard.md).
 - `harness test custom:<name>` runs the live probe suite on a [Custom harness](../docs/harnesses.md#custom-harness) file, `.agent-kit/harnesses/<name>.json`, as the default branch (or `--trusted-ref`) holds it, against a stub model under gVisor, with no model credential. It is the first half of a Proving run. `deep-scan` and `stage` take the same `custom:<name>`, reading the file from the same trusted commit, and `doctor` checks it.
 - `deep-scan --verify <file> --ref <ref>` is a [Verification run](../docs/security-audit.md#verification-run): it re-attempts the Reproduction of the findings in `<file>` (each a `###` section with `- **Concept id:**`, `- **Location:**` and `- **Observation:**`, as a deep report gives them) on `<ref>`, a local branch, tag or commit such as your fix branch, exported as committed, never the working tree. The recipe, the skill and the Threat pack still come from the default branch. It is confirm-only (no `full` walk, no exploration, no new findings): the agent gets the Verification-run procedure, not the full deep procedure, and the finding file goes in with its brief after the network cut. Its defaults are scan 15 min, 50 turns and the same token cap. Each flag needs the other, and `--report` is not taken with them (usage errors, exit 2). A finding file that is missing, unreadable or out of shape, or a ref that is not a local commit, is refused, exit 1, before any runtime starts. The report goes only to a new private folder; `deep-scan` prints each finding's `Reproduced: yes` (the fix does not hold) or `no` (it holds), exits 1 if the report misses one, and files or posts nothing. It is local only: refused, exit 1, in GitHub Actions (`GITHUB_ACTIONS=true`).
+
+## `pr open`
+
+Opens the checked-out branch's pull request, or updates the one already open for it, with your `gh` login. `.github/agent-factory/sweep.mjs open-pr` is the same runner for workflows.
+
+- Required: `--title`, `--body-file`, and `--merge-base`, the full SHA `git merge-base origin/<base> HEAD` prints.
+- The body holds `## Why`, `## Summary`, `## Changes`, `## Issues`, optionally `## Decisions`, `## Test plan` and `## Merge risk`, in that order, and ends with `**Reversible:** yes|no — <reason>`.
+- `--label` takes only a label listed in `.github/agent-kit/pull-request.yml` ([example](../examples/agent-kit/pull-request.yml)); with no file, none.
+- `--base`, `--draft`, `--reviewer <login>` (none by default), `--repo <owner/name>`, `--head <branch>` (already pushed: push nothing) and `--force-with-lease` (after a rebase).
 
 The package version matches the Agent-kit Release line: `@mnaimfaizy/agent-kit@1.0.0-beta.18` is published from tag `v1.0.0-beta.18`, with npm provenance.
 
