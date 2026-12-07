@@ -1,0 +1,1998 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dashboard palette options</title>
+    <style>
+      body {
+        font:
+          14px/1.5 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        margin: 0;
+        background: #fafafa;
+        color: #1b1c1e;
+      }
+      main {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 24px 24px 64px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 4px;
+      }
+      .lede {
+        color: #555;
+        max-width: 70ch;
+      }
+      section {
+        margin-top: 40px;
+        border-top: 1px solid #ddd;
+        padding-top: 20px;
+      }
+      h2 {
+        font-size: 18px;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .letter {
+        display: inline-grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #1b1c1e;
+        color: #fff;
+        font-size: 14px;
+      }
+      .mood {
+        color: #555;
+        margin: 4px 0 12px;
+        max-width: 80ch;
+      }
+      h3 {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #777;
+        margin: 0 0 6px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      @media (max-width: 1000px) {
+        .pair {
+          grid-template-columns: 1fr;
+        }
+      }
+      .demo {
+        background: var(--page);
+        color: var(--fg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px;
+        font-size: 13px;
+      }
+      .demo .m {
+        color: var(--muted);
+      }
+      .demo .small {
+        font-size: 12px;
+      }
+      .demo a {
+        color: var(--accent);
+      }
+      .hd {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 10px;
+        font-size: 15px;
+      }
+      .banner {
+        background: var(--attention-bg);
+        color: var(--attention);
+        border: 1px solid color-mix(in srgb, var(--attention) 35%, transparent);
+        padding: 8px 10px;
+        border-radius: 6px;
+        margin-bottom: 10px;
+        font-weight: 600;
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .tile {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 10px;
+        display: flex;
+        flex-direction: column;
+      }
+      .tile b {
+        font-size: 20px;
+        font-variant-numeric: tabular-nums;
+      }
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+      }
+      .ph {
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      .count {
+        background: var(--subtle);
+        color: var(--muted);
+        border-radius: 999px;
+        padding: 0 7px;
+        font-size: 11px;
+        margin-left: 4px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th {
+        text-align: left;
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 12px;
+        border-bottom: 1px solid var(--border);
+        padding: 4px 6px;
+      }
+      td {
+        padding: 6px;
+        border-bottom: 1px solid var(--border);
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .pill {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 1px 9px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .stack {
+        display: flex;
+        height: 14px;
+        gap: 2px;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .stack span {
+        display: block;
+      }
+      .meter {
+        height: 8px;
+        background: var(--subtle);
+        border-radius: 4px;
+        overflow: hidden;
+        margin: 10px 0 4px;
+      }
+      .meter span {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+      }
+      .sws {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .sw {
+        display: grid;
+        grid-template-columns: 22px 1fr;
+        column-gap: 6px;
+        font-size: 11px;
+        align-items: center;
+      }
+      .sw i {
+        width: 22px;
+        height: 22px;
+        border-radius: 4px;
+        border: 1px solid #0002;
+        grid-row: span 3;
+      }
+      .sw code {
+        font:
+          11px ui-monospace,
+          Menlo,
+          monospace;
+        color: #444;
+      }
+      .sw.wide {
+        grid-column: 1 / -1;
+        grid-template-columns: auto 1fr;
+      }
+      .chart {
+        display: flex;
+        gap: 3px;
+      }
+      .chart i {
+        width: 22px;
+        height: 22px;
+        border-radius: 4px;
+        display: block;
+      }
+      nav a {
+        margin-right: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Dashboard palette options</h1>
+      <p class="lede">
+        Four palettes for the dashboard foundation, each drawn on the same sample in light and dark.
+        Every status colour reaches 4.6:1 on the page, the surface, the subtle background and its
+        own tint; muted text 4.6:1; the strong border and each chart colour at least 3:1 (WCAG 2.2
+        AA, 1.4.3 and 1.4.11), all calculated. Pick one letter, or mix (for example "B's neutrals
+        with A's status colours"). The cause colours for Orchestrate's human steps are chosen after
+        this, inside the chosen palette.
+      </p>
+      <nav>
+        <a href="#primer">A · Primer Neutral</a><a href="#indigo">B · Slate Indigo</a
+        ><a href="#sand">C · Warm Sand</a><a href="#ops">D · Ops Midnight</a>
+      </nav>
+      <section id="primer">
+        <h2><span class="letter">A</span> Primer Neutral</h2>
+        <p class="mood">
+          GitHub-familiar. Cool grey surfaces, blue accent, purple for merged. Safe, calm, the
+          research note&#x27;s default.
+        </p>
+        <div class="pair">
+          <div>
+            <h3>Light</h3>
+            <div
+              class="demo"
+              style="
+                --page: #f6f8fa;
+                --surface: #ffffff;
+                --subtle: #f6f8fa;
+                --fg: #1f2328;
+                --muted: #59636e;
+                --border: #d1d9e0;
+                --strong: #818b98;
+                --neutral: #59636e;
+                --neutral-bg: #edeeef;
+                --accent: #0965d0;
+                --accent-bg: #e4eefa;
+                --success: #187733;
+                --success-bg: #e6f0e9;
+                --attention: #906100;
+                --attention-bg: #f3eee3;
+                --severe: #b24800;
+                --severe-bg: #f7ebe3;
+                --danger: #c9222d;
+                --danger-bg: #f9e7e8;
+                --done: #7c48dd;
+                --done-bg: #f1ebfb;
+                --c0: #0969da;
+                --c1: #bf3989;
+                --c2: #1a7f37;
+                --c3: #bc4c00;
+                --c4: #8250df;
+                --c5: #0e7c86;
+                --c6: #9a6700;
+                --c7: #cf222e;
+              "
+            >
+              <div class="hd">
+                <b>demo-org/demo-repo</b><span class="m">light · read 10:00Z</span>
+              </div>
+              <div class="banner">
+                Stale: the last read failed 4m ago. Showing the read of 09:56Z.
+              </div>
+              <div class="tiles">
+                <div class="tile"><b>8</b><span class="m">running</span></div>
+                <div class="tile">
+                  <b style="color: var(--severe)">2</b><span class="m">overdue</span>
+                </div>
+                <div class="tile"><b>58%</b><span class="m">of daily cap</span></div>
+              </div>
+              <div class="panel">
+                <div class="ph">What's running now <span class="count">4</span></div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Stage</th>
+                      <th>Status</th>
+                      <th class="num">For</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>#101 Add retries to the webhook sender</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--accent); background: var(--accent-bg)"
+                          >running</span
+                        >
+                      </td>
+                      <td class="num">12m</td>
+                    </tr>
+                    <tr>
+                      <td>#103 Speed up the search index rebuild</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--severe); background: var(--severe-bg)"
+                          >overdue</span
+                        >
+                      </td>
+                      <td class="num">4h 0m</td>
+                    </tr>
+                    <tr>
+                      <td>#107 Harden the upload size check</td>
+                      <td class="m">security</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--success); background: var(--success-bg)"
+                          >passed</span
+                        >
+                      </td>
+                      <td class="num">38m</td>
+                    </tr>
+                    <tr>
+                      <td>#130 Rotate the API credential</td>
+                      <td class="m">plan</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--danger); background: var(--danger-bg)"
+                          >failed</span
+                        >
+                      </td>
+                      <td class="num">2m</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="panel">
+                <div class="ph">Status roles</div>
+                <div class="pills">
+                  <span class="pill" style="color: var(--neutral); background: var(--neutral-bg)"
+                    >planned</span
+                  ><span class="pill" style="color: var(--accent); background: var(--accent-bg)"
+                    >running</span
+                  ><span class="pill" style="color: var(--success); background: var(--success-bg)"
+                    >passed</span
+                  ><span
+                    class="pill"
+                    style="color: var(--attention); background: var(--attention-bg)"
+                    >stale</span
+                  ><span class="pill" style="color: var(--severe); background: var(--severe-bg)"
+                    >overdue</span
+                  ><span class="pill" style="color: var(--danger); background: var(--danger-bg)"
+                    >failed</span
+                  ><span class="pill" style="color: var(--done); background: var(--done-bg)"
+                    >merged</span
+                  >
+                </div>
+                <div class="ph" style="margin-top: 10px">Chart series</div>
+                <div class="stack">
+                  <span style="flex: 5; background: var(--c0)"></span
+                  ><span style="flex: 3; background: var(--c1)"></span
+                  ><span style="flex: 4; background: var(--c2)"></span
+                  ><span style="flex: 2; background: var(--c3)"></span
+                  ><span style="flex: 3; background: var(--c4)"></span
+                  ><span style="flex: 2; background: var(--c5)"></span
+                  ><span style="flex: 1; background: var(--c6)"></span
+                  ><span style="flex: 2; background: var(--c7)"></span>
+                </div>
+                <div class="meter"><span style="width: 58%"></span></div>
+                <div class="m small">23.2M of 40M tokens · accent link <a href="#">open</a></div>
+              </div>
+            </div>
+            <div class="sws">
+              <div class="sw">
+                <i style="background: #f6f8fa"></i><code>page</code><code>#f6f8fa</code>
+              </div>
+              <div class="sw">
+                <i style="background: #ffffff"></i><code>surface</code><code>#ffffff</code>
+              </div>
+              <div class="sw">
+                <i style="background: #f6f8fa"></i><code>subtle</code><code>#f6f8fa</code>
+              </div>
+              <div class="sw">
+                <i style="background: #1f2328"></i><code>fg</code><code>#1f2328</code>
+              </div>
+              <div class="sw">
+                <i style="background: #59636e"></i><code>muted</code><code>#59636e</code>
+              </div>
+              <div class="sw">
+                <i style="background: #d1d9e0"></i><code>border</code><code>#d1d9e0</code>
+              </div>
+              <div class="sw">
+                <i style="background: #818b98"></i><code>strong</code><code>#818b98</code>
+              </div>
+              <div class="sw">
+                <i style="background: #59636e"></i><code>neutral</code><code>#59636e / #edeeef</code
+                ><code>min 5.26:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #0965d0"></i><code>accent</code><code>#0965d0 / #e4eefa</code
+                ><code>min 4.73:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #187733"></i><code>success</code><code>#187733 / #e6f0e9</code
+                ><code>min 4.83:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #906100"></i><code>attention</code
+                ><code>#906100 / #f3eee3</code><code>min 4.66:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #b24800"></i><code>severe</code><code>#b24800 / #f7ebe3</code
+                ><code>min 4.70:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #c9222d"></i><code>danger</code><code>#c9222d / #f9e7e8</code
+                ><code>min 4.70:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #7c48dd"></i><code>done</code><code>#7c48dd / #f1ebfb</code
+                ><code>min 4.71:1</code>
+              </div>
+              <div class="sw wide">
+                <span class="chart"
+                  ><i title="#0969da · 4.88:1" style="background: #0969da"></i
+                  ><i title="#bf3989 · 4.74:1" style="background: #bf3989"></i
+                  ><i title="#1a7f37 · 4.77:1" style="background: #1a7f37"></i
+                  ><i title="#bc4c00 · 4.73:1" style="background: #bc4c00"></i
+                  ><i title="#8250df · 4.74:1" style="background: #8250df"></i
+                  ><i title="#0e7c86 · 4.65:1" style="background: #0e7c86"></i
+                  ><i title="#9a6700 · 4.57:1" style="background: #9a6700"></i
+                  ><i title="#cf222e · 5.03:1" style="background: #cf222e"></i></span
+                ><code>chart 1–8 (each ≥ 3.1:1)</code>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3>Dark</h3>
+            <div
+              class="demo"
+              style="
+                --page: #0d1117;
+                --surface: #151b23;
+                --subtle: #1a2029;
+                --fg: #f0f6fc;
+                --muted: #9198a1;
+                --border: #3d444d;
+                --strong: #656c76;
+                --neutral: #9198a1;
+                --neutral-bg: #292f37;
+                --accent: #4e99f8;
+                --accent-bg: #1e2f45;
+                --success: #3fb950;
+                --success-bg: #1c342a;
+                --attention: #d29922;
+                --attention-bg: #332f23;
+                --severe: #e07c3c;
+                --severe-bg: #352b27;
+                --danger: #f8655d;
+                --danger-bg: #39272c;
+                --done: #ae82f8;
+                --done-bg: #2d2b45;
+                --c0: #2a88f6;
+                --c1: #d164a5;
+                --c2: #24b24d;
+                --c3: #f96500;
+                --c4: #a784e8;
+                --c5: #14afbd;
+                --c6: #d79000;
+                --c7: #e24d57;
+              "
+            >
+              <div class="hd">
+                <b>demo-org/demo-repo</b><span class="m">dark · read 10:00Z</span>
+              </div>
+              <div class="banner">
+                Stale: the last read failed 4m ago. Showing the read of 09:56Z.
+              </div>
+              <div class="tiles">
+                <div class="tile"><b>8</b><span class="m">running</span></div>
+                <div class="tile">
+                  <b style="color: var(--severe)">2</b><span class="m">overdue</span>
+                </div>
+                <div class="tile"><b>58%</b><span class="m">of daily cap</span></div>
+              </div>
+              <div class="panel">
+                <div class="ph">What's running now <span class="count">4</span></div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Stage</th>
+                      <th>Status</th>
+                      <th class="num">For</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>#101 Add retries to the webhook sender</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--accent); background: var(--accent-bg)"
+                          >running</span
+                        >
+                      </td>
+                      <td class="num">12m</td>
+                    </tr>
+                    <tr>
+                      <td>#103 Speed up the search index rebuild</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--severe); background: var(--severe-bg)"
+                          >overdue</span
+                        >
+                      </td>
+                      <td class="num">4h 0m</td>
+                    </tr>
+                    <tr>
+                      <td>#107 Harden the upload size check</td>
+                      <td class="m">security</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--success); background: var(--success-bg)"
+                          >passed</span
+                        >
+                      </td>
+                      <td class="num">38m</td>
+                    </tr>
+                    <tr>
+                      <td>#130 Rotate the API credential</td>
+                      <td class="m">plan</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--danger); background: var(--danger-bg)"
+                          >failed</span
+                        >
+                      </td>
+                      <td class="num">2m</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="panel">
+                <div class="ph">Status roles</div>
+                <div class="pills">
+                  <span class="pill" style="color: var(--neutral); background: var(--neutral-bg)"
+                    >planned</span
+                  ><span class="pill" style="color: var(--accent); background: var(--accent-bg)"
+                    >running</span
+                  ><span class="pill" style="color: var(--success); background: var(--success-bg)"
+                    >passed</span
+                  ><span
+                    class="pill"
+                    style="color: var(--attention); background: var(--attention-bg)"
+                    >stale</span
+                  ><span class="pill" style="color: var(--severe); background: var(--severe-bg)"
+                    >overdue</span
+                  ><span class="pill" style="color: var(--danger); background: var(--danger-bg)"
+                    >failed</span
+                  ><span class="pill" style="color: var(--done); background: var(--done-bg)"
+                    >merged</span
+                  >
+                </div>
+                <div class="ph" style="margin-top: 10px">Chart series</div>
+                <div class="stack">
+                  <span style="flex: 5; background: var(--c0)"></span
+                  ><span style="flex: 3; background: var(--c1)"></span
+                  ><span style="flex: 4; background: var(--c2)"></span
+                  ><span style="flex: 2; background: var(--c3)"></span
+                  ><span style="flex: 3; background: var(--c4)"></span
+                  ><span style="flex: 2; background: var(--c5)"></span
+                  ><span style="flex: 1; background: var(--c6)"></span
+                  ><span style="flex: 2; background: var(--c7)"></span>
+                </div>
+                <div class="meter"><span style="width: 58%"></span></div>
+                <div class="m small">23.2M of 40M tokens · accent link <a href="#">open</a></div>
+              </div>
+            </div>
+            <div class="sws">
+              <div class="sw">
+                <i style="background: #0d1117"></i><code>page</code><code>#0d1117</code>
+              </div>
+              <div class="sw">
+                <i style="background: #151b23"></i><code>surface</code><code>#151b23</code>
+              </div>
+              <div class="sw">
+                <i style="background: #1a2029"></i><code>subtle</code><code>#1a2029</code>
+              </div>
+              <div class="sw">
+                <i style="background: #f0f6fc"></i><code>fg</code><code>#f0f6fc</code>
+              </div>
+              <div class="sw">
+                <i style="background: #9198a1"></i><code>muted</code><code>#9198a1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #3d444d"></i><code>border</code><code>#3d444d</code>
+              </div>
+              <div class="sw">
+                <i style="background: #656c76"></i><code>strong</code><code>#656c76</code>
+              </div>
+              <div class="sw">
+                <i style="background: #9198a1"></i><code>neutral</code><code>#9198a1 / #292f37</code
+                ><code>min 4.63:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #4e99f8"></i><code>accent</code><code>#4e99f8 / #1e2f45</code
+                ><code>min 4.68:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #3fb950"></i><code>success</code><code>#3fb950 / #1c342a</code
+                ><code>min 5.25:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #d29922"></i><code>attention</code
+                ><code>#d29922 / #332f23</code><code>min 5.29:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #e07c3c"></i><code>severe</code><code>#e07c3c / #352b27</code
+                ><code>min 4.66:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #f8655d"></i><code>danger</code><code>#f8655d / #39272c</code
+                ><code>min 4.67:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #ae82f8"></i><code>done</code><code>#ae82f8 / #2d2b45</code
+                ><code>min 4.76:1</code>
+              </div>
+              <div class="sw wide">
+                <span class="chart"
+                  ><i title="#2a88f6 · 4.64:1" style="background: #2a88f6"></i
+                  ><i title="#d164a5 · 4.74:1" style="background: #d164a5"></i
+                  ><i title="#24b24d · 5.89:1" style="background: #24b24d"></i
+                  ><i title="#f96500 · 5.37:1" style="background: #f96500"></i
+                  ><i title="#a784e8 · 5.54:1" style="background: #a784e8"></i
+                  ><i title="#14afbd · 6.16:1" style="background: #14afbd"></i
+                  ><i title="#d79000 · 6.14:1" style="background: #d79000"></i
+                  ><i title="#e24d57 · 4.24:1" style="background: #e24d57"></i></span
+                ><code>chart 1–8 (each ≥ 3.1:1)</code>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="indigo">
+        <h2><span class="letter">B</span> Slate Indigo</h2>
+        <p class="mood">
+          Modern product feel (think Linear or Vercel). Blue-slate neutrals, an indigo accent, crisp
+          and higher-contrast panels. Less GitHub, more app.
+        </p>
+        <div class="pair">
+          <div>
+            <h3>Light</h3>
+            <div
+              class="demo"
+              style="
+                --page: #f4f5f8;
+                --surface: #ffffff;
+                --subtle: #eef0f5;
+                --fg: #111827;
+                --muted: #4b5563;
+                --border: #dde1ea;
+                --strong: #7c8496;
+                --neutral: #4b5563;
+                --neutral-bg: #ebecee;
+                --accent: #4f46e5;
+                --accent-bg: #ecebfc;
+                --success: #057856;
+                --success-bg: #e4f0ec;
+                --attention: #aa4f09;
+                --attention-bg: #f6ece4;
+                --severe: #bd3f0c;
+                --severe-bg: #f8eae4;
+                --danger: #ca1f1f;
+                --danger-bg: #f9e6e6;
+                --done: #7c3aed;
+                --done-bg: #f1e9fd;
+                --c0: #4f46e5;
+                --c1: #0891b2;
+                --c2: #059669;
+                --c3: #ca6e06;
+                --c4: #db2777;
+                --c5: #7c3aed;
+                --c6: #5c940d;
+                --c7: #dc2626;
+              "
+            >
+              <div class="hd">
+                <b>demo-org/demo-repo</b><span class="m">light · read 10:00Z</span>
+              </div>
+              <div class="banner">
+                Stale: the last read failed 4m ago. Showing the read of 09:56Z.
+              </div>
+              <div class="tiles">
+                <div class="tile"><b>8</b><span class="m">running</span></div>
+                <div class="tile">
+                  <b style="color: var(--severe)">2</b><span class="m">overdue</span>
+                </div>
+                <div class="tile"><b>58%</b><span class="m">of daily cap</span></div>
+              </div>
+              <div class="panel">
+                <div class="ph">What's running now <span class="count">4</span></div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Stage</th>
+                      <th>Status</th>
+                      <th class="num">For</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>#101 Add retries to the webhook sender</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--accent); background: var(--accent-bg)"
+                          >running</span
+                        >
+                      </td>
+                      <td class="num">12m</td>
+                    </tr>
+                    <tr>
+                      <td>#103 Speed up the search index rebuild</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--severe); background: var(--severe-bg)"
+                          >overdue</span
+                        >
+                      </td>
+                      <td class="num">4h 0m</td>
+                    </tr>
+                    <tr>
+                      <td>#107 Harden the upload size check</td>
+                      <td class="m">security</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--success); background: var(--success-bg)"
+                          >passed</span
+                        >
+                      </td>
+                      <td class="num">38m</td>
+                    </tr>
+                    <tr>
+                      <td>#130 Rotate the API credential</td>
+                      <td class="m">plan</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--danger); background: var(--danger-bg)"
+                          >failed</span
+                        >
+                      </td>
+                      <td class="num">2m</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="panel">
+                <div class="ph">Status roles</div>
+                <div class="pills">
+                  <span class="pill" style="color: var(--neutral); background: var(--neutral-bg)"
+                    >planned</span
+                  ><span class="pill" style="color: var(--accent); background: var(--accent-bg)"
+                    >running</span
+                  ><span class="pill" style="color: var(--success); background: var(--success-bg)"
+                    >passed</span
+                  ><span
+                    class="pill"
+                    style="color: var(--attention); background: var(--attention-bg)"
+                    >stale</span
+                  ><span class="pill" style="color: var(--severe); background: var(--severe-bg)"
+                    >overdue</span
+                  ><span class="pill" style="color: var(--danger); background: var(--danger-bg)"
+                    >failed</span
+                  ><span class="pill" style="color: var(--done); background: var(--done-bg)"
+                    >merged</span
+                  >
+                </div>
+                <div class="ph" style="margin-top: 10px">Chart series</div>
+                <div class="stack">
+                  <span style="flex: 5; background: var(--c0)"></span
+                  ><span style="flex: 3; background: var(--c1)"></span
+                  ><span style="flex: 4; background: var(--c2)"></span
+                  ><span style="flex: 2; background: var(--c3)"></span
+                  ><span style="flex: 3; background: var(--c4)"></span
+                  ><span style="flex: 2; background: var(--c5)"></span
+                  ><span style="flex: 1; background: var(--c6)"></span
+                  ><span style="flex: 2; background: var(--c7)"></span>
+                </div>
+                <div class="meter"><span style="width: 58%"></span></div>
+                <div class="m small">23.2M of 40M tokens · accent link <a href="#">open</a></div>
+              </div>
+            </div>
+            <div class="sws">
+              <div class="sw">
+                <i style="background: #f4f5f8"></i><code>page</code><code>#f4f5f8</code>
+              </div>
+              <div class="sw">
+                <i style="background: #ffffff"></i><code>surface</code><code>#ffffff</code>
+              </div>
+              <div class="sw">
+                <i style="background: #eef0f5"></i><code>subtle</code><code>#eef0f5</code>
+              </div>
+              <div class="sw">
+                <i style="background: #111827"></i><code>fg</code><code>#111827</code>
+              </div>
+              <div class="sw">
+                <i style="background: #4b5563"></i><code>muted</code><code>#4b5563</code>
+              </div>
+              <div class="sw">
+                <i style="background: #dde1ea"></i><code>border</code><code>#dde1ea</code>
+              </div>
+              <div class="sw">
+                <i style="background: #7c8496"></i><code>strong</code><code>#7c8496</code>
+              </div>
+              <div class="sw">
+                <i style="background: #4b5563"></i><code>neutral</code><code>#4b5563 / #ebecee</code
+                ><code>min 6.39:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #4f46e5"></i><code>accent</code><code>#4f46e5 / #ecebfc</code
+                ><code>min 5.35:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #057856"></i><code>success</code><code>#057856 / #e4f0ec</code
+                ><code>min 4.70:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #aa4f09"></i><code>attention</code
+                ><code>#aa4f09 / #f6ece4</code><code>min 4.71:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #bd3f0c"></i><code>severe</code><code>#bd3f0c / #f8eae4</code
+                ><code>min 4.61:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #ca1f1f"></i><code>danger</code><code>#ca1f1f / #f9e6e6</code
+                ><code>min 4.69:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #7c3aed"></i><code>done</code><code>#7c3aed / #f1e9fd</code
+                ><code>min 4.83:1</code>
+              </div>
+              <div class="sw wide">
+                <span class="chart"
+                  ><i title="#4f46e5 · 5.51:1" style="background: #4f46e5"></i
+                  ><i title="#0891b2 · 3.23:1" style="background: #0891b2"></i
+                  ><i title="#059669 · 3.30:1" style="background: #059669"></i
+                  ><i title="#ca6e06 · 3.21:1" style="background: #ca6e06"></i
+                  ><i title="#db2777 · 4.03:1" style="background: #db2777"></i
+                  ><i title="#7c3aed · 5.00:1" style="background: #7c3aed"></i
+                  ><i title="#5c940d · 3.23:1" style="background: #5c940d"></i
+                  ><i title="#dc2626 · 4.24:1" style="background: #dc2626"></i></span
+                ><code>chart 1–8 (each ≥ 3.1:1)</code>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3>Dark</h3>
+            <div
+              class="demo"
+              style="
+                --page: #090b10;
+                --surface: #11141b;
+                --subtle: #171b24;
+                --fg: #eef1f7;
+                --muted: #9aa3b5;
+                --border: #262c39;
+                --strong: #5f687b;
+                --neutral: #9aa3b5;
+                --neutral-bg: #272b34;
+                --accent: #818cf8;
+                --accent-bg: #23273e;
+                --success: #34d399;
+                --success-bg: #17332f;
+                --attention: #fbbf24;
+                --attention-bg: #362f1c;
+                --severe: #fb923c;
+                --severe-bg: #362820;
+                --danger: #f87171;
+                --danger-bg: #362329;
+                --done: #a78bfa;
+                --done-bg: #29273f;
+                --c0: #827ced;
+                --c1: #0bc1ed;
+                --c2: #07d192;
+                --c3: #f99623;
+                --c4: #e45b98;
+                --c5: #a172f2;
+                --c6: #88dc12;
+                --c7: #e55b5b;
+              "
+            >
+              <div class="hd">
+                <b>demo-org/demo-repo</b><span class="m">dark · read 10:00Z</span>
+              </div>
+              <div class="banner">
+                Stale: the last read failed 4m ago. Showing the read of 09:56Z.
+              </div>
+              <div class="tiles">
+                <div class="tile"><b>8</b><span class="m">running</span></div>
+                <div class="tile">
+                  <b style="color: var(--severe)">2</b><span class="m">overdue</span>
+                </div>
+                <div class="tile"><b>58%</b><span class="m">of daily cap</span></div>
+              </div>
+              <div class="panel">
+                <div class="ph">What's running now <span class="count">4</span></div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Stage</th>
+                      <th>Status</th>
+                      <th class="num">For</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>#101 Add retries to the webhook sender</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--accent); background: var(--accent-bg)"
+                          >running</span
+                        >
+                      </td>
+                      <td class="num">12m</td>
+                    </tr>
+                    <tr>
+                      <td>#103 Speed up the search index rebuild</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--severe); background: var(--severe-bg)"
+                          >overdue</span
+                        >
+                      </td>
+                      <td class="num">4h 0m</td>
+                    </tr>
+                    <tr>
+                      <td>#107 Harden the upload size check</td>
+                      <td class="m">security</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--success); background: var(--success-bg)"
+                          >passed</span
+                        >
+                      </td>
+                      <td class="num">38m</td>
+                    </tr>
+                    <tr>
+                      <td>#130 Rotate the API credential</td>
+                      <td class="m">plan</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--danger); background: var(--danger-bg)"
+                          >failed</span
+                        >
+                      </td>
+                      <td class="num">2m</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="panel">
+                <div class="ph">Status roles</div>
+                <div class="pills">
+                  <span class="pill" style="color: var(--neutral); background: var(--neutral-bg)"
+                    >planned</span
+                  ><span class="pill" style="color: var(--accent); background: var(--accent-bg)"
+                    >running</span
+                  ><span class="pill" style="color: var(--success); background: var(--success-bg)"
+                    >passed</span
+                  ><span
+                    class="pill"
+                    style="color: var(--attention); background: var(--attention-bg)"
+                    >stale</span
+                  ><span class="pill" style="color: var(--severe); background: var(--severe-bg)"
+                    >overdue</span
+                  ><span class="pill" style="color: var(--danger); background: var(--danger-bg)"
+                    >failed</span
+                  ><span class="pill" style="color: var(--done); background: var(--done-bg)"
+                    >merged</span
+                  >
+                </div>
+                <div class="ph" style="margin-top: 10px">Chart series</div>
+                <div class="stack">
+                  <span style="flex: 5; background: var(--c0)"></span
+                  ><span style="flex: 3; background: var(--c1)"></span
+                  ><span style="flex: 4; background: var(--c2)"></span
+                  ><span style="flex: 2; background: var(--c3)"></span
+                  ><span style="flex: 3; background: var(--c4)"></span
+                  ><span style="flex: 2; background: var(--c5)"></span
+                  ><span style="flex: 1; background: var(--c6)"></span
+                  ><span style="flex: 2; background: var(--c7)"></span>
+                </div>
+                <div class="meter"><span style="width: 58%"></span></div>
+                <div class="m small">23.2M of 40M tokens · accent link <a href="#">open</a></div>
+              </div>
+            </div>
+            <div class="sws">
+              <div class="sw">
+                <i style="background: #090b10"></i><code>page</code><code>#090b10</code>
+              </div>
+              <div class="sw">
+                <i style="background: #11141b"></i><code>surface</code><code>#11141b</code>
+              </div>
+              <div class="sw">
+                <i style="background: #171b24"></i><code>subtle</code><code>#171b24</code>
+              </div>
+              <div class="sw">
+                <i style="background: #eef1f7"></i><code>fg</code><code>#eef1f7</code>
+              </div>
+              <div class="sw">
+                <i style="background: #9aa3b5"></i><code>muted</code><code>#9aa3b5</code>
+              </div>
+              <div class="sw">
+                <i style="background: #262c39"></i><code>border</code><code>#262c39</code>
+              </div>
+              <div class="sw">
+                <i style="background: #5f687b"></i><code>strong</code><code>#5f687b</code>
+              </div>
+              <div class="sw">
+                <i style="background: #9aa3b5"></i><code>neutral</code><code>#9aa3b5 / #272b34</code
+                ><code>min 5.59:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #818cf8"></i><code>accent</code><code>#818cf8 / #23273e</code
+                ><code>min 4.92:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #34d399"></i><code>success</code><code>#34d399 / #17332f</code
+                ><code>min 7.04:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #fbbf24"></i><code>attention</code
+                ><code>#fbbf24 / #362f1c</code><code>min 7.96:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #fb923c"></i><code>severe</code><code>#fb923c / #362820</code
+                ><code>min 6.26:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #f87171"></i><code>danger</code><code>#f87171 / #362329</code
+                ><code>min 5.31:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #a78bfa"></i><code>done</code><code>#a78bfa / #29273f</code
+                ><code>min 5.30:1</code>
+              </div>
+              <div class="sw wide">
+                <span class="chart"
+                  ><i title="#827ced · 4.97:1" style="background: #827ced"></i
+                  ><i title="#0bc1ed · 8.09:1" style="background: #0bc1ed"></i
+                  ><i title="#07d192 · 8.65:1" style="background: #07d192"></i
+                  ><i title="#f99623 · 7.73:1" style="background: #f99623"></i
+                  ><i title="#e45b98 · 5.13:1" style="background: #e45b98"></i
+                  ><i title="#a172f2 · 5.09:1" style="background: #a172f2"></i
+                  ><i title="#88dc12 · 10.09:1" style="background: #88dc12"></i
+                  ><i title="#e55b5b · 4.91:1" style="background: #e55b5b"></i></span
+                ><code>chart 1–8 (each ≥ 3.1:1)</code>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="sand">
+        <h2><span class="letter">C</span> Warm Sand</h2>
+        <p class="mood">
+          Editorial and calm. Warm paper neutrals, a deep teal accent, terracotta for warnings.
+          Friendlier for long reading of past runs.
+        </p>
+        <div class="pair">
+          <div>
+            <h3>Light</h3>
+            <div
+              class="demo"
+              style="
+                --page: #f7f4ee;
+                --surface: #fffdf9;
+                --subtle: #f1ece3;
+                --fg: #1f1b16;
+                --muted: #5f574c;
+                --border: #e3dbcd;
+                --strong: #8f8577;
+                --neutral: #5f574c;
+                --neutral-bg: #edebe6;
+                --accent: #0f766e;
+                --accent-bg: #e5eeea;
+                --success: #3b751e;
+                --success-bg: #e9eee1;
+                --attention: #975c07;
+                --attention-bg: #f4ebde;
+                --severe: #b83d0c;
+                --severe-bg: #f7e8df;
+                --danger: #b91c1c;
+                --danger-bg: #f7e4e1;
+                --done: #7e22ce;
+                --done-bg: #f1e5f4;
+                --c0: #0f766e;
+                --c1: #c2410c;
+                --c2: #7e22ce;
+                --c3: #3f7d20;
+                --c4: #be185d;
+                --c5: #1d4ed8;
+                --c6: #a16207;
+                --c7: #475569;
+              "
+            >
+              <div class="hd">
+                <b>demo-org/demo-repo</b><span class="m">light · read 10:00Z</span>
+              </div>
+              <div class="banner">
+                Stale: the last read failed 4m ago. Showing the read of 09:56Z.
+              </div>
+              <div class="tiles">
+                <div class="tile"><b>8</b><span class="m">running</span></div>
+                <div class="tile">
+                  <b style="color: var(--severe)">2</b><span class="m">overdue</span>
+                </div>
+                <div class="tile"><b>58%</b><span class="m">of daily cap</span></div>
+              </div>
+              <div class="panel">
+                <div class="ph">What's running now <span class="count">4</span></div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Stage</th>
+                      <th>Status</th>
+                      <th class="num">For</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>#101 Add retries to the webhook sender</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--accent); background: var(--accent-bg)"
+                          >running</span
+                        >
+                      </td>
+                      <td class="num">12m</td>
+                    </tr>
+                    <tr>
+                      <td>#103 Speed up the search index rebuild</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--severe); background: var(--severe-bg)"
+                          >overdue</span
+                        >
+                      </td>
+                      <td class="num">4h 0m</td>
+                    </tr>
+                    <tr>
+                      <td>#107 Harden the upload size check</td>
+                      <td class="m">security</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--success); background: var(--success-bg)"
+                          >passed</span
+                        >
+                      </td>
+                      <td class="num">38m</td>
+                    </tr>
+                    <tr>
+                      <td>#130 Rotate the API credential</td>
+                      <td class="m">plan</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--danger); background: var(--danger-bg)"
+                          >failed</span
+                        >
+                      </td>
+                      <td class="num">2m</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="panel">
+                <div class="ph">Status roles</div>
+                <div class="pills">
+                  <span class="pill" style="color: var(--neutral); background: var(--neutral-bg)"
+                    >planned</span
+                  ><span class="pill" style="color: var(--accent); background: var(--accent-bg)"
+                    >running</span
+                  ><span class="pill" style="color: var(--success); background: var(--success-bg)"
+                    >passed</span
+                  ><span
+                    class="pill"
+                    style="color: var(--attention); background: var(--attention-bg)"
+                    >stale</span
+                  ><span class="pill" style="color: var(--severe); background: var(--severe-bg)"
+                    >overdue</span
+                  ><span class="pill" style="color: var(--danger); background: var(--danger-bg)"
+                    >failed</span
+                  ><span class="pill" style="color: var(--done); background: var(--done-bg)"
+                    >merged</span
+                  >
+                </div>
+                <div class="ph" style="margin-top: 10px">Chart series</div>
+                <div class="stack">
+                  <span style="flex: 5; background: var(--c0)"></span
+                  ><span style="flex: 3; background: var(--c1)"></span
+                  ><span style="flex: 4; background: var(--c2)"></span
+                  ><span style="flex: 2; background: var(--c3)"></span
+                  ><span style="flex: 3; background: var(--c4)"></span
+                  ><span style="flex: 2; background: var(--c5)"></span
+                  ><span style="flex: 1; background: var(--c6)"></span
+                  ><span style="flex: 2; background: var(--c7)"></span>
+                </div>
+                <div class="meter"><span style="width: 58%"></span></div>
+                <div class="m small">23.2M of 40M tokens · accent link <a href="#">open</a></div>
+              </div>
+            </div>
+            <div class="sws">
+              <div class="sw">
+                <i style="background: #f7f4ee"></i><code>page</code><code>#f7f4ee</code>
+              </div>
+              <div class="sw">
+                <i style="background: #fffdf9"></i><code>surface</code><code>#fffdf9</code>
+              </div>
+              <div class="sw">
+                <i style="background: #f1ece3"></i><code>subtle</code><code>#f1ece3</code>
+              </div>
+              <div class="sw">
+                <i style="background: #1f1b16"></i><code>fg</code><code>#1f1b16</code>
+              </div>
+              <div class="sw">
+                <i style="background: #5f574c"></i><code>muted</code><code>#5f574c</code>
+              </div>
+              <div class="sw">
+                <i style="background: #e3dbcd"></i><code>border</code><code>#e3dbcd</code>
+              </div>
+              <div class="sw">
+                <i style="background: #8f8577"></i><code>strong</code><code>#8f8577</code>
+              </div>
+              <div class="sw">
+                <i style="background: #5f574c"></i><code>neutral</code><code>#5f574c / #edebe6</code
+                ><code>min 5.97:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #0f766e"></i><code>accent</code><code>#0f766e / #e5eeea</code
+                ><code>min 4.63:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #3b751e"></i><code>success</code><code>#3b751e / #e9eee1</code
+                ><code>min 4.74:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #975c07"></i><code>attention</code
+                ><code>#975c07 / #f4ebde</code><code>min 4.62:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #b83d0c"></i><code>severe</code><code>#b83d0c / #f7e8df</code
+                ><code>min 4.73:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #b91c1c"></i><code>danger</code><code>#b91c1c / #f7e4e1</code
+                ><code>min 5.28:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #7e22ce"></i><code>done</code><code>#7e22ce / #f1e5f4</code
+                ><code>min 5.74:1</code>
+              </div>
+              <div class="sw wide">
+                <span class="chart"
+                  ><i title="#0f766e · 4.65:1" style="background: #0f766e"></i
+                  ><i title="#c2410c · 4.40:1" style="background: #c2410c"></i
+                  ><i title="#7e22ce · 5.93:1" style="background: #7e22ce"></i
+                  ><i title="#3f7d20 · 4.28:1" style="background: #3f7d20"></i
+                  ><i title="#be185d · 5.13:1" style="background: #be185d"></i
+                  ><i title="#1d4ed8 · 5.70:1" style="background: #1d4ed8"></i
+                  ><i title="#a16207 · 4.18:1" style="background: #a16207"></i
+                  ><i title="#475569 · 6.44:1" style="background: #475569"></i></span
+                ><code>chart 1–8 (each ≥ 3.1:1)</code>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3>Dark</h3>
+            <div
+              class="demo"
+              style="
+                --page: #12100d;
+                --surface: #1b1814;
+                --subtle: #221e19;
+                --fg: #f3eee6;
+                --muted: #a89f92;
+                --border: #3a342c;
+                --strong: #71695d;
+                --neutral: #a89f92;
+                --neutral-bg: #322e28;
+                --accent: #2dd4bf;
+                --accent-bg: #1e362f;
+                --success: #84cc16;
+                --success-bg: #2c3514;
+                --attention: #facc15;
+                --attention-bg: #3f3514;
+                --severe: #fb923c;
+                --severe-bg: #3f2c1a;
+                --danger: #f87171;
+                --danger-bg: #3e2623;
+                --done: #c084fc;
+                --done-bg: #352939;
+                --c0: #16aca1;
+                --c1: #f1591a;
+                --c2: #9c4ce1;
+                --c3: #58ae2c;
+                --c4: #e52f7a;
+                --c5: #4b74e7;
+                --c6: #dc860a;
+                --c7: #60738e;
+              "
+            >
+              <div class="hd">
+                <b>demo-org/demo-repo</b><span class="m">dark · read 10:00Z</span>
+              </div>
+              <div class="banner">
+                Stale: the last read failed 4m ago. Showing the read of 09:56Z.
+              </div>
+              <div class="tiles">
+                <div class="tile"><b>8</b><span class="m">running</span></div>
+                <div class="tile">
+                  <b style="color: var(--severe)">2</b><span class="m">overdue</span>
+                </div>
+                <div class="tile"><b>58%</b><span class="m">of daily cap</span></div>
+              </div>
+              <div class="panel">
+                <div class="ph">What's running now <span class="count">4</span></div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Stage</th>
+                      <th>Status</th>
+                      <th class="num">For</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>#101 Add retries to the webhook sender</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--accent); background: var(--accent-bg)"
+                          >running</span
+                        >
+                      </td>
+                      <td class="num">12m</td>
+                    </tr>
+                    <tr>
+                      <td>#103 Speed up the search index rebuild</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--severe); background: var(--severe-bg)"
+                          >overdue</span
+                        >
+                      </td>
+                      <td class="num">4h 0m</td>
+                    </tr>
+                    <tr>
+                      <td>#107 Harden the upload size check</td>
+                      <td class="m">security</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--success); background: var(--success-bg)"
+                          >passed</span
+                        >
+                      </td>
+                      <td class="num">38m</td>
+                    </tr>
+                    <tr>
+                      <td>#130 Rotate the API credential</td>
+                      <td class="m">plan</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--danger); background: var(--danger-bg)"
+                          >failed</span
+                        >
+                      </td>
+                      <td class="num">2m</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="panel">
+                <div class="ph">Status roles</div>
+                <div class="pills">
+                  <span class="pill" style="color: var(--neutral); background: var(--neutral-bg)"
+                    >planned</span
+                  ><span class="pill" style="color: var(--accent); background: var(--accent-bg)"
+                    >running</span
+                  ><span class="pill" style="color: var(--success); background: var(--success-bg)"
+                    >passed</span
+                  ><span
+                    class="pill"
+                    style="color: var(--attention); background: var(--attention-bg)"
+                    >stale</span
+                  ><span class="pill" style="color: var(--severe); background: var(--severe-bg)"
+                    >overdue</span
+                  ><span class="pill" style="color: var(--danger); background: var(--danger-bg)"
+                    >failed</span
+                  ><span class="pill" style="color: var(--done); background: var(--done-bg)"
+                    >merged</span
+                  >
+                </div>
+                <div class="ph" style="margin-top: 10px">Chart series</div>
+                <div class="stack">
+                  <span style="flex: 5; background: var(--c0)"></span
+                  ><span style="flex: 3; background: var(--c1)"></span
+                  ><span style="flex: 4; background: var(--c2)"></span
+                  ><span style="flex: 2; background: var(--c3)"></span
+                  ><span style="flex: 3; background: var(--c4)"></span
+                  ><span style="flex: 2; background: var(--c5)"></span
+                  ><span style="flex: 1; background: var(--c6)"></span
+                  ><span style="flex: 2; background: var(--c7)"></span>
+                </div>
+                <div class="meter"><span style="width: 58%"></span></div>
+                <div class="m small">23.2M of 40M tokens · accent link <a href="#">open</a></div>
+              </div>
+            </div>
+            <div class="sws">
+              <div class="sw">
+                <i style="background: #12100d"></i><code>page</code><code>#12100d</code>
+              </div>
+              <div class="sw">
+                <i style="background: #1b1814"></i><code>surface</code><code>#1b1814</code>
+              </div>
+              <div class="sw">
+                <i style="background: #221e19"></i><code>subtle</code><code>#221e19</code>
+              </div>
+              <div class="sw">
+                <i style="background: #f3eee6"></i><code>fg</code><code>#f3eee6</code>
+              </div>
+              <div class="sw">
+                <i style="background: #a89f92"></i><code>muted</code><code>#a89f92</code>
+              </div>
+              <div class="sw">
+                <i style="background: #3a342c"></i><code>border</code><code>#3a342c</code>
+              </div>
+              <div class="sw">
+                <i style="background: #71695d"></i><code>strong</code><code>#71695d</code>
+              </div>
+              <div class="sw">
+                <i style="background: #a89f92"></i><code>neutral</code><code>#a89f92 / #322e28</code
+                ><code>min 5.16:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #2dd4bf"></i><code>accent</code><code>#2dd4bf / #1e362f</code
+                ><code>min 6.95:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #84cc16"></i><code>success</code><code>#84cc16 / #2c3514</code
+                ><code>min 6.54:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #facc15"></i><code>attention</code
+                ><code>#facc15 / #3f3514</code><code>min 7.92:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #fb923c"></i><code>severe</code><code>#fb923c / #3f2c1a</code
+                ><code>min 5.85:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #f87171"></i><code>danger</code><code>#f87171 / #3e2623</code
+                ><code>min 5.04:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #c084fc"></i><code>done</code><code>#c084fc / #352939</code
+                ><code>min 5.20:1</code>
+              </div>
+              <div class="sw wide">
+                <span class="chart"
+                  ><i title="#16aca1 · 5.88:1" style="background: #16aca1"></i
+                  ><i title="#f1591a · 4.88:1" style="background: #f1591a"></i
+                  ><i title="#9c4ce1 · 3.58:1" style="background: #9c4ce1"></i
+                  ><i title="#58ae2c · 5.92:1" style="background: #58ae2c"></i
+                  ><i title="#e52f7a · 3.96:1" style="background: #e52f7a"></i
+                  ><i title="#4b74e7 · 3.91:1" style="background: #4b74e7"></i
+                  ><i title="#dc860a · 5.88:1" style="background: #dc860a"></i
+                  ><i title="#60738e · 3.42:1" style="background: #60738e"></i></span
+                ><code>chart 1–8 (each ≥ 3.1:1)</code>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="ops">
+        <h2><span class="letter">D</span> Ops Midnight</h2>
+        <p class="mood">
+          Control-room. Built dark-first: deep navy surfaces, electric cyan accent, saturated status
+          colours that pop at a glance from across the room. Light mode is the cool companion.
+        </p>
+        <div class="pair">
+          <div>
+            <h3>Light</h3>
+            <div
+              class="demo"
+              style="
+                --page: #eef2f7;
+                --surface: #ffffff;
+                --subtle: #e8edf4;
+                --fg: #0b1220;
+                --muted: #4a5568;
+                --border: #d3dbe6;
+                --strong: #7a8699;
+                --neutral: #4a5568;
+                --neutral-bg: #ebecee;
+                --accent: #0369a1;
+                --accent-bg: #e3eef5;
+                --success: #137839;
+                --success-bg: #e5f0e9;
+                --attention: #975c07;
+                --attention-bg: #f4ede4;
+                --severe: #bd3f0c;
+                --severe-bg: #f8eae4;
+                --danger: #be123c;
+                --danger-bg: #f8e5ea;
+                --done: #6d28d9;
+                --done-bg: #efe7fb;
+                --c0: #0284c7;
+                --c1: #e11d48;
+                --c2: #149a46;
+                --c3: #e5560c;
+                --c4: #9333ea;
+                --c5: #0d9488;
+                --c6: #b17b04;
+                --c7: #db2777;
+              "
+            >
+              <div class="hd">
+                <b>demo-org/demo-repo</b><span class="m">light · read 10:00Z</span>
+              </div>
+              <div class="banner">
+                Stale: the last read failed 4m ago. Showing the read of 09:56Z.
+              </div>
+              <div class="tiles">
+                <div class="tile"><b>8</b><span class="m">running</span></div>
+                <div class="tile">
+                  <b style="color: var(--severe)">2</b><span class="m">overdue</span>
+                </div>
+                <div class="tile"><b>58%</b><span class="m">of daily cap</span></div>
+              </div>
+              <div class="panel">
+                <div class="ph">What's running now <span class="count">4</span></div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Stage</th>
+                      <th>Status</th>
+                      <th class="num">For</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>#101 Add retries to the webhook sender</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--accent); background: var(--accent-bg)"
+                          >running</span
+                        >
+                      </td>
+                      <td class="num">12m</td>
+                    </tr>
+                    <tr>
+                      <td>#103 Speed up the search index rebuild</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--severe); background: var(--severe-bg)"
+                          >overdue</span
+                        >
+                      </td>
+                      <td class="num">4h 0m</td>
+                    </tr>
+                    <tr>
+                      <td>#107 Harden the upload size check</td>
+                      <td class="m">security</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--success); background: var(--success-bg)"
+                          >passed</span
+                        >
+                      </td>
+                      <td class="num">38m</td>
+                    </tr>
+                    <tr>
+                      <td>#130 Rotate the API credential</td>
+                      <td class="m">plan</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--danger); background: var(--danger-bg)"
+                          >failed</span
+                        >
+                      </td>
+                      <td class="num">2m</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="panel">
+                <div class="ph">Status roles</div>
+                <div class="pills">
+                  <span class="pill" style="color: var(--neutral); background: var(--neutral-bg)"
+                    >planned</span
+                  ><span class="pill" style="color: var(--accent); background: var(--accent-bg)"
+                    >running</span
+                  ><span class="pill" style="color: var(--success); background: var(--success-bg)"
+                    >passed</span
+                  ><span
+                    class="pill"
+                    style="color: var(--attention); background: var(--attention-bg)"
+                    >stale</span
+                  ><span class="pill" style="color: var(--severe); background: var(--severe-bg)"
+                    >overdue</span
+                  ><span class="pill" style="color: var(--danger); background: var(--danger-bg)"
+                    >failed</span
+                  ><span class="pill" style="color: var(--done); background: var(--done-bg)"
+                    >merged</span
+                  >
+                </div>
+                <div class="ph" style="margin-top: 10px">Chart series</div>
+                <div class="stack">
+                  <span style="flex: 5; background: var(--c0)"></span
+                  ><span style="flex: 3; background: var(--c1)"></span
+                  ><span style="flex: 4; background: var(--c2)"></span
+                  ><span style="flex: 2; background: var(--c3)"></span
+                  ><span style="flex: 3; background: var(--c4)"></span
+                  ><span style="flex: 2; background: var(--c5)"></span
+                  ><span style="flex: 1; background: var(--c6)"></span
+                  ><span style="flex: 2; background: var(--c7)"></span>
+                </div>
+                <div class="meter"><span style="width: 58%"></span></div>
+                <div class="m small">23.2M of 40M tokens · accent link <a href="#">open</a></div>
+              </div>
+            </div>
+            <div class="sws">
+              <div class="sw">
+                <i style="background: #eef2f7"></i><code>page</code><code>#eef2f7</code>
+              </div>
+              <div class="sw">
+                <i style="background: #ffffff"></i><code>surface</code><code>#ffffff</code>
+              </div>
+              <div class="sw">
+                <i style="background: #e8edf4"></i><code>subtle</code><code>#e8edf4</code>
+              </div>
+              <div class="sw">
+                <i style="background: #0b1220"></i><code>fg</code><code>#0b1220</code>
+              </div>
+              <div class="sw">
+                <i style="background: #4a5568"></i><code>muted</code><code>#4a5568</code>
+              </div>
+              <div class="sw">
+                <i style="background: #d3dbe6"></i><code>border</code><code>#d3dbe6</code>
+              </div>
+              <div class="sw">
+                <i style="background: #7a8699"></i><code>strong</code><code>#7a8699</code>
+              </div>
+              <div class="sw">
+                <i style="background: #4a5568"></i><code>neutral</code><code>#4a5568 / #ebecee</code
+                ><code>min 6.37:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #0369a1"></i><code>accent</code><code>#0369a1 / #e3eef5</code
+                ><code>min 5.03:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #137839"></i><code>success</code><code>#137839 / #e5f0e9</code
+                ><code>min 4.73:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #975c07"></i><code>attention</code
+                ><code>#975c07 / #f4ede4</code><code>min 4.64:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #bd3f0c"></i><code>severe</code><code>#bd3f0c / #f8eae4</code
+                ><code>min 4.60:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #be123c"></i><code>danger</code><code>#be123c / #f8e5ea</code
+                ><code>min 5.20:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #6d28d9"></i><code>done</code><code>#6d28d9 / #efe7fb</code
+                ><code>min 5.92:1</code>
+              </div>
+              <div class="sw wide">
+                <span class="chart"
+                  ><i title="#0284c7 · 3.48:1" style="background: #0284c7"></i
+                  ><i title="#e11d48 · 3.99:1" style="background: #e11d48"></i
+                  ><i title="#149a46 · 3.11:1" style="background: #149a46"></i
+                  ><i title="#e5560c · 3.15:1" style="background: #e5560c"></i
+                  ><i title="#9333ea · 4.57:1" style="background: #9333ea"></i
+                  ><i title="#0d9488 · 3.18:1" style="background: #0d9488"></i
+                  ><i title="#b17b04 · 3.13:1" style="background: #b17b04"></i
+                  ><i title="#db2777 · 3.91:1" style="background: #db2777"></i></span
+                ><code>chart 1–8 (each ≥ 3.1:1)</code>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3>Dark</h3>
+            <div
+              class="demo"
+              style="
+                --page: #060a14;
+                --surface: #0c1324;
+                --subtle: #111a2f;
+                --fg: #e6edf8;
+                --muted: #94a3bd;
+                --border: #1f2a42;
+                --strong: #596789;
+                --neutral: #94a3bd;
+                --neutral-bg: #222a3c;
+                --accent: #22d3ee;
+                --accent-bg: #103244;
+                --success: #4ade80;
+                --success-bg: #163333;
+                --attention: #facc15;
+                --attention-bg: #323122;
+                --severe: #fb923c;
+                --severe-bg: #322728;
+                --danger: #fb7185;
+                --danger-bg: #322234;
+                --done: #c4b5fd;
+                --done-bg: #292d47;
+                --c0: #0aaafd;
+                --c1: #e95273;
+                --c2: #1dd962;
+                --c3: #f57d3e;
+                --c4: #b06af0;
+                --c5: #12ccbc;
+                --c6: #faaf11;
+                --c7: #e45b98;
+              "
+            >
+              <div class="hd">
+                <b>demo-org/demo-repo</b><span class="m">dark · read 10:00Z</span>
+              </div>
+              <div class="banner">
+                Stale: the last read failed 4m ago. Showing the read of 09:56Z.
+              </div>
+              <div class="tiles">
+                <div class="tile"><b>8</b><span class="m">running</span></div>
+                <div class="tile">
+                  <b style="color: var(--severe)">2</b><span class="m">overdue</span>
+                </div>
+                <div class="tile"><b>58%</b><span class="m">of daily cap</span></div>
+              </div>
+              <div class="panel">
+                <div class="ph">What's running now <span class="count">4</span></div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Stage</th>
+                      <th>Status</th>
+                      <th class="num">For</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>#101 Add retries to the webhook sender</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--accent); background: var(--accent-bg)"
+                          >running</span
+                        >
+                      </td>
+                      <td class="num">12m</td>
+                    </tr>
+                    <tr>
+                      <td>#103 Speed up the search index rebuild</td>
+                      <td class="m">build</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--severe); background: var(--severe-bg)"
+                          >overdue</span
+                        >
+                      </td>
+                      <td class="num">4h 0m</td>
+                    </tr>
+                    <tr>
+                      <td>#107 Harden the upload size check</td>
+                      <td class="m">security</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--success); background: var(--success-bg)"
+                          >passed</span
+                        >
+                      </td>
+                      <td class="num">38m</td>
+                    </tr>
+                    <tr>
+                      <td>#130 Rotate the API credential</td>
+                      <td class="m">plan</td>
+                      <td>
+                        <span
+                          class="pill"
+                          style="color: var(--danger); background: var(--danger-bg)"
+                          >failed</span
+                        >
+                      </td>
+                      <td class="num">2m</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="panel">
+                <div class="ph">Status roles</div>
+                <div class="pills">
+                  <span class="pill" style="color: var(--neutral); background: var(--neutral-bg)"
+                    >planned</span
+                  ><span class="pill" style="color: var(--accent); background: var(--accent-bg)"
+                    >running</span
+                  ><span class="pill" style="color: var(--success); background: var(--success-bg)"
+                    >passed</span
+                  ><span
+                    class="pill"
+                    style="color: var(--attention); background: var(--attention-bg)"
+                    >stale</span
+                  ><span class="pill" style="color: var(--severe); background: var(--severe-bg)"
+                    >overdue</span
+                  ><span class="pill" style="color: var(--danger); background: var(--danger-bg)"
+                    >failed</span
+                  ><span class="pill" style="color: var(--done); background: var(--done-bg)"
+                    >merged</span
+                  >
+                </div>
+                <div class="ph" style="margin-top: 10px">Chart series</div>
+                <div class="stack">
+                  <span style="flex: 5; background: var(--c0)"></span
+                  ><span style="flex: 3; background: var(--c1)"></span
+                  ><span style="flex: 4; background: var(--c2)"></span
+                  ><span style="flex: 2; background: var(--c3)"></span
+                  ><span style="flex: 3; background: var(--c4)"></span
+                  ><span style="flex: 2; background: var(--c5)"></span
+                  ><span style="flex: 1; background: var(--c6)"></span
+                  ><span style="flex: 2; background: var(--c7)"></span>
+                </div>
+                <div class="meter"><span style="width: 58%"></span></div>
+                <div class="m small">23.2M of 40M tokens · accent link <a href="#">open</a></div>
+              </div>
+            </div>
+            <div class="sws">
+              <div class="sw">
+                <i style="background: #060a14"></i><code>page</code><code>#060a14</code>
+              </div>
+              <div class="sw">
+                <i style="background: #0c1324"></i><code>surface</code><code>#0c1324</code>
+              </div>
+              <div class="sw">
+                <i style="background: #111a2f"></i><code>subtle</code><code>#111a2f</code>
+              </div>
+              <div class="sw">
+                <i style="background: #e6edf8"></i><code>fg</code><code>#e6edf8</code>
+              </div>
+              <div class="sw">
+                <i style="background: #94a3bd"></i><code>muted</code><code>#94a3bd</code>
+              </div>
+              <div class="sw">
+                <i style="background: #1f2a42"></i><code>border</code><code>#1f2a42</code>
+              </div>
+              <div class="sw">
+                <i style="background: #596789"></i><code>strong</code><code>#596789</code>
+              </div>
+              <div class="sw">
+                <i style="background: #94a3bd"></i><code>neutral</code><code>#94a3bd / #222a3c</code
+                ><code>min 5.62:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #22d3ee"></i><code>accent</code><code>#22d3ee / #103244</code
+                ><code>min 7.44:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #4ade80"></i><code>success</code><code>#4ade80 / #163333</code
+                ><code>min 7.75:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #facc15"></i><code>attention</code
+                ><code>#facc15 / #323122</code><code>min 8.58:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #fb923c"></i><code>severe</code><code>#fb923c / #322728</code
+                ><code>min 6.37:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #fb7185"></i><code>danger</code><code>#fb7185 / #322234</code
+                ><code>min 5.52:1</code>
+              </div>
+              <div class="sw">
+                <i style="background: #c4b5fd"></i><code>done</code><code>#c4b5fd / #292d47</code
+                ><code>min 7.29:1</code>
+              </div>
+              <div class="sw wide">
+                <span class="chart"
+                  ><i title="#0aaafd · 6.75:1" style="background: #0aaafd"></i
+                  ><i title="#e95273 · 4.88:1" style="background: #e95273"></i
+                  ><i title="#1dd962 · 9.20:1" style="background: #1dd962"></i
+                  ><i title="#f57d3e · 6.50:1" style="background: #f57d3e"></i
+                  ><i title="#b06af0 · 5.08:1" style="background: #b06af0"></i
+                  ><i title="#12ccbc · 8.57:1" style="background: #12ccbc"></i
+                  ><i title="#faaf11 · 9.24:1" style="background: #faaf11"></i
+                  ><i title="#e45b98 · 5.15:1" style="background: #e45b98"></i></span
+                ><code>chart 1–8 (each ≥ 3.1:1)</code>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

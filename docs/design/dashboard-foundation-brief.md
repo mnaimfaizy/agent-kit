@@ -1,253 +1,261 @@
 # Design brief: the dashboard UI foundation
 
-**For:** the designer (Claude Design, or a person).
+**For:** the designer (Claude Design in the Claude desktop app, or a person).
 **From:** Agent-kit's maintainer.
 **Date:** 2026-12-07.
-**Research behind it:** [`docs/research/dashboard-ui-theme.md`](../research/dashboard-ui-theme.md). Attach it with this brief: it has the full inventory, sources and contrast workings. This brief stands on its own without it.
+
+**Attach with this brief.** It refers to these files, so attach all four:
+
+1. The **design pack**, `dashboard-design-pack.zip`. It holds a screenshot of every current page and state, in light and dark, named as in section 4. It also has the pages as HTML files, which open in any browser. You do not need to run anything.
+2. **`palette-options.html`**: four contrast-checked palettes drawn on the same sample. The maintainer picks one (section 6).
+3. **`docs/research/dashboard-ui-theme.md`**: the research behind this brief. It holds the full inventory, the sources and the contrast workings.
+4. This brief.
 
 ## 1. What we want
 
-One visual foundation, and one component set built on it, for every dashboard Agent-kit draws. Deliver it in three parts:
+Agent-kit draws three dashboards today, built by two different code paths. They look unrelated to each other. Their spacing and layout are wrong in many places (section 5). And they are dull: flat walls of same-weight tables and grey pills with no hierarchy, which give no answer at a glance.
 
-1. **The foundation:** colour tokens for light and dark, type, spacing, radii, borders and the status vocabulary.
-2. **The components:** each component with every state listed in section 6.
-3. **The three existing pages** redrawn with the components (section 3), plus a short guide for drawing a new dashboard later.
+We want:
 
-Today there are two families of pages, built by different code, and they disagree with each other (section 4). The foundation is what makes them one product. It must also cover dashboards we have not built yet: the next one should be assembled from these parts, not designed again.
+- **One visual foundation:** tokens for colour, type, spacing, shape and status.
+- **One component set** built on that foundation.
+- **The three pages redesigned** with it, so each answers its main question in the first screen.
+- **A guide** for assembling the next dashboard from the same parts, instead of designing it again.
 
-## 2. Who reads these pages, and what they need
+You may change layout, hierarchy, grouping, ordering and visual treatment freely. You must keep what each page shows (section 3) and the constraints (section 7).
 
-- **A maintainer running the Factory.** The Factory is the automation that plans, builds, reviews and merges issues. They glance at the page to answer three questions: what is running now, is anything stuck, and can a new task start under today's token budget. They check it many times a day, often in a corner of the screen.
-- **A developer running Orchestrate.** Orchestrate is a "Chief of Staff" session that hands issues to agent sessions. They watch a live board of their run, and later read a past-runs dashboard: what happened, which human steps were avoidable, and why.
-- **Both** need dense, scannable, honest pages. An unknown value must look unknown, never like zero, and stale data must look stale. These pages are for operating, not for marketing.
+## 2. Who reads these pages, and the question each must answer first
 
-## 3. The pages today
+| Page                                | Reader                                                                                                                                                               | First-screen question                                                                      |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Factory dashboard**               | A maintainer running the Factory, the automation that plans, builds, reviews and merges issues. They glance at it many times a day, often in a corner of the screen. | Is anything stuck or failing right now, and can new work start under today's token budget? |
+| **Orchestrate past-runs dashboard** | A developer or team lead reviewing past Orchestrate runs, where a "Chief of Staff" session hands issues to agent sessions.                                           | How are our runs going, and which human interruptions were avoidable, and why?             |
+| **Orchestrate live run board**      | The developer during a run.                                                                                                                                          | What is waiting on me, and where is each piece of work?                                    |
 
-Run `npm run demo:dashboards` in the repository and open `tmp/dashboard-demo/index.html`. It renders every state of every page from fixtures, and its index says what each scenario shows. If you cannot run it, ask the maintainer for the demo folder or screenshots of each scenario.
+All three are operational pages: dense and honest. An unknown value must look unknown, never like zero, and stale data must look stale. They must also be pleasant to live with all day.
 
-1. **Factory dashboard** (`agent-kit factory dashboard`). This is one page per repository, served live on `127.0.0.1` or written once as a file. It has four panels:
-   - **What's running now:** Claims, Stage checks, the Engine lease and the Kill switch.
-   - **Today against the Daily cap:** spent, reserved and the cap, plus whether a new Claim can start.
-   - **Recent pauses, refusals and escalations:** a feed.
-   - **Analytics:** merge rate, lead time and similar figures, by risk tier.
+## 3. What each page shows (content to keep)
 
-   Its scenarios: `busy`, `quiet`, `cap-reached`, `degraded-reads`, `degraded-budget`, `server-stale`, `server-first-read-failed` and `server-reading`.
+The design pack's screenshots show all of this. The HTML files can be opened and clicked.
 
-2. **Orchestrate past-runs dashboard.** This is one file with hash routes:
-   - all repositories, with KPI tiles, a trend chart and a per-repository chart;
-   - a repository page;
-   - People and Person pages;
-   - a Spec page with a timeline across teammates;
-   - run pages with tabs, and Delegation and step pages;
-   - a Key page.
+1. **Factory dashboard.** One page per repository. It is either served live, re-reading every 2 minutes, or written once as a file. It has four panels:
+   - **What's running now:**
+     - Claims (task, Stage, Attempt, engine, claimed and expires times, the Actions run status, overdue);
+     - pending Stage checks;
+     - the Orchestrate engine's Engine lease;
+     - the Workflow engine's Kill switch.
+   - **Today against the Daily cap,** for each engine:
+     - tokens spent, reserved and the cap, and the cap's source;
+     - whether a new Claim can start, as an answer for each Stage;
+     - the reservations held.
+   - **Recent pauses, refusals and escalations:** a feed with when, task, kind, reason and link.
+   - **Analytics,** for each engine and over all tasks and each risk tier: merge rate, first pass, lead time (median and p90), escalations, reverts and tokens.
 
-   It also comes as a `.local` variant with a privacy banner, and as an empty dashboard.
+   Page states: a good read; reading for the first time; stale (the last read failed, so the last good one is shown); a failed first read.
 
-3. **Orchestrate live run board.** This is one file per run, reloaded every 15 seconds. It has:
+2. **Orchestrate past-runs dashboard.** One file with in-page routes:
+   - All repositories: KPI tiles, the avoidable trend, repositories over time, People, Recent runs, Namespaces.
+   - A repository page.
+   - A Spec page: lanes across teammates.
+   - A Person page.
+   - A run page with tabs: Summary, Timeline, Delegations, Human steps, Reviews & CI, Log, Record.
+   - A Delegation page and a step page.
+   - A Key page.
+   - Variants: a `.local` file with a privacy banner, and an empty dashboard.
+3. **Orchestrate live run board.** One file per run, reloaded every 15 seconds:
    - a "Needs you" list;
-   - a six-column kanban of cards;
+   - a six-column kanban (Planned, Needs you, Running, Checking, Landed, Merged) of Delegation cards;
    - a drawer per card;
-   - an event list;
-   - a Ruling Ledger;
-   - a stale-heartbeat warning, and server-stopped and server-trouble banners.
+   - Recent Run Events;
+   - Rulings.
 
-## 4. What is wrong today (fix these)
+   Page states: fresh, stale heartbeat, no heartbeat, team run, closed run.
 
-1. **Colour means different things.** Factory colours states: green ok, amber warning, red overdue. Orchestrate's documented rule is "colour means cause, states are grey". Yet Orchestrate colours warnings orange and stale yellow anyway.
-2. **The same meaning looks different.** Warning is amber (`#9a6700`) in one family and orange (`#b4410a`) in the other. `.warn` is plain text in one and a filled box in the other. A banner is an outlined box in one and a full-width strip in the other.
-3. **Cause colours collide with status hues.** The ten cause colours include a red, an orange, a yellow and a green. A red cause chip and a red "failed" pill would mean different things.
-4. **Dark mode is broken in Orchestrate.**
-   - It never sets `color-scheme`, so scrollbars and buttons stay light.
-   - The dark values are written twice.
-   - The theme toggle detects dark mode by reading one hex value.
-   - The grey and all ten cause colours have no dark value.
-   - The log block is always dark, and the favicon uses light colours in both modes.
-5. **Contrast fails.**
-   - Grey state-pill text is 2.81:1 in light mode; it needs 4.5:1.
-   - Two cause colours are under 3:1 on light panels: missing-config 1.96, tool-missing 2.79.
-6. **Scale and formats drift.**
-   - The families use different units, heading sizes, table styles and content widths (1,120px against 1,280px).
-   - Factory has no monospace face.
-   - Durations read "5,400s" in one family and "1h 30m" in the other.
-   - A failure is worded five ways: fail, failure, failed, qa-fail, completed (failure).
-7. **Live pages cannot be paused**, which WCAG 2.2.2 asks of auto-updating content.
+## 4. How to lay out the design file
 
-## 5. Constraints (fixed; design within them)
+Lay the file out as you would a Figma file: **one page per topic**, each artboard **named exactly** by the scheme below, with a **title and a short description** on the canvas above it. The description says what state it shows and why.
 
-- **One self-contained HTML file per page.** No web font, external stylesheet, script, image or CDN. Pages open from `file://` and offline. The only fonts are system stacks: `system-ui` with named fallbacks, and `ui-monospace` with named fallbacks, because `ui-monospace` works only in Safari.
-- **Read-only.** There are no forms that write anything. Buttons only act locally: copy, download, theme, notify, and pause or resume.
-- **Untrusted text.** Issue titles and other tracker text are shown as plain text. Never design something that needs them as markup.
-- **Light and dark.** Both modes follow the system, and a manual toggle exists where the page has one. Every colour has a value in both modes.
-- **Accessible.**
-  - WCAG 2.2 AA contrast: 4.5:1 for text, 3:1 for non-text marks and component edges.
-  - Meaning never rests on colour alone. Every status has a word, and a shape where it stands alone.
-  - Charts need labels, patterns or values in text.
-  - Motion respects `prefers-reduced-motion` and carries no information of its own.
-- **Small.** A Factory page is 9–20 KB today and a board 23–62 KB. The past-runs dashboard is about 558 KB, but that comes from its pre-rendered routes, not its CSS. Keep the shared CSS lean: every page inlines all of it.
-- **Two codebases, one CSS file.** The shared CSS will be owned by the Orchestrate skill and copied byte for byte into the CLI, and a test will keep the two copies the same. So the foundation must be expressible as **plain CSS custom properties plus component classes**, with no preprocessor and no build step. Prefer defining each colour once with `light-dark()`, together with `color-scheme`. The maintainer must confirm that browser floor (Baseline May 2024); see section 8.
+**Artboard name:** `<page>.<nn> <Subject> · <State> · <Mode> · <Width>`
 
-## 6. The starting point: proposed tokens, status roles and components
+For example: `30.01 Factory · Busy · Light · 1440`, or `20.03 Status pill · All roles · Dark · —`. Mode is Light or Dark. Width is 1440, 1024 or 390, or "—" for a component.
 
-Use these unless you have a better answer, and say why where you depart. Every pair below was contrast-checked by calculation in the research note. If you change a value, re-check its pairs.
+**Pages and their artboards:**
 
-### Surfaces and text
+| Page                                      | Artboards                                                                                                                                                                                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **00 Cover**                              | 00.01 Cover: title, version, date, the chosen palette, links to the pages                                                                                                                                                                                     |
+| **01 Before**                             | The current screenshots from the pack, grouped and named as in the pack, with one red-pen note on each problem from section 5. This is the "why" page.                                                                                                        |
+| **10 Foundations · Colour**               | 10.01 Surfaces & text · Light; 10.02 Surfaces & text · Dark; 10.03 Status roles (fg, bg, pill) · Light and Dark; 10.04 Chart & cause colours · Light and Dark; 10.05 Contrast table (every pair, ratio, pass or fail)                                         |
+| **11 Foundations · Type**                 | 11.01 Type scale (each size with its use); 11.02 Numbers & mono (tabular figures, IDs, SHAs, durations, timestamps)                                                                                                                                           |
+| **12 Foundations · Space, shape, layout** | 12.01 Spacing scale; 12.02 Radii, borders & the one shadow; 12.03 Page grid at 1440, 1024 and 390 (columns, gutters, content width, panel rhythm); 12.04 Density: condensed and normal table rows                                                             |
+| **13 Foundations · Status & motion**      | 13.01 Status vocabulary: every status word mapped to its role, with its shape or icon; 13.02 Stale, unknown and failed: how each looks at page, panel and value level; 13.03 Motion & refresh (reduced-motion and pause)                                      |
+| **20 Components · Feedback**              | banner, inline-note, status-pill, empty-state, loading, refresh-control. One artboard per component, showing every state, in Light and Dark.                                                                                                                  |
+| **21 Components · Data display**          | data-table (condensed, normal, numeric, wrap, filterable, empty, long titles, overflow), stat-tile, meter, chart set (line, stacked bar, timeline lanes, sparkline, legend, empty), facts, timestamp, duration and number formats                             |
+| **22 Components · Navigation & controls** | page-header (Factory and Orchestrate variants), tabs, breadcrumbs, select, button, link, theme-toggle                                                                                                                                                         |
+| **23 Components · Orchestrate**           | cause-chip (all ten causes), badge, kanban column and card (every card kind, plus overflow), needs-you, drawer, event-feed, tree, code and log                                                                                                                |
+| **30 Factory dashboard**                  | 30.01 Busy; 30.02 Quiet; 30.03 Cap reached; 30.04 Degraded reads; 30.05 Server stale; 30.06 First read failed; 30.07 Reading. Each in Light and Dark at 1440. Also 30.08 Busy at 1024 and at 390.                                                             |
+| **31 Past-runs dashboard**                | 31.01 All repositories; 31.02 Repository; 31.03 Spec; 31.04 Person; 31.05 Run · Summary; 31.06 Run · Delegations; 31.07 Delegation; 31.08 Key; 31.09 Empty; 31.10 Local (privacy banner). Each in Light and Dark at 1440. Also 31.11 All repositories at 390. |
+| **32 Run board**                          | 32.01 Live · Fresh; 32.02 Drawer open; 32.03 Stale heartbeat; 32.04 Team run; 32.05 Closed. Each in Light and Dark at 1440. Also 32.06 Live at 1024 and at 390.                                                                                               |
+| **40 Patterns · A new dashboard**         | 40.01 Anatomy of a dashboard page (header, summary strip, panels, feed); 40.02 Do and don't (colour alone, a web font, a write control, zero for unknown); 40.03 A worked example: a minimal "Security audit runs" page built from the components             |
+| **90 Hand-off**                           | 90.01 Token list (CSS custom-property names and values, light and dark); 90.02 Component class names and their parts; 90.03 Redlines for the three pages (spacing and sizes)                                                                                  |
 
-| Token                  | Light     | Dark      |
-| ---------------------- | --------- | --------- |
-| `color.bg.page`        | `#f6f8fa` | `#0d1117` |
-| `color.bg.surface`     | `#ffffff` | `#151b23` |
-| `color.bg.subtle`      | `#f6f8fa` | `#1a2029` |
-| `color.fg.default`     | `#1f2328` | `#f0f6fc` |
-| `color.fg.muted`       | `#59636e` | `#9198a1` |
-| `color.border.default` | `#d1d9e0` | `#3d444d` |
-| `color.border.strong`  | `#818b98` | `#656c76` |
+**The design pack's screenshots** use the same groups:
 
-### Status roles
+- `1-factory/01-busy` … `08-server-reading`, and `90-busy-narrow-390`;
+- `2-past-runs/01-all-repositories` … `14-empty`, and `90-…-narrow-390`;
+- `3-run-board/01-live-fresh-autonomous` … `08-gitlab-team-run`, and `90-live-narrow-390`.
 
-Each role has a foreground (`fg`), used for text, icons and outlines, and a muted background (`bg`), used for pill and banner fills. Every `fg` reaches 4.5:1 or more on the page, the surface, the subtle background and its own `bg`. Most of them pass with no margin, so re-check any change.
+Each comes in `--light` and `--dark`. Use them for page 01 and as the content of pages 30 to 32. They show real wording from the product's own fixtures, and all names in them are made up.
 
-| Role        | `fg` light / dark     | `bg` light / dark     | Means                                  |
-| ----------- | --------------------- | --------------------- | -------------------------------------- |
-| `neutral`   | `#59636e` / `#9198a1` | `#eff2f5` / `#212830` | Not started, idle, no signal           |
-| `accent`    | `#0969da` / `#4493f8` | `#ddf4ff` / `#192639` | In progress                            |
-| `success`   | `#1a7f37` / `#3fb950` | `#dafbe1` / `#192f28` | Good or passed                         |
-| `done`      | `#8250df` / `#ab7df8` | `#fbefff` / `#242539` | Finished and merged                    |
-| `attention` | `#9a6700` / `#d29922` | `#fff8c5` / `#2e2a1f` | Needs a person, or out of date (stale) |
-| `severe`    | `#bc4c00` / `#db6d28` | `#fff1e5` / `#292324` | Probably stuck: look now (overdue)     |
-| `danger`    | `#d1242f` / `#f85149` | `#ffebe9` / `#2c2127` | Failed or blocked                      |
+## 5. What is wrong today (design these away)
 
-Every status word the pages show maps to one role:
+### Across all pages
 
-- **neutral:** planned, parked, void, dropped, abandoned, queued, no run found, no cap configured, nothing waits on you, reading.
-- **accent:** running, sent back, in progress, pending, reported, a fresh Claim.
-- **success:** passed, verified, ready to merge, landed, fits, Kill switch on, upheld, Engine lease held.
-- **done:** merged, analysed, reviewed.
-- **attention:** waiting, awaiting ruling review, unreviewed, needs re-review, decision request, paused, budget notice, does not fit, partly merged, Kill switch off, unknown or unread values, stale, server stopped.
-- **severe:** overdue, stalled, spent, stopped, overturned.
-- **danger:** failed, crashed, refused, gate trip, blocked or unreadable cap, a failed first read, server trouble.
+1. **No hierarchy.**
+   - Headings barely differ from body text, and everything uses the same weight.
+   - Panels are flat tables separated by hairlines (Factory) or identical white boxes (Orchestrate).
+   - Nothing says "look here first".
+2. **No summary.** No page opens with a summary strip: counts of running and overdue work, the share of the budget used, or the run's health. The reader has to read tables to learn the state.
+3. **Monotone status.** Orchestrate draws every state as the same grey pill. Factory draws states as coloured text. Neither uses shape or icon. A failed card and a passed card look alike at a glance.
+4. **Spacing is irregular.**
+   - Values of 4, 6, 8, 10, 12, 14 and 16px are mixed, and units mix too: px in one family, rem in the other.
+   - Table cell padding differs between tables on the same page.
+   - Content width is 1,120px in one family and 1,280px in the other. Wide screens leave a large empty margin, and narrow screens scroll sideways.
+5. **Raw machine formats.**
+   - Timestamps are full ISO with milliseconds (`2026-12-03T10:00:00.000Z`) everywhere, with no relative age.
+   - Durations read "64,800s" in one family and "1h 30m" in the other.
+   - Large token counts appear unformatted inside sentences (`13050000`).
+6. **Two families, two looks.**
+   - Warning is amber in one family and orange in the other.
+   - A banner is an outlined box in one and a full-width strip in the other.
+   - Table styles differ.
+   - Only one family has dark-mode and theme-toggle support, and its dark mode is incomplete.
 
-The full table is in research section 5c. Give each failure one displayed word; the records keep their own spelling.
+### Factory dashboard (pack `1-factory/*`)
 
-### Cause colours
+7. **Clipped content.** The page opens into a wide Claims table whose last column ("overdue") is cut off at the right edge. Only a red "o" shows.
+8. **A sentence in a table cell.** The Daily cap's answer for a Stage that does not fit is a long sentence inside a table cell, and it stretches the whole table.
+9. **The budget has no picture.** Spent, reserved and the cap are a sentence. There is no meter.
+10. **Statuses look alike.** Actions run statuses (queued, in progress, failure, unread) are blue links or coloured words of equal weight, and overdue sits in an unlabelled column.
+11. **Key facts are buried.** The Engine lease and the Kill switch are plain sentences in the middle of the first panel.
+12. **Analytics is all numbers.** It is two dense tables, full of "n/a", with no visual and no comparison.
 
-There are ten categorical cause colours. Orchestrate uses them for why a human had to step in:
+### Past-runs dashboard (pack `2-past-runs/*`)
 
-| Cause                | Hue               |
-| -------------------- | ----------------- |
-| `by-design`          | `#5c7cfa`         |
-| `teammate-blocker`   | `#7048e8`         |
-| `human-choice`       | `#1c7ed6`         |
-| `harness-limit`      | `#eb6207` (light) |
-| `permission-refusal` | `#e03131`         |
-| `missing-config`     | `#b08600` (light) |
-| `spec-gap`           | `#0b9f73` (light) |
-| `skill-bug`          | `#ae3ec9`         |
-| `tool-missing`       | `#139aad` (light) |
-| `other`              | `#d6336c`         |
+13. **Empty bars (a bug).** The avoidable-trend bars and the "Why you were needed" bars draw as empty tracks; the fill never shows. Design the meter properly, and the maintainer will fix the code.
+14. **The line chart is broken.** Its legend overlaps the plot area, one data point is drawn beside the legend, most of the panel is empty, and the axes have two labels.
+15. **Warnings crowd the top.** Skipped-record warnings stack as full-width orange bars above everything else.
+16. **The KPI tiles are weak.** They are small, crowded to the left, and the "top avoidable cause" tile is a different height from the others.
+17. **The People table breaks.** Its last column is cut off ("Top a"), and repository links wrap mid-name (`demo-` / `org/demo-repo`).
+18. **Repeated labels.** The Recent runs "Top cause" column repeats "By design · by design" on nearly every row.
 
-Dark values are in research section 5b. Each meets 3:1 against its background, but ten hues cannot all stay distinguishable from each other under colour-vision deficiency. Cause colours appear **only as a swatch or a chart mark beside the cause's name**, never as a status.
+### Run board (pack `3-run-board/*`)
 
-### Type
+19. **Cards are too narrow,** about 130px:
+    - "for 142h 6m" wraps over two lines;
+    - chips overflow the card edge ("avoid…" is clipped, and "awaiting ruling review" runs out of its card).
+20. **Three alerts stack at the top.** The privacy banner (yellow), the stale banner (yellow) and the Needs-you box (orange) use three styles for three levels of urgency that are not clear.
+21. **The columns are unbalanced.** One column holds seven tall cards while others are empty ("Nothing here.").
+22. **The side lists are plain.** Run Events and Rulings are long bullet lists with pills that wrap.
 
-- **Sans:** `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif`.
-- **Mono:** `ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace`.
-- **Sizes:**
+## 6. Palette (the maintainer picks; you apply)
+
+`palette-options.html` shows four palettes on the same sample, in light and dark, with every hex value and its worst contrast ratio:
+
+- **A · Primer Neutral:** GitHub-familiar, cool grey, a blue accent.
+- **B · Slate Indigo:** a modern product feel, blue-slate neutrals, an indigo accent.
+- **C · Warm Sand:** editorial, warm paper neutrals, a teal accent.
+- **D · Ops Midnight:** control-room and dark-first, navy surfaces, a cyan accent.
+
+**Chosen palette:** _to be filled in by the maintainer before hand-off_ (a letter, or a mix such as "B's neutrals with A's status colours").
+
+Every palette meets these floors in both modes:
+
+- each status colour is at least 4.6:1 on the page, the surface, the subtle background and its own tint;
+- muted text is at least 4.6:1;
+- the strong border and each chart colour are at least 3:1.
+
+If you adjust a value, re-check its pairs and keep those floors.
+
+**Status roles** are the same in every palette. A status pill is the role's foreground on its tint, always with its word:
+
+| Role        | Means                          | Words that map to it                                                                                                                                                                |
+| ----------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `neutral`   | Not started, idle, no signal   | planned, parked, void, dropped, abandoned, queued, no run found, no cap configured, nothing waits on you, reading                                                                   |
+| `accent`    | In progress                    | running, sent back, in progress, pending, reported, a fresh Claim                                                                                                                   |
+| `success`   | Good or passed                 | passed, verified, ready to merge, landed, fits, Kill switch on, upheld, Engine lease held                                                                                           |
+| `done`      | Finished and merged            | merged, analysed, reviewed                                                                                                                                                          |
+| `attention` | Needs a person, or out of date | waiting, awaiting ruling review, unreviewed, needs re-review, decision request, paused, budget notice, does not fit, partly merged, Kill switch off, unknown, stale, server stopped |
+| `severe`    | Probably stuck: look now       | overdue, stalled, spent, stopped, overturned                                                                                                                                        |
+| `danger`    | Failed or blocked              | failed, crashed, refused, gate trip, blocked or unreadable cap, a failed first read, server trouble                                                                                 |
+
+Give each failure one displayed word. Today a failure is worded fail, failure, failed, qa-fail or completed (failure).
+
+**Cause colours.** These are Orchestrate's ten reasons a human had to step in: by design, teammate blocker, human choice, harness limit, permission refusal, missing config, spec gap, skill bug, tool missing, other.
+
+- They are categorical, so they appear **only as a swatch or a chart mark beside the cause's name**, never as a status.
+- Choose them inside the chosen palette.
+- Ten hues cannot all stay distinguishable from one another for colour-blind readers, so propose one of these:
+  - keep ten hues and rely on labels;
+  - group the causes (for example, all avoidable causes in one family);
+  - use five or six colours plus patterns.
+
+## 7. Constraints (fixed)
+
+- **One self-contained HTML file per page.** No web font, external stylesheet, script, image or CDN. Pages open from `file://` and offline.
+- **System fonts only.**
+  - Sans: `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif`.
+  - Mono: `ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace`.
+  - Design with SF Pro / Segoe UI metrics.
+- **Icons.** Use simple CSS shapes, inline SVG drawn in the page, or Unicode marks the system font has. No icon font and no image files.
+- **Read-only.** No forms that write. Buttons act locally only: copy, download, theme, notify, and pause or resume.
+- **Untrusted text.** Issue titles and other tracker text are plain text, of any length and in any language. Design for long titles: truncate with a tooltip, or wrap. Never rely on markup inside them.
+- **Light and dark.** Both modes follow the system, and a manual toggle sits where the page has one. Every colour has a value in both modes.
+- **Accessible to WCAG 2.2 AA:**
+  - contrast of 4.5:1 for text and 3:1 for non-text marks and component edges;
+  - meaning never by colour alone (a word, plus a shape where a status stands alone);
+  - charts carry labels, patterns or values;
+  - motion respects reduced-motion and carries no information;
+  - live pages can be paused.
+- **Small.** Every page inlines the whole shared CSS. A Factory page is 9 to 20 KB today and a board 23 to 62 KB, so keep the CSS lean: no per-page one-offs.
+- **Plain CSS.** The result ships as one CSS file of custom properties and component classes, shared by two codebases. No preprocessor, no build step, no framework. Each colour should be defined once for both modes, for example with `light-dark()`, if the maintainer accepts that browser floor (section 9).
+
+## 8. Starting tokens (non-colour)
+
+Use these, or say why you depart from them.
+
+- **Type:**
   - 11px: chart text and counts;
   - 12px: table headers, chips and code;
   - 13px: table cells and cards;
   - 14px/1.5: body;
-  - 16px: `h2`;
-  - 20px: `h1`;
-  - 22px: KPI values.
-- **Weights:** 400 and 600 only.
-- **Numbers:** tabular figures, right-aligned.
+  - 16px: panel titles;
+  - 20px: page title;
+  - 22–28px: KPI values.
+  - Weights 400 and 600.
+  - Tabular figures, right-aligned, for numbers.
+- **Spacing:** 0, 2, 4, 6, 8, 12, 16, 24, 32 and 48px.
+- **Radii:** 4px for code, tags and swatches; 6px for buttons, cards and banners; 8px for panels and tiles; pill for chips and status pills.
+- **Borders and shadow:** borders 1px, 2px for the active tab and focus. One overlay shadow, for the drawer.
+- **Breakpoints:** 1100px, where the board's side column drops under the kanban; 900px, where the header wraps. Propose your own if the new layouts need them.
 
-### Space and shape
+## 9. Decisions to propose
 
-- **Spacing:** 0, 2, 4, 6, 8, 12, 16, 24 and 32px.
-- **Radii:**
-  - 4px for code, tags and swatches;
-  - 6px for buttons, cards and banners;
-  - 8px for panels, columns and tiles;
-  - pill for chips and status pills.
-- **Borders:** 1px; 2px for the active tab and focus; a 4px callout edge.
-- **Shadow:** one, used by the drawer only.
-- **Breakpoints:** 900px, where the header wraps; 1100px, where the board's side column drops under the kanban.
+Give an answer and a reason for each. The maintainer confirms.
 
-### Components
-
-Each component is named once and shared by both families. Draw every state listed.
-
-| Component                   | States to draw                                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `page-header`               | title, read-at or built-at time, rebuild hint, nav, switcher, theme toggle                              |
-| `banner`                    | attention (stale, private prose), danger (failed, server trouble), neutral (note)                       |
-| `inline-note`               | attention, danger, neutral                                                                              |
-| `panel`                     | default, with title and count, empty, stale, not read yet                                               |
-| `data-table`                | condensed, normal, numeric columns, wrap or nowrap, filterable, empty, long titles                      |
-| `empty-state`               | a muted sentence saying why it is empty                                                                 |
-| `loading`                   | a muted line with no spinner or animation ("Reading the tracker…")                                      |
-| `status-pill`               | one per role, with its word                                                                             |
-| `cause-chip`                | swatch, name, and an "avoidable" or "by design" tag; all ten causes                                     |
-| `badge`                     | count (tabs, columns), link badge (a Ruling id)                                                         |
-| `stat-tile`                 | value and label, "n/a", a chip in place of a value                                                      |
-| `meter`                     | cause-coloured and neutral; label and value                                                             |
-| `chart`                     | line (a dash per series), stacked bar (gaps between segments), timeline lanes, sparkline, legend, empty |
-| `tabs`                      | current, with count                                                                                     |
-| `breadcrumbs`               | one style                                                                                               |
-| `select`                    | switcher, filter, range                                                                                 |
-| `button`                    | default, focus, disabled (local actions only)                                                           |
-| `callout`                   | accent edge                                                                                             |
-| `facts`                     | a definition list                                                                                       |
-| `code` and `log`            | inline code; a log block that scrolls and follows the theme (or not: section 8)                         |
-| `timestamp`                 | absolute and relative age (ticking)                                                                     |
-| `duration` and `number`     | one format each                                                                                         |
-| `kanban`                    | column with count; card default; run-wait card (dashed); empty column                                   |
-| `needs-you`                 | a list with a count; the "nothing waits on you" state                                                   |
-| `drawer`                    | open; closed by × and Escape                                                                            |
-| `event-feed`                | timestamped lines; empty                                                                                |
-| `tree`                      | nested list                                                                                             |
-| `link`                      | internal, external                                                                                      |
-| `theme-toggle`              | system, light, dark                                                                                     |
-| `refresh-control` (**new**) | live, paused, and the time of the last update                                                           |
-
-## 7. Deliverables
-
-1. **Foundation sheet.** Every token in light and dark, with name, value and use. Include a contrast table for each text and non-text pair, and mark each ratio pass or fail at the threshold it needs.
-2. **Component sheet.** Every component in section 6 in every listed state, in both modes, at real sizes and with real wording from the demo (section 3). Name each component exactly as listed, so the names can become CSS class names.
-3. **Page compositions:**
-   - the Factory dashboard in the `busy`, `quiet`, `cap-reached` and `server-stale` scenarios;
-   - the past-runs dashboard on All repositories, a run page, and the Spec page;
-   - the live run board, with a fresh heartbeat and with a stale one.
-
-   Draw each in light and dark, at desktop width and at a narrow width.
-
-4. **A one-page guide to a new dashboard:** which components to reach for, how to show unknown, stale and failed states, and what never to do (colour alone, a web font, a write control).
-5. **A hand-off spec** the maintainer can implement as one CSS file:
-   - the custom-property names, such as `--color-fg-default`;
-   - each component's class name and its parts;
-   - where each status word maps.
-
-   No framework and no build step.
-
-## 8. Decisions to make
-
-Propose an answer with a reason for each. The maintainer confirms.
-
-1. **Do Orchestrate states get colour?** The proposal is role-coloured status pills with words in both families, and cause colours as swatches only. This changes Orchestrate's documented "states are grey" rule.
+1. **Do Orchestrate states get colour?** This would replace its documented "states are grey" rule with role-coloured pills, keeping cause colours as swatches.
 2. **Overdue and stale.** Is overdue `severe` or `danger`? Is stale always `attention`, or `danger` once the data is very old?
-3. **Ten causes.** Keep ten hues with labels, group them (for example the six avoidable causes in one family), or use a colour-blind-safe set of five or six plus patterns?
-4. **One content width** for both families: 1,120px or 1,280px. Should wide tables wrap or scroll?
-5. **A theme toggle on the Factory page?** Its live page and its file page cannot share a saved choice.
-6. **Browser floor.** Is `light-dark()` acceptable, meaning browsers from before May 2024 get no colours?
+3. **Ten causes.** Which option from section 6?
+4. **One content width** for all pages. Do wide tables wrap or scroll?
+5. **A theme toggle on the Factory page?**
+6. **Browser floor.** Is `light-dark()` acceptable, given that browsers from before May 2024 get no colours?
 7. **Size budgets** for the shared CSS and for each page type.
-8. **Pausing live updates.** Is a pause control required, and should it also hold the board's 15-second reload?
-9. **The log block.** Keep it always dark like a terminal, or have it follow the theme?
-10. **Dates.** Use one absolute format (ISO with `Z`, or local time with the zone), and decide when to show a relative age.
+8. **Pausing live updates:** what the control looks like, and whether it also holds the board's 15-second reload.
+9. **The log block:** always dark like a terminal, or following the theme?
+10. **Dates:** one absolute format, and when to show a relative age ("4m ago").
 
-## 9. Out of scope
+## 10. Out of scope
 
-- Any change to what the pages show, or to how data is read.
-- New panels or features.
-- Marketing pages, logos, illustration and icon families. Use simple shapes, or Unicode marks the system font has.
+- Changing what data the pages show, or adding panels or features.
+- Marketing pages, logos and illustration.
 - Anything that needs a network, a web font or a JavaScript framework.
