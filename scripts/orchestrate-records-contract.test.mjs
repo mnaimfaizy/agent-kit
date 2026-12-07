@@ -5,7 +5,7 @@
  * Chief of Staff and each Delegation write each event, what a human step is,
  * the cause list, and the close-out derive. What a sentence means is for
  * review, and these only keep it from being dropped. The script itself is
- * tested in `skills/orchestrate/records.test.mjs`.
+ * tested in `tests/skills/orchestrate/records.test.mjs`.
  */
 
 import assert from "node:assert/strict";

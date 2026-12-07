@@ -129,7 +129,7 @@ stays portable.
 
 The brief emits every section, always, in one order, with `_None._` for an empty one. That order is
 `BRIEF_SECTIONS` in `render.mjs`, and [BRIEF.md](BRIEF.md) is where it is written out — one copy,
-asserted against the renderer by `render.test.mjs`. It is not repeated here: a second list nothing
+asserted against the renderer by the kit's `render.test.mjs`. It is not repeated here: a second list nothing
 checks is the drift the assertion exists to stop.
 
 Upstream Findings are grouped by urgency, most urgent first, because urgency orders the plan. A
