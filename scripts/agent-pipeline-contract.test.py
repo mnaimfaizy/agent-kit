@@ -463,7 +463,7 @@ def test_review_restores_runtime_without_fetching_a_raw_sha() -> None:
 def test_docs_capture_contract_surface() -> None:
     doc = read(DOC)
     assert "Verified plan contract" in doc
-    assert "open a draft PR, or post exact `gh` error plus compare link" in doc
+    assert "open a draft PR, or post the exact error plus compare link" in doc
     assert "verify commands are caller-owned inputs" in doc
 
 
