@@ -17,6 +17,7 @@ const HEARTBEAT_MS = 25_000;
  * @param {{
  *   read: () => object | Promise<object>,
  *   intervalMs: number,
+ *   repo?: string,
  *   port?: number,
  *   redact?: (text: string) => string,
  *   log?: (line: string) => void,
@@ -26,6 +27,7 @@ const HEARTBEAT_MS = 25_000;
 export async function startDashboardServer({
   read,
   intervalMs,
+  repo,
   port = 0,
   redact = (t) => t,
   log = () => {},
@@ -88,7 +90,10 @@ export async function startDashboardServer({
       res.end(req.method === "HEAD" ? undefined : body);
     };
     if (path === "/")
-      return send("text/html; charset=utf-8", redact(renderPage({ state, mode: "live" })));
+      return send(
+        "text/html; charset=utf-8",
+        redact(renderPage({ state, mode: "live", intervalMs, repo })),
+      );
     if (path === "/state.json")
       return send("application/json; charset=utf-8", redact(JSON.stringify(state)));
     if (path === "/events") {

@@ -10,5 +10,7 @@ release-notes/
 skills/explainer/examples/
 # A generated Explainer Page: its build is the source of truth (docs/explainers/factory-lifecycle/README.md).
 docs/explainers/factory-lifecycle.html
-# The design foundation's stylesheet is kept byte for byte as the design canvas exports it.
-docs/design/dashboard-foundation/theme.css
+# The dashboard theme is kept byte for byte as the design canvas exported it, and the Factory's
+# module is generated from it (scripts/sync-dashboard-theme.mjs).
+skills/orchestrate/pages/theme.css
+cli/src/factory/dashboard/theme.mjs
