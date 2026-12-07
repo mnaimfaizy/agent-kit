@@ -23,7 +23,7 @@
 //                  `--launcher-code <n|none>` is the Launcher's real exit code, or
 //                  `none` when it gave none (never inferred from an empty value or
 //                  from `--exit-code 1`, which the outcome still reads), and gives
-//                  the reason line; without it, a run gets no reason. `--run-id orc-<nonce>`
+//                  the reason line; without it, a run gets no reason unless refused. `--run-id orc-<nonce>`
 //                  names an Orchestrate run, used only where the runner's own
 //                  GITHUB_* gives no Actions run link.
 //                  QA has no agent yet, so its tokens are 0 and its outcome the
