@@ -217,6 +217,7 @@ export function runDoctor({
 
     // A checkout with no Factory is checked exactly as before.
     const factory = hasFactory(root);
+    const engine = factory ? engineOf(diskReads(root)) : null;
     if (factory) results.push(...guardedFactoryFiles({ root, tag: pins.tag }));
 
     if (mode === "ci") {
@@ -235,7 +236,20 @@ export function runDoctor({
         );
       }
     } else {
-      results.push(...localChecks({ runner, cwd, root, info, files, callers, snapshot }));
+      // Only the Workflow engine's Factory keeps the App key in an environment.
+      const publishEnvironment = engine === "workflow";
+      results.push(
+        ...localChecks({
+          runner,
+          cwd,
+          root,
+          info,
+          files,
+          callers,
+          snapshot,
+          publishEnvironment,
+        }),
+      );
       results.push(...harnessChecks({ runner, cwd, root, info, callers, snapshot }));
       if (factory) {
         const github = createGitHub(runner, { cwd, hostname: info.host ?? null });
@@ -245,7 +259,7 @@ export function runDoctor({
             runner,
             cwd,
             info,
-            engine: engineOf(diskReads(root)),
+            engine,
             guard: guarded,
             now,
           }),
@@ -296,7 +310,7 @@ export function guarded(id, run, title = TITLES[id] ?? id) {
   }
 }
 
-function localChecks({ runner, cwd, root, info, files, callers, snapshot }) {
+function localChecks({ runner, cwd, root, info, files, callers, snapshot, publishEnvironment }) {
   const github = createGitHub(runner, { cwd, hostname: info.host ?? null });
   const { repo, owner, ownerType, defaultBranch } = info;
   const raw = [];
@@ -395,12 +409,12 @@ function localChecks({ runner, cwd, root, info, files, callers, snapshot }) {
       checkReviewResponseMode({ github, repo, ownerType, callers }),
     ),
   );
-  out.push(...appChecks({ github, root, info, callers, snapshot, actions }));
+  out.push(...appChecks({ github, root, info, callers, snapshot, actions, publishEnvironment }));
   return raw;
 }
 
 /** The Consumer's own GitHub App, and how CI starts without one. */
-function appChecks({ github, root, info, callers, snapshot, actions }) {
+function appChecks({ github, root, info, callers, snapshot, actions, publishEnvironment }) {
   const { repo, owner, ownerType } = info;
   const readReusable = snapshot ? (file) => snapshot.readFile(`.github/workflows/${file}`) : null;
   let settings = null;
@@ -411,7 +425,7 @@ function appChecks({ github, root, info, callers, snapshot, actions }) {
   const results = [
     guarded("github-app", () => {
       jobs = pushingJobs(callers, readReusable);
-      settings = readAppSettings({ github, repo, ownerType });
+      settings = readAppSettings({ github, repo, ownerType, publishEnvironment });
       const tag = snapshot?.tag;
       return checkGitHubApp({ repo, settings, jobs, unread, tag, onAction, unreadHarness });
     }),

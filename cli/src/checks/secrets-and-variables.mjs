@@ -204,6 +204,28 @@ export function listNames(github, repo, kind, ownerType) {
   return { names: new Set([...names].map((n) => n.toUpperCase())), orgNote };
 }
 
+/**
+ * A deployment environment and the names of its secrets. `environment` is null
+ * where GitHub answers 404 for it: there is none. `unread` says why a read
+ * failed otherwise: what the environment holds is then unknown, not missing.
+ */
+export function readEnvironmentSecrets(github, repo, name) {
+  const path = `repos/${repo}/environments/${name}`;
+  let environment = null;
+  try {
+    environment = github.getJson(path);
+    const names = new Set(github.getLines(`${path}/secrets`, ".secrets[].name"));
+    return { environment, names, unread: null };
+  } catch (err) {
+    // A 404 for the environment itself, not for its secrets: there is none.
+    if (environment === null && err?.httpStatus === 404) {
+      return { environment, names: new Set(), unread: null };
+    }
+    const unread = `The ${name} environment could not be read, so its secrets were not checked: ${err.message}`;
+    return { environment, names: new Set(), unread };
+  }
+}
+
 const isModelCredential = (x) =>
   !x.required && x.uses.every(({ input }) => MODEL_INPUTS.has(input));
 
