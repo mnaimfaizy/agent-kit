@@ -300,7 +300,7 @@ export function createGithubTracker({ gh, repo }) {
         "api",
         "graphql",
         "-f",
-        `query=query($owner: String!, $name: String!, $expr: String!) { repository(owner: $owner, name: $name) { object(expression: $expr) { ... on Commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state createdAt } } } } } } } }`,
+        `query=query($owner: String!, $name: String!, $expr: String!) { repository(owner: $owner, name: $name) { object(expression: $expr) { ... on Commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt checkSuite { id } } ... on StatusContext { context state createdAt } } } } } } } }`,
         "-f",
         `owner=${owner}`,
         "-f",
@@ -322,6 +322,9 @@ export function createGithubTracker({ gh, repo }) {
                 ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(n.conclusion),
               ),
               ...(n.startedAt ? { at: n.startedAt } : {}),
+              // Its check suite (one workflow run or app): a re-run stays in it, and two
+              // workflows' jobs of the same name do not share one.
+              ...(n.checkSuite?.id ? { suite: n.checkSuite.id } : {}),
             }
           : {
               name: n.context,
@@ -347,7 +350,9 @@ export function createGithubTracker({ gh, repo }) {
 
     /**
      * The names of the checks and statuses that failed on a head (#707): the newest of each
-     * name, in the order read. Names only: no output, summary or annotation is read. Throws
+     * check, in the order read. A check is a status's context, or a check run's name within
+     * its check suite, so a re-run replaces its earlier run and another workflow's job of the
+     * same name does not. Names only: no output, summary or annotation is read. Throws
      * when the checks cannot be read (none recorded, more than 100), like `readChecks`.
      */
     readFailedChecks(sha) {
@@ -355,10 +360,12 @@ export function createGithubTracker({ gh, repo }) {
         throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
       const newest = new Map();
       for (const c of tracker.readChecks(sha).contexts) {
-        const seen = newest.get(c.name);
-        if (!seen || (c.at && seen.at && c.at > seen.at)) newest.set(c.name, c);
+        const key = JSON.stringify([c.suite ?? null, c.name]);
+        const seen = newest.get(key);
+        if (!seen || (c.at && seen.at && c.at > seen.at)) newest.set(key, c);
       }
-      return [...newest.values()].filter((c) => c.state === "failure").map((c) => c.name);
+      const failed = [...newest.values()].filter((c) => c.state === "failure");
+      return [...new Set(failed.map((c) => c.name))];
     },
 
     /**

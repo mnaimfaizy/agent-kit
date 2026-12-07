@@ -125,6 +125,7 @@
 // cancel-stage, split, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
 // budget-notice, notice.
 
+import { FINDING_CAP } from "../build/findings.mjs";
 import { buildFailureFor, buildQuestionsFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
 import { QA_CONTEXT } from "../checks/qa.mjs";
@@ -268,19 +269,23 @@ const ciFailedNote = (pull) => {
         )
         .filter((n) => n !== "")
     : [];
-  const shown = names.slice(0, CI_FAILED_NAMES).map((n) => `\`${n}\``);
-  const more = names.length - shown.length;
-  const which = shown.length
-    ? `The failed checks: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}.`
-    : "The failed checks could not be read.";
   const url = String(pull.url ?? "");
   const link = /^https:\/\/[^\s()<>]+\/pull\/\d+$/.test(url)
     ? `Its checks: ${url}/checks`
     : `Its checks are on pull request #${pull.number}.`;
-  return (
-    `${ciFailedMarker(pull.head)}\n` +
-    `CI failed on pull request #${pull.number}, so this build Attempt failed. ${which}\n${link}`
-  );
+  const text = (count) => {
+    const shown = names.slice(0, count).map((n) => `\`${n}\``);
+    const more = names.length - shown.length;
+    const which = names.length
+      ? `The failed checks: ${shown.join(", ")}${shown.length && more > 0 ? ", and " : ""}${more > 0 ? `${more} more` : ""}.`
+      : "The failed checks could not be read.";
+    return `CI failed on pull request #${pull.number}, so this build Attempt failed. ${which}\n${link}`;
+  };
+  // The brief cuts each note to FINDING_CAP: drop names until the whole note fits, so the
+  // link and the count of the names left out are never what is cut.
+  let count = Math.min(names.length, CI_FAILED_NAMES);
+  while (count > 0 && text(count).length > FINDING_CAP) count -= 1;
+  return `${ciFailedMarker(pull.head)}\n${text(count)}`;
 };
 
 /** The Stages that run from `checking`, each under its own Claim. */

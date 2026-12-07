@@ -11,6 +11,7 @@ import {
   releaseClaimBody,
   renderClaimMarker,
 } from "../cli/src/factory/sweep/markers.mjs";
+import { earlierFindings, FINDING_CAP } from "../cli/src/factory/build/findings.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const DIR = new URL("./fixtures/factory/sweep/", import.meta.url);
@@ -138,4 +139,22 @@ test("a ci-failed note in the previous version counts as posted, and one in a la
   assert.ok(
     withNote(`<!-- factory:ci-failed v=2 head=${head} -->`).some((a) => a.type === "comment"),
   );
+});
+
+test("a ci-failed note fits the brief's findings cap, so its link and its count of the rest survive", () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL("building-with-red-ci-is-a-failed-attempt.json", DIR), "utf8"),
+  );
+  const read = structuredClone(fixture.read);
+  Object.assign(read.issues[0].pulls[0], {
+    failedChecks: Array.from({ length: 20 }, (_, i) => `test (ubuntu-latest, node ${i + 2}0)`),
+    url: "https://github.com/o/r/pull/9",
+  });
+  const [note] = sweep({ read, killSwitch: "true", now: fixture.now, ctx: ctx() });
+  const text = note.body.split("\n").slice(1).join("\n");
+  assert.ok(text.length <= FINDING_CAP, `the note's text is ${text.length} characters`);
+  assert.match(text, /, and \d+ more\./, "the names left out are counted");
+  const brief = earlierFindings([{ id: 1, author: ENGINE.identity, body: note.body }], () => true);
+  assert.match(brief, /Its checks: https:\/\/github\.com\/o\/r\/pull\/9\/checks/);
+  assert.doesNotMatch(brief, /…/, "the brief does not cut the note");
 });

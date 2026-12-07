@@ -525,3 +525,48 @@ test("readFailedChecks names only the failed checks and statuses of a head, the 
     /no checks/,
   );
 });
+
+test("readFailedChecks tells same-named checks of different workflows apart, and a status from a check run", () => {
+  const run = (name, suite, conclusion, startedAt) => ({
+    __typename: "CheckRun",
+    name,
+    status: "COMPLETED",
+    conclusion,
+    startedAt,
+    checkSuite: { id: suite },
+  });
+  const { t, calls } = tracker(() =>
+    out({
+      data: {
+        repository: {
+          object: {
+            statusCheckRollup: {
+              state: "FAILURE",
+              contexts: {
+                pageInfo: { hasNextPage: false },
+                nodes: [
+                  // Workflow A's `build` failed; workflow B's later `build` passed.
+                  run("build", "suite-a", "FAILURE", "2026-12-02T10:00:00Z"),
+                  run("build", "suite-b", "SUCCESS", "2026-12-02T10:01:00Z"),
+                  // A re-run in the same suite: only the newest counts.
+                  run("lint", "suite-a", "FAILURE", "2026-12-02T10:00:00Z"),
+                  run("lint", "suite-a", "SUCCESS", "2026-12-02T10:05:00Z"),
+                  // A status that shares a check run's name is its own check.
+                  run("deploy", "suite-c", "SUCCESS", "2026-12-02T10:00:00Z"),
+                  {
+                    __typename: "StatusContext",
+                    context: "deploy",
+                    state: "FAILURE",
+                    createdAt: "2026-12-02T09:00:00Z",
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    }),
+  );
+  assert.deepEqual(t.readFailedChecks(H), ["build", "deploy"]);
+  assert.match(calls[0].args.join(" "), /checkSuite \{ id \}/, "each check run's suite is read");
+});
