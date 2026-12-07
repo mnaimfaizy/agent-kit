@@ -3960,24 +3960,30 @@ function pullRequestConfigText({ git, readFile }) {
   return raw === null ? null : Buffer.from(raw).toString("utf8");
 }
 
-function runOpenPr({ gh, git, env, args, readFile, appendOutput, out, err }) {
+/** The bundle's `open-pr`: its argument array, then the same steps as `agent-kit pr open`. */
+function runOpenPr({ args, ...io }) {
   let values;
   try {
     ({ values } = parseArgs({ args, options: PR_OPEN_OPTIONS, strict: true }));
   } catch (error) {
-    err(`open-pr: ${error.message}`);
+    io.err(`open-pr: ${error.message}`);
     return 2;
   }
-  for (const name of ["title", "body-file", "merge-base"]) {
-    if (!values[name]) {
-      err(`open-pr: --${name} is missing`);
+  return openPrFromValues(values, { name: "open-pr", ...io });
+}
+
+/** Opens or updates the pull request from parsed options. `name` leads each error. */
+function openPrFromValues(values, { name, gh, git, env, readFile, appendOutput, out, err }) {
+  for (const option of ["title", "body-file", "merge-base"]) {
+    if (!values[option]) {
+      err(`${name}: --${option} is missing`);
       return 2;
     }
   }
   try {
     const raw = readFile(values["body-file"]);
     if (raw === null) {
-      err("open-pr: --body-file cannot be read");
+      err(`${name}: --body-file cannot be read`);
       return 2;
     }
     let repo = values.repo ?? env.GITHUB_REPOSITORY;
@@ -3986,7 +3992,7 @@ function runOpenPr({ gh, git, env, args, readFile, appendOutput, out, err }) {
       repo = view.status === 0 ? view.stdout.trim() : "";
     }
     if (!PR_REPO_SLUG.test(repo)) {
-      err("open-pr: the repository is unknown: pass --repo <owner/name>, or log in with gh");
+      err(`${name}: the repository is unknown: pass --repo <owner/name>, or log in with gh`);
       return 2;
     }
     let base = values.base;
@@ -4015,7 +4021,7 @@ function runOpenPr({ gh, git, env, args, readFile, appendOutput, out, err }) {
     appendOutput?.(`url=${pull.url}`);
     return 0;
   } catch (error) {
-    err(`open-pr: ${error.message}${error.detail ? `\n${error.detail}` : ""}`);
+    err(`${name}: ${error.message}${error.detail ? `\n${error.detail}` : ""}`);
     return 1;
   }
 }

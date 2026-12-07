@@ -24,6 +24,8 @@ import { runnerFor } from "./exec.mjs";
 import { askYesNo } from "./prompt.mjs";
 import { CLI_VERSION, isReleaseTag } from "./tags.mjs";
 import { runInit } from "./init.mjs";
+import { PR_OPEN_OPTIONS } from "./pull-request/command.mjs";
+import { runPrOpen } from "./pull-request/local.mjs";
 import { runStage, STAGE_COMMANDS } from "./stage.mjs";
 import { parseSkillsFor } from "./skill-links.mjs";
 import { runUpgrade } from "./upgrade.mjs";
@@ -110,6 +112,12 @@ Commands:
              from this machine in a loop, with Stages in Launcher sandboxes.
              Needs AGENT_KIT_GITHUB_TOKEN (a fine-grained token for this one
              repository, or an op:// reference) and a model key.
+  pr         pr open: push the checked-out branch and open its pull request,
+             or update the one already open, with your own gh login. Refuses
+             a --merge-base that is not the branch's, a body without the one
+             section shape and its **Reversible:** line, and a label not on
+             the allowlist in .github/agent-kit/pull-request.yml. Requests a
+             reviewer only with --reviewer; never runs git push --force.
   harness    harness test custom:<name>: run the live probe suite on your
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
@@ -123,6 +131,21 @@ Options for doctor:
                   the current directory).
 On the Orchestrate engine doctor also checks the PAT's reach and reads, through
 AGENT_KIT_GITHUB_TOKEN where it holds a literal (not an op:// reference).
+
+Options for pr open (--title, --body-file and --merge-base are required):
+  --title <text>          The pull request's title.
+  --body-file <path>      The body: Why, Summary, Changes, Issues, optionally
+                          Decisions, Test plan, Merge risk, ending with
+                          **Reversible:** yes|no — <reason>.
+  --merge-base <sha>      The full SHA git merge-base origin/<base> HEAD prints.
+  --base <branch>         The base branch (default: origin's HEAD, else main).
+  --label <name>          A label on the allowlist (repeatable).
+  --reviewer <login>      A reviewer to request (repeatable; none by default).
+  --draft                 Open it as a draft.
+  --head <branch>         Open it from this already pushed branch; push nothing.
+  --force-with-lease      After a rebase: replace the remote branch, but only
+                          the commit read just before the push.
+  --repo <owner/name>     The GitHub repository (default: gh's choice).
 
 Options for init --factory (adopt the Factory blueprint; local files only; each answer is asked
 for when missing, on a terminal; --tag and --yes and --force work as below):
@@ -423,6 +446,7 @@ const COMMAND_OPTIONS = {
     "interval",
   ],
   harness: ["trusted-ref", "default-branch"],
+  pr: Object.keys(PR_OPEN_OPTIONS),
   init: [
     "tag",
     "flows",
@@ -527,6 +551,7 @@ export async function main(argv, io) {
       allowPositionals: true,
       strict: true,
       options: {
+        ...PR_OPEN_OPTIONS,
         ci: { type: "boolean" },
         strict: { type: "boolean" },
         repo: { type: "string" },
@@ -656,6 +681,11 @@ export async function main(argv, io) {
       stderr("harness takes `test custom:<name>`, as in: agent-kit harness test custom:mine");
       return 2;
     }
+  } else if (command === "pr") {
+    if (rest.length !== 1 || rest[0] !== "open") {
+      stderr("pr takes `open`, as in: agent-kit pr open --title <text> --body-file <path>");
+      return 2;
+    }
   } else if (rest.length) {
     stderr(`${command} takes no arguments, got: ${rest.join(" ")}`);
     return 2;
@@ -671,7 +701,7 @@ export async function main(argv, io) {
     io.runner ??
     // `stage` and `harness test` run in the Deep scan's sandbox, on the same
     // commands.
-    // `factory sweep` reaches only `git` and `gh`, on `doctor`'s allowlist.
+    // `factory sweep` and `pr open` reach only `git` and `gh`, on `doctor`'s allowlist.
     runnerFor(
       command === "stage" || command === "harness"
         ? "deep-scan"
@@ -679,13 +709,25 @@ export async function main(argv, io) {
           ? rest[0] === "run"
             ? "factory-run"
             : "doctor"
-          : command,
+          : command === "pr"
+            ? "doctor"
+            : command,
       {
         ...(io.spawn ? { spawn: io.spawn } : {}),
         ...(io.spawnAsync ? { spawnAsync: io.spawnAsync } : {}),
       },
     );
 
+  if (command === "pr") {
+    return runPrOpen({
+      values,
+      runner,
+      cwd,
+      env: io.env ?? process.env,
+      out: stdout,
+      err: stderr,
+    });
+  }
   if (command === "init") {
     stdout(`agent-kit init ${VERSION}`);
     const factoryOnly = ["engine", "codeowners", "ci-checks"].filter(

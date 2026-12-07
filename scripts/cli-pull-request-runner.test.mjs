@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { main } from "../cli/src/cli.mjs";
 import { runOpenPr } from "../cli/src/pull-request/command.mjs";
 
 const BODY = [
@@ -269,4 +270,48 @@ test("the bundle runs open-pr", () => {
   const r = spawnSync(process.execPath, [bundle, "open-pr"], { encoding: "utf8" });
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /open-pr: --title/);
+});
+
+async function cli(repo, args, gh = fakeGh()) {
+  const out = [];
+  const err = [];
+  const code = await main(args, {
+    cwd: repo.work,
+    env: {},
+    runner: (cmd, argv) => {
+      if (cmd === "git") return repo.git(argv);
+      const at = argv.indexOf("--input");
+      // The runner has no stdin, so the request body arrives as a file.
+      return gh.gh(argv, at === -1 ? undefined : readFileSync(argv[at + 1], "utf8"));
+    },
+    stdout: (l) => out.push(l),
+    stderr: (l) => err.push(l),
+  });
+  return { code, out: out.join("\n"), err: err.join("\n"), gh };
+}
+
+test("agent-kit pr open runs the same runner, with paths from its folder", async () => {
+  const repo = repository({ config: "labels:\n  - bug\n  - documentation\n" });
+  writeFileSync(join(repo.work, "..", "body.md"), BODY);
+  const r = await cli(repo, [
+    ...["pr", "open", "--title", "feat: x", "--body-file", "../body.md"],
+    ...["--merge-base", repo.base, "--label", "bug", "--label", "documentation", "--draft"],
+  ]);
+  assert.equal(r.code, 0, r.err);
+  const [create, labels] = r.gh.writes();
+  assert.equal(create.input.draft, true);
+  assert.equal(create.input.base, "main");
+  assert.deepEqual(labels.input, { labels: ["bug", "documentation"] });
+  assert.ok(
+    r.gh.calls.some((c) => c.args[0] === "repo"),
+    "the repository is gh's own",
+  );
+});
+
+test("agent-kit pr takes only open, and only open's options", async () => {
+  const repo = repository();
+  assert.equal((await cli(repo, ["pr"])).code, 2);
+  assert.equal((await cli(repo, ["pr", "merge"])).code, 2);
+  assert.equal((await cli(repo, ["pr", "open", "--yes"])).code, 2);
+  assert.equal((await cli(repo, ["doctor", "--merge-base", "x"])).code, 2);
 });
