@@ -13,6 +13,13 @@ export const PR_SECTIONS = Object.freeze([
   { title: "Merge risk", key: "mergeRisk" },
 ]);
 
+/**
+ * The Merge risk line of a pull request the kit's own automation opens (ADR
+ * 0050): it never judges the diff, so it never claims a revert is enough.
+ */
+export const PR_REVERSIBLE_NOT_ASSESSED =
+  "**Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.";
+
 const REVERSIBLE_LINE = /^\*\*Reversible:\*\* (?:yes|no) — \S.*$/;
 const SECTION_HEADING = /^ {0,3}##(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;

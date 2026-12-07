@@ -1561,7 +1561,7 @@ jobs:
             sha="$(sed -n 's/^sha=//p' "$GITHUB_OUTPUT" | tail -n 1)"
             node .github/agent-factory/sweep.mjs build-pr \
               --issue "$ISSUE" --base-branch "$BASE" --branch "$BRANCH" --sha "$sha" \
-              --result "$IN/implement.json"
+              --merge-base "$BASE_SHA" --result "$IN/implement.json"
           fi
 
   # The Caller's verify commands on the branch. On the Launcher's path they run

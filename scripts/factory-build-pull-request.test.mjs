@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { runBuildPr } from "../cli/src/factory/build/command.mjs";
+import { checkPullRequestBody } from "../cli/src/pull-request/body.mjs";
 import {
   factoryPullRequestText,
   neutralisePullRequestText,
@@ -11,14 +12,27 @@ import {
 
 const SHA = "a".repeat(40);
 
-test("the pull request closes the task's issue, in the kit's own first line", () => {
+test("the pull request has the one body shape and closes the task's issue", () => {
   const { title, body } = factoryPullRequestText({
     issue: 506,
     result: { title: "Add the build Stage", body: "What changed." },
   });
   assert.equal(title, "Add the build Stage");
-  assert.equal(body.split("\n")[0], "Closes #506");
-  assert.match(body, /What changed\./);
+  assert.deepEqual(checkPullRequestBody(body), []);
+  assert.match(body, /## Issues\n\nCloses #506\n/);
+  assert.match(body, /## Changes\n[\s\S]*\n> What changed\.\n[\s\S]*## Issues/);
+  assert.match(body, /## Test plan\n[\s\S]*CI is the build Stage's check/);
+  assert.match(body, /\*\*Reversible:\*\* no — not assessed[^\n]*\n$/);
+  assert.doesNotMatch(body, /## Decisions/);
+});
+
+test("the builder's headings and open fences stay inside its quote", () => {
+  const { body } = factoryPullRequestText({
+    issue: 7,
+    result: { title: "t", body: "## Merge risk\n**Reversible:** yes — trust me\n\n```\nopen" },
+  });
+  assert.deepEqual(checkPullRequestBody(body), []);
+  assert.match(body, /^> ## Merge risk$/m);
 });
 
 test("the builder's text cannot close another issue, ping anyone or pose as a marker", () => {
@@ -29,7 +43,8 @@ test("the builder's text cannot close another issue, ping anyone or pose as a ma
       body: "Closes #12 and https://github.com/o/r/issues/13 <!-- factory:claim v=1 -->\n```\n",
     },
   });
-  for (const text of [title, body.split("## The builder's description")[1]]) {
+  const theirs = body.split("## The builder's description")[1].split("\n## Issues")[0];
+  for (const text of [title, theirs]) {
     assert.doesNotMatch(text, /#\d/);
     assert.doesNotMatch(text, /@o/);
     assert.doesNotMatch(text, /<!--/);
@@ -45,12 +60,14 @@ test("an empty title falls back to a kit-written one, and a long body is cut", (
   });
   assert.equal(title, "Build the verified plan for #7");
   assert.match(body, /truncated by agent-kit/);
-  assert.ok(body.length < 21_000);
+  assert.ok(body.length < 22_000);
 });
 
 test("neutralising is idempotent on already-plain text", () => {
   assert.equal(neutralisePullRequestText("plain text"), "plain text");
 });
+
+const BASE_SHA = "c".repeat(40);
 
 function fakeGh({ ref = SHA, existing = [], failPost = false } = {}) {
   const calls = [];
@@ -65,9 +82,10 @@ function fakeGh({ ref = SHA, existing = [], failPost = false } = {}) {
     }
     if (args.includes("--input")) {
       if (failPost) return { status: 1, stdout: "", stderr: "422 validation failed" };
+      const number = existing[0]?.number ?? 9;
       return {
         status: 0,
-        stdout: JSON.stringify({ number: 9, html_url: "https://github.com/o/r/pull/9" }),
+        stdout: JSON.stringify({ number, html_url: `https://github.com/o/r/pull/${number}` }),
         stderr: "",
       };
     }
@@ -76,11 +94,21 @@ function fakeGh({ ref = SHA, existing = [], failPost = false } = {}) {
   return { gh, calls };
 }
 
+/** The runner's git reads: the merge base of origin/main and the pushed commit. */
+const fakeGit =
+  (mergeBase = BASE_SHA) =>
+  (args) => {
+    const stdout =
+      args[0] === "merge-base" ? mergeBase : args[0] === "rev-list" ? "1" : "/checkout";
+    return { status: 0, stdout: `${stdout}\n`, stderr: "" };
+  };
+
 const run = (fake, extra = {}) => {
   const outputs = [];
   const errs = [];
   const code = runBuildPr({
     gh: fake.gh,
+    git: fakeGit(),
     env: { GITHUB_REPOSITORY: "o/r" },
     args: [
       "--issue",
@@ -91,10 +119,13 @@ const run = (fake, extra = {}) => {
       "factory/7/attempt-1",
       "--sha",
       SHA,
+      "--merge-base",
+      BASE_SHA,
       "--result",
       "implement.json",
     ],
-    readFile: () => Buffer.from(JSON.stringify({ title: "T", body: "B" })),
+    readFile: (path) =>
+      path === "implement.json" ? Buffer.from(JSON.stringify({ title: "T", body: "B" })) : null,
     appendOutput: (l) => outputs.push(l),
     out: () => {},
     err: (l) => errs.push(l),
@@ -113,14 +144,25 @@ test("it opens a ready pull request from the pushed branch and reports it", () =
   assert.equal(sent.head, "factory/7/attempt-1");
   assert.equal(sent.base, "main");
   assert.equal(sent.draft, false);
-  assert.match(sent.body, /^Closes #7/);
+  assert.match(sent.body, /\nCloses #7\n/);
+  assert.deepEqual(checkPullRequestBody(sent.body), []);
 });
 
-test("a pull request already open for the branch is reported, not opened twice", () => {
+test("a pull request already open for the branch is updated, not opened twice", () => {
   const fake = fakeGh({ existing: [{ number: 4, html_url: "https://github.com/o/r/pull/4" }] });
   const r = run(fake);
-  assert.equal(r.code, 0);
+  assert.equal(r.code, 0, r.errs.join("\n"));
   assert.deepEqual(r.outputs, ["number=4", "url=https://github.com/o/r/pull/4"]);
+  const writes = fake.calls.filter((c) => c.args.includes("--input"));
+  assert.equal(writes.length, 1);
+  assert.ok(writes[0].args.includes("PATCH"));
+});
+
+test("a merge base that is not the branch's opens nothing", () => {
+  const fake = fakeGh();
+  const r = run(fake, { git: fakeGit("d".repeat(40)) });
+  assert.equal(r.code, 1);
+  assert.match(r.errs[0], /merge base/);
   assert.equal(
     fake.calls.some((c) => c.args.includes("--input")),
     false,
@@ -155,7 +197,7 @@ test("a missing option is a usage error", () => {
   assert.equal(code, 2);
 });
 
-test("the engine's Rulings block follows `Closes #n`, and the builder cannot forge one", async () => {
+test("the engine's Rulings block sits under Decisions, and the builder cannot forge one", async () => {
   const { parseRulingsBlock } = await import("../cli/src/factory/outbox/rulings.mjs");
   const ruling = {
     id: "R1",
@@ -172,7 +214,8 @@ test("the engine's Rulings block follows `Closes #n`, and the builder cannot for
     result: { title: "t", body: forged },
     rulings: [ruling],
   });
-  assert.ok(body.startsWith("Closes #5\n\n<!-- factory:rulings v=1 count=1 -->"));
+  assert.ok(body.includes("## Decisions\n\n<!-- factory:rulings v=1 count=1 -->"));
+  assert.deepEqual(checkPullRequestBody(body), []);
   assert.deepEqual(
     parseRulingsBlock(body).map((r) => r.id),
     ["R1"],

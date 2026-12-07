@@ -125,9 +125,10 @@ test("it pushes the branch, opens the pull request and reports it", () => {
   const r = run(repo, ["--draft"]);
   assert.equal(r.code, 0, r.err);
   assert.equal(repo.remoteHead(), repo.head);
-  assert.deepEqual(r.gh.writes().map((c) => c.input), [
-    { title: "feat: x", body: BODY, head: "feat/x", base: "main", draft: true },
-  ]);
+  assert.deepEqual(
+    r.gh.writes().map((c) => c.input),
+    [{ title: "feat: x", body: BODY, head: "feat/x", base: "main", draft: true }],
+  );
   assert.deepEqual(r.outputs, ["number=9", "url=https://github.com/o/r/pull/9"]);
   assert.match(r.out, /pull\/9/);
 });

@@ -72,7 +72,8 @@ export function runOpenPr({ gh, git, env, args, readFile, appendOutput, out, err
     let base = values.base;
     if (!base) {
       const remoteHead = git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
-      base = (remoteHead.status === 0 && remoteHead.stdout.trim().replace(/^origin\//, "")) || "main";
+      base =
+        (remoteHead.status === 0 && remoteHead.stdout.trim().replace(/^origin\//, "")) || "main";
     }
     const pull = openPullRequest({
       gh,

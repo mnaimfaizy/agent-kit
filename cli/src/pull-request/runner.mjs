@@ -36,7 +36,9 @@ function pushBranch(git, branch, forceWithLease) {
       .split(/\s+/)
       .map(Number);
     if (behind > 0 && ahead === 0) {
-      throw new PullRequestRefusal(`origin/${branch} is ahead of this branch: pull or rebase first`);
+      throw new PullRequestRefusal(
+        `origin/${branch} is ahead of this branch: pull or rebase first`,
+      );
     }
     if (behind > 0) {
       if (!forceWithLease) {
@@ -112,7 +114,13 @@ export function openPullRequest({
   // A local run reads origin's base as it is now, so a stale merge base is refused.
   if (!head) {
     must(
-      git(["fetch", "--quiet", "--no-tags", "origin", `+refs/heads/${base}:refs/remotes/origin/${base}`]),
+      git([
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "origin",
+        `+refs/heads/${base}:refs/remotes/origin/${base}`,
+      ]),
       `git fetch of ${base}`,
     );
   }

@@ -86,7 +86,7 @@ if (command === undefined) {
 } else if (command === "build-check") {
   process.exitCode = runBuildCheck({ ...io, args: rest, git, readFile, appendOutput });
 } else if (command === "build-pr") {
-  process.exitCode = runBuildPr({ ...io, args: rest, readFile, appendOutput });
+  process.exitCode = runBuildPr({ ...io, args: rest, git, readFile, appendOutput });
 } else if (command === "review-target") {
   process.exitCode = runReviewTarget({ ...io, args: rest, appendOutput });
 } else if (command === "review-start") {
