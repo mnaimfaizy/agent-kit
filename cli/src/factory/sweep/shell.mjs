@@ -130,6 +130,7 @@ export function runSweep({
   if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
   if (!off) attachSplitParents(read, tracker, log);
   if (!off) attachPullComments(read, tracker, log);
+  if (!off) attachFailedChecks(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
   const planned = sweep({
@@ -333,6 +334,40 @@ function attachPullComments(read, tracker, log) {
       } catch (error) {
         log(
           `notice #${issue.number}: the comments of pull request #${p.number} could not be read (${error instanceof Error ? error.message : error}); it is not closed this sweep`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * The names of the failed checks on each red build head (#707), for the core's `ci-failed`
+ * note: only the open pull request of a `building` task on its live build Claim's Attempt branch, whose rollup is
+ * `FAILURE` or `ERROR`, so the main read stays narrow. Names are read, never what a check
+ * printed. A failed read, or a red head with no failed check named, leaves `failedChecks`
+ * unset: the note says the names could not be read, and the move is never held up.
+ */
+function attachFailedChecks(read, tracker, engine, log) {
+  if (typeof tracker.readFailedChecks !== "function") return;
+  for (const issue of read.issues ?? []) {
+    if (!(issue.labels ?? []).includes("factory:building")) continue;
+    // Only the live build Claim's Attempt: an earlier Attempt's red pull request stays open
+    // while the rebuild runs, and the core never answers a Claim with it.
+    const live = claimsOf(issue, engine)
+      .filter((c) => c.stage === "build" && c.released === undefined)
+      .at(-1);
+    if (!live) continue;
+    const branch = `factory/${issue.number}/attempt-${live.attempt}`;
+    for (const p of issue.pulls ?? []) {
+      if (p.state !== "OPEN" || p.fork !== false || p.branch !== branch) continue;
+      if (p.ci !== "FAILURE" && p.ci !== "ERROR") continue;
+      try {
+        const names = tracker.readFailedChecks(p.head);
+        if (Array.isArray(names) && names.length) p.failedChecks = names;
+        else throw new Error("no failed check is named");
+      } catch (error) {
+        log(
+          `notice #${issue.number}: the failed checks of pull request #${p.number} could not be read (${error instanceof Error ? error.message : error})`,
         );
       }
     }
