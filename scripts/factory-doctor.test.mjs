@@ -467,6 +467,21 @@ describe("local checks (an admin gh login)", () => {
     assert.equal((await check("factory-environment", { routes: neither }, dir)).status, "FAIL");
   });
 
+  it("skips an environment it cannot read, never calling the key missing", async () => {
+    const dir = makeConsumer(tmp);
+    const env = "repos/acme/app/environments/factory-publish";
+    for (const over of [
+      { [env]: { http: 403 } },
+      { [`${env}/secrets`]: { http: 403 } },
+      { [`${env}/secrets`]: { http: 404 } },
+    ]) {
+      const routes = { ...goodRoutes(), ...over };
+      const r = await check("factory-environment", { routes }, dir);
+      assert.equal(r.status, "SKIP", r.text);
+      assert.match(r.text, /factory-publish environment could not be read/);
+    }
+  });
+
   it("an environment open to every branch is a warning, and --strict fails it", async () => {
     const dir = makeConsumer(tmp);
     const routes = {
