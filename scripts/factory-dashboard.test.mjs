@@ -129,12 +129,14 @@ const runs = [
 ];
 
 const fakeGh =
-  ({ log = [], killSwitch = "true", runsStatus = 0, override } = {}) =>
+  ({ log = [], killSwitch = "true", killStatus = 0, killStderr = "", runsStatus = 0, override } = {}) =>
   (args) => {
     log.push(args);
     const path = args.join(" ");
     if (path.includes("actions/variables/AGENT_KIT_FACTORY_ENABLED"))
-      return { status: 0, stdout: `${killSwitch}\n`, stderr: "" };
+      return killStatus === 0
+        ? { status: 0, stdout: `${killSwitch}\n`, stderr: "" }
+        : { status: killStatus, stdout: "", stderr: killStderr };
     if (path.includes("actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS")) {
       return override === undefined
         ? { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }
@@ -266,6 +268,20 @@ test("an unreadable Actions listing is noted on the Claim, and the rest still sh
   const [seven] = running(m).claims;
   assert.match(seven.actionsRun.unread, /Actions: read/);
   assert.equal(running(m).claims.length, 3);
+});
+
+test("a Kill switch variable that is not set (404) shows as off, with no warning", () => {
+  const gh = fakeGh({ killStatus: 1, killStderr: "gh: Not Found (HTTP 404)" });
+  const r = model(fakeTracker(), gh).repos["o/r"];
+  assert.equal(r.panels.running.workflow.killSwitch, "false");
+  assert.equal(r.warnings.filter((w) => /Kill switch/.test(w)).length, 0);
+});
+
+test("a Kill switch variable that cannot be read for another reason keeps the warning", () => {
+  const gh = fakeGh({ killStatus: 1, killStderr: "HTTP 403: Resource not accessible" });
+  const r = model(fakeTracker(), gh).repos["o/r"];
+  assert.notEqual(r.panels.running.workflow.killSwitch, "false");
+  assert.equal(r.warnings.filter((w) => /Kill switch/.test(w)).length, 1);
 });
 
 test("a smaller read that fails is a warning, not a failed read", () => {
