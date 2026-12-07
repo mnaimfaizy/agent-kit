@@ -248,3 +248,19 @@ test("a comment edited by someone else is ignored", () => {
   });
   assert.deepEqual(items, []);
 });
+
+test("a paused task whose label event is not in the read stays in the feed with an unknown time", () => {
+  const items = feed({
+    issues: [
+      issue(
+        9,
+        [c(1, release("n1", "plan", "done"), "2026-10-01T10:00:00Z")],
+        ["factory:paused"],
+        [],
+      ),
+    ],
+  });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, "paused");
+  assert.equal(items[0].at, null);
+});

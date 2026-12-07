@@ -102,7 +102,7 @@ export function feedOf({ read, identities, repo, now }) {
       const labeled = (issue.timeline ?? []).filter(
         (e) => e.kind === "labeled" && e.label === PAUSED_LABEL,
       );
-      const at = labeled.at(-1)?.at ?? comments.filter(trusted).at(-1)?.createdAt ?? null;
+      const at = labeled.at(-1)?.at ?? null;
       add(
         "paused",
         issue.number,
