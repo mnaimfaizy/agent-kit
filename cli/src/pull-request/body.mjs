@@ -20,7 +20,11 @@ export const PR_SECTIONS = Object.freeze([
 export const PR_REVERSIBLE_NOT_ASSESSED =
   "**Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.";
 
-const REVERSIBLE_LINE = /^\*\*Reversible:\*\* (?:yes|no) — \S.*$/;
+// At most three spaces in front: four would show as code. `<reason>` is the template's blank.
+const REVERSIBLE_LINE = /^ {0,3}\*\*Reversible:\*\* (?:yes|no) — (?!<[^>]*>\s*$)\S.*$/;
+const UNDERLINE = /^ {0,3}-+[ \t]*$/;
+// A line an underline cannot turn into a heading: blank, code, a list, a quote, a table or a heading.
+const NOT_A_PARAGRAPH = /^\s*$|^ {4}|^ {0,3}(?:[-*+>#|]|\d+[.)])/;
 const SECTION_HEADING = /^ {0,3}##(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
@@ -57,9 +61,23 @@ function shownLines(body) {
         break;
       }
       const isSpan = token[0] !== "<!--";
-      text += rest.slice(0, token.index) + (isSpan ? token[0] : "");
-      comment = !isSpan;
-      rest = rest.slice(token.index + token[0].length);
+      const before = rest.slice(0, token.index);
+      if (isSpan) {
+        text += before + token[0];
+        rest = rest.slice(token.index + token[0].length);
+        continue;
+      }
+      // `<!-->` closes itself. In the middle of a line, an opener with no end
+      // on that line is shown as it is written, so it hides nothing.
+      const end = rest.indexOf("-->", token.index + 2);
+      const opensBlock = /^ {0,3}$/.test(text + before);
+      if (end === -1 && !opensBlock) {
+        text += rest;
+        break;
+      }
+      text += before;
+      comment = end === -1;
+      rest = end === -1 ? "" : rest.slice(end + 3);
     }
     const open = CODE_FENCE.exec(text);
     if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
@@ -79,10 +97,17 @@ function shownLines(body) {
  */
 export function checkPullRequestBody(body) {
   const found = [];
+  let previous = null;
   for (const line of shownLines(body)) {
     const heading = line.code ? null : SECTION_HEADING.exec(line.text);
+    const underlined =
+      !line.code && UNDERLINE.test(line.text) && previous && !NOT_A_PARAGRAPH.test(previous.text);
     if (heading) found.push({ title: (heading[1] ?? "").trim(), lines: [] });
-    else found.at(-1)?.lines.push(line);
+    else if (underlined) {
+      found.at(-1)?.lines.pop();
+      found.push({ title: previous.text.trim(), lines: [] });
+    } else found.at(-1)?.lines.push(line);
+    previous = line.code || heading ? null : line;
   }
 
   const problems = [];
@@ -110,7 +135,7 @@ export function checkPullRequestBody(body) {
 
   const risk = found.find((s) => s.title === "Merge risk");
   const last = risk?.lines.filter((l) => l.text.trim() !== "").at(-1);
-  if (!last || last.code || !REVERSIBLE_LINE.test(last.text.trim())) {
+  if (!last || last.code || !REVERSIBLE_LINE.test(last.text.trimEnd())) {
     problems.push('"## Merge risk" must end with the line "**Reversible:** yes|no — <reason>"');
   }
   return problems;

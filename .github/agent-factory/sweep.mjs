@@ -3309,7 +3309,11 @@ const PR_SECTIONS = Object.freeze([
 const PR_REVERSIBLE_NOT_ASSESSED =
   "**Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.";
 
-const REVERSIBLE_LINE = /^\*\*Reversible:\*\* (?:yes|no) — \S.*$/;
+// At most three spaces in front: four would show as code. `<reason>` is the template's blank.
+const REVERSIBLE_LINE = /^ {0,3}\*\*Reversible:\*\* (?:yes|no) — (?!<[^>]*>\s*$)\S.*$/;
+const UNDERLINE = /^ {0,3}-+[ \t]*$/;
+// A line an underline cannot turn into a heading: blank, code, a list, a quote, a table or a heading.
+const NOT_A_PARAGRAPH = /^\s*$|^ {4}|^ {0,3}(?:[-*+>#|]|\d+[.)])/;
 const SECTION_HEADING = /^ {0,3}##(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
@@ -3346,9 +3350,23 @@ function shownLines(body) {
         break;
       }
       const isSpan = token[0] !== "<!--";
-      text += rest.slice(0, token.index) + (isSpan ? token[0] : "");
-      comment = !isSpan;
-      rest = rest.slice(token.index + token[0].length);
+      const before = rest.slice(0, token.index);
+      if (isSpan) {
+        text += before + token[0];
+        rest = rest.slice(token.index + token[0].length);
+        continue;
+      }
+      // `<!-->` closes itself. In the middle of a line, an opener with no end
+      // on that line is shown as it is written, so it hides nothing.
+      const end = rest.indexOf("-->", token.index + 2);
+      const opensBlock = /^ {0,3}$/.test(text + before);
+      if (end === -1 && !opensBlock) {
+        text += rest;
+        break;
+      }
+      text += before;
+      comment = end === -1;
+      rest = end === -1 ? "" : rest.slice(end + 3);
     }
     const open = CODE_FENCE.exec(text);
     if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
@@ -3368,10 +3386,17 @@ function shownLines(body) {
  */
 function checkPullRequestBody(body) {
   const found = [];
+  let previous = null;
   for (const line of shownLines(body)) {
     const heading = line.code ? null : SECTION_HEADING.exec(line.text);
+    const underlined =
+      !line.code && UNDERLINE.test(line.text) && previous && !NOT_A_PARAGRAPH.test(previous.text);
     if (heading) found.push({ title: (heading[1] ?? "").trim(), lines: [] });
-    else found.at(-1)?.lines.push(line);
+    else if (underlined) {
+      found.at(-1)?.lines.pop();
+      found.push({ title: previous.text.trim(), lines: [] });
+    } else found.at(-1)?.lines.push(line);
+    previous = line.code || heading ? null : line;
   }
 
   const problems = [];
@@ -3399,7 +3424,7 @@ function checkPullRequestBody(body) {
 
   const risk = found.find((s) => s.title === "Merge risk");
   const last = risk?.lines.filter((l) => l.text.trim() !== "").at(-1);
-  if (!last || last.code || !REVERSIBLE_LINE.test(last.text.trim())) {
+  if (!last || last.code || !REVERSIBLE_LINE.test(last.text.trimEnd())) {
     problems.push('"## Merge risk" must end with the line "**Reversible:** yes|no — <reason>"');
   }
   return problems;
@@ -3777,6 +3802,9 @@ function parsePullRequestConfig(text) {
 // boundary. Contract suite: scripts/cli-pull-request-runner.test.mjs.
 
 const PR_FULL_SHA = /^[0-9a-f]{40}$/;
+/** `owner/name` of a github.com remote; any other remote (a path, a mirror) names nothing here. */
+const PR_GITHUB_URL =
+  /^(?:git@github\.com:|(?:ssh|https?):\/\/(?:[^/@]*@)?github\.com\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/;
 
 /** Why the runner opened nothing. `detail` is what `gh` or `git` said, if they refused. */
 class PullRequestRefusal extends Error {
@@ -3794,6 +3822,9 @@ function must(result, what) {
 /** Pushes HEAD to its own branch. A diverged remote is replaced only under a lease. */
 function pushBranch(git, branch, forceWithLease) {
   const ref = `refs/heads/${branch}`;
+  // What this clone last saw of the branch, read before the fetch below moves it.
+  const tracked = git(["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`]);
+  const seen = tracked.status === 0 ? tracked.stdout.trim() : "";
   const remote = must(git(["ls-remote", "origin", ref]), "git ls-remote").split(/\s/)[0];
   if (remote) {
     must(git(["fetch", "--quiet", "--no-tags", "origin", ref]), `git fetch of ${branch}`);
@@ -3814,7 +3845,12 @@ function pushBranch(git, branch, forceWithLease) {
           `origin/${branch} has commits this branch does not: after a rebase, run again with --force-with-lease`,
         );
       }
-      // The lease is pinned to the remote commit read above.
+      // As `git push --force-with-lease` would: replace only what this clone has seen.
+      if (seen !== remote) {
+        throw new PullRequestRefusal(
+          `origin/${branch} holds commits this clone has not seen: someone else pushed, so look at them before replacing anything`,
+        );
+      }
       must(
         git(["push", `--force-with-lease=${ref}:${remote}`, "origin", `HEAD:${ref}`]),
         "git push",
@@ -3835,6 +3871,8 @@ function pushBranch(git, branch, forceWithLease) {
  * @param {string | null} input.config the config file's text, null when absent
  * @param {string} [input.head] a pushed branch's name
  * @param {string} [input.headRef] where git reads that branch's commit (default `origin/<head>`)
+ * @param {boolean} [input.refresh] with `head`, fetch the base and that branch first. A
+ *   workflow leaves it off: its checkout is fresh and holds no credential.
  * @returns {{ number: number, url: string, created: boolean }}
  */
 function openPullRequest({
@@ -3852,6 +3890,7 @@ function openPullRequest({
   reviewers = [],
   draft = false,
   forceWithLease = false,
+  refresh = false,
 }) {
   if (!title?.trim() || /[\r\n]/.test(title)) {
     throw new PullRequestRefusal("the title is one non-empty line");
@@ -3879,18 +3918,24 @@ function openPullRequest({
     throw new PullRequestRefusal(`refusing to open a pull request from the base branch "${base}"`);
   }
   const from = head ? (headRef ?? `refs/remotes/origin/${head}`) : "HEAD";
-  // A local run reads origin's base as it is now, so a stale merge base is refused.
   if (!head) {
-    must(
-      git([
-        "fetch",
-        "--quiet",
-        "--no-tags",
-        "origin",
-        `+refs/heads/${base}:refs/remotes/origin/${base}`,
-      ]),
-      `git fetch of ${base}`,
-    );
+    // The branch is pushed to origin, and the pull request is asked of `repo`.
+    const url = must(git(["remote", "get-url", "origin"]), "git remote get-url");
+    const origin = PR_GITHUB_URL.exec(url)?.[1];
+    if (origin && origin.toLowerCase() !== repo.toLowerCase()) {
+      throw new PullRequestRefusal(
+        `origin is ${origin} but the pull request would be asked of ${repo}: a fork is not supported, so pass --repo ${origin}, or push the branch to ${repo} and pass --head`,
+      );
+    }
+    const symref = must(git(["ls-remote", "--symref", "origin", "HEAD"]), "git ls-remote");
+    if (symref.startsWith(`ref: refs/heads/${branch}\t`)) {
+      throw new PullRequestRefusal(`refusing to push the remote's default branch "${branch}"`);
+    }
+  }
+  // A local run reads origin as it is now, so a stale merge base is refused.
+  for (const name of !head ? [base] : refresh ? [base, head] : []) {
+    const spec = `+refs/heads/${name}:refs/remotes/origin/${name}`;
+    must(git(["fetch", "--quiet", "--no-tags", "origin", spec]), `git fetch of ${name}`);
   }
   const computed = must(git(["merge-base", `refs/remotes/origin/${base}`, from]), "git merge-base");
   if (computed !== supplied) {
@@ -3973,7 +4018,8 @@ function runOpenPr({ args, ...io }) {
 }
 
 /** Opens or updates the pull request from parsed options. `name` leads each error. */
-function openPrFromValues(values, { name, gh, git, env, readFile, appendOutput, out, err }) {
+function openPrFromValues(values, io) {
+  const { name, gh, git, env, readFile, appendOutput, out, err, refresh = false } = io;
   for (const option of ["title", "body-file", "merge-base"]) {
     if (!values[option]) {
       err(`${name}: --${option} is missing`);
@@ -4015,6 +4061,7 @@ function openPrFromValues(values, { name, gh, git, env, readFile, appendOutput, 
       reviewers: values.reviewer,
       draft: Boolean(values.draft),
       forceWithLease: Boolean(values["force-with-lease"]),
+      refresh,
     });
     out(`${pull.created ? "Opened" : "Updated"} ${pull.url}`);
     appendOutput?.(`number=${pull.number}`);

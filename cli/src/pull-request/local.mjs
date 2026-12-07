@@ -26,6 +26,8 @@ export function runPrOpen({ values, runner, cwd, env, out, err }) {
   };
   return openPrFromValues(values, {
     name: "pr open",
+    // A clone can be behind origin; a workflow's checkout is new.
+    refresh: true,
     gh,
     git: (args) => runner("git", args, { cwd }),
     env,

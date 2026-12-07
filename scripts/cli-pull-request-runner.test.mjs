@@ -315,3 +315,62 @@ test("agent-kit pr takes only open, and only open's options", async () => {
   assert.equal((await cli(repo, ["pr", "open", "--yes"])).code, 2);
   assert.equal((await cli(repo, ["doctor", "--merge-base", "x"])).code, 2);
 });
+
+test("it never pushes the remote's default branch, whatever --base names", () => {
+  const repo = repository();
+  repo.must("push", "-q", "origin", "main:develop");
+  repo.must("switch", "-q", "main");
+  const before = repo.must("rev-parse", "HEAD");
+  repo.commit("local only");
+  const r = run(repo, ["--base", "develop"]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /default branch/);
+  assert.equal(repo.must("ls-remote", "origin", "refs/heads/main").split("\t")[0], before);
+});
+
+test("a local run with --head reads origin again before it trusts the merge base", async () => {
+  const repo = repository({ push: true });
+  repo.must("switch", "-q", "main");
+  const newer = repo.commit("newer");
+  repo.must("push", "-q", "origin", "main", `${newer}:refs/heads/feat/x`, "--force");
+  repo.must("update-ref", "refs/remotes/origin/main", repo.base);
+  repo.must("update-ref", "refs/remotes/origin/feat/x", repo.head);
+  writeFileSync(join(repo.work, "..", "body.md"), BODY);
+  const r = await cli(repo, [
+    ...["pr", "open", "--title", "t", "--body-file", "../body.md"],
+    ...["--merge-base", repo.base, "--base", "main", "--head", "feat/x"],
+  ]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, new RegExp(newer));
+});
+
+test("a lease never overwrites a commit this clone has not seen", () => {
+  const repo = repository({ push: true });
+  // Someone else pushes: origin moves, and this clone's tracking ref does not.
+  repo.commit("theirs");
+  const theirs = repo.must("rev-parse", "HEAD");
+  repo.must("push", "-q", "origin", "feat/x");
+  repo.must("update-ref", "refs/remotes/origin/feat/x", repo.head);
+  repo.must("reset", "-q", "--hard", repo.base);
+  repo.commit("rebased");
+  const r = run(repo, ["--force-with-lease"]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /not seen/);
+  assert.equal(repo.remoteHead(), theirs);
+});
+
+test("a push to a clone's fork with the pull request aimed elsewhere is refused", () => {
+  const repo = repository();
+  const url = repo.must("remote", "get-url", "origin");
+  const forked = {
+    ...repo,
+    git: (args) =>
+      args.join(" ") === "remote get-url origin"
+        ? { status: 0, stdout: "git@github.com:someone/r.git\n", stderr: "" }
+        : repo.git(args),
+  };
+  const r = run(forked);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /someone\/r.*o\/r/);
+  assert.equal(repo.remoteHead(), "", url);
+});

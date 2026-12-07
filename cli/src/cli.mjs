@@ -144,8 +144,9 @@ Options for pr open (--title, --body-file and --merge-base are required):
   --draft                 Open it as a draft.
   --head <branch>         Open it from this already pushed branch; push nothing.
   --force-with-lease      After a rebase: replace the remote branch, but only
-                          the commit read just before the push.
-  --repo <owner/name>     The GitHub repository (default: gh's choice).
+                          a commit this clone has already seen.
+  --repo <owner/name>     The GitHub repository (default: GITHUB_REPOSITORY,
+                          else gh's choice).
 
 Options for init --factory (adopt the Factory blueprint; local files only; each answer is asked
 for when missing, on a terminal; --tag and --yes and --force work as below):

@@ -109,3 +109,27 @@ test("a config that is not two string lists is refused", () => {
   assert.throws(() => parsePullRequestConfig("irreversible:\n  - a: b\n"), /irreversible/);
   assert.throws(() => parsePullRequestConfig("label:\n  - bug\n"), /label/);
 });
+
+const withRisk = (line) => bodyOf(SECTIONS, (n) => (n === "Merge risk" ? line : content(n)));
+
+test("the unfilled reason and a Reversible line shown as code are refused", () => {
+  for (const line of [
+    "**Reversible:** yes — <reason>",
+    "Text.\n\n    **Reversible:** yes — indented, so GitHub shows it as code.",
+  ]) {
+    assert.match(problemsOf(withRisk(line)), /\*\*Reversible:\*\*/, line);
+  }
+});
+
+test("an underlined heading is a section too, and a rule after a blank line is not", () => {
+  const changes = (text) => bodyOf(SECTIONS, (n) => (n === "Changes" ? text : content(n)));
+  assert.match(problemsOf(changes("c\n\nExtra\n---\n\nmore")), /"## Extra"/);
+  assert.deepEqual(checkPullRequestBody(changes("c\n\n---\n\n- item\n---\n")), []);
+});
+
+test("a comment opener in the middle of a line hides nothing it does not close", () => {
+  for (const text of ["we strip a <!-- marker", "an empty <!--> one", "a <!-- b --> c"]) {
+    const body = bodyOf(SECTIONS, (n) => (n === "Changes" ? text : content(n)));
+    assert.deepEqual(checkPullRequestBody(body), [], text);
+  }
+});

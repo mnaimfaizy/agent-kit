@@ -9,6 +9,9 @@ import { checkPullRequestBody } from "./body.mjs";
 import { PR_CONFIG_PATH, parsePullRequestConfig } from "./config.mjs";
 
 const PR_FULL_SHA = /^[0-9a-f]{40}$/;
+/** `owner/name` of a github.com remote; any other remote (a path, a mirror) names nothing here. */
+const PR_GITHUB_URL =
+  /^(?:git@github\.com:|(?:ssh|https?):\/\/(?:[^/@]*@)?github\.com\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/;
 
 /** Why the runner opened nothing. `detail` is what `gh` or `git` said, if they refused. */
 export class PullRequestRefusal extends Error {
@@ -26,6 +29,9 @@ function must(result, what) {
 /** Pushes HEAD to its own branch. A diverged remote is replaced only under a lease. */
 function pushBranch(git, branch, forceWithLease) {
   const ref = `refs/heads/${branch}`;
+  // What this clone last saw of the branch, read before the fetch below moves it.
+  const tracked = git(["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`]);
+  const seen = tracked.status === 0 ? tracked.stdout.trim() : "";
   const remote = must(git(["ls-remote", "origin", ref]), "git ls-remote").split(/\s/)[0];
   if (remote) {
     must(git(["fetch", "--quiet", "--no-tags", "origin", ref]), `git fetch of ${branch}`);
@@ -46,7 +52,12 @@ function pushBranch(git, branch, forceWithLease) {
           `origin/${branch} has commits this branch does not: after a rebase, run again with --force-with-lease`,
         );
       }
-      // The lease is pinned to the remote commit read above.
+      // As `git push --force-with-lease` would: replace only what this clone has seen.
+      if (seen !== remote) {
+        throw new PullRequestRefusal(
+          `origin/${branch} holds commits this clone has not seen: someone else pushed, so look at them before replacing anything`,
+        );
+      }
       must(
         git(["push", `--force-with-lease=${ref}:${remote}`, "origin", `HEAD:${ref}`]),
         "git push",
@@ -67,6 +78,8 @@ function pushBranch(git, branch, forceWithLease) {
  * @param {string | null} input.config the config file's text, null when absent
  * @param {string} [input.head] a pushed branch's name
  * @param {string} [input.headRef] where git reads that branch's commit (default `origin/<head>`)
+ * @param {boolean} [input.refresh] with `head`, fetch the base and that branch first. A
+ *   workflow leaves it off: its checkout is fresh and holds no credential.
  * @returns {{ number: number, url: string, created: boolean }}
  */
 export function openPullRequest({
@@ -84,6 +97,7 @@ export function openPullRequest({
   reviewers = [],
   draft = false,
   forceWithLease = false,
+  refresh = false,
 }) {
   if (!title?.trim() || /[\r\n]/.test(title)) {
     throw new PullRequestRefusal("the title is one non-empty line");
@@ -111,18 +125,24 @@ export function openPullRequest({
     throw new PullRequestRefusal(`refusing to open a pull request from the base branch "${base}"`);
   }
   const from = head ? (headRef ?? `refs/remotes/origin/${head}`) : "HEAD";
-  // A local run reads origin's base as it is now, so a stale merge base is refused.
   if (!head) {
-    must(
-      git([
-        "fetch",
-        "--quiet",
-        "--no-tags",
-        "origin",
-        `+refs/heads/${base}:refs/remotes/origin/${base}`,
-      ]),
-      `git fetch of ${base}`,
-    );
+    // The branch is pushed to origin, and the pull request is asked of `repo`.
+    const url = must(git(["remote", "get-url", "origin"]), "git remote get-url");
+    const origin = PR_GITHUB_URL.exec(url)?.[1];
+    if (origin && origin.toLowerCase() !== repo.toLowerCase()) {
+      throw new PullRequestRefusal(
+        `origin is ${origin} but the pull request would be asked of ${repo}: a fork is not supported, so pass --repo ${origin}, or push the branch to ${repo} and pass --head`,
+      );
+    }
+    const symref = must(git(["ls-remote", "--symref", "origin", "HEAD"]), "git ls-remote");
+    if (symref.startsWith(`ref: refs/heads/${branch}\t`)) {
+      throw new PullRequestRefusal(`refusing to push the remote's default branch "${branch}"`);
+    }
+  }
+  // A local run reads origin as it is now, so a stale merge base is refused.
+  for (const name of !head ? [base] : refresh ? [base, head] : []) {
+    const spec = `+refs/heads/${name}:refs/remotes/origin/${name}`;
+    must(git(["fetch", "--quiet", "--no-tags", "origin", spec]), `git fetch of ${name}`);
   }
   const computed = must(git(["merge-base", `refs/remotes/origin/${base}`, from]), "git merge-base");
   if (computed !== supplied) {

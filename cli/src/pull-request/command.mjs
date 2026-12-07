@@ -53,7 +53,8 @@ export function runOpenPr({ args, ...io }) {
 }
 
 /** Opens or updates the pull request from parsed options. `name` leads each error. */
-export function openPrFromValues(values, { name, gh, git, env, readFile, appendOutput, out, err }) {
+export function openPrFromValues(values, io) {
+  const { name, gh, git, env, readFile, appendOutput, out, err, refresh = false } = io;
   for (const option of ["title", "body-file", "merge-base"]) {
     if (!values[option]) {
       err(`${name}: --${option} is missing`);
@@ -95,6 +96,7 @@ export function openPrFromValues(values, { name, gh, git, env, readFile, appendO
       reviewers: values.reviewer,
       draft: Boolean(values.draft),
       forceWithLease: Boolean(values["force-with-lease"]),
+      refresh,
     });
     out(`${pull.created ? "Opened" : "Updated"} ${pull.url}`);
     appendOutput?.(`number=${pull.number}`);
