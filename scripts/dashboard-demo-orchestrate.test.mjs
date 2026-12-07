@@ -223,7 +223,11 @@ describe("the Orchestrate dashboard demo", () => {
       assert.ok(verdicts?.length >= 4, "parseLedger's verdict pattern was not found");
       const shown = boards().join("\n");
       for (const v of verdicts)
-        assert.match(shown, new RegExp(`class="state ruling"[^>]*>R\\d+ ${v}<`), `no ${v} Ruling`);
+        assert.match(
+          shown,
+          new RegExp(`class="state ruling[ "][^>]*>R\\d+ ${v}<`),
+          `no ${v} Ruling`,
+        );
     });
   });
 
@@ -249,15 +253,34 @@ describe("the Orchestrate dashboard demo", () => {
     assert.match(page("dashboard-empty.html"), /0 Run Records read/);
   });
 
+  it("orders a column oldest first, run waits and Delegation cards together, before it cuts at four", () => {
+    let checked = 0;
+    for (const html of boards()) {
+      for (const [, col] of html.matchAll(/<section class="col"[^>]*>([\s\S]*?)<\/section>/g)) {
+        // The first age on a card is when it began to wait: a run wait's, or the card's state.
+        const starts = col
+          .split(/<div class="card\b/)
+          .slice(1)
+          .map((c) => Date.parse(/data-since="([^"]+)"/.exec(c)[1]));
+        assert.deepEqual(
+          starts,
+          [...starts].sort((a, b) => a - b),
+        );
+        if (/class="card run-wait"/.test(col) && starts.length > 1) checked++;
+      }
+    }
+    assert.ok(checked > 0, "a fixture has a run wait beside a Delegation card");
+  });
+
   it("shows a stale heartbeat, and fresh ones without the warning", () => {
-    const warning = '<div class="banner stale-warning" role="alert">';
-    assert.ok(page("2026-12-01-33/board.html").includes(warning));
+    const warning = /<div class="banner stale-warning[ "][^>]*role="alert">/;
+    assert.match(page("2026-12-01-33/board.html"), warning);
     for (const fresh of ["2026-12-01-spec-600", "2026-12-01-spec-700"]) {
       const html = page(`${fresh}/board.html`);
-      assert.ok(!html.includes(warning), `${fresh} is fresh`);
+      assert.doesNotMatch(html, warning, `${fresh} is fresh`);
       assert.match(html, /"closed":false/);
     }
-    assert.ok(!page("2026-12-01-33/board-no-heartbeat.html").includes(warning));
+    assert.doesNotMatch(page("2026-12-01-33/board-no-heartbeat.html"), warning);
   });
 
   it("names no path on this machine", () => {

@@ -346,7 +346,7 @@ node .agents/skills/orchestrate/records.mjs dashboard --local-logs   # also dash
 - **Local and Sink.** A record that is identical in both counts once. A record only on your machine is tagged "not uploaded", with the `--upload` command that sends it. If the bytes differ, the Sink's copy is shown, with a warning.
 - **Runs.** Every record, newest first.
 - **A run.** Tabs for Summary (what to improve next run, why you were needed, the plan, the outcome), Timeline (a Human lane, a Chief of Staff lane with writes marked by who made them, Reviews and CI, one lane per Delegation), Delegations, Human steps (filter by cause, kind and actor), Reviews and CI, Log, and Record as JSON. Each Delegation and each human step has its own page, and a Key page explains every cause, kind and mark.
-- **Colour means cause.** Every chip names its cause and says whether the step was avoidable or by design. States, like an outcome, are grey.
+- **Colour.** In charts and cause lists, colour means cause: every cause chip names its cause and says whether the step was avoidable or by design. A state, like an outcome, is a pill whose colour and shape give its role, from one vocabulary in the code, never a cause's colour; the Key page lists every state by role. Every page has a System / Light / Dark toggle. The pages share one stylesheet with the Factory dashboard ([the dashboard foundation](design/dashboard-foundation/README.md)).
 - **Log.** The Run Events as text, derived from the record, and a report of the run: copy or download either.
 - **Built when.** The page says when it was built and the command that rebuilds it. It does not update itself.
 
@@ -368,11 +368,11 @@ At `go` and `go autonomous` the Chief of Staff gives you a `file://` link to `bo
 node .agents/skills/orchestrate/records.mjs board tmp/orchestrate/<run> --heartbeat 10   # rewrites board.html, prints its link
 ```
 
-- **Kanban.** Planned, Needs you, Running, Checking, Landed and Merged. Each card shows its exact state, how long it has been in it and its Ruling badges. A wait that is the run's own, such as approving the plan or merging, is a card in Needs you.
-- **What waits on you.** A banner lists each open wait with its cause chip, where to answer (the chat, a card to click, GitHub) and its age, and each card in Needs you with no wait open (`stalled`, `crashed`), with its state. The banner, the Needs you column, the tab title, the favicon and the notifications count the same list.
+- **Kanban.** Planned, Needs you, Running, Checking, Landed and Merged. Each card shows its exact state, how long it has been in it and its Ruling badges. A wait that is the run's own, such as approving the plan or merging, is a card in Needs you. A column shows its 4 oldest cards, then "+n more · show all".
+- **What waits on you.** A panel above the board lists, oldest first, each open wait with its cause chip, where to answer (the chat, a card to click, GitHub) and its age, and each card in Needs you with no wait open (`stalled`, `crashed`), with its state. The panel, the Needs you column, the tab title, the favicon and the notifications count the same list.
 - **A drawer per card**, linkable as `#open=d:<id>`: the Delegation's facts (including whether you started it from a card), its states with durations, its waits, its Rulings, its Run Events and its Activity Log.
 - **Rulings**, in an autonomous run only: the count still unreviewed, and each Ruling in the drawer with its options, choice, reason, evidence, cites and verdicts. The board is read-only: you uphold or overturn in the Chief of Staff chat.
-- **Stale.** It warns when the last Run Event, a `heartbeat` event included, is older than two heartbeat intervals, so a stopped Chief of Staff is never mistaken for a quiet run.
+- **Stale.** It warns when the last Run Event, a `heartbeat` event included, is older than two heartbeat intervals, so a stopped Chief of Staff is never mistaken for a quiet run; past three intervals the warning turns from amber to red-orange. The header says Live, Stale, Paused or Closed, with the time of the last Run Event, and its Pause button stops the reloads for this tab until you resume.
 - **Team Run and closed run.** A Team Run's board links to the Shared Board instead of copying it. A closed run's board links to that run's page in the dashboard, once `--dashboard` has built it.
 - **An optional server.** Where you can run a process, start one for updates to the second, from the repository's root. It binds to 127.0.0.1 only, prints its address and runs until you stop it (Ctrl-C); `--port <n>` picks the port. It pushes each new Run Event to the page, your Delegations' own steps included, and can raise a browser notification for a new wait once you click its button. `/dashboard` there is the past-runs dashboard, rebuilt on each request from your local records and the Sink records an earlier build cached; it reads no Sink. When you stop the server, its page says so and gives the address of `board.html`, which keeps working (a browser will not open a file from a served page). Nothing needs the server. Details: [RUN.md](../skills/orchestrate/RUN.md#the-optional-server).
 
@@ -380,7 +380,7 @@ node .agents/skills/orchestrate/records.mjs board tmp/orchestrate/<run> --heartb
   node .agents/skills/orchestrate/records.mjs serve tmp/orchestrate/<run> --heartbeat 10   # prints http://127.0.0.1:<port>/
   ```
 
-- **Never hosted.** The drawer shows your Activity Logs, which can quote private issue text and command output. The page holds them only from your run folder, with credentials redacted, and says so: do not share the file. A hosted board would be an upload, and there is none. Why: [DESIGN.md](../skills/orchestrate/DESIGN.md#the-live-board-is-a-file-the-page-reloads-never-hosted).
+- **Never hosted.** The drawer shows your Activity Logs, which can quote private issue text and command output. The page holds them only from your run folder, with credentials redacted, and says so with a "private file" marker in its header: do not share the file. A hosted board would be an upload, and there is none. Why: [DESIGN.md](../skills/orchestrate/DESIGN.md#the-live-board-is-a-file-the-page-reloads-never-hosted).
 
 ## Spec mode
 

@@ -5,7 +5,7 @@ This folder holds the approved design foundation for Agent-kit's dashboards: the
 - `theme.css` is the shared stylesheet. It has the tokens, with each colour defined once using `light-dark()`, and the `ak-` component classes. It is 22,510 bytes, or about 5.4 KB gzipped, kept byte for byte as the design canvas exported it, so Prettier skips it. It lives at [`skills/orchestrate/pages/theme.css`](../../../skills/orchestrate/pages/theme.css). The Factory dashboard cannot import from the skill, and the CLI ships code only (ADR 0001), so its copy is a module, [`cli/src/factory/dashboard/theme.mjs`](../../../cli/src/factory/dashboard/theme.mjs), whose `THEME` is the file byte for byte. Change `theme.css`, then run `node scripts/sync-dashboard-theme.mjs`; [`scripts/dashboard-theme.test.mjs`](../../../scripts/dashboard-theme.test.mjs) fails if the two differ, and also checks the size budget, that every colour has both modes, every contrast floor, and that a page names no colour of its own.
 - The design canvas holds all 133 artboards, as pages 00 to 90: [Agent-kit dashboard foundation](https://claude.ai/artifact/FZSZ4NuUdA1ZAGdKUHsdpr). The export (HTML and PNG of every artboard, about 23 MB) is not kept in the repository.
 
-The Factory dashboard uses it (`cli/src/factory/dashboard/page.mjs`). The Orchestrate pages still use `skills/orchestrate/pages/shared.css` until they move to it.
+The Factory dashboard uses it (`cli/src/factory/dashboard/page.mjs`), and so do the Orchestrate pages: their shell inlines `theme.css` and then `skills/orchestrate/pages/shared.css`, which names only tokens. Their states take their roles from `STATUS_ROLES` in `skills/orchestrate/pages/shell.mjs`; the theme test checks every state the demo pages draw is in it.
 
 ## Palette
 
@@ -39,4 +39,5 @@ The ten decisions from the brief's section 9, as confirmed:
 - **Tooltips:** `.ak-tip` shows on hover and focus in CSS. The build adds a small script so Esc closes it (WCAG 1.4.13).
 - **Redlines (90.03):** "trend meters 10px, gap 10" and "row 31" are not on the spacing scale. Use the nearest token.
 - **Worked example (40.03):** its feed shows "2d" where decision 10 calls for the short absolute form.
-- **Known bug in the current pages:** in `skills/orchestrate/pages/shared.css`, `.fill` is an inline `<span>`, so the avoidable-trend and "Why you were needed" bars draw empty. The new `.ak-meter__fill` and `.ak-bar` do not have this problem.
+- **Fixed in the build:** in `skills/orchestrate/pages/shared.css`, `.fill` was an inline `<span>`, so the avoidable-trend and "Why you were needed" bars drew empty. It is now a block.
+- **Board size (decision 07):** the 90 KB is for the board's code (the theme, its own CSS and its script). The rest of the page is the run it shows and grows with it; the demo's largest board is about 94 KB in all.

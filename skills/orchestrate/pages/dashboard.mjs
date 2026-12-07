@@ -19,7 +19,7 @@
  * that the stylesheet colours, so no page element carries a colour itself.
  */
 
-import { esc, shell } from "./shell.mjs";
+import { ROLE_MEANINGS, STATUS_ROLES, esc, shell, statusRole } from "./shell.mjs";
 import { peoplePanel, personPages, specPages, specRoute, specsOf } from "./teammates.mjs";
 
 /** What each cause means and how to remove it. By design causes have nothing to remove. */
@@ -166,8 +166,9 @@ export function chip(cause) {
   return `<span class="chip cause c-${cause}"><i class="sw"></i>${esc(info.label)} <span class="tag ${design ? "design" : "avoid"}">${design ? "by design" : "avoidable"}</span></span>`;
 }
 
-/** A state (an outcome, a result): always grey. */
-const state = (text) => `<span class="state">${esc(text)}</span>`;
+/** A state (an outcome, a result): a status pill, its role from the vocabulary in shell.mjs. */
+const state = (text) =>
+  `<span class="state ak-pill ak-role-${statusRole(text)}">${esc(text)}</span>`;
 
 const code = (text) => `<code>${esc(text)}</code>`;
 
@@ -658,7 +659,7 @@ function keyPage() {
     "/key",
     `<div class="crumbs"><a href="#/">All repositories</a> / Key</div>
 <h1>Key</h1>
-<p class="muted">Colour means cause, and nothing else. Every chip also says its name, and whether the step was avoidable or by design. States, such as an outcome or a result, are grey.</p>
+<p class="muted">In charts and cause lists, colour means cause. Every cause chip also says its name, and whether the step was avoidable or by design. A state, such as an outcome or a result, is a pill whose colour and shape say what kind of state it is: never a cause's colour.</p>
 <div class="panel"><h2>Causes</h2>${table(
       ["Cause", "Means", "Fix"],
       CAUSE_LIST.map(
@@ -680,7 +681,16 @@ function keyPage() {
           `<tr data-mark="${mark}"><td>${code(mark)}</td><td>${esc(text)}</td></tr>`,
       ),
     )}</div>
-<div class="panel"><h2>States</h2><p>${state("landed")} ${state("merged")} ${state("pass")} ${state("fail")} are states of a Delegation, a run or a check. They are grey: they say where something is, not why a person was needed.</p></div>`,
+<div class="panel"><h2>States</h2><p class="muted">The states of a Delegation, a run or a check. Each colour and shape says where something is, not why a person was needed.</p>${table(
+      ["Role", "States"],
+      Object.entries(ROLE_MEANINGS).map(
+        ([role, meaning]) =>
+          `<tr data-role="${role}"><td>${esc(meaning)}</td><td>${Object.keys(STATUS_ROLES)
+            .filter((word) => STATUS_ROLES[word] === role)
+            .map(state)
+            .join(" ")}</td></tr>`,
+      ),
+    )}</div>`,
   );
 }
 
@@ -695,7 +705,7 @@ const one = (n) => String(Math.round(n * 10) / 10);
 /** A record that is only on this machine says so, and says how to upload it. */
 const notUploaded = (entry) =>
   entry.notUploaded
-    ? `<span class="state not-uploaded">not uploaded</span> ${code(`/orchestrate --upload ${entry.record.run.id}`)}`
+    ? `<span class="state not-uploaded ak-pill ak-role-neutral">not uploaded</span> ${code(`/orchestrate --upload ${entry.record.run.id}`)}`
     : "";
 
 /** The figures of a set of runs. The top cause is the most common avoidable one: a by design step has nothing to fix. */
@@ -708,7 +718,11 @@ function figures(entries) {
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1] || CAUSE_LIST.indexOf(a[0]) - CAUSE_LIST.indexOf(b[0]))[0];
   const merged = entries.filter((e) => e.record.run.outcome === "merged").length;
+  const steps = entries.reduce((sum, e) => sum + e.record.summary.human_steps, 0);
+  const avoidable = entries.reduce((sum, e) => sum + e.record.summary.avoidable, 0);
   return {
+    avoidable,
+    avoidableShare: steps ? Math.round((avoidable / steps) * 100) : null,
     runs: entries.length,
     mergeRate: entries.length ? Math.round((merged / entries.length) * 100) : null,
     perRun: mean(entries.map(stepsOf)),
@@ -722,6 +736,7 @@ function kpis(entries) {
   <div class="kpi"><b>${f.runs}</b><span>${f.runs === 1 ? "run" : "runs"}</span></div>
   <div class="kpi" data-kpi="merge-rate"><b>${f.mergeRate === null ? "n/a" : `${f.mergeRate}%`}</b><span>of runs merged</span></div>
   <div class="kpi" data-kpi="steps-per-run"><b>${one(f.perRun)}</b><span>human steps per run</span></div>
+  <div class="kpi" data-kpi="avoidable"><b>${f.avoidable}</b><span>avoidable${f.avoidableShare === null ? "" : `, ${f.avoidableShare}% of human steps`}</span></div>
   <div class="kpi" data-kpi="top-cause"><span>top avoidable cause</span>${f.topCause ? `<div>${chip(f.topCause)}</div>` : `<b>none</b>`}</div>
 </div>`;
 }

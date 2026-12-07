@@ -56,7 +56,7 @@ test("up, seed and down start the board and dashboard on 127.0.0.1, then leave n
   assert.match(boardHtml, /Run 2026-11-19-spec-344/);
   assert.doesNotMatch(
     boardHtml,
-    /class="banner stale-warning"/,
+    /class="banner stale-warning[ "]/,
     "a fresh heartbeat keeps the reopened board live",
   );
 
