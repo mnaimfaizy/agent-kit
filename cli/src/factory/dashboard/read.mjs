@@ -79,6 +79,8 @@ export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given 
   ]);
   if (variable.status === 0)
     killSwitch = variable.stdout.replace(/\n$/, "") === "true" ? "true" : "false";
+  // GitHub answers 404 for a variable that is not set, which the sweep reads as off.
+  else if (/\b404\b|Not Found/i.test(variable.stderr ?? "")) killSwitch = "false";
   else warnings.push("the Kill switch variable was not readable (needs Variables: read)");
 
   // The Orchestrate engine writes as a login the tracker alone cannot name.
