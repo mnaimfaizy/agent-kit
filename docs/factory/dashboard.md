@@ -13,7 +13,7 @@ agent-kit factory dashboard [--repo owner/name] [--port n] [--interval 2m] [--on
 | `--interval` | How often the tracker is read: `90s`, `2m` (default `2m`, at least `10s`).                                       |
 | `--once`     | Read once, write one self-contained `factory-dashboard.html` in the current directory (owner-only) and exit `0`. |
 
-Exit codes: `0` stopped with Ctrl-C (or the file written), `1` the read failed with `--once`, `2` usage error. It works for both engines: the Workflow engine's Claims are written by `github-actions[bot]`, the Orchestrate engine's by the login of its token (`AGENT_KIT_FACTORY_IDENTITY`, else your own `gh` login).
+Exit codes: `0` stopped with Ctrl-C (or the file written), `1` the read failed with `--once` or the port could not be bound (taken, or not allowed; `--port 0` picks a free one), `2` usage error. It works for both engines: the Workflow engine's Claims are written by `github-actions[bot]`, the Orchestrate engine's by the login of its token (`AGENT_KIT_FACTORY_IDENTITY`, else your own `gh` login).
 
 ## The token
 

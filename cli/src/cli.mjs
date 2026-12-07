@@ -367,7 +367,8 @@ Options for factory dashboard (reads only; serves on 127.0.0.1, never elsewhere)
   Token: AGENT_KIT_DASHBOARD_TOKEN (a fine-grained token that can only read; its
   permissions are in docs/factory/dashboard.md), else your own gh login. Never
   the engine's token.
-Exit codes: 0 stopped (or wrote the file), 1 the first read failed with --once, 2 usage error.
+Exit codes: 0 stopped (or wrote the file), 1 the first read failed with --once or the
+port could not be bound, 2 usage error.
 
 Options for factory stop (cancels workflow runs only; needs a gh login with
 actions write):

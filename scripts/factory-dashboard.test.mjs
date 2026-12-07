@@ -129,7 +129,14 @@ const runs = [
 ];
 
 const fakeGh =
-  ({ log = [], killSwitch = "true", killStatus = 0, killStderr = "", runsStatus = 0, override } = {}) =>
+  ({
+    log = [],
+    killSwitch = "true",
+    killStatus = 0,
+    killStderr = "",
+    runsStatus = 0,
+    override,
+  } = {}) =>
   (args) => {
     log.push(args);
     const path = args.join(" ");
@@ -1115,4 +1122,33 @@ test("the dashboard computes no metric: the panel module sums, divides and avera
   );
   const code = src.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(code, /\.reduce\(|[^/*]\s\/\s[^/*]|Math\.(round|floor|ceil)|\+=|\bsort\(/);
+});
+
+test("a port that is taken ends in one line and exit 1, not an unhandled rejection", async () => {
+  const first = await startDashboardServer({
+    read: () => ({}),
+    port: 0,
+    intervalMs: 60_000,
+  });
+  const err = [];
+  try {
+    const code = await runFactoryDashboard({
+      runner: (cmd, args) => fakeGh()(args),
+      env: {},
+      repo: "o/r",
+      port: String(first.port),
+      clock: () => NOW,
+      tracker: fakeTracker(),
+      out: () => {},
+      err: (l) => err.push(l),
+    });
+    assert.equal(code, 1);
+    assert.equal(err.length, 1);
+    assert.match(
+      err[0],
+      new RegExp(`port ${first.port} is in use \\(pass --port 0 for a free one\\)`),
+    );
+  } finally {
+    await first.close();
+  }
 });

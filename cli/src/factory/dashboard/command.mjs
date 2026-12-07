@@ -62,7 +62,7 @@ export function dashboardGh(runner, env) {
  *   clock?: () => number, signal?: AbortSignal, tracker?: object, write?: (path: string, text: string) => void,
  *   out: (line: string) => void, err: (line: string) => void,
  * }} io
- * @returns {Promise<number>} 0 served until stopped, or wrote once; 1 the one read failed; 2 usage
+ * @returns {Promise<number>} 0 served until stopped, or wrote once; 1 the one read failed, or the port could not be bound; 2 usage
  */
 export async function runFactoryDashboard({
   runner,
@@ -121,13 +121,26 @@ export async function runFactoryDashboard({
     return 0;
   }
 
-  const server = await startDashboardServer({
-    read,
-    intervalMs,
-    port: portNumber,
-    redact,
-    log: (line) => err(`factory dashboard: ${line}`),
-  });
+  let server;
+  try {
+    server = await startDashboardServer({
+      read,
+      intervalMs,
+      port: portNumber,
+      redact,
+      log: (line) => err(`factory dashboard: ${line}`),
+    });
+  } catch (error) {
+    const code = error?.code;
+    err(
+      code === "EADDRINUSE"
+        ? `factory dashboard: port ${portNumber} is in use (pass --port 0 for a free one)`
+        : code === "EACCES"
+          ? `factory dashboard: no permission to listen on port ${portNumber} (pass --port 0 for a free one)`
+          : `factory dashboard: ${redact(error instanceof Error ? error.message : error)}`,
+    );
+    return 1;
+  }
   out(
     `Factory dashboard for ${slug}: ${server.url} (reads every ${intervalMs / 1000}s; Ctrl-C stops)`,
   );
