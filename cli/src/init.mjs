@@ -875,12 +875,22 @@ export async function runInit({
   env = process.env,
   factory = null,
 }) {
+  let skillsFor;
+  if (flags.skillsFor !== undefined) {
+    const parsed = parseSkillsFor(flags.skillsFor);
+    if (parsed.error) {
+      err(parsed.error);
+      return 2;
+    }
+    skillsFor = parsed.value;
+  }
   if (factory) {
     return runFactoryInit({
       cwd,
       runner,
       flags: { ...factory.flags, tag: flags.tag },
       engine: factory.engine,
+      skillsFor,
       force,
       yes,
       prompt,
@@ -915,14 +925,7 @@ export async function runInit({
     return 2;
   }
   const { answers } = collected;
-  if (flags.skillsFor !== undefined) {
-    const parsed = parseSkillsFor(flags.skillsFor);
-    if (parsed.error) {
-      err(parsed.error);
-      return 2;
-    }
-    answers.skillsFor = parsed.value;
-  }
+  if (skillsFor) answers.skillsFor = skillsFor;
   const bots = answers.actors.filter((a) => a.endsWith("[bot]"));
   if (bots.length) {
     out(

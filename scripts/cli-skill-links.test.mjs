@@ -20,6 +20,7 @@ import {
   parseSkillsFor,
   pickedOnDisk,
   skillHarness,
+  strayLinks,
   symlinkProblem,
 } from "../cli/src/skill-links.mjs";
 
@@ -180,6 +181,70 @@ describe("planning and writing the links", { skip: !CAN_LINK && "no symbolic lin
   });
 });
 
+describe(
+  "a dropped skill and a linked Harness folder",
+  {
+    skip: !CAN_LINK && "no symbolic links here",
+  },
+  () => {
+    it("removes the links of a skill the new tag drops, and leaves the Consumer's own links", () => {
+      const dir = repo();
+      for (const s of SKILLS) link(dir, `.claude/skills/${s}`, linkTarget(".claude/skills", s));
+      mkdirSync(join(dir, ".agents/skills/mine"), { recursive: true });
+      link(dir, ".claude/skills/mine", linkTarget(".claude/skills", "mine"));
+      const plan = planLinks({
+        runner: systemRunner,
+        root: dir,
+        skills: ["code-review"],
+        skillsFor: ["claude-code"],
+        dropped: SKILLS,
+      });
+      assert.deepEqual(plan.unlinks, [".claude/skills/qa-plan"]);
+      assert.deepEqual(plan.unchanged, [".claude/skills/code-review"]);
+    });
+
+    it("writes nothing into a .claude/skills that links into .agents/skills, and does not count it as picked", () => {
+      const dir = repo();
+      mkdirSync(join(dir, ".claude"));
+      link(dir, ".claude/skills", "../.agents/skills");
+      assert.deepEqual(pickedOnDisk(dir, SKILLS), []);
+      for (const skillsFor of [["claude-code"], ["codex"]]) {
+        const plan = planLinks({ runner: systemRunner, root: dir, skills: SKILLS, skillsFor });
+        assert.deepEqual([plan.links, plan.unlinks, plan.conflicts], [[], [], []]);
+      }
+      assert.deepEqual(linkProblems(dir, SKILLS).bad, []);
+    });
+
+    it("refuses Claude Code on a .claude/skills linked elsewhere, but not another Harness", () => {
+      const dir = repo();
+      mkdirSync(join(dir, "shared"));
+      mkdirSync(join(dir, ".claude"));
+      link(dir, ".claude/skills", "../shared");
+      assert.throws(
+        () =>
+          planLinks({
+            runner: systemRunner,
+            root: dir,
+            skills: SKILLS,
+            skillsFor: ["claude-code"],
+          }),
+        (err) =>
+          err instanceof Refusal &&
+          /\.claude\/skills is itself reached through a symbolic link/.test(err.message) &&
+          err.details.some((d) => /--skills-for codex/.test(d)),
+      );
+      const plan = planLinks({
+        runner: systemRunner,
+        root: dir,
+        skills: SKILLS,
+        skillsFor: ["codex"],
+      });
+      assert.deepEqual([plan.links, plan.unlinks], [[], []]);
+      assert.deepEqual(linkProblems(dir, SKILLS).bad, []);
+    });
+  },
+);
+
 describe("doctor's link findings", { skip: !CAN_LINK && "no symbolic links here" }, () => {
   it("finds nothing when no harness folder holds a link (Claude Code not picked)", () => {
     assert.deepEqual(linkProblems(repo(), SKILLS).bad, []);
@@ -227,5 +292,13 @@ describe("doctor's link findings", { skip: !CAN_LINK && "no symbolic links here"
       found.bad.join("\n"),
       /qa-plan: links to \.\.\/\.\.\/\.agents\/skills\/qa-plan, which does not exist/,
     );
+
+    // A leftover link to a skill the tag no longer ships.
+    assert.deepEqual(
+      strayLinks(dangling, ["code-review"]).map((l) => l.path),
+      [".claude/skills/qa-plan"],
+    );
+    found = linkProblems(dangling, ["code-review"]);
+    assert.match(found.bad.join("\n"), /qa-plan: links to .*a skill this tag does not ship/);
   });
 });

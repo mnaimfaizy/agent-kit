@@ -113,6 +113,8 @@ export function planUpgrade({
     root,
     skills: newSnap.skills ?? [],
     skillsFor: picked,
+    // A skill the new tag drops loses its links with its canonical folder.
+    dropped: skillNames(oldSnap),
     deleted: deletes,
     force,
   });
@@ -287,7 +289,7 @@ export async function runUpgrade({
       out(`Delete (no longer in ${newTag}'s kit-owned-paths.txt):`);
       for (const p of plan.removed) out(`  ${p}`);
     }
-    printLinkPlan(out, plan);
+    printLinkPlan(out, plan, { fromDisk: skillsFor === undefined });
     const usesEdits = plan.pinEdits.filter((e) => !e.cliOnly);
     if (usesEdits.length) {
       out(`Rewrite uses: pins to @${newTag}:`);

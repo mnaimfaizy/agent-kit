@@ -488,7 +488,7 @@ describe(
     });
 
     it("names the pick and the links in its plan", () => {
-      assert.match(res.text, /Portable skills for: claude-code/);
+      assert.match(res.text, /Skill links kept for: claude-code, as found here/);
       assert.match(
         res.text,
         /\.claude\/skills\/code-review -> \.\.\/\.\.\/\.agents\/skills\/code-review/,
@@ -502,6 +502,9 @@ describe(
       assert.equal(next.code, 0, next.text);
       assert.equal(read(dir, ".claude/skills/code-review/SKILL.md"), "# code review next\n");
       assert.equal(entryAt(dir, ".agents/skills/new-skill"), null);
+      // The dropped skill's link goes with its canonical folder, never left dangling.
+      assert.match(next.text, /Remove links:\n {2}\.claude\/skills\/new-skill/);
+      assert.equal(entryAt(dir, ".claude/skills/new-skill"), null);
       assert.equal(entryAt(dir, ".claude/skills/code-review"), "../../.agents/skills/code-review");
     });
   },

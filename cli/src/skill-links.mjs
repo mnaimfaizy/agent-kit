@@ -9,7 +9,9 @@
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readlinkSync,
+  realpathSync,
   rmdirSync,
   rmSync,
   statSync,
@@ -140,11 +142,64 @@ export function inspectLink(root, path, target) {
   return st.isDirectory() ? { state: "folder" } : { state: "file" };
 }
 
-/** Harnesses whose own skill folder holds an entry for any of `names`: the Consumer picked them. */
+/**
+ * How a Harness's skill folder itself stands:
+ * - plain: absent, or a real folder (the CLI links each skill inside it)
+ * - canonical: a link, itself or through a parent, to .agents/skills/, so the
+ *   Harness reads the skills already and needs no link of its own
+ * - linked: a link, itself or through a parent, to anywhere else; the
+ *   Consumer's own, which the CLI neither writes into nor checks
+ *
+ * @returns {{ state: "plain" | "canonical" | "linked", link?: string }}
+ */
+export function folderState(root, folder) {
+  const parts = folder.split("/");
+  const link = parts
+    .map((_, i) => parts.slice(0, i + 1).join("/"))
+    .find((p) => lstatOrNull(join(root, p))?.isSymbolicLink());
+  if (!link) return { state: "plain" };
+  try {
+    const same = realpathSync(join(root, folder)) === realpathSync(join(root, CANONICAL));
+    return { state: same ? "canonical" : "linked", link };
+  } catch {
+    return { state: "linked", link };
+  }
+}
+
+/** Harnesses whose own (plain) skill folder holds an entry for any of `names`: the Consumer picked them. */
 export function pickedOnDisk(root, names) {
   return Object.entries(LINK_FOLDERS)
+    .filter(([, folder]) => folderState(root, folder).state === "plain")
     .filter(([, folder]) => names.some((n) => lstatOrNull(join(root, folder, n))))
     .map(([harness]) => harness);
+}
+
+/**
+ * Dangling Agent-kit links in a plain Harness skill folder for skills not in
+ * `skills`: links with exactly the target the CLI writes, into a canonical
+ * folder that is gone, as when a tag dropped the skill. A link to a skill
+ * that still exists in .agents/skills/ may be the Consumer's own, so it is
+ * never one of these.
+ */
+export function strayLinks(root, skills) {
+  const found = [];
+  for (const [harness, folder] of Object.entries(LINK_FOLDERS)) {
+    if (folderState(root, folder).state !== "plain") continue;
+    let names;
+    try {
+      names = readdirSync(join(root, folder));
+    } catch {
+      continue;
+    }
+    for (const name of names.sort()) {
+      if (skills.includes(name)) continue;
+      const path = `${folder}/${name}`;
+      const target = linkTarget(folder, name);
+      const { state } = inspectLink(root, path, target);
+      if (state === "dangling") found.push({ harness, path, target });
+    }
+  }
+  return found;
 }
 
 /**

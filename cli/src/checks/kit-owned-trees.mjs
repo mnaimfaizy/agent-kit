@@ -4,7 +4,14 @@
 
 import { DEFAULT_KIT_REPO } from "../callers.mjs";
 import { localTreeHashes } from "../local-tree.mjs";
-import { allLinks, ENABLE_SYMLINKS, inspectLink } from "../skill-links.mjs";
+import {
+  allLinks,
+  ENABLE_SYMLINKS,
+  folderState,
+  inspectLink,
+  LINK_FOLDERS,
+  strayLinks,
+} from "../skill-links.mjs";
 import { upgradeCommand } from "../tags.mjs";
 import { result } from "./result.mjs";
 
@@ -26,7 +33,15 @@ export function linkProblems(cwd, skills) {
   const bad = [];
   let force = false;
   let symlinks = false;
-  const links = allLinks(skills).map((l) => ({ ...l, ...inspectLink(cwd, l.path, l.target) }));
+  // A Harness folder that is itself a link is the Consumer's own: into
+  // .agents/skills/ it serves the Harness with no links; elsewhere the CLI
+  // neither writes into it nor checks it.
+  const links = allLinks(skills)
+    .filter((l) => folderState(cwd, LINK_FOLDERS[l.harness]).state === "plain")
+    .map((l) => ({ ...l, ...inspectLink(cwd, l.path, l.target) }));
+  for (const l of strayLinks(cwd, skills)) {
+    bad.push(`${l.path}: links to ${l.target}, a skill this tag does not ship; remove the link`);
+  }
   const picked = new Set(links.filter((l) => l.state !== "absent").map((l) => l.harness));
   for (const l of links) {
     if (!picked.has(l.harness) || l.state === "ok") continue;

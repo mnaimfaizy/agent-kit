@@ -12,8 +12,10 @@ import { fileModeIsOff, gitSafetyArgs, linksUnder, lstatOrNull } from "./local-t
 import { checkSafePath } from "./safe-paths.mjs";
 import {
   allLinks,
+  CANONICAL,
   createLink,
   ENABLE_SYMLINKS,
+  folderState,
   inspectLink,
   LINK_FOLDERS,
   removeLink,
@@ -208,34 +210,74 @@ function checkLinkPath(root, rel, { deleted = [] } = {}) {
  * skill in each picked Harness's own skill folder, into the canonical
  * .agents/skills/. A link with the right target stays; a link to anything
  * else is replaced (it is a Kit-owned path); an Agent-kit link in a folder
- * of a Harness not picked is removed. A real folder or file where a link goes
+ * of a Harness not picked, or for a skill in `dropped` (Kit-owned at the old
+ * tag, not the new one), is removed. A real folder or file where a link goes
  * is a conflict, deleted only with `force`, unless the plan already deletes
- * it (`deleted`: the old .claude/skills/ copies of a format 2 tag). Refuses
- * when links are needed but this checkout cannot hold them.
+ * it (`deleted`: the old .claude/skills/ copies of a format 2 tag). A Harness
+ * folder that is itself a link is the Consumer's own and gets nothing: one
+ * into .agents/skills/ serves that Harness already; one elsewhere is refused
+ * when the Harness is picked. Refuses when links are needed but this
+ * checkout cannot hold them.
  *
- * @param {{ runner: import("./exec.mjs").Runner, root: string, skills: string[], skillsFor: string[], deleted?: string[], force?: boolean }} opts
+ * @param {{ runner: import("./exec.mjs").Runner, root: string, skills: string[], skillsFor: string[], dropped?: string[], deleted?: string[], force?: boolean }} opts
  * @returns {{ links: { path: string, target: string }[], unlinks: string[], deletes: string[], conflicts: string[], unchanged: string[] }}
  */
-export function planLinks({ runner, root, skills, skillsFor, deleted = [], force = false }) {
+export function planLinks({
+  runner,
+  root,
+  skills,
+  skillsFor,
+  dropped = [],
+  deleted = [],
+  force = false,
+}) {
   const links = [];
   const unlinks = [];
   const deletes = [];
   const conflicts = [];
   const unchanged = [];
-  for (const l of allLinks(skills)) {
-    checkLinkPath(root, l.path, { deleted });
+  const folders = new Map(
+    Object.entries(LINK_FOLDERS).map(([h, folder]) => [h, folderState(root, folder)]),
+  );
+  for (const [harness, f] of folders) {
+    if (f.state === "linked" && skillsFor.includes(harness) && skills.length) {
+      const others = SKILL_HARNESSES.filter((h) => !(h in LINK_FOLDERS) && skillsFor.includes(h));
+      throw new Refusal(
+        `${LINK_FOLDERS[harness]} is itself reached through a symbolic link or junction (${f.link}), ` +
+          `so the CLI will not write the skill links into it.`,
+        [
+          `Point it at ${CANONICAL}/ instead, and ${harness} reads the skills with no links.`,
+          `Or leave ${harness} out: --skills-for ${others.length ? others.join(",") : "codex"}.`,
+        ],
+      );
+    }
+  }
+  const plain = (l) => folders.get(l.harness).state === "plain";
+  for (const l of allLinks(dropped.filter((n) => !skills.includes(n))).filter(plain)) {
+    if (deleted.includes(l.path)) continue;
+    const { state } = inspectLink(root, l.path, l.target);
+    if (state === "ok" || state === "dangling") {
+      checkLinkPath(root, l.path, { deleted });
+      unlinks.push(l.path);
+    }
+  }
+  for (const l of allLinks(skills).filter(plain)) {
     const want = skillsFor.includes(l.harness);
     const { state } = deleted.includes(l.path)
       ? { state: "absent" }
       : inspectLink(root, l.path, l.target);
     if (!want) {
-      if (state === "ok" || state === "dangling") unlinks.push(l.path);
+      if (state === "ok" || state === "dangling") {
+        checkLinkPath(root, l.path, { deleted });
+        unlinks.push(l.path);
+      }
       continue;
     }
     if (state === "ok" || state === "dangling") {
       unchanged.push(l.path);
       continue;
     }
+    checkLinkPath(root, l.path, { deleted });
     if (state === "wrong-target") unlinks.push(l.path);
     if (state === "folder" || state === "file") {
       if (!force) {
@@ -263,10 +305,17 @@ export function planLinks({ runner, root, skills, skillsFor, deleted = [], force
   return { links, unlinks, deletes, conflicts, unchanged };
 }
 
-/** Print which Harnesses get the skills and the links a plan writes or removes (ADR 0052). */
-export function printLinkPlan(out, plan) {
+/**
+ * Print which Harnesses get the skills and the links a plan writes or removes
+ * (ADR 0052). `fromDisk`: the pick came from the links already here (upgrade
+ * without --skills-for), which name only the Harnesses that need a link.
+ */
+export function printLinkPlan(out, plan, { fromDisk = false } = {}) {
+  const names = plan.skillsFor.length ? plan.skillsFor.join(", ") : "(none)";
   out(
-    `Portable skills for: ${plan.skillsFor.length ? plan.skillsFor.join(", ") : "(none)"} (--skills-for to change).`,
+    fromDisk
+      ? `Skill links kept for: ${names}, as found here; every other Harness reads .agents/skills/ (--skills-for to change).`
+      : `Portable skills for: ${names} (--skills-for to change).`,
   );
   if (plan.links.length) {
     out("Link (into the canonical .agents/skills/):");

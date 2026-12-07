@@ -338,6 +338,17 @@ describe("init --factory on the Orchestrate engine", () => {
   });
 });
 
+describe("init --factory --skills-for", () => {
+  it("takes the pick the way plain init does, and prints it", async () => {
+    const claude = { ".claude/settings.json": "{}\n" };
+    const res = await init(makeConsumer(claude), [...ARGS, "--skills-for", "codex"]);
+    assert.equal(res.code, 0, res.text);
+    assert.match(res.text, /Portable skills for: codex \(--skills-for to change\)/);
+    const dflt = await init(makeConsumer(claude));
+    assert.match(dflt.text, /Portable skills for: claude-code \(--skills-for to change\)/);
+  });
+});
+
 describe("init --factory refusals", () => {
   it("names every missing answer when there is no terminal", async () => {
     const dir = makeConsumer();
@@ -354,6 +365,7 @@ describe("init --factory refusals", () => {
       [["--codeowners", "alice"], /--codeowners takes @login/],
       [["--engine", "cloud"], /--engine takes workflow or orchestrate/],
       [["--flows", "pipeline"], /init --factory does not take --flows/],
+      [["--skills-for", "nope"], /--skills-for takes .* got "nope"/],
     ]) {
       const res = await init(dir, [...ARGS, ...extra]);
       assert.equal(res.code, 2, res.text);
