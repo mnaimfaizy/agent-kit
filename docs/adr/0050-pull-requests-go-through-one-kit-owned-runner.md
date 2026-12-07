@@ -16,11 +16,12 @@ This amends [ADR 0012](0012-pattern-guides-are-docs-a-consumer-adapts.md) for th
 
 ## Paths not yet on the runner
 
-Three writers of a pull request still open it themselves, and a later change may move them:
+Some writers still open their pull request themselves, and a later change may move them:
 
 - The implementer's Launcher path outside the Factory: the `draft-pr` job runs `.github/agent-runtime/implement-publish.mjs open-pr`, with that script's own body.
 - The `claude-code-action` implementer, which opens its own draft with the GitHub MCP tool. `open-draft-pr.sh`, the fallback when it opens none, is on the runner.
 - The Orchestrate engine's build Stage, which writes the same body as `build-pr` and opens it through its own host.
+- This repository's release preparation (`scripts/release.py --open-pr`) and its monthly Harness image refresh workflow.
 
 ## Considered Options
 
