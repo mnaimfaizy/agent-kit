@@ -285,6 +285,7 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "read-compare",
     "read-required-contexts",
     "read-checks",
+    "read-failed-checks",
     "update-branch",
     "write-stage-check",
     "revert-label",
@@ -498,6 +499,7 @@ test("a linked pull request is read with its branch, head and the head's check s
               isCrossRepository: false,
               headRefName: "factory/7/attempt-1",
               headRefOid: "a".repeat(40),
+              url: "https://github.com/o/r/pull/9",
               commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
             },
             {
@@ -521,6 +523,8 @@ test("a linked pull request is read with its branch, head and the head's check s
       head: "a".repeat(40),
       fork: false,
       ci: "SUCCESS",
+      // Its address, for the link to its checks in a `ci-failed` note (#707); none when unread.
+      url: "https://github.com/o/r/pull/9",
     },
     // A pull request whose repository is not read counts as a fork: it is never closed.
     {
@@ -536,7 +540,7 @@ test("a linked pull request is read with its branch, head and the head's check s
 
 test("the read asks for each pull request's branch and its head commit's rollup state", () => {
   const query = buildReadQuery();
-  for (const field of ["headRefName", "statusCheckRollup", "isCrossRepository"])
+  for (const field of ["headRefName", "statusCheckRollup", "isCrossRepository", " url "])
     assert.ok(query.includes(field));
 });
 

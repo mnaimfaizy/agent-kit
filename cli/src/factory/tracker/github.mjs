@@ -46,7 +46,7 @@ fragment F on Issue {
   subIssues(first: 1) { totalCount }
   comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
   timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
-  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
 
@@ -116,6 +116,8 @@ export function parseReadResponse(data) {
           // The head commit's checks and statuses together: SUCCESS, FAILURE,
           // ERROR, PENDING or EXPECTED; null when it has none yet.
           ci: p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
+          // Its address: a `ci-failed` note links its checks (#707).
+          ...(typeof p.url === "string" && p.url ? { url: p.url } : {}),
         })),
       });
     }
@@ -298,7 +300,7 @@ export function createGithubTracker({ gh, repo }) {
         "api",
         "graphql",
         "-f",
-        `query=query($owner: String!, $name: String!, $expr: String!) { repository(owner: $owner, name: $name) { object(expression: $expr) { ... on Commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state createdAt } } } } } } } }`,
+        `query=query($owner: String!, $name: String!, $expr: String!) { repository(owner: $owner, name: $name) { object(expression: $expr) { ... on Commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt checkSuite { id } } ... on StatusContext { context state createdAt } } } } } } } }`,
         "-f",
         `owner=${owner}`,
         "-f",
@@ -320,6 +322,9 @@ export function createGithubTracker({ gh, repo }) {
                 ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(n.conclusion),
               ),
               ...(n.startedAt ? { at: n.startedAt } : {}),
+              // Its check suite (one workflow run or app): a re-run stays in it, and two
+              // workflows' jobs of the same name do not share one.
+              ...(n.checkSuite?.id ? { suite: n.checkSuite.id } : {}),
             }
           : {
               name: n.context,
@@ -341,6 +346,26 @@ export function createGithubTracker({ gh, repo }) {
               : "failure",
         contexts,
       };
+    },
+
+    /**
+     * The names of the checks and statuses that failed on a head (#707): the newest of each
+     * check, in the order read. A check is a status's context, or a check run's name within
+     * its check suite, so a re-run replaces its earlier run and another workflow's job of the
+     * same name does not. Names only: no output, summary or annotation is read. Throws
+     * when the checks cannot be read (none recorded, more than 100), like `readChecks`.
+     */
+    readFailedChecks(sha) {
+      if (!/^[0-9a-f]{40}$/.test(String(sha)))
+        throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
+      const newest = new Map();
+      for (const c of tracker.readChecks(sha).contexts) {
+        const key = JSON.stringify([c.suite ?? null, c.name]);
+        const seen = newest.get(key);
+        if (!seen || (c.at && seen.at && c.at > seen.at)) newest.set(key, c);
+      }
+      const failed = [...newest.values()].filter((c) => c.state === "failure");
+      return [...new Set(failed.map((c) => c.name))];
     },
 
     /**

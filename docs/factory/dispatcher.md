@@ -66,7 +66,7 @@ node cli/src/factory/bundle.mjs
 
 ## The tracker adapter
 
-The sweep reads and writes only through named operations, each listed with its `github` mapping in `cli/src/factory/tracker/operations.mjs`. One sweep makes one GraphQL query, with one field per Factory state, so a label added a moment ago is never missed by a search index. The same query reads each issue's label timeline and each comment's last editor. Then one status read (every status, newest first) per distinct head of a linked pull request. `create-sub-issue`, `add-blocked-by`, `read-split-parent` and `close-issue` serve [a plan that splits](split.md). A state with more than 100 issues is cut at 100 and noted in the log.
+The sweep reads and writes only through named operations, each listed with its `github` mapping in `cli/src/factory/tracker/operations.mjs`. One sweep makes one GraphQL query, with one field per Factory state, so a label added a moment ago is never missed by a search index. The same query reads each issue's label timeline and each comment's last editor. Then one status read (every status, newest first) per distinct head of a linked pull request, and, for a `factory:building` task whose live Attempt's pull request has red CI, one read of that head's checks by name (`read-failed-checks`, for the [`ci-failed` note](build.md#the-note-red-ci-leaves)). `create-sub-issue`, `add-blocked-by`, `read-split-parent` and `close-issue` serve [a plan that splits](split.md). A state with more than 100 issues is cut at 100 and noted in the log.
 
 Moving a state label adds the new label, then removes the old one. GitHub has no compare-and-swap on labels, so a sweep that stops between the two leaves an issue with two state labels, which the next sweep keeps one of: [label ownership](labels.md).
 
@@ -83,7 +83,7 @@ Runs one sweep from the same module, over your `gh` login, and prints each actio
 - A `start-stage` dispatch that fails after the move to `factory:planning` leaves a live Claim and no run. The sweep waits for the Claim to expire (the Stage timeout plus 15 minutes) and retries, and that counts as an Attempt.
 - A resumed Claim (a sweep that ended between the Claim and the move) is not held back by `max_running`.
 - A state with more than 100 issues, or an issue with more than 100 comments, is read in part and noted in the log; the "oldest first" order holds only within the part read.
-- The sweep reads three Stage checks by their creator: `factory/review` ([the review Stage](review.md)), and `factory/qa` and `factory/security` ([the security Stage](security.md)); the merge gate reads them again for the exact head ([the merge gate](merge-gate.md)). The build Stage reads each pull request's branch and its head's check rollup in the same GraphQL query.
+- The sweep reads three Stage checks by their creator: `factory/review` ([the review Stage](review.md)), and `factory/qa` and `factory/security` ([the security Stage](security.md)); the merge gate reads them again for the exact head ([the merge gate](merge-gate.md)). The build Stage reads each pull request's branch, address and its head's check rollup in the same GraphQL query; only a red build head's checks are then read by name.
 - A queued issue without `ready-for-agent` has any live Claim of the engine released as `stopped` before it moves to `factory:needs-decision`.
 
 ## Not built yet
