@@ -693,7 +693,11 @@ const BOARD_SCRIPT = `
     pause.textContent = on ? "Resume" : "Pause";
     pause.setAttribute("aria-pressed", String(on));
     const state = document.getElementById("refresh-state");
-    if (state && on) state.textContent = "Paused";
+    // Paused is neutral, as on the Factory page: the pill never keeps Live's success look.
+    if (state && on) {
+      state.textContent = "Paused";
+      state.closest(".ak-refresh").className = "ak-refresh ak-role-neutral";
+    }
   };
   pause?.addEventListener("click", () => {
     const on = !pausedNow();

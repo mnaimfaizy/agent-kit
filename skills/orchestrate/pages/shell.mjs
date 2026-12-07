@@ -72,7 +72,6 @@ export const STATUS_ROLES = Object.freeze({
   error: "danger",
 });
 
-/** A state as a status pill: its word, and its role's shape and colour. */
 /** What each role says about a state, in the order the Key page lists them. */
 export const ROLE_MEANINGS = Object.freeze({
   neutral: "not started, set aside, or ended without a result",
@@ -84,6 +83,7 @@ export const ROLE_MEANINGS = Object.freeze({
   danger: "failed",
 });
 
+/** The role of a state word, which gives its pill's shape and colour: `neutral` when it is not in `STATUS_ROLES`. */
 export const statusRole = (word) => STATUS_ROLES[String(word)] ?? "neutral";
 
 /** Escape text for HTML, attribute values included. */
