@@ -22,7 +22,7 @@ The ten decisions from the brief's section 9, as confirmed:
 5. **The theme toggle (System / Light / Dark) is on every page, Factory included.**
 6. **`light-dark()` is accepted as the browser floor.**
 7. **Size budgets:** `theme.css` at most 30 KB unminified and 7 KB gzipped. Pages: Factory 45 KB, board 90 KB. A test should fail above these. _Built:_ the Factory page without its data measures about 49.6 KB (the theme is 22.5 KB of it), so its test is set at 52 KB.
-8. **Live updates can be paused** from a refresh control in the header (Live, Updating, Paused, Stale), to meet WCAG 2.2.2. _Confirmed with a change:_ pause is kept in `sessionStorage`, not the URL hash, because the board's drawer (`#open=<id>`) and the past-runs routes use the hash.
+8. **Live updates can be paused** from a refresh control in the header (Live, Updating, Paused, Stale), to meet WCAG 2.2.2. _Confirmed with a change:_ pause is kept in `sessionStorage`, not the URL hash, because the board's drawer (`#open=<id>`) and the past-runs routes use the hash. _Built:_ the Factory page shows Live, Stale, Retrying, Paused, Snapshot (a `--once` file) and "Reading the tracker…" before its first read; there is no Updating state. While paused it draws nothing pushed, the theme toggle included, until Resume.
 9. **The log block follows the theme.**
 10. **Dates:** a relative age within 24 hours ("4m ago"), then the short absolute form ("3 Dec 10:00 UTC"). Always UTC, never milliseconds. `<time datetime>` carries the exact value.
 
