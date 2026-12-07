@@ -75,7 +75,7 @@ def test_draft_pr_fallback_contract() -> None:
     assert "Compare link:" in script
 
 
-def run_draft_pr_fallback(*, refuse: bool) -> tuple[dict, str]:
+def run_draft_pr_fallback(*, refuse: bool, bundle: bool = True) -> tuple[dict, str]:
     """The script over a real git history and the real bundle, with a fake gh.
 
     Returns the pull request it asked GitHub for, and the comment it posted.
@@ -84,7 +84,8 @@ def run_draft_pr_fallback(*, refuse: bool) -> tuple[dict, str]:
         root = Path(tmp)
         work = root / "work"
         (work / ".github" / "agent-factory").mkdir(parents=True)
-        shutil.copy(ROOT / ".github" / "agent-factory" / "sweep.mjs", work / ".github" / "agent-factory")
+        if bundle:
+            shutil.copy(ROOT / ".github" / "agent-factory" / "sweep.mjs", work / ".github" / "agent-factory")
 
         def git(*args: str) -> None:
             ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
@@ -92,7 +93,7 @@ def run_draft_pr_fallback(*, refuse: bool) -> tuple[dict, str]:
 
         git("init", "-q", "-b", "main")
         git("add", "-A")
-        git("commit", "-qm", "base")
+        git("commit", "-qm", "base", "--allow-empty")
         git("update-ref", "refs/remotes/origin/main", "HEAD")
         git("commit", "-qm", "change", "--allow-empty")
         git("update-ref", "refs/remotes/origin/fix/7", "HEAD")
@@ -154,6 +155,15 @@ def test_draft_pr_fallback_posts_the_error_when_github_refuses() -> None:
     sent, comment = run_draft_pr_fallback(refuse=True)
     assert sent == {}
     assert "HTTP 422: no" in comment
+    assert "https://github.com/o/r/compare/main...fix/7?expand=1" in comment
+
+
+def test_draft_pr_fallback_names_the_folder_to_copy_when_the_runner_is_missing() -> None:
+    sent, comment = run_draft_pr_fallback(refuse=False, bundle=False)
+    assert sent == {}
+    assert "copy it from the same tag as the workflow" in comment
+    assert ".github/agent-factory/" in comment
+    assert "Cannot find module" not in comment
     assert "https://github.com/o/r/compare/main...fix/7?expand=1" in comment
 
 

@@ -55,17 +55,24 @@ Closes #${ISSUE_NUMBER}
 **Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.
 BODY
 
-set +e
-PR_OUTPUT="$(
-  {
-    MERGE_BASE="$(git merge-base "origin/${BASE_BRANCH}" "origin/${CURRENT_BRANCH}")" &&
-      node .github/agent-factory/sweep.mjs open-pr --repo "$GITHUB_REPOSITORY" --draft \
-        --base "$BASE_BRANCH" --head "$CURRENT_BRANCH" --merge-base "$MERGE_BASE" \
-        --title "$TITLE" --body-file "$BODY_FILE"
-  } 2>&1
-)"
-STATUS=$?
-set -e
+# A Consumer without the Factory may not have copied the runner's folder: say so,
+# rather than post Node's "Cannot find module" stack.
+if [[ -f .github/agent-factory/sweep.mjs ]]; then
+  set +e
+  PR_OUTPUT="$(
+    {
+      MERGE_BASE="$(git merge-base "origin/${BASE_BRANCH}" "origin/${CURRENT_BRANCH}")" &&
+        node .github/agent-factory/sweep.mjs open-pr --repo "$GITHUB_REPOSITORY" --draft \
+          --base "$BASE_BRANCH" --head "$CURRENT_BRANCH" --merge-base "$MERGE_BASE" \
+          --title "$TITLE" --body-file "$BODY_FILE"
+    } 2>&1
+  )"
+  STATUS=$?
+  set -e
+else
+  PR_OUTPUT="Missing kit files: .github/agent-factory/ is not on the default branch; copy it from the same tag as the workflow."
+  STATUS=1
+fi
 
 if [[ $STATUS -eq 0 ]]; then
   echo "$PR_OUTPUT"
