@@ -944,12 +944,13 @@ describe("the CLI stays dependency-free and shell-free", () => {
       assert.doesNotMatch(text, /shell:\s*true/, f);
       // The factory sweep's tracker adapter and Workflow engine write issues,
       // labels, comments and a dispatch with gh api, and `factory setup`'s one
-      // writes file (writes.mjs) makes its repository-settings writes; nothing
-      // else may.
+      // writes file (writes.mjs) makes its repository-settings writes, and the
+      // pull request runner updates a pull request; nothing else may.
       const writesIssues = [
         join("factory", "tracker", "github.mjs"),
         join("factory", "engine", "workflow-engine.mjs"),
         join("factory", "setup", "writes.mjs"),
+        join("pull-request", "runner.mjs"),
       ].some((suffix) => f.endsWith(suffix));
       if (!writesIssues) {
         assert.doesNotMatch(text, /"--method",\s*"(?:POST|PUT|PATCH|DELETE)"|"-X"/, f);
