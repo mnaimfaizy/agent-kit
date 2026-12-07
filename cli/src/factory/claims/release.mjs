@@ -6,8 +6,9 @@
 //   <!-- factory:release v=1 claim=<nonce> stage=<s> attempt=<n> outcome=<o> tokens=<n|unknown> -->
 //   Factory release: build stage, attempt 2, outcome stopped:tokens, 2000000 tokens.
 //
-// Only the marker line is read back (anchored, strict). The sentence under it is
-// for people, and a run that did not end `done` may add two more lines, both
+// Only the marker line and the `Refused:` line (below) are read back (anchored,
+// strict). The sentence under the marker is for people, and a run that did not end
+// `done` may add two more lines, both
 // built here from trusted values and never from a run's own text (#682):
 //
 //   Reason: the agent's run failed.        one line from the closed REASONS list
@@ -152,7 +153,7 @@ function checkRelease({
  * The release comment for one Stage run. Throws on a value it cannot write plainly.
  * `reason` is a key of REASONS, `runUrl` an Actions run link, `engineRun` an Orchestrate run id,
  * `refused` a value of the refusal list (checks/refusal.mjs). With it, the comment reads as a
- * refusal and `reason` is not read.
+ * refusal and `reason` is not printed.
  */
 export function renderReleaseComment({
   claim,
