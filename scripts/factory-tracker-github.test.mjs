@@ -285,6 +285,7 @@ test("the adapter names every operation, with a github mapping, and marks what i
     "read-compare",
     "read-required-contexts",
     "read-checks",
+    "read-failed-checks",
     "update-branch",
     "write-stage-check",
     "revert-label",
