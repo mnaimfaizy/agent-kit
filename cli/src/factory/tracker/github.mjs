@@ -46,7 +46,7 @@ fragment F on Issue {
   subIssues(first: 1) { totalCount }
   comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
   timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
-  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
 
@@ -116,6 +116,8 @@ export function parseReadResponse(data) {
           // The head commit's checks and statuses together: SUCCESS, FAILURE,
           // ERROR, PENDING or EXPECTED; null when it has none yet.
           ci: p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
+          // Its address: a `ci-failed` note links its checks (#707).
+          ...(typeof p.url === "string" && p.url ? { url: p.url } : {}),
         })),
       });
     }
@@ -341,6 +343,22 @@ export function createGithubTracker({ gh, repo }) {
               : "failure",
         contexts,
       };
+    },
+
+    /**
+     * The names of the checks and statuses that failed on a head (#707): the newest of each
+     * name, in the order read. Names only: no output, summary or annotation is read. Throws
+     * when the checks cannot be read (none recorded, more than 100), like `readChecks`.
+     */
+    readFailedChecks(sha) {
+      if (!/^[0-9a-f]{40}$/.test(String(sha)))
+        throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
+      const newest = new Map();
+      for (const c of tracker.readChecks(sha).contexts) {
+        const seen = newest.get(c.name);
+        if (!seen || (c.at && seen.at && c.at > seen.at)) newest.set(c.name, c);
+      }
+      return [...newest.values()].filter((c) => c.state === "failure").map((c) => c.name);
     },
 
     /**

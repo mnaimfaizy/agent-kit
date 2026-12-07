@@ -55,23 +55,41 @@ The Factory's App is the optional Consumer App of [#469](https://github.com/mnai
 
 ## What the sweep does now
 
-| The issue                                                                       | The sweep                                                                                          |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `factory:planned`, a valid plan, a free slot                                    | Writes a build Claim, reads it back, moves to `factory:building`, starts `factory-build`.          |
-| `factory:planned` with no valid plan of the engine's                            | Left alone, with a notice.                                                                         |
-| `factory:planned` after `max_attempts` failed builds                            | Posts a Decision Request, then moves to `factory:needs-decision`.                                  |
-| `factory:planned` with a live build Claim (a sweep ended after the Claim)       | Carries on with that Claim: moves to `factory:building` and starts the Stage.                      |
-| `factory:building`, an open pull request on this Attempt's branch, CI `SUCCESS` | Moves to `factory:reviewing`, then releases the Claim `done`.                                      |
-| the same, CI `FAILURE` or `ERROR`                                               | Releases the Claim `failed`, back to `factory:planned`: one failed Attempt.                        |
-| the same, CI `PENDING`, or no checks yet                                        | Waits. The Claim's expiry bounds the wait.                                                         |
-| `factory:building` with a failure note for its Claim                            | The same as red CI.                                                                                |
-| `factory:building` with a wider-paths Decision Request for its Claim            | Moves to `factory:needs-decision`, releases the Claim `question`.                                  |
-| `factory:building` whose Claim expired                                          | Releases it `expired`, back to `factory:planned`. A late pull request does not rescue the Attempt. |
-| `factory:building` with no Claim of this engine                                 | Left alone, with a notice.                                                                         |
+| The issue                                                                       | The sweep                                                                                                                        |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `factory:planned`, a valid plan, a free slot                                    | Writes a build Claim, reads it back, moves to `factory:building`, starts `factory-build`.                                        |
+| `factory:planned` with no valid plan of the engine's                            | Left alone, with a notice.                                                                                                       |
+| `factory:planned` after `max_attempts` failed builds                            | Posts a Decision Request, then moves to `factory:needs-decision`.                                                                |
+| `factory:planned` with a live build Claim (a sweep ended after the Claim)       | Carries on with that Claim: moves to `factory:building` and starts the Stage.                                                    |
+| `factory:building`, an open pull request on this Attempt's branch, CI `SUCCESS` | Moves to `factory:reviewing`, then releases the Claim `done`.                                                                    |
+| the same, CI `FAILURE` or `ERROR`                                               | Posts a [`ci-failed` note](#the-note-red-ci-leaves), releases the Claim `failed`, back to `factory:planned`: one failed Attempt. |
+| the same, CI `PENDING`, or no checks yet                                        | Waits. The Claim's expiry bounds the wait.                                                                                       |
+| `factory:building` with a failure note for its Claim                            | The same as red CI.                                                                                                              |
+| `factory:building` with a wider-paths Decision Request for its Claim            | Moves to `factory:needs-decision`, releases the Claim `question`.                                                                |
+| `factory:building` whose Claim expired                                          | Releases it `expired`, back to `factory:planned`. A late pull request does not rescue the Attempt.                               |
+| `factory:building` with no Claim of this engine                                 | Left alone, with a notice.                                                                                                       |
 
 Failed Attempts are counted per Stage: a failed plan does not count against the build. The build Stage's Claim lasts the minutes of its Task size's row (`limits.build.<s|m|l>.minutes`, 60, 90 or 120 by default) plus the 15-minute grace, which covers the implementer and the wait for CI.
 
 **What "verified head" means here.** The pull request is on `factory/<issue>/attempt-<n>`, is open, and the head commit's checks and statuses together (`statusCheckRollup`) are `SUCCESS`. The re-gate is not the Dispatcher's to run: on the Workflow engine CI is the check, and on the Orchestrate engine the Chief of Staff attests it and the engine re-reads GitHub ([orchestrate](orchestrate.md)). The Stage checks that follow are [review](review.md), [QA](qa.md) and [security](security.md).
+
+## The note red CI leaves
+
+When red CI fails a build Attempt, the sweep posts one note on the task's issue before it releases the Claim and moves the task, so the issue says why it went `building -> planned`:
+
+```
+<!-- factory:ci-failed v=1 head=<sha> -->
+CI failed on pull request #<n>, so this build Attempt failed. The failed checks: `test`, `ci/external`.
+Its checks: <pull request URL>/checks
+```
+
+- **Names only.** The note names the failed check runs and statuses (the newest of each name), never what they printed: no log line, test output, annotation or check summary. Each name is defused and cut to 100 characters, and at most 20 are named.
+- **Where the names come from.** The main read carries only each pull request's rollup state. For the open pull request on the live build Claim's Attempt branch of a `factory:building` task, when its rollup is `FAILURE` or `ERROR`, the sweep's shell reads that head's checks by name (`readFailedChecks`, over the per-commit checks read) before the core runs. No other pull request is read.
+- **Names unreadable.** If the names cannot be read (an error, no checks recorded, more than 100 checks, or none named failed), the note still posts, says the failed checks could not be read, and links the checks. The read never holds up the release or the move.
+- **Once per head.** An engine `ci-failed` note for the head already on the issue means no second one.
+- **The next Attempt sees it.** The build brief carries it under "Findings from earlier Attempts", with the same rules as the other notes ([Attempts](attempts.md)). A `ci-failed` marker typed by anyone but the engine is ignored.
+
+The note costs nothing extra: red CI is one failed Attempt, as before.
 
 ## A rebuild closes the pull requests it replaced
 

@@ -247,6 +247,42 @@ const supersededClosures = (issue, claims, isEngine, newest) => {
     }));
 };
 
+/** The marker of the engine's note that CI failed on a build head (#707). */
+const ciFailedMarker = (head) => `<!-- factory:ci-failed${VERSION_TOKEN} head=${head} -->`;
+
+/** The most failed checks a `ci-failed` note names, and the most text of each name. */
+const CI_FAILED_NAMES = 20;
+const CI_FAILED_NAME_CAP = 100;
+
+/**
+ * The engine's note that red CI failed a build Attempt: the names of the failed checks
+ * (names only, defused and cut: nothing a check printed), or that they could not be read,
+ * and a link to the pull request's checks. The next Attempt's brief carries it.
+ * `pull.failedChecks` is set by the shell only when the names were read.
+ */
+const ciFailedNote = (pull) => {
+  const names = Array.isArray(pull.failedChecks)
+    ? pull.failedChecks
+        .map((n) =>
+          untrustedText(String(n).replace(/\s+/g, " "), CI_FAILED_NAME_CAP).replaceAll("`", "'"),
+        )
+        .filter((n) => n !== "")
+    : [];
+  const shown = names.slice(0, CI_FAILED_NAMES).map((n) => `\`${n}\``);
+  const more = names.length - shown.length;
+  const which = shown.length
+    ? `The failed checks: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}.`
+    : "The failed checks could not be read.";
+  const url = String(pull.url ?? "");
+  const link = /^https:\/\/[^\s()<>]+\/pull\/\d+$/.test(url)
+    ? `Its checks: ${url}/checks`
+    : `Its checks are on pull request #${pull.number}.`;
+  return (
+    `${ciFailedMarker(pull.head)}\n` +
+    `CI failed on pull request #${pull.number}, so this build Attempt failed. ${which}\n${link}`
+  );
+};
+
 /** The Stages that run from `checking`, each under its own Claim. */
 const CHECK_STAGES = ["qa", "security"];
 const CHECK_STAGE_NAMES = { qa: "QA", security: "security" };
@@ -1530,6 +1566,19 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           continue;
         }
         if (pull?.ci === "FAILURE" || pull?.ci === "ERROR") {
+          // One note per head says which checks failed, for the next Attempt's brief.
+          if (/^[0-9a-f]{40}$/.test(String(pull.head))) {
+            const marker = ciFailedMarker(pull.head);
+            const noted = (issue.comments ?? []).some(
+              (c) =>
+                isEngine(c.author) &&
+                (String(c.body).includes(marker) ||
+                  String(c.body).includes(marker.replace(VERSION_TOKEN, ""))),
+            );
+            if (!noted) {
+              actions.push({ type: "comment", issue: issue.number, body: ciFailedNote(pull) });
+            }
+          }
           actions.push(release("failed"), move("planned", "ci-failed"));
           running -= 1;
           continue;
