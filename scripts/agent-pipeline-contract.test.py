@@ -1,4 +1,9 @@
+import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,6 +17,12 @@ DOC = ROOT / "docs" / "plan-implement-review.md"
 
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
+
+
+def bash() -> str:
+    path = shutil.which("bash")
+    assert path, "bash is required to run the fallback script"
+    return path
 
 
 def test_caller_example_triggers_labeled_not_issue_create() -> None:
@@ -56,10 +67,94 @@ def test_implementer_limits_and_caller_owned_verify() -> None:
 
 def test_draft_pr_fallback_contract() -> None:
     script = read(OPEN_DRAFT_SCRIPT)
-    assert "gh pr create" in script
+    # The one way in is the Kit-owned runner, never gh's own create (ADR 0050).
+    assert "node .github/agent-factory/sweep.mjs open-pr" in script
+    assert "gh pr create" not in script
     assert "--draft" in script
-    assert "Exact gh error:" in script
+    assert "Exact error:" in script
     assert "Compare link:" in script
+
+
+def run_draft_pr_fallback(*, refuse: bool) -> tuple[dict, str]:
+    """The script over a real git history and the real bundle, with a fake gh.
+
+    Returns the pull request it asked GitHub for, and the comment it posted.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        work = root / "work"
+        (work / ".github" / "agent-factory").mkdir(parents=True)
+        shutil.copy(ROOT / ".github" / "agent-factory" / "sweep.mjs", work / ".github" / "agent-factory")
+
+        def git(*args: str) -> None:
+            ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", *ident, *args], cwd=work, capture_output=True, check=True)
+
+        git("init", "-q", "-b", "main")
+        git("add", "-A")
+        git("commit", "-qm", "base")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        git("commit", "-qm", "change", "--allow-empty")
+        git("update-ref", "refs/remotes/origin/fix/7", "HEAD")
+        git("reset", "-q", "--hard", "refs/remotes/origin/main")
+
+        (root / "bin").mkdir()
+        answer = """cat > "$SENT"; echo '{"number":9,"html_url":"u"}'"""
+        create = "echo 'HTTP 422: no' >&2; exit 1" if refuse else answer
+        fake = [
+            "#!/bin/sh",
+            'case "$*" in',
+            "  *'pulls?'*) echo '[]';;",
+            f"  *'--input'*) {create};;",
+            "  'repo view'*) echo main;;",
+            """  'issue comment'*) printf '%s' "$7" > "$COMMENT";;""",
+            "esac",
+            "",
+        ]
+        (root / "bin" / "gh").write_text("\n".join(fake), encoding="utf-8")
+        (root / "bin" / "gh").chmod(0o755)
+        env = {
+            **os.environ,
+            "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_TOKEN": "t",
+            "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_OUTPUT": "",
+            "SENT": (root / "sent").as_posix(),
+            "COMMENT": (root / "comment").as_posix(),
+        }
+        done = subprocess.run(
+            [bash(), OPEN_DRAFT_SCRIPT.as_posix(), "7", "main", "fix/7"],
+            env=env,
+            cwd=work,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert done.returncode == 0, done.stdout + done.stderr
+        sent = root / "sent"
+        comment = root / "comment"
+        return (
+            json.loads(sent.read_text(encoding="utf-8")) if sent.exists() else {},
+            comment.read_text(encoding="utf-8") if comment.exists() else "",
+        )
+
+
+def test_draft_pr_fallback_opens_a_draft_in_the_one_body_shape() -> None:
+    sent, comment = run_draft_pr_fallback(refuse=False)
+    assert comment == ""
+    assert sent["draft"] is True and sent["head"] == "fix/7" and sent["base"] == "main"
+    headings = [line[3:] for line in sent["body"].splitlines() if line.startswith("## ")]
+    assert headings == ["Why", "Summary", "Changes", "Issues", "Test plan", "Merge risk"]
+    assert "\nCloses #7\n" in sent["body"]
+    shared = read(ROOT / "cli" / "src" / "pull-request" / "body.mjs")
+    assert sent["body"].rstrip().splitlines()[-1] in shared, "the same not-assessed line as the Factory's"
+
+
+def test_draft_pr_fallback_posts_the_error_when_github_refuses() -> None:
+    sent, comment = run_draft_pr_fallback(refuse=True)
+    assert sent == {}
+    assert "HTTP 422: no" in comment
+    assert "https://github.com/o/r/compare/main...fix/7?expand=1" in comment
 
 
 def test_review_is_three_axis_on_demand_without_autofix() -> None:
@@ -313,6 +408,11 @@ def test_open_pr_job_detects_an_existing_pr_and_runs_the_helper_through_bash() -
     step = _step(read(IMPLEMENT_WORKFLOW), "Open draft PR (or post exact error + compare link)")
     assert 'gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open' in step
     assert "gh pr view --repo" not in step
+    # The runner computes the merge base from the branch's history.
+    import yaml
+
+    checkout = yaml.safe_load(read(IMPLEMENT_WORKFLOW))["jobs"]["open-pr"]["steps"][0]
+    assert checkout["with"]["fetch-depth"] == 0
     # The trusted checkout does not keep an executable bit.
     assert 'bash .github/agent-pipeline/open-draft-pr.sh "$ISSUE" "$BASE" "$BRANCH"' in step
 
@@ -391,6 +491,8 @@ if __name__ == "__main__":
     test_implement_uses_verified_plan_contract_only()
     test_implementer_limits_and_caller_owned_verify()
     test_draft_pr_fallback_contract()
+    test_draft_pr_fallback_opens_a_draft_in_the_one_body_shape()
+    test_draft_pr_fallback_posts_the_error_when_github_refuses()
     test_review_is_three_axis_on_demand_without_autofix()
     test_docs_capture_contract_surface()
     test_checkouts_do_not_persist_credentials_and_use_current_checkout()

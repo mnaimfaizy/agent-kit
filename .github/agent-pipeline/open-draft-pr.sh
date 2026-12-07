@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Opens the implementer's draft pull request when it opened none, through the
+# Kit-owned pull request runner (.github/agent-factory/sweep.mjs open-pr), and
+# posts the exact error and a compare link on the issue when that fails. Needs
+# a checkout with full history, from the trusted commit.
 set -euo pipefail
 
 ISSUE_NUMBER="${1:-}"
@@ -19,20 +23,47 @@ fi
 
 CURRENT_BRANCH="${HEAD_BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
 TITLE="Implement verified plan for #${ISSUE_NUMBER}"
-BODY="$(cat <<EOF
-Implements the trusted verified plan for issue #${ISSUE_NUMBER}.
+BODY_FILE="$(mktemp)"
+trap 'rm -f "$BODY_FILE"' EXIT
+cat > "$BODY_FILE" <<BODY
+## Why
 
-Closes #${ISSUE_NUMBER}
+Issue #${ISSUE_NUMBER} has a trusted verified plan.
 
-Contract notes:
+## Summary
+
+The implementer worked from that plan on this branch. Agent-kit opened this draft because the run left no pull request open for it.
+
+## Changes
+
+The commits and the diff are the account of what changed: agent-kit has not summarised them.
+
 - draft PR only
 - no merge/approve/ready action by implementer
 - workflow files are out of scope
-EOF
-)"
+
+## Issues
+
+Closes #${ISSUE_NUMBER}
+
+## Test plan
+
+- The implement run's verify job passed, or its Caller sets no verify commands. No person has checked the change yet.
+
+## Merge risk
+
+**Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.
+BODY
 
 set +e
-PR_OUTPUT="$(gh pr create --repo "$GITHUB_REPOSITORY" --draft --base "$BASE_BRANCH" --head "$CURRENT_BRANCH" --title "$TITLE" --body "$BODY" 2>&1)"
+PR_OUTPUT="$(
+  {
+    MERGE_BASE="$(git merge-base "origin/${BASE_BRANCH}" "origin/${CURRENT_BRANCH}")" &&
+      node .github/agent-factory/sweep.mjs open-pr --repo "$GITHUB_REPOSITORY" --draft \
+        --base "$BASE_BRANCH" --head "$CURRENT_BRANCH" --merge-base "$MERGE_BASE" \
+        --title "$TITLE" --body-file "$BODY_FILE"
+  } 2>&1
+)"
 STATUS=$?
 set -e
 
@@ -43,17 +74,17 @@ fi
 
 DEFAULT_BRANCH="$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq .defaultBranchRef.name)"
 COMPARE_URL="https://github.com/${GITHUB_REPOSITORY}/compare/${DEFAULT_BRANCH}...${CURRENT_BRANCH}?expand=1"
-ERROR_BODY="$(cat <<EOF
+ERROR_BODY="$(cat <<ERR
 Implementer could not open draft PR.
 
-Exact gh error:
+Exact error:
 \`\`\`
 ${PR_OUTPUT}
 \`\`\`
 
 Compare link:
 ${COMPARE_URL}
-EOF
+ERR
 )"
 
 gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$ERROR_BODY"
