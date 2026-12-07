@@ -852,3 +852,228 @@ test("an unreadable cap reads no spend, as the sweep does, and an unreadable Sta
   });
   assert.ok(!html.includes("undefined") && !html.includes("NaN"));
 });
+
+// ---- #721: the Analytics panel -------------------------------------------------------------
+import { buildReport } from "../cli/src/factory/report/build.mjs";
+import {
+  ANALYTICS_DAYS,
+  ANALYTICS_EVERY,
+  createAnalyticsReader,
+} from "../cli/src/factory/dashboard/analytics-panel.mjs";
+
+const REPORT_FIXTURES = new URL("./fixtures/factory/report/", import.meta.url).pathname;
+const reportFixture = (name) =>
+  JSON.parse(readFileSync(join(REPORT_FIXTURES, `${name}.json`), "utf8"));
+const OPERATOR = "factory-operator";
+const orchestrateIssue = (fx) => {
+  const issue = structuredClone(fx.read.issues.find((i) => i.number === 1));
+  for (const c of [...issue.comments, ...issue.pulls.flatMap((p) => p.comments)]) {
+    if (c.author === BOT) c.author = OPERATOR;
+    c.body = c.body.replace("engine=workflow", "engine=orchestrate");
+  }
+  return issue;
+};
+const analyticsModel = ({ fx, read, env = {}, analytics, calls = [] }) => {
+  const at = Date.parse(fx.now);
+  return readModel({
+    gh: fakeGh(),
+    repo: "o/r",
+    env,
+    clock: () => at,
+    tracker: fakeTracker(),
+    analytics:
+      analytics === undefined
+        ? createAnalyticsReader({
+            readReport: (input) => (calls.push(input), read),
+          })
+        : analytics,
+  });
+};
+const analyticsOf = (m) => m.repos["o/r"].panels.analytics;
+
+test("for a Workflow-engine fixture the panel's figures are buildReport()'s for the same input", () => {
+  const fx = reportFixture("metrics-by-tier-and-path");
+  const m = analyticsModel({ fx, read: fx.read, env: { AGENT_KIT_FACTORY_IDENTITY: BOT } });
+  const panel = analyticsOf(m);
+  const want = buildReport(fx.read, {
+    repo: "o/r",
+    identity: BOT,
+    now: Date.parse(fx.now),
+    days: ANALYTICS_DAYS,
+  });
+  const got = panel.engines.find((e) => e.engine === "workflow");
+  for (const key of ["window", "overall", "tiers", "token_totals", "warnings"]) {
+    assert.deepEqual(got.report[key], want[key], key);
+  }
+  assert.equal(got.report.overall.merge_rate, want.overall.merge_rate);
+  assert.equal(panel.stale, false);
+  assert.equal(panel.error, null);
+});
+
+test("for an Orchestrate-engine fixture the panel's figures are buildReport()'s with that login", () => {
+  const fx = reportFixture("metrics-by-tier-and-path");
+  const read = { ...fx.read, issues: [orchestrateIssue(fx)] };
+  const m = analyticsModel({ fx, read, env: { AGENT_KIT_FACTORY_IDENTITY: OPERATOR } });
+  const got = analyticsOf(m).engines.find((e) => e.engine === "orchestrate");
+  const want = buildReport(read, {
+    repo: "o/r",
+    identity: OPERATOR,
+    now: Date.parse(fx.now),
+    days: ANALYTICS_DAYS,
+  });
+  assert.deepEqual(got.report.overall, want.overall);
+  assert.deepEqual(got.report.tiers, want.tiers);
+  assert.deepEqual(got.report.token_totals, want.token_totals);
+  assert.deepEqual(got.report.overall.tokens, { merged_tasks: 1, median: 1700, total: 1700 });
+  // The Workflow engine's own report does not trust that login's runs.
+  const workflow = analyticsOf(m).engines.find((e) => e.engine === "workflow");
+  assert.equal(workflow.report.token_totals.stage_runs, 0);
+});
+
+test("one report read serves both engines, with the Workflow identity and the report's window", () => {
+  const fx = reportFixture("metrics-by-tier-and-path");
+  const calls = [];
+  const m = analyticsModel({
+    fx,
+    read: fx.read,
+    env: { AGENT_KIT_FACTORY_IDENTITY: OPERATOR },
+    calls,
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].identity, BOT);
+  assert.equal(calls[0].since, Date.parse(fx.now) - ANALYTICS_DAYS * 86_400_000);
+  assert.deepEqual(
+    analyticsOf(m).engines.map((e) => e.engine),
+    ["workflow", "orchestrate"],
+  );
+});
+
+test("the panel reads through the dashboard's gh and readTracker, and posts nothing", () => {
+  const log = [];
+  const at = NOW;
+  const gh = (args) => {
+    log.push(args);
+    const path = args.join(" ");
+    if (args[0] === "api" && args[1] === "graphql")
+      return {
+        status: 0,
+        stdout: JSON.stringify({ data: { search: { nodes: [], pageInfo: {} } } }),
+        stderr: "",
+      };
+    return fakeGh()(args);
+  };
+  const m = readModel({
+    gh,
+    repo: "o/r",
+    env: {},
+    clock: () => at,
+    tracker: fakeTracker(),
+    analytics: createAnalyticsReader(),
+  });
+  const panel = analyticsOf(m);
+  assert.equal(panel.engines[0].report.overall.terminal, 0);
+  assert.equal(panel.engines[0].report.overall.merge_rate, null);
+  assert.ok(
+    log.some((a) => a[1] === "graphql"),
+    "the report's GraphQL search ran",
+  );
+  for (const args of log) {
+    assert.ok(
+      !args.some((a) => /^(-X|--method)$/.test(a) && /POST|PUT|PATCH|DELETE/i.test(args.join(" "))),
+    );
+  }
+});
+
+test("the report read runs on the first poll and then every ANALYTICS_EVERY-th, and --once reads it once", () => {
+  const fx = reportFixture("metrics-by-tier-and-path");
+  const calls = [];
+  const analytics = createAnalyticsReader({ readReport: (i) => (calls.push(i), fx.read) });
+  for (let n = 0; n < ANALYTICS_EVERY * 2 + 1; n++)
+    analyticsModel({ fx, read: fx.read, analytics });
+  assert.equal(calls.length, 3, "polls 1, 6 and 11");
+  const between = analyticsModel({ fx, read: fx.read, analytics });
+  assert.equal(
+    analyticsOf(between).engines.length > 0,
+    true,
+    "a skipped poll still carries the last figures",
+  );
+  assert.equal(analyticsOf(between).stale, false);
+});
+
+test("a failed report read is stale data with its error; the other panels and the server go on", () => {
+  const fx = reportFixture("metrics-by-tier-and-path");
+  let fail = false;
+  const analytics = createAnalyticsReader({
+    every: 1,
+    readReport: () => {
+      if (fail) throw new Error("rate limited");
+      return fx.read;
+    },
+  });
+  const good = analyticsModel({ fx, read: fx.read, analytics });
+  fail = true;
+  const bad = analyticsModel({ fx, read: fx.read, analytics });
+  const panel = analyticsOf(bad);
+  assert.equal(panel.stale, true);
+  assert.equal(panel.error, "rate limited");
+  assert.deepEqual(panel.engines, analyticsOf(good).engines, "the last good figures stay");
+  assert.deepEqual(bad.repos["o/r"].panels.running, good.repos["o/r"].panels.running);
+  // With no good read yet, the panel says so rather than showing zeros.
+  const never = createAnalyticsReader({
+    every: 1,
+    readReport: () => {
+      throw new Error("no token");
+    },
+  });
+  const first = analyticsOf(analyticsModel({ fx, read: fx.read, analytics: never }));
+  assert.deepEqual(first.engines, []);
+  assert.equal(first.error, "no token");
+});
+
+test("a failed report read does not make the server's read throw, so it keeps polling", async () => {
+  const fx = reportFixture("metrics-by-tier-and-path");
+  const analytics = createAnalyticsReader({
+    every: 1,
+    readReport: () => {
+      throw new Error("boom");
+    },
+  });
+  let polls = 0;
+  const read = () => (polls++, analyticsModel({ fx, read: fx.read, analytics }));
+  await withServer({ read, intervalMs: 20 }, async (server) => {
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline && polls < 3) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(polls >= 3);
+    const state = JSON.parse((await request(server.port, { path: "/state.json" })).body);
+    assert.equal(state.stale, false);
+    assert.equal(state.model.repos["o/r"].panels.analytics.error, "boom");
+  });
+});
+
+test("the Analytics panel is one new key; panels 1 to 3 are the same with it on or off", () => {
+  const fx = reportFixture("metrics-by-tier-and-path");
+  const off = analyticsModel({ fx, read: fx.read, analytics: null });
+  const on = analyticsModel({ fx, read: fx.read });
+  assert.equal(off.repos["o/r"].panels.analytics, undefined);
+  const { analytics, ...rest } = on.repos["o/r"].panels;
+  assert.ok(analytics);
+  assert.deepEqual(rest, off.repos["o/r"].panels);
+  assert.deepEqual(Object.keys(rest), ["budget", "feed", "running"]);
+});
+
+test("the page draws the panel's figures as the report gave them", () => {
+  const fx = reportFixture("metrics-by-tier-and-path");
+  const m = analyticsModel({ fx, read: fx.read });
+  const html = renderPage({ state: { model: m, stale: false, error: null }, mode: "once" });
+  assert.match(html, /Analytics/);
+  assert.match(html, /"merge_rate":0\.8/);
+});
+
+test("the dashboard computes no metric: the panel module sums, divides and averages nothing", () => {
+  const src = readFileSync(
+    new URL("../cli/src/factory/dashboard/analytics-panel.mjs", import.meta.url),
+    "utf8",
+  );
+  const code = src.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(code, /\.reduce\(|[^/*]\s\/\s[^/*]|Math\.(round|floor|ceil)|\+=|\bsort\(/);
+});

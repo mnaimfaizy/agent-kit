@@ -21,6 +21,7 @@ export const ORCHESTRATE = "orchestrate";
  *   killSwitch: string | null, control: { number: number, comments: object[] } | null,
  *   identities: { workflow: string, orchestrate: string | null },
  *   runs?: Record<string, object[] | { error: string }>,
+ *   analytics?: object,
  *   spend?: { comments: object[] } | { error: string },
  *   warnings?: string[],
  * }} read
@@ -79,6 +80,7 @@ export function dashboardOf(read, { repo, now }) {
               now,
             }),
           },
+          ...(read.analytics ? { analytics: read.analytics } : {}),
           running: {
             claims: withRun,
             checks,

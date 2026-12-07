@@ -11,6 +11,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { createAnalyticsReader } from "./analytics-panel.mjs";
 import { renderPage } from "./page.mjs";
 import { readModel } from "./read.mjs";
 import { startDashboardServer } from "./server.mjs";
@@ -102,7 +103,9 @@ export async function runFactoryDashboard({
   }
   const token = env.AGENT_KIT_DASHBOARD_TOKEN;
   const redact = (text) => (token ? String(text).split(token).join("[token]") : String(text));
-  const read = () => readModel({ gh, repo: slug, env, clock, tracker });
+  // One reader per run: it holds the report's cadence and its last good figures.
+  const analytics = createAnalyticsReader();
+  const read = () => readModel({ gh, repo: slug, env, clock, tracker, analytics });
 
   if (once) {
     let model;

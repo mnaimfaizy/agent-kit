@@ -178,6 +178,16 @@ export function readRuns({ gh, repo, stages }) {
  */
 export function readModel(deps) {
   const read = readDashboard(deps);
+  // The Analytics panel: `factory report`'s reads, on their own cadence, through the same `gh`.
+  if (deps.analytics) {
+    read.analytics = deps.analytics.read({
+      gh: deps.gh,
+      repo: deps.repo,
+      env: deps.env,
+      now: read.now,
+      identities: read.identities,
+    });
+  }
   const options = { repo: deps.repo, now: read.now };
   const first = dashboardOf(read, options);
   const stages = [

@@ -92,11 +92,29 @@ const feed = (data) => table(["When", "Task", "Kind", "Reason", "Link"],
   data.items.map((i) => [i.at ?? "unknown", "#" + i.issue, i.kind, i.reason,
     /^https:\/\/github\.com\//.test(i.url) ? h("a", { href: i.url, rel: "noreferrer" }, "open") : "no link"]),
   "No pause, refusal or escalation in the last 7 days.");
+const pct = (r) => r == null ? "n/a" : new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 }).format(r);
+const secs = (s) => s == null ? "n/a" : new Intl.NumberFormat("en-US", { style: "unit", unit: "second", unitDisplay: "narrow" }).format(s);
+const num = (n) => n == null ? "n/a" : n.toLocaleString("en-US");
+const metricRow = (label, m) => [label, m.terminal, m.merged, pct(m.merge_rate), pct(m.first_pass.rate), secs(m.lead_time_seconds.median), secs(m.lead_time_seconds.p90), pct(m.escalation.rate), m.revert.reverted + " of " + m.revert.merged, num(m.tokens.median), num(m.tokens.total)];
+const analytics = (data) => {
+  const out = h("div", null);
+  if (data.error) out.append(h("p", { class: "warn" }, "Stale: the report read failed (" + data.error + ")." + (data.readAt ? " Showing the read of " + data.readAt + "." : " No read yet.")));
+  if (!data.engines.length) { if (!data.error) out.append(h("p", { class: "muted" }, "The report has not been read yet.")); return out; }
+  out.append(h("p", { class: "muted" }, "The last " + data.days + " days, as factory report computes them. Read at " + data.readAt + "."));
+  for (const e of data.engines) {
+    out.append(h("h3", null, e.engine + " engine (" + e.identity + ")"));
+    out.append(table(["", "Terminal", "Merged", "Merge rate", "First pass", "Lead median", "Lead p90", "Escalated", "Reverted", "Tokens median", "Tokens total"],
+      [metricRow("All", e.report.overall), ...Object.entries(e.report.tiers).map(([tier, m]) => metricRow(tier, m))], "No task."));
+    for (const w of e.report.warnings) out.append(h("p", { class: "warn" }, w));
+  }
+  return out;
+};
 // One entry per panel. A later slice adds its own here.
 const PANELS = [
   { id: "running", title: "What's running now", render: running },
   { id: "budget", title: "Today against the Daily cap", render: budget },
   { id: "feed", title: "Recent pauses, refusals and escalations", render: feed },
+  { id: "analytics", title: "Analytics", render: analytics },
 ];
 const draw = (state) => {
   const root = document.getElementById("root");
