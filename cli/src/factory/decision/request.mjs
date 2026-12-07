@@ -85,6 +85,7 @@ export function renderDecisionRequest({ attempt, plan, kinds, title, intro, ques
     "",
     ...sections,
     "**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. " +
+      "To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. " +
       "Only a reply from someone with write access counts, so do not edit this comment. " +
       "Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.",
     "",
