@@ -2,13 +2,18 @@
 //
 // Each entry names a Consumer destination: the folder `init` and `upgrade`
 // replace whole. Most entries are copied from the same path in the tag; a
-// mapped entry (`skills/<name>/ -> .claude/skills/<name>/`, format 2, ADR
-// 0049) is copied from its source path instead.
+// mapped entry is a Portable skill, copied from its source path instead:
+// - format 2 (ADR 0049): `skills/<name>/ -> .claude/skills/<name>/`
+// - format 3 (ADR 0052): `skills/<name>/ -> .agents/skills/<name>/`, the
+//   canonical copy; a Harness with its own skill folder gets a link to it
+//   (skill-links.mjs), which the manifest does not list.
 //
-// Format: a tag whose manifest uses mappings starts with a `format-2:` line.
-// A CLI older than format 2 rejects that line as "not a permitted Kit-owned
-// path" and quotes it, so the line itself tells the user to update the CLI.
-// This parser refuses a format newer than it knows the same way.
+// Format: a tag whose manifest uses mappings starts with a `format-N:` line.
+// A CLI older than that format rejects the line as "not a permitted
+// Kit-owned path", or as a newer format, and quotes it, so the line itself
+// tells the user to update the CLI. This parser refuses a format newer than
+// it knows the same way. It still reads format 2, which `upgrade` needs for
+// the tag it leaves.
 //
 // Two levels of trust:
 // - forDeletion (the default): `upgrade` deletes every destination before
@@ -23,12 +28,18 @@
 //   this path. A mapped entry is held to its one shape at both levels.
 
 export const ALLOWED_SHAPE =
-  /^(?:\.claude\/skills\/[A-Za-z0-9._-]+\/|\.github\/(?:agent-runtime|agent-pipeline|security-audit|agent-review-response|agent-factory)\/)$/;
-/** The one permitted mapping: a Portable skill's source to its Consumer folder, same name. */
+  /^(?:\.(?:claude|agents)\/skills\/[A-Za-z0-9._-]+\/|\.github\/(?:agent-runtime|agent-pipeline|security-audit|agent-review-response|agent-factory)\/)$/;
+/**
+ * The one permitted mapping: a Portable skill's source to its Consumer folder,
+ * same name. Group 2 is the destination's top folder: `claude` in format 2,
+ * `agents` from format 3.
+ */
 export const MAPPED_SHAPE =
-  /^skills\/([A-Za-z0-9._-]+)\/ -> \.claude\/skills\/([A-Za-z0-9._-]+)\/$/;
+  /^skills\/([A-Za-z0-9._-]+)\/ -> \.(claude|agents)\/skills\/([A-Za-z0-9._-]+)\/$/;
+/** The destination top folder each mapping format uses. */
+const MAPPED_TOP = { 2: "claude", 3: "agents" };
 /** The newest manifest format this CLI reads. */
-export const MANIFEST_FORMAT = 2;
+export const MANIFEST_FORMAT = 3;
 const FORMAT_LINE = /^format-(\d+):/;
 const SAFE_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\/$/;
 
@@ -48,6 +59,19 @@ const rejected = (line) =>
   new ManifestError(
     `kit-owned-paths.txt: ${JSON.stringify(line)} is not a permitted Kit-owned path`,
   );
+
+/**
+ * The Portable skills a manifest maps into the canonical `.agents/skills/`
+ * (format 3 on), by name. Empty for a format 2 manifest, whose skills are
+ * plain copies in `.claude/skills/` with no links.
+ *
+ * @param {{ source: string, destination: string }[]} entries
+ */
+export function canonicalSkills(entries) {
+  return entries
+    .filter((e) => e.source !== e.destination && e.destination.startsWith(".agents/skills/"))
+    .map((e) => e.destination.slice(".agents/skills/".length, -1));
+}
 
 /**
  * Every entry as `{ source, destination }`: the path to read in the tag and
@@ -82,10 +106,13 @@ export function parseKitOwnedManifest(text, { forDeletion = true } = {}) {
     let entry;
     const mapped = MAPPED_SHAPE.exec(line);
     if (mapped) {
-      entry = { source: `skills/${mapped[1]}/`, destination: `.claude/skills/${mapped[2]}/` };
+      entry = {
+        source: `skills/${mapped[1]}/`,
+        destination: `.${mapped[2]}/skills/${mapped[3]}/`,
+      };
       if (
-        format < 2 ||
-        mapped[1] !== mapped[2] ||
+        MAPPED_TOP[format] !== mapped[2] ||
+        mapped[1] !== mapped[3] ||
         !safe(entry.source) ||
         !safe(entry.destination)
       ) {

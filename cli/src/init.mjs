@@ -24,6 +24,8 @@ import {
   kitFileWrites,
   listed,
   lstatOrNull,
+  planLinks,
+  printLinkPlan,
   Refusal,
   reportRefusal,
   stageFileModes,
@@ -31,6 +33,7 @@ import {
 } from "./local-writes.mjs";
 import { runFactoryInit } from "./factory/init/index.mjs";
 import { caseCollisions, checkSafePath, fileDirConflicts } from "./safe-paths.mjs";
+import { defaultSkillsFor, parseSkillsFor } from "./skill-links.mjs";
 import { CLI_VERSION, isReleaseTag } from "./tags.mjs";
 import {
   DEFAULT_THREAT_PACK_DIR,
@@ -531,9 +534,12 @@ function secretLines(harness, callers) {
  * (an earlier init, adding a flow now) is left as it is; any other existing
  * one is an earlier adoption, replaced only with `force`. `skip` names
  * Kit-owned paths to leave out (the Orchestrate engine carries no bundle).
- * @returns {{ conflicts: string[], deletes: string[], writes: object[], unchanged: string[] }}
+ * `skillsFor` picks the Harnesses whose own skill folder gets a link to each
+ * Portable skill (ADR 0052); by default the Claude Code one and every
+ * Harness whose folder the repository has.
+ * @returns {{ conflicts: string[], deletes: string[], writes: object[], unchanged: string[], links: object[], unlinks: string[], skillsFor: string[] }}
  */
-export function planKitOwned({ runner, root, snap, force, skip = [] }) {
+export function planKitOwned({ runner, root, snap, force, skip = [], skillsFor }) {
   const conflicts = [];
   const deletes = [];
   const owned = snap.kitOwnedPaths.filter((p) => !skip.includes(p));
@@ -560,7 +566,19 @@ export function planKitOwned({ runner, root, snap, force, skip = [] }) {
   const writes = kitFileWrites({ ...snap, kitOwnedPaths: owned }).filter(
     (w) => !unchanged.some((p) => w.path.startsWith(p)),
   );
-  return { conflicts, deletes, writes, unchanged };
+  const picked = skillsFor ?? defaultSkillsFor({ root, harness: "claude-code" });
+  const linkPlan = planLinks({ runner, root, skills: snap.skills ?? [], skillsFor: picked, force });
+  conflicts.push(...linkPlan.conflicts);
+  deletes.push(...linkPlan.deletes);
+  return {
+    conflicts,
+    deletes,
+    writes,
+    unchanged,
+    links: linkPlan.links,
+    unlinks: linkPlan.unlinks,
+    skillsFor: picked,
+  };
 }
 
 /**
@@ -588,8 +606,14 @@ export function planInit({ runner, root, snap, answers, force }) {
     return Boolean(st);
   };
 
-  const kitPlan = planKitOwned({ runner, root, snap, force });
-  const { unchanged } = kitPlan;
+  const kitPlan = planKitOwned({
+    runner,
+    root,
+    snap,
+    force,
+    skillsFor: answers.skillsFor ?? defaultSkillsFor({ root, harness: answers.harness }),
+  });
+  const { unchanged, links, unlinks, skillsFor } = kitPlan;
   conflicts.push(...kitPlan.conflicts);
   deletes.push(...kitPlan.deletes);
   writes.push(...kitPlan.writes);
@@ -693,7 +717,20 @@ export function planInit({ runner, root, snap, answers, force }) {
   const { changed: dirty, ignored } = replaced.length
     ? uncommittedChanges({ runner, root, paths: replaced })
     : { changed: [], ignored: [] };
-  return { deletes, writes, conflicts, notes, dependabot, dirty, ignored, unchanged, harness };
+  return {
+    deletes,
+    writes,
+    conflicts,
+    notes,
+    dependabot,
+    dirty,
+    ignored,
+    unchanged,
+    harness,
+    links,
+    unlinks,
+    skillsFor,
+  };
 }
 
 /**
@@ -878,6 +915,14 @@ export async function runInit({
     return 2;
   }
   const { answers } = collected;
+  if (flags.skillsFor !== undefined) {
+    const parsed = parseSkillsFor(flags.skillsFor);
+    if (parsed.error) {
+      err(parsed.error);
+      return 2;
+    }
+    answers.skillsFor = parsed.value;
+  }
   const bots = answers.actors.filter((a) => a.endsWith("[bot]"));
   if (bots.length) {
     out(
@@ -930,6 +975,7 @@ export async function runInit({
     )) {
       out(`  ${w.path}`);
     }
+    printLinkPlan(out, plan);
     if (plan.conflicts.length) {
       out(`--force: overwriting ${plan.conflicts.length} existing path(s):`);
       for (const c of listed(plan.conflicts)) out(`  ${c}`);
@@ -956,7 +1002,10 @@ export async function runInit({
       out("      See `git status`; remove what was written and run init again.");
       return 1;
     }
-    out(`Wrote ${plan.writes.length} file(s).`);
+    out(
+      `Wrote ${plan.writes.length} file(s)` +
+        (plan.links.length ? ` and ${plan.links.length} skill link(s).` : "."),
+    );
     const note = stageFileModes({ runner, root, writes: plan.writes });
     if (note) out(note);
     for (const n of plan.notes) out(n);

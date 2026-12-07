@@ -13,6 +13,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -33,6 +34,7 @@ import {
   parseKitOwnedPaths,
 } from "../cli/src/kit-owned-paths.mjs";
 import { openKitRepo, openKitTag } from "../cli/src/kit-tag.mjs";
+import { symlinkProblem } from "../cli/src/skill-links.mjs";
 import { terminalPrompt } from "../cli/src/prompt.mjs";
 import { caseCollisions, checkSafePath, fileDirConflicts } from "../cli/src/safe-paths.mjs";
 
@@ -52,6 +54,18 @@ const BAD = {
 // and one whose manifest is a format newer than this CLI reads.
 const MAPPED = "v1.0.0-alpha.13";
 const TOO_NEW = "v1.0.0-alpha.26";
+// A tag whose manifest maps Portable skills into the canonical .agents/skills/
+// (format 3, ADR 0052), and one more like it with a skill dropped.
+const CANON = "v1.0.0-alpha.14";
+const CANON_NEXT = "v1.0.0-alpha.15";
+const CANON_MANIFEST = [
+  "# manifest",
+  "format-3: older agent-kit CLIs stop here. Update the agent-kit CLI first, then run upgrade again.",
+  "skills/code-review/ -> .agents/skills/code-review/",
+  "skills/new-skill/ -> .agents/skills/new-skill/",
+  ".github/agent-runtime/",
+  "",
+].join("\n");
 const MAPPED_MANIFEST = [
   "# manifest",
   "format-2: older agent-kit CLIs stop here. Update the agent-kit CLI first, then run upgrade again.",
@@ -235,10 +249,22 @@ before(() => {
     add(
       run,
       "100644",
-      blob(MAPPED_MANIFEST.replace("format-2:", "format-3:")),
+      blob(MAPPED_MANIFEST.replace("format-2:", "format-4:")),
       "kit-owned-paths.txt",
     ),
   );
+  plumbTag(kit, MAPPED, CANON, ({ run, blob }) =>
+    add(run, "100644", blob(CANON_MANIFEST), "kit-owned-paths.txt"),
+  );
+  plumbTag(kit, CANON, CANON_NEXT, ({ run, blob }) => {
+    add(
+      run,
+      "100644",
+      blob(CANON_MANIFEST.replace("skills/new-skill/ -> .agents/skills/new-skill/\n", "")),
+      "kit-owned-paths.txt",
+    );
+    add(run, "100644", blob("# code review next\n"), "skills/code-review/SKILL.md");
+  });
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -411,6 +437,116 @@ describe("upgrade: to a tag that maps skills from skills/ (format 2)", () => {
   });
 });
 
+/** What is at `path`: the link's target with / separators, or "folder", "file", null. */
+function entryAt(dir, path) {
+  const full = join(dir, path);
+  if (!existsSync(full) && !lstatOrNullT(full)) return null;
+  const st = lstatSync(full);
+  if (st.isSymbolicLink()) return readlinkSync(full).replace(/\\/g, "/");
+  return st.isDirectory() ? "folder" : "file";
+}
+function lstatOrNullT(full) {
+  try {
+    return lstatSync(full);
+  } catch {
+    return null;
+  }
+}
+const CAN_LINK = symlinkProblem({ runner: systemRunner, root: process.cwd() }) === null;
+
+describe(
+  "upgrade: to a tag with canonical .agents/skills/ (format 3, ADR 0052)",
+  { skip: !CAN_LINK && "no symbolic links here" },
+  () => {
+    let dir;
+    let res;
+    before(async () => {
+      dir = makeConsumer();
+      res = await upgrade(dir, ["--tag", CANON, "--yes"]);
+    });
+
+    it("exits 0 and doctor finds the Kit-owned paths and links as the tag expects", () => {
+      assert.equal(res.code, 0, res.text);
+      assert.match(res.text, /PASS {2}Kit-owned paths match the pinned tag.*2 skill link/);
+    });
+
+    it("copies each skill once, into .agents/skills/", () => {
+      assert.equal(read(dir, ".agents/skills/code-review/SKILL.md"), "# code review mapped\n");
+      assert.equal(read(dir, ".agents/skills/new-skill/SKILL.md"), "# new skill mapped\n");
+      assert.equal(lstatSync(join(dir, ".agents/skills/code-review")).isDirectory(), true);
+    });
+
+    it("keeps Claude Code picked: the old copies become relative links", () => {
+      assert.equal(entryAt(dir, ".claude/skills/code-review"), "../../.agents/skills/code-review");
+      assert.equal(entryAt(dir, ".claude/skills/new-skill"), "../../.agents/skills/new-skill");
+      assert.equal(read(dir, ".claude/skills/code-review/SKILL.md"), "# code review mapped\n");
+      assert.equal(entryAt(dir, ".claude/skills/old-skill"), null);
+    });
+
+    it("leaves the Consumer's own skill alone", () => {
+      assert.equal(read(dir, ".claude/skills/mine/SKILL.md"), "# my own skill\n");
+    });
+
+    it("names the pick and the links in its plan", () => {
+      assert.match(res.text, /Portable skills for: claude-code/);
+      assert.match(
+        res.text,
+        /\.claude\/skills\/code-review -> \.\.\/\.\.\/\.agents\/skills\/code-review/,
+      );
+    });
+
+    it("keeps the links on the next upgrade and removes a dropped skill's link", async () => {
+      git(dir, "add", "-A");
+      git(dir, "commit", "-qm", "canon");
+      const next = await upgrade(dir, ["--tag", CANON_NEXT, "--yes"]);
+      assert.equal(next.code, 0, next.text);
+      assert.equal(read(dir, ".claude/skills/code-review/SKILL.md"), "# code review next\n");
+      assert.equal(entryAt(dir, ".agents/skills/new-skill"), null);
+      assert.equal(entryAt(dir, ".claude/skills/code-review"), "../../.agents/skills/code-review");
+    });
+  },
+);
+
+describe("upgrade --skills-for", { skip: !CAN_LINK && "no symbolic links here" }, () => {
+  it("leaves Claude Code out: no links, only the canonical copy", async () => {
+    const dir = makeConsumer();
+    const res = await upgrade(dir, ["--tag", CANON, "--yes", "--skills-for", "codex"]);
+    assert.equal(res.code, 0, res.text);
+    assert.equal(entryAt(dir, ".claude/skills/code-review"), null);
+    assert.equal(entryAt(dir, ".agents/skills/code-review"), "folder");
+    assert.equal(read(dir, ".claude/skills/mine/SKILL.md"), "# my own skill\n");
+  });
+
+  it("removes only the Agent-kit links when Claude Code is dropped later", async () => {
+    const dir = makeConsumer();
+    assert.equal((await upgrade(dir, ["--tag", CANON, "--yes"])).code, 0);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "canon");
+    const res = await upgrade(dir, ["--tag", CANON, "--yes", "--skills-for", "cursor"]);
+    assert.equal(res.code, 0, res.text);
+    assert.equal(entryAt(dir, ".claude/skills/code-review"), null);
+    assert.equal(entryAt(dir, ".claude/skills/new-skill"), null);
+    assert.equal(read(dir, ".claude/skills/mine/SKILL.md"), "# my own skill\n");
+  });
+
+  it("adds the links when Claude Code is picked later", async () => {
+    const dir = makeConsumer();
+    assert.equal((await upgrade(dir, ["--tag", CANON, "--yes", "--skills-for", "codex"])).code, 0);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "canon");
+    const res = await upgrade(dir, ["--tag", CANON, "--yes", "--skills-for", "claude-code"]);
+    assert.equal(res.code, 0, res.text);
+    assert.equal(entryAt(dir, ".claude/skills/code-review"), "../../.agents/skills/code-review");
+  });
+
+  it("refuses a name it does not know", async () => {
+    const dir = makeConsumer();
+    const res = await upgrade(dir, ["--tag", CANON, "--yes", "--skills-for", "vim"]);
+    assert.equal(res.code, 2, res.text);
+    assert.match(res.text, /--skills-for takes claude-code, codex/);
+  });
+});
+
 describe("upgrade: refusals change nothing", () => {
   const refused = async (dir, args, pattern, extra) => {
     const before = snapshot(dir);
@@ -442,7 +578,29 @@ describe("upgrade: refusals change nothing", () => {
     await refused(
       dir,
       ["--tag", TOO_NEW, "--yes"],
-      /format 3, newer than this CLI reads.*update the CLI first/,
+      /format 4, newer than this CLI reads.*update the CLI first/,
+    );
+  });
+
+  it("refuses to take over a skill of the Consumer's own in .agents/skills/", async () => {
+    const dir = makeConsumer({
+      files: { ".agents/skills/code-review/SKILL.md": "# mine, by npx skills\n" },
+    });
+    await refused(
+      dir,
+      ["--tag", CANON, "--yes"],
+      /makes 1 path\(s\) Kit-owned that already exist.*\.agents\/skills\/code-review\//s,
+    );
+  });
+
+  it("refuses to put a link where a real folder is that it does not delete", async () => {
+    const dir = makeConsumer({
+      files: { ".claude/skills/new-skill/SKILL.md": "# mine, same name\n" },
+    });
+    await refused(
+      dir,
+      ["--tag", CANON, "--yes"],
+      /skill link\(s\) would replace something that is not a link.*\.claude\/skills\/new-skill/s,
     );
   });
 
@@ -897,16 +1055,37 @@ describe("the shipped manifest", () => {
       }
     };
     const text = readFileSync(new URL("../kit-owned-paths.txt", import.meta.url), "utf8");
-    assert.throws(() => legacyParse(text), /"format-2:[^"]*Update the agent-kit CLI first/);
+    assert.throws(() => legacyParse(text), /"format-3:[^"]*Update the agent-kit CLI first/);
   });
 
-  it("maps every Portable skill from skills/<name>/ to .claude/skills/<name>/", () => {
+  it("stops a format 2 CLI with the update line too", () => {
+    // The format 2 parser refuses a newer format by number, and quotes no path.
+    const text = readFileSync(new URL("../kit-owned-paths.txt", import.meta.url), "utf8");
+    const format = Number(/^format-(\d+):/m.exec(text)?.[1]);
+    assert.ok(format > 2, "the shipped manifest is newer than format 2");
+  });
+
+  it("maps every Portable skill from skills/<name>/ to the canonical .agents/skills/<name>/", () => {
     const text = readFileSync(new URL("../kit-owned-paths.txt", import.meta.url), "utf8");
     const skills = parseKitOwnedManifest(text).filter((e) => e.source.startsWith("skills/"));
     assert.ok(skills.length > 0);
     for (const { source, destination } of skills) {
-      assert.equal(destination, `.claude/${source}`);
+      assert.equal(destination, `.agents/${source}`);
     }
+  });
+
+  it("holds each format to its own skill destination", () => {
+    assert.throws(
+      () => parseKitOwnedManifest("format-3: x\nskills/a/ -> .claude/skills/a/\n"),
+      /is not a permitted Kit-owned path/,
+    );
+    assert.throws(
+      () => parseKitOwnedManifest("format-2: x\nskills/a/ -> .agents/skills/a/\n"),
+      /is not a permitted Kit-owned path/,
+    );
+    assert.deepEqual(parseKitOwnedManifest("format-3: x\nskills/a/ -> .agents/skills/a/\n"), [
+      { source: "skills/a/", destination: ".agents/skills/a/" },
+    ]);
   });
 
   it("refuses a mapping before the format line, to another name, or to another place", () => {

@@ -50,6 +50,8 @@ On a terminal it asks for the flows (`pipeline` for plan → implement → revie
 - creates `.github/dependabot.yml` with the `github-actions` block if you have none; otherwise it prints the block for you to merge;
 - prints the secrets, labels, Claude GitHub App, rulesets and Kill switch steps as `gh` commands, with your own GitHub App's steps as optional, and runs the `doctor --ci` checks.
 
+**Skills for each harness.** The Portable skills land once, in `.agents/skills/`, which Codex, Cursor, Gemini CLI, OpenCode and Antigravity read as it is. Claude Code reads only `.claude/skills/`, so when it is picked `init` also writes one relative link per skill there, `.claude/skills/<name>` -> `../../.agents/skills/<name>`, never a second copy ([ADR 0052](adr/0052-consumers-install-portable-skills-into-dot-agents-skills-and-link-each-harness.md)). `--skills-for <harness,...>` picks the harnesses, by the ids `npx skills` uses (`claude-code`, `codex`, `cursor`, `gemini-cli`, `opencode`, `antigravity`); by default it is `--harness` plus every harness whose folder your repository has (`.claude/`, `.cursor/` and so on). Commit the links. `upgrade --skills-for` changes the pick later; without it, each harness keeps what it has. On Windows, links need Developer Mode and `git config core.symlinks true`: without them `init` refuses to write the links and says so, and `--skills-for` without `claude-code` needs none.
+
 **Harness.** `init` also asks which [harness](harnesses.md) runs every Stage (`--harness <name>`, default `claude-code`), and writes nothing about it into the Callers: it only changes the printed steps, taken from the tag's [`cli/harnesses.json`](harnesses.md#harnessesjson). For another harness it prints `gh variable set AGENT_KIT_HARNESS`, and, for each Stage of your flows that the harness cannot run there (the tag's kit does not run that Stage on it yet, it has no [Support Level](harnesses.md#support-levels) for it, or the static security audit is below `tried`), `gh variable set AGENT_KIT_<STAGE>_HARNESS --body claude-code` with the reason. The secrets step then lists, for each harness a Stage runs on, the preferred credential with where to get it, and the alternatives. `AGENT_KIT_HARNESS` applies to every Stage of every Caller, the Deep scan and flows you add later included, and the pins cover only the flows of that run: set any other Stage's variable yourself. Per-Stage choices are yours to make with the [harness variables](#8-turn-the-flows-on-kill-switch-variables). A tag from before `v1.0.0-beta.14` has no `harnesses.json`, so `init` accepts only `claude-code` with it. `init` refuses `custom:<name>`: a Custom harness is a file you write deliberately ([ADR 0027](adr/0027-a-harness-adapter-returns-a-launch-plan-as-data.md)), not something `init` sets up.
 
 It writes only local files, commits nothing and changes no GitHub setting. It refuses, before writing anything, to overwrite an existing Caller or Kit-owned path (`--force` overwrites, and lists any uncommitted changes it would discard first), and never overwrites an existing Threat pack file. Kit-owned paths that already match the tag are left alone, so to add the other flow later, run `init` again with just that flow. To move an existing adoption to another tag, use [`upgrade`](#upgrading). Review `git diff`, commit, then work through the printed steps and the [first run](#9-first-run).
@@ -71,7 +73,7 @@ Use the newest tag from [Releases](https://github.com/mnaimfaizy/agent-kit/relea
 
 ## 3. Copy the runtime files from the same tag
 
-The reusable workflows run in _your_ checkout and load prompts, the read-confinement hook, and skills from it. These are the **Kit-owned paths**, listed in [`kit-owned-paths.txt`](../kit-owned-paths.txt) in every tag from `v1.0.0-alpha.11`. Copy them; the loop deletes each path, then copies it fresh, and leaves your own skills in `.claude/skills/` alone:
+The reusable workflows run in _your_ checkout and load prompts, the read-confinement hook, and skills from it. These are the **Kit-owned paths**, listed in [`kit-owned-paths.txt`](../kit-owned-paths.txt) in every tag from `v1.0.0-alpha.11`. Copy them; the loop deletes each path, then copies it fresh, and leaves your own skills in `.agents/skills/` and `.claude/skills/` alone. The Portable skills land once, in `.agents/skills/`; if you use Claude Code, link each one from `.claude/skills/` as [Adopt](adopt.md#copy-kit-owned-paths-from-the-same-tag) shows (`agent-kit init` and `upgrade` do this for you):
 
 ```bash
 TAG=v1.0.0-beta.18
@@ -92,7 +94,7 @@ Tags up to `v1.0.0-alpha.10` have no `kit-owned-paths.txt`; for those, copy the 
 
 | Copied path                      | Needed by                                                                                                                                                                                                                                        |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `.claude/skills/*/`              | review (`code-review`), audit (`security-audit`); triage, response, `explainer`, `instruction-drift-audit`, `qa-plan`, `manual-qa`, `plain-prose`, `orchestrate` (alone, or as a Team Run with `--spec <n> --team`), `address-pr-review` by hand |
+| `.agents/skills/*/`              | review (`code-review`), audit (`security-audit`); triage, response, `explainer`, `instruction-drift-audit`, `qa-plan`, `manual-qa`, `plain-prose`, `orchestrate` (alone, or as a Team Run with `--spec <n> --team`), `address-pr-review` by hand |
 | `.github/agent-runtime/`         | plan, implement, review, audit (hook that confines file reads to the workspace)                                                                                                                                                                  |
 | `.github/agent-pipeline/`        | plan, implement (prompts, draft-PR fallback)                                                                                                                                                                                                     |
 | `.github/security-audit/`        | audit (prompt, advisory publisher, status comment, email notifier)                                                                                                                                                                               |
@@ -270,6 +272,7 @@ on:
       - ".github/agent-runtime/**"
       - ".github/agent-pipeline/**"
       - ".github/security-audit/**"
+      - ".agents/skills/**"
       - ".claude/skills/**"
 permissions:
   contents: read
@@ -333,7 +336,7 @@ It does steps 1 to 3 below for you and changes only local files: it replaces eac
 **By hand:**
 
 1. Re-run step 3 with the new tag. It replaces each Kit-owned path whole, so files the kit removed are gone too.
-2. Delete any Kit-owned path the old tag's `kit-owned-paths.txt` lists and the new one does not. Compare destinations: for a line with `->`, the path after it; for any other line, the line itself. So `skills/x/ -> .claude/skills/x/` in the new tag still lists `.claude/skills/x/`.
+2. Delete any Kit-owned path the old tag's `kit-owned-paths.txt` lists and the new one does not. Compare destinations: for a line with `->`, the path after it; for any other line, the line itself. So `skills/x/ -> .agents/skills/x/` in the new tag still lists `.agents/skills/x/`. Moving from a `format-2:` tag (skills in `.claude/skills/`) to a `format-3:` one, delete each old `.claude/skills/<name>/` copy; if you use Claude Code, link `.claude/skills/<name>` to `../../.agents/skills/<name>` in its place.
 3. Bump every `uses: …@<tag>` to the new tag in the same commit.
 4. Diff your Callers against the new `examples/` for new or renamed inputs and secrets.
 

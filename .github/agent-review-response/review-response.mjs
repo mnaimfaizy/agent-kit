@@ -99,17 +99,17 @@ const PROTECTED_ROOT_DIRS = [".github/agent-runtime"];
  * A contract test keeps this list equal to that file.
  */
 export const KIT_OWNED_PATHS = Object.freeze([
-  ".claude/skills/code-review/",
-  ".claude/skills/security-audit/",
-  ".claude/skills/security-finding-triage/",
-  ".claude/skills/security-response/",
-  ".claude/skills/explainer/",
-  ".claude/skills/instruction-drift-audit/",
-  ".claude/skills/qa-plan/",
-  ".claude/skills/manual-qa/",
-  ".claude/skills/plain-prose/",
-  ".claude/skills/orchestrate/",
-  ".claude/skills/address-pr-review/",
+  ".agents/skills/code-review/",
+  ".agents/skills/security-audit/",
+  ".agents/skills/security-finding-triage/",
+  ".agents/skills/security-response/",
+  ".agents/skills/explainer/",
+  ".agents/skills/instruction-drift-audit/",
+  ".agents/skills/qa-plan/",
+  ".agents/skills/manual-qa/",
+  ".agents/skills/plain-prose/",
+  ".agents/skills/orchestrate/",
+  ".agents/skills/address-pr-review/",
   ".github/agent-runtime/",
   ".github/agent-pipeline/",
   ".github/security-audit/",
@@ -671,7 +671,7 @@ export function renderBrief(
     ...PROTECTED_FILES,
     ...PROTECTED_DIRS_ANY_DEPTH.map((dir) => `${dir}/`),
     ...PROTECTED_ROOT_DIRS.map((dir) => `${dir}/`),
-    ...KIT_OWNED_PATHS.filter((path) => !path.startsWith(".claude/")),
+    ...KIT_OWNED_PATHS.filter((path) => !path.startsWith(".agents/skills/")),
     ...extraProtected,
   ]
     .map((path) => `\`${path}\``)

@@ -90,7 +90,7 @@ on:
         description: "Path to the address-pr-review skill's `SKILL.md`, relative to the repository root, read from the default branch's tip like the trusted script. It must be a regular file there, not reached through a symlink: `git cat-file` does not follow one."
         required: false
         type: string
-        default: ".claude/skills/address-pr-review/SKILL.md"
+        default: ".agents/skills/address-pr-review/SKILL.md"
       setup_commands:
         description: "Caller-owned setup (toolchain, dependencies), as for the implementer; see examples/setup-presets/. npm, pnpm and Yarn 2+ install scripts are always off. Code the job runs: never build it from issue or PR text. On the Launcher's path it runs in `sandbox_image`, in a setup container of its own, before the network cut, with egress to `setup_registries` alone; the workspace it leaves, with its dependency folders, and the `setup_paths` cross to the agent's fresh container, while system-wide installs and environment variables do not. On the claude-code-action path it runs on the runner."
         required: false

@@ -291,17 +291,17 @@ describe("the model credential comes from the environment or 1Password, and neve
 describe("the deep procedure and the Threat pack come from the trusted ref, or the run is refused", () => {
   it("refuses, before any runtime is touched, when the security-audit skill has no DEEP.md", async () => {
     const committed = { ...ADOPTED, ".security/scan-recipe.yml": VALID };
-    delete committed[".claude/skills/security-audit/DEEP.md"];
+    delete committed[".agents/skills/security-audit/DEEP.md"];
     const dir = makeRepo({
       adopted: false,
       committed,
-      working: { ".claude/skills/security-audit/DEEP.md": "uncommitted\n" },
+      working: { ".agents/skills/security-audit/DEEP.md": "uncommitted\n" },
     });
     const res = await run(dir);
     assert.equal(res.code, 1, res.text);
     assert.match(
       res.err,
-      /REFUSED {2}The security-audit skill on main has no \.claude\/skills\/security-audit\/DEEP\.md/,
+      /REFUSED {2}The security-audit skill on main has no \.agents\/skills\/security-audit\/DEEP\.md/,
     );
     assert.match(res.err, /agent-kit upgrade/);
     assert.ok(!startedAnything(res));

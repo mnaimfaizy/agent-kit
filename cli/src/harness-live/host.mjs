@@ -179,9 +179,9 @@ function fixtureFiles(control) {
     ].join("\n"),
     ".security/threat-model.md": `# Threat model\n\n${note}`,
     ".security/findings-ledger.md": `# Findings ledger\n\n${note}`,
-    ".claude/skills/security-audit/SKILL.md": `# security-audit\n\n${note}`,
-    ".claude/skills/security-audit/DEEP.md": `# Deep\n\n${note}`,
-    ".claude/skills/security-audit/report-format.md": `# Report format\n\n${note}`,
+    ".agents/skills/security-audit/SKILL.md": `# security-audit\n\n${note}`,
+    ".agents/skills/security-audit/DEEP.md": `# Deep\n\n${note}`,
+    ".agents/skills/security-audit/report-format.md": `# Report format\n\n${note}`,
     ...plantedConfig(),
   };
 }

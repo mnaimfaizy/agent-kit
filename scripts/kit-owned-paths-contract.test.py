@@ -4,10 +4,10 @@ A Kit-owned path is copied verbatim from one tag and replaced whole on upgrade.
 `kit-owned-paths.txt` at the repository root lists them; `docs/adopt.md`, the
 README quickstart, the getting-started copy step, and the CLI all read it. A
 Portable skill's entry maps its source in `skills/<name>/` to the Consumer's
-`.claude/skills/<name>/` (format 2, ADR 0049); every other entry is copied
-from the same path. The quickstart must delete each path before copying it, or files the kit
+canonical `.agents/skills/<name>/` (format 3, ADR 0052); every other entry is
+copied from the same path. The quickstart must delete each path before copying it, or files the kit
 later removes linger after an upgrade, and it must never touch a Consumer's
-own skills next to the kit's in `.claude/skills/`.
+own skills next to the kit's in `.agents/skills/` or `.claude/skills/`.
 """
 
 import re
@@ -25,11 +25,11 @@ ENTRY = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*/$")
 # Portable skill folder, or one of the four runtime folders. Anything else
 # (`.github/workflows/`, `docs/`, a parent folder) would delete Consumer files.
 ALLOWED_SHAPE = re.compile(
-    r"^(?:\.claude/skills/[A-Za-z0-9._-]+/|\.github/(?:agent-runtime|agent-pipeline|security-audit|agent-review-response|agent-factory)/)$"
+    r"^(?:\.(?:claude|agents)/skills/[A-Za-z0-9._-]+/|\.github/(?:agent-runtime|agent-pipeline|security-audit|agent-review-response|agent-factory)/)$"
 )
 # A mapped entry: a Portable skill's source in skills/ and its Consumer folder, same name.
-MAPPED = re.compile(r"^skills/([A-Za-z0-9._-]+)/ -> \.claude/skills/([A-Za-z0-9._-]+)/$")
-FORMAT_LINE = "format-2: "
+MAPPED = re.compile(r"^skills/([A-Za-z0-9._-]+)/ -> \.agents/skills/([A-Za-z0-9._-]+)/$")
+FORMAT_LINE = "format-3: "
 ADOPT_SECTION = "## Copy Kit-owned paths from the same tag"
 ADOPT_BULLET = re.compile(r"^- `([^`]+/)`", re.MULTILINE)
 
@@ -44,7 +44,7 @@ def manifest_pairs() -> list[tuple[str, str]]:
     pairs = []
     for line in manifest_lines()[1:]:
         m = MAPPED.match(line)
-        pairs.append((f"skills/{m.group(1)}/", f".claude/skills/{m.group(2)}/") if m else (line, line))
+        pairs.append((f"skills/{m.group(1)}/", f".agents/skills/{m.group(2)}/") if m else (line, line))
     return pairs
 
 
@@ -87,7 +87,7 @@ def test_manifest_format_is_trivially_parseable() -> None:
         assert ".." not in entry.split("/"), f"kit-owned-paths.txt: {entry!r} leaves the repository"
         assert ALLOWED_SHAPE.match(entry), (
             f"kit-owned-paths.txt: {entry!r} is not a permitted Kit-owned path shape "
-            "(.claude/skills/<name>/ or a .github/ runtime folder)"
+            "(.agents/skills/<name>/ or a .github/ runtime folder)"
         )
     assert len(entries) == len(set(entries)), "kit-owned-paths.txt lists a path twice"
 
@@ -101,21 +101,22 @@ def test_manifest_lists_the_expected_folders() -> None:
         ".github/agent-review-response/",
     ):
         assert runtime in entries, f"kit-owned-paths.txt is missing {runtime}"
-    skills = {e for e in entries if e.startswith(".claude/skills/")}
+    skills = {e for e in entries if e.startswith(".agents/skills/")}
     # Every Portable skill shipped in this repository is Kit-owned, so a new
     # skill folder cannot ship without a manifest line. skills-list-contract.test.py
     # checks this too, and names every other skill list that is out of step.
-    shipped = {f".claude/skills/{d.name}/" for d in (ROOT / "skills").iterdir() if d.is_dir()}
+    shipped = {f".agents/skills/{d.name}/" for d in (ROOT / "skills").iterdir() if d.is_dir()}
     assert skills == shipped, f"kit-owned-paths.txt skills {sorted(skills)} != skills/ folders {sorted(shipped)}"
     # Each one is copied from its source in skills/, never through the
-    # .claude/skills symlink, which a tag's tree holds as a link, not files.
+    # .agents/skills/ links, which a tag's tree holds as links, not files.
     for source, dest in manifest_pairs():
-        if dest.startswith(".claude/skills/"):
-            assert source == dest.removeprefix(".claude/"), f"{dest} must be copied from skills/, not {source}"
+        if dest.startswith(".agents/skills/"):
+            assert source == dest.removeprefix(".agents/"), f"{dest} must be copied from skills/, not {source}"
     # Folder granularity, one skill per line: never the whole skills folder,
     # which would delete a Consumer's own skills on upgrade.
-    assert ".claude/skills/" not in entries
-    assert ".claude/" not in entries
+    assert ".agents/skills/" not in entries
+    assert ".agents/" not in entries
+    assert not any(e.startswith(".claude/") for e in entries), "Claude Code gets links, not copies (ADR 0052)"
     assert ".github/" not in entries
 
 
@@ -178,8 +179,10 @@ def test_copy_steps_read_the_manifest_and_delete_before_copying() -> None:
         assert re.search(r"cp -R [^\n]*\|\| \{", block), f"{doc}: stop the loop if a copy fails"
         # Copying the whole skills folder would overwrite or keep stale files
         # next to a Consumer's own skills.
-        assert ".claude/skills/." not in block, f"{doc}: never copy the whole .claude/skills/ folder"
-        assert "rm -rf .claude" not in block, f"{doc}: never delete a whole folder that holds Consumer files"
+        assert ".agents/skills/." not in block, f"{doc}: never copy the whole .agents/skills/ folder"
+        assert "rm -rf .claude" not in block and "rm -rf .agents" not in block, (
+            f"{doc}: never delete a whole folder that holds Consumer files"
+        )
 
 
 if __name__ == "__main__":

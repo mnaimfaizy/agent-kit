@@ -25,6 +25,7 @@ import { askYesNo } from "./prompt.mjs";
 import { CLI_VERSION, isReleaseTag } from "./tags.mjs";
 import { runInit } from "./init.mjs";
 import { runStage, STAGE_COMMANDS } from "./stage.mjs";
+import { parseSkillsFor } from "./skill-links.mjs";
 import { runUpgrade } from "./upgrade.mjs";
 
 export const VERSION = CLI_VERSION;
@@ -152,6 +153,12 @@ Options for init (each one is asked for when missing, on a terminal):
                           implement job.
   --harness <name>        The harness for every Stage (default claude-code);
                           it changes only the printed steps.
+  --skills-for <list>     Harnesses that get the Portable skills: claude-code,
+                          codex, cursor, gemini-cli, opencode, antigravity
+                          (comma-separated; default: --harness and every
+                          harness whose folder the repository has). Skills go
+                          to .agents/skills/; claude-code also links each one
+                          from .claude/skills/.
   --threat-pack-dir <d>   Where the Threat pack goes (audit; default .security).
   --yes                   Ask nothing; every answer comes from flags.
   --force                 Overwrite existing Callers, Threat pack files and
@@ -389,6 +396,9 @@ Options for upgrade:
   --from <vX>     The tag you are leaving, when the pins already name <vY>
                   (after a Dependabot bump): deletes paths only <vX> listed
                   and prints the examples/ diff.
+  --skills-for <list>
+                  Change which harnesses get the Portable skills (as for
+                  init); without it, each harness keeps what it has.
   --yes           Do not ask before changing files.
   --force         Replace Kit-owned paths even when they have uncommitted
                   changes (those changes are lost).
@@ -422,6 +432,7 @@ const COMMAND_OPTIONS = {
     "preset",
     "harness",
     "threat-pack-dir",
+    "skills-for",
     "yes",
     "force",
     "factory",
@@ -429,7 +440,7 @@ const COMMAND_OPTIONS = {
     "codeowners",
     "ci-checks",
   ],
-  upgrade: ["tag", "from", "yes", "force"],
+  upgrade: ["tag", "from", "skills-for", "yes", "force"],
   "deep-scan": [
     "harness",
     "recipe",
@@ -541,6 +552,7 @@ export async function main(argv, io) {
         verify: { type: "string" },
         preset: { type: "string" },
         "threat-pack-dir": { type: "string" },
+        "skills-for": { type: "string" },
         harness: { type: "string" },
         recipe: { type: "string" },
         credential: { type: "string" },
@@ -710,6 +722,7 @@ export async function main(argv, io) {
         preset: values.preset,
         harness: values.harness,
         threatPackDir: values["threat-pack-dir"],
+        skillsFor: values["skills-for"],
       },
       force: Boolean(values.force),
       yes: Boolean(values.yes),
@@ -1003,8 +1016,18 @@ async function upgrade(values, { cwd, runner, openRepo, prompt, stdout, stderr }
     );
     return 2;
   }
+  let skillsFor;
+  if (values["skills-for"] !== undefined) {
+    const parsed = parseSkillsFor(values["skills-for"]);
+    if (parsed.error) {
+      stderr(parsed.error);
+      return 2;
+    }
+    skillsFor = parsed.value;
+  }
   stdout(`agent-kit upgrade ${VERSION}`);
   return runUpgrade({
+    skillsFor,
     cwd,
     runner,
     tag,

@@ -15,7 +15,7 @@ export const REVIEW_FACTORY_RULES =
   "\nSeverity (the Factory's review Stage). The Factory counts the open\nfindings above nit on this head, and the review passes only when none\nis open. Start the body of every finding that is a nit, and only a nit,\nwith the exact words `nit:` as its first line: a style or naming\npreference, or a small wording fix, that no reader would be misled by.\nA body that does not start so is a finding above nit, whatever its\naxis. Do not mark a finding a nit to get the review through.\n";
 
 /** The Kit-owned files the review reads from the default branch (all under Kit-owned paths). */
-export const REVIEW_SKILL = ".claude/skills/code-review/SKILL.md";
+export const REVIEW_SKILL = ".agents/skills/code-review/SKILL.md";
 export const REVIEW_THREADS_SCRIPT = ".github/agent-runtime/review-threads.mjs";
 export const REVIEW_TRUSTED_READS = Object.freeze([REVIEW_SKILL, REVIEW_THREADS_SCRIPT]);
 

@@ -85,7 +85,7 @@ const HEADER_PROMPT = ".github/agent-factory/planner-header-prompt.md";
  * Every Kit-owned path the engine reads through `ctx.readTrusted`: each is read from the default
  * branch's remote head, so it must be merged there. `init --factory --engine orchestrate` writes
  * them all (they are under the Kit-owned paths `.github/agent-pipeline/`, `.github/agent-factory/`,
- * `.github/security-audit/`, `.claude/skills/security-audit/`, `.claude/skills/code-review/` and
+ * `.github/security-audit/`, `.agents/skills/security-audit/`, `.agents/skills/code-review/` and
  * `.github/agent-runtime/`). The Consumer's Threat pack
  * (`THREAT_MODEL`, `FINDINGS_LEDGER`) is read the same way but is the Consumer's own, so it is not here.
  */

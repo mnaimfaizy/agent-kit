@@ -336,9 +336,9 @@ Only **closed-out** run folders older than the setting are deleted: those with a
 `/orchestrate --dashboard` builds one page from the Run Records in `<run_dir>/records/` and from the Sink the config's `records.sink` names, if any, and prints a `file://` link to it. Open it by clicking the link: the skill never launches a browser, and never hosts the page (your team may, as **Hosting it yourself** below says). The page is a single HTML file with no outside request, so it also works offline, and it holds no credential.
 
 ```bash
-node .claude/skills/orchestrate/records.mjs dashboard                # tmp/orchestrate/dashboard.html
-node .claude/skills/orchestrate/records.mjs dashboard --repo github.com/acme/widgets   # opens on that repository
-node .claude/skills/orchestrate/records.mjs dashboard --local-logs   # also dashboard.local.html
+node .agents/skills/orchestrate/records.mjs dashboard                # tmp/orchestrate/dashboard.html
+node .agents/skills/orchestrate/records.mjs dashboard --repo github.com/acme/widgets   # opens on that repository
+node .agents/skills/orchestrate/records.mjs dashboard --local-logs   # also dashboard.local.html
 ```
 
 - **What it reads.** Your local records, and the Sink in `records.sink`, nothing else. You need only read access to the Sink (for `github`, Contents: read), so you can be given read-only access to see the dashboard. For an `s3` Sink that is `ListBucket` and `GetObject` on `records/`, from the same environment variables, and a refused list of `records/` is retried with your repository's prefix, with a warning that other repositories are not shown. For a `gitlab` Sink that is the Reporter role: it lists `records/` with the repository tree (recursive, paginated) and reads with Repository Files raw. The build checks the Sink is private before it reads; a Sink that has turned public shows a warning, and the read goes ahead. A Sink that cannot be read (it does not exist, or you have no access) is one warning, and the page is built from your local records. Records the build fetched are kept in `tmp/orchestrate/records-cache/`, so a rebuild fetches only new ones.
@@ -363,7 +363,7 @@ Without `--local-logs` the page holds no prose, because a Run Record holds none.
 At `go` and `go autonomous` the Chief of Staff gives you a `file://` link to `board.html`, in the run folder beside `board.md`. Open it and leave it open: the Chief of Staff rewrites it each time it rewrites the board, and the page reloads itself about every 15 seconds. It is a file, so it works in every harness, with no server.
 
 ```bash
-node .claude/skills/orchestrate/records.mjs board tmp/orchestrate/<run> --heartbeat 10   # rewrites board.html, prints its link
+node .agents/skills/orchestrate/records.mjs board tmp/orchestrate/<run> --heartbeat 10   # rewrites board.html, prints its link
 ```
 
 - **Kanban.** Planned, Needs you, Running, Checking, Landed and Merged. Each card shows its exact state, how long it has been in it and its Ruling badges. A wait that is the run's own, such as approving the plan or merging, is a card in Needs you.
@@ -375,7 +375,7 @@ node .claude/skills/orchestrate/records.mjs board tmp/orchestrate/<run> --heartb
 - **An optional server.** Where you can run a process, start one for updates to the second, from the repository's root. It binds to 127.0.0.1 only, prints its address and runs until you stop it (Ctrl-C); `--port <n>` picks the port. It pushes each new Run Event to the page, your Delegations' own steps included, and can raise a browser notification for a new wait once you click its button. `/dashboard` there is the past-runs dashboard, rebuilt on each request from your local records and the Sink records an earlier build cached; it reads no Sink. When you stop the server, its page says so and gives the address of `board.html`, which keeps working (a browser will not open a file from a served page). Nothing needs the server. Details: [RUN.md](../skills/orchestrate/RUN.md#the-optional-server).
 
   ```bash
-  node .claude/skills/orchestrate/records.mjs serve tmp/orchestrate/<run> --heartbeat 10   # prints http://127.0.0.1:<port>/
+  node .agents/skills/orchestrate/records.mjs serve tmp/orchestrate/<run> --heartbeat 10   # prints http://127.0.0.1:<port>/
   ```
 
 - **Never hosted.** The drawer shows your Activity Logs, which can quote private issue text and command output. The page holds them only from your run folder, with credentials redacted, and says so: do not share the file. A hosted board would be an upload, and there is none. Why: [DESIGN.md](../skills/orchestrate/DESIGN.md#the-live-board-is-a-file-the-page-reloads-never-hosted).

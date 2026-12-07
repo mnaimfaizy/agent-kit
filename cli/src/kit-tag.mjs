@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { REPO_PATTERN } from "./checks/result.mjs";
 import { firstLine } from "./exec.mjs";
-import { parseKitOwnedManifest } from "./kit-owned-paths.mjs";
+import { canonicalSkills, parseKitOwnedManifest } from "./kit-owned-paths.mjs";
 import { caseCollisions, checkSafePath, fileDirConflicts } from "./safe-paths.mjs";
 import { FIRST_MANIFEST_TAG, isReleaseTag } from "./tags.mjs";
 
@@ -230,7 +230,21 @@ export function openKitRepo({ runner, repo, serverUrl = DEFAULT_SERVER, remoteUr
     const manifestEntries = parseKitOwnedManifest(manifest, { forDeletion });
     mappings = manifestEntries.filter((e) => e.source !== e.destination);
     const kitOwnedPaths = manifestEntries.map((e) => e.destination);
-    return { repo, tag, commit, serverUrl, kitOwnedPaths, readFile, treeHash, listFiles, readBlob };
+    // The Portable skills in the canonical .agents/skills/ (format 3 on): the
+    // ones a Harness with its own skill folder links to (ADR 0052).
+    const skills = canonicalSkills(manifestEntries);
+    return {
+      repo,
+      tag,
+      commit,
+      serverUrl,
+      kitOwnedPaths,
+      skills,
+      readFile,
+      treeHash,
+      listFiles,
+      readBlob,
+    };
   };
 
   /**

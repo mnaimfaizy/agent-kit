@@ -174,7 +174,16 @@ export function planFactoryInit({ runner, root, snap, answers, engine, force, pl
     const clash = caseCollisions(writes.map((w) => w.path));
     if (clash.length)
       throw new Refusal(`Two files differ only in case: ${clash[0].join(" and ")}.`);
-    return { deletes: kit.deletes, writes, rewrites, conflicts, unchanged: kit.unchanged };
+    return {
+      deletes: kit.deletes,
+      writes,
+      rewrites,
+      conflicts,
+      unchanged: kit.unchanged,
+      links: kit.links ?? [],
+      unlinks: kit.unlinks ?? [],
+      skillsFor: kit.skillsFor ?? [],
+    };
   } catch (e) {
     if (e instanceof BlueprintError) throw new Refusal(e.message);
     throw e;
@@ -292,6 +301,8 @@ export async function runFactoryInit({
       out(`  ${w.path}`);
     }
     for (const w of plan.rewrites) out(`  ${w.path} (Guarded-path lines added)`);
+    for (const l of plan.links) out(`  ${l.path} -> ${l.target} (skill link)`);
+    for (const l of plan.unlinks) out(`  ${l} (skill link removed)`);
     if (plan.conflicts.length) {
       out(`--force: overwriting ${plan.conflicts.length} existing path(s):`);
       for (const c of listed(plan.conflicts)) out(`  ${c}`);

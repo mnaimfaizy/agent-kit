@@ -9,10 +9,12 @@
 import assert from "node:assert/strict";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -26,6 +28,7 @@ import { main } from "../cli/src/cli.mjs";
 import { RUNTIME_CLIS, runnerFor, systemRunner } from "../cli/src/exec.mjs";
 import { DEPENDABOT_BLOCK, manualSteps, parseAnswer } from "../cli/src/init.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
+import { symlinkProblem } from "../cli/src/skill-links.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readRepo = (p) => readFileSync(join(repoRoot, p), "utf8");
@@ -48,6 +51,8 @@ const SHIPPED = "v1.0.0-alpha.26";
 const CODEX_PLAN = "v1.0.0-alpha.27";
 // The kit's own layout from ADR 0049: Portable skills in skills/, mapped by a format-2 manifest.
 const MAPPED = "v1.0.0-alpha.28";
+// Maps Portable skills into the canonical .agents/skills/ (format 3, ADR 0052).
+const CANON = "v1.0.0-alpha.29";
 const GIT_ID = [
   "-c",
   "user.name=t",
@@ -232,6 +237,14 @@ before(() => {
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "skills/ layout");
   git(kit, "tag", "-a", MAPPED, "-m", MAPPED);
+  writeTree(kit, {
+    "kit-owned-paths.txt":
+      "# manifest\nformat-3: update the CLI first\n" +
+      "skills/code-review/ -> .agents/skills/code-review/\n.github/agent-runtime/\n",
+  });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "canonical .agents/skills/");
+  git(kit, "tag", "-a", CANON, "-m", CANON);
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -276,6 +289,7 @@ async function init(dir, args = FULL, extra = {}) {
 }
 
 const read = (dir, p) => readFileSync(join(dir, p), "utf8");
+const CAN_LINK = symlinkProblem({ runner: systemRunner, root: process.cwd() }) === null;
 
 describe("init: both flows from flags", () => {
   let dir;
@@ -402,6 +416,89 @@ describe("init: a tag that maps Portable skills from skills/ (format 2)", () => 
     assert.match(res.text, /PASS {2}Kit-owned paths match the pinned tag/);
   });
 });
+
+describe(
+  "init: canonical .agents/skills/ and the Claude Code links (format 3)",
+  {
+    skip: !CAN_LINK && "no symbolic links here",
+  },
+  () => {
+    const entry = (dir, p) => {
+      let st;
+      try {
+        st = lstatSync(join(dir, p));
+      } catch {
+        return null;
+      }
+      if (st.isSymbolicLink()) return readlinkSync(join(dir, p)).replace(/\\/g, "/");
+      return st.isDirectory() ? "folder" : "file";
+    };
+
+    it("--skills-for codex copies each skill once into .agents/skills/ and writes nothing in .claude/", async () => {
+      const dir = makeConsumer();
+      const res = await init(dir, ["--tag", CANON, ...FULL.slice(2), "--skills-for", "codex"]);
+      assert.equal(res.code, 0, res.text);
+      assert.equal(
+        read(dir, ".agents/skills/code-review/SKILL.md"),
+        "# code review from skills/\n",
+      );
+      assert.equal(entry(dir, ".claude"), null);
+      assert.match(res.text, /Portable skills for: codex/);
+    });
+
+    it("--skills-for claude-code also links .claude/skills/<name> into .agents/skills/, and doctor agrees", async () => {
+      const dir = makeConsumer();
+      const res = await init(dir, [
+        "--tag",
+        CANON,
+        ...FULL.slice(2),
+        "--skills-for",
+        "claude-code",
+      ]);
+      assert.equal(res.code, 0, res.text);
+      assert.equal(entry(dir, ".claude/skills/code-review"), "../../.agents/skills/code-review");
+      assert.equal(entry(dir, ".agents/skills/code-review"), "folder");
+      assert.match(res.text, /PASS {2}Kit-owned paths match the pinned tag.*1 skill link/);
+      assert.match(res.text, /Wrote \d+ file\(s\) and 1 skill link\(s\)\./);
+    });
+
+    it("defaults to --harness plus the harnesses whose folder the repository has", async () => {
+      const dir = makeConsumer({ ".claude/settings.json": "{}\n" });
+      const res = await init(dir, ["--tag", CANON, ...FULL.slice(2)]);
+      assert.equal(res.code, 0, res.text);
+      assert.match(res.text, /Portable skills for: claude-code \(--skills-for to change\)/);
+      assert.equal(entry(dir, ".claude/skills/code-review"), "../../.agents/skills/code-review");
+      const bare = makeConsumer();
+      const codex = await init(bare, ["--tag", CANON, ...FULL.slice(2), "--harness", "codex"]);
+      assert.match(codex.text, /Portable skills for: codex \(/);
+      assert.equal(entry(bare, ".claude"), null);
+    });
+
+    it("refuses a skill of the Consumer's own at a Kit-owned name in .agents/skills/, unless --force", async () => {
+      const dir = makeConsumer({ ".agents/skills/code-review/SKILL.md": "# mine\n" });
+      const res = await init(dir, ["--tag", CANON, ...FULL.slice(2), "--skills-for", "codex"]);
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.text, /\.agents\/skills\/code-review\/ \(Kit-owned path\)/);
+      assert.equal(read(dir, ".agents/skills/code-review/SKILL.md"), "# mine\n");
+    });
+
+    it("refuses to write the links when git keeps links as plain files, and changes nothing", async () => {
+      const dir = makeConsumer();
+      git(dir, "config", "core.symlinks", "false");
+      const res = await init(dir, [
+        "--tag",
+        CANON,
+        ...FULL.slice(2),
+        "--skills-for",
+        "claude-code",
+      ]);
+      assert.equal(res.code, 1, res.text);
+      assert.match(res.text, /REFUSED {2}The skill links in \.claude\/skills\/ cannot be written/);
+      assert.match(res.text, /Developer Mode/);
+      assert.equal(entry(dir, ".agents"), null);
+    });
+  },
+);
 
 describe("init: choices", () => {
   it("fills placeholders from the original text: an actor called main stays main", async () => {

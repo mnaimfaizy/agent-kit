@@ -270,7 +270,7 @@ describe("--verify is local only, and its flags go together", () => {
 
   it("refuses a skill whose DEEP.md has no Verification run section, before any runtime", async () => {
     const dir = verifyRepo({
-      committed: { ".claude/skills/security-audit/DEEP.md": "# Deep scan procedure marker\n" },
+      committed: { ".agents/skills/security-audit/DEEP.md": "# Deep scan procedure marker\n" },
     });
     const res = await run(dir, verifyArgs(), { host: verifyHost() });
     assert.equal(res.code, 1, res.text);

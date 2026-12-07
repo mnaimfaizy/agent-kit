@@ -148,8 +148,9 @@ def test_the_caller_contract() -> None:
     }
     assert contract["inputs"]["pr_number"]["required"] is True
     assert contract["inputs"]["trigger_label"]["default"] == "agent:address-review"
-    # A Consumer copies the skill into .claude/skills/; Agent-kit itself passes its source in skills/ (ADR 0049).
-    assert contract["inputs"]["skill_path"]["default"] == ".claude/skills/address-pr-review/SKILL.md"
+    # A Consumer copies the skill into the canonical .agents/skills/ (ADR 0052); Agent-kit itself
+    # passes its source in skills/ (ADR 0049).
+    assert contract["inputs"]["skill_path"]["default"] == ".agents/skills/address-pr-review/SKILL.md"
     assert contract["inputs"]["skill_path"]["required"] is False
     assert contract["inputs"]["kill_switch"]["type"] == "boolean"
     # Manual unless the Caller passes exactly `auto`.

@@ -183,8 +183,8 @@ test("the brief is built from the default branch's files and the fenced diff, an
   assert.deepEqual(
     [...read].sort(),
     [
-      ".claude/skills/security-audit/SKILL.md",
-      ".claude/skills/security-audit/report-format.md",
+      ".agents/skills/security-audit/SKILL.md",
+      ".agents/skills/security-audit/report-format.md",
       ".github/security-audit/prompt.md",
       "security/findings-ledger.md",
       "security/threat-model.md",
@@ -443,8 +443,8 @@ test("the report parser and the advisory follow publish-draft-advisory.sh", () =
 
 test("every trusted file the audit brief reads is in TRUSTED_READS, bar the Consumer's Threat pack", () => {
   for (const path of [
-    ".claude/skills/security-audit/SKILL.md",
-    ".claude/skills/security-audit/report-format.md",
+    ".agents/skills/security-audit/SKILL.md",
+    ".agents/skills/security-audit/report-format.md",
     ".github/security-audit/prompt.md",
   ]) {
     assert.ok(TRUSTED_READS.includes(path), path);

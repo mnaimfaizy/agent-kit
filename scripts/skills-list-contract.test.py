@@ -10,10 +10,10 @@ Adding or deleting a skill fails it until every list follows, and the
 failure names each list that is missing a skill or lists an extra one. It never
 rewrites docs. The lists:
 
-- `kit-owned-paths.txt`: one `skills/<name>/ -> .claude/skills/<name>/` line per skill;
-- `docs/adopt.md`: one `` - `.claude/skills/<name>/` `` bullet per skill under
+- `kit-owned-paths.txt`: one `skills/<name>/ -> .agents/skills/<name>/` line per skill (ADR 0052);
+- `docs/adopt.md`: one `` - `.agents/skills/<name>/` `` bullet per skill under
   "Copy Kit-owned paths from the same tag";
-- `README.md`: the backticked names in the `` `.claude/skills/` `` row under "What ships";
+- `README.md`: the backticked names in the `` `.agents/skills/` `` row under "What ships";
 - `docs/install-skills.md`: the first table with a header cell
   that is exactly `agent-kit-scope` (backticks optional). Each row's first cell
   is `` `<name>` `` or `` [`<name>`](link) ``, and its scope cell is `user` or
@@ -78,26 +78,26 @@ def declared_scopes(root: Path, folders: list[str]) -> dict[str, object]:
     return scopes
 
 
-KIT_OWNED_SKILL = re.compile(r"^skills/([^/ ]+)/ -> \.claude/skills/([^/ ]+)/$")
+KIT_OWNED_SKILL = re.compile(r"^skills/([^/ ]+)/ -> \.agents/skills/([^/ ]+)/$")
 
 
 def kit_owned_skills(root: Path) -> list[str]:
-    """The skills kit-owned-paths.txt maps, by Consumer name; an unmapped `.claude/skills/` line counts too."""
+    """The skills kit-owned-paths.txt maps, by Consumer name; an unmapped `.agents/skills/` line counts too."""
     names = []
     for line in (root / "kit-owned-paths.txt").read_text(encoding="utf-8").splitlines():
         m = KIT_OWNED_SKILL.match(line)
         if m:
             names.append(m.group(2))
-        elif line.startswith(".claude/skills/") and line.endswith("/"):
-            names.append(line[len(".claude/skills/") : -1])
+        elif line.startswith(".agents/skills/") and line.endswith("/"):
+            names.append(line[len(".agents/skills/") : -1])
     return names
 
 
 ADOPT_SECTION = "## Copy Kit-owned paths from the same tag"
-ADOPT_SKILL_BULLET = re.compile(r"^- `\.claude/skills/([^`/]+)/`", re.MULTILINE)
+ADOPT_SKILL_BULLET = re.compile(r"^- `\.agents/skills/([^`/]+)/`", re.MULTILINE)
 INSTALL_SKILLS = Path("docs") / "install-skills.md"
 README_SECTION = "## What ships"
-README_SKILLS_ROW = re.compile(r"^\| `\.claude/skills/` +\|(.*)\|\s*$", re.MULTILINE)
+README_SKILLS_ROW = re.compile(r"^\| `\.agents/skills/` +\|(.*)\|\s*$", re.MULTILINE)
 
 
 def section(text: str, heading: str) -> str | None:
@@ -170,7 +170,7 @@ def skills_list_problems(root: Path) -> list[str]:
     lists = [
         ("kit-owned-paths.txt", kit_owned_skills(root), ""),
         ("docs/adopt.md copy list", adopt_skills(root), f"no '{ADOPT_SECTION}' section"),
-        ("README.md What ships row", readme_skills(root), "no `.claude/skills/` row under What ships"),
+        ("README.md What ships row", readme_skills(root), "no `.agents/skills/` row under What ships"),
     ]
     # A renamed or deleted page fails here as "not found": the gate never skips it.
     table = install_scope_table(root) if (root / INSTALL_SKILLS).is_file() else None
@@ -214,23 +214,23 @@ def make_repo(root: Path, scopes: dict[str, str]) -> Path:
     for name, scope in scopes.items():
         write_skill(root, name, scope)
     (root / "kit-owned-paths.txt").write_text(
-        "# comment\n\nformat-2: x\n"
-        + "".join(f"skills/{n}/ -> .claude/skills/{n}/\n" for n in scopes)
+        "# comment\n\nformat-3: x\n"
+        + "".join(f"skills/{n}/ -> .agents/skills/{n}/\n" for n in scopes)
         + ".github/agent-runtime/\n",
         encoding="utf-8",
     )
     (root / "docs").mkdir()
-    bullets = "".join(f"- `.claude/skills/{n}/` — note\n" for n in scopes)
+    bullets = "".join(f"- `.agents/skills/{n}/` — note\n" for n in scopes)
     (root / "docs" / "adopt.md").write_text(
         f"# Adopt\n\n## Copy Kit-owned paths from the same tag\n\nIntro.\n\n{bullets}"
-        "- `.github/agent-runtime/`\n\n## Next\n\n- `.claude/skills/not-this-section/`\n",
+        "- `.github/agent-runtime/`\n\n## Next\n\n- `.agents/skills/not-this-section/`\n",
         encoding="utf-8",
     )
     names = ", ".join(f"`{n}`" for n in scopes)
     (root / "README.md").write_text(
         "# Kit\n\n## What ships\n\n| Path | Purpose |\n| --- | --- |\n"
         "| `.github/agent-runtime/` | Hook `x`. Copy. |\n"
-        f"| `.claude/skills/` | **Portable skills**: {names}. Each ships a `SKILL.md`. Copy. |\n",
+        f"| `.agents/skills/` | **Portable skills**: {names}. Each ships a `SKILL.md`. Copy. |\n",
         encoding="utf-8",
     )
     write_install_table(root, {n: str(s) for n, s in scopes.items()})
@@ -311,7 +311,7 @@ def test_gate_reads_frontmatter_delimiters_with_trailing_whitespace(tmp_path: Pa
 def test_gate_names_a_skill_listed_twice(tmp_path: Path) -> None:
     root = make_repo(tmp_path, {"alpha": "user", "beta": "repo"})
     with (root / "kit-owned-paths.txt").open("a", encoding="utf-8") as f:
-        f.write("skills/alpha/ -> .claude/skills/alpha/\n")
+        f.write("skills/alpha/ -> .agents/skills/alpha/\n")
     assert skills_list_problems(root) == ["kit-owned-paths.txt lists alpha twice"]
 
 
