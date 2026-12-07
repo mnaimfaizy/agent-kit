@@ -96,10 +96,11 @@ Commands:
              the next bar is met. Reads only; posts nothing.
              factory dashboard: a read-only page on 127.0.0.1 for one
              repository, from the tracker alone and a read-only token: what is
-             running now (live and overdue Claims, pending Stage checks, the Engine
-             lease or the Kill switch), today against the Daily cap, recent
-             pauses, refusals and escalations, and the report's analytics. Polls and pushes changes to the
-             page; --once writes one HTML file instead. Posts nothing.
+             running now (live and overdue Claims, pending Stage checks, the
+             Engine lease or the Kill switch), today against the Daily cap,
+             recent pauses, refusals and escalations, and the report's
+             analytics. Polls and pushes changes to the page; --once writes
+             one HTML file instead. Posts nothing.
              factory stop: stops the Factory at once, as gh run cancel would:
              cancels every queued or running run of the Dispatcher and the
              Stage Callers. Releases no Claim; never sets the Kill switch.
