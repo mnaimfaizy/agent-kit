@@ -63,4 +63,4 @@ The same as JSON:
 
 ## Tests
 
-The contract suites live in the kit's own tests (`tests/skills/address-pr-review/` in the Agent-kit repository), which a copy of the skill does not carry. `adapter.test.mjs` covers the lookup order, the defaults and each problem class; `response.test.mjs` covers RESPONSE.md's schema against good and bad files under `fixtures/responses/`.
+The contract suites live in the kit's own tests (`tests/skills/address-pr-review/` in the Agent-kit repository), which a copy of the skill does not carry. `adapter.test.mjs` covers the lookup order, the defaults and each problem class; `response.test.mjs` covers RESPONSE.md's schema against good and bad files under `fixtures/responses/` there.
