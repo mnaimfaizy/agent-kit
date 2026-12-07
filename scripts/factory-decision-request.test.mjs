@@ -230,24 +230,29 @@ const answeredWith = (answer, body = request(1)) =>
 test("a bare option number picks that option: 1 approves the plan, 2 does not", () => {
   for (const given of ["1", "1.", "  1  "]) {
     const read = answeredWith(given);
-    assert.equal(read.answers[0].answer, "Yes: build it as planned.", given);
+    assert.equal(read.answers[0].reading, "Yes: build it as planned.", given);
     assert.ok(read.affirmative, given);
   }
   const no = answeredWith("2");
-  assert.equal(no.answers[0].answer, "No: plan again, with my answer as the feedback.");
+  assert.equal(no.answers[0].reading, "No: plan again, with my answer as the feedback.");
   assert.ok(!no.affirmative);
+  assert.equal(no.answers[0].answer, "2", "what the person wrote is kept");
+  assert.equal(
+    renderAnsweredBrief(no),
+    "Q1: Build this plan?\nA1: No: plan again, with my answer as the feedback.",
+  );
 });
 
 test("a number with no such option, or text that only starts with one, is the person's own words", () => {
   for (const given of ["3", "0", "1 file is enough, but rename it", "1, but narrower", "1.5"]) {
     const read = answeredWith(given);
-    assert.equal(read.answers[0].answer, given);
+    assert.equal(read.answers[0].reading, given);
     assert.ok(!read.affirmative, given);
   }
 });
 
 test("each question's number picks from its own options, in a request the planner wrote", () => {
-  const question = (question, options) => ({
+  const asking = (question, options) => ({
     question,
     options,
     recommendation: "r",
@@ -259,7 +264,7 @@ test("each question's number picks from its own options, in a request the planne
     kinds: ["questions"],
     title: "t",
     intro: "i",
-    questions: [question("First?", ["a", "b"]), question("Second?", ["c", "d", "e"])],
+    questions: [asking("First?", ["a", "b"]), asking("Second?", ["c", "d", "e"])],
   }).replace(/\n/g, "\r\n");
   const read = readAnswers(
     [
@@ -269,7 +274,7 @@ test("each question's number picks from its own options, in a request the planne
     { isEngine, writers: ["maintainer"] },
   );
   assert.deepEqual(
-    read.answers.map((a) => a.answer),
+    read.answers.map((a) => a.reading),
     ["b", "e"],
   );
 });
