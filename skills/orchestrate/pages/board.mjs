@@ -18,7 +18,7 @@
  */
 
 import { CAUSE_INFO, chip, duration } from "./dashboard.mjs";
-import { esc, shell } from "./shell.mjs";
+import { esc, shell, statusRole } from "./shell.mjs";
 
 export const COLUMNS = Object.freeze([
   "Planned",
@@ -69,6 +69,9 @@ export const HEARTBEAT_MINUTES = 10;
 export const STALE_INTERVALS = 2;
 /** The page reloads itself this often. */
 export const RELOAD_SECONDS = 15;
+
+/** A Kanban column shows this many cards, oldest first; the rest are behind "+n more". */
+export const COLUMN_CARDS = 4;
 
 const FEED_SIZE = 40;
 const ms = (iso) => Date.parse(iso);
@@ -441,16 +444,25 @@ export function eventText(e) {
 
 const stamp = (iso) =>
   `<time class="nowrap" datetime="${esc(iso)}">${esc(iso.slice(11, 19))}Z</time>`;
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+/** An age (decision 10): "4m 10s ago" within 24 hours, then the short date, "3 Dec 10:00 UTC". */
+const ago = (iso, now) => {
+  const d = new Date(ms(iso));
+  return now - ms(iso) < 86_400_000
+    ? `${duration((now - ms(iso)) / 1000)} ago`
+    : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.toISOString().slice(11, 16)} UTC`;
+};
 const since = (iso, now) =>
   `<span class="age" data-since="${esc(iso)}">${esc(duration((now - ms(iso)) / 1000))}</span>`;
-const stateTag = (text) => `<span class="state">${esc(text)}</span>`;
+const stateTag = (text) =>
+  `<span class="state ak-pill ak-role-${statusRole(text)}">${esc(text)}</span>`;
 
 function waitLine(w, now) {
   return `<span class="wait-how">${esc(howText(w))}</span> · <span class="muted">waiting ${since(w.openedAt, now)}</span>`;
 }
 
 function rulingBadge(r) {
-  return `<a class="state ruling" href="#open=r:${esc(r.id)}">${esc(r.id)} ${esc(r.verdict)}</a>`;
+  return `<a class="state ruling ak-pill ak-role-${statusRole(r.verdict)}" href="#open=r:${esc(r.id)}">${esc(r.id)} ${esc(r.verdict)}</a>`;
 }
 
 function card(d, now) {
@@ -486,13 +498,14 @@ function runWaitCard(w, now) {
 function banner(model) {
   const { open, now } = model;
   if (!open.length) return `<div class="needs none" id="needs">Nothing waits on you.</div>`;
-  const rows = open
+  const rows = [...open]
+    .sort((a, b) => ms(a.openedAt) - ms(b.openedAt))
     .map(
       (w) =>
         `<li data-wait="${esc(w.id)}">${w.cause ? chip(w.cause) : stateTag(w.state)} <b>${esc(waitTitle(w))}</b>${w.delegation ? ` <a href="#open=d:${esc(w.delegation)}">${esc(w.delegation)}</a>` : ` <span class="muted">(the run)</span>`} · ${waitLine(w, now)}</li>`,
     )
     .join("");
-  return `<div class="needs" id="needs"><b>${open.length} ${open.length === 1 ? "thing waits" : "things wait"} on you</b><ul>${rows}</ul></div>`;
+  return `<div class="needs" id="needs"><p class="needs-head"><b>${open.length} ${open.length === 1 ? "thing waits" : "things wait"} on you</b> <span class="muted small">oldest first</span></p><ul>${rows}</ul></div>`;
 }
 
 function drawerFor(id, title, html) {
@@ -602,7 +615,7 @@ function links(model, { dashboardHref, sharedBoardHref }) {
 
 const FAVICON = (count) =>
   `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${count ? "#b4410a" : "#3b5bdb"}"/><text x="16" y="23" font-size="20" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#fff">${count || "✓"}</text></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${count ? "#975c07" : "#0369a1"}"/><text x="16" y="23" font-size="20" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#fff">${count || "✓"}</text></svg>`,
   )}`;
 
 const staleText = (model, ago) =>
@@ -633,17 +646,32 @@ const BOARD_SCRIPT = `
   show();
   addEventListener("keydown", (e) => { if (e.key === "Escape" && location.hash.startsWith("#open=")) location.hash = "#/"; });
   const fmt = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? h + "h " + m + "m" : m ? m + "m " + (s % 60) + "s" : s + "s"; };
+  const pausedNow = () => { try { return sessionStorage.getItem("ak-paused") === "1"; } catch { return false; } };
   const tick = () => {
     document.querySelectorAll("[data-since]").forEach((el) => { el.textContent = fmt((Date.now() - Date.parse(el.dataset.since)) / 1000); });
     const old = document.querySelector(".stale-warning");
     const stale = data.staleAfterMs && !data.closed && data.lastEventAt && Date.now() - Date.parse(data.lastEventAt) > data.staleAfterMs;
-    if (stale && !old) {
-      const el = document.createElement("div");
-      el.className = "banner stale-warning";
+    document.querySelectorAll("[data-ago]").forEach((el) => {
+      const t = Date.parse(el.dataset.ago), d = new Date(t);
+      el.textContent = Date.now() - t < 86400000 ? fmt((Date.now() - t) / 1000) + " ago" : d.getUTCDate() + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[d.getUTCMonth()] + " " + d.toISOString().slice(11, 16) + " UTC";
+    });
+    // Stale is attention; three heartbeat intervals without word is severe (decision 02).
+    const role = stale && Date.now() - Date.parse(data.lastEventAt) > data.heartbeatMinutes * 3 * 60000 ? "severe" : "attention";
+    if (stale) {
+      const el = old || document.createElement("div");
+      el.className = "banner stale-warning ak-banner ak-role-" + role;
       el.setAttribute("role", "alert");
-      el.textContent = document.querySelector("main").dataset.lateText.replace("{ago}", fmt((Date.now() - Date.parse(data.lastEventAt)) / 1000));
-      document.querySelector("main").prepend(el);
-    } else if (!stale && old) old.remove();
+      const text = document.querySelector("main").dataset.lateText.replace("{ago}", fmt((Date.now() - Date.parse(data.lastEventAt)) / 1000));
+      const mark = document.createElement("i"), body = document.createElement("span");
+      mark.className = "ak-mark"; body.className = "ak-banner__body"; body.textContent = text;
+      el.replaceChildren(mark, body);
+      if (!old) document.querySelector("main").prepend(el);
+    } else if (old) old.remove();
+    const word = document.getElementById("refresh-state");
+    if (word && !data.closed && !pausedNow()) {
+      word.textContent = stale ? "Stale" : "Live";
+      word.closest(".ak-refresh").className = "ak-refresh ak-role-" + (stale ? role : "success");
+    }
   };
   tick();
   setInterval(tick, 30000);
@@ -651,7 +679,26 @@ const BOARD_SCRIPT = `
     const saved = JSON.parse(sessionStorage.getItem("orchestrate-board-scroll") || "null");
     if (saved) { window.scrollTo(0, saved.page); drawers.forEach((d) => { d.scrollTop = saved.drawer; }); sessionStorage.removeItem("orchestrate-board-scroll"); }
   } catch {}
+  // Pause: kept for this tab in sessionStorage, so the hash stays the drawer's. A paused page
+  // does not reload; Resume reloads it once.
+  const pause = document.getElementById("pause");
+  const showPause = () => {
+    if (!pause) return;
+    const on = pausedNow();
+    pause.textContent = on ? "Resume" : "Pause";
+    pause.setAttribute("aria-pressed", String(on));
+    const state = document.getElementById("refresh-state");
+    if (state && on) state.textContent = "Paused";
+  };
+  pause?.addEventListener("click", () => {
+    const on = !pausedNow();
+    try { sessionStorage.setItem("ak-paused", on ? "1" : "0"); } catch {}
+    if (on) showPause(); else location.reload();
+  });
+  showPause();
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && document.activeElement?.closest(".ak-tip")) document.activeElement.blur(); });
   const reload = () => {
+    if (pausedNow()) return;
     try { sessionStorage.setItem("orchestrate-board-scroll", JSON.stringify({ page: scrollY, drawer: document.querySelector(".drawer.on")?.scrollTop ?? 0 })); } catch {}
     location.reload();
   };
@@ -712,7 +759,7 @@ const script = (live) => BOARD_SCRIPT.replace("__TAIL__", () => (live ? LIVE_TAI
 /** What only the served page holds: the notify button, and what to say once the server stops. */
 const liveParts = (
   live,
-) => `<p><button type="button" id="notify" hidden>Notify me of new waits</button></p>
+) => `<p><button type="button" class="ak-btn ak-btn--sm" id="notify" hidden>Notify me of new waits</button></p>
 <div class="banner server-stopped" role="alert" hidden>The server stopped, so this page no longer updates. The file board keeps working: open <code id="file-board">${esc(live.file)}</code> <button type="button" data-copy="file-board">Copy</button> (a browser does not let a served page open a file).</div>
 <div class="banner server-trouble" role="alert" hidden>The server cannot build the board from the run folder, so this page is out of date. Reload it to see why.</div>
 <script type="application/json" id="board-live">${JSON.stringify(live).replaceAll("<", "\\u003c")}</script>
@@ -739,14 +786,27 @@ export function renderBoard(
 ) {
   const { run, now } = model;
   const columns = COLUMNS.map((name) => {
-    const cards = model.delegations.filter((d) => d.column === name).map((d) => card(d, now));
+    const cards = model.delegations
+      .filter((d) => d.column === name)
+      .sort((a, b) => ms(a.sinceAt) - ms(b.sinceAt))
+      .map((d) => card(d, now));
     const runWaits =
       name === "Needs you"
-        ? model.open.filter((w) => !w.delegation).map((w) => runWaitCard(w, now))
+        ? model.open
+            .filter((w) => !w.delegation)
+            .sort((a, b) => ms(a.openedAt) - ms(b.openedAt))
+            .map((w) => runWaitCard(w, now))
         : [];
     // Needs you counts what waits on the human, as the banner and the tab title do: one card may hold two waits.
     const count = name === "Needs you" ? model.open.length : cards.length;
-    return `<section class="col" data-column="${esc(name)}"><h2>${esc(name)} <span class="n">${count}</span></h2>${[...runWaits, ...cards].join("\n") || `<p class="muted small">Nothing here.</p>`}</section>`;
+    const all = [...runWaits, ...cards];
+    // A column shows four cards, oldest first, then the rest one click away.
+    const shown = all.slice(0, COLUMN_CARDS).join("\n");
+    const rest = all.slice(COLUMN_CARDS);
+    const more = rest.length
+      ? `\n<details class="more"><summary>+${rest.length} more · show all</summary>\n${rest.join("\n")}\n</details>`
+      : "";
+    return `<section class="col" data-column="${esc(name)}"><h2>${esc(name)} <span class="n">${count}</span></h2>${shown ? shown + more : `<p class="muted small">Nothing here.</p>`}</section>`;
   }).join("\n");
 
   const rulings =
@@ -762,23 +822,53 @@ export function renderBoard(
 
   const count = model.open.length;
   const title = `${count ? `(${count}) ` : ""}Run ${run.id ?? ""}`.trim();
+  // Stale is attention; three heartbeat intervals without word is severe (decision 02).
+  const lateMs = model.stale ? model.now - ms(model.lastEventAt) : 0;
+  const staleRole = lateMs > model.heartbeatMinutes * 3 * 60_000 ? "severe" : "attention";
   const stale = model.stale
-    ? `<div class="banner stale-warning" role="alert">${esc(staleText(model, duration((model.now - ms(model.lastEventAt)) / 1000)))}</div>`
+    ? `<div class="banner stale-warning ak-banner ak-role-${staleRole}" role="alert"><i class="ak-mark"></i><span class="ak-banner__body">${esc(staleText(model, duration(lateMs / 1000)))}</span></div>`
     : "";
-  const body = `${stale}${live ? liveParts(live) : ""}${banner(model)}
+  const facts = [
+    ["Run", esc(run.id ?? "unknown")],
+    run.spec ? ["Spec", `#${esc(run.spec)}`] : null,
+    run.tickets.length ? ["Tickets", run.tickets.map((t) => `#${esc(t)}`).join(", ")] : null,
+    ["Authority", esc(run.authority)],
+    [
+      "Heartbeat",
+      model.heartbeatMinutes ? `every ${esc(model.heartbeatMinutes)} min` : "none armed",
+    ],
+    ["Rebuild", `<code>${esc(rebuild)}</code>`],
+  ].filter(Boolean);
+  const thisRun = `<section class="panel this-run"><h2>This run</h2><dl class="dl">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
+  const body = `${stale}${live ? liveParts(live) : ""}
+<div class="board-top${rulings ? "" : " single"}">${banner(model)}${rulings}</div>
 ${links(model, { dashboardHref, sharedBoardHref })}
-<div class="board-layout"><div class="kanban">${columns}</div>
-<div class="side">${feed}${rulings}</div></div>
+<h2 class="board-title">${model.delegations.length} ${model.delegations.length === 1 ? "Delegation" : "Delegations"}</h2>
+<div class="kanban">${columns}</div>
+<div class="board-layout">${feed}${thisRun}</div>
 ${model.delegations.map((d) => delegationDrawer(d, model, logs)).join("\n")}
 ${model.rulings.map(rulingDrawer).join("\n")}
 ${runDrawer(model, logs)}
 <script type="application/json" id="board-data">${JSON.stringify(dataOf(model)).replaceAll("<", "\\u003c")}</script>`;
+  const marker = top
+    ? `<span class="ak-tip" tabindex="0" aria-describedby="private-note"><span class="ak-pill ak-role-attention">private file</span><span class="ak-tip__text" role="tooltip" id="private-note">${esc(top)}</span></span>`
+    : "";
+  const [refreshRole, refreshWord] = run.closed
+    ? ["neutral", "Closed"]
+    : model.stale
+      ? [staleRole, "Stale"]
+      : ["success", "Live"];
+  const refresh = `<span class="ak-refresh ak-role-${refreshRole}" role="status"><i class="ak-mark"></i><b id="refresh-state">${refreshWord}</b> · ${
+    model.lastEventAt
+      ? `last word <time data-ago="${esc(model.lastEventAt)}" datetime="${esc(model.lastEventAt)}">${esc(ago(model.lastEventAt, now))}</time>`
+      : "no Run Event yet"
+  } ${run.closed ? "" : `<button type="button" class="ak-btn ak-btn--sm" id="pause" aria-pressed="false">Pause</button>`}</span>`;
   return shell({
     title,
     brand: title,
     builtAt,
     rebuild: `<code>${esc(rebuild)}</code>`,
-    banner: top,
+    controls: `${marker}${refresh}`,
     nav: [],
     home: "/",
     head: `<link rel="icon" href="${esc(FAVICON(count))}">`,

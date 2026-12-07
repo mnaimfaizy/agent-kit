@@ -2,8 +2,9 @@
  * The one page shell of the orchestrate pages: the document, the header with
  * when the page was built and how to rebuild it, an optional banner, and the
  * small script that shows one page at a time by its hash. The past-runs
- * dashboard uses it now; the live board uses it later, with the same
- * stylesheet (`shared.css`, beside this file).
+ * dashboard and the live board use it. Their look is the shared dashboard
+ * theme (`theme.css`, beside this file; docs/design/dashboard-foundation/README.md)
+ * with the pages' own layer over it (`shared.css`), which uses its tokens only.
  *
  * Pages are `<section class="page" id="<route>">` blocks. Everything is
  * static HTML: the script only shows, filters, copies and downloads, so the
@@ -12,7 +13,67 @@
 
 import { readFileSync } from "node:fs";
 
-export const STYLE = readFileSync(new URL("./shared.css", import.meta.url), "utf8");
+/** The shared dashboard theme: tokens and `ak-` components, byte for byte. */
+export const THEME = readFileSync(new URL("./theme.css", import.meta.url), "utf8");
+/** The pages' own layer over the theme. */
+export const PAGE_STYLE = readFileSync(new URL("./shared.css", import.meta.url), "utf8");
+/** What a page inlines: the theme, then its own layer. */
+export const STYLE = `${THEME}\n${PAGE_STYLE}`;
+
+/**
+ * The status vocabulary: every state word the pages draw, and its role (theme.css's
+ * `.ak-role-*`: a colour and a shape). A word not listed is drawn neutral, and the tests fail.
+ */
+export const STATUS_ROLES = Object.freeze({
+  // Not started, set aside or ended without a result.
+  planned: "neutral",
+  dropped: "neutral",
+  void: "neutral",
+  abandoned: "neutral",
+  reported: "neutral",
+  "not uploaded": "neutral",
+  // At work.
+  running: "accent",
+  pending: "accent",
+  open: "accent",
+  "sent back": "accent",
+  "sent-back": "accent",
+  // Went well.
+  landed: "success",
+  pass: "success",
+  passed: "success",
+  "qa-pass": "success",
+  success: "success",
+  verified: "success",
+  "ready to merge": "success",
+  upheld: "success",
+  // Finished.
+  merged: "done",
+  reviewed: "done",
+  analysed: "done",
+  "analysis-delivered": "done",
+  "review-delivered": "done",
+  // Needs a person, or only partly done.
+  waiting: "attention",
+  parked: "attention",
+  "awaiting ruling review": "attention",
+  "needs re-review": "attention",
+  unreviewed: "attention",
+  "partly-merged": "attention",
+  // Probably stuck, or reversed.
+  stalled: "severe",
+  overturned: "severe",
+  // Failed.
+  crashed: "danger",
+  fail: "danger",
+  failed: "danger",
+  failure: "danger",
+  "qa-fail": "danger",
+  error: "danger",
+});
+
+/** A state as a status pill: its word, and its role's shape and colour. */
+export const statusRole = (word) => STATUS_ROLES[String(word)] ?? "neutral";
 
 /** Escape text for HTML, attribute values included. */
 export const esc = (value) =>
@@ -74,11 +135,18 @@ const SCRIPT = `
   };
   addEventListener("hashchange", route);
   route();
-  try { const t = localStorage.getItem("orchestrate-theme"); if (t) root.dataset.theme = t; } catch {}
-  document.getElementById("theme")?.addEventListener("click", () => {
-    const dark = getComputedStyle(root).getPropertyValue("--bg").trim() === "#131416";
-    root.dataset.theme = dark ? "light" : "dark";
-    try { localStorage.setItem("orchestrate-theme", root.dataset.theme); } catch {}
+  // The theme toggle: System, Light or Dark, kept in this browser. System sets no attribute.
+  const store = () => { try { return localStorage; } catch { return null; } };
+  const theme = (t) => {
+    if (t === "light" || t === "dark") root.dataset.theme = t; else delete root.dataset.theme;
+    document.querySelectorAll("[data-theme-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeChoice === (t || "system"))));
+  };
+  theme(store()?.getItem("ak-theme") ?? store()?.getItem("orchestrate-theme"));
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-theme-choice]");
+    if (!b) return;
+    store()?.setItem("ak-theme", b.dataset.themeChoice);
+    theme(b.dataset.themeChoice);
   });
   const text = (id) => document.getElementById(id)?.textContent ?? "";
   document.addEventListener("click", (e) => {
@@ -113,7 +181,8 @@ const SCRIPT = `
 `;
 
 /**
- * @param {{title: string, brand?: string, head?: string, mainAttributes?: string, script?: string, builtAt: string, rebuild: string, banner?: string | null, nav: {href: string, label: string}[], switcher?: string, home?: string | null, aliases?: Record<string, string>, pages: {id: string, html: string}[]}} options
+ * @param {{title: string, brand?: string, head?: string, mainAttributes?: string, script?: string, builtAt: string, rebuild: string, banner?: string | null, controls?: string, nav: {href: string, label: string}[], switcher?: string, home?: string | null, aliases?: Record<string, string>, pages: {id: string, html: string}[]}} options
+ *   `controls` is HTML (already escaped) for the header, before the theme toggle.
  *   `rebuild` is HTML (already escaped), shown after "Rebuild:". `switcher` is HTML
  *   (already escaped) for the header; `home` is the page id the document opens on
  *   when its address names none. `aliases` maps a route prefix to the one it stands for.
@@ -123,6 +192,7 @@ export function shell({
   builtAt,
   rebuild,
   banner = null,
+  controls = "",
   nav,
   switcher = "",
   home = null,
@@ -147,7 +217,7 @@ ${banner ? `<div class="banner" role="note">${esc(banner)}</div>\n` : ""}<header
   ${nav.map((n) => `<a href="${esc(n.href)}">${esc(n.label)}</a>`).join("\n  ")}
   ${switcher ? `${switcher}\n  ` : ""}<span class="grow"></span>
   <span class="built">Built ${esc(builtAt)}. Rebuild: ${rebuild}</span>
-  <button id="theme" type="button" title="Light or dark">◐</button>
+  ${controls ? `${controls}\n  ` : ""}<div class="ak-theme" role="group" aria-label="Theme">${["system", "light", "dark"].map((t) => `<button type="button" data-theme-choice="${t}" aria-pressed="${t === "system"}">${t[0].toUpperCase()}${t.slice(1)}</button>`).join("")}</div>
 </header>
 <main class="main"${mainAttributes ? ` ${mainAttributes}` : ""}>
 ${pages.map((p) => p.html).join("\n")}

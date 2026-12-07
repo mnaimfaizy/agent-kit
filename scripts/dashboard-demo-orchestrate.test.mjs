@@ -223,7 +223,11 @@ describe("the Orchestrate dashboard demo", () => {
       assert.ok(verdicts?.length >= 4, "parseLedger's verdict pattern was not found");
       const shown = boards().join("\n");
       for (const v of verdicts)
-        assert.match(shown, new RegExp(`class="state ruling"[^>]*>R\\d+ ${v}<`), `no ${v} Ruling`);
+        assert.match(
+          shown,
+          new RegExp(`class="state ruling[ "][^>]*>R\\d+ ${v}<`),
+          `no ${v} Ruling`,
+        );
     });
   });
 
@@ -250,14 +254,14 @@ describe("the Orchestrate dashboard demo", () => {
   });
 
   it("shows a stale heartbeat, and fresh ones without the warning", () => {
-    const warning = '<div class="banner stale-warning" role="alert">';
-    assert.ok(page("2026-12-01-33/board.html").includes(warning));
+    const warning = /<div class="banner stale-warning[ "][^>]*role="alert">/;
+    assert.match(page("2026-12-01-33/board.html"), warning);
     for (const fresh of ["2026-12-01-spec-600", "2026-12-01-spec-700"]) {
       const html = page(`${fresh}/board.html`);
-      assert.ok(!html.includes(warning), `${fresh} is fresh`);
+      assert.doesNotMatch(html, warning, `${fresh} is fresh`);
       assert.match(html, /"closed":false/);
     }
-    assert.ok(!page("2026-12-01-33/board-no-heartbeat.html").includes(warning));
+    assert.doesNotMatch(page("2026-12-01-33/board-no-heartbeat.html"), warning);
   });
 
   it("names no path on this machine", () => {

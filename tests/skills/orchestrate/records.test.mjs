@@ -2799,32 +2799,47 @@ describe("dashboard: colour means cause", () => {
     }
   });
 
-  it("the stylesheet gives each cause one colour, and no page element carries a colour of its own", async () => {
+  it("the stylesheet gives each avoidable cause its own chart colour, the by-design causes one quiet grey, and no page element a colour of its own", async () => {
     const dir = await readyToBuild();
     await dashboard(dir);
     const html = page(dir);
     const css = html.match(/<style>([\s\S]*?)<\/style>/)[1];
-    const colours = Object.keys(CAUSES).map((cause) => {
-      const m = css.match(new RegExp(`\\.c-${cause}\\s*\\{[^}]*--cause:\\s*(#[0-9a-f]{6})`, "i"));
+    // Decision 03: the eight avoidable causes take the eight chart colours; the two by-design
+    // causes share --cause-quiet, and teammate-blocker is hatched besides.
+    const colour = (cause) => {
+      const m = css.match(
+        new RegExp(`\\.c-${cause}\\b[^{]*\\{[^}]*--cause:\\s*var\\((--[a-z0-9-]+)\\)`),
+      );
       assert.ok(m, `${cause} has a colour`);
-      return m[1].toLowerCase();
-    });
-    assert.equal(new Set(colours).size, colours.length, "no two causes share a colour");
+      return m[1];
+    };
+    const avoidable = Object.keys(CAUSES).filter((c) => CAUSES[c] === "avoidable");
+    const chart = avoidable.map(colour);
+    for (const token of chart) assert.match(token, /^--chart-\d$/);
+    assert.equal(new Set(chart).size, chart.length, "no two avoidable causes share a colour");
+    for (const cause of Object.keys(CAUSES).filter((c) => CAUSES[c] !== "avoidable")) {
+      assert.equal(colour(cause), "--cause-quiet", cause);
+    }
+    assert.match(css, /\.c-teammate-blocker\{background-image:var\(--hatch\)\}/);
     assert.doesNotMatch(
       body(html),
       /#(?:[0-9a-f]{6}|[0-9a-f]{8})\b|rgb\(|hsl\(|style="[^"]*(?:color|fill|stroke|background)/i,
     );
   });
 
-  it("states are grey: a state chip never carries a cause class", async () => {
+  it("states get role colours, never a cause's: a state is a status pill from the vocabulary", async () => {
     const dir = await readyToBuild();
     await dashboard(dir);
     const html = body(page(dir));
     const states = [...html.matchAll(/<span class="([^"]*\bstate\b[^"]*)"/g)].map((m) => m[1]);
     assert.ok(states.length > 0);
-    for (const cls of states) assert.doesNotMatch(cls, /\bc-|\bcause\b/);
-    const css = page(dir).match(/<style>([\s\S]*?)<\/style>/)[1];
-    assert.match(css, /\.state\s*\{[^}]*var\(--grey\)/);
+    for (const cls of states) {
+      assert.doesNotMatch(cls, /\bc-|\bcause\b/);
+      assert.match(
+        cls,
+        /\bak-pill ak-role-(neutral|accent|success|done|attention|severe|danger)\b/,
+      );
+    }
   });
 });
 
@@ -3220,7 +3235,7 @@ describe("dashboard: local and sink copies", () => {
     const html = body(page(dir));
     const tagged = [
       ...html.matchAll(
-        /<span class="state not-uploaded">not uploaded<\/span> <code>([^<]+)<\/code>/g,
+        /<span class="state not-uploaded ak-pill ak-role-neutral">not uploaded<\/span> <code>([^<]+)<\/code>/g,
       ),
     ].map((m) => m[1]);
     assert.ok(tagged.includes("/orchestrate --upload 2026-11-10-tickets-7"), tagged.join());
@@ -3517,6 +3532,27 @@ describe("dashboard: the Repository switcher and the pages", () => {
     for (const ns of [NS_A, NS_B]) assert.match(chart.split("</svg>")[0], new RegExp(ns));
     assert.match(all, /data-table="recent-runs"/);
     assert.match(all, /data-tree/);
+  });
+
+  it("has an Avoidable tile, summed from the Run Records' summaries, in neutral colours", async () => {
+    const { dir, transport, files } = await readyToRead();
+    await build(dir, transport);
+    const records = [...files]
+      .filter(([path]) => path.endsWith(".json") && !path.endsWith("oops.json"))
+      .map(([, text]) => JSON.parse(text).summary);
+    const avoidable = records.reduce((sum, s) => sum + s.avoidable, 0);
+    const steps = records.reduce((sum, s) => sum + s.human_steps, 0);
+    const tile = section(body(page(dir)), "/").match(
+      /<div class="kpi" data-kpi="avoidable">([\s\S]*?)<\/div>/,
+    );
+    assert.ok(tile, "the All repositories page has the tile");
+    assert.equal(
+      tile[1],
+      `<b>${avoidable}</b><span>avoidable, ${Math.round((avoidable / steps) * 100)}% of human steps</span>`,
+    );
+    // No limit defines it, so it carries no role and no cause colour.
+    assert.doesNotMatch(tile[0], /ak-role|c-|ak-pill/);
+    assert.match(section(body(page(dir)), `/repo/${NS_A}`), /data-kpi="avoidable"/);
   });
 
   it("shows the warnings on the Repository page too, where the page opens", async () => {
@@ -5061,8 +5097,9 @@ describe("board: writing board.html", () => {
     await board(dir, [], { until: "2026-11-19T03:05:00Z" });
     const { html } = await board(dir, [], { until: "2026-11-19T03:05:00Z" });
     const style = (page) => page.match(/<style>([\s\S]*?)<\/style>/)[1];
+    const theme = readFileSync(join(SKILL, "pages", "theme.css"), "utf8");
     const shared = readFileSync(join(SKILL, "pages", "shared.css"), "utf8");
-    assert.equal(style(html), shared);
+    assert.equal(style(html), `${theme}\n${shared}`);
     assert.match(html, /<header class="top">/);
   });
 
@@ -5126,7 +5163,7 @@ describe("board: the spec-344 stream replayed", () => {
     const { html } = await board(dir, [], { until: "2026-11-19T03:35:00Z" });
     const running = column(html, "Running");
     assert.match(running, /data-delegation="d350" data-state="running"/);
-    assert.match(running, /<span class="state">running<\/span>/);
+    assert.match(running, /<span class="state ak-pill ak-role-accent">running<\/span>/);
     assert.match(running, /data-since="2026-11-19T03:33:20Z">1m 40s</);
   });
 
@@ -5405,7 +5442,7 @@ describe("board: the drawer", () => {
     // States with durations: planned, running, landed.
     assert.match(
       drawer,
-      /<span class="state">planned<\/span>[\s\S]*<span class="state">running<\/span>[\s\S]*<span class="state">landed<\/span>/,
+      /<span class="state ak-pill ak-role-neutral">planned<\/span>[\s\S]*<span class="state ak-pill ak-role-accent">running<\/span>[\s\S]*<span class="state ak-pill ak-role-success">landed<\/span>/,
     );
     assert.match(drawer, /8m 28s/); // running 03:33:20 to 03:41:48
     // Its wait, closed, with how long it lasted.
@@ -5515,7 +5552,10 @@ describe("board: Rulings, in an autonomous run only", () => {
       html,
       /<section class="panel rulings" id="rulings"><h2>Rulings <span class="n">1 unreviewed<\/span>/,
     );
-    assert.match(html, /<a class="state ruling" href="#open=r:R1">R1 unreviewed<\/a>/);
+    assert.match(
+      html,
+      /<a class="state ruling ak-pill ak-role-attention" href="#open=r:R1">R1 unreviewed<\/a>/,
+    );
     assert.match(column(html, "Landed"), /data-delegation="d350"[\s\S]*?R1 unreviewed/);
   });
 
@@ -5541,7 +5581,13 @@ describe("board: Rulings, in an autonomous run only", () => {
       .replace(/<style[\s\S]*?<\/style>/g, "")
       .replace(/<script[\s\S]*?<\/script>/g, "");
     assert.doesNotMatch(text, /<form|<input|<textarea|<select/);
-    assert.doesNotMatch(text.replace(/<button id="theme"[^>]*>.*?<\/button>/, ""), /<button/);
+    // The buttons it has only change the view: the theme, pausing the reload, notifications and
+    // copying the rebuild command. None of them writes or answers anything.
+    const viewOnly =
+      /<button type="button" (?:data-theme-choice="(?:system|light|dark)"|class="ak-btn ak-btn--sm" id="(?:pause|notify)"|data-copy="[^"]+")[^>]*>[\s\S]*?<\/button>/g;
+    assert.match(text, /data-theme-choice="system"/);
+    assert.match(text, /id="pause"/);
+    assert.doesNotMatch(text.replace(viewOnly, ""), /<button/);
   });
 
   it("has no Rulings section in a run that is not autonomous", async () => {
@@ -5561,23 +5607,23 @@ describe("board: a quiet run and a stopped one", () => {
     const { html } = await board(dir, ["--heartbeat", "5"], { until: "2026-11-19T04:00:00Z" });
     assert.match(
       html,
-      /<div class="banner stale-warning" role="alert">Stale: the last heartbeat or Run Event was 33m 20s ago, and the heartbeat is every 5 min\./,
+      /<div class="banner stale-warning ak-banner ak-role-severe" role="alert"><i class="ak-mark"><\/i><span class="ak-banner__body">Stale: the last heartbeat or Run Event was 33m 20s ago, and the heartbeat is every 5 min\./,
     );
   });
 
   it("does not warn when the last Run Event is fresh", async () => {
     const dir = replayed(LAST);
     const { html } = await board(dir, ["--heartbeat", "5"], { until: "2026-11-19T03:30:00Z" });
-    assert.doesNotMatch(html, /class="banner stale-warning"/);
+    assert.doesNotMatch(html, /class="banner stale-warning[ "]/);
   });
 
   it("allows one missed firing before it warns", async () => {
     const dir = replayed(LAST);
     // 3m 30s after... the last event is 03:26:40Z; 5-minute heartbeat; under 10m is within two intervals.
     const near = await board(dir, ["--heartbeat", "5"], { until: "2026-11-19T03:35:40Z" });
-    assert.doesNotMatch(near.html, /class="banner stale-warning"/);
+    assert.doesNotMatch(near.html, /class="banner stale-warning[ "]/);
     const far = await board(dir, ["--heartbeat", "5"], { until: "2026-11-19T03:37:00Z" });
-    assert.match(far.html, /class="banner stale-warning"/);
+    assert.match(far.html, /class="banner stale-warning[ "]/);
   });
 
   it("takes its default from the board page's one constant (D7)", async () => {
@@ -5595,7 +5641,7 @@ describe("board: a quiet run and a stopped one", () => {
   it("uses the 10 minute default of HARNESSES.md when none is given", async () => {
     const dir = replayed(LAST);
     const quiet = await board(dir, [], { until: "2026-11-19T03:40:00Z" });
-    assert.doesNotMatch(quiet.html, /class="banner stale-warning"/);
+    assert.doesNotMatch(quiet.html, /class="banner stale-warning[ "]/);
     const stopped = await board(dir, [], { until: "2026-11-19T04:00:00Z" });
     assert.match(stopped.html, /the heartbeat is every 10 min/);
   });
@@ -5604,11 +5650,11 @@ describe("board: a quiet run and a stopped one", () => {
     const none = await board(replayed(LAST), ["--heartbeat", "none"], {
       until: "2026-11-20T04:00:00Z",
     });
-    assert.doesNotMatch(none.html, /class="banner stale-warning"/);
+    assert.doesNotMatch(none.html, /class="banner stale-warning[ "]/);
     const closed = await board(replayed("2026-11-19T06:30:00Z"), [], {
       until: "2026-11-21T00:00:00Z",
     });
-    assert.doesNotMatch(closed.html, /class="banner stale-warning"/);
+    assert.doesNotMatch(closed.html, /class="banner stale-warning[ "]/);
   });
 
   const heartbeat = (dir, iso) =>
@@ -5624,7 +5670,7 @@ describe("board: a quiet run and a stopped one", () => {
       until: "2026-11-19T04:00:00Z",
     });
     assert.equal(result.code, 0, result.out);
-    assert.doesNotMatch(html, /class="banner stale-warning"/);
+    assert.doesNotMatch(html, /class="banner stale-warning[ "]/);
     assert.match(html, /"lastEventAt":"2026-11-19T03:55:00Z"/);
     // A heartbeat is not news: it never shows in the feed.
     const feed = /<section class="panel feed">[\s\S]*?<\/section>/.exec(html)[0];

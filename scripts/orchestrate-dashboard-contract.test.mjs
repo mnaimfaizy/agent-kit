@@ -133,10 +133,11 @@ describe("RUN.md: the past-runs dashboard", () => {
     assert.match(text, /the Key page says what each cause, kind and mark means/);
   });
 
-  it("says colour means cause, every chip says avoidable or by design, and states are grey", () => {
-    assert.match(text, /Colour means `cause`, and nothing else/);
+  it("says colour means cause, every chip says avoidable or by design, and a state is a role pill", () => {
+    assert.match(text, /Colour means `cause` in charts and cause lists/);
     assert.match(text, /Every chip names its cause and says avoidable or by design/);
-    assert.match(text, /States, such as an outcome or a CI result, are grey/);
+    assert.match(text, /A state, such as an outcome or a CI result, is a pill whose role colour/);
+    assert.match(text, /`STATUS_ROLES` in `pages\/shell\.mjs`/);
   });
 
   it("keeps prose out of dashboard.html, and puts it, with the banner, only in the separate local file", () => {
@@ -173,7 +174,8 @@ describe("DESIGN.md and docs/orchestrate.md say what it does and why", () => {
       text,
       /never into `dashboard\.html`, so the file a person shares by habit is the safe one/,
     );
-    assert.match(text, /Colour means `cause` and nothing else/);
+    assert.match(text, /In charts and cause lists colour means `cause`/);
+    assert.match(text, /the role colours are not the cause colours/);
     assert.match(text, /The page shell and the stylesheet are one module of their own/);
   });
 
