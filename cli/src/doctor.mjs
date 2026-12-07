@@ -217,6 +217,7 @@ export function runDoctor({
 
     // A checkout with no Factory is checked exactly as before.
     const factory = hasFactory(root);
+    const engine = factory ? engineOf(diskReads(root)) : null;
     if (factory) results.push(...guardedFactoryFiles({ root, tag: pins.tag }));
 
     if (mode === "ci") {
@@ -236,7 +237,7 @@ export function runDoctor({
       }
     } else {
       // Only the Workflow engine's Factory keeps the App key in an environment.
-      const publishEnvironment = factory && engineOf(diskReads(root)) === "workflow";
+      const publishEnvironment = engine === "workflow";
       results.push(
         ...localChecks({
           runner,
@@ -258,7 +259,7 @@ export function runDoctor({
             runner,
             cwd,
             info,
-            engine: engineOf(diskReads(root)),
+            engine,
             guard: guarded,
             now,
           }),

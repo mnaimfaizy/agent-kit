@@ -654,6 +654,19 @@ describe("github-app and a key in the factory-publish environment (#726)", () =>
     assert.doesNotMatch(text(r), REPO_COPY);
   });
 
+  it("asks nothing of a job outside the Factory that cannot use the key", () => {
+    // Neither input, as the warning advises, or the key alone, which resolves empty there.
+    for (const secrets of [[], [APP_KEY]]) {
+      const callers = {
+        ...BUILD,
+        "agent.yml": caller({ jobs: ["review-response"], secrets }),
+      };
+      const r = factory({ callers }).check("github-app");
+      assert.equal(r.status, "pass", text(r));
+      assert.match(text(r), /agent\.yml:review-response.*pushes with the job token/);
+    }
+  });
+
   it("claims no failure there when the organization's secrets could not be read", () => {
     const r = factory({ callers: OUTSIDE, hiddenOrganization: true }).check("github-app");
     assert.equal(r.status, "skip", text(r));

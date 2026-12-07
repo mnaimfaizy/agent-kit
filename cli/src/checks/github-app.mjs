@@ -4,7 +4,7 @@
 // `app_private_key`. With both, the App's token makes the implement push and
 // pull request and the Review response push. Set together or not at all.
 // On a Factory the key may be a `factory-publish` environment secret instead,
-// which only the jobs of a Factory run can read.
+// which only a job that declares that environment can read.
 
 import { ENVIRONMENT } from "../factory/setup/command.mjs";
 import { parseWorkflowCallInputs } from "../workflow-call.mjs";
@@ -160,16 +160,18 @@ export function checkGitHubApp(opts) {
   for (const item of jobs) {
     const { stage, where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } = item;
     // A Factory's build runs on the Launcher whatever its harness.
-    const agentPushes = stage === "implement" && !item.factory;
+    const mayRunOnAction = stage === "implement" && !item.factory;
     if (hiddenWith || hiddenSecrets) {
       unchecked.push(`${where}: not checked: ${hiddenWith ?? hiddenSecrets}.`);
-    } else if (environmentOnly && !item.factory && passesId && passesKey && takes("app_id")) {
+    } else if (environmentOnly && !item.factory && takes("app_id") && (passesKey || !passesId)) {
+      // The key resolves empty here: with app_id the run fails, without it the job token pushes.
       const cannot = `${where}: not a Factory run, so it reads no ${ENVIRONMENT} environment secret`;
       if (orgNote) unchecked.push(`${cannot}. ${orgNote}`);
-      else keyless.push(`${cannot}: its runs fail with "GitHub App half set".`);
-    } else if (agentPushes && passesId === passesKey && unreadHarness?.(where)) {
+      else if (passesId) keyless.push(`${cannot}: its runs fail with "GitHub App half set".`);
+      else notes.push(`${cannot} and pushes with the job token.`);
+    } else if (mayRunOnAction && passesId === passesKey && unreadHarness?.(where)) {
       unchecked.push(`${where}: not checked: its harness could not be read.`);
-    } else if (agentPushes && passesId === passesKey && onAction(where)) {
+    } else if (mayRunOnAction && passesId === passesKey && onAction(where)) {
       // Half a pair still fails such a run, so that is left to the checks below.
       notes.push(
         `${where}: runs on claude-code-action, which pushes as the Claude GitHub App, ` +
@@ -230,7 +232,8 @@ export function checkGitHubApp(opts) {
   }
   if (environmentOnly) {
     notes.push(
-      `${APP_SECRET} is a ${ENVIRONMENT} environment secret: only a Factory run's jobs read it.`,
+      `${APP_SECRET} is a ${ENVIRONMENT} environment secret: only a job that declares that ` +
+        "environment reads it, as a Factory build's publish job does.",
     );
   }
   return result(ID, TITLE, "pass", summary, { details: notes });
