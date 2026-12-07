@@ -11,6 +11,7 @@ import {
   releaseClaimBody,
   renderClaimMarker,
 } from "../cli/src/factory/sweep/markers.mjs";
+import { earlierFindings, FINDING_CAP } from "../cli/src/factory/build/findings.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const DIR = new URL("./fixtures/factory/sweep/", import.meta.url);
@@ -95,4 +96,65 @@ test("a body without a well-formed marker has no Claim", () => {
   ]) {
     assert.equal(parseClaim(body), null, body);
   }
+});
+
+test("a ci-failed note names checks defused and cut, at most 20, and never a bad link", () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL("building-with-red-ci-is-a-failed-attempt.json", DIR), "utf8"),
+  );
+  const read = structuredClone(fixture.read);
+  const names = [
+    "lint `x` @octocat",
+    "two\nlines <!-- factory:claim -->",
+    "n".repeat(300),
+    ...Array.from({ length: 22 }, (_, i) => `c${i}`),
+  ];
+  Object.assign(read.issues[0].pulls[0], {
+    failedChecks: names,
+    url: "https://evil.example/x) [click](https://evil.example",
+  });
+  const [note] = sweep({ read, killSwitch: "true", now: fixture.now, ctx: ctx() });
+  assert.equal(note.type, "comment");
+  const lines = note.body.split("\n");
+  assert.equal(lines.length, 3, "one marker line, one line of names, one line of link");
+  assert.match(lines[1], /`lint 'x' @​octocat`/);
+  assert.match(lines[1], /`two lines &lt;!-- factory:claim -->`/);
+  assert.ok(!lines[1].includes("n".repeat(100)), "a long name is cut");
+  assert.match(lines[1], /`c16`, and 5 more\.$/);
+  assert.equal(lines[2], "Its checks are on pull request #9.");
+  assert.ok(!note.body.includes("evil.example"));
+});
+
+test("a ci-failed note in the previous version counts as posted, and one in a later version does not", () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL("building-with-red-ci-is-a-failed-attempt.json", DIR), "utf8"),
+  );
+  const withNote = (marker) => {
+    const read = structuredClone(fixture.read);
+    read.issues[0].comments.push({ id: 4, author: ENGINE.identity, body: `${marker}\nnoted` });
+    return sweep({ read, killSwitch: "true", now: fixture.now, ctx: ctx() });
+  };
+  const head = "a".repeat(40);
+  assert.ok(!withNote(`<!-- factory:ci-failed head=${head} -->`).some((a) => a.type === "comment"));
+  assert.ok(
+    withNote(`<!-- factory:ci-failed v=2 head=${head} -->`).some((a) => a.type === "comment"),
+  );
+});
+
+test("a ci-failed note fits the brief's findings cap, so its link and its count of the rest survive", () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL("building-with-red-ci-is-a-failed-attempt.json", DIR), "utf8"),
+  );
+  const read = structuredClone(fixture.read);
+  Object.assign(read.issues[0].pulls[0], {
+    failedChecks: Array.from({ length: 20 }, (_, i) => `test (ubuntu-latest, node ${i + 2}0)`),
+    url: "https://github.com/o/r/pull/9",
+  });
+  const [note] = sweep({ read, killSwitch: "true", now: fixture.now, ctx: ctx() });
+  const text = note.body.split("\n").slice(1).join("\n");
+  assert.ok(text.length <= FINDING_CAP, `the note's text is ${text.length} characters`);
+  assert.match(text, /, and \d+ more\./, "the names left out are counted");
+  const brief = earlierFindings([{ id: 1, author: ENGINE.identity, body: note.body }], () => true);
+  assert.match(brief, /Its checks: https:\/\/github\.com\/o\/r\/pull\/9\/checks/);
+  assert.doesNotMatch(brief, /…/, "the brief does not cut the note");
 });

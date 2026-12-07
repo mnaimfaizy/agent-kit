@@ -447,3 +447,126 @@ test("readChecks keeps when each check started, so the newest of a name can be t
   assert.match(calls[0].args.join(" "), /startedAt/);
   assert.match(calls[0].args.join(" "), /createdAt/);
 });
+
+test("readFailedChecks names only the failed checks and statuses of a head, the newest of each name, and nothing they say", () => {
+  const secret = "ghp_" + "A".repeat(36);
+  const { t, calls } = tracker(() =>
+    out({
+      data: {
+        repository: {
+          object: {
+            statusCheckRollup: {
+              state: "FAILURE",
+              contexts: {
+                pageInfo: { hasNextPage: false },
+                nodes: [
+                  {
+                    __typename: "CheckRun",
+                    name: "test",
+                    status: "COMPLETED",
+                    conclusion: "FAILURE",
+                    startedAt: "2026-12-02T09:00:00Z",
+                    summary: `token ${secret}`,
+                    text: `leaked ${secret}`,
+                  },
+                  {
+                    __typename: "CheckRun",
+                    name: "test",
+                    status: "COMPLETED",
+                    conclusion: "TIMED_OUT",
+                    startedAt: "2026-12-02T09:20:00Z",
+                  },
+                  {
+                    __typename: "CheckRun",
+                    name: "lint",
+                    status: "COMPLETED",
+                    conclusion: "FAILURE",
+                    startedAt: "2026-12-02T09:00:00Z",
+                  },
+                  {
+                    __typename: "CheckRun",
+                    name: "lint",
+                    status: "COMPLETED",
+                    conclusion: "SUCCESS",
+                    startedAt: "2026-12-02T09:30:00Z",
+                  },
+                  {
+                    __typename: "CheckRun",
+                    name: "build",
+                    status: "COMPLETED",
+                    conclusion: "SUCCESS",
+                  },
+                  { __typename: "CheckRun", name: "e2e", status: "IN_PROGRESS", conclusion: null },
+                  {
+                    __typename: "StatusContext",
+                    context: "ci/external",
+                    state: "ERROR",
+                    description: secret,
+                  },
+                  { __typename: "StatusContext", context: "deploy", state: "SUCCESS" },
+                ],
+              },
+            },
+          },
+        },
+      },
+    }),
+  );
+  const names = t.readFailedChecks(H);
+  assert.deepEqual(names, ["test", "ci/external"]);
+  assert.ok(!JSON.stringify(names).includes(secret), "no check output reaches the names");
+  assert.ok(calls[0].args.includes(`expr=${H}`), "the head is read by its sha");
+  assert.throws(() => t.readFailedChecks("main"), /not a commit sha/);
+  assert.throws(
+    () =>
+      tracker(() =>
+        out({ data: { repository: { object: { statusCheckRollup: null } } } }),
+      ).t.readFailedChecks(H),
+    /no checks/,
+  );
+});
+
+test("readFailedChecks tells same-named checks of different workflows apart, and a status from a check run", () => {
+  const run = (name, suite, conclusion, startedAt) => ({
+    __typename: "CheckRun",
+    name,
+    status: "COMPLETED",
+    conclusion,
+    startedAt,
+    checkSuite: { id: suite },
+  });
+  const { t, calls } = tracker(() =>
+    out({
+      data: {
+        repository: {
+          object: {
+            statusCheckRollup: {
+              state: "FAILURE",
+              contexts: {
+                pageInfo: { hasNextPage: false },
+                nodes: [
+                  // Workflow A's `build` failed; workflow B's later `build` passed.
+                  run("build", "suite-a", "FAILURE", "2026-12-02T10:00:00Z"),
+                  run("build", "suite-b", "SUCCESS", "2026-12-02T10:01:00Z"),
+                  // A re-run in the same suite: only the newest counts.
+                  run("lint", "suite-a", "FAILURE", "2026-12-02T10:00:00Z"),
+                  run("lint", "suite-a", "SUCCESS", "2026-12-02T10:05:00Z"),
+                  // A status that shares a check run's name is its own check.
+                  run("deploy", "suite-c", "SUCCESS", "2026-12-02T10:00:00Z"),
+                  {
+                    __typename: "StatusContext",
+                    context: "deploy",
+                    state: "FAILURE",
+                    createdAt: "2026-12-02T09:00:00Z",
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    }),
+  );
+  assert.deepEqual(t.readFailedChecks(H), ["build", "deploy"]);
+  assert.match(calls[0].args.join(" "), /checkSuite \{ id \}/, "each check run's suite is read");
+});

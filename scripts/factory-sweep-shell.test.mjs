@@ -34,6 +34,14 @@ function fakeTracker(issues, { failOn } = {}) {
       log("readHeadStatuses");
       return Object.fromEntries(shas.map((sha) => [sha, this.statuses[sha] ?? []]));
     },
+    // Each head's checks and statuses by name (#707); a thrown Error stands for an unread head.
+    checks: {},
+    readFailedChecks(sha) {
+      log("readFailedChecks", sha);
+      const checks = this.checks[sha];
+      if (checks instanceof Error) throw checks;
+      return (checks ?? []).filter((c) => c.state === "failure").map((c) => c.name);
+    },
     readState() {
       log("readState");
       return { issues: [...state.values()].map((i) => structuredClone(i)), truncated: [] };
@@ -839,4 +847,116 @@ test("comments are read only where a close can be planned: not in another state,
   const fork = rebuiltIssue();
   fork.pulls[1].fork = true;
   assert.equal(reads(fork), 0, "a fork's replacement reads nothing");
+});
+
+// Attempt 1's build pull request is red; issue 8's pull request, in review, is green.
+const redBuild = () => [
+  {
+    number: 7,
+    labels: ["factory:building"],
+    comments: [
+      {
+        id: 3,
+        author: BOT,
+        body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T12:15:00Z -->",
+      },
+    ],
+    pulls: [
+      {
+        number: 9,
+        state: "OPEN",
+        branch: "factory/7/attempt-1",
+        head: "a".repeat(40),
+        ci: "FAILURE",
+        fork: false,
+        url: "https://github.com/o/r/pull/9",
+      },
+    ],
+  },
+  {
+    number: 8,
+    labels: ["factory:building"],
+    comments: [],
+    pulls: [
+      {
+        number: 10,
+        state: "OPEN",
+        branch: "factory/8/attempt-1",
+        head: "b".repeat(40),
+        ci: "SUCCESS",
+        fork: false,
+      },
+    ],
+  },
+];
+
+test("red CI on a build head: the failed checks are read for that head only, and the note names them once (#707)", () => {
+  const tracker = fakeTracker(redBuild());
+  tracker.checks["a".repeat(40)] = [
+    { name: "test", kind: "check-run", state: "failure" },
+    { name: "ci/external", kind: "status", state: "failure" },
+    { name: "build", kind: "check-run", state: "success" },
+  ];
+  const engine = fakeEngine();
+  const first = sweepOnce(tracker, engine);
+  assert.deepEqual(
+    tracker.calls.filter((c) => c[0] === "readFailedChecks"),
+    [["readFailedChecks", "a".repeat(40)]],
+  );
+  assert.deepEqual(
+    first.results.filter((r) => r.action.issue === 7).map((r) => `${r.action.type}:${r.status}`),
+    ["comment:done", "release:done", "set-state:done"],
+  );
+  const note = tracker.state.get(7).comments.find((c) => c.body.includes("factory:ci-failed"));
+  assert.match(note.body, /^<!-- factory:ci-failed v=1 head=a{40} -->\n/);
+  assert.match(note.body, /The failed checks: `test`, `ci\/external`\./);
+  assert.ok(!note.body.includes("`build`"), "a passing check is left out");
+  assert.match(note.body, /Its checks: https:\/\/github\.com\/o\/r\/pull\/9\/checks$/);
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:planned"]);
+  sweepOnce(tracker, engine);
+  assert.equal(
+    tracker.state.get(7).comments.filter((c) => c.body.includes("factory:ci-failed")).length,
+    1,
+  );
+});
+
+test("failed checks that cannot be read never hold up the move: the note says so and links the checks (#707)", () => {
+  const tracker = fakeTracker(redBuild());
+  tracker.checks["a".repeat(40)] = new Error("a".repeat(40) + " has more than 100 checks");
+  const lines = [];
+  const result = sweepOnce(tracker, fakeEngine(), { log: (l) => lines.push(l) });
+  assert.deepEqual(
+    result.results.filter((r) => r.action.issue === 7).map((r) => `${r.action.type}:${r.status}`),
+    ["comment:done", "release:done", "set-state:done"],
+  );
+  const note = tracker.state.get(7).comments.find((c) => c.body.includes("factory:ci-failed"));
+  assert.match(note.body, /The failed checks could not be read\./);
+  assert.match(note.body, /pull\/9\/checks$/);
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:planned"]);
+  assert.ok(
+    lines.some((l) => /#7: the failed checks of pull request #9 could not be read/.test(l)),
+  );
+});
+
+test("a red pull request of an earlier Attempt, left open while the rebuild runs, is not read every sweep (#707)", () => {
+  const [issue] = redBuild();
+  issue.comments = [
+    {
+      id: 3,
+      author: BOT,
+      body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T12:15:00Z released=failed -->",
+    },
+    {
+      id: 4,
+      author: BOT,
+      body: "<!-- factory:claim v=1 engine=workflow claim=b8 stage=build attempt=2 run=901 expires=2026-12-02T12:15:00Z -->",
+    },
+  ];
+  const tracker = fakeTracker([issue]);
+  sweepOnce(tracker, fakeEngine());
+  assert.deepEqual(
+    tracker.calls.filter((c) => c[0] === "readFailedChecks"),
+    [],
+  );
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:building"], "attempt 2 still builds");
 });

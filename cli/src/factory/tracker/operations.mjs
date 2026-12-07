@@ -94,6 +94,12 @@ export const OPERATIONS = Object.freeze({
     does: "The checks and statuses on a commit or branch tip, by name, each success, failure or pending.",
     github: "GraphQL `object(expression:) { ... on Commit { statusCheckRollup } }`.",
   },
+  "read-failed-checks": {
+    implemented: true,
+    does: "The names of the failed checks and statuses on a red build head, for the sweep's `ci-failed` note (#707): the newest of each check, names only.",
+    github:
+      "`read-checks` on the head sha (check runs grouped by `checkSuite { id }`), one call per red build head on the live build Claim's Attempt branch.",
+  },
   "update-branch": {
     implemented: true,
     does: "Merge the base into a pull request's branch, only if its head is the one the gate read.",

@@ -927,6 +927,12 @@ const OPERATIONS = Object.freeze({
     does: "The checks and statuses on a commit or branch tip, by name, each success, failure or pending.",
     github: "GraphQL `object(expression:) { ... on Commit { statusCheckRollup } }`.",
   },
+  "read-failed-checks": {
+    implemented: true,
+    does: "The names of the failed checks and statuses on a red build head, for the sweep's `ci-failed` note (#707): the newest of each check, names only.",
+    github:
+      "`read-checks` on the head sha (check runs grouped by `checkSuite { id }`), one call per red build head on the live build Claim's Attempt branch.",
+  },
   "update-branch": {
     implemented: true,
     does: "Merge the base into a pull request's branch, only if its head is the one the gate read.",
@@ -1326,7 +1332,7 @@ fragment F on Issue {
   subIssues(first: 1) { totalCount }
   comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
   timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
-  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
 }`;
 }
 
@@ -1396,6 +1402,8 @@ function parseReadResponse(data) {
           // The head commit's checks and statuses together: SUCCESS, FAILURE,
           // ERROR, PENDING or EXPECTED; null when it has none yet.
           ci: p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
+          // Its address: a `ci-failed` note links its checks (#707).
+          ...(typeof p.url === "string" && p.url ? { url: p.url } : {}),
         })),
       });
     }
@@ -1578,7 +1586,7 @@ function createGithubTracker({ gh, repo }) {
         "api",
         "graphql",
         "-f",
-        `query=query($owner: String!, $name: String!, $expr: String!) { repository(owner: $owner, name: $name) { object(expression: $expr) { ... on Commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state createdAt } } } } } } } }`,
+        `query=query($owner: String!, $name: String!, $expr: String!) { repository(owner: $owner, name: $name) { object(expression: $expr) { ... on Commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt checkSuite { id } } ... on StatusContext { context state createdAt } } } } } } } }`,
         "-f",
         `owner=${owner}`,
         "-f",
@@ -1600,6 +1608,9 @@ function createGithubTracker({ gh, repo }) {
                 ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(n.conclusion),
               ),
               ...(n.startedAt ? { at: n.startedAt } : {}),
+              // Its check suite (one workflow run or app): a re-run stays in it, and two
+              // workflows' jobs of the same name do not share one.
+              ...(n.checkSuite?.id ? { suite: n.checkSuite.id } : {}),
             }
           : {
               name: n.context,
@@ -1621,6 +1632,26 @@ function createGithubTracker({ gh, repo }) {
               : "failure",
         contexts,
       };
+    },
+
+    /**
+     * The names of the checks and statuses that failed on a head (#707): the newest of each
+     * check, in the order read. A check is a status's context, or a check run's name within
+     * its check suite, so a re-run replaces its earlier run and another workflow's job of the
+     * same name does not. Names only: no output, summary or annotation is read. Throws
+     * when the checks cannot be read (none recorded, more than 100), like `readChecks`.
+     */
+    readFailedChecks(sha) {
+      if (!/^[0-9a-f]{40}$/.test(String(sha)))
+        throw new Error(`not a commit sha: ${JSON.stringify(sha)}`);
+      const newest = new Map();
+      for (const c of tracker.readChecks(sha).contexts) {
+        const key = JSON.stringify([c.suite ?? null, c.name]);
+        const seen = newest.get(key);
+        if (!seen || (c.at && seen.at && c.at > seen.at)) newest.set(key, c);
+      }
+      const failed = [...newest.values()].filter((c) => c.state === "failure");
+      return [...new Set(failed.map((c) => c.name))];
     },
 
     /**
@@ -2835,7 +2866,7 @@ function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
 // ---- cli/src/factory/build/findings.mjs
 // What the next build Attempt is told about the earlier ones (spec #500,
 // Attempts and retries): the notes the engine itself left when a build, a
-// review or a check failed, in the order they were written. Pure: no IO.
+// review, a check or CI (#707) failed, in the order they were written. Pure: no IO.
 // Contract suite: scripts/factory-build-command.test.mjs.
 //
 // Only the engine's own comments count (anyone can type a marker), only those
@@ -2844,7 +2875,7 @@ function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
 
 const V = VERSION_PATTERN;
 const FINDING_NOTE = new RegExp(
-  `^<!-- factory:(?:build-failed${V} claim=[A-Za-z0-9._:+-]+|review-findings${V} head=[0-9a-f]{40}|check-failed${V} stage=(?:qa|security) head=[0-9a-f]{40}) -->\\n?`,
+  `^<!-- factory:(?:build-failed${V} claim=[A-Za-z0-9._:+-]+|review-findings${V} head=[0-9a-f]{40}|check-failed${V} stage=(?:qa|security) head=[0-9a-f]{40}|ci-failed${V} head=[0-9a-f]{40}) -->\\n?`,
 );
 
 /** The most notes the brief carries, newest last, and the most text of each. */
@@ -8496,6 +8527,46 @@ const supersededClosures = (issue, claims, isEngine, newest) => {
     }));
 };
 
+/** The marker of the engine's note that CI failed on a build head (#707). */
+const ciFailedMarker = (head) => `<!-- factory:ci-failed${VERSION_TOKEN} head=${head} -->`;
+
+/** The most failed checks a `ci-failed` note names, and the most text of each name. */
+const CI_FAILED_NAMES = 20;
+const CI_FAILED_NAME_CAP = 100;
+
+/**
+ * The engine's note that red CI failed a build Attempt: the names of the failed checks
+ * (names only, defused and cut: nothing a check printed), or that they could not be read,
+ * and a link to the pull request's checks. The next Attempt's brief carries it.
+ * `pull.failedChecks` is set by the shell only when the names were read.
+ */
+const ciFailedNote = (pull) => {
+  const names = Array.isArray(pull.failedChecks)
+    ? pull.failedChecks
+        .map((n) =>
+          untrustedText(String(n).replace(/\s+/g, " "), CI_FAILED_NAME_CAP).replaceAll("`", "'"),
+        )
+        .filter((n) => n !== "")
+    : [];
+  const url = String(pull.url ?? "");
+  const link = /^https:\/\/[^\s()<>]+\/pull\/\d+$/.test(url)
+    ? `Its checks: ${url}/checks`
+    : `Its checks are on pull request #${pull.number}.`;
+  const text = (count) => {
+    const shown = names.slice(0, count).map((n) => `\`${n}\``);
+    const more = names.length - shown.length;
+    const which = names.length
+      ? `The failed checks: ${shown.join(", ")}${shown.length && more > 0 ? ", and " : ""}${more > 0 ? `${more} more` : ""}.`
+      : "The failed checks could not be read.";
+    return `CI failed on pull request #${pull.number}, so this build Attempt failed. ${which}\n${link}`;
+  };
+  // The brief cuts each note to FINDING_CAP: drop names until the whole note fits, so the
+  // link and the count of the names left out are never what is cut.
+  let count = Math.min(names.length, CI_FAILED_NAMES);
+  while (count > 0 && text(count).length > FINDING_CAP) count -= 1;
+  return `${ciFailedMarker(pull.head)}\n${text(count)}`;
+};
+
 /** The Stages that run from `checking`, each under its own Claim. */
 const CHECK_STAGES = ["qa", "security"];
 const CHECK_STAGE_NAMES = { qa: "QA", security: "security" };
@@ -9779,6 +9850,19 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           continue;
         }
         if (pull?.ci === "FAILURE" || pull?.ci === "ERROR") {
+          // One note per head says which checks failed, for the next Attempt's brief.
+          if (/^[0-9a-f]{40}$/.test(String(pull.head))) {
+            const marker = ciFailedMarker(pull.head);
+            const noted = (issue.comments ?? []).some(
+              (c) =>
+                isEngine(c.author) &&
+                (String(c.body).includes(marker) ||
+                  String(c.body).includes(marker.replace(VERSION_TOKEN, ""))),
+            );
+            if (!noted) {
+              actions.push({ type: "comment", issue: issue.number, body: ciFailedNote(pull) });
+            }
+          }
           actions.push(release("failed"), move("planned", "ci-failed"));
           running -= 1;
           continue;
@@ -10647,6 +10731,7 @@ function runSweep({
   if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
   if (!off) attachSplitParents(read, tracker, log);
   if (!off) attachPullComments(read, tracker, log);
+  if (!off) attachFailedChecks(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
   const planned = sweep({
@@ -10850,6 +10935,40 @@ function attachPullComments(read, tracker, log) {
       } catch (error) {
         log(
           `notice #${issue.number}: the comments of pull request #${p.number} could not be read (${error instanceof Error ? error.message : error}); it is not closed this sweep`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * The names of the failed checks on each red build head (#707), for the core's `ci-failed`
+ * note: only the open pull request of a `building` task on its live build Claim's Attempt branch, whose rollup is
+ * `FAILURE` or `ERROR`, so the main read stays narrow. Names are read, never what a check
+ * printed. A failed read, or a red head with no failed check named, leaves `failedChecks`
+ * unset: the note says the names could not be read, and the move is never held up.
+ */
+function attachFailedChecks(read, tracker, engine, log) {
+  if (typeof tracker.readFailedChecks !== "function") return;
+  for (const issue of read.issues ?? []) {
+    if (!(issue.labels ?? []).includes("factory:building")) continue;
+    // Only the live build Claim's Attempt: an earlier Attempt's red pull request stays open
+    // while the rebuild runs, and the core never answers a Claim with it.
+    const live = claimsOf(issue, engine)
+      .filter((c) => c.stage === "build" && c.released === undefined)
+      .at(-1);
+    if (!live) continue;
+    const branch = `factory/${issue.number}/attempt-${live.attempt}`;
+    for (const p of issue.pulls ?? []) {
+      if (p.state !== "OPEN" || p.fork !== false || p.branch !== branch) continue;
+      if (p.ci !== "FAILURE" && p.ci !== "ERROR") continue;
+      try {
+        const names = tracker.readFailedChecks(p.head);
+        if (Array.isArray(names) && names.length) p.failedChecks = names;
+        else throw new Error("no failed check is named");
+      } catch (error) {
+        log(
+          `notice #${issue.number}: the failed checks of pull request #${p.number} could not be read (${error instanceof Error ? error.message : error})`,
         );
       }
     }
