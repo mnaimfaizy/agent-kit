@@ -134,8 +134,8 @@ AGENT_KIT_GITHUB_TOKEN where it holds a literal (not an op:// reference).
 
 Options for pr open (--title, --body-file and --merge-base are required):
   --title <text>          The pull request's title.
-  --body-file <path>      The body: Why, Summary, Changes, Issues, optionally
-                          Decisions, Test plan, Merge risk, ending with
+  --body-file <path>      The body, with the sections of the one pull request
+                          shape in order (see cli/README.md), ending with
                           **Reversible:** yes|no — <reason>.
   --merge-base <sha>      The full SHA git merge-base origin/<base> HEAD prints.
   --base <branch>         The base branch (default: origin's HEAD, else main).
