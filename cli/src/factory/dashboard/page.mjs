@@ -94,7 +94,7 @@ const budget = (data) => {
 };
 const feed = (data) => table(["When", "Task", "Kind", "Reason", "Link"],
   data.items.map((i) => [i.at ?? "unknown", "#" + i.issue, i.kind, i.reason,
-    /^https:\/\/github\.com\//.test(i.url) ? h("a", { href: i.url, rel: "noreferrer" }, "open") : "no link"]),
+    /^https:\\/\\/github\\.com\\//.test(i.url) ? h("a", { href: i.url, rel: "noreferrer" }, "open") : "no link"]),
   "No pause, refusal or escalation in the last ${FEED_WINDOW_DAYS} days.");
 const pct = (r) => r == null ? "n/a" : new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 }).format(r);
 const secs = (s) => s == null ? "n/a" : new Intl.NumberFormat("en-US", { style: "unit", unit: "second", unitDisplay: "narrow" }).format(s);
