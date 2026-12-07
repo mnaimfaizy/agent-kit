@@ -230,7 +230,7 @@ test("factory report refuses what it does not take", async () => {
   }
   const unknown = await run(["factory", "nope"], { runner });
   assert.equal(unknown.code, 2);
-  assert.match(unknown.err, /sweep`, `setup`, `report`, `stop` or `run`/);
+  assert.match(unknown.err, /sweep`, `setup`, `report`, `dashboard`, `stop` or `run`/);
 });
 
 // `agent-kit factory stop`: a CLI contract over a fake runner that answers only `gh run`.

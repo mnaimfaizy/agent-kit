@@ -612,7 +612,7 @@ export async function main(argv, io) {
       !["sweep", "setup", "report", "dashboard", "stop", "run"].includes(rest[0])
     ) {
       stderr(
-        "factory takes `sweep`, `setup`, `report`, `stop` or `run`, or `dashboard`, as in: agent-kit factory setup",
+        "factory takes `sweep`, `setup`, `report`, `dashboard`, `stop` or `run`, as in: agent-kit factory setup",
       );
       return 2;
     }
