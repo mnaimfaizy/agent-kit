@@ -18,10 +18,13 @@
 //                state: it prints `ending=ok|wider-paths|failed` and `note=`
 //                (the comment for the report job to post, base64) to
 //                GITHUB_OUTPUT. Exit 0 for ok and wider-paths, 1 for failed.
-//   build-pr     --issue <n> --base-branch <b> --branch <name> --sha <sha> --result <file>
+//   build-pr     --issue <n> --base-branch <b> --branch <name> --sha <sha>
+//                --merge-base <sha> --result <file>
 //                runs in the publish job, after the push, with the App's token as
-//                GH_TOKEN: opens the pull request that closes the issue (the one
-//                call whose token starts CI). Prints `number=` and `url=`.
+//                GH_TOKEN: opens, or updates, the pull request that closes the
+//                issue through the Kit-owned runner (cli/src/pull-request/), which
+//                refuses a merge base that is not the branch's. The create is the
+//                call whose token starts CI. Prints `number=` and `url=`.
 // Exit 2 is a usage error. Nothing the agent wrote reaches a log. Only build-pr
 // is run with the App's token, and it writes no comment: the notes are posted
 // by the report job, with the job's `GITHUB_TOKEN`.
@@ -35,6 +38,8 @@ import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { factoryPullRequestText } from "./pull-request.mjs";
+import { pullRequestConfigText } from "../../pull-request/command.mjs";
+import { openPullRequest } from "../../pull-request/runner.mjs";
 import { parseWiderPathsRequest, renderBuildFailure, renderWiderPathsRequest } from "./notes.mjs";
 
 const BUILD_REPO_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -264,31 +269,25 @@ export function runBuildCheck({ git, env, args, readFile, appendOutput, out, err
 }
 
 /**
- * Opens the build's pull request, or finds the one already open for the branch.
- * `gh` carries the App's token in its environment (the step's GH_TOKEN).
+ * Opens the build's pull request, or rewrites the one already open for the
+ * branch. `gh` carries the App's token in its environment (the step's GH_TOKEN).
  */
-export function runBuildPr({ gh, env, args, readFile, appendOutput, out, err }) {
+export function runBuildPr({ gh, git, env, args, readFile, appendOutput, out, err }) {
   const option = optionReader(args);
   const repo = env.GITHUB_REPOSITORY ?? "";
   const issue = option("issue") ?? "";
   const branch = option("branch") ?? "";
   const base = option("base-branch") ?? "";
   const sha = option("sha") ?? "";
+  const mergeBase = option("merge-base") ?? "";
   if (!BUILD_REPO_SLUG.test(repo) || !/^[1-9][0-9]*$/.test(issue) || !branch || !base) {
     err("build-pr: needs GITHUB_REPOSITORY, --issue, --branch and --base-branch");
     return 2;
   }
-  if (!BUILD_FULL_SHA.test(sha)) {
-    err("build-pr: --sha is not a full sha");
+  if (!BUILD_FULL_SHA.test(sha) || !BUILD_FULL_SHA.test(mergeBase)) {
+    err("build-pr: --sha or --merge-base is not a full sha");
     return 2;
   }
-  const json = (callArgs, input) => {
-    const result = gh(callArgs, input);
-    if (result.status !== 0) {
-      throw new Error(`gh ${callArgs.slice(0, 3).join(" ")} failed`);
-    }
-    return JSON.parse(result.stdout || "null");
-  };
   try {
     const raw = readFile(option("result") ?? "");
     const result = raw ? JSON.parse(Buffer.from(raw).toString("utf8")) : null;
@@ -296,23 +295,28 @@ export function runBuildPr({ gh, env, args, readFile, appendOutput, out, err }) 
       throw new Error("the implementer's result is not a title and a body");
     }
     const encoded = branch.split("/").map(encodeURIComponent).join("/");
-    const ref = json(["api", `repos/${repo}/git/ref/heads/${encoded}`]);
-    if (ref?.object?.sha !== sha) throw new Error("the branch moved after it was pushed");
-    const head = encodeURIComponent(`${repo.split("/")[0]}:${branch}`);
-    const [existing] = json(["api", `repos/${repo}/pulls?state=open&head=${head}`]) ?? [];
-    let pull = existing;
-    if (!pull) {
-      const text = factoryPullRequestText({ issue: Number(issue), result });
-      pull = json(
-        ["api", `repos/${repo}/pulls`, "--input", "-"],
-        JSON.stringify({ ...text, head: branch, base, draft: false }),
-      );
+    const ref = gh(["api", `repos/${repo}/git/ref/heads/${encoded}`]);
+    if (ref.status !== 0) throw new Error("the pushed branch could not be read");
+    if (JSON.parse(ref.stdout)?.object?.sha !== sha) {
+      throw new Error("the branch moved after it was pushed");
     }
-    out(`The pull request: ${pull.html_url}`);
+    const pull = openPullRequest({
+      gh,
+      git,
+      config: pullRequestConfigText({ git, readFile }),
+      repo,
+      ...factoryPullRequestText({ issue: Number(issue), result }),
+      mergeBase,
+      base,
+      head: branch,
+      headRef: sha,
+    });
+    out(`The pull request: ${pull.url}`);
     appendOutput(`number=${pull.number}`);
-    appendOutput(`url=${pull.html_url}`);
+    appendOutput(`url=${pull.url}`);
     return 0;
   } catch (error) {
+    // The runner's message only: what gh said is never quoted here.
     err(
       `::error title=Pull request not opened::${String(error.message).replace(/\s+/g, " ")}. The branch is pushed; the Dispatcher counts this Attempt.`,
     );

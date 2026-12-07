@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Pull requests go through one Kit-owned runner
@@ -14,6 +14,15 @@ This amends [ADR 0012](0012-pattern-guides-are-docs-a-consumer-adapts.md) for th
 - **No per-harness drafter agent.** Because the runner itself enforces the merge-base proof, body structure, `**Reversible:**` line, and label allowlist, drafting instructions live directly inside the Maintainer skill rather than in harness-specific subagent files (`.claude/agents/`, etc.).
 - **Pattern guide stays for custom setups.** `docs/patterns/pr-pipeline.md` and `examples/patterns/pr-pipeline/` remain available for Consumers who want a standalone shell runner and custom drafter outside the kit.
 
+## Paths not yet on the runner
+
+Some writers still open their pull request themselves, and a later change may move them:
+
+- The implementer's Launcher path outside the Factory: the `draft-pr` job runs `.github/agent-runtime/implement-publish.mjs open-pr`, with that script's own body.
+- The `claude-code-action` implementer, which opens its own draft with the GitHub MCP tool. `open-draft-pr.sh`, the fallback when it opens none, is on the runner.
+- The Orchestrate engine's build Stage, which writes the same body as `build-pr` and opens it through its own host.
+- This repository's release preparation (`scripts/release.py --open-pr`) and its monthly Harness image refresh workflow.
+
 ## Considered Options
 
 - **Adopt the shell `pr-runner.sh` skeleton only in this repository and leave Factory/workflows on their own PR builders.** Rejected. Leaves four diverging PR formats and keeps the Factory and reusable workflows outside the merge-base, reversibility, and label checks.
@@ -22,5 +31,6 @@ This amends [ADR 0012](0012-pattern-guides-are-docs-a-consumer-adapts.md) for th
 ## Consequences
 
 - Factory and workflow pull requests in Consumer repositories adopt the shared runner and unified body shape; this is a Consumer-visible change and requires a `CHANGELOG.md` entry.
-- `open-draft-pr.sh` and `build-pr` become thin callers of the shared runner instead of assembling bespoke PR bodies.
+- `open-draft-pr.sh` and `build-pr` become thin callers of the shared runner instead of assembling bespoke PR bodies. `open-draft-pr.sh` therefore needs `.github/agent-factory/` from the same tag, and its job a checkout with history.
+- The kit's own automation never judges a diff, so its pull requests say `**Reversible:** no — not assessed`.
 - Agent-kit's own `.github/pull_request_template.md`, `orchestrate.config.yml`, and `CONTRIBUTING.md` align to the same body shape and runner.

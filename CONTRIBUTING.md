@@ -59,7 +59,7 @@ Change a dashboard, run the demo, and look. The coverage tests (`scripts/dashboa
 | `skills/`                                    | Portable skills' source, which Consumers copy into `.agents/skills/` (linked from `.claude/skills/` for Claude Code), so each folder holds only what its skill runs; its `*.test.mjs` suites and fixtures live in `tests/skills/<name>/` ([ADR 0051](docs/adr/0051-skill-suites-live-in-tests-skills.md)), which CI runs. |
 | `.agents/skills/`, `.claude/skills`          | This repository's skill tree: a link to each Portable skill, and Maintainer skills as real folders; `.claude/skills` links here ([ADR 0049](docs/adr/0049-portable-skills-live-in-skills-and-maintainer-skills-in-dot-agents-skills.md)).                                                                                 |
 | `kit-owned-paths.txt`                        | The Kit-owned paths Consumers replace whole on upgrade.                                                                                                                                                                                                                                                                   |
-| `cli/`                                       | The `@mnaimfaizy/agent-kit` npm CLI (`init`, `doctor`, `upgrade`, `deep-scan`, `stage`; a CI Stage: `cli/src/stage/`).                                                                                                                                                                                                    |
+| `cli/`                                       | The `@mnaimfaizy/agent-kit` npm CLI (`init`, `doctor`, `upgrade`, `deep-scan`, `stage`, `pr open`; a CI Stage: `cli/src/stage/`).                                                                                                                                                                                         |
 | `docs/patterns/`, `examples/patterns/`       | Pattern guides and their skeletons: docs Consumers adapt, not Kit-owned paths ([ADR 0012](docs/adr/0012-pattern-guides-are-docs-a-consumer-adapts.md)).                                                                                                                                                                   |
 | `examples/`                                  | Caller templates, setup presets, Threat pack skeletons, QA config and Hazard pack templates, and an `orchestrate` config.                                                                                                                                                                                                 |
 | `scripts/*.test.py`, `*.test.mjs`            | Contract tests.                                                                                                                                                                                                                                                                                                           |
@@ -243,9 +243,28 @@ EOF
 ## Pull requests
 
 - Branch from `main`; use [Conventional Commits](https://www.conventionalcommits.org/) (`fix:`, `feat:`, `ci:`, `docs:`, `chore:`).
-- Fill in the PR template checklist. Add an `[Unreleased]` CHANGELOG line for anything a Consumer would notice.
+- Open and update them with the Kit-owned runner ([Opening a pull request](#opening-a-pull-request)). Add an `[Unreleased]` CHANGELOG line for anything a Consumer would notice.
 - Security issues: never in a public PR or issue. See [SECURITY.md](SECURITY.md).
 - Changes under the paths in [.github/CODEOWNERS](.github/CODEOWNERS) — everything in `.github/workflows/`, the runtime files, Portable skills, and Caller templates Consumers copy, `scripts/`, the npm CLI (`cli/`), this repository's Threat pack and Scan recipe (`.security/`), and the review/dependency routing files — request review from the maintainer once the PR is marked ready for review (draft PRs, including every pipeline PR, request no one until then).
+
+### Opening a pull request
+
+Every pull request goes through one runner ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). Commit on your branch, write the body to a file, then:
+
+```bash
+git fetch origin main
+git merge-base origin/main HEAD
+node cli/bin/agent-kit.mjs pr open --title "<title>" --body-file <path> --merge-base <sha> --draft
+```
+
+`<sha>` is what the second command prints. The runner pushes the branch and opens its pull request, or updates the one already open for it. It refuses:
+
+- a merge base that is not the branch's;
+- a body without the [template](.github/pull_request_template.md)'s sections in order: Why, Summary, Changes, Issues, optionally Decisions, Test plan, Merge risk;
+- a Merge risk section that does not end with `**Reversible:** yes|no — <reason>`;
+- a `--label` that [.github/agent-kit/pull-request.yml](.github/agent-kit/pull-request.yml) does not list.
+
+Say `no` for each case under `irreversible:` in that file. A reviewer is requested only with `--reviewer <login>`. After a rebase, add `--force-with-lease`. An agent follows the [create-pull-request skill](.agents/skills/create-pull-request/SKILL.md), which drafts the body and runs the same command.
 
 ## Releasing
 
