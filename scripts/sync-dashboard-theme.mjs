@@ -4,6 +4,8 @@
 // fails when the two differ. Run it after changing theme.css: `node scripts/sync-dashboard-theme.mjs`.
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const SOURCE = new URL("../skills/orchestrate/pages/theme.css", import.meta.url);
 const TARGET = new URL("../cli/src/factory/dashboard/theme.mjs", import.meta.url);
@@ -17,7 +19,8 @@ export const THEME = \`${css}\`;
 `;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compared as paths, so a checkout path with a space, or on Windows, still runs it.
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   writeFileSync(TARGET, themeModule(readFileSync(SOURCE, "utf8")));
-  console.log(`wrote ${TARGET.pathname}`);
+  console.log(`wrote ${fileURLToPath(TARGET)}`);
 }

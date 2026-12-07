@@ -295,7 +295,9 @@ const PANELS = [
 const LIVE = document.body.dataset.mode === "live";
 const INTERVAL = Number(document.body.dataset.interval) || null;
 let paused = LIVE && store("sessionStorage")?.getItem("ak-paused") === "1";
-let latest = null;
+// The state on the page, and the newest pushed while paused: only Resume draws that one.
+let shown = null;
+let pending = null;
 const button = (text, onClick, attrs) => { const b = h("button", { type: "button", class: "ak-btn ak-btn--sm", ...attrs }, text); b.addEventListener("click", onClick); return b; };
 const refresh = (state) => {
   const readAt = state.model ? Object.values(state.model.repos)[0]?.readAt : null;
@@ -310,16 +312,16 @@ const refresh = (state) => {
   } else if (!state.model) [role, word, detail] = ["neutral", "Reading the tracker\\u2026", null];
   else [role, word, detail] = ["success", "Live", every];
   return h("span", { class: "ak-refresh ak-role-" + role, role: "status" }, mark(role), h("b", null, word), detail ? " \\u00b7 " + detail + " " : " ",
-    LIVE ? button(paused ? "Resume" : "Pause", () => { paused = !paused; store("sessionStorage")?.setItem("ak-paused", paused ? "1" : "0"); draw(latest); }, { "aria-pressed": String(paused) }) : null);
+    LIVE ? button(paused ? "Resume" : "Pause", () => { paused = !paused; store("sessionStorage")?.setItem("ak-paused", paused ? "1" : "0"); const next = paused ? shown : pending ?? shown; pending = null; draw(next); }, { "aria-pressed": String(paused) }) : null);
 };
 const themeToggle = () => {
   const now = store("localStorage")?.getItem("ak-theme") ?? "system";
   return h("div", { class: "ak-theme", role: "group", "aria-label": "Theme" }, THEMES.map((t) =>
-    button(t[0].toUpperCase() + t.slice(1), () => { store("localStorage")?.setItem("ak-theme", t); applyTheme(t); draw(latest); }, { class: null, "aria-pressed": String(t === now) })));
+    button(t[0].toUpperCase() + t.slice(1), () => { store("localStorage")?.setItem("ak-theme", t); applyTheme(t); draw(shown); }, { class: null, "aria-pressed": String(t === now) })));
 };
 
 const draw = (state) => {
-  latest = state;
+  shown = state;
   const repo = state.model ? Object.values(state.model.repos)[0] : null;
   const name = repo?.repo ?? document.body.dataset.repo ?? "Factory";
   const header = document.getElementById("header");
@@ -368,7 +370,7 @@ const draw = (state) => {
 draw(JSON.parse(document.getElementById("state").textContent));
 if (LIVE) {
   const events = new EventSource("/events");
-  events.addEventListener("state", (e) => { const s = JSON.parse(e.data); if (paused) latest = s; else draw(s); });
+  events.addEventListener("state", (e) => { const s = JSON.parse(e.data); if (paused) pending = s; else draw(s); });
 }
 `;
 
