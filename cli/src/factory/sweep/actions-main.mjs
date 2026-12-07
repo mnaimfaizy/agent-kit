@@ -3,7 +3,8 @@
 // the one thing the other modules leave out, the process boundary: `gh` as an
 // argument array, never through a shell, and the plan Stage's result file.
 //
-// With no argument it runs one sweep. `plan-publish ...` runs the plan Stage's
+// With no argument it runs one sweep. `open-pr` opens or updates a pull request
+// through the Kit-owned runner (cli/src/pull-request/command.mjs). `plan-publish ...` runs the plan Stage's
 // trusted step instead (agent-plan-reusable.yml's publish job, when its
 // `factory` input is on): see cli/src/factory/plan/command.mjs. `build-plan`,
 // `build-check` and `build-pr` are the build Stage's trusted steps
@@ -27,6 +28,7 @@ import { runBuildCheck, runBuildPlan, runBuildPr } from "../build/command.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
+import { runOpenPr } from "../../pull-request/command.mjs";
 import { runQaCheck, runQaDeclare, runQaStart, runQaTarget } from "../qa/command.mjs";
 import { runReviewCheck, runReviewStart, runReviewTarget } from "../review/command.mjs";
 import { runSecurityCheck, runSecurityStart, runSecurityTarget } from "../security/command.mjs";
@@ -73,6 +75,8 @@ const io = {
 const [command, ...rest] = process.argv.slice(2);
 if (command === undefined) {
   process.exitCode = runFromEnvironment(io);
+} else if (command === "open-pr") {
+  process.exitCode = runOpenPr({ ...io, args: rest, git, readFile, appendOutput });
 } else if (command === "plan-publish") {
   process.exitCode = runPlanPublish({ ...io, args: rest, readResult: readFile });
 } else if (command === "plan-answers") {
@@ -113,7 +117,7 @@ if (command === undefined) {
   process.exitCode = runMergeRecord({ ...io, args: rest });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-declare, qa-check, security-target, security-start, security-check, stage-limits, stage-release, merge-run or merge-record`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or open-pr, plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-declare, qa-check, security-target, security-start, security-check, stage-limits, stage-release, merge-run or merge-record`,
   );
   process.exitCode = 2;
 }
