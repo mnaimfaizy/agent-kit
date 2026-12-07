@@ -114,9 +114,9 @@ export const nextId = () => n++;
  * holds a marker, so a test can see it handed to the agent.
  */
 export const ADOPTED = {
-  ".claude/skills/security-audit/SKILL.md": "# security-audit SKILL marker\n",
-  ".claude/skills/security-audit/DEEP.md": "# Deep scan procedure marker\n",
-  ".claude/skills/security-audit/report-format.md": "# report-format marker\n",
+  ".agents/skills/security-audit/SKILL.md": "# security-audit SKILL marker\n",
+  ".agents/skills/security-audit/DEEP.md": "# Deep scan procedure marker\n",
+  ".agents/skills/security-audit/report-format.md": "# report-format marker\n",
   ".security/threat-model.md": "# Threat model marker\n",
   ".security/findings-ledger.md": "# Findings ledger marker\n",
 };
@@ -1061,8 +1061,8 @@ export const SKILL_SOURCE = join(import.meta.dirname, "..", "skills", "security-
 
 /** The audit flow as adopted, with the real skill files a Verification run hands in. */
 export const VERIFY_ADOPTED = {
-  ".claude/skills/security-audit/DEEP.md": readFileSync(join(SKILL_SOURCE, "DEEP.md"), "utf8"),
-  ".claude/skills/security-audit/report-format.md": readFileSync(
+  ".agents/skills/security-audit/DEEP.md": readFileSync(join(SKILL_SOURCE, "DEEP.md"), "utf8"),
+  ".agents/skills/security-audit/report-format.md": readFileSync(
     join(SKILL_SOURCE, "report-format.md"),
     "utf8",
   ),

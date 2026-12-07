@@ -61,7 +61,7 @@ on:
         description: "Directory of the copied security-audit skill."
         required: false
         type: string
-        default: ".claude/skills/security-audit"
+        default: ".agents/skills/security-audit"
       report_path:
         description: "Local path where the generated report is written."
         required: false

@@ -24,12 +24,16 @@ import {
   checkNoLinks,
   kitFileWrites,
   listed,
+  planLinks,
+  printLinkPlan,
   Refusal,
   reportRefusal,
   stageFileModes,
   uncommittedChanges,
 } from "./local-writes.mjs";
 import { caseCollisions } from "./safe-paths.mjs";
+import { lstatOrNull } from "./local-tree.mjs";
+import { pickedOnDisk } from "./skill-links.mjs";
 import { compareTags } from "./tags.mjs";
 
 const BOM = "\ufeff";
@@ -53,7 +57,16 @@ function readWorkflowText(root, path) {
  * Work out everything upgrade would do, reading every file it would write,
  * and throw Refusal for anything that stops it. Touches nothing on disk.
  */
-export function planUpgrade({ runner, root, oldSnap, newSnap, files, force, pinnedTag }) {
+export function planUpgrade({
+  runner,
+  root,
+  oldSnap,
+  newSnap,
+  files,
+  force,
+  pinnedTag,
+  skillsFor,
+}) {
   const newPaths = newSnap.kitOwnedPaths;
   const removed = oldSnap.kitOwnedPaths.filter((p) => !newPaths.includes(p));
   for (const snap of [newSnap, oldSnap]) {
@@ -65,11 +78,54 @@ export function planUpgrade({ runner, root, oldSnap, newSnap, files, force, pinn
     }
   }
 
+  // A path the new tag adds is Kit-owned only from now on: whatever is there
+  // already (a skill of the Consumer's own in .agents/skills/, say) is not
+  // the kit's to delete without --force.
+  const claimed = newPaths.filter(
+    (p) =>
+      !oldSnap.kitOwnedPaths.includes(p) && lstatOrNull(join(root, p.replace(/\/$/, ""))) !== null,
+  );
+  if (claimed.length && !force) {
+    throw new Refusal(
+      `${newSnap.tag} makes ${claimed.length} path(s) Kit-owned that already exist here and are ` +
+        `not Kit-owned at ${oldSnap.tag}. Move or rename them, or run again with --force to replace them.`,
+      listed(claimed),
+    );
+  }
+
   // Every path is deleted first; the new tag's paths are then copied fresh.
   const deletes = [...newPaths, ...removed].map((p) => p.replace(/\/$/, ""));
   for (const rel of deletes) checkDeletable(root, rel);
   const writes = kitFileWrites(newSnap);
   for (const w of writes) checkLocalPath(root, w.path, { deleted: deletes });
+
+  // The skill links (ADR 0052). Without --skills-for, a Harness keeps its
+  // links when its folder holds any Agent-kit skill now: a link, or the copy
+  // a format 2 tag made in .claude/skills/, which is deleted above.
+  const skillNames = (snap) => [
+    ...(snap.skills ?? []),
+    ...snap.kitOwnedPaths.map((p) => /^\.claude\/skills\/([^/]+)\/$/.exec(p)?.[1]).filter(Boolean),
+  ];
+  const picked =
+    skillsFor ?? pickedOnDisk(root, [...new Set([...skillNames(oldSnap), ...skillNames(newSnap)])]);
+  const linkPlan = planLinks({
+    runner,
+    root,
+    skills: newSnap.skills ?? [],
+    skillsFor: picked,
+    // A skill the new tag drops loses its links with its canonical folder.
+    dropped: skillNames(oldSnap),
+    deleted: deletes,
+    force,
+  });
+  if (linkPlan.conflicts.length) {
+    throw new Refusal(
+      `${linkPlan.conflicts.length} skill link(s) would replace something that is not a link. ` +
+        `Move it, or run again with --force to replace it.`,
+      listed(linkPlan.conflicts),
+    );
+  }
+  deletes.push(...linkPlan.deletes);
 
   const pinEditsSoFar = [];
   if (pinnedTag !== newSnap.tag) {
@@ -104,7 +160,11 @@ export function planUpgrade({ runner, root, oldSnap, newSnap, files, force, pinn
     }));
   }
 
-  const { changed: dirty, ignored } = uncommittedChanges({ runner, root, paths: deletes });
+  const { changed: dirty, ignored } = uncommittedChanges({
+    runner,
+    root,
+    paths: [...deletes, ...linkPlan.unlinks],
+  });
   if (dirty.length && !force) {
     throw new Refusal(
       `${dirty.length} file(s) in the paths upgrade would replace or delete have uncommitted changes. ` +
@@ -113,7 +173,19 @@ export function planUpgrade({ runner, root, oldSnap, newSnap, files, force, pinn
     );
   }
 
-  return { deletes, removed, writes, pinEdits, cliPins, factory, dirty, ignored };
+  return {
+    deletes,
+    removed,
+    writes,
+    pinEdits,
+    cliPins,
+    factory,
+    dirty,
+    ignored,
+    links: linkPlan.links,
+    unlinks: linkPlan.unlinks,
+    skillsFor: picked,
+  };
 }
 
 /**
@@ -122,6 +194,7 @@ export function planUpgrade({ runner, root, oldSnap, newSnap, files, force, pinn
  *   runner: import("./exec.mjs").Runner,
  *   tag: string,
  *   from?: string,   // the tag being left, when the pins already name `tag`
+ *   skillsFor?: string[], // Harnesses whose own skill folder links the skills (ADR 0052)
  *   force?: boolean,
  *   yes?: boolean,
  *   confirm?: ((question: string) => Promise<boolean>) | null,
@@ -142,6 +215,7 @@ export async function runUpgrade({
   out,
   openRepo = openKitRepo,
   env = process.env,
+  skillsFor,
 }) {
   const refuse = (err) => reportRefusal(out, err);
 
@@ -197,6 +271,7 @@ export async function runUpgrade({
         files: workflows.files,
         force,
         pinnedTag,
+        skillsFor,
       });
     } catch (err) {
       // PreManifestTagError gives the same message doctor prints.
@@ -214,6 +289,7 @@ export async function runUpgrade({
       out(`Delete (no longer in ${newTag}'s kit-owned-paths.txt):`);
       for (const p of plan.removed) out(`  ${p}`);
     }
+    printLinkPlan(out, plan, { fromDisk: skillsFor === undefined });
     const usesEdits = plan.pinEdits.filter((e) => !e.cliOnly);
     if (usesEdits.length) {
       out(`Rewrite uses: pins to @${newTag}:`);
@@ -247,7 +323,13 @@ export async function runUpgrade({
     }
 
     try {
-      applyPlan(root, { deletes: plan.deletes, writes: plan.writes, rewrites: plan.pinEdits });
+      applyPlan(root, {
+        deletes: plan.deletes,
+        unlinks: plan.unlinks,
+        writes: plan.writes,
+        rewrites: plan.pinEdits,
+        links: plan.links,
+      });
     } catch (err) {
       if (err instanceof Refusal) return refuse(err);
       out(`FAILED  upgrade stopped part-way: ${firstLine(err?.message ?? err)}`);
@@ -256,6 +338,7 @@ export async function runUpgrade({
     }
     out(
       `Copied ${plan.writes.length} file(s) from ${newTag}` +
+        (plan.links.length ? `, wrote ${plan.links.length} skill link(s)` : "") +
         (plan.pinEdits.length ? ` and rewrote ${plan.pinEdits.length} workflow file(s).` : "."),
     );
     const note = stageFileModes({ runner, root, writes: plan.writes });

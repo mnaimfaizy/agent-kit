@@ -42,7 +42,7 @@ OTHER_SHIPPED = (
     "examples/",
     "cli/",
 )
-SKILLS_DIR = ".claude/skills/"
+SKILLS_DIR = ".agents/skills/"
 
 
 def readme(root: Path = ROOT) -> str:

@@ -10,6 +10,18 @@ import { firstLine } from "./exec.mjs";
 import { EXECUTABLE_MODE } from "./kit-tag.mjs";
 import { fileModeIsOff, gitSafetyArgs, linksUnder, lstatOrNull } from "./local-tree.mjs";
 import { checkSafePath } from "./safe-paths.mjs";
+import {
+  allLinks,
+  CANONICAL,
+  createLink,
+  ENABLE_SYMLINKS,
+  folderState,
+  inspectLink,
+  LINK_FOLDERS,
+  removeLink,
+  SKILL_HARNESSES,
+  symlinkProblem,
+} from "./skill-links.mjs";
 
 /** A reason not to start. Nothing has been written when this is thrown. */
 export class Refusal extends Error {
@@ -183,21 +195,162 @@ export function kitFileWrites(snap) {
   return writes;
 }
 
+/** Refuse unless a link can be written at `rel`: a safe path whose parents are plain folders. */
+function checkLinkPath(root, rel, { deleted = [] } = {}) {
+  try {
+    checkSafePath(rel);
+  } catch (err) {
+    throw new Refusal(err.message);
+  }
+  checkNoLinks(root, rel.split("/").slice(0, -1).join("/"), { deleted });
+}
+
 /**
- * Carry out a plan: delete each folder in `deletes`, write each file in
- * `writes` (paths from a tag), then each file in `rewrites` (the Consumer's
- * own files, rewritten in place, whose names need not follow the tag rules).
+ * Plan the Kit-owned skill links (ADR 0052): one relative link per Portable
+ * skill in each picked Harness's own skill folder, into the canonical
+ * .agents/skills/. A link with the right target stays; a link to anything
+ * else is replaced (it is a Kit-owned path); an Agent-kit link in a folder
+ * of a Harness not picked, or for a skill in `dropped` (Kit-owned at the old
+ * tag, not the new one), is removed. A real folder or file where a link goes
+ * is a conflict, deleted only with `force`, unless the plan already deletes
+ * it (`deleted`: the old .claude/skills/ copies of a format 2 tag). A Harness
+ * folder that is itself a link is the Consumer's own and gets nothing: one
+ * into .agents/skills/ serves that Harness already; one elsewhere is refused
+ * when the Harness is picked. Refuses when links are needed but this
+ * checkout cannot hold them.
+ *
+ * @param {{ runner: import("./exec.mjs").Runner, root: string, skills: string[], skillsFor: string[], dropped?: string[], deleted?: string[], force?: boolean }} opts
+ * @returns {{ links: { path: string, target: string }[], unlinks: string[], deletes: string[], conflicts: string[], unchanged: string[] }}
+ */
+export function planLinks({
+  runner,
+  root,
+  skills,
+  skillsFor,
+  dropped = [],
+  deleted = [],
+  force = false,
+}) {
+  const links = [];
+  const unlinks = [];
+  const deletes = [];
+  const conflicts = [];
+  const unchanged = [];
+  const folders = new Map(
+    Object.entries(LINK_FOLDERS).map(([h, folder]) => [h, folderState(root, folder)]),
+  );
+  for (const [harness, f] of folders) {
+    if (f.state === "linked" && skillsFor.includes(harness) && skills.length) {
+      const others = SKILL_HARNESSES.filter((h) => !(h in LINK_FOLDERS) && skillsFor.includes(h));
+      throw new Refusal(
+        `${LINK_FOLDERS[harness]} is itself reached through a symbolic link or junction (${f.link}), ` +
+          `so the CLI will not write the skill links into it.`,
+        [
+          `Point it at ${CANONICAL}/ instead, and ${harness} reads the skills with no links.`,
+          `Or leave ${harness} out: --skills-for ${others.length ? others.join(",") : "codex"}.`,
+        ],
+      );
+    }
+  }
+  const plain = (l) => folders.get(l.harness).state === "plain";
+  for (const l of allLinks(dropped.filter((n) => !skills.includes(n))).filter(plain)) {
+    if (deleted.includes(l.path)) continue;
+    const { state } = inspectLink(root, l.path, l.target);
+    if (state === "ok" || state === "dangling") {
+      checkLinkPath(root, l.path, { deleted });
+      unlinks.push(l.path);
+    }
+  }
+  for (const l of allLinks(skills).filter(plain)) {
+    const want = skillsFor.includes(l.harness);
+    const { state } = deleted.includes(l.path)
+      ? { state: "absent" }
+      : inspectLink(root, l.path, l.target);
+    if (!want) {
+      if (state === "ok" || state === "dangling") {
+        checkLinkPath(root, l.path, { deleted });
+        unlinks.push(l.path);
+      }
+      continue;
+    }
+    if (state === "ok" || state === "dangling") {
+      unchanged.push(l.path);
+      continue;
+    }
+    checkLinkPath(root, l.path, { deleted });
+    if (state === "wrong-target") unlinks.push(l.path);
+    if (state === "folder" || state === "file") {
+      if (!force) {
+        conflicts.push(`${l.path} (a ${state} where the link to ${l.target} goes)`);
+        continue;
+      }
+      checkDeletable(root, l.path);
+      deletes.push(l.path);
+    }
+    links.push({ path: l.path, target: l.target });
+  }
+  if (links.length) {
+    const problem = symlinkProblem({ runner, root });
+    if (problem) {
+      const others = SKILL_HARNESSES.filter((h) => !(h in LINK_FOLDERS) && skillsFor.includes(h));
+      throw new Refusal(
+        `The skill links in ${links[0].path.split("/").slice(0, 2).join("/")}/ cannot be written: ${problem}`,
+        [
+          ENABLE_SYMLINKS,
+          `Or leave Claude Code out: --skills-for ${others.length ? others.join(",") : "codex"}.`,
+        ],
+      );
+    }
+  }
+  return { links, unlinks, deletes, conflicts, unchanged };
+}
+
+/**
+ * Print which Harnesses get the skills and the links a plan writes or removes
+ * (ADR 0052). `fromDisk`: the pick came from the links already here (upgrade
+ * without --skills-for), which name only the Harnesses that need a link.
+ */
+export function printLinkPlan(out, plan, { fromDisk = false } = {}) {
+  const names = plan.skillsFor.length ? plan.skillsFor.join(", ") : "(none)";
+  out(
+    fromDisk
+      ? `Skill links kept for: ${names}, as found here; every other Harness reads .agents/skills/ (--skills-for to change).`
+      : `Portable skills for: ${names} (--skills-for to change).`,
+  );
+  if (plan.links.length) {
+    out("Link (into the canonical .agents/skills/):");
+    for (const l of listed(plan.links.map((x) => `${x.path} -> ${x.target}`))) out(`  ${l}`);
+  }
+  if (plan.unlinks.length) {
+    out("Remove links:");
+    for (const l of listed(plan.unlinks)) out(`  ${l}`);
+  }
+}
+
+/**
+ * Carry out a plan: delete each folder in `deletes`, remove each link in
+ * `unlinks`, write each file in `writes` (paths from a tag), then each file
+ * in `rewrites` (the Consumer's own files, rewritten in place, whose names
+ * need not follow the tag rules), then create each link in `links`.
  * Only file-system errors can stop it part-way.
  *
  * @param {string} root
- * @param {{ deletes?: string[], writes: { path: string, mode?: string, bytes: Buffer | string }[], rewrites?: { path: string, bytes: Buffer | string }[] }} plan
+ * @param {{ deletes?: string[], unlinks?: string[], writes: { path: string, mode?: string, bytes: Buffer | string }[], rewrites?: { path: string, bytes: Buffer | string }[], links?: { path: string, target: string }[] }} plan
  */
-export function applyPlan(root, { deletes = [], writes, rewrites = [] }) {
+export function applyPlan(root, { deletes = [], unlinks = [], writes, rewrites = [], links = [] }) {
   // Checked again here: time may have passed at the confirmation prompt.
   for (const rel of deletes) checkDeletable(root, rel);
+  for (const rel of unlinks) {
+    checkLinkPath(root, rel, { deleted: deletes });
+    if (!lstatOrNull(join(root, rel))?.isSymbolicLink()) {
+      throw new Refusal(`${rel} is no longer a link, so the CLI will not remove it.`);
+    }
+  }
   for (const w of writes) checkLocalPath(root, w.path, { deleted: deletes });
   for (const w of rewrites) checkNoLinks(root, w.path);
+  for (const l of links) checkLinkPath(root, l.path, { deleted: deletes });
   for (const rel of deletes) rmSync(join(root, rel), { recursive: true, force: true });
+  for (const rel of unlinks) removeLink(root, rel);
   for (const w of [...writes, ...rewrites]) {
     const target = join(root, w.path);
     mkdirSync(dirname(target), { recursive: true });
@@ -205,6 +358,7 @@ export function applyPlan(root, { deletes = [], writes, rewrites = [] }) {
     writeFileSync(target, w.bytes, { mode: executable ? 0o755 : 0o644 });
     if (executable) chmodSync(target, 0o755);
   }
+  for (const l of links) createLink(root, l);
 }
 
 /**

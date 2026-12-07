@@ -17,7 +17,7 @@ import { resolveTreeLinks } from "../factory/run/tree-links.mjs";
 import { textFor } from "./harness-text.mjs";
 
 /** Where a Consumer's security-audit skill lives, as Agent-kit installs it. */
-export const SKILL_DIR = ".claude/skills/security-audit";
+export const SKILL_DIR = ".agents/skills/security-audit";
 
 /** The skill's files the brief hands in, the `deep` procedure among them. */
 export const SKILL_FILES = Object.freeze(["DEEP.md", "SKILL.md", "report-format.md"]);

@@ -102,9 +102,18 @@ async function collect({ flags, prompt, yes }) {
 
 /**
  * Everything `init --factory` would write, or a Refusal. Touches nothing on disk.
- * @param {{ runner: any, root: string, snap: any, answers: any, engine: string, force: boolean, planKitOwned: Function }} opts
+ * @param {{ runner: any, root: string, snap: any, answers: any, engine: string, force: boolean, planKitOwned: Function, skillsFor?: string[] }} opts
  */
-export function planFactoryInit({ runner, root, snap, answers, engine, force, planKitOwned }) {
+export function planFactoryInit({
+  runner,
+  root,
+  snap,
+  answers,
+  engine,
+  force,
+  planKitOwned,
+  skillsFor,
+}) {
   const { tag } = snap;
   const text = (path) => {
     const t = snap.readFile(path);
@@ -138,7 +147,7 @@ export function planFactoryInit({ runner, root, snap, answers, engine, force, pl
     // runs the sweep from the CLI, but it reads `planner-header-prompt.md` (and the other files
     // of `.github/agent-factory/`) from the default branch's remote head, so a Consumer cannot plan
     // without them once they are merged. `upgrade` replaces the same folder whole.
-    const kit = planKitOwned({ runner, root, snap, force });
+    const kit = planKitOwned({ runner, root, snap, force, skillsFor });
     conflicts.push(...kit.conflicts);
     writes.push(...kit.writes);
 
@@ -174,7 +183,16 @@ export function planFactoryInit({ runner, root, snap, answers, engine, force, pl
     const clash = caseCollisions(writes.map((w) => w.path));
     if (clash.length)
       throw new Refusal(`Two files differ only in case: ${clash[0].join(" and ")}.`);
-    return { deletes: kit.deletes, writes, rewrites, conflicts, unchanged: kit.unchanged };
+    return {
+      deletes: kit.deletes,
+      writes,
+      rewrites,
+      conflicts,
+      unchanged: kit.unchanged,
+      links: kit.links ?? [],
+      unlinks: kit.unlinks ?? [],
+      skillsFor: kit.skillsFor ?? [],
+    };
   } catch (e) {
     if (e instanceof BlueprintError) throw new Refusal(e.message);
     throw e;
@@ -208,7 +226,7 @@ export function factorySteps({ engine, tag, kitRepo, serverUrl }) {
  * @param {{
  *   cwd: string, runner: any, flags: Record<string, string | undefined>, engine?: string,
  *   force?: boolean, yes?: boolean, prompt?: Function | null, confirm?: Function | null,
- *   out: Function, err: Function, openTag: Function, env?: NodeJS.ProcessEnv, planKitOwned: Function,
+ *   out: Function, err: Function, openTag: Function, env?: NodeJS.ProcessEnv, planKitOwned: Function, skillsFor?: string[],
  * }} opts
  * @returns {Promise<number>} exit code
  */
@@ -226,6 +244,7 @@ export async function runFactoryInit({
   openTag,
   env = process.env,
   planKitOwned,
+  skillsFor,
 }) {
   const refuse = (e) => reportRefusal(out, e);
   if (!ENGINES.includes(engine)) {
@@ -272,7 +291,16 @@ export async function runFactoryInit({
   try {
     let plan;
     try {
-      plan = planFactoryInit({ runner, root, snap, answers, engine, force, planKitOwned });
+      plan = planFactoryInit({
+        runner,
+        root,
+        snap,
+        answers,
+        engine,
+        force,
+        planKitOwned,
+        skillsFor,
+      });
     } catch (e) {
       if (e instanceof Refusal) return refuse(e);
       return refuse(new Refusal(firstLine(e?.message ?? e)));
@@ -292,6 +320,11 @@ export async function runFactoryInit({
       out(`  ${w.path}`);
     }
     for (const w of plan.rewrites) out(`  ${w.path} (Guarded-path lines added)`);
+    for (const l of plan.links) out(`  ${l.path} -> ${l.target} (skill link)`);
+    for (const l of plan.unlinks) out(`  ${l} (skill link removed)`);
+    out(
+      `Portable skills for: ${plan.skillsFor.length ? plan.skillsFor.join(", ") : "(none)"} (--skills-for to change).`,
+    );
     if (plan.conflicts.length) {
       out(`--force: overwriting ${plan.conflicts.length} existing path(s):`);
       for (const c of listed(plan.conflicts)) out(`  ${c}`);
