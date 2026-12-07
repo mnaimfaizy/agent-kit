@@ -26,7 +26,7 @@ const message = (error) => (error instanceof Error ? error.message : String(erro
  *   clock?: () => number,
  *   tracker?: object,
  * }} deps
- * @returns {Promise<object>} the read `dashboardOf()` takes, plus `now`
+ * @returns {object} the read `dashboardOf()` takes, plus `now` (synchronous, not a Promise)
  */
 export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given }) {
   const tracker = given ?? createGithubTracker({ gh, repo });
