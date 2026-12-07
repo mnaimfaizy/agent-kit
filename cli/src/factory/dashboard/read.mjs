@@ -183,7 +183,6 @@ export function readModel(deps) {
     read.analytics = deps.analytics.read({
       gh: deps.gh,
       repo: deps.repo,
-      env: deps.env,
       now: read.now,
       identities: read.identities,
     });

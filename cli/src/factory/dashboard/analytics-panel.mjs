@@ -14,6 +14,7 @@ import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { buildReport } from "../report/build.mjs";
 import { bare, DAY } from "../report/facts.mjs";
 import { readTracker } from "../report/reads.mjs";
+import { ORCHESTRATE, WORKFLOW } from "./model.mjs";
 
 /** The window of the report's default: `factory report --since 30d`. */
 export const ANALYTICS_DAYS = 30;
@@ -22,11 +23,11 @@ export const ANALYTICS_EVERY = 5;
 
 const message = (error) => (error instanceof Error ? error.message : String(error));
 /** The sections of the report this panel shows, as the report built them. */
-const SHOWN = ["window", "overall", "tiers", "token_totals", "warnings"];
+const SHOWN_SECTIONS = ["window", "overall", "tiers", "token_totals", "warnings"];
 
 /**
  * @param {{ readReport?: typeof readTracker, every?: number }} [options]
- * @returns {{ read: (input: { gh: Function, repo: string, env: object, now: number, identities: { workflow: string, orchestrate: string | null } }) => object }}
+ * @returns {{ read: (input: { gh: Function, repo: string, now: number, identities: { workflow: string, orchestrate: string | null } }) => object }}
  */
 export function createAnalyticsReader({ readReport = readTracker, every = ANALYTICS_EVERY } = {}) {
   let polls = 0;
@@ -34,7 +35,7 @@ export function createAnalyticsReader({ readReport = readTracker, every = ANALYT
   let error = null;
 
   return {
-    read({ gh, repo, env, now, identities }) {
+    read({ gh, repo, now, identities }) {
       const due = polls % every === 0;
       polls++;
       if (due) {
@@ -46,14 +47,14 @@ export function createAnalyticsReader({ readReport = readTracker, every = ANALYT
             repo,
             since: now - ANALYTICS_DAYS * DAY,
             // The Kill switch is the repository variable: never this shell's environment.
-            env: { ...env, AGENT_KIT_FACTORY_ENABLED: undefined },
+            env: {},
             identity: WORKFLOW_IDENTITY,
             log: () => {},
           });
           const logins = [
-            ["workflow", WORKFLOW_IDENTITY],
+            [WORKFLOW, WORKFLOW_IDENTITY],
             ...(identities.orchestrate && bare(identities.orchestrate) !== bare(WORKFLOW_IDENTITY)
-              ? [["orchestrate", identities.orchestrate]]
+              ? [[ORCHESTRATE, identities.orchestrate]]
               : []),
           ];
           const engines = logins.map(([engine, identity]) => {
@@ -61,7 +62,7 @@ export function createAnalyticsReader({ readReport = readTracker, every = ANALYT
             return {
               engine,
               identity,
-              report: Object.fromEntries(SHOWN.map((key) => [key, report[key]])),
+              report: Object.fromEntries(SHOWN_SECTIONS.map((key) => [key, report[key]])),
             };
           });
           last = { engines, readAt: new Date(now).toISOString() };
