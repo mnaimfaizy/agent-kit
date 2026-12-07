@@ -1,0 +1,14 @@
+{
+  "extends": "busy",
+  "scenario": "server-stale",
+  "title": "Server: the last read failed, stale data shown",
+  "description": "The live server's page after a good read and then a failed one: the busy repository's last good read stays on the page under a stale banner naming the error.",
+  "shows": [
+    "the stale banner with the error and the time of the last good read",
+    "live mode (the page subscribes to /events)"
+  ],
+  "page": {
+    "mode": "live",
+    "nextReadFails": "gh: API rate limit exceeded for installation (HTTP 403)"
+  }
+}

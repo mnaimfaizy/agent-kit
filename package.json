@@ -9,6 +9,7 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "demo:dashboards": "node scripts/dashboard-demo.mjs",
     "test": "node --test scripts/*.test.mjs skills/*/*.test.mjs examples/patterns/*/*.test.mjs"
   },
   "devDependencies": {

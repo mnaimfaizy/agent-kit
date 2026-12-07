@@ -1,0 +1,116 @@
+{
+  "scenario": "degraded-reads",
+  "title": "Degraded: the smaller reads fail",
+  "description": "The tracker itself is read, but almost every smaller read fails: the factory config, the Kill switch variable, the engine's login, the control issue, the Stage checks and the Actions runs. Each becomes a warning or an unread note, and the rest of the page still shows.",
+  "shows": [
+    "warnings: more than 100 open issues truncated, Stage checks unread, the config unread, the Kill switch unreadable, the Orchestrate login unknown, the control issue unread",
+    "the Kill switch unknown",
+    "the Orchestrate engine's login unknown, so no lease is looked for",
+    "the Daily cap unreadable, because the config could not be read",
+    "an Actions runs listing that failed (no Actions: read) and one that was not JSON",
+    "the Analytics read failed before any good read"
+  ],
+  "now": "2026-12-03T10:00:00Z",
+  "repo": "demo-org/demo-repo",
+  "env": {},
+  "tracker": {
+    "readState": {
+      "issues": [
+        {
+          "number": 201,
+          "title": "Add a health check endpoint",
+          "labels": ["factory:building"],
+          "comments": [
+            {
+              "id": 5023,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w201 stage=build attempt=1 run=7101 expires=2026-12-03T12:10:00Z -->\nFactory claim: build stage, attempt 1, run 7101. Expires 2026-12-03T12:10:00Z.",
+              "createdAt": "2026-12-03T09:55:00Z"
+            }
+          ]
+        },
+        {
+          "number": 202,
+          "title": "Write the migration guide",
+          "labels": ["factory:planning"],
+          "comments": [
+            {
+              "id": 5024,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w202 stage=plan attempt=1 run=7102 expires=2026-12-03T10:40:00Z -->\nFactory claim: plan stage, attempt 1, run 7102. Expires 2026-12-03T10:40:00Z.",
+              "createdAt": "2026-12-03T09:55:00Z"
+            }
+          ]
+        },
+        {
+          "number": 203,
+          "title": "Cache the avatar thumbnails",
+          "labels": ["factory:checking"],
+          "comments": [
+            {
+              "id": 5025,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:claim v=1 engine=workflow claim=w203b stage=build attempt=1 run=7090 expires=2026-12-02T18:15:00Z released=done -->\nFactory claim: build stage, attempt 1, run 7090. Expires 2026-12-02T18:15:00Z.",
+              "createdAt": "2026-12-02T16:00:00Z"
+            }
+          ],
+          "pulls": [
+            {
+              "number": 1203,
+              "state": "OPEN",
+              "branch": "factory/203/attempt-1",
+              "fork": false,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaacb",
+              "ci": "SUCCESS"
+            }
+          ]
+        }
+      ],
+      "truncated": ["factory:queued"]
+    },
+    "readHeadStatuses": {
+      "throws": "HTTP 502: Bad Gateway"
+    },
+    "defaultBranch": "main",
+    "readFile": {
+      "throws": "HTTP 403: Resource not accessible by personal access token"
+    },
+    "readControl": {
+      "throws": "HTTP 403: Resource not accessible by personal access token"
+    }
+  },
+  "gh": {
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_ENABLED --jq .value": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Resource not accessible by personal access token (HTTP 403)"
+    },
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Not Found (HTTP 404)"
+    },
+    "api user --jq .login": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Resource not accessible by personal access token (HTTP 403)"
+    },
+    "api repos/demo-org/demo-repo/actions/workflows/factory-build.yml/runs?per_page=100": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Resource not accessible by personal access token (HTTP 403) (https://api.github.com/repos/demo-org/demo-repo/actions/workflows/factory-build.yml/runs)"
+    },
+    "api repos/demo-org/demo-repo/actions/workflows/factory-plan.yml/runs?per_page=100": {
+      "status": 0,
+      "stdout": "<html><body>Unicorn! This page is taking too long to load.</body></html>",
+      "stderr": ""
+    }
+  },
+  "analytics": {
+    "polls": [
+      {
+        "throws": "gh: API rate limit exceeded (HTTP 403)"
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{"at":"2026-12-01T09:00:00Z","kind":"run-opened","actor":"chief-of-staff","repo":"github.com/demo-org/demo-repo","tracker":"github","run_kind":"team","spec":700,"team":true,"tickets":[701,702,703,704],"harness":"claude-code-desktop","support_level":"verified","decision_authority":"relay","landing":"per-ticket"}
+{"at":"2026-12-01T09:01:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w1","step_kind":"plan-approval","cause":"by-design","how":"chat"}
+{"at":"2026-12-01T09:05:00Z","kind":"wait-closed","actor":"human","wait_id":"w1"}
+{"at":"2026-12-01T09:05:00Z","kind":"plan-approved","actor":"human"}
+{"at":"2026-12-01T09:06:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d701","issue":701,"delegation_kind":"building","executor":"live-session","model":"claude-opus-4","start_route":"direct"}
+{"at":"2026-12-01T09:06:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d702","issue":702,"delegation_kind":"building","executor":"live-session","model":"claude-opus-4","start_route":"direct"}
+{"at":"2026-12-01T09:07:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d703","issue":703,"delegation_kind":"building","executor":"headless","model":"claude-sonnet-4","start_route":"direct"}
+{"at":"2026-12-01T09:20:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w2","delegation":"d702","issue":702,"blocker":705,"blocker_login":"demo-alice","step_kind":"teammate-blocker","cause":"teammate-blocker","how":"github"}
+{"at":"2026-12-01T09:25:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w3","delegation":"d703","issue":703,"blocker":706,"blocker_login":"demo-alice","step_kind":"teammate-blocker","cause":"teammate-blocker","how":"github"}
+{"at":"2026-12-01T09:40:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w4","delegation":"d703","step_kind":"decision-request","cause":"human-choice","how":"chat"}
+{"at":"2026-12-01T09:45:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w5","delegation":"d704","issue":704,"blocker":705,"blocker_login":"demo-alice","step_kind":"teammate-blocker","cause":"teammate-blocker","how":"github"}
+{"at":"2026-12-01T10:00:00Z","kind":"heartbeat","actor":"chief-of-staff"}
+{"at":"2026-12-01T10:10:00Z","kind":"heartbeat","actor":"chief-of-staff"}
