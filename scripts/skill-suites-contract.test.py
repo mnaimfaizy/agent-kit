@@ -32,7 +32,9 @@ def test_skills_with_scripts_have_suites() -> None:
             continue
         if list(skill.glob("*.mjs")):
             suites = ROOT / "tests" / "skills" / skill.name
-            assert list(suites.glob("*.test.mjs")), f"{skill.name} ships scripts but tests/skills/{skill.name}/ has no *.test.mjs suite"
+            assert list(suites.glob("*.test.mjs")), (
+                f"{skill.name} ships scripts but tests/skills/{skill.name}/ has no *.test.mjs suite"
+            )
 
 
 def test_skill_folders_hold_no_tests_or_fixtures() -> None:
