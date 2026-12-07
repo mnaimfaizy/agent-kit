@@ -13,7 +13,9 @@
 /.github/security-audit/  @mnaimfaizy
 /.github/agent-review-response/ @mnaimfaizy
 /.github/harness-live/   @mnaimfaizy
-/.claude/skills/          @mnaimfaizy
+/skills/                  @mnaimfaizy
+/.agents/skills/          @mnaimfaizy
+/.claude/                 @mnaimfaizy
 /kit-owned-paths.txt      @mnaimfaizy
 /security/                @mnaimfaizy
 /.security/               @mnaimfaizy

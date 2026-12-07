@@ -89,7 +89,7 @@ grounding:
 
 notes:
   - The reusable workflows (.github/workflows/*-reusable.yml) and the dogfood Callers stay static-only; no workflow runs in the sandbox.
-  - The prose skills (.claude/skills/) and the agent prompts (.github/agent-pipeline/, .github/security-audit/prompt.md) stay static-only.
+  - The prose skills (skills/) and the agent prompts (.github/agent-pipeline/, .github/security-audit/prompt.md) stay static-only.
   - Prompt injection against the agent stages (planner, implementer, reviewer, review response, audit) stays static-only; no model runs as a target.
   - The CLI's tag fetch stays static-only. init, upgrade and doctor read a tag only from an https git server (cli/src/kit-tag.mjs), with no offline source; the fixtures point GITHUB_SERVER_URL at a local sentinel that only records that the fetch was reached.
   - The delivery scripts run only against the recording gh and mail shims; GitHub's advisory and comment APIs and a real SMTP server are never reached.

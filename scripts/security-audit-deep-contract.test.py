@@ -11,12 +11,12 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-AUDIT_DIR = ROOT / ".claude" / "skills" / "security-audit"
+AUDIT_DIR = ROOT / "skills" / "security-audit"
 AUDIT_SKILL = AUDIT_DIR / "SKILL.md"
 DEEP = AUDIT_DIR / "DEEP.md"
 REPORT_FORMAT = AUDIT_DIR / "report-format.md"
 CI_PROMPT = ROOT / ".github" / "security-audit" / "prompt.md"
-TRIAGE_DIR = ROOT / ".claude" / "skills" / "security-finding-triage"
+TRIAGE_DIR = ROOT / "skills" / "security-finding-triage"
 TRIAGE_SKILL = TRIAGE_DIR / "SKILL.md"
 TRIAGE_OUTCOME = TRIAGE_DIR / "OUTCOME-FORMAT.md"
 DOC = ROOT / "docs" / "security-audit.md"

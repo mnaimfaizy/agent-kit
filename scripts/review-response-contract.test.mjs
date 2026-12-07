@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parseKitOwnedPaths } from "../cli/src/kit-owned-paths.mjs";
 import {
   buildWorkList,
   countResponseRounds,
@@ -40,7 +41,7 @@ import {
   VERDICTS,
   workflowPath,
 } from "../.github/agent-review-response/review-response.mjs";
-import { checkResponse, loadSchema } from "../.claude/skills/address-pr-review/response.mjs";
+import { checkResponse, loadSchema } from "../skills/address-pr-review/response.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readRepo = (...parts) => readFileSync(join(root, ...parts), "utf8").replace(/\r\n/g, "\n");
@@ -274,11 +275,9 @@ describe("Review responder protected paths", () => {
 
   it("keeps its Kit-owned list equal to kit-owned-paths.txt", () => {
     // The script is staged alone from the trusted commit, so it carries the
-    // list itself; this keeps the copy from drifting.
-    const listed = readRepo("kit-owned-paths.txt")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line && !line.startsWith("#"));
+    // list itself; this keeps the copy from drifting. It protects what a
+    // Consumer holds: each entry's destination, not its source in skills/.
+    const listed = parseKitOwnedPaths(readRepo("kit-owned-paths.txt"));
     assert.deepEqual([...KIT_OWNED_PATHS].sort(), listed.sort());
     assert.ok(listed.includes(".github/agent-review-response/"));
   });
@@ -458,7 +457,7 @@ describe("Review responder schema check", () => {
   });
 
   it("accepts the example in RESPONSE.md", () => {
-    const text = readRepo(".claude", "skills", "address-pr-review", "RESPONSE.md");
+    const text = readRepo("skills", "address-pr-review", "RESPONSE.md");
     const example = /## Example\n\n```json\n([\s\S]*?)```/.exec(text)?.[1];
     assert.ok(example, "RESPONSE.md has an Example block");
     assert.equal(parseResponse(example).length, 3);
@@ -671,7 +670,7 @@ describe("Review responder published text", () => {
 });
 
 describe("Review responder brief", () => {
-  const skill = readRepo(".claude", "skills", "address-pr-review", "SKILL.md");
+  const skill = readRepo("skills", "address-pr-review", "SKILL.md");
   const brief = (workList = buildWorkList([thread("T1")]), extra = {}) =>
     renderBrief(workList, { pr: 7, headRef: "feature/x", skill, ...extra });
 

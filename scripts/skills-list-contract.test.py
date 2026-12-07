@@ -1,15 +1,16 @@
 """Contract test: every Portable skill declares its scope, and every skill list follows the skill folders.
 
-Each `.claude/skills/<name>/SKILL.md` declares `metadata.agent-kit-scope` in its
+Each Portable skill's source, `skills/<name>/SKILL.md`, declares `metadata.agent-kit-scope` in its
 frontmatter: `user` for a User-scope skill, `repo` for a Repo-scope skill (see
 GLOSSARY.md and ADR 0002).
 
-The skills-list gate takes the folders in `.claude/skills/` as the source of
-truth. Adding or deleting a skill fails it until every list follows, and the
+The skills-list gate takes the folders in `skills/` as the source of truth
+(ADR 0049: Maintainer skills live in `.agents/skills/` and are never listed).
+Adding or deleting a skill fails it until every list follows, and the
 failure names each list that is missing a skill or lists an extra one. It never
 rewrites docs. The lists:
 
-- `kit-owned-paths.txt`: one `.claude/skills/<name>/` line per skill;
+- `kit-owned-paths.txt`: one `skills/<name>/ -> .claude/skills/<name>/` line per skill;
 - `docs/adopt.md`: one `` - `.claude/skills/<name>/` `` bullet per skill under
   "Copy Kit-owned paths from the same tag";
 - `README.md`: the backticked names in the `` `.claude/skills/` `` row under "What ships";
@@ -32,7 +33,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = Path(".claude") / "skills"
+SKILLS = Path("skills")
 SCOPES = ("user", "repo")
 
 
@@ -77,10 +78,19 @@ def declared_scopes(root: Path, folders: list[str]) -> dict[str, object]:
     return scopes
 
 
+KIT_OWNED_SKILL = re.compile(r"^skills/([^/ ]+)/ -> \.claude/skills/([^/ ]+)/$")
+
+
 def kit_owned_skills(root: Path) -> list[str]:
-    prefix = ".claude/skills/"
-    lines = (root / "kit-owned-paths.txt").read_text(encoding="utf-8").splitlines()
-    return [line[len(prefix) : -1] for line in lines if line.startswith(prefix) and line.endswith("/")]
+    """The skills kit-owned-paths.txt maps, by Consumer name; an unmapped `.claude/skills/` line counts too."""
+    names = []
+    for line in (root / "kit-owned-paths.txt").read_text(encoding="utf-8").splitlines():
+        m = KIT_OWNED_SKILL.match(line)
+        if m:
+            names.append(m.group(2))
+        elif line.startswith(".claude/skills/") and line.endswith("/"):
+            names.append(line[len(".claude/skills/") : -1])
+    return names
 
 
 ADOPT_SECTION = "## Copy Kit-owned paths from the same tag"
@@ -147,14 +157,14 @@ def out_of_step(list_name: str, listed: list[str], folders: list[str]) -> list[s
     if missing:
         problems.append(f"{list_name} is missing {', '.join(missing)}")
     if extra:
-        problems.append(f"{list_name} lists {', '.join(extra)}, with no folder in .claude/skills/")
+        problems.append(f"{list_name} lists {', '.join(extra)}, with no folder in skills/")
     if twice:
         problems.append(f"{list_name} lists {', '.join(twice)} twice")
     return problems
 
 
 def skills_list_problems(root: Path) -> list[str]:
-    """One message per list that does not name exactly the folders in `.claude/skills/`."""
+    """One message per list that does not name exactly the folders in `skills/`."""
     folders = skill_names(root)
     # (label, the skills it names or None when the list itself is not found, what to say when it is not found)
     lists = [
@@ -204,7 +214,9 @@ def make_repo(root: Path, scopes: dict[str, str]) -> Path:
     for name, scope in scopes.items():
         write_skill(root, name, scope)
     (root / "kit-owned-paths.txt").write_text(
-        "# comment\n\n" + "".join(f".claude/skills/{n}/\n" for n in scopes) + ".github/agent-runtime/\n",
+        "# comment\n\nformat-2: x\n"
+        + "".join(f"skills/{n}/ -> .claude/skills/{n}/\n" for n in scopes)
+        + ".github/agent-runtime/\n",
         encoding="utf-8",
     )
     (root / "docs").mkdir()
@@ -247,10 +259,10 @@ def test_gate_names_every_list_with_an_extra_skill_when_a_folder_is_deleted(tmp_
     root = make_repo(tmp_path, {"alpha": "user", "beta": "repo"})
     shutil.rmtree(root / SKILLS / "beta")
     assert skills_list_problems(root) == [
-        "kit-owned-paths.txt lists beta, with no folder in .claude/skills/",
-        "docs/adopt.md copy list lists beta, with no folder in .claude/skills/",
-        "README.md What ships row lists beta, with no folder in .claude/skills/",
-        "docs/install-skills.md scope table lists beta, with no folder in .claude/skills/",
+        "kit-owned-paths.txt lists beta, with no folder in skills/",
+        "docs/adopt.md copy list lists beta, with no folder in skills/",
+        "README.md What ships row lists beta, with no folder in skills/",
+        "docs/install-skills.md scope table lists beta, with no folder in skills/",
     ]
 
 
@@ -299,7 +311,7 @@ def test_gate_reads_frontmatter_delimiters_with_trailing_whitespace(tmp_path: Pa
 def test_gate_names_a_skill_listed_twice(tmp_path: Path) -> None:
     root = make_repo(tmp_path, {"alpha": "user", "beta": "repo"})
     with (root / "kit-owned-paths.txt").open("a", encoding="utf-8") as f:
-        f.write(".claude/skills/alpha/\n")
+        f.write("skills/alpha/ -> .claude/skills/alpha/\n")
     assert skills_list_problems(root) == ["kit-owned-paths.txt lists alpha twice"]
 
 
@@ -307,7 +319,7 @@ def test_gate_reads_linked_table_cells_and_bom_frontmatter(tmp_path: Path) -> No
     root = make_repo(tmp_path, {"alpha": "user", "beta": "repo"})
     skill_md = root / SKILLS / "beta" / "SKILL.md"
     skill_md.write_text("﻿" + skill_md.read_text(encoding="utf-8"), encoding="utf-8")
-    write_install_table(root, {"[`alpha`](../.claude/skills/alpha/SKILL.md)": "user", "`beta`": "repo"})
+    write_install_table(root, {"[`alpha`](../skills/alpha/SKILL.md)": "user", "`beta`": "repo"})
     assert skills_list_problems(root) == []
 
 
@@ -335,7 +347,7 @@ def test_gate_checks_the_install_skills_scope_table(tmp_path: Path) -> None:
     write_install_table(root, {"alpha": "user", "beta": "user", "delta": "repo"})
     assert skills_list_problems(root) == [
         "docs/install-skills.md scope table is missing gamma",
-        "docs/install-skills.md scope table lists delta, with no folder in .claude/skills/",
+        "docs/install-skills.md scope table lists delta, with no folder in skills/",
         "docs/install-skills.md scope table says beta is user, but its SKILL.md declares repo",
     ]
 
@@ -389,7 +401,7 @@ def test_install_skills_page_installs_security_response_with_its_triage_skill() 
 
 def test_every_skill_list_in_this_repository_follows_the_skill_folders() -> None:
     problems = skills_list_problems(ROOT)
-    assert not problems, "Skill lists out of step with .claude/skills/:\n- " + "\n- ".join(problems)
+    assert not problems, "Skill lists out of step with skills/:\n- " + "\n- ".join(problems)
 
 
 def test_adopt_puts_no_count_on_the_shipped_skill_folders() -> None:
@@ -401,11 +413,11 @@ def test_adopt_puts_no_count_on_the_shipped_skill_folders() -> None:
 
 def test_every_portable_skill_declares_a_valid_scope() -> None:
     for name, scope in declared_scopes(ROOT, skill_names(ROOT)).items():
-        assert scope is not NO_SKILL_MD, f".claude/skills/{name}/ has no SKILL.md"
-        assert scope is not NOT_UTF8, f".claude/skills/{name}/SKILL.md is not valid UTF-8"
-        assert scope is not INVALID_YAML, f".claude/skills/{name}/SKILL.md: frontmatter is not valid YAML"
+        assert scope is not NO_SKILL_MD, f"skills/{name}/ has no SKILL.md"
+        assert scope is not NOT_UTF8, f"skills/{name}/SKILL.md is not valid UTF-8"
+        assert scope is not INVALID_YAML, f"skills/{name}/SKILL.md: frontmatter is not valid YAML"
         assert scope in SCOPES, (
-            f".claude/skills/{name}/SKILL.md: metadata.agent-kit-scope is {scope!r}, expected one of {SCOPES}"
+            f"skills/{name}/SKILL.md: metadata.agent-kit-scope is {scope!r}, expected one of {SCOPES}"
         )
 
 

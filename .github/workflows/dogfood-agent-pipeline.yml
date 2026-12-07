@@ -122,6 +122,9 @@ jobs:
       # comment that starts with <!-- agent-kit-brief --> by a listed login.
       trusted_spec_authors: '["mnaimfaizy"]'
       trigger_label: "agent:review"
+      # This repository keeps the skill's source in skills/ (ADR 0049); the
+      # default path goes through a symlink here, which a restore skips.
+      skill_path: skills/code-review/SKILL.md
       pr_number: ${{ format('{0}', github.event.pull_request.number) }}
       head_sha: ${{ github.event.pull_request.head.sha }}
       base_sha: ${{ github.event.pull_request.base.sha }}

@@ -1,6 +1,6 @@
 // The S3 raw-folder Sink's client (#523): SigV4-signed, path-style requests over an
 // injected `fetch`, mirroring the orchestrate skill's `signRequest` and `s3Sink`
-// (.claude/skills/orchestrate/records.mjs), which the published CLI cannot import.
+// (skills/orchestrate/records.mjs), which the published CLI cannot import.
 // It reads the bucket's privacy and lifecycle and creates objects, never over an
 // existing one, and never writes bucket configuration. The key pair is held in this
 // closure only: it is never in a log line, an error, a result or a record.

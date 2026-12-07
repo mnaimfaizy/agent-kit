@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { REPO_PATTERN } from "./checks/result.mjs";
 import { firstLine } from "./exec.mjs";
-import { parseKitOwnedPaths } from "./kit-owned-paths.mjs";
+import { parseKitOwnedManifest } from "./kit-owned-paths.mjs";
 import { caseCollisions, checkSafePath, fileDirConflicts } from "./safe-paths.mjs";
 import { FIRST_MANIFEST_TAG, isReleaseTag } from "./tags.mjs";
 
@@ -130,14 +130,34 @@ export function openKitRepo({ runner, repo, serverUrl = DEFAULT_SERVER, remoteUr
     if (r.status !== 0) throw new KitTagError(`${tag} does not point at a commit`);
     const commit = r.stdout.trim();
 
+    // A mapped Kit-owned path (format 2) lives at its source in the tag:
+    // every read of a path under its destination reads the source instead,
+    // and file lists name the destination, so callers only see destinations.
+    let mappings = [];
+    const toSource = (folder) => {
+      for (const { source, destination } of mappings) {
+        const dest = destination.replace(/\/$/, "");
+        if (folder === dest || folder.startsWith(`${dest}/`)) {
+          return source.replace(/\/$/, "") + folder.slice(dest.length);
+        }
+      }
+      return folder;
+    };
+    const toDestination = (file) => {
+      for (const { source, destination } of mappings) {
+        if (file.startsWith(source)) return destination + file.slice(source.length);
+      }
+      return file;
+    };
+
     const readFile = (path) => {
-      const res = git("cat-file", "blob", `${commit}:${checkPath(path)}`);
+      const res = git("cat-file", "blob", `${commit}:${toSource(checkPath(path))}`);
       return res.status === 0 ? res.stdout : null;
     };
     const treeHash = (path) => {
       // `<rev>:<path>` takes the rest as a path, so `^{tree}` cannot follow it:
       // resolve the object, then check its type.
-      const res = git("rev-parse", "--verify", "--quiet", `${commit}:${checkPath(path)}`);
+      const res = git("rev-parse", "--verify", "--quiet", `${commit}:${toSource(checkPath(path))}`);
       if (res.status !== 0) return null;
       const hash = res.stdout.trim();
       const type = git("cat-file", "-t", hash);
@@ -152,7 +172,9 @@ export function openKitRepo({ runner, repo, serverUrl = DEFAULT_SERVER, remoteUr
      * on a case-insensitive file system.
      */
     const listFiles = (path) => {
-      const folder = checkPath(path);
+      const asked = checkPath(path);
+      const folder = toSource(asked);
+      const mapped = folder !== asked;
       const res = git("ls-tree", "-r", "-z", "--full-tree", commit, "--", folder);
       if (res.status !== 0) {
         throw new KitTagError(`could not list ${folder}/ at ${tag}: ${firstLine(res.stderr)}`);
@@ -174,7 +196,7 @@ export function openKitRepo({ runner, repo, serverUrl = DEFAULT_SERVER, remoteUr
         } catch (err) {
           throw new KitTagError(err.message);
         }
-        files.push({ path: file, mode, oid });
+        files.push({ path: mapped ? toDestination(file) : file, mode, oid });
       }
       const names = files.map((f) => f.path);
       const collisions = caseCollisions(names);
@@ -205,7 +227,9 @@ export function openKitRepo({ runner, repo, serverUrl = DEFAULT_SERVER, remoteUr
 
     const manifest = readFile("kit-owned-paths.txt");
     if (manifest === null) throw new PreManifestTagError(repo, tag, serverUrl);
-    const kitOwnedPaths = parseKitOwnedPaths(manifest, { forDeletion });
+    const manifestEntries = parseKitOwnedManifest(manifest, { forDeletion });
+    mappings = manifestEntries.filter((e) => e.source !== e.destination);
+    const kitOwnedPaths = manifestEntries.map((e) => e.destination);
     return { repo, tag, commit, serverUrl, kitOwnedPaths, readFile, treeHash, listFiles, readBlob };
   };
 

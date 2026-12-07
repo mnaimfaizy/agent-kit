@@ -1,6 +1,6 @@
 # Cursor Projects and the `orchestrate` skill
 
-Research for the `orchestrate` skill ([HARNESSES.md](../../.claude/skills/orchestrate/HARNESSES.md)): what Cursor Projects is, how its coordinator delegates, and whether `orchestrate` should use it as an Executor, as its Chief of Staff, or not at all. Cloud Agents themselves are covered in [cursor-orchestration.md](cursor-orchestration.md) and not repeated here.
+Research for the `orchestrate` skill ([HARNESSES.md](../../skills/orchestrate/HARNESSES.md)): what Cursor Projects is, how its coordinator delegates, and whether `orchestrate` should use it as an Executor, as its Chief of Staff, or not at all. Cloud Agents themselves are covered in [cursor-orchestration.md](cursor-orchestration.md) and not repeated here.
 
 - **Read on:** 2026-11-14. Cursor's docs pages carry no publish date, so a fact from a docs page is dated by the read. Blog, changelog and forum facts carry their own dates.
 - **Sources:** primary only.
@@ -127,7 +127,7 @@ Base `https://api.cursor.com`. **Auth:** Basic (the key as username, empty passw
 
 ## Three options
 
-Each mapped onto the four verbs ([HARNESSES.md](../../.claude/skills/orchestrate/HARNESSES.md)).
+Each mapped onto the four verbs ([HARNESSES.md](../../skills/orchestrate/HARNESSES.md)).
 
 ### (A) Projects as an Executor for building Delegations; the local Chief of Staff verifies
 

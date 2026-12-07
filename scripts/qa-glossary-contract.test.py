@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GLOSSARY = ROOT / "GLOSSARY.md"
-DESIGNS = [ROOT / ".claude" / "skills" / skill / "DESIGN.md" for skill in ("qa-plan", "manual-qa")]
+DESIGNS = [ROOT / "skills" / skill / "DESIGN.md" for skill in ("qa-plan", "manual-qa")]
 TERMS = [
     "QA Plan",
     "Residue",

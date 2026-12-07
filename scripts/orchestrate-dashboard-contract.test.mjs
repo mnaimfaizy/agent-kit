@@ -5,7 +5,7 @@
  * rules, what the command writes and never does, where prose may go, and what
  * colour means. What a sentence means is for review, and these only keep it
  * from being dropped. The script and the pages are tested in
- * `.claude/skills/orchestrate/records.test.mjs`.
+ * `skills/orchestrate/records.test.mjs`.
  */
 
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
-const SKILL_DIR = ".claude/skills/orchestrate";
+const SKILL_DIR = "skills/orchestrate";
 const SKILL = read(`${SKILL_DIR}/SKILL.md`);
 const RUN = read(`${SKILL_DIR}/RUN.md`);
 const DESIGN = read(`${SKILL_DIR}/DESIGN.md`);

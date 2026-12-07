@@ -12,24 +12,24 @@ npm ci                       # prettier
 uv run pre-commit install    # run the lint hooks on every commit
 ```
 
-On Windows, work in Git Bash. `.gitattributes` forces LF working copies; a CRLF `*.sh` breaks bash on the runner and fails CI.
+On Windows, work in Git Bash. `.gitattributes` forces LF working copies; a CRLF `*.sh` breaks bash on the runner and fails CI. The skill tree uses symlinks (`.claude/skills` and each `.agents/skills/<name>`, see [Repository layout](#repository-layout)), so enable them before you clone, or in this clone and then check the links out again: turn on Developer Mode (or run as administrator), then `git config core.symlinks true` and `git checkout -- .claude/skills .agents/skills`.
 
 ## Checks
 
 Everything CI runs, locally:
 
-| Check                    | Command                                                                                               |
-| ------------------------ | ----------------------------------------------------------------------------------------------------- |
-| Python contract tests    | `uv run pytest`                                                                                       |
-| Node contract tests      | `npm test` (also runs every `.claude/skills/*/*.test.mjs` and `examples/patterns/*/*.test.mjs` suite) |
-| Release snapshot paths   | `uv run python scripts/verify_release_snapshot.py`                                                    |
-| Workflow reference fresh | `uv run python scripts/gen_workflow_reference.py --check`                                             |
-| Generated blocks fresh   | `uv run python scripts/gen_doc_blocks.py --check` (also runs under `uv run pytest`)                   |
-| Python lint / format     | `uv run ruff check .` · `uv run ruff format --check .`                                                |
-| Markdown / YAML / JSON   | `npx prettier --check .` (fix: `npm run format`)                                                      |
-| Shell                    | `shellcheck` on `git ls-files '*.sh'` (pre-commit bundles it)                                         |
-| Workflows                | `actionlint` (pre-commit bundles it; CI uses the digest-pinned image)                                 |
-| All lint hooks at once   | `uv run pre-commit run --all-files`                                                                   |
+| Check                    | Command                                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| Python contract tests    | `uv run pytest`                                                                               |
+| Node contract tests      | `npm test` (also runs every `skills/*/*.test.mjs` and `examples/patterns/*/*.test.mjs` suite) |
+| Release snapshot paths   | `uv run python scripts/verify_release_snapshot.py`                                            |
+| Workflow reference fresh | `uv run python scripts/gen_workflow_reference.py --check`                                     |
+| Generated blocks fresh   | `uv run python scripts/gen_doc_blocks.py --check` (also runs under `uv run pytest`)           |
+| Python lint / format     | `uv run ruff check .` · `uv run ruff format --check .`                                        |
+| Markdown / YAML / JSON   | `npx prettier --check .` (fix: `npm run format`)                                              |
+| Shell                    | `shellcheck` on `git ls-files '*.sh'` (pre-commit bundles it)                                 |
+| Workflows                | `actionlint` (pre-commit bundles it; CI uses the digest-pinned image)                         |
+| All lint hooks at once   | `uv run pre-commit run --all-files`                                                           |
 
 The full suites are slow locally, much slower on Windows than on CI's Linux, because many tests start real `git` processes. While you work, run only the suites your change touches, and leave the full run to CI: `node --test scripts/cli-deep-scan-*.test.mjs`, `node --test --test-name-pattern='<test name>' <file>`, `uv run pytest scripts/<area>-contract.test.py -k <name>`. `node --test` runs files in parallel but the tests within one file one after another, so split a suite that grows into one long file (as the `cli-deep-scan-*` suites share `cli-deep-scan-fixtures.mjs`).
 
@@ -37,29 +37,30 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on eve
 
 ## Repository layout
 
-| Path                                         | What                                                                                                                                                    |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/*-reusable.yml`           | The product: reusable job bodies Consumers reference.                                                                                                   |
-| `.github/workflows/dogfood-*.yml`            | This repository as its own Caller (off by default).                                                                                                     |
-| `.github/workflows/ci.yml`, `links.yml`      | This repository's CI.                                                                                                                                   |
-| `.github/workflows/publish-cli.yml`          | Creates the GitHub Release and publishes `cli/` to npm on each Release tag.                                                                             |
-| `.github/workflows/harness-images*.yml`      | Build and push the Harness images on a pin change, and open the monthly refresh pull request.                                                           |
-| `docker/harness-images/`                     | The Harness images' Dockerfiles, and the script both workflows run.                                                                                     |
-| `.github/workflows/harness-live.yml`         | Prove each pinned harness against the stub model in the real sandbox, and report a failed weekly run.                                                   |
-| `.github/harness-live/`                      | The scripts that workflow runs: which changes need the suite, and the weekly failure's issue.                                                           |
-| `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them, on each adapter and on a fixture Custom harness (`harness test`'s).  |
-| `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy.                                                                                                                           |
-| `.github/CODEOWNERS`                         | Review owners for kit-critical paths.                                                                                                                   |
-| `.claude/skills/`                            | Portable skills Consumers copy; a skill may carry its own `*.test.mjs` suites, which CI runs.                                                           |
-| `kit-owned-paths.txt`                        | The Kit-owned paths Consumers replace whole on upgrade.                                                                                                 |
-| `cli/`                                       | The `@mnaimfaizy/agent-kit` npm CLI (`init`, `doctor`, `upgrade`, `deep-scan`, `stage`; a CI Stage: `cli/src/stage/`).                                  |
-| `docs/patterns/`, `examples/patterns/`       | Pattern guides and their skeletons: docs Consumers adapt, not Kit-owned paths ([ADR 0012](docs/adr/0012-pattern-guides-are-docs-a-consumer-adapts.md)). |
-| `examples/`                                  | Caller templates, setup presets, Threat pack skeletons, QA config and Hazard pack templates, and an `orchestrate` config.                               |
-| `scripts/*.test.py`, `*.test.mjs`            | Contract tests.                                                                                                                                         |
-| `scripts/gen_workflow_reference.py`          | Generates `docs/reference.md` from the workflows.                                                                                                       |
-| `scripts/gen_doc_blocks.py`, `doc-facts.mjs` | Write the Generated blocks in the docs from their Doc facts ([how](#docs-that-are-generated-and-how-to-add-one)).                                       |
-| `security/`                                  | This repository's own Threat pack (dogfood audit).                                                                                                      |
-| `.security/`, `security/deep-scan/`          | This repository's own Scan recipe, and the test-only shims and fixtures it names (dogfood Deep scan).                                                   |
+| Path                                         | What                                                                                                                                                                                                                                      |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/*-reusable.yml`           | The product: reusable job bodies Consumers reference.                                                                                                                                                                                     |
+| `.github/workflows/dogfood-*.yml`            | This repository as its own Caller (off by default).                                                                                                                                                                                       |
+| `.github/workflows/ci.yml`, `links.yml`      | This repository's CI.                                                                                                                                                                                                                     |
+| `.github/workflows/publish-cli.yml`          | Creates the GitHub Release and publishes `cli/` to npm on each Release tag.                                                                                                                                                               |
+| `.github/workflows/harness-images*.yml`      | Build and push the Harness images on a pin change, and open the monthly refresh pull request.                                                                                                                                             |
+| `docker/harness-images/`                     | The Harness images' Dockerfiles, and the script both workflows run.                                                                                                                                                                       |
+| `.github/workflows/harness-live.yml`         | Prove each pinned harness against the stub model in the real sandbox, and report a failed weekly run.                                                                                                                                     |
+| `.github/harness-live/`                      | The scripts that workflow runs: which changes need the suite, and the weekly failure's issue.                                                                                                                                             |
+| `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them, on each adapter and on a fixture Custom harness (`harness test`'s).                                                                                    |
+| `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy.                                                                                                                                                                                                             |
+| `.github/CODEOWNERS`                         | Review owners for kit-critical paths.                                                                                                                                                                                                     |
+| `skills/`                                    | Portable skills' source, which Consumers copy into `.claude/skills/`; a skill may carry its own `*.test.mjs` suites, which CI runs.                                                                                                       |
+| `.agents/skills/`, `.claude/skills`          | This repository's skill tree: a link to each Portable skill, and Maintainer skills as real folders; `.claude/skills` links here ([ADR 0049](docs/adr/0049-portable-skills-live-in-skills-and-maintainer-skills-in-dot-agents-skills.md)). |
+| `kit-owned-paths.txt`                        | The Kit-owned paths Consumers replace whole on upgrade.                                                                                                                                                                                   |
+| `cli/`                                       | The `@mnaimfaizy/agent-kit` npm CLI (`init`, `doctor`, `upgrade`, `deep-scan`, `stage`; a CI Stage: `cli/src/stage/`).                                                                                                                    |
+| `docs/patterns/`, `examples/patterns/`       | Pattern guides and their skeletons: docs Consumers adapt, not Kit-owned paths ([ADR 0012](docs/adr/0012-pattern-guides-are-docs-a-consumer-adapts.md)).                                                                                   |
+| `examples/`                                  | Caller templates, setup presets, Threat pack skeletons, QA config and Hazard pack templates, and an `orchestrate` config.                                                                                                                 |
+| `scripts/*.test.py`, `*.test.mjs`            | Contract tests.                                                                                                                                                                                                                           |
+| `scripts/gen_workflow_reference.py`          | Generates `docs/reference.md` from the workflows.                                                                                                                                                                                         |
+| `scripts/gen_doc_blocks.py`, `doc-facts.mjs` | Write the Generated blocks in the docs from their Doc facts ([how](#docs-that-are-generated-and-how-to-add-one)).                                                                                                                         |
+| `security/`                                  | This repository's own Threat pack (dogfood audit).                                                                                                                                                                                        |
+| `.security/`, `security/deep-scan/`          | This repository's own Scan recipe, and the test-only shims and fixtures it names (dogfood Deep scan).                                                                                                                                     |
 
 ## Contract tests
 
@@ -201,7 +202,7 @@ The dogfood Review response refuses many of this repository's pull requests, by 
 
 <!-- /generated:review-response-protected-paths -->
 
-The list is generated from `PROTECTED_FILES`, `PROTECTED_DIRS_ANY_DEPTH`, `PROTECTED_ROOT_DIRS` and `KIT_OWNED_PATHS` in [review-response.mjs](.github/agent-review-response/review-response.mjs) ([how](#docs-that-are-generated-and-how-to-add-one)); `KIT_OWNED_PATHS` is kept equal to [kit-owned-paths.txt](kit-owned-paths.txt). The agent also cannot change `.github/workflows`, so it declines a finding that needs one. Rounds here mostly cover docs, `cli/`, `scripts/` and `examples/` pull requests; a refusal is not a bug. The round reads its trusted script, hooks and skill from `main`, so a change to them is exercised only after it merges.
+The list is generated from `PROTECTED_FILES`, `PROTECTED_DIRS_ANY_DEPTH`, `PROTECTED_ROOT_DIRS` and `KIT_OWNED_PATHS` in [review-response.mjs](.github/agent-review-response/review-response.mjs) ([how](#docs-that-are-generated-and-how-to-add-one)); `KIT_OWNED_PATHS` is kept equal to the destinations [kit-owned-paths.txt](kit-owned-paths.txt) lists (the path after `->` on a mapped line). On top of that list, `dogfood-review-response.yml` passes `extra_protected_paths: skills`, so the dogfood round also refuses any pull request that changes a skill's source in `skills/`. The agent also cannot change `.github/workflows`, so it declines a finding that needs one. Rounds here mostly cover docs, `cli/`, `scripts/` and `examples/` pull requests; a refusal is not a bug. The round reads its trusted script, hooks and skill from `main`, so a change to them is exercised only after it merges.
 
 ## Branch protection
 
@@ -245,15 +246,15 @@ EOF
 See [docs/cutting-releases.md](docs/cutting-releases.md). In short, two steps. First the release-prep pull request, from a clean working tree:
 
 ```bash
-bash scripts/prepare-release.sh --tag v1.0.0-beta.17   # branch, pins, CHANGELOG, notes template
+bash scripts/prepare-release.sh --tag v1.0.0-beta.18   # branch, pins, CHANGELOG, notes template
 ```
 
 Fill in `release-notes/<tag>.md`, commit, and open the pull request (or re-run with `--open-pr`). Once it is merged:
 
 ```bash
 git switch main && git pull --ff-only
-bash scripts/cut-release.sh --tag v1.0.0-beta.17                     # dry run
-bash scripts/cut-release.sh --tag v1.0.0-beta.17 --apply --publish   # tag and push
+bash scripts/cut-release.sh --tag v1.0.0-beta.18                     # dry run
+bash scripts/cut-release.sh --tag v1.0.0-beta.18 --apply --publish   # tag and push
 ```
 
 The tag push runs [publish-cli.yml](.github/workflows/publish-cli.yml), which creates the GitHub Release from `release-notes/<tag>.md` and then publishes the npm CLI after you approve the `npm` deployment. If a cut fails part-way, re-run the same command: it finishes the steps left or says what is left.

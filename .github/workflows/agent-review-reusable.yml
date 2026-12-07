@@ -543,6 +543,21 @@ jobs:
             restore_from_base "$path"
           done
 
+          # A skill .agents/skills/ links into the root skills/ (Agent-kit's own
+          # layout, ADR 0049) is read through that link, and a restore skips any
+          # path that resolves through one: restore each skills/<name> a link at
+          # base points at. Only those: a Consumer's own skills/ folder is theirs.
+          while IFS= read -r -d '' entry; do
+            case "$entry" in
+              "120000 "*) ;;
+              *) continue ;;
+            esac
+            target="$(git cat-file blob "$RUNTIME_SHA:${entry#*$'\t'}")"
+            if [[ "$target" =~ ^\.\./\.\./skills/[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]]; then
+              restore_from_base "${target#../../}"
+            fi
+          done < <(git ls-tree --full-tree -z "$RUNTIME_SHA" -- .agents/skills/)
+
           # The list above names root paths only. Claude Code also loads CLAUDE.md /
           # CLAUDE.local.md from subdirectories on demand and reads .claude/rules
           # recursively, so a memory file deeper in the tree would still reach the
@@ -1261,7 +1276,7 @@ jobs:
           fi
           cd "$RUNNER_TEMP"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.17"
+            "@mnaimfaizy/agent-kit@1.0.0-beta.18"
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 

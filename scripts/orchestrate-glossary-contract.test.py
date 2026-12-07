@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GLOSSARY = ROOT / "GLOSSARY.md"
-SKILL = ROOT / ".claude" / "skills" / "orchestrate"
+SKILL = ROOT / "skills" / "orchestrate"
 DESIGN = SKILL / "DESIGN.md"
 TERMS = [
     "Chief of Staff",

@@ -33,7 +33,7 @@ import { join, resolve } from "node:path";
 const USAGE = "usage: node scripts/qa-stack.mjs <up|migrate|seed|down|print>\n";
 const here = process.cwd();
 const repo = resolve(import.meta.dirname, "..");
-const skill = join(repo, ".claude", "skills", "orchestrate");
+const skill = join(repo, "skills", "orchestrate");
 const records = join(skill, "records.mjs");
 const fixtures = join(skill, "fixtures", "records");
 const dir = resolve(here, process.env.QA_STACK_DIR ?? join("tmp", "qa", "stack"));

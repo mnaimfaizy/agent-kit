@@ -1,6 +1,6 @@
 # OpenAI Codex: worktrees, parallel agents, and the `orchestrate` verbs
 
-Research for the `orchestrate` skill ([HARNESSES.md](../../.claude/skills/orchestrate/HARNESSES.md)): how OpenAI Codex (the Codex CLI, the IDE extension, and Codex Cloud) runs agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto it.
+Research for the `orchestrate` skill ([HARNESSES.md](../../skills/orchestrate/HARNESSES.md)): how OpenAI Codex (the Codex CLI, the IDE extension, and Codex Cloud) runs agents in parallel and in isolated checkouts, and how the four verbs (`spawn`, `message`, `await`, `report`) map onto it.
 
 - **Read on:** 2026-11-14. The docs pages carry no publish date, so a fact from a docs page is dated by the read. The newest stable CLI release on that day was **`rust-v0.169.0`, published 2026-11-13** ([releases](https://github.com/openai/codex/releases)); a fact from release notes is dated by its release.
 - **Where the docs live now:** every `developers.openai.com/codex/<page>` URL answers `308` to `learn.chatgpt.com/docs/<page>` (checked with `curl -I` on 2026-11-14, e.g. `/codex/subagents` → `/docs/agent-configuration/subagents`). The docs now cover "ChatGPT Work and Codex" together, and the former "Codex app" is now **Codex in the ChatGPT desktop app**. Citations below use the `learn.chatgpt.com` form; each page also has a Markdown form (append `.md`), and the whole set is in one export, [`llms-full.txt`](https://developers.openai.com/codex/llms-full.txt), which is what was read.
