@@ -253,6 +253,25 @@ describe("the Orchestrate dashboard demo", () => {
     assert.match(page("dashboard-empty.html"), /0 Run Records read/);
   });
 
+  it("orders a column oldest first, run waits and Delegation cards together, before it cuts at four", () => {
+    let checked = 0;
+    for (const html of boards()) {
+      for (const [, col] of html.matchAll(/<section class="col"[^>]*>([\s\S]*?)<\/section>/g)) {
+        // The first age on a card is when it began to wait: a run wait's, or the card's state.
+        const starts = col
+          .split(/<div class="card\b/)
+          .slice(1)
+          .map((c) => Date.parse(/data-since="([^"]+)"/.exec(c)[1]));
+        assert.deepEqual(
+          starts,
+          [...starts].sort((a, b) => a - b),
+        );
+        if (/class="card run-wait"/.test(col) && starts.length > 1) checked++;
+      }
+    }
+    assert.ok(checked > 0, "a fixture has a run wait beside a Delegation card");
+  });
+
   it("shows a stale heartbeat, and fresh ones without the warning", () => {
     const warning = /<div class="banner stale-warning[ "][^>]*role="alert">/;
     assert.match(page("2026-12-01-33/board.html"), warning);

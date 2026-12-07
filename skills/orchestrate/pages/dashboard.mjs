@@ -19,7 +19,7 @@
  * that the stylesheet colours, so no page element carries a colour itself.
  */
 
-import { esc, shell, statusRole } from "./shell.mjs";
+import { ROLE_MEANINGS, STATUS_ROLES, esc, shell, statusRole } from "./shell.mjs";
 import { peoplePanel, personPages, specPages, specRoute, specsOf } from "./teammates.mjs";
 
 /** What each cause means and how to remove it. By design causes have nothing to remove. */
@@ -681,7 +681,16 @@ function keyPage() {
           `<tr data-mark="${mark}"><td>${code(mark)}</td><td>${esc(text)}</td></tr>`,
       ),
     )}</div>
-<div class="panel"><h2>States</h2><p>${state("running")} ${state("landed")} ${state("merged")} ${state("waiting")} ${state("stalled")} ${state("fail")} ${state("abandoned")} are states of a Delegation, a run or a check. Their colour says where something is (going, done, waiting on someone, late, failed or stopped), not why a person was needed.</p></div>`,
+<div class="panel"><h2>States</h2><p class="muted">The states of a Delegation, a run or a check. Each colour and shape says where something is, not why a person was needed.</p>${table(
+      ["Role", "States"],
+      Object.entries(ROLE_MEANINGS).map(
+        ([role, meaning]) =>
+          `<tr data-role="${role}"><td>${esc(meaning)}</td><td>${Object.keys(STATUS_ROLES)
+            .filter((word) => STATUS_ROLES[word] === role)
+            .map(state)
+            .join(" ")}</td></tr>`,
+      ),
+    )}</div>`,
   );
 }
 

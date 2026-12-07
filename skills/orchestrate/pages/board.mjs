@@ -67,6 +67,8 @@ const ENDED = Object.freeze({
 export const HEARTBEAT_MINUTES = 10;
 /** A Chief of Staff may miss one firing and still be well: stale is past this many intervals. */
 export const STALE_INTERVALS = 2;
+/** Stale turns severe past this many intervals (decision 02). */
+export const SEVERE_INTERVALS = 3;
 /** The page reloads itself this often. */
 export const RELOAD_SECONDS = 15;
 
@@ -349,6 +351,7 @@ export function boardModel({
   const staleAfterMs =
     heartbeatMinutes && !run.closed ? heartbeatMinutes * STALE_INTERVALS * 60_000 : null;
   const stale = staleAfterMs !== null && last !== null && now - ms(last) > staleAfterMs;
+  const severeAfterMs = staleAfterMs === null ? null : heartbeatMinutes * SEVERE_INTERVALS * 60_000;
 
   return {
     run,
@@ -365,6 +368,7 @@ export function boardModel({
     lastEventAt: last,
     heartbeatMinutes,
     staleAfterMs,
+    severeAfterMs,
     stale,
     events,
   };
@@ -625,6 +629,7 @@ const staleText = (model, ago) =>
 const dataOf = (model) => ({
   lastEventAt: model.lastEventAt,
   staleAfterMs: model.staleAfterMs,
+  severeAfterMs: model.severeAfterMs,
   heartbeatMinutes: model.heartbeatMinutes,
   closed: Boolean(model.run.closed),
   open: model.open.length,
@@ -656,7 +661,7 @@ const BOARD_SCRIPT = `
       el.textContent = Date.now() - t < 86400000 ? fmt((Date.now() - t) / 1000) + " ago" : d.getUTCDate() + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[d.getUTCMonth()] + " " + d.toISOString().slice(11, 16) + " UTC";
     });
     // Stale is attention; three heartbeat intervals without word is severe (decision 02).
-    const role = stale && Date.now() - Date.parse(data.lastEventAt) > data.heartbeatMinutes * 3 * 60000 ? "severe" : "attention";
+    const role = stale && Date.now() - Date.parse(data.lastEventAt) > data.severeAfterMs ? "severe" : "attention";
     if (stale) {
       const el = old || document.createElement("div");
       el.className = "banner stale-warning ak-banner ak-role-" + role;
@@ -693,7 +698,8 @@ const BOARD_SCRIPT = `
   pause?.addEventListener("click", () => {
     const on = !pausedNow();
     try { sessionStorage.setItem("ak-paused", on ? "1" : "0"); } catch {}
-    if (on) showPause(); else location.reload();
+    // Resume reloads through reload(), which keeps the scroll of the page and of the open drawer.
+    if (on) showPause(); else reload();
   });
   showPause();
   addEventListener("keydown", (e) => { if (e.key === "Escape" && document.activeElement?.closest(".ak-tip")) document.activeElement.blur(); });
@@ -788,18 +794,15 @@ export function renderBoard(
   const columns = COLUMNS.map((name) => {
     const cards = model.delegations
       .filter((d) => d.column === name)
-      .sort((a, b) => ms(a.sinceAt) - ms(b.sinceAt))
-      .map((d) => card(d, now));
+      .map((d) => [ms(d.sinceAt), card(d, now)]);
     const runWaits =
       name === "Needs you"
-        ? model.open
-            .filter((w) => !w.delegation)
-            .sort((a, b) => ms(a.openedAt) - ms(b.openedAt))
-            .map((w) => runWaitCard(w, now))
+        ? model.open.filter((w) => !w.delegation).map((w) => [ms(w.openedAt), runWaitCard(w, now)])
         : [];
-    // Needs you counts what waits on the human, as the banner and the tab title do: one card may hold two waits.
+    // Needs you counts what waits on the human, as the panel and the tab title do: one card may hold two waits.
     const count = name === "Needs you" ? model.open.length : cards.length;
-    const all = [...runWaits, ...cards];
+    // Run waits and Delegation cards in one order, oldest first, by when each began to wait.
+    const all = [...runWaits, ...cards].sort((a, b) => a[0] - b[0]).map(([, html]) => html);
     // A column shows four cards, oldest first, then the rest one click away.
     const shown = all.slice(0, COLUMN_CARDS).join("\n");
     const rest = all.slice(COLUMN_CARDS);
@@ -824,7 +827,7 @@ export function renderBoard(
   const title = `${count ? `(${count}) ` : ""}Run ${run.id ?? ""}`.trim();
   // Stale is attention; three heartbeat intervals without word is severe (decision 02).
   const lateMs = model.stale ? model.now - ms(model.lastEventAt) : 0;
-  const staleRole = lateMs > model.heartbeatMinutes * 3 * 60_000 ? "severe" : "attention";
+  const staleRole = lateMs > model.severeAfterMs ? "severe" : "attention";
   const stale = model.stale
     ? `<div class="banner stale-warning ak-banner ak-role-${staleRole}" role="alert"><i class="ak-mark"></i><span class="ak-banner__body">${esc(staleText(model, duration(lateMs / 1000)))}</span></div>`
     : "";

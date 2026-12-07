@@ -29,7 +29,12 @@ import { after, afterEach, describe, it } from "node:test";
 import { request } from "node:http";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HEARTBEAT_MINUTES, boardModel } from "../../../skills/orchestrate/pages/board.mjs";
-import { routeOf, switcherFor } from "../../../skills/orchestrate/pages/shell.mjs";
+import {
+  ROLE_MEANINGS,
+  STATUS_ROLES,
+  routeOf,
+  switcherFor,
+} from "../../../skills/orchestrate/pages/shell.mjs";
 
 import {
   CAUSES,
@@ -2778,6 +2783,14 @@ describe("dashboard: the pages and tabs", () => {
     for (const kind of STEP_KINDS) assert.match(key, new RegExp(`data-kind="${kind}"`));
     for (const mark of ["human-step", "wait", "write", "delegation", "review", "ci"])
       assert.match(key, new RegExp(`data-mark="${mark}"`));
+    // Every state word, in the row of its role, read from the vocabulary itself.
+    for (const role of Object.keys(ROLE_MEANINGS)) {
+      const row = key.match(new RegExp(`<tr data-role="${role}">[\\s\\S]*?</tr>`))?.[0];
+      assert.ok(row, role);
+      for (const [word, r] of Object.entries(STATUS_ROLES))
+        if (r === role)
+          assert.ok(row.includes(`ak-role-${role}">${word}<`), `${word} under ${role}`);
+    }
   });
 });
 
@@ -3251,14 +3264,14 @@ describe("dashboard: local and sink copies", () => {
   it("does not tag a record not uploaded when no sink is configured or the sink was not read", async () => {
     const none = await readyToBuild();
     await dashboard(none);
-    assert.doesNotMatch(page(none), /not uploaded/);
+    assert.doesNotMatch(page(none), /class="state not-uploaded/);
     const { dir } = await withLocal();
     const down = fakeTransport({
       remotes: ORIGIN,
       repos: { "acme/run-records": { forbidden: true } },
     });
     await build(dir, down);
-    assert.doesNotMatch(page(dir), /not uploaded/);
+    assert.doesNotMatch(page(dir), /class="state not-uploaded/);
   });
 });
 

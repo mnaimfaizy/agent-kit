@@ -886,7 +886,7 @@ describe("the second review's doc fixes (D1 to D5)", () => {
     assert.match(bullet, /`crashed`/);
     assert.match(
       bullet,
-      /The banner, the Needs you column, the tab title, the favicon and the notifications count the same list/,
+      /The panel, the Needs you column, the tab title, the favicon and the notifications count the same list/,
     );
   });
 });
