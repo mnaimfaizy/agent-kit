@@ -45,7 +45,7 @@ The wider-paths request the build Stage leaves ([build.md](build.md)) has its ow
 
 ## How a person answers
 
-1. Reply with a **new comment**: copy the `A<n>:` block, fill in every answer. A multi-line answer runs to the next `A<n>:`.
+1. Reply with a **new comment**: copy the `A<n>:` block, fill in every answer. A multi-line answer runs to the next `A<n>:`. To pick one of a question's options, its **number or its word** both work: `A1: 1` is the same pick as `A1: Yes`.
 2. Swap `factory:needs-decision` for `factory:queued`.
 
 Answering alone changes nothing: `factory:needs-decision` is left only by a person, and the swap is what re-queues. A reply counts only when its author **has write access** (`admin` or `write`, read per login from the repository's collaborators; a bot, a reader and a stranger have none). The engine's own comment never counts, edited or not, and neither does a reply from before the request. Several replies are read in order, and a filled-in answer replaces an earlier one, so a person may answer in more than one comment.
@@ -59,7 +59,9 @@ At the swap, the sweep reads the latest request:
 | Anything else (answers to questions, or a no)                                            | Plans again, as the next Attempt. The answered block reaches that Stage's brief.                         |
 | Write access could not be read                                                           | Leaves the task queued, with a notice, until the next sweep.                                             |
 
-**Yes** is `y`, `yes`, `ok`, `okay`, `approve`, `approved`, `accept` or `accepted`, at the start of the answer, in any case. Anything else is feedback.
+**An option's number** is read as that option when it is the whole answer: `2`, or `2.`. The sweep, the planner's brief and the build's Task size read the option's text in its place. A number the question lists no option for, or text that only starts with one (`1 file is enough, but rename it`), stays as written.
+
+**Yes** is `y`, `yes`, `ok`, `okay`, `approve`, `approved`, `accept` or `accepted`, at the start of the answer, in any case, or the number of an option that starts with one of them (option 1 of plan approval and of drafted criteria). Anything else is feedback.
 
 **A re-queue resets the Attempt count.** Only Claims written after the latest request count as failed Attempts, so a task that failed twice before it asked has all its Attempts again.
 
