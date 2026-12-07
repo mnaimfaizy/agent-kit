@@ -42,7 +42,7 @@ jobs:
       - name: Node contract tests
         run: node --test scripts/*.test.mjs
       - name: Portable skill suites
-        run: node --test skills/*/*.test.mjs
+        run: node --test tests/skills/*/*.test.mjs
       - name: Pattern guide skeleton suites
         run: node --test examples/patterns/*/*.test.mjs
       - name: Release snapshot paths present

@@ -5,7 +5,7 @@
  * rules, what the command writes and never does, where prose may go, and what
  * colour means. What a sentence means is for review, and these only keep it
  * from being dropped. The script and the pages are tested in
- * `skills/orchestrate/records.test.mjs`.
+ * `tests/skills/orchestrate/records.test.mjs`.
  */
 
 import assert from "node:assert/strict";

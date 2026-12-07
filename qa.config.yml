@@ -21,12 +21,13 @@ plan:
       junit: tmp/qa/reports/python.xml
       surfaces: ["**/*.py", "pyproject.toml", "uv.lock"]
     - name: node
-      command: 'npm ci && node -e "fs.mkdirSync(process.argv[1],{recursive:true})" tmp/qa/reports && node --test --test-reporter=junit --test-reporter-destination=tmp/qa/reports/node.xml scripts/*.test.mjs skills/*/*.test.mjs examples/patterns/*/*.test.mjs'
+      command: 'npm ci && node -e "fs.mkdirSync(process.argv[1],{recursive:true})" tmp/qa/reports && node --test --test-reporter=junit --test-reporter-destination=tmp/qa/reports/node.xml scripts/*.test.mjs tests/skills/*/*.test.mjs examples/patterns/*/*.test.mjs'
       junit: tmp/qa/reports/node.xml
       surfaces:
         - "**/*.mjs"
         - "cli/**"
         - "skills/**"
+        - "tests/**"
         - "package.json"
         - "package-lock.json"
   publish:

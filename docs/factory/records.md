@@ -70,11 +70,11 @@ The Orchestrate engine writes the same record itself at every Stage run's teardo
 
 ## Where it lives
 
-| Part                                           | File                                                                                                                                                                          |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The record, its path and its check, pure       | `cli/src/factory/records/record.mjs`                                                                                                                                          |
-| The create-only Sink write                     | `cli/src/factory/records/sink.mjs`                                                                                                                                            |
-| The job's command and summary                  | `cli/src/factory/records/main.mjs`                                                                                                                                            |
-| The safe-field check and `run-record/2` schema | `skills/orchestrate/records.mjs`                                                                                                                                              |
-| The Stage runs panel                           | `skills/orchestrate/pages/dashboard.mjs`                                                                                                                                      |
-| Tests                                          | `scripts/factory-record.test.mjs`, `scripts/factory-record-workflow-contract.test.py`, `skills/orchestrate/records.test.mjs`, fixtures in `scripts/fixtures/factory/records/` |
+| Part                                           | File                                                                                                                                                                                |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The record, its path and its check, pure       | `cli/src/factory/records/record.mjs`                                                                                                                                                |
+| The create-only Sink write                     | `cli/src/factory/records/sink.mjs`                                                                                                                                                  |
+| The job's command and summary                  | `cli/src/factory/records/main.mjs`                                                                                                                                                  |
+| The safe-field check and `run-record/2` schema | `skills/orchestrate/records.mjs`                                                                                                                                                    |
+| The Stage runs panel                           | `skills/orchestrate/pages/dashboard.mjs`                                                                                                                                            |
+| Tests                                          | `scripts/factory-record.test.mjs`, `scripts/factory-record-workflow-contract.test.py`, `tests/skills/orchestrate/records.test.mjs`, fixtures in `scripts/fixtures/factory/records/` |

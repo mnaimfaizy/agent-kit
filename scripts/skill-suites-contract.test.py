@@ -1,8 +1,9 @@
-"""Contract test: a Portable skill's own suites run in CI and in `npm test`.
+"""Contract test: a Portable skill's suites run in CI and in `npm test`.
 
-A Portable skill may ship scripts with `*.test.mjs` suites next to them (the
-`instruction-drift-audit` skill does). Consumers copy the folder verbatim, so
-those suites are the only check its scripts get before a tag ships them.
+A Portable skill may ship scripts. Their `*.test.mjs` suites and fixtures live
+in `tests/skills/<name>/`, not in the skill folder (ADR 0051): Consumers and
+Skill installers copy `skills/<name>/` whole, so it holds only what the skill
+runs. Those suites are the only check its scripts get before a tag ships them.
 """
 
 import json
@@ -11,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 PACKAGE = ROOT / "package.json"
-SKILL_SUITES = "skills/*/*.test.mjs"
+SKILL_SUITES = "tests/skills/*/*.test.mjs"
 
 
 def test_ci_runs_every_skill_suite() -> None:
@@ -25,17 +26,31 @@ def test_npm_test_runs_every_skill_suite() -> None:
     assert SKILL_SUITES in script, f"package.json `test` must include {SKILL_SUITES}"
 
 
-def test_skills_with_scripts_ship_suites() -> None:
+def test_skills_with_scripts_have_suites() -> None:
     for skill in sorted((ROOT / "skills").iterdir()):
         if not skill.is_dir():
             continue
-        scripts = [p for p in skill.glob("*.mjs") if not p.name.endswith(".test.mjs")]
-        if scripts:
-            assert list(skill.glob("*.test.mjs")), f"{skill.name} ships scripts but no *.test.mjs suite"
+        if list(skill.glob("*.mjs")):
+            suites = ROOT / "tests" / "skills" / skill.name
+            assert list(suites.glob("*.test.mjs")), f"{skill.name} ships scripts but tests/skills/{skill.name}/ has no *.test.mjs suite"
+
+
+def test_skill_folders_hold_no_tests_or_fixtures() -> None:
+    for path in sorted((ROOT / "skills").rglob("*")):
+        rel = path.relative_to(ROOT).as_posix()
+        assert not path.name.endswith((".test.mjs", ".test.py")), f"{rel}: a suite belongs in tests/skills/"
+        assert not (path.is_dir() and path.name == "fixtures"), f"{rel}: fixtures belong in tests/skills/"
+
+
+def test_every_suite_folder_names_a_skill() -> None:
+    for tests in sorted((ROOT / "tests" / "skills").iterdir()):
+        assert (ROOT / "skills" / tests.name / "SKILL.md").is_file(), f"tests/skills/{tests.name}/ has no skill"
 
 
 if __name__ == "__main__":
     test_ci_runs_every_skill_suite()
     test_npm_test_runs_every_skill_suite()
-    test_skills_with_scripts_ship_suites()
+    test_skills_with_scripts_have_suites()
+    test_skill_folders_hold_no_tests_or_fixtures()
+    test_every_suite_folder_names_a_skill()
     print("skill suites contract: ok")
