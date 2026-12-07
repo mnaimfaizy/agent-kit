@@ -59,9 +59,9 @@ At the swap, the sweep reads the latest request:
 | Anything else (answers to questions, or a no)                                            | Plans again, as the next Attempt. The answered block reaches that Stage's brief.                         |
 | Write access could not be read                                                           | Leaves the task queued, with a notice, until the next sweep.                                             |
 
-**An option's number** is read as that option when it is the whole answer: `2`, or `2.`. The sweep, the planner's brief and the build's Task size read the option's text in its place. A number the question lists no option for, or text that only starts with one (`1 file is enough, but rename it`), stays as written.
+**An option's number** is read as that option when it is the whole answer: `2`, or `2.`. It is the option's place in the list, even when the options are themselves numbers. The sweep's yes-or-no reading and the planner's brief take the option's text. A number the question lists no option for, or text that only starts with one (`1 file is enough, but rename it`), stays as written. A [Task size raise](limits.md) is the one exception: it is read from what the person wrote, so write `size: m` or `size: l` out.
 
-**Yes** is `y`, `yes`, `ok`, `okay`, `approve`, `approved`, `accept` or `accepted`, at the start of the answer, in any case, or the number of an option that starts with one of them (option 1 of plan approval and of drafted criteria). Anything else is feedback.
+**Yes** is `y`, `yes`, `ok`, `okay`, `approve`, `approved`, `accept` or `accepted`, at the start of the answer, in any case, or the number of an option that starts with one of them (such as option 1 of plan approval and of drafted criteria). Anything else is feedback.
 
 **A re-queue resets the Attempt count.** Only Claims written after the latest request count as failed Attempts, so a task that failed twice before it asked has all its Attempts again.
 
