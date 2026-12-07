@@ -218,6 +218,67 @@ test("the answered block, as the next plan's brief carries it", () => {
   );
 });
 
+const answeredWith = (answer, body = request(1)) =>
+  readAnswers(
+    [
+      { id: 1, author: BOT, body },
+      { id: 2, author: "maintainer", body: `A1: ${answer}` },
+    ],
+    { isEngine, writers: ["maintainer"] },
+  );
+
+test("a bare option number picks that option: 1 approves the plan, 2 does not", () => {
+  for (const given of ["1", "1.", "  1  "]) {
+    const read = answeredWith(given);
+    assert.equal(read.answers[0].reading, "Yes: build it as planned.", given);
+    assert.ok(read.affirmative, given);
+  }
+  const no = answeredWith("2");
+  assert.equal(no.answers[0].reading, "No: plan again, with my answer as the feedback.");
+  assert.ok(!no.affirmative);
+  assert.equal(no.answers[0].answer, "2", "what the person wrote is kept");
+  assert.equal(
+    renderAnsweredBrief(no),
+    "Q1: Build this plan?\nA1: No: plan again, with my answer as the feedback.",
+  );
+});
+
+test("a number with no such option, or text that only starts with one, is the person's own words", () => {
+  for (const given of ["3", "0", "1 file is enough, but rename it", "1, but narrower", "1.5"]) {
+    const read = answeredWith(given);
+    assert.equal(read.answers[0].reading, given);
+    assert.ok(!read.affirmative, given);
+  }
+});
+
+test("each question's number picks from its own options, in a request the planner wrote", () => {
+  const asking = (question, options) => ({
+    question,
+    options,
+    recommendation: "r",
+    evidence: "1. not an option",
+  });
+  const body = renderDecisionRequest({
+    attempt: 1,
+    plan: 1,
+    kinds: ["questions"],
+    title: "t",
+    intro: "i",
+    questions: [asking("First?", ["a", "b"]), asking("Second?", ["c", "d", "e"])],
+  }).replace(/\n/g, "\r\n");
+  const read = readAnswers(
+    [
+      { id: 1, author: BOT, body },
+      { id: 2, author: "maintainer", body: "A1: 2\nA2: 3" },
+    ],
+    { isEngine, writers: ["maintainer"] },
+  );
+  assert.deepEqual(
+    read.answers.map((a) => a.reading),
+    ["b", "e"],
+  );
+});
+
 test("the latest request is the one read", () => {
   const comments = [
     { id: 1, author: BOT, body: request() },

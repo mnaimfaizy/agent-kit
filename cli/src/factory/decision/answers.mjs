@@ -5,13 +5,16 @@
 // neither is a comment from anyone without write access. Replies are read in
 // order after the latest request, and an `A<n>:` that is filled in replaces an
 // earlier one, so a person may answer in more than one comment. An answer that
-// is empty, or missing, is named, and sends the task back.
+// is empty, or missing, is named, and sends the task back. An answer that is
+// only the number of one of its question's options is read as that option: the
+// answer's `reading`, beside the `answer` as written.
 
 import { untrustedText } from "../checks/plan-header.mjs";
 import { parseDecisionRequest } from "./request.mjs";
 
 const ANSWER_LINE = /^A([1-9][0-9]*):[ \t]*(.*)$/;
 const AFFIRMATIVE = /^(?:y|yes|approve|approved|ok|okay|accept|accepted)\b/i;
+const OPTION_NUMBER = /^([1-9][0-9]*)\.?$/;
 
 /** The most one answer holds. Past it, it is cut. */
 export const ANSWER_CAP = 2000;
@@ -54,12 +57,17 @@ export function latestDecisionRequest(comments, isEngine) {
 /** Whether an answer says yes, as `A1: yes` does. */
 export const isAffirmative = (answer) => AFFIRMATIVE.test(String(answer ?? "").trim());
 
+/** The option a bare number (`2`, `2.`) names, or the answer as it was written. */
+const pickedOption = (answer, options) =>
+  options[Number(OPTION_NUMBER.exec(answer)?.[1]) - 1] ?? answer;
+
 /**
  * Where the latest request stands.
  *  - `none`      there is no request
  *  - `unknown`   write access could not be read, so no reply can be judged
  *  - `empty`     an answer is empty or missing: `empty` names each, as `A2`
- *  - `answered`  every question has an answer
+ *  - `answered`  every question has an answer: `reading` is the option a bare
+ *                number picked, else the `answer` itself
  * @param {Array<{ id: string|number, author: string, body: string }>} comments
  * @param {{ isEngine: (login: string) => boolean, writers: string[] | null | undefined }} who
  */
@@ -80,21 +88,25 @@ export function readAnswers(comments, { isEngine, writers }) {
   if (empty.length || numbers.length === 0) {
     return { status: "empty", request, empty: empty.length ? empty : ["A1"] };
   }
+  const answers = request.questions.map((q) => ({
+    n: q.n,
+    question: q.question,
+    answer: untrustedText(given.get(q.n), ANSWER_CAP),
+    reading: untrustedText(pickedOption(given.get(q.n), q.options), ANSWER_CAP),
+  }));
   return {
     status: "answered",
     request,
-    answers: request.questions.map((q) => ({
-      n: q.n,
-      question: q.question,
-      answer: untrustedText(given.get(q.n), ANSWER_CAP),
-    })),
-    affirmative: request.questions.every((q) => isAffirmative(given.get(q.n))),
+    answers,
+    affirmative: request.questions.every((q) =>
+      isAffirmative(pickedOption(given.get(q.n), q.options)),
+    ),
   };
 }
 
 /** The answered block as the next plan Stage's brief carries it: each question, then its `A<n>:`. */
 export function renderAnsweredBrief(answered) {
-  return answered.answers.map((a) => `Q${a.n}: ${a.question}\nA${a.n}: ${a.answer}`).join("\n\n");
+  return answered.answers.map((a) => `Q${a.n}: ${a.question}\nA${a.n}: ${a.reading}`).join("\n\n");
 }
 
 /** `A2`, `A1 and A2`, `A1, A2 and A3`. */
