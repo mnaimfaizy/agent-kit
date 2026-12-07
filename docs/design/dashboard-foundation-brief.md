@@ -167,7 +167,34 @@ Each comes in `--light` and `--dark`. Use them for page 01 and as the content of
 - **C · Warm Sand:** editorial, warm paper neutrals, a teal accent.
 - **D · Ops Midnight:** control-room and dark-first, navy surfaces, a cyan accent.
 
-**Chosen palette:** _to be filled in by the maintainer before hand-off_ (a letter, or a mix such as "B's neutrals with A's status colours").
+**Chosen palette: D · Ops Midnight.** It is built dark-first: deep navy surfaces, an electric cyan accent, and saturated status colours that read at a glance from across the room. Light mode is its cool companion. Its values, as generated and checked:
+
+| Token                  | Light     | Dark      |
+| ---------------------- | --------- | --------- |
+| `color.bg.page`        | `#eef2f7` | `#060a14` |
+| `color.bg.surface`     | `#ffffff` | `#0c1324` |
+| `color.bg.subtle`      | `#e8edf4` | `#111a2f` |
+| `color.fg.default`     | `#0b1220` | `#e6edf8` |
+| `color.fg.muted`       | `#4a5568` | `#94a3bd` |
+| `color.border.default` | `#d3dbe6` | `#1f2a42` |
+| `color.border.strong`  | `#7a8699` | `#596789` |
+
+| Role        | `fg` light / dark     | `bg` (tint) light / dark |
+| ----------- | --------------------- | ------------------------ |
+| `neutral`   | `#4a5568` / `#94a3bd` | `#ebecee` / `#222a3c`    |
+| `accent`    | `#0369a1` / `#22d3ee` | `#e3eef5` / `#103244`    |
+| `success`   | `#137839` / `#4ade80` | `#e5f0e9` / `#163333`    |
+| `attention` | `#975c07` / `#facc15` | `#f4ede4` / `#323122`    |
+| `severe`    | `#bd3f0c` / `#fb923c` | `#f8eae4` / `#322728`    |
+| `danger`    | `#be123c` / `#fb7185` | `#f8e5ea` / `#322234`    |
+| `done`      | `#6d28d9` / `#c4b5fd` | `#efe7fb` / `#292d47`    |
+
+Chart series 1 to 8:
+
+- Light: `#0284c7 #e11d48 #149a46 #e5560c #9333ea #0d9488 #b17b04 #db2777`.
+- Dark: `#0aaafd #e95273 #1dd962 #f57d3e #b06af0 #12ccbc #faaf11 #e45b98`.
+
+The tightest pair is light `severe` on `subtle`, at 4.60:1, so darken it slightly if the subtle background changes. You may tune tints, borders and the chart order for harmony, as long as the floors below hold. Design dark mode first and derive light from it, since that is where this palette is at its best.
 
 Every palette meets these floors in both modes:
 
