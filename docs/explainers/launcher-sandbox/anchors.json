@@ -1,0 +1,483 @@
+{
+  "note": "The text each cited file:line must have. node docs/explainers/launcher-sandbox/anchors.mjs checks them.",
+  "anchors": {
+    ".github/agent-review-response/review-response.mjs:49": {
+      "file": ".github/agent-review-response/review-response.mjs",
+      "start": "export const MAX_ROUND_COMMITS = MAX_FINDINGS;"
+    },
+    ".github/agent-runtime/implement-publish.mjs:1-19": {
+      "file": ".github/agent-runtime/implement-publish.mjs",
+      "start": "// The trusted publish of the implement Stage on the Launcher (ADR 0026), run",
+      "end": "// their text reaches a shell or the log."
+    },
+    ".github/agent-runtime/implement-publish.mjs:28": {
+      "file": ".github/agent-runtime/implement-publish.mjs",
+      "start": "const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;"
+    },
+    ".github/agent-runtime/implement-publish.mjs:31-38": {
+      "file": ".github/agent-runtime/implement-publish.mjs",
+      "start": "/** Refused beside ADR 0005's protected and workflow paths. */",
+      "end": "const HARNESS_NAMES = new Set("
+    },
+    ".github/agent-runtime/implement-publish.mjs:4-11": {
+      "file": ".github/agent-runtime/implement-publish.mjs",
+      "start": "// push validates the Stage result and the git bundle, then pushes the",
+      "end": "// to the protected paths. Anything else pushes nothing."
+    },
+    ".github/workflows/agent-implement-reusable.yml:1434-1436": {
+      "file": ".github/workflows/agent-implement-reusable.yml",
+      "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
+      "end": "# the job token or the App's. Anything it refuses leaves nothing pushed."
+    },
+    ".github/workflows/agent-implement-reusable.yml:1531-1552": {
+      "file": ".github/workflows/agent-implement-reusable.yml",
+      "start": "- name: Validate the bundle and push the branch",
+      "end": "--base-sha \"$BASE_SHA\" --branch \"$BRANCH\" --base-branch \"$BASE\""
+    },
+    "cli/src/deep-scan/credential.mjs:54-56": {
+      "file": "cli/src/deep-scan/credential.mjs",
+      "start": "export function callerKeyFor(kind, harness, model) {",
+      "end": "}"
+    },
+    "cli/src/deep-scan/credential.mjs:63-69": {
+      "file": "cli/src/deep-scan/credential.mjs",
+      "start": "/**",
+      "end": "]);"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:107-119": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "export function envArgs(env, secret, flag) {",
+      "end": "}"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:11-15": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "// address on it. The sandbox's one way to a host-side proxy is a relay",
+      "end": "// stays in the host-side proxy. Each copy in or out goes through `docker"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:130": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "const name = `agent-kit-deep-${id}`;"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:14-17": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "// gateway (relay.mjs). The relay only forwards bytes: the model credential",
+      "end": "// sandbox."
+    },
+    "cli/src/deep-scan/docker-driver.mjs:19-24": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "// The checks from the host: `docker network inspect` shows the network",
+      "end": "// relay). Any failure ends the run before the agent step."
+    },
+    "cli/src/deep-scan/docker-driver.mjs:223-240": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async start(steps) {",
+      "end": ": \"Isolation: checked from the host before the target starts; the sandbox reaches nothing.\","
+    },
+    "cli/src/deep-scan/docker-driver.mjs:226": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "if (steps.registries.length) await setupEgress(steps.registries);"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:250-260": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async copyIn(tar, what, { loosen = true } = {}) {",
+      "end": "await docker([\"exec\", \"--user\", \"0:0\", \"--workdir\", \"/\", name, \"sh\", \"-c\", LOOSEN]);"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:26-28": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "// Setup egress: the setup relay forwards to the egress proxy the launcher",
+      "end": "// destinations. The cut stops the proxy and removes the setup relay."
+    },
+    "cli/src/deep-scan/docker-driver.mjs:291-295": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async renew() {",
+      "end": "},"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:298-304": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async openSetupEgress(registries) {",
+      "end": ": { env: [], note: \"no registries, so nothing on its network to reach\" };"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:30-31": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "// The model route (#370): for the agent step, the model relay, on the same",
+      "end": "// network, forwards to the key-injecting model proxy, so the proxy is the"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:332-337": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async cutEgress() {",
+      "end": "},"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:332-366": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async cutEgress() {",
+      "end": "},"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:340-366": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "* Null when a probe on the sandbox's network, under the sandbox's own",
+      "end": "},"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:372": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async openModelRoute(startProxy) {"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:372-390": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async openModelRoute(startProxy) {",
+      "end": "},"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:399-405": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async copyOut(path, { maxBytes }) {",
+      "end": ");"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:454-477": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "/** `docker run` of the sandbox, on its one network, idle until a step execs. */",
+      "end": "]),"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:51-57": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "* The user every step runs as in a sandbox that asks for it (`runtime.agentUser`, set for the",
+      "end": "const AGENT_HOME = \"/home/agent\";"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:586-598": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "* Create an `--internal` network in the `isolated` gateway mode, on a",
+      "end": "\"--internal\","
+    },
+    "cli/src/deep-scan/docker-driver.mjs:598": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "\"--internal\","
+    },
+    "cli/src/deep-scan/docker-driver.mjs:7-17": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "// The route to the host (#404): the sandbox has one network, attached at",
+      "end": "// sandbox."
+    },
+    "cli/src/deep-scan/docker-driver.mjs:85": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "export const LABEL = \"agent-kit.deep-scan\";"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:93-97": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "/** The `docker network create` options that leave the host no address on a sandbox network. */",
+      "end": "]);"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:94-97": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "export const ISOLATED_OPTIONS = Object.freeze([",
+      "end": "]);"
+    },
+    "cli/src/deep-scan/limits.mjs:1-8": {
+      "file": "cli/src/deep-scan/limits.mjs",
+      "start": "// The limits that bound every Deep scan (#371), all enforced from outside",
+      "end": "// merged recipe change cannot raise a run's spend."
+    },
+    "cli/src/deep-scan/preflight.mjs:89": {
+      "file": "cli/src/deep-scan/preflight.mjs",
+      "start": "export const GITHUB_TOKEN_VARS = Object.freeze([\"GH_TOKEN\", \"GITHUB_TOKEN\"]);"
+    },
+    "cli/src/deep-scan/preflight.mjs:97-101": {
+      "file": "cli/src/deep-scan/preflight.mjs",
+      "start": "export function strayTokens(env) {",
+      "end": "}"
+    },
+    "cli/src/deep-scan/runtime.mjs:1-11": {
+      "file": "cli/src/deep-scan/runtime.mjs",
+      "start": "// Sandbox runtime selection for the Deep scan launcher (#368, ADR 0018).",
+      "end": "// and there is no override. Every probe here only reads: nothing is started."
+    },
+    "cli/src/deep-scan/runtime.mjs:19-23": {
+      "file": "cli/src/deep-scan/runtime.mjs",
+      "start": "export const ACCEPTED_LINES = Object.freeze([",
+      "end": "]);"
+    },
+    "cli/src/deep-scan/runtime.mjs:20-22": {
+      "file": "cli/src/deep-scan/runtime.mjs",
+      "start": "\"Accepted runtimes: Docker Sandboxes (sbx) 0.55.0 or later; Kata Containers or Firecracker on Linux; gVisor (runsc) on Linux; the last two on Docker Engine 28.0 or later.\",",
+      "end": "\"CI path: the deep-scan reusable workflow runs the scan in a gVisor container on an ephemeral GitHub-hosted runner.\","
+    },
+    "cli/src/deep-scan/runtime.mjs:27-32": {
+      "file": "cli/src/deep-scan/runtime.mjs",
+      "start": "/**",
+      "end": "export const MIN_SBX = Object.freeze({ major: 0, minor: 55, patch: 0 });"
+    },
+    "cli/src/deep-scan/runtime.mjs:32": {
+      "file": "cli/src/deep-scan/runtime.mjs",
+      "start": "export const MIN_SBX = Object.freeze({ major: 0, minor: 55, patch: 0 });"
+    },
+    "cli/src/deep-scan/runtime.mjs:68": {
+      "file": "cli/src/deep-scan/runtime.mjs",
+      "start": "export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });"
+    },
+    "cli/src/deep-scan/runtime.mjs:80-164": {
+      "file": "cli/src/deep-scan/runtime.mjs",
+      "start": "export function selectRuntime({ runner, platform }) {",
+      "end": "}"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:1-4": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "// What every run in the Launcher's sandbox shares, a Deep scan's and a CI",
+      "end": "// route with their checks from the host, and the teardown on every exit path."
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:136-143": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "clocks.end();",
+      "end": "}"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:146-153": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "export async function cutNetwork(driver, out) {",
+      "end": "}"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:173-204": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "export async function openModelRoute({",
+      "end": "}"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:183": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "const callerKey = callerKeyFor(credentialKind, harness, model);"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:185-197": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "const route = await driver.openModelRoute(async (bind) => {",
+      "end": "});"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:193": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "onCap: () => clocks.stop(TOKENS, `the run's ${maxTokens}-token cap`),"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:198-201": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "const extra = await driver.egressLeft();",
+      "end": "}"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:211-231": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "function teardown(runner, commands, out, err) {",
+      "end": "return true;"
+    },
+    "cli/src/model-proxy/core.mjs:1-10": {
+      "file": "cli/src/model-proxy/core.mjs",
+      "start": "// The model proxy's core (ADR 0023): a key-injecting reverse proxy that runs",
+      "end": "//"
+    },
+    "cli/src/model-proxy/core.mjs:1-30": {
+      "file": "cli/src/model-proxy/core.mjs",
+      "start": "// The model proxy's core (ADR 0023): a key-injecting reverse proxy that runs",
+      "end": "// what it reports is counted; a spending request whose successful answer ends"
+    },
+    "cli/src/model-proxy/core.mjs:11-15": {
+      "file": "cli/src/model-proxy/core.mjs",
+      "start": "// It also holds the run's token cap: it counts what each answer reports as",
+      "end": "// answered with, not only which was asked for."
+    },
+    "cli/src/model-proxy/core.mjs:20-23": {
+      "file": "cli/src/model-proxy/core.mjs",
+      "start": "// with the query string the route allows;",
+      "end": "// credential, so another process in the sandbox that never read it cannot"
+    },
+    "cli/src/model-proxy/core.mjs:39": {
+      "file": "cli/src/model-proxy/core.mjs",
+      "start": "export const MAX_IN_FLIGHT = 4;"
+    },
+    "cli/src/model-proxy/core.mjs:569": {
+      "file": "cli/src/model-proxy/core.mjs",
+      "start": "return got.length === want.length && timingSafeEqual(got, want);"
+    },
+    "cli/src/stage.mjs:1-25": {
+      "file": "cli/src/stage.mjs",
+      "start": "// `agent-kit stage <stage>`: the Launcher's path for a CI Stage (ADR 0024),",
+      "end": "// file and never read. Nothing is written to GitHub."
+    },
+    "cli/src/stage.mjs:1005-1007": {
+      "file": "cli/src/stage.mjs",
+      "start": "const bundle = definition.WRITES_BUNDLE",
+      "end": ": null;"
+    },
+    "cli/src/stage.mjs:1008-1018": {
+      "file": "cli/src/stage.mjs",
+      "start": "if (hosts !== null) {",
+      "end": "});"
+    },
+    "cli/src/stage.mjs:1020-1028": {
+      "file": "cli/src/stage.mjs",
+      "start": "if (bundle) writeFileSync(files[\"--bundle\"], bundle, { mode: 0o600, flag: \"wx\" });",
+      "end": "if (bundle) out(`Git bundle: ${files[\"--bundle\"]}. Nothing was pushed.`);"
+    },
+    "cli/src/stage.mjs:1035-1058": {
+      "file": "cli/src/stage.mjs",
+      "start": "async function seedRepository({ driver, definition, commit, seed, sandbox, out }) {",
+      "end": "/**"
+    },
+    "cli/src/stage.mjs:1062-1084": {
+      "file": "cli/src/stage.mjs",
+      "start": "async function copyBundle({ driver, definition, commit, publicLog }) {",
+      "end": "if (why !== null) throw fail(why);"
+    },
+    "cli/src/stage.mjs:1093-1115": {
+      "file": "cli/src/stage.mjs",
+      "start": "async function copyStream(driver, path, file, what, { publicLog, out, err }) {",
+      "end": "* name, in any letter case where the host's filesystem usually ignores it."
+    },
+    "cli/src/stage.mjs:432": {
+      "file": "cli/src/stage.mjs",
+      "start": "const stray = strayTokenRefusal(env);"
+    },
+    "cli/src/stage.mjs:444": {
+      "file": "cli/src/stage.mjs",
+      "start": "const runner = withoutCredentials("
+    },
+    "cli/src/stage.mjs:444-448": {
+      "file": "cli/src/stage.mjs",
+      "start": "const runner = withoutCredentials(",
+      "end": ");"
+    },
+    "cli/src/stage.mjs:482": {
+      "file": "cli/src/stage.mjs",
+      "start": "workspace = await workspaceTar({ ...copy, untracked });"
+    },
+    "cli/src/stage.mjs:490-492": {
+      "file": "cli/src/stage.mjs",
+      "start": "const choice = selectRuntime({ runner, platform });",
+      "end": "out(`Sandbox runtime: ${choice.runtime.name}.`);"
+    },
+    "cli/src/stage.mjs:498-501": {
+      "file": "cli/src/stage.mjs",
+      "start": "out(",
+      "end": ": `Model credential: ${chosen.kind === SUBSCRIPTION ? \"a Claude subscription token\" : \"an API key\"} from ${key.from}; it stays in the model proxy, outside the sandbox.`,"
+    },
+    "cli/src/stage.mjs:510-512": {
+      "file": "cli/src/stage.mjs",
+      "start": "// The factory-mode build Stage's Snapshot is read-only only to a user that is not root:",
+      "end": "runtime: definition.FACTORY ? { ...choice.runtime, agentUser: true } : choice.runtime,"
+    },
+    "cli/src/stage.mjs:560-568": {
+      "file": "cli/src/stage.mjs",
+      "start": "function strayTokenRefusal(env) {",
+      "end": "}"
+    },
+    "cli/src/stage.mjs:741": {
+      "file": "cli/src/stage.mjs",
+      "start": "await driver.copyIn(workspace.tar, \"copying the repository in\");"
+    },
+    "cli/src/stage.mjs:746-749": {
+      "file": "cli/src/stage.mjs",
+      "start": "if (sandbox.setup === null) {",
+      "end": "return;"
+    },
+    "cli/src/stage.mjs:746-765": {
+      "file": "cli/src/stage.mjs",
+      "start": "if (sandbox.setup === null) {",
+      "end": ");"
+    },
+    "cli/src/stage.mjs:748": {
+      "file": "cli/src/stage.mjs",
+      "start": "await cut();"
+    },
+    "cli/src/stage.mjs:751-759": {
+      "file": "cli/src/stage.mjs",
+      "start": "const egress = await driver.openSetupEgress(steps.registries);",
+      "end": "});"
+    },
+    "cli/src/stage.mjs:751-764": {
+      "file": "cli/src/stage.mjs",
+      "start": "const egress = await driver.openSetupEgress(steps.registries);",
+      "end": "`Sandbox: the setup container is removed, with every process setup left; ${installAgent ? \"the agent runs\" : \"verify_commands run\"} in a fresh ${driver.container} from the same image.`,"
+    },
+    "cli/src/stage.mjs:751-766": {
+      "file": "cli/src/stage.mjs",
+      "start": "const egress = await driver.openSetupEgress(steps.registries);",
+      "end": "await driver.copyIn(carried, \"carrying setup's files over\");"
+    },
+    "cli/src/stage.mjs:760": {
+      "file": "cli/src/stage.mjs",
+      "start": "const carried = await carryOut({ driver, paths: sandbox.paths, out });"
+    },
+    "cli/src/stage.mjs:761": {
+      "file": "cli/src/stage.mjs",
+      "start": "await cut();"
+    },
+    "cli/src/stage.mjs:762-765": {
+      "file": "cli/src/stage.mjs",
+      "start": "await driver.renew();",
+      "end": ");"
+    },
+    "cli/src/stage.mjs:766": {
+      "file": "cli/src/stage.mjs",
+      "start": "await driver.copyIn(carried, \"carrying setup's files over\");"
+    },
+    "cli/src/stage.mjs:767-771": {
+      "file": "cli/src/stage.mjs",
+      "start": "await restoreCheckout({ driver, shape, workspace, root: definition.WORKSPACE });",
+      "end": ");"
+    },
+    "cli/src/stage.mjs:781-791": {
+      "file": "cli/src/stage.mjs",
+      "start": "async function requireNonRootHarness(driver) {",
+      "end": "}"
+    },
+    "cli/src/stage.mjs:824": {
+      "file": "cli/src/stage.mjs",
+      "start": "clocks.begin(\"setup\", limits.setupMinutes);"
+    },
+    "cli/src/stage.mjs:839-857": {
+      "file": "cli/src/stage.mjs",
+      "start": "const hosts = egressHosts(shape);",
+      "end": ": `Egress route: only the Launcher's allowlist proxy (${route.note}), which forwards to ${hosts.join(\", \")} on port 443 alone.`,"
+    },
+    "cli/src/stage.mjs:863-871": {
+      "file": "cli/src/stage.mjs",
+      "start": "await driver.copyIn(",
+      "end": "\"copying the brief in\","
+    },
+    "cli/src/stage.mjs:891": {
+      "file": "cli/src/stage.mjs",
+      "start": "clocks.begin(\"scan\", limits.scanMinutes);"
+    },
+    "cli/src/stage.mjs:905-908": {
+      "file": "cli/src/stage.mjs",
+      "start": "agent = await driver.exec(",
+      "end": ");"
+    },
+    "cli/src/stage.mjs:919-920": {
+      "file": "cli/src/stage.mjs",
+      "start": "// The Stage is over: no route out is left open while anything comes out.",
+      "end": "await driver.close();"
+    },
+    "cli/src/stage.mjs:982-984": {
+      "file": "cli/src/stage.mjs",
+      "start": "const file = await driver.copyOut(definition.RESULT_PATH, {",
+      "end": "});"
+    },
+    "cli/src/stage.mjs:993-997": {
+      "file": "cli/src/stage.mjs",
+      "start": "// A stopped writing Stage may have left half its work: nothing is taken.",
+      "end": "}"
+    },
+    "cli/src/stage/implement/carry.mjs:7": {
+      "file": "cli/src/stage/implement/carry.mjs",
+      "start": "export const MAX_CARRY_BYTES = 2 * 1024 ** 3;"
+    },
+    "cli/src/stage/workspace.mjs:1-8": {
+      "file": "cli/src/stage/workspace.mjs",
+      "start": "// The copy of the checkout a CI Stage's sandbox gets (ADR 0025), as a tar the",
+      "end": "// rules. A submodule is not copied."
+    },
+    "cli/src/stage/workspace.mjs:15-18": {
+      "file": "cli/src/stage/workspace.mjs",
+      "start": "/** The most the copy holds: the Launcher keeps it in memory. */",
+      "end": "export const MAX_UNTRACKED_BYTES = 256 * 1024 * 1024;"
+    },
+    "cli/src/stage/workspace.mjs:16": {
+      "file": "cli/src/stage/workspace.mjs",
+      "start": "export const MAX_WORKSPACE_BYTES = 1024 * 1024 * 1024;"
+    },
+    "cli/src/stage/workspace.mjs:18": {
+      "file": "cli/src/stage/workspace.mjs",
+      "start": "export const MAX_UNTRACKED_BYTES = 256 * 1024 * 1024;"
+    }
+  }
+}
