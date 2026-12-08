@@ -24,3 +24,7 @@ Recorded in [#232](https://github.com/mnaimfaizy/agent-kit/issues/232), part of 
 - **The step record is a contract.** `{session, index, caption, still, subject, text, atMs, withheld, masked}` (`masked` is the variable names a redacted still covers; older records have none), documented in manual-qa's `ADAPTER.md`, is what later evidence built from a run ([#235](https://github.com/mnaimfaizy/agent-kit/issues/235), [#236](https://github.com/mnaimfaizy/agent-kit/issues/236)) reads.
 - **It runs on any harness with a shell.** The driver is `node` from the shell, so Cursor and headless CLIs can drive `web` without a browser of their own, once the repository has Playwright.
 - **The tests that need Chromium skip without it.** CI installs nothing new; `AGENT_KIT_REQUIRE_CHROMIUM=1` turns the skip into a failure where Chromium must be there.
+
+## Amendment for repository CI
+
+[#672](https://github.com/mnaimfaizy/agent-kit/issues/672) changes the CI consequence above. The repository's CI installs Playwright's Chromium and sets `AGENT_KIT_REQUIRE_CHROMIUM=1` so a passing run exercises the real-browser tests for screenshots, redaction, and video recording. Playwright is a development dependency of the private repository package. Consumer repositories still supply their own optional browser tooling.

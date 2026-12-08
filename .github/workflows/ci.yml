@@ -41,6 +41,7 @@ jobs:
         run: uv run pytest
       - name: Node contract tests
         run: node --test scripts/*.test.mjs
+      # Repository CI requires Chromium as recorded in the amendment to ADR 0008.
       - name: Install Chromium for Manual QA
         run: npx --no-install playwright install --with-deps chromium
       - name: Portable skill suites
