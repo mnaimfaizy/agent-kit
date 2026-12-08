@@ -296,6 +296,15 @@ export async function runFactorySetup({
       ? (await read.readSecretNames(gh, slug, ENVIRONMENT)).has(APP_SECRET)
       : false;
     const inRepo = (await read.readSecretNames(gh, slug)).has(APP_SECRET);
+    if (
+      envExists &&
+      (await read.readEnvironmentBlocksBranch(gh, slug, ENVIRONMENT, info.defaultBranch))
+    ) {
+      out("");
+      line(
+        `WARNING  ${ENVIRONMENT} does not let ${info.defaultBranch} deploy: add ${info.defaultBranch} to its deployment branches, or the build cannot push and the gate cannot merge.`,
+      );
+    }
     if (variables.has(APP_VARIABLE) && (inEnv || inRepo)) {
       out(
         `\nApp: ${APP_VARIABLE} and ${APP_SECRET} (${inEnv ? `environment ${ENVIRONMENT}` : "repository secret"}) are set; left as they are.`,
@@ -360,7 +369,14 @@ export async function runFactorySetup({
         branch: info.defaultBranch,
       });
       if (made.ok) scope = ENVIRONMENT;
-      else if (info.private) {
+      else if (made.unlimited) {
+        // A second run finds the environment and does not retry the limit.
+        failed += 1;
+        line(`FAILED  ${made.reason}`);
+        return out(
+          `The environment ${ENVIRONMENT} exists with no branch allowed: add ${info.defaultBranch} to its deployment branches, or delete the environment, before running this again.`,
+        );
+      } else if (info.private) {
         line(`${made.reason}`);
         out(
           "An environment's secrets need a paid plan on a private repository. The key can go in a repository secret instead.",

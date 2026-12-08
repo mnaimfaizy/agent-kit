@@ -3,6 +3,7 @@
 // setup never writes on a guess.
 
 import { REPO_PATTERN } from "../../checks/result.mjs";
+import { fnmatchToRegExp } from "../../checks/rulesets.mjs";
 import { isControlBody } from "../init/blueprint.mjs";
 import { isSinkRepo } from "./sink.mjs";
 
@@ -163,6 +164,46 @@ export async function readEnvironmentExists(gh, repo, name) {
   if (r.status === 0) return true;
   if (/HTTP 404|Not Found/i.test(`${r.stderr}${r.stdout}`)) return false;
   throw new ReadError(`read environment ${name}: ${String(r.stderr).trim().split("\n")[0]}`);
+}
+
+/** The `jq` that gives an environment's deployment branch patterns (not its tag patterns). */
+export const BRANCH_POLICIES_JQ = '.branch_policies[] | select(.type != "tag") | .name';
+
+/**
+ * Whether one of an environment's `patterns` lets `branch` deploy. A pattern that cannot be
+ * interpreted counts as one that does, so nothing is reported on a guess.
+ */
+export function listsBranch(patterns, branch) {
+  return patterns.some((pattern) => {
+    try {
+      return fnmatchToRegExp(pattern).test(branch);
+    } catch {
+      return true;
+    }
+  });
+}
+
+/**
+ * Whether the environment has custom branch policies and none of them lets `branch` deploy, so
+ * GitHub refuses its jobs. False where either read fails: an unreadable list is not a fault.
+ */
+export async function readEnvironmentBlocksBranch(gh, repo, name, branch) {
+  const path = `repos/${repo}/environments/${name}`;
+  const custom = await gh([
+    "api",
+    path,
+    "--jq",
+    ".deployment_branch_policy.custom_branch_policies",
+  ]);
+  if (custom.status !== 0 || String(custom.stdout).trim() !== "true") return false;
+  const r = await gh([
+    "api",
+    "--paginate",
+    `${path}/deployment-branch-policies`,
+    "--jq",
+    BRANCH_POLICIES_JQ,
+  ]);
+  return r.status === 0 && !listsBranch(String(r.stdout).split(/\r?\n/).filter(Boolean), branch);
 }
 
 export async function readRulesetNames(gh, repo) {
