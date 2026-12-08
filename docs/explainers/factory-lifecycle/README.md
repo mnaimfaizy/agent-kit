@@ -3,14 +3,14 @@
 [`../factory-lifecycle.html`](../factory-lifecycle.html) ("Agentic Software Factory") is generated
 from this folder. Edit these files, never the HTML.
 
-| File           | Holds                                                                         |
-| -------------- | ----------------------------------------------------------------------------- |
-| `data.mjs`     | The stage: zones, edges, chapters, beats, inspector entries, and the manifest |
-| `build.mjs`    | The reference panels and the page shell; writes the page                      |
-| `runtime.js`   | The page's script (the stage, the beat log, the inspector)                    |
-| `style.css`    | The page's styles                                                             |
-| `anchors.json` | The text each cited `file:line` must have (citation anchors)                  |
-| `anchors.mjs`  | Reads the page's citations and checks, adds or relocates their anchors        |
+| File           | Holds                                                                             |
+| -------------- | --------------------------------------------------------------------------------- |
+| `data.mjs`     | The stage: zones, edges, chapters, beats, inspector entries, and the manifest     |
+| `build.mjs`    | The reference panels and the page shell; writes the page                          |
+| `runtime.js`   | The page's script (the stage, the beat log, the inspector)                        |
+| `style.css`    | The page's styles                                                                 |
+| `anchors.json` | The text each cited `file:line` must have (citation anchors)                      |
+| `anchors.mjs`  | Checks, adds or relocates the page's anchors (on `scripts/explainer-anchors.mjs`) |
 
 ```sh
 node docs/explainers/factory-lifecycle/build.mjs           # write the page
@@ -19,6 +19,9 @@ node docs/explainers/factory-lifecycle/anchors.mjs         # list every citation
 ```
 
 ## What keeps it current
+
+The gate every Explainer Page passes, `node scripts/check-explainer.mjs docs/explainers/factory-lifecycle.html`, runs
+the checks below too ([`docs/agents/explainer.md`](../../agents/explainer.md)).
 
 `scripts/explainer-factory-lifecycle.test.mjs` runs in `npm test` and fails when:
 
