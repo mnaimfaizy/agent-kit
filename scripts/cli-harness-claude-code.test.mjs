@@ -87,6 +87,7 @@ function assertCommonParts(plan) {
     ".claude/settings.json",
     ".claude/settings.local.json",
     ".mcp.json",
+    ".agents/skills",
   ]);
   assert.deepEqual(plan.instructionFiles, [
     "CLAUDE.md",
