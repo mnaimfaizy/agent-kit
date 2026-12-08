@@ -5,7 +5,9 @@
 //   the page is the build of its sources (no hand edit, no forgotten rebuild)
 //   every `file:line` it cites still has the text its anchor records (anchors.json)
 //   every fact in its manifest equals the constant it names
+//   every manifest source's cited lines hold the constant it names
 //   it loads nothing from the network
+//   the shipped page has no test hook (window.__explainer)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

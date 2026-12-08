@@ -38,10 +38,16 @@ Do not commit a `SWEEP=1` build: the test refuses a page with the hook.
    numbers by hand, then update its entry in `anchors.json`. If the claim no longer holds, fix the
    page's text too.
 
-3. **A manifest fact differs from its source** (the refused token variables, the isolated-network
-   options, a minimum runtime version, a size cap, the proxy's in-flight bound, the resource
-   label). Fix the value in `data.mjs` and every sentence on the page that states it.
-4. **The page loads something from the network,** or ships the test hook.
+3. **A manifest fact differs from its source.** Every key of `MANIFEST` in `data.mjs` except
+   `sources` is read from the constant the test names for it. Fix the value in `data.mjs` and
+   every sentence on the page that states it.
+4. **A manifest source cites a line that does not hold its constant.** Each entry of
+   `MANIFEST.sources` is `path:line[-line] CONSTANT`, and the cited lines must contain that
+   constant. An anchor only records what a line says, so an anchor written from the wrong line
+   passes check 2 and fails here. Fix the line number in `MANIFEST.sources` and wherever else the
+   page cites that line (`data.mjs`, `page.html`), delete the old entry from `anchors.json`, run
+   `anchors.mjs --add`, read the new anchor, then rebuild.
+5. **The page loads something from the network,** or ships the test hook (a `SWEEP=1` build).
 
 A new citation has no anchor yet. `anchors.mjs --add` writes one from the line as it is now and
 drops anchors that nothing cites any more. Before committing, read each added anchor against what
