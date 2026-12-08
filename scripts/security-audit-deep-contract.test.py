@@ -169,6 +169,7 @@ def test_every_copy_names_the_setup_steps_in_the_order_the_launcher_runs_them() 
         named = steps_named_after(read(path), anchor, steps)
         assert named == steps, f"{path.relative_to(ROOT)} names the setup steps as {named}, not {steps}"
 
+
 def test_deep_runs_on_the_trusted_ref_only() -> None:
     scope = markdown_section(read(DEEP), "Scope")
     for needed in ("default branch", "path or attack path", "never a pull request head", "Verification run"):
