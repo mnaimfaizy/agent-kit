@@ -58,6 +58,6 @@ Opens the checked-out branch's pull request, or updates the one already open for
 - `--label` takes only a label listed in `.github/agent-kit/pull-request.yml` ([example](../examples/agent-kit/pull-request.yml)); with no file, none.
 - `--base`, `--draft`, `--reviewer <login>` (none by default), `--repo <owner/name>`, `--head <branch>` (already pushed: push nothing) and `--force-with-lease` (after a rebase).
 
-The package version matches the Agent-kit Release line: `@mnaimfaizy/agent-kit@1.0.0-beta.18` is published from tag `v1.0.0-beta.18`, with npm provenance.
+The package version matches the Agent-kit Release line: `@mnaimfaizy/agent-kit@1.0.0-beta.19` is published from tag `v1.0.0-beta.19`, with npm provenance.
 
 Full documentation: [Getting started](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/getting-started.md) and [Adopt](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/adopt.md#check-an-adoption-with-doctor).
