@@ -277,7 +277,7 @@ See [docs/cutting-releases.md](docs/cutting-releases.md). In short, two steps. F
 bash scripts/prepare-release.sh --tag v1.0.0-beta.18   # branch, pins, CHANGELOG, notes template
 ```
 
-Fill in `release-notes/<tag>.md`, commit, and open the pull request (or re-run with `--open-pr`). Once it is merged:
+Fill in `release-notes/<tag>.md`, then re-run with `--open-pr`: it commits and opens the pull request through the [Kit-owned runner](#opening-a-pull-request). Once it is merged:
 
 ```bash
 git switch main && git pull --ff-only
