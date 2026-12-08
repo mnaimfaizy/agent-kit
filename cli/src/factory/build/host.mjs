@@ -14,11 +14,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { latestPlan } from "../plan/comment.mjs";
+import { openPullRequest } from "../../pull-request/runner.mjs";
 import { bundleChangedPaths } from "./command.mjs";
 import { bare } from "../report/facts.mjs";
 import { earlierFindings } from "./findings.mjs";
@@ -127,6 +127,7 @@ export function createBuildHost(ctx) {
         number: found.number,
         url: found.html_url,
         head: found.head.sha,
+        base: found.base?.ref,
         state: "OPEN",
         body: found.body ?? "",
         ci,
@@ -187,28 +188,27 @@ export function createBuildHost(ctx) {
       }
     },
 
-    openPull({ branch, base, title, body }) {
-      return json(
-        ["api", `repos/${repo}/pulls`, "--input", "-"],
-        JSON.stringify({ title, body, head: branch, base, draft: false }),
-      );
-    },
-
-    editPullBody(number, body) {
-      const dir = ctx.tmpDir ?? tmpdir();
-      const name = `agent-kit-pull-body-${number}.md`;
-      fs.writeFiles(dir, { [name]: body });
-      const result = gh([
-        "pr",
-        "edit",
-        String(number),
-        "--repo",
+    /**
+     * Opens the Attempt's pull request, ready for review, or rewrites the open one, through the
+     * Kit-owned runner (ADR 0050). `head` is the pushed commit and `baseSha` the Stage's base, the
+     * head GitHub gave for `base`: the runner reads it in place of the clone's `origin/<base>`,
+     * which may be stale, a fork's or not there. Throws the runner's `PullRequestRefusal`.
+     */
+    writePull({ branch, base, baseSha, head, title, body }) {
+      const tracked = `refs/remotes/origin/${base}`;
+      return openPullRequest({
+        gh,
+        git: (args) => git(args.map((a) => (a === tracked ? baseSha : a))),
+        // Read for a label only, and the Stage asks for none.
+        config: null,
         repo,
-        "--body-file",
-        join(dir, name),
-      ]);
-      fs.remove(join(dir, name));
-      if (result.status !== 0) throw new Error("gh pr edit failed");
+        title,
+        body,
+        mergeBase: baseSha,
+        base,
+        head: branch,
+        headRef: head,
+      });
     },
 
     reply({ pull, thread, text }) {
