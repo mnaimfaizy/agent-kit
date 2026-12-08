@@ -28,7 +28,7 @@ QA Report: result=passed|failed; commit=<full sha>; left-for-person=<n>; deferre
 QA Report: no manual QA needed; commit=<full sha>
 ```
 
-The header must be the first non-blank line after the marker and the only line of the comment that starts `QA Report:`. `cli/src/factory/checks/qa.mjs` reads the same two forms as `report.mjs` in the `manual-qa` skill, and a test holds the two readers to each other, so the bundle needs no skill. It does not read the skill's optional `**Stale:**` line: a report `qa-plan` marked stale after a plan revision is `error` here, the safe side.
+The header must be the first non-blank line after the marker and the only line of the comment that starts `QA Report:`. Each `<n>` is `0` or one to six digits with no leading zero; a count of seven digits or more makes the header unreadable to both readers. `cli/src/factory/checks/qa.mjs` reads the same two forms as `report.mjs` in the `manual-qa` skill, and a test holds the two readers to each other, so the bundle needs no skill. It does not read the skill's optional `**Stale:**` line: a report `qa-plan` marked stale after a plan revision is `error` here, the safe side.
 
 ## Report to Stage check
 

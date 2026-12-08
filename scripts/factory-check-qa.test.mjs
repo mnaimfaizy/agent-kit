@@ -81,6 +81,7 @@ test("the header is read as manual-qa's strict reader reads it", () => {
     if (theirs) {
       assert.equal(ours.commit, theirs.commit, line);
       assert.equal(ours.leftForPerson, theirs.leftForPerson, line);
+      assert.equal(ours.deferred, theirs.deferred, line);
     }
   }
 });
