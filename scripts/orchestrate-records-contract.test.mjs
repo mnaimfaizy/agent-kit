@@ -471,7 +471,10 @@ describe("waits and Ruling events: when each is written", () => {
       text,
       /A `harness-limit` wait must name its `card` unless it is a card start answered in chat; a `teammate-blocker` wait needs its matching step kind, blocker ticket and teammate login/,
     );
-    assert.match(text, /Both event creation \(including check-only mode\) and derive enforce these rules/);
+    assert.match(
+      text,
+      /Both event creation \(including check-only mode\) and derive enforce these rules/,
+    );
     assert.match(text, /derive reports it as still open, by id and step kind/);
     assert.match(text, /A cause that is by design is never counted as avoidable/);
     assert.match(text, /the record's `rulings` counts them \(`made`, `upheld`, `overturned`\)/);
