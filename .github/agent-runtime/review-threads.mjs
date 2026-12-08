@@ -440,11 +440,15 @@ const AXIS_KEYS = Object.freeze(AXES.map((axis) => axis.toLowerCase()));
 /** What ends a summary or a note the kit shortened. */
 const CUT_MARK = "… [cut by Agent-kit]";
 
-/** `text`, or its start and the mark, no longer than `cap`. */
+/**
+ * `text` as the report's one line holds it, its whitespace collapsed, or that
+ * line's start and the mark, no longer than `cap`.
+ */
 function shortened(text, cap) {
-  if (text.length <= cap) return text;
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= cap) return line;
   // Not half of a surrogate pair at the cut.
-  const kept = text.slice(0, cap - CUT_MARK.length).replace(/[\uD800-\uDBFF]$/, "");
+  const kept = line.slice(0, cap - CUT_MARK.length).replace(/[\uD800-\uDBFF]$/, "");
   return `${kept}${CUT_MARK}`;
 }
 

@@ -692,6 +692,17 @@ describe("publish: a summary or note over its cap", () => {
     );
   });
 
+  it("measures a note as the report shows it, its whitespace collapsed", () => {
+    const res = publish({
+      ...empty,
+      fixed: { spec: [`${" ".repeat(500)}real text`, `x${" ".repeat(600)}y`] },
+    });
+    assert.equal(res.code, 0, res.text);
+    const lines = report(res).split("\n");
+    assert.ok(lines.includes("- real text"), report(res));
+    assert.ok(lines.includes("- x y"), report(res));
+  });
+
   it("does not split a character in two at the cut", () => {
     const keep = "n".repeat(500 - CUT.length - 1);
     const res = publish({ ...empty, fixed: { spec: [`${keep}${"😀".repeat(40)}`] } });
