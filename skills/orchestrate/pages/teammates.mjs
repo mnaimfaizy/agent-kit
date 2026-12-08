@@ -20,7 +20,7 @@
 
 const DAY = 86_400_000;
 const KINDS = ["tickets", "spec", "team"];
-const OUTCOMES = ["merged", "partly-merged", "abandoned"];
+const OUTCOMES = ["merged", "partly-merged", "abandoned", "analysed"];
 const AUTHORITIES = ["relay", "autonomous"];
 
 export const RANGES = [

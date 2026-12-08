@@ -136,6 +136,15 @@ export const RUNS = Object.freeze([
     shows: ["a dropped card", "no landing, no plan approval"],
   },
   {
+    id: "2026-11-28-60-61",
+    operator: "demo-bob",
+    closed: true,
+    boardAt: "2026-11-28T10:00:00Z",
+    title: "Board: closed analysis-only run",
+    description: `${B}, tickets #60 and #61, by demo-bob. Both Delegations analysis; closed analysed, with no pull request.`,
+    shows: ["two Analysed cards", "the analysed outcome, left out of the merge rate"],
+  },
+  {
     id: "2026-11-12-90",
     operator: "demo-bob",
     closed: true,
