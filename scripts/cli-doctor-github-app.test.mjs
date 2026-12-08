@@ -576,8 +576,8 @@ describe("claude-app: only a Stage that takes the Claude App's token needs it", 
 });
 
 describe("a Factory build on claude-code runs on the Launcher, not claude-code-action (#746)", () => {
-  const build = (extra = (text) => text) => ({
-    "factory-build.yml": extra(
+  const build = (edit = (yaml) => yaml) => ({
+    "factory-build.yml": edit(
       caller({ jobs: ["implement"], inputs: ["factory: true", APP_ID], secrets: [APP_KEY] }),
     ),
   });
@@ -589,7 +589,7 @@ describe("a Factory build on claude-code runs on the Launcher, not claude-code-a
   });
 
   it("asks for none where its harness cannot be read, as it runs the Launcher on any", () => {
-    const callers = build((t) => t.replace(/harness: .*/, "harness: ${{ inputs.harness }}"));
+    const callers = build((yaml) => yaml.replace(/harness: .*/, "harness: ${{ inputs.harness }}"));
     const r = doctor({ callers }).check("claude-app");
     assert.equal(r.status, "skip", text(r));
   });
