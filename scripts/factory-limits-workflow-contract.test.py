@@ -4,7 +4,8 @@
   (turns, minutes, tokens) as the Launcher's own flags, enforced from outside the
   sandbox, and the Launcher writes its usage for the release comment;
 - the four reusables take all of it behind their `factory` input, so a run without
-  it passes no limit flag and no usage file, and keeps the pinned CLI;
+  it passes no limit flag and no usage file, and keeps the pinned CLI. The one
+  exception is the token cap of the security audit's `full` mode (#786);
 - a harness the model proxy cannot front is refused by the trusted `stage-limits`
   step before the agent starts, on the same expression that picks the harness;
 - each Caller writes the Claim's release comment in its own `release` job, where no
@@ -35,6 +36,12 @@ REUSABLES = {
 LAUNCH_JOB = {"plan": "plan", "build": "launch", "review": "review", "security": "security_audit"}
 CALLERS = ["plan", "build", "review", "security", "qa"]
 
+
+# The one limit a run without `factory` passes: the security audit's `full` token cap (#786).
+FULL_AUDIT_CAP = """if [ "$MODE" = full ] && [ "${FACTORY:-false}" != true ]; then
+  args+=(--max-tokens 25000000)
+fi
+"""
 
 LAUNCH_JOB_IN_CALLER = {"plan": "plan", "build": "build", "review": "review", "security": "security"}
 
@@ -68,6 +75,9 @@ def test_limits_reach_the_launcher_only_in_a_factory_run() -> None:
     for stage in REUSABLES:
         run = launcher_run(stage)
         assert "--usage" in run, stage
+        if stage == "security":
+            assert run.count(FULL_AUDIT_CAP) == 1
+            run = run.replace(FULL_AUDIT_CAP, "")
         outside = re.sub(r"(?ms)^([ ]*)if \[ \"\$\{FACTORY:-false\}\" = true \]; then\n.*?^\1fi\n", "", run)
         for flag in ("--usage", "--max-turns", "--max-tokens", "--scan-minutes", "limit_flags"):
             assert flag not in outside.replace("# The Factory", ""), (stage, flag)
