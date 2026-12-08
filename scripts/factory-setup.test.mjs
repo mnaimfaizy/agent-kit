@@ -56,6 +56,7 @@ function fakeGitHub({
     variables: new Map(),
     secrets: new Map(), // "repo" or "env:<name>" -> Map
     environments: new Set(),
+    policyRefusal: null, // stderr of a refused deployment-branch-policy POST
     rulesets: [],
     botId: "98765",
     // Repositories other than acme/app: `{ "acme/records": { private: true } }`, or `{ error: "..." }`.
@@ -188,7 +189,8 @@ function fakeGitHub({
         state.environments.add(env);
         return ok("{}");
       }
-      if (method === "POST" && /deployment-branch-policies$/.test(path)) return ok("{}");
+      if (method === "POST" && /deployment-branch-policies$/.test(path))
+        return state.policyRefusal ? fail(state.policyRefusal) : ok("{}");
       if (method === "GET" && path.endsWith("/rulesets")) return ok(JSON.stringify(state.rulesets));
       if (method === "POST" && path.endsWith("/rulesets")) {
         state.rulesets.push(JSON.parse(readFileSync(opt(args, "--input"), "utf8")));
@@ -551,6 +553,29 @@ describe("factory setup failures", () => {
     assert.match(r.text, /the App was not created: nobody clicked Create/);
     assert.equal(fake.state.secrets.get("env:factory-publish")?.size ?? 0, 0);
     assert.match(r.text, /Run this again/);
+  });
+
+  it("exits 1 and says why when the environment cannot be limited to the default branch", async () => {
+    const fake = fakeGitHub();
+    fake.state.policyRefusal = "gh: Validation Failed (HTTP 422)";
+    const r = await setup(fake);
+    assert.equal(r.code, 1, r.text);
+    assert.match(
+      r.text,
+      /FAILED {2}limit environment factory-publish to trunk: gh: Validation Failed/,
+    );
+    assert.equal(fake.state.secrets.get("env:factory-publish")?.size ?? 0, 0);
+  });
+
+  it("goes on when the default branch's policy already exists", async () => {
+    const fake = fakeGitHub();
+    fake.state.policyRefusal = "gh: Branch policy already exists (HTTP 422)";
+    const r = await setup(fake);
+    assert.equal(r.code, 0, r.text);
+    assert.equal(
+      fake.state.secrets.get("env:factory-publish").get("AGENT_KIT_APP_PRIVATE_KEY"),
+      PEM,
+    );
   });
 
   it("refuses a ruleset file with a bypass actor or a factory/* context, and writes no ruleset", async () => {
