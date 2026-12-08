@@ -594,11 +594,29 @@ describe("a Factory build on claude-code runs on the Launcher, not claude-code-a
     assert.equal(r.status, "skip", text(r));
   });
 
-  it("has ci-workflow read it as a push by your App, not the Claude App", () => {
+  it("has ci-workflow never read it as a push by the Claude App", () => {
     const r = doctor({ ...APP, callers: build() }).check("ci-workflow");
     assert.equal(r.status, "pass", text(r));
-    assert.match(text(r), /factory-build\.yml:implement: ci_workflow is ignored/);
+    assert.match(text(r), /factory-build\.yml:implement: a Factory build does not use ci_workflow/);
     assert.doesNotMatch(text(r), /Claude|claude-code-action/);
+  });
+
+  it("has ci-workflow ask it for no ci_workflow, with or without your App", () => {
+    for (const harness of ["claude-code", "codex"]) {
+      for (const line of [[], ["ci_workflow: .github/workflows/none.yml"]]) {
+        const callers = {
+          "factory-build.yml": caller({ jobs: ["implement"], inputs: ["factory: true", ...line] }),
+        };
+        const variables = { AGENT_KIT_HARNESS: harness };
+        const r = doctor({ variables, callers }).check("ci-workflow");
+        assert.equal(r.status, "pass", text(r));
+        assert.match(
+          text(r),
+          /factory-build\.yml:implement: a Factory build does not use ci_workflow/,
+        );
+        assert.doesNotMatch(text(r), /approve|no such file/);
+      }
+    }
   });
 });
 
