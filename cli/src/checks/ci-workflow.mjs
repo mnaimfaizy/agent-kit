@@ -1,7 +1,8 @@
 // Without a GitHub App of the Consumer's own, a push made with the job token
 // starts no CI: GitHub holds its pull_request runs for approval, and the kit
 // starts only the held run of the Caller's `ci_workflow` (ADR 0026). So each
-// pushing job should name a workflow with a pull_request trigger.
+// pushing job should name a workflow with a pull_request trigger. A Factory's
+// build uses none: its publish job pushes with that App, or the run is refused.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -55,6 +56,10 @@ export function checkCiWorkflow(opts) {
   const notes = [];
   for (const item of jobs) {
     const { stage, job, where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } = item;
+    if (stage === "implement" && item.factory) {
+      notes.push(`${where}: a Factory build does not use ci_workflow.`);
+      continue;
+    }
     // Review response pushes with the job token on either harness.
     if (stage === "implement" && onAction(where)) {
       notes.push(`${where}: pushes as the Claude GitHub App, so ci_workflow is not used.`);

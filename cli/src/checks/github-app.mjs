@@ -161,8 +161,6 @@ export function checkGitHubApp(opts) {
     const { stage, where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } = item;
     // With app_id and no key a run fails whatever an unread organization secret holds.
     const halfAnyway = Boolean(orgNote) && passesId && !passesKey;
-    // A Factory's build runs on the Launcher whatever its harness.
-    const mayRunOnAction = stage === "implement" && !item.factory;
     if (hiddenWith || hiddenSecrets) {
       unchecked.push(`${where}: not checked: ${hiddenWith ?? hiddenSecrets}.`);
     } else if (environmentOnly && !item.factory && takes("app_id") && !halfAnyway) {
@@ -171,9 +169,9 @@ export function checkGitHubApp(opts) {
       if (orgNote) unchecked.push(`${cannot}. ${orgNote}`);
       else if (passesId) keyless.push(`${cannot}: its runs fail with "GitHub App half set".`);
       else notes.push(`${cannot} and pushes with the job token.`);
-    } else if (mayRunOnAction && passesId === passesKey && unreadHarness?.(where)) {
+    } else if (stage === "implement" && passesId === passesKey && unreadHarness?.(where)) {
       unchecked.push(`${where}: not checked: its harness could not be read.`);
-    } else if (mayRunOnAction && passesId === passesKey && onAction(where)) {
+    } else if (stage === "implement" && passesId === passesKey && onAction(where)) {
       // Half a pair still fails such a run, so that is left to the checks below.
       notes.push(
         `${where}: runs on claude-code-action, which pushes as the Claude GitHub App, ` +
