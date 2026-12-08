@@ -68,7 +68,8 @@ export async function lockIssue(gh, repo, number) {
  * The `factory-publish` environment, its deployment branches limited to the
  * default branch. Refused on a private repository of a Free plan (environment
  * secrets there need a paid plan): the caller then falls back to a repository
- * secret.
+ * secret. A failure marked `unlimited` is different: the environment was made
+ * but its branch limit was not, and the caller does not fall back.
  */
 export async function createEnvironment(gh, repo, { name, branch }) {
   const put = await gh([
