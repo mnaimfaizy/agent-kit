@@ -624,7 +624,7 @@ test("step 6 names `web.mjs`'s evidence folder and runs it on a sequence the run
   );
   assert.match(
     flat,
-    /Exit 2 means no Playwright with Chromium here: drive the scenario with a browser tool instead/,
+    /Exit 2 means `web.mjs` cannot drive here \(no Playwright with Chromium, a Playwright folder that does not resolve, or Chromium did not start\): drive the scenario with a browser tool instead/,
   );
 });
 

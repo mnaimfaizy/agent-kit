@@ -301,11 +301,11 @@ With `--video`, each Session's video is `<out>/video-<session>.webm`, Playwright
 
 Stdout is a JSON summary: `out`, the step file's path, `completed`, how many actions completed, how many stills were taken and withheld, the `videos` kept, `rateLimits` when any `429` or `503` with `Retry-After` was recorded, and for an action that did not complete, `error` with its number, Session, action and why; or, for a refused sequence, `problems`.
 
-| Exit | Meaning                                                                                                                                                           |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Every action completed. Not that the scenario passed.                                                                                                             |
-| 1    | The sequence was refused (`problems`; nothing run, nothing written), or an action did not complete (`completed: false`; the step file holds every step up to it). |
-| 2    | Usage, or no Playwright with Chromium in this repository.                                                                                                         |
+| Exit | Meaning                                                                                                                                                                                                            |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | Every action completed. Not that the scenario passed.                                                                                                                                                              |
+| 1    | The sequence was refused (`problems`; nothing run, nothing written), or an action did not complete (`completed: false`; the step file holds every step up to it).                                                  |
+| 2    | Usage; a `run.playwright` or `--playwright-dir` that does not resolve; no Playwright with Chromium in this repository; or Chromium did not start. SKILL.md step 4 falls back to a harness browser on any of these. |
 
 ## The Storyboard
 
