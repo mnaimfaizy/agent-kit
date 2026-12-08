@@ -657,8 +657,10 @@ export function actionUsesClaudeApp(text) {
 /**
  * Which Stage jobs run on claude-code-action, by `<path>:<job>`: those on
  * claude-code, or on a harness doctor cannot resolve, whose workflow at the
- * pinned tag has an action step. What cannot be read is assumed to. With
- * `app`, only those whose action step takes the Claude GitHub App's token.
+ * pinned tag has an action step. What cannot be read is assumed to. A
+ * Factory's build (an implement job with `factory: true`) never does: it runs
+ * on the Launcher whatever its harness. With `app`, only those whose action
+ * step takes the Claude GitHub App's token.
  * @returns {Map<string, boolean | "unknown">} "unknown" (truthy) where the harness
  *   could not be read
  */
@@ -673,7 +675,13 @@ export function actionJobs({ github, repo, ownerType, callers, snapshot, app = f
   for (const caller of callers) {
     const written = parseYamlSubset(caller.text).jobs;
     for (const job of caller.jobs) {
-      if (!STAGE_OF[job.uses.file]) continue;
+      const stage = STAGE_OF[job.uses.file];
+      if (!stage) continue;
+      const where = `${caller.path}:${job.name}`;
+      if (stage === "implement" && isFactoryJob(job)) {
+        found.set(where, false);
+        continue;
+      }
       const harness =
         values === null || hiddenInputs(written?.[job.name])
           ? { unreadable: "harness" }
@@ -684,7 +692,7 @@ export function actionJobs({ github, repo, ownerType, callers, snapshot, app = f
         claude && (text === null || ACTION_STEP.test(text)) && (!app || actionUsesClaudeApp(text));
       // "unknown": the harness could not be read, so the job may be on either path.
       const unread = "unreadable" in harness;
-      found.set(`${caller.path}:${job.name}`, action && unread ? "unknown" : action);
+      found.set(where, action && unread ? "unknown" : action);
     }
   }
   return found;

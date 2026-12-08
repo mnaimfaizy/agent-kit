@@ -575,6 +575,33 @@ describe("claude-app: only a Stage that takes the Claude App's token needs it", 
   });
 });
 
+describe("a Factory build on claude-code runs on the Launcher, not claude-code-action (#746)", () => {
+  const build = (extra = (text) => text) => ({
+    "factory-build.yml": extra(
+      caller({ jobs: ["implement"], inputs: ["factory: true", APP_ID], secrets: [APP_KEY] }),
+    ),
+  });
+
+  it("asks for no Claude App", () => {
+    const r = doctor({ callers: build() }).check("claude-app");
+    assert.equal(r.status, "skip", text(r));
+    assert.match(r.summary, /No Stage runs on claude-code-action/);
+  });
+
+  it("asks for none where its harness cannot be read, as it runs the Launcher on any", () => {
+    const callers = build((t) => t.replace(/harness: .*/, "harness: ${{ inputs.harness }}"));
+    const r = doctor({ callers }).check("claude-app");
+    assert.equal(r.status, "skip", text(r));
+  });
+
+  it("has ci-workflow read it as a push by your App, not the Claude App", () => {
+    const r = doctor({ ...APP, callers: build() }).check("ci-workflow");
+    assert.equal(r.status, "pass", text(r));
+    assert.match(text(r), /factory-build\.yml:implement: ci_workflow is ignored/);
+    assert.doesNotMatch(text(r), /Claude|claude-code-action/);
+  });
+});
+
 describe("github-app and a key in the factory-publish environment (#726)", () => {
   const KEY = "AGENT_KIT_APP_PRIVATE_KEY";
   const BUILD = {
