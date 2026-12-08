@@ -549,7 +549,7 @@ export const DATA = {
           refs: [CK + ":8-12", "GLOSSARY.md (Stage check writer)"],
           detail: {
             shape: "commit status on <sha>\n  context: factory/review\n  state:   success",
-            note: "The Stage's agent never writes a Stage check; a shared trusted step does (GLOSSARY.md, Stage check writer). A review refused before its Launcher started writes an error check naming the refusal instead (cli/src/factory/checks/review.mjs:56-66).",
+            note: "The Stage's agent never writes a Stage check; a shared trusted step does (GLOSSARY.md, Stage check writer). A review refused before its Launcher started writes an error check naming the refusal instead (cli/src/factory/checks/review.mjs:56-60).",
           },
         },
         {
@@ -1118,7 +1118,7 @@ export const DATA = {
         CK + ":8-15",
         SC + ":1631-1633",
         SEC + ":54-59",
-        "cli/src/factory/checks/review.mjs:65-66",
+        "cli/src/factory/checks/review.mjs:59-60",
         SEC + ":42-43",
       ],
     },

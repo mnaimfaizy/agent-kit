@@ -5292,7 +5292,9 @@ function qaStageCheck({ started = false, report = null, head = "" } = {}) {
 //
 //   <!-- agent-kit-review v=1 result=pass|fail head=<40 hex> blocking=<n> -->
 //
-// `blocking` is the count of open Findings above nit on the head. The check is
+// `blocking` is the count of open Findings above nit on the head; in factory
+// mode the publish step counts each Ruling that does not hold there too (ADR
+// 0040, ADR 0054), so the report and this check read one number. The check is
 // `pending` at the start, `success` or `failure` only from a valid header for
 // this head, and `error` with none. It fails while any open Finding above nit
 // remains, whatever `result` says. Fixtures: scripts/fixtures/factory/review/;
@@ -5324,25 +5326,18 @@ const plural = (n) => `${n} open finding${n === 1 ? "" : "s"} above nit`;
 
 /**
  * The review Stage check.
- * @param {{ started?: boolean, report?: string | null, head?: string, unheld?: number }} input
+ * @param {{ started?: boolean, report?: string | null, head?: string, refused?: string }} input
  *   `started`: the Stage has just begun, no result yet. Otherwise `report` is
  *   the Review report's text (or null when the Stage left none) and `head` the
- *   commit the check is for. `unheld` (factory mode, ADR 0040): the Rulings in
- *   the pull request's trusted block that do not hold against the evidence they
- *   cite (`unheldRulings`); each is a Finding above nit, so any fails the check.
+ *   commit the check is for. Unheld Rulings are in the header's `blocking`
+ *   already, so nothing adds them again.
  *   `refused` (#687): the reusable's `refused` output, a value of the closed list
  *   (checks/refusal.mjs). The Stage was refused before the Launcher started for a
  *   reason only a maintainer can fix: no report exists, and the check is `error`
  *   with the fixed description naming it. A value outside the list is ignored.
  * @returns {{ context: string, state: "pending" | "success" | "failure" | "error", description: string }}
  */
-function reviewStageCheck({
-  started = false,
-  report = null,
-  head = "",
-  unheld = 0,
-  refused = "",
-} = {}) {
+function reviewStageCheck({ started = false, report = null, head = "", refused = "" } = {}) {
   const check = (state, description) => ({ context: REVIEW_CONTEXT, state, description });
   if (started) return check("pending", "review started");
   const refusal = refusalDescription(refused);
@@ -5351,21 +5346,9 @@ function reviewStageCheck({
   if (!header) return check("error", "no valid review result");
   // A header for another commit judged something else: no result for this head.
   if (header.head !== head) return check("error", "review result is for another commit");
-  const open = header.blocking + (Number.isInteger(unheld) && unheld > 0 ? unheld : 0);
-  if (open > 0) return check("failure", `changes requested: ${plural(open)}`);
+  if (header.blocking > 0) return check("failure", `changes requested: ${plural(header.blocking)}`);
   if (header.result === "fail") return check("failure", "changes requested");
   return check("success", "passed");
-}
-
-/**
- * The Rulings a pull request body carries in its trusted block that do not hold
- * against the evidence they cite: the count the review Stage adds to `blocking`.
- * A Ruling is unheld once, however many of its pieces of evidence fail.
- * @param {string} prBody
- * @param {string} repo `owner/name`
- */
-function unheldRulings(prBody, repo) {
-  return new Set(rulingFindings(prBody, { repo }).map((f) => f.id)).size;
 }
 
 // ---- cli/src/factory/review/command.mjs
