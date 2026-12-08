@@ -229,7 +229,7 @@ test("the brief is the trusted rules, the skill, and the pull request fenced as 
   assert.ok(brief.includes(REVIEW_FACTORY_RULES));
   assert.match(
     brief,
-    /Start the body of every finding that is a nit, and only a nit,\nwith the exact words `nit:`/,
+    /This review's result is the Factory's\nreview Stage check on this head: the merge gate reads it/,
   );
   assert.match(brief, new RegExp(`Fixed point \\(base\\): ${BASE}`));
   assert.match(brief, new RegExp(`Head under review: {3}${HEAD}`));

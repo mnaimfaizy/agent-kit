@@ -15,6 +15,7 @@
         "entries": [
           {
             "axis": "standards",
+            "severity": "nit",
             "path": "src/app.js",
             "line": 2,
             "summary": "The name breaks the convention",
@@ -22,6 +23,7 @@
           },
           {
             "axis": "correctness",
+            "severity": "blocking",
             "summary": "The null case still throws",
             "thread": "https://github.com/o/r/pull/7#discussion_r11"
           }
@@ -34,6 +36,30 @@
             "reply": "The head still dereferences it."
           }
         ]
+      }
+    },
+    {
+      "name": "a nit and a blocking existing entry",
+      "result": {
+        "entries": [
+          {
+            "axis": "spec",
+            "severity": "nit",
+            "path": "src/app.js",
+            "line": 2,
+            "summary": "s",
+            "body": "b"
+          },
+          {
+            "axis": "correctness",
+            "severity": "blocking",
+            "summary": "s",
+            "thread": "https://github.com/o/r/pull/7#discussion_r11"
+          }
+        ],
+        "fixed": {},
+        "checked": {},
+        "replies": []
       }
     }
   ],
@@ -52,7 +78,16 @@
     {
       "name": "an unknown axis",
       "result": {
-        "entries": [{ "axis": "security", "path": "a", "line": 1, "summary": "s", "body": "b" }],
+        "entries": [
+          {
+            "axis": "security",
+            "severity": "blocking",
+            "path": "a",
+            "line": 1,
+            "summary": "s",
+            "body": "b"
+          }
+        ],
         "fixed": {},
         "checked": {},
         "replies": []
@@ -61,7 +96,9 @@
     {
       "name": "a new entry with no body",
       "result": {
-        "entries": [{ "axis": "spec", "path": "a", "line": 1, "summary": "s" }],
+        "entries": [
+          { "axis": "spec", "severity": "blocking", "path": "a", "line": 1, "summary": "s" }
+        ],
         "fixed": {},
         "checked": {},
         "replies": []
@@ -70,7 +107,16 @@
     {
       "name": "a new entry whose line is no positive integer",
       "result": {
-        "entries": [{ "axis": "spec", "path": "a", "line": 0, "summary": "s", "body": "b" }],
+        "entries": [
+          {
+            "axis": "spec",
+            "severity": "blocking",
+            "path": "a",
+            "line": 0,
+            "summary": "s",
+            "body": "b"
+          }
+        ],
         "fixed": {},
         "checked": {},
         "replies": []
@@ -79,7 +125,16 @@
     {
       "name": "a new entry whose path holds a newline",
       "result": {
-        "entries": [{ "axis": "spec", "path": "a\nb", "line": 1, "summary": "s", "body": "b" }],
+        "entries": [
+          {
+            "axis": "spec",
+            "severity": "blocking",
+            "path": "a\nb",
+            "line": 1,
+            "summary": "s",
+            "body": "b"
+          }
+        ],
         "fixed": {},
         "checked": {},
         "replies": []
@@ -91,6 +146,7 @@
         "entries": [
           {
             "axis": "spec",
+            "severity": "blocking",
             "path": "a",
             "line": 1,
             "summary": "s",
@@ -106,7 +162,16 @@
     {
       "name": "an empty summary",
       "result": {
-        "entries": [{ "axis": "spec", "path": "a", "line": 1, "summary": " ", "body": "b" }],
+        "entries": [
+          {
+            "axis": "spec",
+            "severity": "blocking",
+            "path": "a",
+            "line": 1,
+            "summary": " ",
+            "body": "b"
+          }
+        ],
         "fixed": {},
         "checked": {},
         "replies": []
@@ -127,6 +192,31 @@
         "fixed": {},
         "checked": {},
         "replies": [{ "thread": "https://x", "reply": "r", "resolve": true }]
+      }
+    },
+    {
+      "name": "an entry with no severity",
+      "result": {
+        "entries": [{ "axis": "spec", "path": "a", "line": 1, "summary": "s", "body": "b" }],
+        "fixed": {},
+        "checked": {},
+        "replies": []
+      }
+    },
+    {
+      "name": "an unknown severity",
+      "result": {
+        "entries": [
+          {
+            "axis": "spec",
+            "severity": "major",
+            "summary": "s",
+            "thread": "https://github.com/o/r/pull/7#discussion_r11"
+          }
+        ],
+        "fixed": {},
+        "checked": {},
+        "replies": []
       }
     }
   ]

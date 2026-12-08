@@ -18,15 +18,15 @@ The jobs that write the status hold `statuses: write` and run no agent. The reus
 
 ## The strict header
 
-With `factory: true` the publish job runs `review-threads.mjs publish --factory`, and the Review report gains one line under its title:
+Every Review report the publish job writes carries one line under its title ([ADR 0054](../adr/0054-the-review-result-is-shown-in-the-report-never-as-a-github-approval.md)); with `factory: true` the job runs `review-threads.mjs publish --factory`, which changes only what the report says happens next:
 
 ```
 <!-- agent-kit-review v=1 result=pass|fail head=<40 hex> blocking=<n> -->
 ```
 
-`head` is the commit reviewed. `blocking` counts the open Findings above nit on the pull request: the reviewer's unresolved threads (the ones just posted and the earlier ones), less a thread the responder `declined` that the reviewer left silent (it agrees, [ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md)), less nits. `result` is `fail` while `blocking` is above 0. Without `--factory` the report is today's, byte for byte.
+`head` is the commit reviewed. `blocking` counts the open Blocking findings on the pull request: this result's entries rated `blocking`, and the reviewer's unresolved threads that no entry names and that this review's brief did not list (a listed thread no entry names is one the reviewer judged fixed or settled, by its re-review rules), less a thread with a Verdict (`fixed`, `addressed` or `declined`) that the reviewer left silent, since its silence means it agrees ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) said this of `declined`; [ADR 0054](../adr/0054-the-review-result-is-shown-in-the-report-never-as-a-github-approval.md) extends it to every Verdict). `result` is `fail` while `blocking` is above 0. The report states the same result in words under the header ("Changes requested" or "No blocking findings"), lists those unnamed threads under `## Still open from earlier reviews` so the count adds up, and on a factory pull request says that the merge gate decides.
 
-**A nit** is a finding whose thread body starts, on its first line, with `nit:` (after the kit's own "moved here" note, any case). The Factory's brief tells the reviewer to start a nit and only a nit so. The reviewer's word is all there is to judge severity by, as it is for whether a finding exists at all; the Stage result has no severity key, and the schema is unchanged. Nits stay threads, as [ADR 0011](../adr/0011-every-review-finding-is-a-thread.md) says.
+**Severity.** Every entry of the Stage result carries `severity`, `blocking` or `nit`; the reviewer's word is all there is to judge it by, as it is for whether a finding exists at all. The publish job writes it on the thread: a hidden `<!-- agent-kit-severity=… -->` first line and a **Blocking** or **Nit** label. When a re-review gives an existing entry another severity, the job replies on the thread with the new mark, and the latest one wins. A thread posted before severity marks is a nit when its first line starts `nit:` (after the kit's own "moved here" note, any case), and blocking otherwise. Nits stay threads, as [ADR 0011](../adr/0011-every-review-finding-is-a-thread.md) says.
 
 ## Rulings in the pull request body
 
