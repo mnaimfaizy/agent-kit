@@ -28,7 +28,7 @@ How each Caller gets the flags:
 
 The Plan header's `size` (`s`, `m` or `l`) picks the build's row of `limits.build`: its turns, minutes and token cap. The size is read from the **latest valid plan comment of the engine's**, by the same check the sweep uses, so a plan that is not valid, or comment text of anyone else's, never sets it.
 
-A size is raised only by a person. An answer that reads `size: m` or `size: l` (after the `A<n>:` it answers) to a Decision Request that follows the latest plan raises the size when it is larger than the plan's; a smaller one changes nothing. Only a reply from a user with write access counts, as everywhere in [decisions](decisions.md). The planner's own words, the builder's output and a plan older than the answer never raise it. `stage-limits` prints `Task size raised to l by A1.` when an answer did.
+A size is raised only by a person. An answer that reads `size: m` or `size: l` (after the `A<n>:` it answers), or that is [the number of an option](decisions.md) that reads so, to a Decision Request that follows the latest plan raises the size when it is larger than the plan's; a smaller one changes nothing. Only a reply from a user with write access counts, as everywhere in [decisions](decisions.md). The planner's own words, the builder's output and a plan older than the answer never raise it. `stage-limits` prints `Task size raised to l by A1.` when an answer did.
 
 ## The Claim's release comment
 
@@ -103,7 +103,7 @@ No QA agent exists ([qa](qa.md)): the QA reusable declares QA and runs no agent,
 - **A Factory run needs the Factory's own release.** The reusables install the published `@mnaimfaizy/agent-kit@1.0.0-beta.18`, whose `agent-kit stage` takes `--usage`, so tokens are recorded. A reusable pinned at an earlier tag stops at the Launcher's usage error. Non-factory runs pass no new flag and are unchanged. Inside Agent-kit's own repository, runs of the trusted commit's CLI see the flag at once.
 - The Daily cap sums `tokens` today ([the Daily cap](budget.md)); Run Records and `factory report` read them too.
 - A Stage that ends before its trusted step runs leaves no release comment; its Claim expires and counts as an Attempt, as before.
-- A Task size raise is read from the latest answered request that follows the plan; a person who wants to raise it writes the answer `size: m` or `size: l` to a request the Factory posted.
+- A Task size raise is read from the latest answered request that follows the plan; a person who wants to raise it writes the answer `size: m` or `size: l`, or the number of an option that says so, to a request the Factory posted.
 
 ## Where it lives
 
