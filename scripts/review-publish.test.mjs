@@ -522,6 +522,26 @@ describe("publish: the Review result and severity (ADR 0035, ADR 0054)", () => {
       );
       assert.ok(!text.includes("`R2`"));
       assert.ok(text.includes("Also counted: 1 Ruling not held"));
+      // No thread holds a Ruling, so the Review responder is not the next step.
+      assert.ok(!text.includes("The Review responder answers"), text);
+      assert.ok(text.includes("the Review responder cannot clear it: the Chief of Staff"), text);
+    });
+
+    it("name both next steps when blocking findings and Rulings hold the result", () => {
+      const prBody = `Closes #5
+
+${block(["R1", "tests passed locally"])}
+`;
+      const res = publish(
+        { ...empty, entries: [fresh[0]] },
+        { extra: ["--factory"], threads: [], prBody },
+      );
+      assert.equal(res.code, 0, res.text);
+      const text = report(res);
+      assert.deepEqual(HEADER.exec(text).slice(1), ["fail", HEAD, "2"]);
+      assert.ok(text.includes("> ### ❌ Changes requested: 1 blocking finding, 1 Ruling not held"));
+      assert.ok(text.includes("The Review responder answers the blocking threads next"), text);
+      assert.ok(text.includes("for each one the Chief of Staff must make it again"), text);
     });
 
     it("pass when every Ruling holds, and read no body without --factory", () => {
@@ -541,6 +561,9 @@ describe("publish: the Review result and severity (ADR 0035, ADR 0054)", () => {
     assert.deepEqual(HEADER.exec(report(res)).slice(1), ["pass", HEAD, "0"]);
     assert.ok(report(res).includes("> ### ✅ No blocking findings: 1 nit"));
     assert.ok(report(res).includes("> The merge gate decides the merge."));
+    const failed = publish({ ...empty, entries: fresh }, { extra: ["--factory"], threads: [] });
+    assert.ok(report(failed).includes("> `factory/review` fails on this head"));
+    assert.ok(report(failed).includes("The Review responder answers these next."));
     assert.ok(review(res).comments[0].body.startsWith(SEVERITY_HEAD.nit));
   });
 

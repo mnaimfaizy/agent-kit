@@ -682,14 +682,21 @@ function headline({ blocking, nit, rulings, head, factory }) {
     ...(nit ? [plural(nit, "nit")] : []),
     ...(rulings ? [plural(rulings, "Ruling not held", "Rulings not held")] : []),
   ];
+  // A Ruling not held has no thread, so the Review responder cannot clear it:
+  // only a Ruling made again with evidence GitHub shows, which the engine
+  // renders into a new Rulings block, does.
+  const remake =
+    "the Chief of Staff must make it again with evidence GitHub shows, and the engine rebuilds the Rulings block";
+  const next = !factory
+    ? "> Answer each blocking finding's thread; where the Review responder is set up, it does so next."
+    : !rulings
+      ? "> `factory/review` fails on this head, so the merge gate holds the merge. The Review responder answers these next."
+      : !blocking
+        ? `> \`factory/review\` fails on this head, so the merge gate holds the merge. A Ruling not held has no thread, so the Review responder cannot clear it: ${remake}.`
+        : `> \`factory/review\` fails on this head, so the merge gate holds the merge. The Review responder answers the blocking threads next; a Ruling not held has no thread, so for each one ${remake}.`;
   const out =
     blocking + rulings > 0
-      ? [
-          `> ### ❌ Changes requested: ${why.join(", ")}`,
-          factory
-            ? "> `factory/review` fails on this head, so the merge gate holds the merge. The Review responder answers these next."
-            : "> Answer each blocking finding's thread; where the Review responder is set up, it does so next.",
-        ]
+      ? [`> ### ❌ Changes requested: ${why.join(", ")}`, next]
       : [
           `> ### ✅ No blocking findings${nits}`,
           factory ? "> The merge gate decides the merge." : "> Ready for a human merge.",
@@ -772,6 +779,7 @@ export function renderReport({
     }
   }
   if (rulings.length) {
+    // The one part of the report that is not an index of threads (ADR 0054).
     out.push("", "## Rulings not held", "");
     for (const r of rulings) out.push(`- \`${r.id}\` — ${oneLine(r.problem)}`);
   }
