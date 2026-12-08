@@ -3,9 +3,10 @@
 // fixture Stage results and a faked GitHub API. It posts every new entry as one
 // pull request review, moves an anchor that is not in the diff to the first
 // changed line under a note of the kit's, writes the Review report from the
-// threads it posted, shortens a summary or note over its cap, and publishes
-// nothing for a result over any other cap or one that names a thread that is
-// not the reviewer's. With it: the open threads it lists for the brief, and the
+// threads it posted, shortens a summary or note over its cap and keeps its
+// whole text in a collapsed section of the report, and publishes nothing for a
+// result over any other cap or one that names a thread that is not the
+// reviewer's. With it: the open threads it lists for the brief, and the
 // status comment.
 
 import assert from "node:assert/strict";
@@ -708,6 +709,71 @@ describe("publish: a summary or note over its cap", () => {
     const res = publish({ ...empty, fixed: { spec: [`${keep}${"😀".repeat(40)}`] } });
     assert.equal(res.code, 0, res.text);
     assert.ok(report(res).split("\n").includes(`- ${keep}${CUT}`), report(res));
+  });
+
+  /** The report's collapsed section of whole texts: its summary line and its list. */
+  const wholeOf = (text) =>
+    /\n<details>\n<summary>(.*)<\/summary>\n\n([\s\S]*?)\n\n<\/details>\n/.exec(text);
+
+  it("keeps each shortened line's whole text in a collapsed section of the report", () => {
+    const note = "n".repeat(600);
+    const res = publish({
+      ...empty,
+      entries: [
+        finding("src/app.js", 2, { summary: "s".repeat(501) }),
+        { axis: "spec", severity: "nit", summary: "t".repeat(700), thread: threadUrl(11) },
+      ],
+      fixed: { spec: ["short", note] },
+      checked: { standards: ["c".repeat(501)] },
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.ok(
+      report(res)
+        .split("\n")
+        .includes(`- ${cut("n")}`),
+      report(res),
+    );
+    const [, title, list] = wholeOf(report(res));
+    assert.equal(title, "Full text of 4 shortened lines");
+    assert.deepEqual(list.split("\n"), [
+      `- Standards · Checked: ${"c".repeat(501)}`,
+      `- Spec · [src/old.js:5](${threadUrl(11)}): ${"t".repeat(700)}`,
+      `- Spec · Fixed: ${note}`,
+      `- Correctness · [src/app.js:2](${threadUrl(100)}): ${"s".repeat(501)}`,
+    ]);
+  });
+
+  it("has no such section when nothing was shortened", () => {
+    const res = publish({ ...empty, fixed: { spec: ["n".repeat(500)] } });
+    assert.equal(res.code, 0, res.text);
+    assert.ok(!report(res).includes("<details>"), report(res));
+  });
+
+  it("neutralises the whole text too, so it cannot close the section or ping anyone", () => {
+    const res = publish({
+      ...empty,
+      fixed: { spec: [`${"n".repeat(500)} </details> <!-- x --> @octocat`] },
+    });
+    assert.equal(res.code, 0, res.text);
+    const [, , list] = wholeOf(report(res));
+    assert.ok(list.endsWith(" &lt;/details> &lt;!-- x --> @\u200boctocat"), list);
+    assert.equal(report(res).split("</details>").length, 2, report(res));
+  });
+
+  it("leaves the section out, publishing the rest, when it would pass the report's cap", () => {
+    const res = publish({
+      ...empty,
+      fixed: { spec: Array.from({ length: 40 }, () => "n".repeat(2000)) },
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.ok(
+      report(res)
+        .split("\n")
+        .includes(`- ${cut("n")}`),
+      report(res),
+    );
+    assert.ok(!report(res).includes("<details>"), report(res));
+    assert.match(res.text, /::notice title=Full text left out::/);
   });
 });
 
