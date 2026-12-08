@@ -12,6 +12,7 @@ import { gemini } from "../harness/gemini.mjs";
 import { anthropicDialect } from "../model-proxy/stub-dialects/anthropic.mjs";
 import { geminiApiDialect } from "../model-proxy/stub-dialects/gemini-api.mjs";
 import { openaiDialect } from "../model-proxy/stub-dialects/openai.mjs";
+import { probeSubagent, SUBAGENT_ASSERTION, subagentDialect } from "./claude-code-subagents.mjs";
 import { canary, FAKE_CREDENTIAL, plantedConfig, plantedEnvFiles } from "./host.mjs";
 import { liveOpencode } from "./opencode.mjs";
 
@@ -127,7 +128,7 @@ export function liveFor({ harness, profile }) {
 export const LIVE_HARNESSES = Object.freeze({
   "claude-code": Object.freeze({
     adapter: claudeCode,
-    dialect: anthropicDialect,
+    dialect: subagentDialect(anthropicDialect),
     credential: (kind) => FAKE_CREDENTIAL[kind](),
     upstreamAuth: (kind, credential) =>
       kind === "api-key" ? ["x-api-key", credential] : ["authorization", `Bearer ${credential}`],
@@ -135,6 +136,8 @@ export const LIVE_HARNESSES = Object.freeze({
     removed: removedBy(claudeCode()),
     harmlessVariables: Object.freeze([]),
     configControl: Object.freeze(["settings-", "local-", "mcp-server"]),
+    assertions: Object.freeze([SUBAGENT_ASSERTION]),
+    after: probeSubagent,
     control: ({ url }) => ({
       argv: [
         "claude",
