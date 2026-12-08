@@ -838,6 +838,78 @@ describe("derive: waits and Rulings as Run Events", () => {
       now: at(time),
     });
   const wait = (id, extra) => ["--kind", "wait-opened", "--wait-id", id, ...extra];
+  const historical = (dir, fields) =>
+    appendFileSync(
+      join(runFolder(dir), "events.jsonl"),
+      `${JSON.stringify({ at: "2026-11-19T06:10:00Z", kind: "wait-opened", actor: "chief-of-staff", ...fields })}\n`,
+    );
+
+  it("validates cross-field rules identically before append and in check mode", async () => {
+    const dir = root();
+    const file = join(runFolder(dir), "events.jsonl");
+    const before = readFileSync(file, "utf8");
+    for (const [kind, fields] of [
+      [
+        "wait-opened",
+        [
+          "--wait-id",
+          "invalid",
+          "--step-kind",
+          "card-start",
+          "--cause",
+          "harness-limit",
+          "--how",
+          "card",
+        ],
+      ],
+      [
+        "wait-opened",
+        [
+          "--wait-id",
+          "invalid",
+          "--step-kind",
+          "other",
+          "--cause",
+          "teammate-blocker",
+          "--how",
+          "github",
+        ],
+      ],
+      ["human-step", ["--step-kind", "plan-approval", "--cause", "human-choice", "--how", "chat"]],
+      ["human-step", ["--step-kind", "close-out", "--cause", "human-choice", "--how", "chat"]],
+    ]) {
+      const args = ["--kind", kind, ...fields];
+      const normal = await emit(dir, "2026-11-19T06:10:00Z", args);
+      const check = await emit(dir, "2026-11-19T06:10:00Z", [...args, "--check", "true"]);
+      assert.equal(normal.code, 1);
+      assert.deepEqual(check, normal);
+      assert.equal(readFileSync(file, "utf8"), before);
+    }
+  });
+
+  it("derives cardless chat fallback as an open and closed wait", async () => {
+    const dir = root();
+    const args = wait("chat-start", [
+      "--step-kind",
+      "card-start",
+      "--cause",
+      "harness-limit",
+      "--how",
+      "chat",
+    ]);
+    assert.equal((await emit(dir, "2026-11-19T06:10:00Z", [...args, "--check", "true"])).code, 0);
+    assert.equal((await emit(dir, "2026-11-19T06:10:00Z", args)).code, 0);
+    assert.match((await derive(dir)).out, /chat-start/);
+    await emit(
+      dir,
+      "2026-11-19T06:11:00Z",
+      ["--kind", "wait-closed", "--wait-id", "chat-start"],
+      "human",
+    );
+    const step = (await derived(dir)).human_steps.find((s) => s.wait_id === "chat-start");
+    assert.equal(step.how, "chat");
+    assert.equal(step.card, undefined);
+  });
 
   it("derives a run-level wait with delegation null, its how and its waited seconds", async () => {
     const dir = root();
@@ -865,25 +937,30 @@ describe("derive: waits and Rulings as Run Events", () => {
 
   it("refuses a harness-limit wait that names no card", async () => {
     const dir = root();
-    await emit(
-      dir,
-      "2026-11-19T06:10:00Z",
-      wait("w41", ["--step-kind", "card-start", "--cause", "harness-limit", "--how", "card"]),
-    );
+    historical(dir, {
+      wait_id: "w41",
+      step_kind: "card-start",
+      cause: "harness-limit",
+      how: "card",
+    });
     await emit(dir, "2026-11-19T06:11:00Z", ["--kind", "wait-closed", "--wait-id", "w41"], "human");
     const result = await derive(dir);
     assert.equal(result.code, 1);
-    assert.match(result.out, /human_steps: a `harness-limit` step must name its `card`/);
+    assert.match(
+      result.out,
+      /human_steps: a `harness-limit` step must name its `card` unless it is a `card-start` answered in `chat`/,
+    );
     assert.equal(existsSync(recordPath(dir)), false);
   });
 
   it("refuses an open harness-limit wait that names no card, though it never becomes a step", async () => {
     const dir = root();
-    await emit(
-      dir,
-      "2026-11-19T06:10:00Z",
-      wait("w45", ["--step-kind", "card-start", "--cause", "harness-limit", "--how", "card"]),
-    );
+    historical(dir, {
+      wait_id: "w45",
+      step_kind: "card-start",
+      cause: "harness-limit",
+      how: "card",
+    });
     const result = await derive(dir);
     assert.equal(result.code, 1);
     assert.match(result.out, /a `harness-limit` step must name its `card`/);
@@ -891,11 +968,12 @@ describe("derive: waits and Rulings as Run Events", () => {
 
   it("refuses a teammate-blocker wait with no blocker ticket or login, or on another step kind", async () => {
     const dir = root();
-    await emit(
-      dir,
-      "2026-11-19T06:10:00Z",
-      wait("w42", ["--step-kind", "other", "--cause", "teammate-blocker", "--how", "github"]),
-    );
+    historical(dir, {
+      wait_id: "w42",
+      step_kind: "other",
+      cause: "teammate-blocker",
+      how: "github",
+    });
     await emit(dir, "2026-11-19T06:11:00Z", ["--kind", "wait-closed", "--wait-id", "w42"]);
     const result = await derive(dir);
     assert.equal(result.code, 1);
