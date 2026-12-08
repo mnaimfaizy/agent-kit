@@ -329,6 +329,10 @@ describe("orchestrate.config.yml: this repository's allowed failures", () => {
     for (const { reason } of allowed) assert.match(reason, /\S/);
   });
 
+  it("lets CI on a pull request's head stand in for the Chief of Staff's re-gate", () => {
+    assert.equal(config.effectiveConfig(own.config).verification.route, "delegation-and-ci");
+  });
+
   it("keeps the commands it re-gated with, and adds the pre-commit run the PR template asks for", () => {
     const { regate } = config.effectiveConfig(own.config);
     assert.ok(regate.includes("uv run pytest"));
