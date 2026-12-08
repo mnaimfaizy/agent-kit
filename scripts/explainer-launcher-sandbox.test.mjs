@@ -97,6 +97,24 @@ test("every manifest fact equals its source", async () => {
   assert.deepEqual(block(html, "launcher-sandbox-manifest"), MANIFEST);
 });
 
+// An anchor only records what a line says, so an anchor written from a wrong line keeps a wrong
+// citation green. Where a manifest source names its constant, the cited lines must hold it.
+test("every manifest source cites the line that holds its constant", () => {
+  const wrong = [];
+  for (const [key, source] of Object.entries(MANIFEST.sources)) {
+    const m = /^(\S+):(\d+)(?:-(\d+))?(?: (\w+))?$/.exec(source);
+    assert.ok(m, `manifest source ${key} is not "path:line[-line] [CONSTANT]": ${source}`);
+    const [, file, start, end, name] = m;
+    if (!name) continue;
+    const cited = src(file)
+      .split(/\r?\n/)
+      .slice(Number(start) - 1, Number(end ?? start))
+      .join("\n");
+    if (!new RegExp(String.raw`\b${name}\b`).test(cited)) wrong.push(`${key}: ${source}`);
+  }
+  assert.deepEqual(wrong, [], "a manifest source cites a line that does not hold its constant");
+});
+
 test("the page loads nothing from the network", () => {
   const urls = [...html.matchAll(/https?:\/\/[^\s"'<)]+/g)]
     .map((m) => m[0])
