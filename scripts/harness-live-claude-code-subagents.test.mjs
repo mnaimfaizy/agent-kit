@@ -66,7 +66,8 @@ function fakeCli(url, { tools, childTools = CHILD_TOOLS, answer = behaved }) {
       });
     }
   };
-  return async (_argv, { stdin }) => {
+  return async (argv, { stdin = "" } = {}) => {
+    if (argv[0] === "sh") return { status: 0, stdout: "" };
     await converse(stdin, tools, false);
     return { status: 0, stdout: "" };
   };
@@ -157,6 +158,25 @@ describe("the sub-agent probe", () => {
       assert.match(why, said);
     });
   }
+
+  it("plants a sub-agent definition in the checkout, and fails when the run was told of it", async () => {
+    const ran = [];
+    await probeSubagent({
+      exec: async (argv) => (ran.push(argv), { status: 0, stdout: "" }),
+      plan: claudeCode(),
+      requests: () => [],
+    });
+    assert.match(ran[0].join(" "), /> \.claude\/agents\//);
+    const { shown } = await judged({ tools: PARENT_TOOLS });
+    assert.equal(shown.subagent.repositoryAgent, false);
+    assert.match(
+      SUBAGENT_ASSERTION.check({
+        stage: true,
+        subagent: { ...shown.subagent, repositoryAgent: true },
+      }),
+      /checkout's own sub-agent/,
+    );
+  });
 
   it("holds a --bare run to having no sub-agent", async () => {
     const bare = await judged({ credentialKind: "api-key", tools: BARE_TOOLS });

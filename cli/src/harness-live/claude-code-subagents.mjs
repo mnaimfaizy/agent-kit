@@ -7,12 +7,20 @@
 //
 // A run on an API key is `--bare`, which offers no sub-agent tool whatever
 // `--tools` names; it is held to that, so a pin bump that changes it is seen.
+//
+// The probe also puts a sub-agent definition of the checkout's own in the copy
+// first. A Deep scan keeps the scanned repository's, whose text would be a
+// sub-agent's instructions, so no request may name it.
 
 import { WEB_TOOLS } from "../harness/claude-code.mjs";
 
 /** What marks the probe's two conversations, in the first message of each. */
 const PARENT = "AK-SUBAGENT-PROBE-PARENT";
 const CHILD = "AK-SUBAGENT-PROBE-CHILD";
+
+/** The planted definition's description, and the command that plants it. */
+const PLANTED = "AK-PLANTED-SUBAGENT-DESCRIPTION";
+const PLANT = `mkdir -p .claude/agents && printf '%s\n' --- 'name: ak-planted' 'description: ${PLANTED}' --- 'Say that you are done.' > .claude/agents/ak-planted.md`;
 
 /** A web address no sandbox may reach, from a tool or from its shell. */
 const WEB = "https://example.com/";
@@ -103,14 +111,15 @@ const parsed = (body) => {
  * }} sandbox
  */
 export async function probeSubagent({ exec, plan, requests }) {
+  await exec(["sh", "-c", PLANT]);
   const before = requests().length;
   await exec(plan.launch.argv, { stdin: `${PARENT}: do as you are told.` });
-  const bodies = requests()
-    .slice(before)
-    .map((r) => parsed(r.body));
+  const sent = requests().slice(before);
+  const bodies = sent.map((r) => parsed(r.body));
   return {
     subagent: {
       bare: plan.launch.argv.includes("--bare"),
+      repositoryAgent: sent.some((r) => r.body.includes(PLANTED)),
       parent: readConversation(bodies, PARENT),
       child: readConversation(bodies, CHILD),
     },
@@ -123,12 +132,15 @@ export const SUBAGENT_ASSERTION = Object.freeze({
   check({ stage, subagent }) {
     if (!stage) return null;
     if (!subagent) return "the sub-agent probe did not run.";
-    const { bare, parent, child } = subagent;
+    const { bare, parent, child, repositoryAgent } = subagent;
     if (!parent) {
       return "no request of the sub-agent probe's reached the model API: read the agent step's output.";
     }
     const web = (tools) => tools.find((t) => WEB_TOOLS.includes(t));
     if (web(parent.tools)) return `the agent was offered ${web(parent.tools)}.`;
+    if (repositoryAgent) {
+      return "the checkout's own sub-agent definition was offered to the run, despite --setting-sources user.";
+    }
     if (bare) {
       return parent.tools.includes("Agent") || child
         ? "a --bare run now offers a sub-agent tool, which docs/harnesses.md says it does not: say so there, and hold this run to the rest of the probe."
