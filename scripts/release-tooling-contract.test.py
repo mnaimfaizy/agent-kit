@@ -2,7 +2,8 @@
 
 `scripts/release.py` (run as `prepare-release.sh` and `cut-release.sh`) is
 exercised against throwaway git repositories with a bare `origin`, never the
-real remote. `gh` is replaced by a fake, so no test reaches GitHub. Each cut
+real remote. `gh` is replaced by a fake, so no test reaches GitHub; `--open-pr`
+runs the real Kit-owned runner (ADR 0050) over that fake. Each cut
 of the 1.0.0 line hit one of these:
 
 - a stale local tag from an earlier `--apply` stopped a later `--apply --publish`;
@@ -94,7 +95,9 @@ class FakeGh:
         self.runs: list[dict] = []
         # Extra check runs as (name, status, conclusion, started_at), beside the green ones above.
         self.extra_checks: list[tuple[str, str, str, str]] = []
-        self.open_pr: str | None = None
+        self.open_pr = False
+        # What the runner wrote to GitHub: (API path, request body).
+        self.pr_writes: list[tuple[str, dict]] = []
         # Open issues labelled as a failed Guard probe, by URL; None: gh cannot list them.
         self.guard_issues: list[str] | None = []
         self.calls: list[list[str]] = []
@@ -120,11 +123,59 @@ class FakeGh:
             return done(0, self.release_url) if self.release_url else done(1, err="release not found")
         if args[:2] == ["run", "list"]:
             return done(0, json.dumps(self.runs))
-        if args[:2] == ["pr", "view"]:
-            return done(0, self.open_pr) if self.open_pr else done(1, err="no pull requests found")
-        if args[:2] == ["pr", "create"]:
-            return done(0, "https://github.com/o/r/pull/1")
         raise AssertionError(f"unexpected gh call: {args}")
+
+
+# `agent-kit pr open` itself, with real `git` and a `gh` that records what it was asked to write.
+RUNNER_DRIVER = """
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const [cli, log, open, ...argv] = process.argv.slice(2);
+const { main } = await import(pathToFileURL(cli).href);
+const writes = [];
+const pull = { number: 1, html_url: "https://github.com/o/r/pull/1" };
+const runner = (cmd, args, opts = {}) => {
+  if (cmd === "git") return spawnSync(cmd, args, { cwd: opts.cwd, encoding: "utf8" });
+  const at = args.indexOf("--input");
+  if (at === -1) {
+    return { status: 0, stdout: JSON.stringify(open === "open" ? [pull] : []), stderr: "" };
+  }
+  writes.push([args[at - 1], JSON.parse(readFileSync(args[at + 1], "utf8"))]);
+  return { status: 0, stdout: JSON.stringify(pull), stderr: "" };
+};
+process.exitCode = await main(argv, {
+  cwd: process.cwd(),
+  env: {},
+  runner,
+  stdout: (s) => console.log(s),
+  stderr: (s) => console.error(s),
+});
+writeFileSync(log, JSON.stringify(writes));
+"""
+
+
+def fake_pr_runner(fake: FakeGh, tmp: Path):
+    """Stands in for the `node cli/bin/agent-kit.mjs` process only: the runner's code is the real one."""
+    driver, log = tmp / "runner-driver.mjs", tmp / "runner-writes.json"
+    driver.write_text(RUNNER_DRIVER, encoding="utf-8")
+
+    def run_runner(args: list[str]) -> subprocess.CompletedProcess:
+        log.unlink(missing_ok=True)
+        done = subprocess.run(
+            ["node", str(driver), str(ROOT / "cli" / "src" / "cli.mjs"), str(log), "open" if fake.open_pr else "none"]
+            + args,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        if log.is_file():
+            fake.pr_writes += [(path, body) for path, body in json.loads(log.read_text(encoding="utf-8"))]
+        return done
+
+    return run_runner
 
 
 @contextlib.contextmanager
@@ -132,6 +183,7 @@ def sandbox() -> Iterator[FakeGh]:
     """A repo cloned from a bare `origin` holding tag v1.0.0-beta.1; cwd is the clone."""
     saved_env, saved_cwd = dict(os.environ), os.getcwd()
     saved_gh, saved_slug = release.run_gh, release.repo_slug
+    saved_runner = release.run_pr_runner
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         try:
             base = Path(tmp)
@@ -160,6 +212,7 @@ def sandbox() -> Iterator[FakeGh]:
             os.chdir(base / "work")
             fake = FakeGh()
             release.run_gh = fake
+            release.run_pr_runner = fake_pr_runner(fake, base)
             release.repo_slug = lambda: "o/r"
             yield fake
         finally:
@@ -167,6 +220,7 @@ def sandbox() -> Iterator[FakeGh]:
             os.environ.clear()
             os.environ.update(saved_env)
             release.run_gh, release.repo_slug = saved_gh, saved_slug
+            release.run_pr_runner = saved_runner
 
 
 def run(*argv: str) -> tuple[int, str]:
@@ -233,8 +287,9 @@ def test_prepare_writes_the_release_prep_branch_and_pushes_nothing() -> None:
         assert "Release snapshot check passed." in out
         # Nothing reached origin; the commands are printed instead.
         assert g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2") == ""
-        assert "git push --set-upstream origin chore/release-v1.0.0-beta.2" in out
-        assert "gh pr create --base main" in out
+        # The pull request goes through the Kit-owned runner, which pushes: no push or `gh` call by hand.
+        assert "--open-pr" in out and "Kit-owned runner" in out and "agent-kit.mjs pr open" in out
+        assert "git push" not in out and "gh pr create" not in out
 
 
 def test_prepare_is_safe_to_re_run_and_never_overwrites_notes() -> None:
@@ -442,19 +497,133 @@ def test_prepare_commits_only_finished_notes_and_can_open_the_pr() -> None:
         assert code == 1 and "The commit author uses an address at example.com" in out and PRIVATE not in out
         g("config", "--unset", "user.email")
         write("scratch-secret.txt", "not for the PR\n")
-        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")
+        pushes: list[tuple[str, ...]] = []
+        real_git = release.git
+
+        def spy(*args: str, check: bool = True) -> str:
+            if args[0] == "push":
+                pushes.append(args)
+            return real_git(*args, check=check)
+
+        release.git = spy
+        try:
+            code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")
+        finally:
+            release.git = real_git
         assert code == 0, out
         assert "scratch-secret.txt" not in g("show", "--name-only", "--format=", "HEAD")
         assert "Not committed (untracked, not written by prepare)" in out
         assert "release-notes/v1.0.0-beta.2.md" in g("show", "--name-only", "--format=", "HEAD")
-        assert g("log", "-1", "--format=%s") == "chore: prepare changelog and release notes for v1.0.0-beta.2"
-        assert g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2") != ""
-        (create,) = [call for call in fake.calls if call[:2] == ["pr", "create"]]
-        assert create[create.index("--base") + 1] == "main"
-        fake.open_pr = "https://github.com/o/r/pull/1"
+        title = "chore: prepare changelog and release notes for v1.0.0-beta.2"
+        assert g("log", "-1", "--format=%s") == title
+        # The runner pushes the branch and opens the pull request; release.py does neither itself.
+        assert pushes == []
+        head = g("rev-parse", "HEAD")
+        assert g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2").startswith(head)
+        assert g("rev-parse", "--abbrev-ref", "@{upstream}") == "origin/chore/release-v1.0.0-beta.2"
+        assert "Opened https://github.com/o/r/pull/1" in out
+        [(path, request)] = fake.pr_writes
+        assert path == "repos/o/r/pulls"
+        assert request["title"] == title and request["base"] == "main"
+        assert request["head"] == "chore/release-v1.0.0-beta.2" and request["draft"] is False
+        # The runner accepted the body, so it has the sections and the Reversible line.
+        body = request["body"]
+        assert "from `v1.0.0-beta.1` to `v1.0.0-beta.2`" in body
+        assert "release-notes/v1.0.0-beta.2.md" in body
+        assert "bash scripts/cut-release.sh --tag v1.0.0-beta.2 --apply --publish" in body
+        assert body.rstrip().splitlines()[-1] == not_assessed_line()
+        # A re-run updates the pull request that is open, through the runner too.
+        fake.open_pr = True
         code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")
-        assert code == 0 and "open already" in out
-        assert len([call for call in fake.calls if call[:2] == ["pr", "create"]]) == 1
+        assert code == 0 and "Updated https://github.com/o/r/pull/1" in out, out
+        path, request = fake.pr_writes[-1]
+        assert path == "repos/o/r/pulls/1" and request == {"title": title, "body": body}
+
+
+def not_assessed_line() -> str:
+    """The runner's own Merge risk line for a pull request that kit automation writes (ADR 0050)."""
+    source = (ROOT / "cli" / "src" / "pull-request" / "body.mjs").read_text(encoding="utf-8")
+    match = re.search(r'PR_REVERSIBLE_NOT_ASSESSED =\s*"([^"]+)"', source)
+    assert match
+    return match.group(1)
+
+
+def finished_notes(tag: str = "v1.0.0-beta.2") -> None:
+    assert run("prepare", "--tag", tag)[0] == 0
+    write(f"release-notes/{tag}.md", "Real notes.\n")
+
+
+def test_open_pr_reports_why_the_runner_opened_nothing() -> None:
+    with sandbox() as fake:
+        finished_notes()
+        # Another clone pushed to the release branch after this one was created.
+        g("push", "-q", "origin", "main:refs/heads/chore/release-v1.0.0-beta.2")
+        g("switch", "-q", "main")
+        write("other.txt", "theirs\n")
+        g("add", "other.txt")
+        g("commit", "-qm", "theirs")
+        g("push", "-q", "--force", "origin", "HEAD:refs/heads/chore/release-v1.0.0-beta.2")
+        g("reset", "-q", "--hard", "HEAD~1")
+        g("switch", "-q", "chore/release-v1.0.0-beta.2")
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")
+        assert code == 1 and "The Kit-owned runner opened no pull request" in out, out
+        assert "has commits this branch does not" in out
+        # No bare `git push` is suggested: its lease would trust what the runner has just fetched.
+        assert "run again with --force-with-lease" in out and "git push" not in out
+        # The flag keeps the runner's guard: commits this branch never held are not replaced.
+        theirs = g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2")
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr", "--force-with-lease")
+        assert code == 1 and "someone else pushed" in out, out
+        assert g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2") == theirs
+        assert fake.pr_writes == []
+
+
+def test_open_pr_replaces_a_rebased_branch_only_with_force_with_lease() -> None:
+    with sandbox() as fake:
+        finished_notes()
+        assert run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")[0] == 0
+        fake.open_pr = True
+        g("commit", "-q", "--amend", "-m", "chore: amended")
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")
+        assert code == 1 and "run again with --force-with-lease" in out, out
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr", "--force-with-lease")
+        assert code == 0, out
+        assert "Its title and body were replaced" in out
+        assert g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2").startswith(g("rev-parse", "HEAD"))
+
+
+def test_force_with_lease_is_refused_without_open_pr() -> None:
+    with sandbox():
+        for flags in ((), ("--commit",), ("--push",)):
+            code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--force-with-lease", *flags)
+            assert code == 1 and "--force-with-lease works only with --open-pr" in out, out
+            # Refused before anything is written, the release branch included.
+            assert g("branch", "--show-current") == "main"
+
+
+def test_the_next_step_keeps_a_from_tag() -> None:
+    # Without it, `--open-pr` would name another previous tag in the pull request's body.
+    with sandbox():
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--from", "v1.0.0-beta.1")
+        assert code == 0 and "re-run with --open-pr --from v1.0.0-beta.1." in out, out
+
+
+def test_open_pr_needs_node_and_a_signed_in_gh() -> None:
+    with sandbox() as fake:
+        finished_notes()
+        fake.signed_in = False
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")
+        assert code == 1 and "gh is not signed in" in out and "open the pull request" in out, out
+        assert fake.pr_writes == []
+        assert g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2") == ""
+        fake.signed_in = True
+
+        def no_node(args: list[str]) -> subprocess.CompletedProcess:
+            raise FileNotFoundError("node")
+
+        release.run_pr_runner = no_node
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")
+        assert code == 1 and "Node is required" in out, out
 
 
 def test_prepare_refuses_a_branch_that_exists_only_on_origin() -> None:

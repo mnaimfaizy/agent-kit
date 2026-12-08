@@ -4,7 +4,8 @@
 `prepare` runs on a branch, before the release-prep PR: it creates
 `chore/release-<tag>` from an up-to-date default branch, bumps every pin of the
 previous tag, moves `[Unreleased]` into a dated CHANGELOG section, and writes
-`release-notes/<tag>.md` from a template when it is missing.
+`release-notes/<tag>.md` from a template when it is missing. With `--open-pr` it
+opens the pull request through the Kit-owned runner (ADR 0050).
 
 `cut` runs on the default branch, after that PR is merged: it checks the commit
 is ready, then creates (or reuses) the annotated tag and pushes it. The tag push
@@ -26,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +37,8 @@ if sys.version_info < (3, 10):  # noqa: UP036 - the wrappers run whatever python
     sys.exit(f"Python 3.10 or later is required; this is {sys.version.split()[0]}. Put a newer python3 first on PATH.")
 
 SCRIPTS = Path(__file__).resolve().parent
+# The CLI of this checkout, which holds the Kit-owned runner (`pr open`).
+CLI = SCRIPTS.parent / "cli" / "bin" / "agent-kit.mjs"
 sys.path.insert(0, str(SCRIPTS))
 
 from verify_release_snapshot import (  # noqa: E402 - needs the sys.path entry above
@@ -114,28 +118,38 @@ def git_ok(*args: str) -> bool:
     return subprocess.run(["git", *args], capture_output=True, check=False).returncode == 0
 
 
-def run_gh(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
-    """Run gh. Tests replace this function; nothing else calls gh directly."""
-    return subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True, encoding="utf-8", check=False)
+def run_gh(args: list[str]) -> subprocess.CompletedProcess:
+    """Run gh. Tests replace this function; nothing else in this module calls gh directly."""
+    return subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", check=False)
+
+
+def run_pr_runner(args: list[str]) -> subprocess.CompletedProcess:
+    """Run the Kit-owned runner, with the user's own gh login. Tests replace this function."""
+    return subprocess.run(["node", str(CLI), *args], capture_output=True, text=True, encoding="utf-8", check=False)
 
 
 _GH_READY: bool | None = None
 
 
-def gh(args: list[str], why: str, stdin: str | None = None) -> subprocess.CompletedProcess:
-    """Run gh after checking it is installed and signed in; `why` names what needs it."""
+def require_gh(why: str) -> None:
+    """Check gh is installed and signed in; `why` names what needs it."""
     global _GH_READY
     try:
         if _GH_READY is None:
             _GH_READY = run_gh(["api", "user", "--jq", ".login"]).returncode == 0
-        if not _GH_READY:
-            raise ReleaseError(f"gh is not signed in, and it is needed to {why}. Run: gh auth login")
-        return run_gh(args, stdin)
     except FileNotFoundError:
         raise ReleaseError(
             f"The gh CLI is required to {why}, and it is not on PATH. "
             "Install it from https://cli.github.com, then run: gh auth login"
         ) from None
+    if not _GH_READY:
+        raise ReleaseError(f"gh is not signed in, and it is needed to {why}. Run: gh auth login")
+
+
+def gh(args: list[str], why: str) -> subprocess.CompletedProcess:
+    """Run gh after checking it is installed and signed in; `why` names what needs it."""
+    require_gh(why)
+    return run_gh(args)
 
 
 def repo_slug() -> str:
@@ -522,9 +536,65 @@ def names_tag(path: str, tag: str) -> bool:
     return any(tag[1:] in line for line in added)
 
 
+def pr_body(tag: str, old: str, notes: Path) -> str:
+    """The release-prep pull request's body, in the runner's one shape (ADR 0050)."""
+    changes = [f"- Pins move from `{old}` to `{tag}`.", f"- `CHANGELOG.md`: `[Unreleased]` moved into `[{tag[1:]}]`."]
+    if notes.is_file():
+        changes.append(f"- `{notes.as_posix()}`: the Release body.")
+    sections = {
+        "Why": f"`{tag}` is cut from `main` once its release prep is merged.",
+        "Summary": (
+            f"Release prep for `{tag}`, written by `scripts/prepare-release.sh`.\n\n"
+            "After merge (Admin bypass, once CI is green), from an up-to-date main:\n\n"
+            f"```bash\nbash scripts/cut-release.sh --tag {tag}\n"
+            f"bash scripts/cut-release.sh --tag {tag} --apply --publish\n```"
+        ),
+        "Changes": "\n".join(changes),
+        "Issues": "None: a release.",
+        "Test plan": "- The release snapshot check passed when this was prepared.\n- Merge only once CI is green.",
+        # The line the runner uses for kit automation, which never judges its diff (PR_REVERSIBLE_NOT_ASSESSED).
+        "Merge risk": (
+            "A wrong pin or note ships in the tag cut from this merge.\n\n"
+            "**Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge,"
+            " so check it before merging."
+        ),
+    }
+    return "\n".join(f"## {title}\n\n{text}\n" for title, text in sections.items())
+
+
+def open_pull_request(base: str, branch: str, title: str, body: str, force_with_lease: bool) -> None:
+    """Push `branch` and open its pull request, or update the open one, through the Kit-owned runner."""
+    require_gh("open the pull request")
+    merge_base = git("merge-base", f"refs/remotes/{REMOTE}/{base}", "HEAD")
+    with tempfile.TemporaryDirectory() as tmp:
+        body_file = Path(tmp) / "body.md"
+        write_file(body_file, body)
+        command = ["pr", "open", "--repo", repo_slug(), "--base", base, "--title", title]
+        command += ["--body-file", str(body_file), "--merge-base", merge_base]
+        if force_with_lease:
+            command.append("--force-with-lease")
+        try:
+            done = run_pr_runner(command)
+        except FileNotFoundError:
+            raise ReleaseError(
+                "Node is required to open the pull request, and it is not on PATH. Install it, then re-run."
+            ) from None
+    if done.returncode != 0:
+        said = done.stderr.strip() or done.stdout.strip()
+        raise ReleaseError(f"The Kit-owned runner opened no pull request.\n{said}")
+    said = done.stdout.strip()
+    print(said)
+    if said.startswith("Updated "):
+        print("Its title and body were replaced with this script's.")
+    # The runner's push sets no upstream; a later `git push` or `git pull` here needs one.
+    git("branch", "--quiet", f"--set-upstream-to={REMOTE}/{branch}", branch, check=False)
+
+
 def prepare(args: argparse.Namespace) -> int:
     tag = args.tag
     tag_key(tag)
+    if args.force_with_lease and not args.open_pr:
+        raise ReleaseError("--force-with-lease works only with --open-pr: the runner is what pushes under the lease.")
     parsed = parse_tag(tag)
     assert parsed is not None
     os.chdir(repo_root())
@@ -674,70 +744,23 @@ def prepare(args: argparse.Namespace) -> int:
             print("Committing:\n" + "\n".join(f"  {path}" for path in staged))
             git("commit", "--quiet", "-m", title)
             print(f"Committed: {title}")
-    if args.push or args.open_pr:
+    if args.open_pr:
+        open_pull_request(base, branch, title, pr_body(tag, old, notes), args.force_with_lease)
+        return 0
+    if args.push:
         git("push", "--quiet", "--set-upstream", REMOTE, f"refs/heads/{branch}")
         print(f"Pushed {branch}.")
-    if args.open_pr:
-        existing = gh(
-            [
-                "pr",
-                "view",
-                branch,
-                "--repo",
-                repo_slug(),
-                "--json",
-                "url,state",
-                "--jq",
-                'select(.state == "OPEN") | .url',
-            ],
-            "check for an open pull request",
-        )
-        if existing.returncode == 0 and existing.stdout.strip():
-            print(f"A pull request is open already: {existing.stdout.strip()}")
-            return 0
-        body = (
-            f"Release prep for `{tag}`, written by `scripts/prepare-release.sh`.\n\n"
-            f"- Pins move from `{old}` to `{tag}`.\n"
-            f"- `CHANGELOG.md`: `[Unreleased]` moved into `[{tag[1:]}]`.\n"
-            f"- `release-notes/{tag}.md`: the Release body.\n\n"
-            "After merge (Admin bypass, once CI is green), from an up-to-date main:\n\n"
-            f"```bash\nbash scripts/cut-release.sh --tag {tag}\n"
-            f"bash scripts/cut-release.sh --tag {tag} --apply --publish\n```\n"
-        )
-        done = gh(
-            [
-                "pr",
-                "create",
-                "--repo",
-                repo_slug(),
-                "--base",
-                base,
-                "--head",
-                branch,
-                "--title",
-                title,
-                "--body-file",
-                "-",
-            ],
-            "open the pull request",
-            stdin=body,
-        )
-        if done.returncode != 0:
-            raise ReleaseError(f"gh pr create failed: {done.stderr.strip()}")
-        print(f"Opened {done.stdout.strip()}")
-        return 0
 
     if notes_for_author:
         print("\nLeft for you:")
     for note in notes_for_author:
         print(f"  - {note}")
-    if not (args.push or args.open_pr):
-        print("\nNext, once you have reviewed `git diff`:")
-        if not args.commit:
-            print(f'  git add --update && git add {notes.as_posix()} && git commit -m "{title}"')
-        print(f"  git push --set-upstream {REMOTE} {branch}")
-        print(f'  gh pr create --base {base} --title "{title}" --fill')
-        print("  (or re-run with --open-pr to commit, push and open it in one go)")
+    if not args.push:
+        again = "--open-pr" + (f" --from {args.from_tag}" if args.from_tag else "")
+        print(f"\nNext, once you have reviewed `git diff`, re-run with {again}. It commits what is left and opens the")
+        print(
+            "pull request through the Kit-owned runner (node cli/bin/agent-kit.mjs pr open), which pushes the branch."
+        )
         print(f"After the PR merges (Admin bypass, once CI is green): bash scripts/cut-release.sh --tag {tag}")
     return 0
 
@@ -1054,7 +1077,16 @@ def parser() -> argparse.ArgumentParser:
     prep.add_argument("--date", help="the CHANGELOG date, YYYY-MM-DD (default: today)")
     prep.add_argument("--commit", action="store_true", help="commit the changes")
     prep.add_argument("--push", action="store_true", help="commit and push the branch")
-    prep.add_argument("--open-pr", action="store_true", help="commit, push and open the pull request (needs gh)")
+    prep.add_argument(
+        "--open-pr",
+        action="store_true",
+        help="commit, then push and open the pull request through the Kit-owned runner (needs gh and Node)",
+    )
+    prep.add_argument(
+        "--force-with-lease",
+        action="store_true",
+        help="with --open-pr: after a rebase, let the runner replace commits this branch once held",
+    )
     prep.add_argument("--allow-private-email", action="store_true", help="commit with a non-noreply address")
 
     cutp = sub.add_parser("cut", help="tag the default branch and push the tag (run after the PR merges)")
