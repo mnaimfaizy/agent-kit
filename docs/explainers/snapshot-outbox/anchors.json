@@ -731,7 +731,7 @@
     },
     "skills/orchestrate/FACTORY.md:49": {
       "file": "skills/orchestrate/FACTORY.md",
-      "start": "**A refused entry comes back.** The next Snapshot lists it under `refusals` with its file, its kind and the reason. A refusal is never an Attempt and never ends the Stage: read it, correct the entry, write a new file. An entry the engine could not read as JSON is refused as `unreadable`. A file already read is not read again, so a correction is a new file."
+      "start": "**A refused entry comes back.** The next Snapshot lists it under `refusals` with its file, its kind and the reason. A refusal is never an Attempt and never ends the Stage: read it, correct the entry, write a new file. An entry the engine could not read as JSON is refused as `unreadable`. A file already read is not read again, so a correction is a new file. A pull request write refusal whose reason says \"the engine tries again\" is retried by the engine itself and needs no new `pr` entry: \"on its next pump\" needs nothing from you, and \"after a new push or `pr` entry\" is answered by a new `push` too."
     },
     "skills/orchestrate/FACTORY.md:9": {
       "file": "skills/orchestrate/FACTORY.md",
