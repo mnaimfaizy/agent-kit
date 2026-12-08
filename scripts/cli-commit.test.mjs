@@ -3,9 +3,27 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawnSync as spawnChildSync } from "node:child_process";
 
 const cli = resolve("cli/bin/agent-kit.mjs");
+
+// The child processes operate only on new temporary repositories. Do not let
+// a developer's Git settings or repository-selection variables reach them.
+const testEnv = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([key]) =>
+      !/^GIT_CONFIG_/i.test(key) &&
+      !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|TEMPLATE_DIR)$/i.test(
+        key,
+      ),
+  ),
+);
+const emptyConfig = join(mkdtempSync(join(tmpdir(), "agent-kit-git-config-")), "config");
+writeFileSync(emptyConfig, "");
+testEnv.GIT_CONFIG_GLOBAL = emptyConfig;
+testEnv.GIT_CONFIG_NOSYSTEM = "1";
+const spawnSync = (command, args, options = {}) =>
+  spawnChildSync(command, args, { ...options, env: testEnv });
 test("commit refuses an empty index", () => {
   const cwd = mkdtempSync(join(tmpdir(), "agent-kit-commit-"));
   spawnSync("git", ["init", "-q"], { cwd });
@@ -210,4 +228,46 @@ test("classifies the display names emitted by ruff-pre-commit", async () => {
   const { classifyHookOutput } = await import("../cli/src/commit/command.mjs");
   assert.equal(classifyHookOutput("ruff check........Failed").reason, "lint");
   assert.equal(classifyHookOutput("ruff format.......Failed").reason, "format");
+});
+
+test("a type-changed secret-looking staged path is refused", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "agent-kit-commit-"));
+  const git = (...args) => {
+    const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git("init", "-q");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.com");
+  writeFileSync(join(cwd, "inert"), "example\n");
+  const blob = git("hash-object", "-w", "inert");
+  git("update-index", "--add", "--cacheinfo", `120000,${blob},.env`);
+  git("commit", "-qm", "initial");
+  git("update-index", "--cacheinfo", `100644,${blob},.env`);
+  assert.match(git("diff", "--cached", "--name-status"), /^T\s+\.env$/);
+  writeFileSync(join(cwd, "message"), "feat: a change\n");
+  const result = spawnSync(process.execPath, [cli, "commit", "--message-file", "message"], {
+    cwd,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /reason: secret/);
+});
+
+test("classifies pre-commit fixer and actionlint display names", async () => {
+  const { classifyHookOutput } = await import("../cli/src/commit/command.mjs");
+  for (const name of ["fix end of files", "trim trailing whitespace", "mixed line ending"]) {
+    const failure = classifyHookOutput(`${name}........Failed`);
+    assert.equal(failure.reason, "format");
+    assert.match(failure.hint, /restage/i);
+  }
+  assert.equal(
+    classifyHookOutput("Lint GitHub Actions workflow files........Failed").reason,
+    "lint",
+  );
+  assert.equal(
+    classifyHookOutput("fix end of files........Passed\nfatal: error").reason,
+    "unknown",
+  );
 });

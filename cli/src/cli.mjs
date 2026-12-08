@@ -113,8 +113,9 @@ Commands:
              from this machine in a loop, with Stages in Launcher sandboxes.
              Needs AGENT_KIT_GITHUB_TOKEN (a fine-grained token for this one
              repository, or an op:// reference) and a model key.
-  commit     Commit staged changes through the installed hooks and validate
-             the message and staged paths. Requires --message-file <path>.
+  commit     Agent-kit maintainers: validate staged paths and the message,
+             then commit with installed hooks (--message-file <path>).
+             Consumers: see https://github.com/mnaimfaizy/agent-kit/blob/main/docs/patterns/commit-pipeline.md
   pr         pr open: push the checked-out branch and open its pull request,
              or update the one already open, with your own gh login. Refuses
              a --merge-base that is not the branch's, a body without the one

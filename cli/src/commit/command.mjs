@@ -20,9 +20,18 @@ export function classifyHookOutput(output) {
   const patterns = [
     ["format", /(?:^|\n)prettier\.+Failed/m, "npx prettier --write <paths>"],
     ["format", /(?:^|\n)ruff(?:-| )format\.+Failed/m, "uv run ruff format ."],
+    [
+      "format",
+      /(?:^|\n)(?:fix end of files|trim trailing whitespace|mixed line ending)\.+Failed/m,
+      "Review the hook changes and restage the intended paths.",
+    ],
     ["lint", /(?:^|\n)ruff(?:-| )check\.+Failed/m, "uv run ruff check ."],
     ["lint", /(?:^|\n)shellcheck\.+Failed/m, "Run shellcheck on the reported paths."],
-    ["lint", /(?:^|\n)actionlint\.+Failed/m, "Run actionlint on the reported workflows."],
+    [
+      "lint",
+      /(?:^|\n)(?:actionlint|Lint GitHub Actions workflow files)\.+Failed/m,
+      "Run actionlint on the reported workflows.",
+    ],
     ["hook", /(?:^|\n)[^\r\n]+\.+Failed/m, "Read the hook output and fix the failed check."],
   ];
   const hit = patterns.find(([, pattern]) => pattern.test(output));
@@ -43,21 +52,19 @@ export function runCommit({ cwd, runner, messageFile, out, err }) {
     err(`---\ncommit-runner: failed\nreason: unknown\nhint: Inspect git status.\n---`);
     return 1;
   }
-  const paths = runner("git", ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"], {
+  const paths = runner("git", ["diff", "--cached", "--name-only", "--diff-filter=d", "-z"], {
     cwd,
   });
   if (paths.status !== 0) {
     err("---\ncommit-runner: failed\nreason: unknown\nhint: Inspect the staged changes.\n---");
     return 1;
   }
-  if (paths.status === 0) {
-    const blocked = paths.stdout.split("\0").filter(Boolean).filter(isSecretPath);
-    if (blocked.length) {
-      err(
-        `---\ncommit-runner: failed\nreason: secret\npaths: ${blocked.join(", ")}\nhint: Unstage the listed paths.\n---`,
-      );
-      return 1;
-    }
+  const blocked = paths.stdout.split("\0").filter(Boolean).filter(isSecretPath);
+  if (blocked.length) {
+    err(
+      `---\ncommit-runner: failed\nreason: secret\npaths: ${blocked.join(", ")}\nhint: Unstage the listed paths.\n---`,
+    );
+    return 1;
   }
   const hook = runner("git", ["rev-parse", "--git-path", "hooks/pre-commit"], { cwd });
   let hookInstalled = false;
