@@ -12,7 +12,8 @@
 //      Allowed paths and pushes, the pull request gets `Closes #n` and the Rulings
 //      block, a reply goes to a review thread. A refused entry comes back in the next
 //      Snapshot with its reason and is never an Attempt. The pull request is written
-//      through the Kit-owned runner (ADR 0050), whose refusal comes back the same way.
+//      through the Kit-owned runner (ADR 0050), whose refusal comes back the same way,
+//      and the engine tries the write again on every pump until one holds.
 //   4. the Stage ends on the `result` entry:
 //        done       a verified head: pushed, a pull request that closes the issue, green
 //                   CI on that head, and the re-gate passed (the engine re-reads it all)
@@ -140,7 +141,8 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       rulings: [],
       delegations: new Map(),
       pushedHead: null,
-      pullStale: false,
+      // The entry whose pull request write the runner refused, until a write holds.
+      unwritten: null,
       result: null,
       regate: "",
     };
@@ -251,13 +253,17 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
           head: state.pushedHead,
           ...text,
         });
-        state.pullStale = false;
+        state.unwritten = null;
       } catch (error) {
         if (!(error instanceof PullRequestRefusal)) throw error;
         // The body on GitHub may now lack a Ruling, so no head verifies until a write holds.
-        state.pullStale = true;
-        refuse(from, error.message);
+        state.unwritten = from;
+        refuse(from, `${error.message}; the engine tries again on its next pump`);
       }
+    };
+
+    const retryPullWrite = () => {
+      if (state.unwritten) syncPullBody(state.pullText, state.unwritten);
     };
 
     const refuse = ({ index, kind, file }, reason) => {
@@ -283,7 +289,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         entries.push(parsed);
         origin.push(name);
       }
-      if (entries.length === 0) return;
+      if (entries.length === 0) return retryPullWrite();
       const pull = readPull();
       const bundlePaths = {};
       for (const e of entries) {
@@ -340,13 +346,10 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
             ) {
               state.pushedHead = entry.head;
             } else {
-              state.refusals.push({
-                index,
-                kind: "push",
-                reason: "the bundle's tip is not the head the push names, or git refused it",
-                sweep: state.sweep,
-                file: origin[index],
-              });
+              refuse(
+                { index, kind: "push", file: origin[index] },
+                "the bundle's tip is not the head the push names, or git refused it",
+              );
             }
             break;
           }
@@ -382,6 +385,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       // Rulings block) whenever either changes.
       if (prText && state.pushedHead !== null) syncPullBody(prText.text, prText.from);
       else if (ruled && state.pullText && readPull()) syncPullBody(state.pullText, ruled);
+      else retryPullWrite();
     };
 
     // ── run the Chief of Staff ────────────────────────────────────────────────────
@@ -473,7 +477,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         pull.head === result.head &&
         pull.head === state.pushedHead &&
         pull.closes &&
-        !state.pullStale &&
+        !state.unwritten &&
         pull.ci === "SUCCESS" &&
         state.regate === "passed";
       if (verified) {

@@ -365,6 +365,33 @@ test("a pull request whose last rewrite the runner refused is no verified head",
   assert.equal(out.outcome, "failed");
 });
 
+test("the engine tries a refused write again, with no new entry", async () => {
+  const w = throughTheRunner(world({ ci: "SUCCESS" }));
+  const { out } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "pr", title: "t", body: "b" });
+    await waitFor(w, 3);
+    w.mergeBase = "3".repeat(40);
+    write(w, RULING);
+    await waitFor(w, 12);
+    // Still refused, so still listed, long after the five sweeps one refusal lasts.
+    const facts = JSON.parse(w.files.get(`${SNAP}/snapshot.json`));
+    assert.ok(facts.refusals.some((r) => r.kind === "ruling" && /tries again/.test(r.reason)));
+    w.mergeBase = BASE;
+    await waitFor(w, 14);
+    write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
+    return 0;
+  });
+  assert.ifError(w.chiefError);
+  assert.equal(out.outcome, "done", w.comments.join("|"));
+  assert.equal(w.api.length, 2);
+  assert.deepEqual(
+    parseRulingsBlock(w.api[1].body).map((r) => r.id),
+    ["R1"],
+  );
+});
+
 test("result: questions ends the Stage as a Decision Request tied to the Claim, released as a done run, never a failure", async () => {
   const w = world();
   const { out, releases } = await run(w, async () => {
