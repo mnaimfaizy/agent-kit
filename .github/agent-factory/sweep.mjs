@@ -3540,8 +3540,8 @@ const PR_BODY_CAP = 20_000;
 
 /**
  * The agent's text made inert on GitHub: no mention notifies, no issue
- * reference or closing keyword links or closes anything, and no HTML comment
- * can pass for one of the kit's markers.
+ * reference or closing keyword links or closes anything, no HTML comment can
+ * pass for one of the kit's markers, and no HTML tag is read as one.
  */
 function neutralisePullRequestText(text) {
   const gap = "​";
@@ -3556,6 +3556,8 @@ function neutralisePullRequestText(text) {
       .replace(/\b(GH-)(?=[0-9])/gi, `$1${gap}`)
       .replace(/\/(issues|pull|discussions)\/(?=[0-9])/gi, `/$1/${gap}`)
       .replace(/<!--/g, "&lt;!--")
+      // A tag would close the quote the body sits in, or fold away what follows.
+      .replace(/<(?=[A-Za-z/!?])/g, `<${gap}`)
   );
 }
 
