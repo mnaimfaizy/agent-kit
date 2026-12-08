@@ -216,9 +216,9 @@ export function claudeCode({
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
       ],
     },
-    // The checkout's executable harness config, and what Claude Code loads by
-    // itself. Declared for the Launcher; the Deep scan keeps the config from
-    // loading by the flags above, and removes nothing from the copy.
+    // Stage workspaces exclude executable harness config and branch skills;
+    // Claude Code can reach the latter through its .claude/skills links.
+    // Deep scan uses a separate copy and removes none of these paths.
     checkoutConfig: [
       ".claude/settings.json",
       ".claude/settings.local.json",
