@@ -1,0 +1,503 @@
+{
+  "note": "The text each cited line must have. Checked by scripts/explainer-deep-scan.test.mjs; see README.md.",
+  "anchors": {
+    ".github/workflows/deep-scan-reusable.yml:122-124": {
+      "file": ".github/workflows/deep-scan-reusable.yml",
+      "start": "# Above the phase limits' sum, which the first step caps at 150 minutes:",
+      "end": "timeout-minutes: 180"
+    },
+    ".github/workflows/deep-scan-reusable.yml:54-73": {
+      "file": ".github/workflows/deep-scan-reusable.yml",
+      "start": "setup_minutes:",
+      "end": "default: 5000000"
+    },
+    ".github/workflows/deep-scan-reusable.yml:602": {
+      "file": ".github/workflows/deep-scan-reusable.yml",
+      "start": "# Do not upload a workflow artifact: artifacts are world-readable on a public repository."
+    },
+    ".github/workflows/deep-scan-reusable.yml:602-626": {
+      "file": ".github/workflows/deep-scan-reusable.yml",
+      "start": "# Do not upload a workflow artifact: artifacts are world-readable on a public repository.",
+      "end": "echo \"Filed the report as a private draft advisory.\""
+    },
+    "cli/src/deep-scan.mjs:319": {
+      "file": "cli/src/deep-scan.mjs",
+      "start": "// The trusted ref: the default branch's tip as this checkout has it."
+    },
+    "cli/src/deep-scan.mjs:7-10": {
+      "file": "cli/src/deep-scan.mjs",
+      "start": "// Its first stage finds the Consumer's Scan recipe at the trusted ref (the",
+      "end": "// `full` audit. Then the pre-flight refusals (a GitHub token in the"
+    },
+    "cli/src/deep-scan/agent.mjs:114-136": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "export function readHandIn({ runner, root, ref, branch }) {",
+      "end": "}"
+    },
+    "cli/src/deep-scan/agent.mjs:138-156": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "const caller = threatPackCaller(runner, root, ref);",
+      "end": "}"
+    },
+    "cli/src/deep-scan/agent.mjs:147-153": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "if (r.text === null) {",
+      "end": "};"
+    },
+    "cli/src/deep-scan/agent.mjs:180-182": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "if (Number(size.stdout.trim()) > MAX_HANDED_BYTES) {",
+      "end": "}"
+    },
+    "cli/src/deep-scan/agent.mjs:188-230": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "/**",
+      "end": "}"
+    },
+    "cli/src/deep-scan/agent.mjs:20-23": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "export const SKILL_DIR = \".agents/skills/security-audit\";",
+      "end": "export const SKILL_FILES = Object.freeze([\"DEEP.md\", \"SKILL.md\", \"report-format.md\"]);"
+    },
+    "cli/src/deep-scan/agent.mjs:20-29": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "export const SKILL_DIR = \".agents/skills/security-audit\";",
+      "end": "});"
+    },
+    "cli/src/deep-scan/agent.mjs:22-23": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "/** The skill's files the brief hands in, the `deep` procedure among them. */",
+      "end": "export const SKILL_FILES = Object.freeze([\"DEEP.md\", \"SKILL.md\", \"report-format.md\"]);"
+    },
+    "cli/src/deep-scan/agent.mjs:25-29": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "/** The Threat pack's paths when no security-audit Caller names them. */",
+      "end": "});"
+    },
+    "cli/src/deep-scan/agent.mjs:279-283": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "\"## Where things are\",",
+      "end": "`- The report: write it to \\`${paths.report}\\`, early, and update it as each finding lands. It is the only file that leaves the sandbox.`,"
+    },
+    "cli/src/deep-scan/agent.mjs:286-302": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "...(discovers ? [DISCOVERED] : []),",
+      "end": "...threatPackAndRecipe({ handIn, recipePath, recipeText }),"
+    },
+    "cli/src/deep-scan/agent.mjs:34": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "export const BRIEF_PATH = \"/agent-kit/in/brief.md\";"
+    },
+    "cli/src/deep-scan/agent.mjs:351-362": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "/** A brief's closing sections: the Threat pack and the Scan recipe, as lines. */",
+      "end": "...fence(handIn.findingsLedger.text),"
+    },
+    "cli/src/deep-scan/agent.mjs:97": {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "start": "const MAX_HANDED_BYTES = 512 * 1024;"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:1-27": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// The Deep scan sandbox lifecycle (#369), from image to teardown, on the",
+      "end": "// Sandboxes). This module owns the order, the output and every refusal."
+    },
+    "cli/src/deep-scan/lifecycle.mjs:12-13": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// one report file; and destroy the sandbox on every exit path, an interrupt",
+      "end": "// included. The real model credential reaches only the model proxy, in this"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:13-14": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// included. The real model credential reaches only the model proxy, in this",
+      "end": "// process: the sandbox gets a placeholder."
+    },
+    "cli/src/deep-scan/lifecycle.mjs:16-17": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// Every run is bounded from out here (#371): the setup wall clock runs from",
+      "end": "// the image step until the agent step starts, the scan wall clock over the"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:240-352": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// 1. Image, and its pinned harness (or the runtime's refusal).",
+      "end": ");"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:243-246": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// 2. The sandbox: no mount, no host environment, no Docker socket.",
+      "end": "const started = await driver.start(steps);"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:249-290": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// 3. Copy in: the trusted ref's tree (a Verification run's: the ref the",
+      "end": "out(`Copied in: ${steps.grounding.length} grounding source(s) to ${GROUNDING_DIR}.`);"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:293-332": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// 4. The setup phase: no agent, no model credential, egress only to the",
+      "end": "}"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:295-297": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "await driver.installAgent(out);",
+      "end": "out(`Setup: ${egress.note}.`);"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:334-335": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// 5. Cut the network, and check from the host that it is cut.",
+      "end": "await cutNetwork(driver, out);"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:337-352": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// 6. The model route: the key-injecting model proxy on this machine, the",
+      "end": ");"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:354-356": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// 7. The agent step: the harness with a placeholder key, handed its brief.",
+      "end": "// and the cut, so no setup step, which has registry egress, can read it."
+    },
+    "cli/src/deep-scan/lifecycle.mjs:354-395": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// 7. The agent step: the harness with a placeholder key, handed its brief.",
+      "end": ");"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:413-415": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "clocks.end();",
+      "end": "clocks.begin(\"scan\", limits.scanMinutes);"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:430-431": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// The scan is over: no route out is left open while the report comes out.",
+      "end": "await driver.close();"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:432-438": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// The proxy's summary names what the agent sent: refused hosts and paths,",
+      "end": ");"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:479-480": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// 8. Copy out the one report file, and nothing else.",
+      "end": "const file = await driver.copyOut(REPORT_PATH, { maxBytes: MAX_REPORT_BYTES });"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:503-505": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "// The launcher's Stopped: line, when a limit ended the run; never the agent's.",
+      "end": "writeFileSync(path, report, { mode: 0o600, flag: \"wx\" });"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:52-55": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "/** Where the sandbox holds the repository, the grounding and the report. */",
+      "end": "export const REPORT_PATH = \"/agent-kit/out/report.md\";"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:540-544": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "out(",
+      "end": ");"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:92-93": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "/** The setup phase's fields, in the order they run: services before seeding. */",
+      "end": "const SETUP_ORDER = [\"setup\", \"start\", \"ready\", \"seed\"];"
+    },
+    "cli/src/deep-scan/limits.mjs:1-5": {
+      "file": "cli/src/deep-scan/limits.mjs",
+      "start": "// The limits that bound every Deep scan (#371), all enforced from outside",
+      "end": "// proxy, which counts the model API's returned `usage`."
+    },
+    "cli/src/deep-scan/limits.mjs:11-16": {
+      "file": "cli/src/deep-scan/limits.mjs",
+      "start": "export const DEFAULT_LIMITS = Object.freeze({",
+      "end": "});"
+    },
+    "cli/src/deep-scan/limits.mjs:117-129": {
+      "file": "cli/src/deep-scan/limits.mjs",
+      "start": "export function withStopped(data, limit) {",
+      "end": "else kept.unshift(line, \"\");"
+    },
+    "cli/src/deep-scan/limits.mjs:22-26": {
+      "file": "cli/src/deep-scan/limits.mjs",
+      "start": "export const VERIFY_LIMITS = Object.freeze({",
+      "end": "});"
+    },
+    "cli/src/deep-scan/limits.mjs:43-45": {
+      "file": "cli/src/deep-scan/limits.mjs",
+      "start": "export const WALL_CLOCK = \"wall clock\";",
+      "end": "export const TOKENS = \"tokens\";"
+    },
+    "cli/src/deep-scan/limits.mjs:47-48": {
+      "file": "cli/src/deep-scan/limits.mjs",
+      "start": "/** The exit code of a run a limit stopped, whether or not a report came out. */",
+      "end": "export const STOPPED_EXIT = 3;"
+    },
+    "cli/src/deep-scan/model-proxy.mjs:1-7": {
+      "file": "cli/src/deep-scan/model-proxy.mjs",
+      "start": "// The scan phase's only route out (#370): the model proxy's core",
+      "end": "// (ADR 0001)."
+    },
+    "cli/src/deep-scan/model-proxy.mjs:26-34": {
+      "file": "cli/src/deep-scan/model-proxy.mjs",
+      "start": "/**",
+      "end": "* the launcher always gives one."
+    },
+    "cli/src/deep-scan/preflight.mjs:103-104": {
+      "file": "cli/src/deep-scan/preflight.mjs",
+      "start": "// `.env` and `.env.<anything>`, except the templates that hold no values.",
+      "end": "const ENV_FILE = /^\\.env(\\..+)?$/;"
+    },
+    "cli/src/deep-scan/preflight.mjs:89": {
+      "file": "cli/src/deep-scan/preflight.mjs",
+      "start": "export const GITHUB_TOKEN_VARS = Object.freeze([\"GH_TOKEN\", \"GITHUB_TOKEN\"]);"
+    },
+    "cli/src/deep-scan/recipe.mjs:19": {
+      "file": "cli/src/deep-scan/recipe.mjs",
+      "start": "export const DEFAULT_RECIPE_PATH = \".security/scan-recipe.yml\";"
+    },
+    "cli/src/deep-scan/recipe.mjs:27-39": {
+      "file": "cli/src/deep-scan/recipe.mjs",
+      "start": "export const RECIPE_FIELDS = [",
+      "end": "];"
+    },
+    "cli/src/deep-scan/recipe.mjs:43-46": {
+      "file": "cli/src/deep-scan/recipe.mjs",
+      "start": "// Keys that would set a limit. Limits come from launcher flags or workflow",
+      "end": "/(?:^|_)(?:limits?|timeouts?|turns|max_turns|tokens?|token_cap|budget|spend|wall_clock|minutes|seconds|duration)(?:$|_)/i;"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:145-152": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "/** Cut the sandbox's network, and check from the host that it is cut. */",
+      "end": "out(\"Network: cut (checked from the host); the agent step has no network.\");"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:155-159": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "/**",
+      "end": "* forwards only a request that carries it."
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:155-204": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "/**",
+      "end": "}"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:185-193": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "const route = await driver.openModelRoute(async (bind) => {",
+      "end": "onCap: () => clocks.stop(TOKENS, `the run's ${maxTokens}-token cap`),"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:198-201": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "const extra = await driver.egressLeft();",
+      "end": "}"
+    },
+    "cli/src/deep-scan/sandbox-run.mjs:206-232": {
+      "file": "cli/src/deep-scan/sandbox-run.mjs",
+      "start": "/**",
+      "end": "}"
+    },
+    "docs/security-audit.md:249": {
+      "file": "docs/security-audit.md",
+      "start": "6. **Open the model route.** A second relay, on the network the sandbox has been on since it started, forwards to the **key-injecting model proxy**, which `deep-scan` runs on your machine. It is the scan's only route to the internet that `deep-scan` opens, and the route is checked again before the agent step. The proxy forwards only `POST` to the Messages API's own paths (`/v1/messages` and `/v1/messages/count_tokens`), and only to `api.anthropic.com`; it refuses any other host, a `CONNECT` tunnel, any other path and any other method. It forwards only a request that carries the run's caller key, a random value `deep-scan` makes for each run and gives the sandboxed Claude Code in place of a real key, so another process in the sandbox that never read it cannot spend your key. It reads each request body whole (at most 32 MiB) before sending any of it, and refuses one that would make the model API act outside the sandbox: a server-side tool (any `tools` entry but a client tool with an `input_schema`), `mcp_servers`, a `container`, or content that names a URL or a file for the API to fetch. It also refuses a body field that raises the price per token, which the token cap would not bound: any `speed` (fast mode), an `inference_geo` other than `\"global\"` (US-only inference bills at 1.1x), and a `service_tier` other than `auto` or `standard_only`. It passes on only the request headers the Messages API calls of Claude Code and opencode need (`accept`, `content-type`, `anthropic-beta`, `anthropic-version`, `user-agent`, `x-app` and `x-claude-code-session-id`) and drops any other, the SDK's `x-stainless-*` telemetry and `anthropic-dangerous-direct-browser-access` among them; this `anthropic` profile is the same for every harness that calls it. It strips the `x-api-key` and `Authorization` headers the sandbox sends and inserts your real key, which lives only in `deep-scan`'s memory (on the [subscription path](#the-subscription-path-opt-in), your token, as the `Authorization: Bearer` value). Before the agent step, `docker network inspect` must still show the network isolated, and a probe must reach the model relay and nothing else; if not, the run ends before the agent step."
+    },
+    "examples/threat-pack/findings-ledger.md:3": {
+      "file": "examples/threat-pack/findings-ledger.md",
+      "start": "Fingerprints of known security findings, so repeat audits skip what is already known (`findings_ledger_path` in the security audit Caller). Each finding the audit reports carries a **concept id**, a stable kebab-case name. Only a Security Response Run's `close` (the `security-response` skill) writes it, once the response is done, or the maintainer, by hand: `security-finding-triage` never edits it."
+    },
+    "examples/threat-pack/findings-ledger.md:5": {
+      "file": "examples/threat-pack/findings-ledger.md",
+      "start": "This file is committed and may be public. Record **only** the concept id, status, dates, advisory id and a short note. Never the attack path, evidence, file location or exploit detail: those stay in the private draft advisory."
+    },
+    "examples/threat-pack/findings-ledger.md:9": {
+      "file": "examples/threat-pack/findings-ledger.md",
+      "start": "Status values: `released <tag>`, `fixed`, `accepted-risk`, `rejected`."
+    },
+    "examples/threat-pack/findings-ledger.md:9-13": {
+      "file": "examples/threat-pack/findings-ledger.md",
+      "start": "Status values: `released <tag>`, `fixed`, `accepted-risk`, `rejected`.",
+      "end": "| Concept id | Status | First seen | Advisory | Notes |"
+    },
+    "examples/threat-pack/threat-model.md:11-33": {
+      "file": "examples/threat-pack/threat-model.md",
+      "start": "## Assets",
+      "end": "- _Example: **Supply chain**: a dependency or third-party action not pinned to a version or commit._"
+    },
+    "examples/threat-pack/threat-model.md:3": {
+      "file": "examples/threat-pack/threat-model.md",
+      "start": "Threat pack for the Agent-kit security audit of this repository. The audit reads this file before it walks the code (`threat_model_path` in the security audit Caller). It reports only Medium or higher findings that are reachable through a path described here or an equally concrete one, so the more precise this file is, the better the audit."
+    },
+    "examples/threat-pack/threat-model.md:31": {
+      "file": "examples/threat-pack/threat-model.md",
+      "start": "- _Example: **Authorization**: an endpoint that loads a record by id without checking that the caller owns it._"
+    },
+    "examples/threat-pack/threat-model.md:7-37": {
+      "file": "examples/threat-pack/threat-model.md",
+      "start": "## Scope",
+      "end": "_What the audit should not report, and why (accepted risks, third-party services, test fixtures)._"
+    },
+    "skills/security-audit/DEEP.md:10": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "2. **The Observation boundary.** A reproduced finding carries a prose Observation. It names the location, the attacker's position, the kind of input in words and the effect seen. It never holds payload values, encoded strings, exact requests, command sequences or timing tricks."
+    },
+    "skills/security-audit/DEEP.md:11": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "3. **Only the report leaves the sandbox.** Your transcript, shell history, app logs and scratch scripts stay inside it and are destroyed with it. Write nothing you want kept anywhere but the report."
+    },
+    "skills/security-audit/DEEP.md:12": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "4. **No web tools.** Do not use WebFetch or WebSearch, even where they seem available: a search query shaped by a finding discloses it before Private delivery. Your grounding is the Scan recipe's grounding sources, which the launcher copied in, or fetched on the host, before you entered, at `/agent-kit/grounding`, plus the repository at `/workspace`."
+    },
+    "skills/security-audit/DEEP.md:13": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "5. **Reproduction never changes severity.** The scale and the Medium floor mean what they mean in `full`. A reproduced Low is still dropped, and an unreproduced Medium+ finding is still reported."
+    },
+    "skills/security-audit/DEEP.md:24": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `seed`, `start` and `ready`; do not run them again."
+    },
+    "skills/security-audit/DEEP.md:24-28": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `seed`, `start` and `ready`; do not run them again.",
+      "end": "6. Write the report early and update it as each finding lands. A limit may end the run at any time, and the launcher then delivers the report as it stands, so a finding that is not yet in the report is lost. Trace each finding to a `file:line` Location. When tracing fails, the Location is the entry point, and `Notes` says the code site was not pinned down. Put a question you could not settle from your own knowledge and the repository under `Open questions`, phrased so the maintainer can answer it by adding grounding. Never write the `Stopped:` line: the launcher adds it."
+    },
+    "skills/security-audit/DEEP.md:25": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "3. Run the `full` walk: the static procedure in SKILL.md, over the same scope, keeping every reachable Medium+ candidate. A Deep scan never sees less than `full`."
+    },
+    "skills/security-audit/DEEP.md:26": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "4. Attempt a Reproduction of each candidate, through the Scan recipe's entry points and fixtures. Record `Reproduced: yes` with an Observation, `no` with a one-line reason, or `not attempted` with why not (for example, no recipe entry point reaches it)."
+    },
+    "skills/security-audit/DEEP.md:27": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "5. Probe further along the Threat pack's attack paths, only against the Scan recipe's entry points, for bugs the static walk missed. Never probe a deployed, production or third-party system, and nothing the recipe's notes keep static-only. A new Medium+ finding joins the report with its Reproduction."
+    },
+    "skills/security-audit/DEEP.md:28": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "6. Write the report early and update it as each finding lands. A limit may end the run at any time, and the launcher then delivers the report as it stands, so a finding that is not yet in the report is lost. Trace each finding to a `file:line` Location. When tracing fails, the Location is the entry point, and `Notes` says the code site was not pinned down. Put a question you could not settle from your own knowledge and the repository under `Open questions`, phrased so the maintainer can answer it by adding grounding. Never write the `Stopped:` line: the launcher adds it."
+    },
+    "skills/security-audit/DEEP.md:3": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "Read this file only in `deep` mode. A Deep scan does everything `full` does, then builds, runs and probes the repository's own code inside a closed, disposable sandbox, to reproduce its Medium+ findings and to find more along the Threat pack's attack paths. The `agent-kit deep-scan` launcher starts that sandbox, puts you and a copy of the repository in it, and lets only the report out."
+    },
+    "skills/security-audit/DEEP.md:30-32": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "## Findings ledger",
+      "end": "Deep and static runs share one concept-id space. A finding that matches a ledger row reuses that row's concept id."
+    },
+    "skills/security-audit/DEEP.md:34": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "- An open concept: skip it as a finding. Say in the report's `Notes` whether it reproduced, as evidence for the response under way."
+    },
+    "skills/security-audit/DEEP.md:35": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "- A `rejected` or `accepted-risk` concept: report it again only when reproduced, marked as reopening that decision."
+    },
+    "skills/security-audit/DEEP.md:36": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "- A fixed concept: report it again only when reproduced, as a regression."
+    },
+    "skills/security-audit/DEEP.md:38": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "The public findings ledger gains nothing from a Deep scan: no field or flag says which concept reproduced. Only triage updates the ledger, as in `full`."
+    },
+    "skills/security-audit/DEEP.md:40-42": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "## Verification run",
+      "end": "The launcher may instead hand you a finding file, for a Verification run on the maintainer's fix branch. It is confirm-only. Run steps 1 and 2 of the procedure as written, so a Verification run never runs from the host either. Then, instead of steps 3 to 5 (no `full` walk and no exploration), for each finding in the file (concept id, Location, Observation), re-attempt its Reproduction and report `Reproduced: yes` (the fix does not hold) or `no` (it holds), each with a reason, in the Verification-run variant of the report format, written early as step 6 says. Report no new findings. The report stays on the maintainer's machine: no advisory, comment or ledger note."
+    },
+    "skills/security-audit/DEEP.md:9-11": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "1. **Never deliver.** Inside the sandbox you may craft inputs and send them to the running code. Nothing runnable leaves it: no payload, script, request body or step-by-step recipe goes into the report or the draft advisory, not even privately. The test: a maintainer can understand the finding and check a fix from the report, but cannot paste any of it into anything.",
+      "end": "3. **Only the report leaves the sandbox.** Your transcript, shell history, app logs and scratch scripts stay inside it and are destroyed with it. Write nothing you want kept anywhere but the report."
+    },
+    "skills/security-audit/report-format.md:11-17": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "```markdown",
+      "end": "```"
+    },
+    "skills/security-audit/report-format.md:29-41": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "```markdown",
+      "end": "```"
+    },
+    "skills/security-audit/report-format.md:59": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "Severity and the Medium floor are unchanged: reproduction is confidence, not severity. A reproduced Low is still dropped, and an unreproduced Medium+ finding is still reported."
+    },
+    "skills/security-audit/report-format.md:61-65": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "In the header, after **Finding count**, only when a limit ended the run:",
+      "end": "```"
+    },
+    "skills/security-audit/report-format.md:69-75": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "Each finding gains, after **Concept id**:",
+      "end": "```"
+    },
+    "skills/security-audit/report-format.md:71-79": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "```markdown",
+      "end": "- `not attempted`: no Observation. Put why not on the same line, for example `not attempted: no recipe entry point reaches it`."
+    },
+    "skills/security-audit/report-format.md:74": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "- **Ledger:** reopens `rejected` | reopens `accepted-risk` | regression (only when the concept id matches such a ledger row)"
+    },
+    "skills/security-audit/report-format.md:77": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "- `yes`: the Observation follows. It names the location, the attacker's position, the kind of input in words and the effect seen. It never holds payload values, encoded strings, exact requests, command sequences or timing tricks: a maintainer can understand the finding and check a fix from it, but cannot paste it into anything."
+    },
+    "skills/security-audit/report-format.md:83-91": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "After the findings, always (write `None.` when empty):",
+      "end": "In `### Notes`, each skipped open ledger concept says whether it reproduced."
+    },
+    "skills/security-audit/SKILL.md:31": {
+      "file": "skills/security-audit/SKILL.md",
+      "start": "- Severity floor is Medium."
+    },
+    "skills/security-audit/SKILL.md:34": {
+      "file": "skills/security-audit/SKILL.md",
+      "start": "- Deliver full findings privately, as a draft security advisory (GHSA), which the kit contract requires. In CI the reusable workflow files the draft advisory from this report. By hand, nothing files it for you: file the draft advisory yourself, and keep the report out of anywhere public."
+    },
+    "skills/security-audit/SKILL.md:47": {
+      "file": "skills/security-audit/SKILL.md",
+      "start": "4. Walk threat-led attack paths and keep only reachable Medium+ findings."
+    },
+    "skills/security-finding-triage/OUTCOME-FORMAT.md:57-66": {
+      "file": "skills/security-finding-triage/OUTCOME-FORMAT.md",
+      "start": "### Proposed ledger row",
+      "end": "Status is `rejected` for `rejected` and `duplicate`, and otherwise the ending expected (`released <tag>`, `fixed` or `accepted-risk`). A `duplicate` of a concept id already in the ledger proposes no row: write `none`. Notes is one public-safe line: never the attack path, evidence, file location or exploit detail. Triage never writes it to the ledger: a Security Response Run's `close` applies it, and outside a run the maintainer edits the ledger by hand."
+    },
+    "skills/security-finding-triage/SKILL.md:21": {
+      "file": "skills/security-finding-triage/SKILL.md",
+      "start": "5. Never edit the findings ledger. The outcome carries a Proposed ledger row instead, and only a Security Response Run's `close` applies it. Outside a run, the maintainer edits the ledger by hand."
+    },
+    "skills/security-response/RUN.md:24": {
+      "file": "skills/security-response/RUN.md",
+      "start": "3. **No open run, and draft advisories exist:** the mode opens a run. List the drafts with `gh api --paginate \"repos/<owner>/<repo>/security-advisories?state=draft\"`. Pass the ignore gate above, make the folder (the next free `<run>` name), save each draft to `originals/<GHSA-id>.json`, give each finding its provisional concept id ([Concept ids](#concept-ids)) and each draft with no `F<n>` its no-findings line ([No-findings advisories](#no-findings-advisories)), and write the board and the first `activity.md` entry."
+    },
+    "skills/security-response/RUN.md:288": {
+      "file": "skills/security-response/RUN.md",
+      "start": "`security-response close` writes the findings ledger once, through one public pull request the human merges, and the run closes only when those lines are on `main`. The ledger is the run's only public projection: nothing else in the run folder leaves the machine."
+    },
+    "skills/security-response/RUN.md:288-292": {
+      "file": "skills/security-response/RUN.md",
+      "start": "`security-response close` writes the findings ledger once, through one public pull request the human merges, and the run closes only when those lines are on `main`. The ledger is the run's only public projection: nothing else in the run folder leaves the machine.",
+      "end": "A run is closable only when every row and every advisory is final ([Final](#final)). `next` then recommends `close`: Waiting on you holds one item, `Run security-response close to preview the ledger lines`, below any contradicted-final entry not yet acknowledged ([Final rows and advisories](#final-rows-and-advisories)), and Next (agent) reads `nothing until one of the above lands`. Nothing closes on its own."
+    },
+    "skills/security-response/RUN.md:292-298": {
+      "file": "skills/security-response/RUN.md",
+      "start": "A run is closable only when every row and every advisory is final ([Final](#final)). `next` then recommends `close`: Waiting on you holds one item, `Run security-response close to preview the ledger lines`, below any contradicted-final entry not yet acknowledged ([Final rows and advisories](#final-rows-and-advisories)), and Next (agent) reads `nothing until one of the above lands`. Nothing closes on its own.",
+      "end": "Before anything is written, `close` shows the exact ledger lines it would append ([Row to line](#row-to-line)), in the ledger's five columns, with the ledger's path and each row that adds no line and why. Nothing is written without a yes. The human may edit the Notes of any line; the other four columns come from the board and are not edited. After an edit the run checks the Notes for what it never copies ([Notes](#notes)), shows the preview again, and asks again."
+    },
+    "skills/security-response/RUN.md:298": {
+      "file": "skills/security-response/RUN.md",
+      "start": "Before anything is written, `close` shows the exact ledger lines it would append ([Row to line](#row-to-line)), in the ledger's five columns, with the ledger's path and each row that adds no line and why. Nothing is written without a yes. The human may edit the Notes of any line; the other four columns come from the board and are not edited. After an edit the run checks the Notes for what it never copies ([Notes](#notes)), shows the preview again, and asks again."
+    },
+    "skills/security-response/RUN.md:5": {
+      "file": "skills/security-response/RUN.md",
+      "start": "A Security Response Run is one pass of the maintainer's response to every open draft security advisory, tracked in a private local board with one row per concept id, and closed by writing the findings ledger once every row and every advisory is final. `security-response` is the only skill that writes the run folder. `security-audit` and `security-finding-triage` produce output only, and never read or write it."
+    }
+  }
+}
