@@ -51,7 +51,7 @@ The Factory's App is the optional Consumer App of [#469](https://github.com/mnai
 
 ## The pull request
 
-`build-pr` writes the text and opens it through the Kit-owned pull request runner ([ADR 0050](../adr/0050-pull-requests-go-through-one-kit-owned-runner.md)), which first checks the body's sections and the `--merge-base` it was given against git's. `Closes #<issue>` is under `## Issues`, so merging the pull request closes the task's issue. The builder's title and body are untrusted text, capped, with mentions, issue references and closing keywords of its own made inert, and `<!--` defused; the body is quoted under `## Changes`. The `**Reversible:**` line says `no — not assessed`. The pull request is opened **ready for review**, not as a draft: the Factory's later Stages and the merge gate act on it, and a draft cannot be merged. If a later ticket wants drafts, it is one value in `cli/src/factory/build/command.mjs`.
+`build-pr` writes the text and opens it through the Kit-owned runner ([ADR 0050](../adr/0050-pull-requests-go-through-one-kit-owned-runner.md)), which first checks the body's sections and the `--merge-base` it was given against git's. `Closes #<issue>` is under `## Issues`, so merging the pull request closes the task's issue. The builder's title and body are untrusted text, capped, with mentions, issue references and closing keywords of its own made inert, and `<!--` defused; the body is quoted under `## Changes`. The `**Reversible:**` line says `no — not assessed`. The pull request is opened **ready for review**, not as a draft: the Factory's later Stages and the merge gate act on it, and a draft cannot be merged. If a later ticket wants drafts, it is one value in `cli/src/factory/build/command.mjs`.
 
 ## What the sweep does now
 

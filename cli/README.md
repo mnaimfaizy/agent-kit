@@ -49,7 +49,7 @@ npx @mnaimfaizy/agent-kit pr open --title t --body-file body.md --merge-base <sh
 
 ## `pr open`
 
-Opens the checked-out branch's pull request, or updates the one already open for it, with your `gh` login. `.github/agent-factory/sweep.mjs open-pr` is the same runner for workflows.
+Opens the checked-out branch's pull request, or updates the one already open for it, with your `gh` login. `.github/agent-factory/sweep.mjs open-pr` is the same Kit-owned runner for workflows.
 
 - Required: `--title`, `--body-file`, and `--merge-base`, the full SHA `git merge-base origin/<base> HEAD` prints.
 - The body holds `## Why`, `## Summary`, `## Changes`, `## Issues`, optionally `## Decisions`, `## Test plan` and `## Merge risk`, in that order, and ends with `**Reversible:** yes|no — <reason>`.

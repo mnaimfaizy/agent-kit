@@ -8,11 +8,11 @@ Requirements: [uv](https://docs.astral.sh/uv/) ≥ 0.9, Node.js ≥ 22 (`.nvmrc`
 
 ```bash
 uv sync                      # Python 3.12 venv + pytest, pyyaml, ruff, pre-commit
-npm ci                       # prettier
+npm ci                       # prettier and playwright (browser setup under Checks)
 uv run pre-commit install    # run the lint hooks on every commit
 ```
 
-On Windows, work in Git Bash. `.gitattributes` forces LF working copies; a CRLF `*.sh` breaks bash on the runner and fails CI. The skill tree uses symlinks (`.claude/skills` and each `.agents/skills/<name>`, see [Repository layout](#repository-layout)), so enable them before you clone, or in this clone and then check the links out again: turn on Developer Mode (or run as administrator), then `git config core.symlinks true` and `git checkout -- .claude/skills .agents/skills`.
+On Windows, work in Git Bash. `.gitattributes` forces LF working copies; a CRLF `*.sh` breaks bash on the CI runner and fails CI. The skill tree uses symlinks (`.claude/skills` and each `.agents/skills/<name>`, see [Repository layout](#repository-layout)), so enable them before you clone, or in this clone and then check the links out again: turn on Developer Mode (or run as administrator), then `git config core.symlinks true` and `git checkout -- .claude/skills .agents/skills`.
 
 ## Checks
 
@@ -32,6 +32,8 @@ Everything CI runs, locally:
 | All lint hooks at once   | `uv run pre-commit run --all-files`                                                                 |
 
 The full suites are slow locally, much slower on Windows than on CI's Linux, because many tests start real `git` processes. While you work, run only the suites your change touches, and leave the full run to CI: `node --test scripts/cli-deep-scan-*.test.mjs`, `node --test --test-name-pattern='<test name>' <file>`, `uv run pytest scripts/<area>-contract.test.py -k <name>`. `node --test` runs files in parallel but the tests within one file one after another, so split a suite that grows into one long file (as the `cli-deep-scan-*` suites share `cli-deep-scan-fixtures.mjs`).
+
+CI installs Playwright's Chromium and requires it for the Portable skill suites. To run all Manual QA suites with the same browser requirement on Linux, run `npx --no-install playwright install --with-deps chromium` after `npm ci`, then run `AGENT_KIT_REQUIRE_CHROMIUM=1 node --test tests/skills/manual-qa/*.test.mjs`.
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on every PR and push to `main`: **Tests**, **Lint and format**, **Internal links**. External links are checked weekly by [links.yml](.github/workflows/links.yml), which opens a tracking issue on failure. The live tier of the Harness adapter tests, [harness-live.yml](.github/workflows/harness-live.yml), reports a **Harness live** check on every PR: it runs each pinned harness against the kit's stub model under gVisor, one parallel job per harness, when a change touches the CLI's source, the Harness images or the live tier itself, and also runs weekly on `main`, where a failure opens an issue ([A failed Guard probe](docs/cutting-releases.md#a-failed-guard-probe)).
 
@@ -54,7 +56,8 @@ Change a dashboard, run the demo, and look. The coverage tests (`scripts/dashboa
 | `.github/workflows/harness-live.yml`         | Prove each pinned harness against the stub model in the real sandbox, and report a failed weekly run.                                                                                                                                                                                                                     |
 | `.github/harness-live/`                      | The scripts that workflow runs: which changes need the suite, and the weekly failure's issue.                                                                                                                                                                                                                             |
 | `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them, on each adapter and on a fixture Custom harness (`harness test`'s).                                                                                                                                                                    |
-| `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy.                                                                                                                                                                                                                                                                                             |
+| `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy (except `agent-kit/`, below).                                                                                                                                                                                                                                                                |
+| `.github/agent-kit/`                         | This repository's pull request config, which the Kit-owned runner reads: allowed labels and irreversible cases.                                                                                                                                                                                                           |
 | `.github/CODEOWNERS`                         | Review owners for kit-critical paths.                                                                                                                                                                                                                                                                                     |
 | `skills/`                                    | Portable skills' source, which Consumers copy into `.agents/skills/` (linked from `.claude/skills/` for Claude Code), so each folder holds only what its skill runs; its `*.test.mjs` suites and fixtures live in `tests/skills/<name>/` ([ADR 0051](docs/adr/0051-skill-suites-live-in-tests-skills.md)), which CI runs. |
 | `.agents/skills/`, `.claude/skills`          | This repository's skill tree: a link to each Portable skill, and Maintainer skills as real folders; `.claude/skills` links here ([ADR 0049](docs/adr/0049-portable-skills-live-in-skills-and-maintainer-skills-in-dot-agents-skills.md)).                                                                                 |
@@ -119,7 +122,7 @@ The check also fails, naming the page, on an unknown fact name, a mistyped marke
 - `anthropics/claude-code-action` is excluded from Dependabot and asserted by the contract tests. To bump it: read its release notes, update the SHA in all five reusable workflows and in `CLAUDE_ACTION_SHA` in the tests, and note it in the CHANGELOG. Also re-check the implement workflow's "Check branch naming inputs" step against the new version's branch naming (`validateBranchName`'s pattern, the default name and its 50-character cut, the fallback to default naming when a template's branch exists, and empty path-segment collapsing), and update the step, `.github/agent-runtime/implement-branch.mjs` (the same naming on the Launcher's path) and their tests if any of these changed. Then add the new SHA to `BUN_FOR_ACTION` in `scripts/bun-install-contract.test.py`, with the `bun-version` from that commit's `action.yml`. If the Bun version changed, update `BUN_VERSION`, `NPM_SHA256`, `RELEASE_SHA256` and the release asset id in the "Install Bun" step of all five reusable workflows. The npm registry publishes no SHA-256 (`dist.shasum` is SHA-1 and `dist.integrity` is base64 SHA-512). So download the tarball given as `dist.tarball` at `registry.npmjs.org/@oven/bun-linux-x64/<version>`, check it against `dist.integrity` (`openssl dgst -sha512 -binary <file> | openssl base64 -A` must print the text after its `sha512-` prefix), and record its `sha256sum` as `NPM_SHA256`. Take `RELEASE_SHA256` from that release's `SHASUMS256.txt`, and the asset id of `bun-linux-x64.zip` from `gh api repos/oven-sh/bun/releases/tags/bun-v<version>`.
 - The actionlint image in `ci.yml` is pinned by digest; update the tag and digest together.
 - Each Harness image ([ADR 0029](docs/adr/0029-the-kit-publishes-one-image-per-harness-pinned-by-digest.md)) is pinned by digest in its adapter (`cli/src/harness/`), with the hash of its inputs beside it. To bump the CLI version or change the Dockerfile: push the change on a branch of this repository, let [harness-images.yml](.github/workflows/harness-images.yml) build and push the image (its check fails and prints the digest), write the `IMAGE_DIGEST` line it prints into the adapter, and push again. The `Tests` check fails until the recorded inputs match the Dockerfile and version. A fork's pull request cannot push, so a maintainer does the bump.
-- [harness-images-refresh.yml](.github/workflows/harness-images-refresh.yml) moves the base digests monthly and opens the pull request itself. That needs the repository setting **Allow GitHub Actions to create and approve pull requests**; without it the run fails after pushing its branch.
+- [harness-images-refresh.yml](.github/workflows/harness-images-refresh.yml) moves the base digests monthly and opens the pull request through the Kit-owned runner. That needs the repository setting **Allow GitHub Actions to create and approve pull requests**; without it the run fails after pushing its branch.
 - The QEMU and BuildKit images in both Harness image workflows are pinned by digest and bumped by hand, in both files together.
 - Keep `.pre-commit-config.yaml` hook versions in step with `uv.lock` (ruff) and CI.
 
@@ -245,11 +248,11 @@ EOF
 - Branch from `main`; use [Conventional Commits](https://www.conventionalcommits.org/) (`fix:`, `feat:`, `ci:`, `docs:`, `chore:`).
 - Open and update them with the Kit-owned runner ([Opening a pull request](#opening-a-pull-request)). Add an `[Unreleased]` CHANGELOG line for anything a Consumer would notice.
 - Security issues: never in a public PR or issue. See [SECURITY.md](SECURITY.md).
-- Changes under the paths in [.github/CODEOWNERS](.github/CODEOWNERS) — everything in `.github/workflows/`, the runtime files, Portable skills, and Caller templates Consumers copy, `scripts/`, the npm CLI (`cli/`), this repository's Threat pack and Scan recipe (`.security/`), and the review/dependency routing files — request review from the maintainer once the PR is marked ready for review (draft PRs, including every pipeline PR, request no one until then).
+- Changes under the paths in [.github/CODEOWNERS](.github/CODEOWNERS) — everything in `.github/workflows/`, the runtime files, Portable skills, and Caller templates Consumers copy, `scripts/`, the npm CLI (`cli/`), this repository's Threat pack and Scan recipe (`.security/`) and pull request config (`.github/agent-kit/`), and the review/dependency routing files — request review from the maintainer once the PR is marked ready for review (draft PRs, including every pipeline PR, request no one until then).
 
 ### Opening a pull request
 
-Every pull request goes through one runner ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). Commit on your branch, write the body to a file, then:
+Open and update a pull request with the Kit-owned runner ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). Commit on your branch, write the body to a file, then:
 
 ```bash
 git fetch origin main
@@ -257,7 +260,7 @@ git merge-base origin/main HEAD
 node cli/bin/agent-kit.mjs pr open --title "<title>" --body-file <path> --merge-base <sha> --draft
 ```
 
-`<sha>` is what the second command prints. The runner pushes the branch and opens its pull request, or updates the one already open for it. It refuses:
+`<sha>` is what the second command prints. The Kit-owned runner pushes the branch and opens its pull request, or updates the one already open for it. It refuses:
 
 - a merge base that is not the branch's;
 - a body without the [template](.github/pull_request_template.md)'s sections in order: Why, Summary, Changes, Issues, optionally Decisions, Test plan, Merge risk;

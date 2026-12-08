@@ -717,14 +717,16 @@ function figures(entries) {
   const top = Object.entries(causes)
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1] || CAUSE_LIST.indexOf(a[0]) - CAUSE_LIST.indexOf(b[0]))[0];
-  const merged = entries.filter((e) => e.record.run.outcome === "merged").length;
+  // An `analysed` run set out to build nothing, so it is not counted for or against the merge rate.
+  const building = entries.filter((e) => e.record.run.outcome !== "analysed");
+  const merged = building.filter((e) => e.record.run.outcome === "merged").length;
   const steps = entries.reduce((sum, e) => sum + e.record.summary.human_steps, 0);
   const avoidable = entries.reduce((sum, e) => sum + e.record.summary.avoidable, 0);
   return {
     avoidable,
     avoidableShare: steps ? Math.round((avoidable / steps) * 100) : null,
     runs: entries.length,
-    mergeRate: entries.length ? Math.round((merged / entries.length) * 100) : null,
+    mergeRate: building.length ? Math.round((merged / building.length) * 100) : null,
     perRun: mean(entries.map(stepsOf)),
     topCause: top ? top[0] : null,
   };
@@ -734,7 +736,7 @@ function kpis(entries) {
   const f = figures(entries);
   return `<div class="kpis">
   <div class="kpi"><b>${f.runs}</b><span>${f.runs === 1 ? "run" : "runs"}</span></div>
-  <div class="kpi" data-kpi="merge-rate"><b>${f.mergeRate === null ? "n/a" : `${f.mergeRate}%`}</b><span>of runs merged</span></div>
+  <div class="kpi" data-kpi="merge-rate"><b>${f.mergeRate === null ? "n/a" : `${f.mergeRate}%`}</b><span>of building runs merged</span></div>
   <div class="kpi" data-kpi="steps-per-run"><b>${one(f.perRun)}</b><span>human steps per run</span></div>
   <div class="kpi" data-kpi="avoidable"><b>${f.avoidable}</b><span>avoidable${f.avoidableShare === null ? "" : `, ${f.avoidableShare}% of human steps`}</span></div>
   <div class="kpi" data-kpi="top-cause"><span>top avoidable cause</span>${f.topCause ? `<div>${chip(f.topCause)}</div>` : `<b>none</b>`}</div>
