@@ -41,6 +41,7 @@
     "delegations": [{ "id": "d1", "state": "done", "report": "Landed on the branch." }],
     "refusals": [
       {
+        "file": "003-push.json",
         "index": 2,
         "kind": "push",
         "reason": "the push changes 1 path(s) outside the plan's Allowed paths: .github/x.yml",
