@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-const PATH = String.raw`(?<![\w./-])((?:[\w.-]+/)*[\w.-]+\.(?:mjs|js|json|ya?ml|md|py|sh))`;
+// Any `name.ext` (the extension starts with a letter): a page may cite .ts, .sql, .toml and more.
+const PATH = String.raw`(?<![\w./-])((?:[\w.-]+/)*[\w-][\w.-]*\.[A-Za-z][A-Za-z0-9]*)`;
 const LINES = String.raw`:(\d+)(?:-(\d+))?`;
 const CITATION = new RegExp(PATH + LINES + String.raw`((?:, :\d+(?:-\d+)?)*)`, "g");
 

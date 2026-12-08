@@ -86,7 +86,7 @@ export function checkPage(page, root = REPO_ROOT) {
       /\s(?:src|href)=["']?(?!data:|#|["'])(?!javascript:)[^\s"'>]*\.(?:js|css|png|jpe?g|gif|svg|webp|woff2?|ttf)\b/,
       "a file it loads by src or href",
     ],
-    [/url\(\s*["']?(?!data:|#)/, "a url() that is not a data: URI"],
+    [/url\(\s*(?!["']?(?:data:|#))/, "a url() that is not a data: URI"],
   ];
   for (const [re, what] of loads) if (re.test(html)) problems.push(`${rel}: loads ${what}`);
 
@@ -143,7 +143,7 @@ function main(argv) {
   for (const page of pages) {
     const problems = checkPage(page);
     for (const p of problems) console.log(`FAIL ${p}`);
-    if (problems.length) failed++;
+    let bad = problems.length > 0;
     const checker = checkerOf(basename(page, ".html"));
     if (!staticOnly && existsSync(join(REPO_ROOT, checker))) {
       const run = spawnSync(process.execPath, ["--test", checker], {
@@ -153,14 +153,13 @@ function main(argv) {
       if (run.status !== 0) {
         console.log(`FAIL ${page}: ${checker} failed`);
         console.log(run.stdout + run.stderr);
-        failed++;
-        continue;
-      }
-      console.log(`ok   ${page}: ${checker} passed`);
+        bad = true;
+      } else console.log(`ok   ${page}: ${checker} passed`);
     }
-    if (!problems.length) console.log(`ok   ${page}`);
+    if (bad) failed++;
+    else console.log(`ok   ${page}`);
   }
-  console.log(failed ? `${failed} failing` : `${pages.length} page(s) pass`);
+  console.log(failed ? `${failed} page(s) failing` : `${pages.length} page(s) pass`);
   return failed ? 1 : 0;
 }
 

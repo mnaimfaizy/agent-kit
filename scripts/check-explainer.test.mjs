@@ -23,6 +23,7 @@ describe("the gate's rules", () => {
     writeFileSync(join(root, file), text);
   };
   write("src/thing.mjs", "export const LIMIT = 3;\nexport const NAME = 'x';\n");
+  write("db/ledger.sql", "CREATE TABLE ledger (id int);\n");
   const PAGE = "docs/explainers/demo.html";
   const page = ({ head = "", body = "<p>Hello.</p>", blocks = "" } = {}) =>
     `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
@@ -77,12 +78,17 @@ describe("the gate's rules", () => {
     );
     fails(check(page({ head: `<style>@font-face{src:url(f.woff2)}</style>` })), /url\(\)/);
     fails(check(page({ body: `<script>fetch("/data")</script>` })), /fetch/);
-    assert.deepEqual(
-      check(page({ head: `<style>@font-face{src:url(data:font/woff2;base64,AA)}</style>` }), {
-        checker: false,
-      }),
-      [],
-    );
+    fails(check(page({ head: `<style>a{background:url("f.png")}</style>` })), /url\(\)/);
+    for (const font of [
+      "url(data:font/woff2;base64,AA)",
+      `url("data:font/woff2;base64,AA")`,
+      `url('data:image/png;base64,AA')`,
+    ])
+      assert.deepEqual(
+        check(page({ head: `<style>@font-face{src:${font}}</style>` }), { checker: false }),
+        [],
+        font,
+      );
   });
 
   it("fails a JSON block that does not parse", () => {
@@ -115,5 +121,19 @@ describe("the gate's rules", () => {
       check(grounded({ body: "<p>No citation of the anchored line, but src/thing.mjs:2.</p>" })),
       /anchored, but the page does not cite it/,
     );
+  });
+
+  it("treats a citation of any file type as grounding", () => {
+    const body = "<p>The ledger table (db/ledger.sql:1).</p>";
+    fails(check(page({ body })), /no #demo-manifest/);
+    const anchored =
+      `<script type="application/json" id="citation-anchors">` +
+      JSON.stringify({
+        anchors: {
+          "db/ledger.sql:1": { file: "db/ledger.sql", start: "CREATE TABLE ledger (id int);" },
+        },
+      }) +
+      `</script>`;
+    assert.deepEqual(check(page({ body, blocks: manifest + anchored })), []);
   });
 });

@@ -8,10 +8,12 @@ to the builder. The keys are the ones the skill's `SKILL.md` lists under _Consum
   pre-paint theme block, the stage, the reference panels, the manifest and the citation anchors.
   Read its facts as the Factory's, never as the new page's.
 - **Gate command:** `node scripts/check-explainer.mjs <path>`. It checks that the page is
-  registered, is self-contained, and has JSON blocks that parse. If the page is grounded, it also
+  registered, is a page (`<html lang>`, `<meta charset="utf-8">`, a viewport `<meta>` and a
+  `<title>`), is self-contained, and has JSON blocks that parse. If the page is grounded, it also
   checks that the page carries a manifest and a checker for it, and that every citation anchor
-  still holds. Then it runs the page's checker. With no path, it checks every page.
-  `npm test` runs the same checks on every page (`scripts/check-explainer.test.mjs`).
+  still holds. Then it runs the page's checker. With no path, it checks every page. The script's
+  header lists the same rules. `npm test` runs the same checks on every page
+  (`scripts/check-explainer.test.mjs`).
 - **Font source:** unset. Pages use system font stacks.
 - **Drift-proofing:** `manifest+anchors`.
 - **Builder agent:** unset.
