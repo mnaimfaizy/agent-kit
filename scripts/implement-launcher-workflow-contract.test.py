@@ -147,6 +147,38 @@ def test_the_draft_pr_opener_is_the_one_way_a_pull_request_opens() -> None:
     assert ci["env"]["CI_WORKFLOW"] == "${{ inputs.ci_workflow }}"
 
 
+def test_the_draft_pr_job_checks_out_the_history_the_runner_proves() -> None:
+    # `git merge-base` of the base and the pushed branch: a shallow checkout has neither.
+    assert jobs()["draft-pr"]["steps"][0]["with"]["fetch-depth"] == 0
+
+
+def test_a_missing_kit_file_stops_the_launcher_path_before_any_agent() -> None:
+    check = step(jobs()["prepare"], "Check the Launcher path's kit files")["run"]
+    kit = (
+        ".github/agent-runtime/implement-branch.mjs",
+        ".github/agent-runtime/implement-publish.mjs",
+        ".github/agent-factory/sweep.mjs",
+    )
+    for missing in (None, *kit):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in kit:
+                if name == missing:
+                    continue
+                (Path(tmp) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / name).write_text("", encoding="utf-8")
+            result = subprocess.run(
+                [_bash(), "-c", check],
+                cwd=tmp,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            assert result.returncode == (0 if missing is None else 1), (missing, result.stdout)
+            if missing:
+                assert f"{missing} is missing" in result.stdout
+
+
 def test_the_status_comment_carries_no_agent_text() -> None:
     report = jobs()["report"]
     assert report["permissions"] == {"issues": "write"}
