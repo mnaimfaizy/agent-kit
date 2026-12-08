@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** the Review report keeps the full text of a shortened line ([#745](https://github.com/mnaimfaizy/agent-kit/issues/745)). On the review's Launcher path, a summary or note over 500 characters is still cut in its own line, and the report now ends with a collapsed section holding the whole of each; before, the cut text was published nowhere. A report with no room for that section under its 60,000 characters is published without it. Agent text that names the report header's `agent-kit-review` marker no longer makes the report unreadable to the Factory's review check. **Consumer action:** copy `.github/agent-runtime/review-threads.mjs` from the same tag as your workflow pin (`agent-kit upgrade` does).
+
 ## [1.0.0-beta.19] - 2026-12-09
 
 - **Patch:** one over-long note no longer costs the whole review on the Launcher path ([#745](https://github.com/mnaimfaizy/agent-kit/issues/745)). A `fixed` or `checked` note, or an entry's summary, over 500 characters is shortened to 500, ending `… [cut by Agent-kit]`, and the review is published; before, nothing was published and the run failed. A finding's body is never shortened, and every other cap still refuses the result. The reviewer's brief says both. **Consumer action:** copy `.github/agent-runtime/review-threads.mjs` from the same tag as your workflow pin (`agent-kit upgrade` does) and update the CLI for the new brief line.
