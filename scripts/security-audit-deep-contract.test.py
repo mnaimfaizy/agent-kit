@@ -20,6 +20,8 @@ TRIAGE_DIR = ROOT / "skills" / "security-finding-triage"
 TRIAGE_SKILL = TRIAGE_DIR / "SKILL.md"
 TRIAGE_OUTCOME = TRIAGE_DIR / "OUTCOME-FORMAT.md"
 DOC = ROOT / "docs" / "security-audit.md"
+LIFECYCLE = ROOT / "cli" / "src" / "deep-scan" / "lifecycle.mjs"
+CLI_README = ROOT / "cli" / "README.md"
 
 
 def read(path: Path) -> str:
@@ -124,16 +126,48 @@ def test_deep_states_the_ledger_interplay() -> None:
     ledger = markdown_section(read(DEEP), "Findings ledger")
     for needed in (
         "concept id",
-        "open",
-        "skip",
-        "whether it reproduced",
+        "final status",
         "`rejected`",
         "`accepted-risk`",
+        "`fixed`",
+        "`released <tag>`",
         "only when reproduced",
         "regression",
         "public findings ledger gains nothing",
+        "`close`",
+        "never edits it",
     ):
         assert needed in ledger, f"DEEP.md's ledger section must say {needed!r}: {ledger}"
+    # The ledger holds only final statuses, written by a Security Response Run's close, so
+    # no row is ever open and triage never writes one.
+    for stale in ("open concept", "Only triage updates"):
+        assert stale not in ledger, f"DEEP.md's ledger section must not say {stale!r}: {ledger}"
+
+
+def setup_order() -> list[str]:
+    order = re.search(r"const SETUP_ORDER = \[([^\]]*)\]", read(LIFECYCLE))
+    assert order, "lifecycle.mjs must declare SETUP_ORDER"
+    return re.findall(r'"(\w+)"', order.group(1))
+
+
+def steps_named_after(text: str, anchor: str, steps: list[str]) -> list[str]:
+    """The setup steps named in backticks in the clause after `anchor`, in the order they are named."""
+    assert anchor in text, f"missing {anchor!r}"
+    clause = re.split(r"[.;(]", text.split(anchor, 1)[1], maxsplit=1)[0]
+    return [name for name in re.findall(r"`(\w+)`", anchor + clause) if name in steps]
+
+
+def test_every_copy_names_the_setup_steps_in_the_order_the_launcher_runs_them() -> None:
+    # Hand copies of SETUP_ORDER in cli/src/deep-scan/lifecycle.mjs: each must keep its order.
+    steps = setup_order()
+    copies = (
+        (DEEP, "already run `setup`"),
+        (DOC, "It runs `setup`"),
+        (CLI_README, "runs `setup`"),
+    )
+    for path, anchor in copies:
+        named = steps_named_after(read(path), anchor, steps)
+        assert named == steps, f"{path.relative_to(ROOT)} names the setup steps as {named}, not {steps}"
 
 
 def test_deep_runs_on_the_trusted_ref_only() -> None:
@@ -209,6 +243,7 @@ if __name__ == "__main__":
     test_deep_follows_the_procedure_in_order()
     test_deep_hard_rules()
     test_deep_states_the_ledger_interplay()
+    test_every_copy_names_the_setup_steps_in_the_order_the_launcher_runs_them()
     test_deep_runs_on_the_trusted_ref_only()
     test_report_format_keeps_severity_and_adds_the_deep_mode()
     test_report_format_defines_the_deep_additions()
