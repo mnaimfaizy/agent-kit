@@ -499,6 +499,28 @@ test("a head whose Ruling waits on a retargeted pull request is not verified", a
   assert.equal(out.outcome, "failed");
 });
 
+test("each entry refused for the same reason is listed under its own file", async () => {
+  const w = throughTheRunner(world());
+  w.mergeBase = "3".repeat(40);
+  await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "pr", title: "t", body: "b" });
+    await waitFor(w, 3);
+    write(w, { kind: "pr", title: "t2", body: "b2" });
+    await waitFor(w, 5);
+    const listed = refusalsOf(w, "pr");
+    assert.deepEqual(
+      listed.map((r) => r.file),
+      ["002-pr.json", "003-pr.json"],
+    );
+    assert.equal(listed[0].reason, listed[1].reason);
+    write(w, { kind: "result", result: "failed" });
+    return 0;
+  });
+  assert.ifError(w.chiefError);
+});
+
 test("result: questions ends the Stage as a Decision Request tied to the Claim, released as a done run, never a failure", async () => {
   const w = world();
   const { out, releases } = await run(w, async () => {

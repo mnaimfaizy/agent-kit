@@ -248,11 +248,11 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       });
       state.pullText = { title, body };
       // The body on GitHub may lack a Ruling while a write is held back, so no head verifies until
-      // one holds. One record is listed however often the same reason comes back.
+      // one holds. A retry that fails the same way keeps its entry's record; a new entry gets its own.
       const hold = (why, passing) => {
         const when = passing ? "on its next pump" : "after a new push or `pr` entry";
         const reason = `${why}; the engine tries again ${when}`;
-        const listed = state.unwritten?.record;
+        const listed = state.unwritten?.from === from ? state.unwritten.record : null;
         const record = listed?.reason === reason ? listed : refuse(from, reason);
         record.sweep = state.sweep;
         state.unwritten = { from, record, passing, head: state.pushedHead };
