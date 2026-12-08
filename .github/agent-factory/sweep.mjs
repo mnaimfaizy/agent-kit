@@ -2224,9 +2224,11 @@ const SIZE_ANSWER = /^size\s*[:=]?\s*([sml])\s*\.?$/i;
  * only by a person's answer. `answers` are the `A<n>:` answers of the latest
  * answered Decision Request that follows that plan (the caller reads them from
  * writers alone); one reading `size: m` or `size: l` raises the size when it is
- * larger. A lower answer, an answer of anyone's other, and text in the plan or
+ * larger. An answer is read as its `reading` (the option its number picked) when
+ * it has one. A lower answer, an answer of anyone's other, and text in the plan or
  * the builder's own output never change it.
- * @param {{ header: { size?: string } | null, answers?: Array<{ n: number, answer: string }> }} input
+ * @param {{ header: { size?: string } | null,
+ *   answers?: Array<{ n: number, answer: string, reading?: string }> }} input
  * @returns {{ size: string, raisedBy?: string } | { error: string }}
  */
 function taskSizeOf({ header, answers = [] }) {
@@ -2235,8 +2237,8 @@ function taskSizeOf({ header, answers = [] }) {
   }
   let size = header.size;
   let raisedBy;
-  for (const { n, answer } of answers) {
-    const match = SIZE_ANSWER.exec(String(answer ?? "").trim());
+  for (const { n, answer, reading } of answers) {
+    const match = SIZE_ANSWER.exec(String(reading ?? answer ?? "").trim());
     if (!match) continue;
     const asked = match[1].toLowerCase();
     if (TASK_SIZES.indexOf(asked) > TASK_SIZES.indexOf(size)) {
@@ -2731,9 +2733,7 @@ function claimsBuildSize({ tracker, issue, isEngine }) {
   const authors = [...new Set(comments.map((c) => c.author).filter((a) => a && !isEngine(a)))];
   const answered = readAnswers(comments, { isEngine, writers: tracker.readWriters(authors) });
   const answers =
-    answered.status === "answered" && answered.request.index > planAt
-      ? answered.answers.map(({ n, answer }) => ({ n, answer }))
-      : [];
+    answered.status === "answered" && answered.request.index > planAt ? answered.answers : [];
   return taskSizeOf({ header: checked.header, answers });
 }
 
@@ -8741,19 +8741,27 @@ function eligibleIssues(read, engine) {
   return eligible.map((i) => (stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i));
 }
 
-/** The Task size a build would run at: the plan's, raised by any `A<n>: size m|l` after it
- * (whoever wrote it, so the reservation is never smaller than the run's cap). Undefined when
- * the plan cannot be read: the reservation then takes the largest size. */
+/** The Task size a build would run at: the plan's, raised by any `A<n>: size m|l` after it,
+ * or the number of such an option (whoever wrote it, so the reservation is never smaller than
+ * the run's cap). Undefined if the plan cannot be read: the reservation takes the largest size. */
 function taskSizeFor(issue, isEngine) {
   const plan = latestPlan(issue.comments, isEngine);
   const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
   if (!checked?.ok) return undefined;
   const comments = issue.comments ?? [];
   const planAt = comments.findIndex((c) => String(c.id) === String(plan.commentId));
-  const answers = comments
-    .slice(planAt + 1)
-    .filter((c) => !isEngine(c.author))
-    .flatMap((c) => [...parseAnswers(c.body)].map(([n, answer]) => ({ n, answer })));
+  const answers = [];
+  let questions = [];
+  for (const comment of comments.slice(planAt + 1)) {
+    if (isEngine(comment.author)) {
+      questions = parseDecisionRequest(comment.body)?.questions ?? questions;
+      continue;
+    }
+    for (const [n, answer] of parseAnswers(comment.body)) {
+      const options = questions.find((q) => q.n === n)?.options ?? [];
+      answers.push({ n, answer, reading: pickedOption(answer, options) });
+    }
+  }
   const sized = taskSizeOf({ header: checked.header, answers });
   return sized.size;
 }

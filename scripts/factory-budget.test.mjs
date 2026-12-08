@@ -21,6 +21,7 @@ import {
 } from "../cli/src/factory/budget/budget.mjs";
 import { runStageRelease } from "../cli/src/factory/claims/command.mjs";
 import { UNREADABLE } from "../cli/src/factory/decision/plan.mjs";
+import { renderDecisionRequest } from "../cli/src/factory/decision/request.mjs";
 import { stageSpendsTokens } from "../cli/src/factory/limits/limits.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
@@ -702,6 +703,35 @@ const budgetOfFixture = (name, engine = ENGINE) => {
   const fixture = fixtureOf(name);
   return budgetOf({ read: fixture.read, config: fixture.config, engine, now: fixture.now });
 };
+
+test("a build whose size was raised by option number is reserved at the raised cap", () => {
+  const fixture = fixtureOf("budget-a-build-is-reserved-at-the-size-a-persons-answer-raised");
+  const request = {
+    id: 4,
+    author: "github-actions[bot]",
+    body: renderDecisionRequest({
+      attempt: 1,
+      plan: 1,
+      kinds: ["questions"],
+      title: "Size",
+      intro: "Bigger?",
+      questions: [
+        { question: "Raise it?", options: ["size: l", "no"], recommendation: "1", evidence: "e" },
+      ],
+    }),
+  };
+  const comments = fixture.read.issues[0].comments;
+  const reply = comments.pop();
+  comments.push(request, { ...reply, body: "A1: 1" });
+  const actions = sweep({
+    read: fixture.read,
+    config: fixture.config,
+    killSwitch: fixture.killSwitch,
+    now: fixture.now,
+    ctx: { engine: ENGINE, run: "1", nonce: (i, a) => `n${i}a${a}` },
+  });
+  assert.deepEqual(actions, fixture.expect);
+});
 
 test("budgetOf() is null when no cap is named", () => {
   const fixture = fixtureOf("budget-running-stages-are-reserved-at-their-full-cap");

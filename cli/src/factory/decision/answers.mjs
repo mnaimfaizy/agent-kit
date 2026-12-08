@@ -58,7 +58,7 @@ export function latestDecisionRequest(comments, isEngine) {
 export const isAffirmative = (answer) => AFFIRMATIVE.test(String(answer ?? "").trim());
 
 /** The option a bare number (`2`, `2.`) names, or the answer as it was written. */
-const pickedOption = (answer, options) =>
+export const pickedOption = (answer, options) =>
   options[Number(OPTION_NUMBER.exec(answer)?.[1]) - 1] ?? answer;
 
 /**
