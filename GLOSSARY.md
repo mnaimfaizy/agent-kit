@@ -516,8 +516,12 @@ The shared trusted step that records a **Stage check**, refusing anything but a 
 _Avoid_: status poster, verdict writer
 
 **Nit**:
-A review finding whose thread starts, on its first line, with `nit:`; it stays a thread but does not count against the review **Stage check**.
+A Finding the reviewer marked as minor: its thread's latest severity mark from the reviewer says nit (a thread from before severity marks: its first line starts `nit:`). It stays a thread, but it does not count against the **Review result** or the review **Stage check**. Only the reviewer can change a Finding's severity.
 _Avoid_: minor finding, suggestion
+
+**Blocking finding**:
+An open Finding that is not a **Nit**; any one of them makes the **Review result** `fail`.
+_Avoid_: major finding, must-fix, error
 
 **Rulings block**:
 The trusted part of a pull request body that the **Orchestrate engine** writes after `Closes #<issue>`, listing each **Ruling** its Chief of Staff made without a person and the evidence it cites; the review Stage holds each Ruling against that evidence.
@@ -566,6 +570,10 @@ _Avoid_: comment, issue (for a review point), review finding
 **Review report**:
 The one comment on a pull request that indexes the reviewer's Findings, one entry per thread, under the three axes. It holds no finding of its own. Where the reviewer hands back a Stage result, the report is written from it, not by the reviewer.
 _Avoid_: review summary, summary findings
+
+**Review result**:
+The reviewer's overall call on one head commit, `pass` or `fail`, stated at the top of the Review report: `fail` while any open Finding above Nit remains. It goes stale when a new head is pushed. It is never a GitHub approval; in the Factory the review **Stage check** carries it.
+_Avoid_: approval, verdict (a Verdict answers one thread), review status
 
 **Work list**:
 The findings one round is given.

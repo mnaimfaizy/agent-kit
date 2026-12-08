@@ -112,7 +112,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's review Stage (docs/factory/review.md): only the Launcher path runs (a harness with no Launcher path fails the run before the agent starts), the reviewer starts a nit's thread with `nit:`, and the publish job writes the Review report's strict header. The Caller's own job writes the `factory/review` Stage check. Off by default: a run without it behaves as before."
+        description: "The Factory's review Stage (docs/factory/review.md): only the Launcher path runs (a harness with no Launcher path fails the run before the agent starts), and the Review report says the merge gate decides. The Caller's own job writes the `factory/review` Stage check. Off by default: a run without it behaves as before."
         required: false
         type: boolean
         default: false
@@ -914,13 +914,10 @@ jobs:
             if [ "${FACTORY:-}" = true ]; then
               cat <<'FACTORY_RULES'
 
-          Severity (the Factory's review Stage). The Factory counts the open
-          findings above nit on this head, and the review passes only when none
-          is open. Start the body of every finding that is a nit, and only a nit,
-          with the exact words `nit:` as its first line: a style or naming
-          preference, or a small wording fix, that no reader would be misled by.
-          A body that does not start so is a finding above nit, whatever its
-          axis. Do not mark a finding a nit to get the review through.
+          The Factory's review Stage. This review's result is the Factory's
+          review Stage check on this head: the merge gate reads it, and an open
+          blocking finding holds the merge. Rate each finding by the severity
+          rule of the result file, as any review does.
           FACTORY_RULES
             fi
             echo
@@ -1417,7 +1414,7 @@ jobs:
           # Where a comment can go, from the same two commits. Without --text, so
           # a binary file, which takes no comment, shows no lines.
           git diff --no-ext-diff --no-textconv "$BASE_SHA...$HEAD_SHA" > "$OUT/review-diff.patch"
-          # The Factory's review Stage asks for the Review report's strict header.
+          # The Factory's review Stage: the Review report says the merge gate decides.
           FACTORY_ARGS=()
           if [ "${FACTORY:-}" = true ]; then FACTORY_ARGS=(--factory); fi
           node .github/agent-runtime/review-threads.mjs publish --pr "$PR" --head "$HEAD_SHA" \

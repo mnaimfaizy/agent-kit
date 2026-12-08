@@ -12,7 +12,7 @@ import { STAGE_WIRED_HARNESSES, stageHarness } from "../run/secrets.mjs";
 export const REVIEW_LAUNCHER_RULES =
   "The result file takes the place of the skill's report: its three axes\nare the axis of each entry, and the counts are written for you.\n\nEvery finding is an entry (ADR 0011). That covers all three axes, nits\nincluded, one entry per finding. Each new one becomes an inline review\nthread, which the Review responder answers, so a finding never goes in\na note or a reply.\n\n- Anchor a finding on the changed line that causes it. If its real\n  subject is outside the diff (an unchanged line, a missing file),\n  anchor it on the changed line that causes it, and make the body's\n  first sentence name the real location (path and line). If no line\n  fits, anchor it on the first changed line of the most relevant\n  changed file. A line that is not in the diff is moved for you, to\n  the first changed line.\n\nWhat you checked or confirmed goes in checked, and earlier findings\nthe head has fixed in fixed, under their axis. Keep the three axes\nseparate and do not rerank across them.\n\nRe-review. The threads below are yours, from earlier reviews:\n1. Never write a new entry for a finding one of them already holds,\n   resolved or not.\n2. A thread with verdict null has not been answered yet: leave it\n   alone, with no reply. Add an existing entry for it if the head\n   still has its finding. If the head fixed it, it is not an entry:\n   say so in its axis's fixed notes.\n3. A thread whose verdict you agree with: stay silent. No reply, and\n   no entry.\n4. A thread whose verdict you disagree with: say why in replies, and\n   add an existing entry for it. The reply puts it back on the Review\n   responder's next Work list.\n5. A thread with replied_after_verdict true already has your\n   disagreement, not yet answered: add an existing entry, no reply.\nA thread with resolved true is settled: ignore it. No reply, and no\nentry.\n";
 export const REVIEW_FACTORY_RULES =
-  "\nSeverity (the Factory's review Stage). The Factory counts the open\nfindings above nit on this head, and the review passes only when none\nis open. Start the body of every finding that is a nit, and only a nit,\nwith the exact words `nit:` as its first line: a style or naming\npreference, or a small wording fix, that no reader would be misled by.\nA body that does not start so is a finding above nit, whatever its\naxis. Do not mark a finding a nit to get the review through.\n";
+  "\nThe Factory's review Stage. This review's result is the Factory's\nreview Stage check on this head: the merge gate reads it, and an open\nblocking finding holds the merge. Rate each finding by the severity\nrule of the result file, as any review does.\n";
 
 /** The Kit-owned files the review reads from the default branch (all under Kit-owned paths). */
 export const REVIEW_SKILL = ".agents/skills/code-review/SKILL.md";
@@ -128,7 +128,7 @@ export function verifiedPlan(comments, identity) {
 
 /**
  * The review brief for the Launcher, as the reusable's "Build review brief" step writes it on the
- * Launcher path with the Factory's review on: the run's facts, the rules, the Factory's severity
+ * Launcher path with the Factory's review on: the run's facts, the rules, the Factory's
  * rule, the pull request fenced as untrusted, the reviewer's open threads (the output of
  * `review-threads.mjs open-threads`), the changed files fenced, the spec source fenced, then the
  * code-review skill.

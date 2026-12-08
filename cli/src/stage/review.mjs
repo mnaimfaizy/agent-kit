@@ -56,6 +56,8 @@ export const stoppedNote = () => "partial, so nothing of it is to be published";
 export const PROMPT = `Read the review brief at ${BRIEF_PATH} and follow it exactly. Write your whole review as JSON to the result path it names, and put no finding, file content or review text in your answer.\n`;
 
 const AXES = Object.freeze(["standards", "spec", "correctness"]);
+/** A Finding's severity (ADR 0054). */
+const SEVERITIES = Object.freeze(["blocking", "nit"]);
 
 /**
  * The Launcher's own opening of the brief, before the trusted step's.
@@ -91,6 +93,7 @@ export function briefPreamble(shape, inputs = []) {
         entries: [
           {
             axis: "standards | spec | correctness",
+            severity: "blocking | nit",
             path: "path/from/the/repository/root",
             line: 12,
             summary: "one line",
@@ -98,6 +101,7 @@ export function briefPreamble(shape, inputs = []) {
           },
           {
             axis: "standards | spec | correctness",
+            severity: "blocking | nit",
             summary: "one line",
             thread: "the url of one of your open threads, listed below",
           },
@@ -111,7 +115,8 @@ export function briefPreamble(shape, inputs = []) {
     ),
     "```",
     "",
-    "- `entries`: one for each finding that stands. A new finding has `axis`, `path`, `line`, `summary` and `body`, with `line` a line of the head's version of `path`. A finding one of your open threads already holds has `axis`, `summary` and `thread`, and nothing else. An empty array means no findings.",
+    "- `entries`: one for each finding that stands. A new finding has `axis`, `severity`, `path`, `line`, `summary` and `body`, with `line` a line of the head's version of `path`. A finding one of your open threads already holds has `axis`, `severity`, `summary` and `thread`, and nothing else. An empty array means no findings.",
+    "- `severity`: `nit` for a style or naming preference, or a small wording fix, that no reader would be misled by; `blocking` for anything else, whatever its axis. The review passes only while no blocking finding is open, so never mark a finding a nit to get it through. Give an existing entry the severity its thread should have now: a different one than its thread's changes it.",
     "- `fixed` and `checked`: short notes per axis; an axis with none may be left out.",
     "- `replies`: your disagreements with a Verdict; an empty array when there are none.",
     "- Caps: 100 entries, 100 replies, 50 notes in each list, 500 characters in a summary or a note, 1000 in a path, 10000 in a body, 4000 in a reply, 256 KiB in the file, and 60000 characters for the report your summaries and notes make up. Over a cap, or with a `thread` that is not one of your open threads, nothing is published and the review fails.",
@@ -129,10 +134,17 @@ const isText = (v) => typeof v === "string" && v.trim() !== "";
 
 /** Whether `entry` is a new finding or one an open thread already holds. */
 function isEntry(entry) {
-  if (!isObject(entry) || !AXES.includes(entry.axis) || !isText(entry.summary)) return false;
-  if (hasKeys(entry, ["axis", "summary", "thread"])) return isText(entry.thread);
+  if (
+    !isObject(entry) ||
+    !AXES.includes(entry.axis) ||
+    !isText(entry.summary) ||
+    !SEVERITIES.includes(entry.severity)
+  ) {
+    return false;
+  }
+  if (hasKeys(entry, ["axis", "severity", "summary", "thread"])) return isText(entry.thread);
   return (
-    hasKeys(entry, ["axis", "path", "line", "summary", "body"]) &&
+    hasKeys(entry, ["axis", "severity", "path", "line", "summary", "body"]) &&
     isText(entry.path) &&
     !/[\0-\x1f]/.test(entry.path) &&
     Number.isSafeInteger(entry.line) &&
