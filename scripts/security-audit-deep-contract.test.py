@@ -20,6 +20,7 @@ TRIAGE_DIR = ROOT / "skills" / "security-finding-triage"
 TRIAGE_SKILL = TRIAGE_DIR / "SKILL.md"
 TRIAGE_OUTCOME = TRIAGE_DIR / "OUTCOME-FORMAT.md"
 DOC = ROOT / "docs" / "security-audit.md"
+LIFECYCLE = ROOT / "cli" / "src" / "deep-scan" / "lifecycle.mjs"
 
 
 def read(path: Path) -> str:
@@ -124,16 +125,31 @@ def test_deep_states_the_ledger_interplay() -> None:
     ledger = markdown_section(read(DEEP), "Findings ledger")
     for needed in (
         "concept id",
-        "open",
-        "skip",
-        "whether it reproduced",
+        "final status",
         "`rejected`",
         "`accepted-risk`",
+        "`fixed`",
+        "`released <tag>`",
         "only when reproduced",
         "regression",
         "public findings ledger gains nothing",
+        "`close`",
+        "never edits it",
     ):
         assert needed in ledger, f"DEEP.md's ledger section must say {needed!r}: {ledger}"
+    # The ledger holds only final statuses, written by a Security Response Run's close, so
+    # no row is ever open and triage never writes one.
+    for stale in ("open concept", "Only triage updates"):
+        assert stale not in ledger, f"DEEP.md's ledger section must not say {stale!r}: {ledger}"
+
+
+def test_deep_names_the_setup_steps_in_the_order_the_launcher_runs_them() -> None:
+    order = re.search(r"const SETUP_ORDER = \[([^\]]*)\]", read(LIFECYCLE))
+    assert order, "lifecycle.mjs must declare SETUP_ORDER"
+    steps = re.findall(r'"(\w+)"', order.group(1))
+    named = ", ".join(f"`{step}`" for step in steps[:-1]) + f" and `{steps[-1]}`"
+    procedure = markdown_section(read(DEEP), "Procedure")
+    assert f"already run {named}" in procedure, f"DEEP.md must name the setup steps as {named}"
 
 
 def test_deep_runs_on_the_trusted_ref_only() -> None:
@@ -209,6 +225,7 @@ if __name__ == "__main__":
     test_deep_follows_the_procedure_in_order()
     test_deep_hard_rules()
     test_deep_states_the_ledger_interplay()
+    test_deep_names_the_setup_steps_in_the_order_the_launcher_runs_them()
     test_deep_runs_on_the_trusted_ref_only()
     test_report_format_keeps_severity_and_adds_the_deep_mode()
     test_report_format_defines_the_deep_additions()

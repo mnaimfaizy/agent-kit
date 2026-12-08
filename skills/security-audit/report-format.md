@@ -88,8 +88,6 @@ After the findings, always (write `None.` when empty):
 - <what the agent could not settle from its own knowledge and the repository, phrased so the maintainer can answer it by adding grounding>
 ```
 
-In `### Notes`, each skipped open ledger concept says whether it reproduced.
-
 ## Verification-run variant
 
 A Verification run re-attempts the findings in the file the launcher hands it, on a fix branch. Its report opens as above, with this Mode line:
