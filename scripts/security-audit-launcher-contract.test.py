@@ -23,6 +23,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "security-audit-reusable.yml"
 PUBLISH = ROOT / ".github" / "security-audit" / "publish-draft-advisory.sh"
 STATUS = ROOT / ".github" / "security-audit" / "status-comment.sh"
 AUDIT_STAGE = ROOT / "cli" / "src" / "stage" / "audit.mjs"
+DOCS = ROOT / "docs" / "security-audit.md"
 CLI_VERSION = json.loads((ROOT / "cli" / "package.json").read_text(encoding="utf-8"))["version"]
 
 ON_ACTION = "${{ steps.settings.outputs.launcher != 'true' }}"
@@ -196,6 +197,43 @@ def test_a_run_refused_before_the_agent_fails_the_step(tmp_path: Path) -> None:
     assert output == "code=1\n"
 
 
+# --- Tokens --------------------------------------------------------------------
+
+FACTORY_FLAGS = "--max-turns 7 --max-tokens 9 --scan-minutes 3"
+
+
+def token_flags(args: list[str]) -> list[str]:
+    return [value for flag, value in zip(args, args[1:], strict=False) if flag == "--max-tokens"]
+
+
+def test_a_full_audit_raises_the_launchers_token_cap_and_nothing_else_does(tmp_path: Path) -> None:
+    # The Stage's 5,000,000 stopped a full audit of this repository mid-walk (#786).
+    for mode, env, expected in (
+        ("full", {}, ["25000000"]),
+        ("pr", {}, []),
+        # The Factory's own cap is the only one on a Factory run.
+        ("full", {"FACTORY": "true", "FACTORY_FLAGS": FACTORY_FLAGS}, ["9"]),
+        ("pr", {"FACTORY": "true", "FACTORY_FLAGS": FACTORY_FLAGS}, ["9"]),
+    ):
+        tmp = tmp_path / f"{mode}-{len(env)}"
+        tmp.mkdir()
+        # Git Bash on Windows cannot `mkdir -m 700`, which the Factory block does.
+        shim = tmp / "shim.sh"
+        executable(shim, 'mkdir() { command mkdir -p "${@: -1}"; }\n')
+        result, args, _, _ = run_launch(tmp, MODE=mode, BASH_ENV=shim.as_posix(), RUNNER_TEMP=tmp.as_posix(), **env)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert token_flags(args) == expected, (mode, env)
+
+
+def test_the_docs_give_the_token_caps_the_code_holds() -> None:
+    default = int(re.search(r"tokens: ([\d_]+),", AUDIT_STAGE.read_text(encoding="utf-8")).group(1))
+    full = int(re.search(r"args\+=\(--max-tokens (\d+)\)", step(LAUNCH)["run"]).group(1))
+    page = DOCS.read_text(encoding="utf-8")
+    limits = next(line for line in page.splitlines() if line.startswith("- **Limits.** Setup"))
+    assert f"{default:,} tokens, or {full:,} on a `full` audit" in limits
+    assert f"keeps {default:,} unless `--max-tokens` says otherwise" in limits
+
+
 # --- Time ----------------------------------------------------------------------
 
 
@@ -213,7 +251,7 @@ def test_the_launcher_paths_job_outlasts_its_limits_with_room_to_deliver() -> No
     limits = AUDIT_STAGE.read_text(encoding="utf-8")
     held = sum(int(re.search(rf"{name}: (\d+),", limits).group(1)) for name in ("setupMinutes", "scanMinutes"))
     assert launcher >= held + 30, (launcher, held)
-    # A run that is not the Factory's passes no limit of its own, so those defaults are the
+    # A run that is not the Factory's passes no clock of its own, so those defaults are the
     # run's. The Factory's flags (#515) sit in one block that only `factory` runs.
     run = step(LAUNCH)["run"]
     without_factory = re.sub(r"# The Factory's limits.*?\nfi\n", "", run, flags=re.S)
