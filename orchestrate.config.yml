@@ -58,8 +58,10 @@ regate:
     - test: checks the report in the sandbox with a real sh, then tars that one file
       reason: scripts/cli-deep-scan-relay.test.mjs; fails on main under macOS, where the archive holds two files
 
-# CI on a pull request's head stands in for the Chief of Staff's own re-gate:
-# each Delegation still re-gates its branch, and CI covers the same commands.
+# CI on a pull request's head stands in for the Chief of Staff's own re-gate;
+# each Delegation still re-gates its branch. CI runs the tests, ruff, prettier
+# and shellcheck, not `pre-commit run`: that hook set (whitespace, line endings,
+# YAML and JSON syntax) is checked by the Delegation's re-gate alone.
 verification:
   route: delegation-and-ci
 

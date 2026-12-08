@@ -155,7 +155,7 @@ The commands run from the repository root, or with `--repo <dir>`, and print wha
 On both routes the Delegation re-gates its own branch before it reports ([BRIEF.md](BRIEF.md#the-brief-contract)), and every check on the head must pass ([SKILL.md](SKILL.md#7-verify-each-report)). The Dispatch Plan names the route in use.
 
 - **`full`:** the Chief of Staff also runs the `regate` commands on each reported head, in a detached worktree of its own.
-- **`delegation-and-ci`:** CI on the head stands in for the Chief of Staff's re-gate, and the board's Verification cell says `re-gate: CI (config)`. Choose it where CI runs what `regate` runs: a command CI leaves out is then run by the Delegation alone. A head with no check on it is re-gated as under `full`.
+- **`delegation-and-ci`:** CI on the head stands in for the Chief of Staff's re-gate, and the board's Verification cell says `re-gate: CI (config)`. Choose it where CI runs what `regate` runs: the Chief of Staff does not compare the two, so a command CI leaves out is run by the Delegation alone. A head on which no CI ran is re-gated as under `full`.
 
 The route applies only to a run's pull-request rows: a spec's integration-branch tickets ([SPEC.md](SPEC.md#on-an-integration-branch)) and factory mode ([FACTORY.md](FACTORY.md#the-steps-kept)) keep the full re-gate. The default-branch check's re-gate on the merge result also runs on both routes, because that merge commit is built locally and never pushed, so no CI runs on it ([SKILL.md](SKILL.md#the-default-branch-check)).
 

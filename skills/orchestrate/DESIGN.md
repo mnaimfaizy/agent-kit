@@ -104,7 +104,7 @@ A Ruling needs evidence that picks one option, cited so that it can still be che
 
 ## Verify every report
 
-A Delegation's report says what it believes it did. A branch that was never pushed, a check that is still running, a review comment marked handled that was not: each reads as done in a report and is not. So the Chief of Staff checks every claim against git, the tracker and CI before it tells the human anything, and re-gates in its own worktree, so a dirty working copy in the Delegation's cannot make a command pass.
+A Delegation's report says what it believes it did. A branch that was never pushed, a check that is still running, a review comment marked handled that was not: each reads as done in a report and is not. So the Chief of Staff checks every claim against git, the tracker and CI before it tells the human anything, and by default re-gates in its own worktree, so a dirty working copy in the Delegation's cannot make a command pass.
 
 Where CI runs the same commands on a clean checkout, that second re-gate repeats it, takes minutes in each review round and may run another tool version than CI does. So a repository may choose `verification.route: delegation-and-ci`, in its config, where the choice holds for every run, rather than in each run's chat. It defaults to `full`, and it never reaches a commit no CI runs on: a spec's local integration-branch tickets, or the default-branch check's merge result.
 
