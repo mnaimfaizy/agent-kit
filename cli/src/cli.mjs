@@ -26,6 +26,7 @@ import { CLI_VERSION, isReleaseTag } from "./tags.mjs";
 import { runInit } from "./init.mjs";
 import { PR_OPEN_OPTIONS } from "./pull-request/command.mjs";
 import { runPrOpen } from "./pull-request/local.mjs";
+import { runCommit } from "./commit/command.mjs";
 import { runStage, STAGE_COMMANDS } from "./stage.mjs";
 import { parseSkillsFor } from "./skill-links.mjs";
 import { runUpgrade } from "./upgrade.mjs";
@@ -112,6 +113,8 @@ Commands:
              from this machine in a loop, with Stages in Launcher sandboxes.
              Needs AGENT_KIT_GITHUB_TOKEN (a fine-grained token for this one
              repository, or an op:// reference) and a model key.
+  commit     Commit staged changes through the installed hooks and validate
+             the message and staged paths. Requires --message-file <path>.
   pr         pr open: push the checked-out branch and open its pull request,
              or update the one already open, with your own gh login. Refuses
              a --merge-base that is not the branch's, a body without the one
@@ -431,6 +434,7 @@ Options for upgrade:
   -v, --version   Show the version.`;
 
 const COMMAND_OPTIONS = {
+  commit: ["message-file"],
   doctor: ["ci", "strict", "repo"],
   factory: [
     "repo",
@@ -553,6 +557,7 @@ export async function main(argv, io) {
       strict: true,
       options: {
         ...PR_OPEN_OPTIONS,
+        "message-file": { type: "string" },
         ci: { type: "boolean" },
         strict: { type: "boolean" },
         repo: { type: "string" },
@@ -710,7 +715,7 @@ export async function main(argv, io) {
           ? rest[0] === "run"
             ? "factory-run"
             : "doctor"
-          : command === "pr"
+          : command === "pr" || command === "commit"
             ? "doctor"
             : command,
       {
@@ -719,6 +724,19 @@ export async function main(argv, io) {
       },
     );
 
+  if (command === "commit") {
+    if (!values["message-file"]) {
+      stderr("commit needs --message-file <path>");
+      return 2;
+    }
+    return runCommit({
+      cwd,
+      runner,
+      messageFile: values["message-file"],
+      out: stdout,
+      err: stderr,
+    });
+  }
   if (command === "pr") {
     return runPrOpen({
       values,
