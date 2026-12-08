@@ -2,7 +2,7 @@
 
 A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). [Which harness runs each Stage](#which-harness-runs-each-stage) lists the harnesses each Stage runs on, and which of them go through the Launcher.
 
-Through the Launcher, every built-in harness's Stage copy excludes the branch's `.agents/skills` at any depth. Stages read skill text from the trusted default branch. For Claude Code, real Consumer instructions under `.claude/skills/` come from the trusted commit; Kit skill links into `.agents/skills/` are not placed in the copy.
+For `agent-kit stage` workspaces, the Launcher excludes the branch's `.agents/skills` at any depth for every built-in harness. These Stages read skill text from the trusted default branch. Deep scan uses a separate copy path; Claude Code's Deep scan keeps the branch's `.agents/skills`. For Claude Code, real Consumer instructions under `.claude/skills/` come from the trusted commit; Kit skill links into `.agents/skills/` are not placed in the copy.
 
 ## Which harness runs each Stage
 
