@@ -107,9 +107,11 @@ const SIZE_ANSWER = /^size\s*[:=]?\s*([sml])\s*\.?$/i;
  * only by a person's answer. `answers` are the `A<n>:` answers of the latest
  * answered Decision Request that follows that plan (the caller reads them from
  * writers alone); one reading `size: m` or `size: l` raises the size when it is
- * larger. A lower answer, an answer of anyone's other, and text in the plan or
+ * larger. An answer is read as its `reading` (the option its number picked) when
+ * it has one. A lower answer, an answer of anyone's other, and text in the plan or
  * the builder's own output never change it.
- * @param {{ header: { size?: string } | null, answers?: Array<{ n: number, answer: string }> }} input
+ * @param {{ header: { size?: string } | null,
+ *   answers?: Array<{ n: number, answer: string, reading?: string }> }} input
  * @returns {{ size: string, raisedBy?: string } | { error: string }}
  */
 export function taskSizeOf({ header, answers = [] }) {
@@ -118,8 +120,8 @@ export function taskSizeOf({ header, answers = [] }) {
   }
   let size = header.size;
   let raisedBy;
-  for (const { n, answer } of answers) {
-    const match = SIZE_ANSWER.exec(String(answer ?? "").trim());
+  for (const { n, answer, reading } of answers) {
+    const match = SIZE_ANSWER.exec(String(reading ?? answer ?? "").trim());
     if (!match) continue;
     const asked = match[1].toLowerCase();
     if (TASK_SIZES.indexOf(asked) > TASK_SIZES.indexOf(size)) {

@@ -76,9 +76,7 @@ function claimsBuildSize({ tracker, issue, isEngine }) {
   const authors = [...new Set(comments.map((c) => c.author).filter((a) => a && !isEngine(a)))];
   const answered = readAnswers(comments, { isEngine, writers: tracker.readWriters(authors) });
   const answers =
-    answered.status === "answered" && answered.request.index > planAt
-      ? answered.answers.map(({ n, answer }) => ({ n, answer }))
-      : [];
+    answered.status === "answered" && answered.request.index > planAt ? answered.answers : [];
   return taskSizeOf({ header: checked.header, answers });
 }
 
