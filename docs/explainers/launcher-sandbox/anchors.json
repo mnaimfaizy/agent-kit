@@ -5,31 +5,31 @@
       "file": ".github/agent-review-response/review-response.mjs",
       "start": "export const MAX_ROUND_COMMITS = MAX_FINDINGS;"
     },
-    ".github/agent-runtime/implement-publish.mjs:1-19": {
+    ".github/agent-runtime/implement-publish.mjs:1-24": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "// The trusted publish of the implement Stage on the Launcher (ADR 0026), run",
       "end": "// their text reaches a shell or the log."
-    },
-    ".github/agent-runtime/implement-publish.mjs:28": {
-      "file": ".github/agent-runtime/implement-publish.mjs",
-      "start": "const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;"
-    },
-    ".github/agent-runtime/implement-publish.mjs:31-38": {
-      "file": ".github/agent-runtime/implement-publish.mjs",
-      "start": "/** Refused beside ADR 0005's protected and workflow paths. */",
-      "end": "const HARNESS_NAMES = new Set("
     },
     ".github/agent-runtime/implement-publish.mjs:4-11": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "// push validates the Stage result and the git bundle, then pushes the",
       "end": "// to the protected paths. Anything else pushes nothing."
     },
-    ".github/workflows/agent-implement-reusable.yml:1434-1436": {
+    ".github/agent-runtime/implement-publish.mjs:43": {
+      "file": ".github/agent-runtime/implement-publish.mjs",
+      "start": "const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;"
+    },
+    ".github/agent-runtime/implement-publish.mjs:48-55": {
+      "file": ".github/agent-runtime/implement-publish.mjs",
+      "start": "/** Refused beside ADR 0005's protected and workflow paths. */",
+      "end": "const HARNESS_NAMES = new Set("
+    },
+    ".github/workflows/agent-implement-reusable.yml:1435-1437": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
       "end": "# the job token or the App's. Anything it refuses leaves nothing pushed."
     },
-    ".github/workflows/agent-implement-reusable.yml:1531-1552": {
+    ".github/workflows/agent-implement-reusable.yml:1532-1553": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "- name: Validate the bundle and push the branch",
       "end": "--base-sha \"$BASE_SHA\" --branch \"$BRANCH\" --base-branch \"$BASE\""
