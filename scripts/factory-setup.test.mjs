@@ -57,6 +57,7 @@ function fakeGitHub({
     secrets: new Map(), // "repo" or "env:<name>" -> Map
     environments: new Set(),
     policyRefusal: null, // stderr of a refused deployment-branch-policy POST
+    policies: [], // the environment's deployment branches; null: they cannot be read
     rulesets: [],
     botId: "98765",
     // Repositories other than acme/app: `{ "acme/records": { private: true } }`, or `{ error: "..." }`.
@@ -181,6 +182,7 @@ function fakeGitHub({
       }
       const env = /environments\/([^/]+)$/.exec(path ?? "")?.[1];
       if (method === "GET" && env) {
+        if (args.includes(".deployment_branch_policy.custom_branch_policies")) return ok("true\n");
         return state.environments.has(env) ? ok(env) : fail("gh: Not Found (HTTP 404)");
       }
       if (method === "PUT" && env) {
@@ -189,8 +191,16 @@ function fakeGitHub({
         state.environments.add(env);
         return ok("{}");
       }
-      if (method === "POST" && /deployment-branch-policies$/.test(path))
-        return state.policyRefusal ? fail(state.policyRefusal) : ok("{}");
+      if (method === "POST" && /deployment-branch-policies$/.test(path)) {
+        if (state.policyRefusal) return fail(state.policyRefusal);
+        state.policies?.push("trunk");
+        return ok("{}");
+      }
+      if (method === "GET" && /deployment-branch-policies$/.test(path)) {
+        return state.policies
+          ? ok(state.policies.join("\n"))
+          : fail("gh: Resource not accessible (HTTP 403)");
+      }
       if (method === "GET" && path.endsWith("/rulesets")) return ok(JSON.stringify(state.rulesets));
       if (method === "POST" && path.endsWith("/rulesets")) {
         state.rulesets.push(JSON.parse(readFileSync(opt(args, "--input"), "utf8")));
@@ -570,6 +580,21 @@ describe("factory setup failures", () => {
       assert.ok(!r.questions.some((q) => /repository secret/.test(q)));
       assert.equal(fake.state.secrets.get("env:factory-publish")?.size ?? 0, 0);
       assert.equal(fake.state.secrets.get("repo")?.size ?? 0, 0);
+    }
+  });
+
+  it("says on a second run that the environment still lets no default branch deploy", async () => {
+    const fake = fakeGitHub();
+    fake.state.policyRefusal = "gh: Validation Failed (HTTP 422)";
+    await setup(fake);
+    const warning = /factory-publish does not let trunk deploy: add trunk/;
+    const again = await setup(fake);
+    assert.match(again.text, warning);
+    // Set up, and still unrepaired: said again. Repaired, or unreadable: not said.
+    assert.match((await setup(fake)).text, warning);
+    for (const policies of [["trunk"], null]) {
+      fake.state.policies = policies;
+      assert.doesNotMatch((await setup(fake)).text, warning);
     }
   });
 

@@ -296,6 +296,15 @@ export async function runFactorySetup({
       ? (await read.readSecretNames(gh, slug, ENVIRONMENT)).has(APP_SECRET)
       : false;
     const inRepo = (await read.readSecretNames(gh, slug)).has(APP_SECRET);
+    if (
+      envExists &&
+      (await read.readEnvironmentBlocksBranch(gh, slug, ENVIRONMENT, info.defaultBranch))
+    ) {
+      out("");
+      line(
+        `WARNING  ${ENVIRONMENT} does not let ${info.defaultBranch} deploy: add ${info.defaultBranch} to its deployment branches, or the build cannot push and the gate cannot merge.`,
+      );
+    }
     if (variables.has(APP_VARIABLE) && (inEnv || inRepo)) {
       out(
         `\nApp: ${APP_VARIABLE} and ${APP_SECRET} (${inEnv ? `environment ${ENVIRONMENT}` : "repository secret"}) are set; left as they are.`,
