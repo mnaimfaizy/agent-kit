@@ -21,8 +21,9 @@
  *
  *   publish        from the result: one pull request review with every new
  *                  finding, the Review report written from the threads posted,
- *                  and the replies. Over a cap, or naming a thread that is not
- *                  one of the reviewer's open ones, nothing is published.
+ *                  and the replies. A summary or a note over its cap is
+ *                  shortened. Over any other cap, or naming a thread that is
+ *                  not one of the reviewer's open ones, nothing is published.
  *                  The report opens with its strict header (ADR 0035, ADR
  *                  0054): the Review result, the head and the count of open
  *                  Blocking findings. `--factory` also reads the pull
@@ -415,7 +416,10 @@ function entryProblem(text, { byId, here, pr }) {
 // back. Everything in it is agent text.
 // ---------------------------------------------------------------------------
 
-/** Over any of these, nothing is published. */
+/**
+ * Over a summary's or a note's, the text is shortened and published. Over any
+ * other of these, nothing is published.
+ */
 export const CAPS = Object.freeze({
   bytes: 256 * 1024,
   entries: 100,
@@ -433,6 +437,21 @@ export const CAPS = Object.freeze({
 
 const AXIS_KEYS = Object.freeze(AXES.map((axis) => axis.toLowerCase()));
 
+/** What ends a summary or a note the kit shortened. */
+const CUT_MARK = "… [cut by Agent-kit]";
+
+/**
+ * `text` as the report's one line holds it, its whitespace collapsed, or that
+ * line's start and the mark, no longer than `cap`.
+ */
+function shortened(text, cap) {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= cap) return line;
+  // Not half of a surrogate pair at the cut.
+  const kept = line.slice(0, cap - CUT_MARK.length).replace(/[\uD800-\uDBFF]$/, "");
+  return `${kept}${CUT_MARK}`;
+}
+
 /** Why nothing is published, in the kit's own words: never the agent's. */
 export class Unpublishable extends Error {}
 
@@ -443,8 +462,9 @@ const isText = (v) => typeof v === "string" && v.trim() !== "";
 
 /**
  * The Stage result in `data`, of the shape the Launcher's brief gives (the same
- * check as cli/src/stage/review.mjs's, which a contract test holds to it) and
- * within every cap, or an Unpublishable.
+ * check as cli/src/stage/review.mjs's, which a contract test holds to it),
+ * its summaries and notes shortened to their caps and the rest within theirs,
+ * or an Unpublishable.
  * @param {Buffer} data
  */
 export function parseResult(data) {
@@ -488,7 +508,7 @@ export function parseResult(data) {
       (existing && isText(entry.thread)) || fresh,
       `entry ${at} is neither a new finding nor an existing one`,
     );
-    within(entry.summary.length, CAPS.summary, "characters in a summary");
+    entry.summary = shortened(entry.summary, CAPS.summary);
     if (fresh) {
       within(entry.path.length, CAPS.path, "characters in a path");
       within(entry.body.length, CAPS.body, "characters in a body");
@@ -503,9 +523,9 @@ export function parseResult(data) {
         ),
       `${key} holds lists of notes by axis`,
     );
-    for (const list of Object.values(notes)) {
+    for (const [axis, list] of Object.entries(notes)) {
       within(list.length, CAPS.notes, "notes in a list");
-      for (const note of list) within(note.length, CAPS.note, "characters in a note");
+      notes[axis] = list.map((note) => shortened(note, CAPS.note));
     }
   }
   need(

@@ -119,7 +119,7 @@ export function briefPreamble(shape, inputs = []) {
     "- `severity`: `nit` for a style or naming preference, or a small wording fix, that no reader would be misled by; `blocking` for anything else, whatever its axis. The review passes only while no blocking finding is open, so never mark a finding a nit to get it through. Give an existing entry the severity its thread should have now: a different one than its thread's changes it.",
     "- `fixed` and `checked`: short notes per axis; an axis with none may be left out.",
     "- `replies`: your disagreements with a Verdict; an empty array when there are none.",
-    "- Caps: 100 entries, 100 replies, 50 notes in each list, 500 characters in a summary or a note, 1000 in a path, 10000 in a body, 4000 in a reply, 256 KiB in the file, and 60000 characters for the report your summaries and notes make up. Over a cap, or with a `thread` that is not one of your open threads, nothing is published and the review fails.",
+    "- Caps: 100 entries, 100 replies, 50 notes in each list, 500 characters in a summary or a note, 1000 in a path, 10000 in a body, 4000 in a reply, 256 KiB in the file, and 60000 characters for the report your summaries and notes make up. A summary or a note over 500 characters is cut short in the report, so keep each within it. Over any other cap, or with a `thread` that is not one of your open threads, nothing is published and the review fails.",
     "",
     "-----",
     "",
