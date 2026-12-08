@@ -305,6 +305,56 @@ describe("examples/orchestrate.config.yml", () => {
   });
 });
 
+describe("`verification.route`: the hand-written copies of its values and default", () => {
+  const routes = [...config.VERIFICATION_ROUTES].sort();
+  const fallback = config.DEFAULTS.verification_route;
+  const CONFIG_MD = read("skills/orchestrate/CONFIG.md");
+  const GUIDE = read("docs/orchestrate.md");
+  const ticked = (text) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+  const cells = (text, start) => {
+    const line = text.split("\n").find((l) => l.startsWith(start));
+    assert.ok(line, `a row starting ${start}`);
+    return line.split("|").map((cell) => cell.trim());
+  };
+  /** The alternatives a trailing `# a | b` comment lists, without their notes in parentheses. */
+  const listed = (text, key) => {
+    const line = text.split("\n").find((l) => l.includes(key) && l.includes(" # "));
+    assert.ok(line, `a commented line with ${key}`);
+    return line
+      .slice(line.indexOf(" # ") + 3)
+      .replace(/\([^)]*\)/g, "")
+      .split("|")
+      .map((value) => value.trim())
+      .sort();
+  };
+
+  it("the example's value is the default, and its comment lists every route", () => {
+    assert.equal(config.parseConfig(FILE, EXAMPLE).config.verification.route, fallback);
+    assert.deepEqual(listed(EXAMPLE, "  route:"), routes);
+  });
+
+  it("CONFIG.md's table, bullets and example list every route and the default", () => {
+    const section = CONFIG_MD.split("\n### `verification`\n")[1].split("\n### ")[0];
+    const [, , byDefault, meaning] = cells(section, "| `route`");
+    assert.deepEqual(ticked(byDefault), [fallback]);
+    assert.deepEqual(ticked(meaning).sort(), routes);
+    const bullets = [...section.matchAll(/^- \*\*`([^`]+)`:\*\*/gm)].map((match) => match[1]);
+    assert.deepEqual(bullets.sort(), routes);
+    assert.deepEqual(listed(CONFIG_MD, "verification: { route:"), routes);
+  });
+
+  it("the guide's `verification` row lists every route and marks the default", () => {
+    const [, , meaning] = cells(GUIDE, "| `verification`");
+    assert.deepEqual(
+      ticked(meaning)
+        .filter((value) => value !== "route")
+        .sort(),
+      routes,
+    );
+    assert.ok(meaning.includes(`\`${fallback}\` (default)`), meaning);
+  });
+});
+
 describe("orchestrate.config.yml: this repository's allowed failures", () => {
   const own = config.parseConfig(FILE, read(FILE));
 
