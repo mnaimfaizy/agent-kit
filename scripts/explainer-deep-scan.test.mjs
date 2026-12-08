@@ -87,6 +87,8 @@ async function factsFromSource() {
       max_turns: input("max_turns"),
       max_tokens: input("max_tokens"),
     },
+    ciPhaseCapMinutes: Number(wf.match(/^\s*MAX_PHASE_MINUTES=(\d+)\s*$/m)[1]),
+    ciJobTimeoutMinutes: Number(wf.match(/^ {4}timeout-minutes: (\d+)\s*$/m)[1]),
     deepScanStoppedExit: limits.STOPPED_EXIT,
     deepScanStoppedValues: [limits.WALL_CLOCK, limits.TURNS, limits.TOKENS],
     sandboxPaths: {

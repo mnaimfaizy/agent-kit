@@ -385,7 +385,7 @@ const reference = [
           <ul>
             <li>These are ${c("agent-kit deep-scan")}'s defaults. ${refs([LI + ":11-16"])}</li>
             <li>The CI workflow's input defaults match: ${c("setup_minutes")} ${CI.setup_minutes}, ${c("scan_minutes")} ${CI.scan_minutes}, ${c("max_turns")} ${CI.max_turns}, ${c("max_tokens")} ${n(CI.max_tokens)}. ${refs([WF + ":54-73"])}</li>
-            <li>CI also caps setup plus scan at 150 minutes, under a 180-minute job timeout. ${refs([WF + ":122-124"])}</li>
+            <li>CI also caps setup plus scan at ${M.ciPhaseCapMinutes} minutes, under a ${M.ciJobTimeoutMinutes}-minute job timeout. ${refs([WF + ":124", WF + ":155"])}</li>
             <li>A Verification run uses ${V.scanMinutes} scan minutes and ${V.turns} turns. ${refs([LI + ":22-26"])}</li>
             <li>The Scan recipe can never set a limit. ${refs([RE + ":43-46"])}</li>
             <li>A stopped run exits ${M.deepScanStoppedExit}, and the launcher adds ${c("Stopped:")} with one of ${M.deepScanStoppedValues.map(c).join(", ")}. ${refs([LI + ":47-48", LI + ":43-45"])}</li>

@@ -1535,7 +1535,7 @@ a stopped run exits 3</pre>
           <ul>
             <li>These are <code>agent-kit deep-scan</code>'s defaults. <p class="refs">Refs: <code>cli/src/deep-scan/limits.mjs:11-16</code></p></li>
             <li>The CI workflow's input defaults match: <code>setup_minutes</code> 20, <code>scan_minutes</code> 60, <code>max_turns</code> 200, <code>max_tokens</code> 5,000,000. <p class="refs">Refs: <code>.github/workflows/deep-scan-reusable.yml:54-73</code></p></li>
-            <li>CI also caps setup plus scan at 150 minutes, under a 180-minute job timeout. <p class="refs">Refs: <code>.github/workflows/deep-scan-reusable.yml:122-124</code></p></li>
+            <li>CI also caps setup plus scan at 150 minutes, under a 180-minute job timeout. <p class="refs">Refs: <code>.github/workflows/deep-scan-reusable.yml:124</code>, <code>.github/workflows/deep-scan-reusable.yml:155</code></p></li>
             <li>A Verification run uses 15 scan minutes and 50 turns. <p class="refs">Refs: <code>cli/src/deep-scan/limits.mjs:22-26</code></p></li>
             <li>The Scan recipe can never set a limit. <p class="refs">Refs: <code>cli/src/deep-scan/recipe.mjs:43-46</code></p></li>
             <li>A stopped run exits 3, and the launcher adds <code>Stopped:</code> with one of <code>wall clock</code>, <code>turns</code>, <code>tokens</code>. <p class="refs">Refs: <code>cli/src/deep-scan/limits.mjs:47-48</code>, <code>cli/src/deep-scan/limits.mjs:43-45</code></p></li>
@@ -1673,8 +1673,7 @@ its whole world: the brief, the repository copy and the grounding</pre><p class=
 - Concept id: `example-owner-check`
 - Reproduced: yes
 - Observation: signed in as one fixture user, asking the record entry point for a
-  record another fixture user owns returned that record. (No request shown.)
-- Ledger: none (no ledger row matches)</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:29-41</code>, <code>skills/security-audit/report-format.md:69-75</code>, <code>examples/threat-pack/threat-model.md:31</code></p></dd>
+  record another fixture user owns returned that record. (No request shown.)</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:29-41</code>, <code>skills/security-audit/report-format.md:69-75</code>, <code>examples/threat-pack/threat-model.md:31</code></p></dd>
             <dd><strong>Example finding B (an example, not a real finding)</strong> <span class="muted">(example B)</span><pre class="shape">Reproduced: no, with a one-line reason
 its concept id matches a ledger row with Status rejected
 → skipped: the human decision stands</pre><p class="refs">Refs: <code>skills/security-audit/DEEP.md:35</code>, <code>skills/security-audit/report-format.md:74</code></p></dd>
@@ -3205,7 +3204,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
   },
   "sandbox:candA": {
    "title": "Example finding A (an example, not a real finding)",
-   "shape": "- Severity: High (example)\n- Evidence class: code-path\n- Asset: user records (example)\n- Location: \u003cpath>:\u003cline> (example)\n- Attack path: a signed-in user → asks for another user's record by id → reads it\n- Evidence: the handler loads the record by id and never checks the caller owns it\n- Preconditions: an account on the app\n- Fix direction: check ownership before returning the record\n- Concept id: `example-owner-check`\n- Reproduced: yes\n- Observation: signed in as one fixture user, asking the record entry point for a\n  record another fixture user owns returned that record. (No request shown.)\n- Ledger: none (no ledger row matches)",
+   "shape": "- Severity: High (example)\n- Evidence class: code-path\n- Asset: user records (example)\n- Location: \u003cpath>:\u003cline> (example)\n- Attack path: a signed-in user → asks for another user's record by id → reads it\n- Evidence: the handler loads the record by id and never checks the caller owns it\n- Preconditions: an account on the app\n- Fix direction: check ownership before returning the record\n- Concept id: `example-owner-check`\n- Reproduced: yes\n- Observation: signed in as one fixture user, asking the record entry point for a\n  record another fixture user owns returned that record. (No request shown.)",
    "refs": [
     "skills/security-audit/report-format.md:29-41",
     "skills/security-audit/report-format.md:69-75",
@@ -3266,6 +3265,8 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
     "max_turns": 200,
     "max_tokens": 5000000
   },
+  "ciPhaseCapMinutes": 150,
+  "ciJobTimeoutMinutes": 180,
   "deepScanStoppedExit": 3,
   "deepScanStoppedValues": [
     "wall clock",
@@ -3323,10 +3324,13 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
 {
  "note": "The text each cited line must have. Checked by scripts/explainer-deep-scan.test.mjs; see README.md.",
  "anchors": {
-  ".github/workflows/deep-scan-reusable.yml:122-124": {
+  ".github/workflows/deep-scan-reusable.yml:124": {
    "file": ".github/workflows/deep-scan-reusable.yml",
-   "start": "# Above the phase limits' sum, which the first step caps at 150 minutes:",
-   "end": "timeout-minutes: 180"
+   "start": "timeout-minutes: 180"
+  },
+  ".github/workflows/deep-scan-reusable.yml:155": {
+   "file": ".github/workflows/deep-scan-reusable.yml",
+   "start": "MAX_PHASE_MINUTES=150"
   },
   ".github/workflows/deep-scan-reusable.yml:54-73": {
    "file": ".github/workflows/deep-scan-reusable.yml",
