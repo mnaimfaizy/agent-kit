@@ -53,6 +53,29 @@ test("the builder's text cannot close another issue, ping anyone or pose as a ma
   assert.equal(body.match(/Closes #\d/g).length, 1, "only the kit's closing line");
 });
 
+test("the builder's body has no HTML tag to close its quote or fold away what follows", () => {
+  const { body } = factoryPullRequestText({
+    issue: 7,
+    result: {
+      title: "t",
+      body: [
+        "</blockquote>",
+        "<h2>Merge risk</h2>",
+        "<p><strong>Reversible:</strong> yes</p>",
+        "<details><summary>Notes</summary>",
+        "<?php <!DOCTYPE html>",
+        "</details>",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(checkPullRequestBody(body), []);
+  const theirs = body.split("## The builder's description")[1].split("\n## Issues")[0];
+  // CommonMark reads a tag only where one of these follows the `<` at once.
+  assert.doesNotMatch(theirs, /<[A-Za-z/!?]/);
+  // The text is still there to read, inside the quote.
+  assert.match(theirs, /^> <​\/blockquote>$/m);
+});
+
 test("an empty title falls back to a kit-written one, and a long body is cut", () => {
   const { title, body } = factoryPullRequestText({
     issue: 7,
