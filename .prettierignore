@@ -11,6 +11,7 @@ skills/explainer/examples/
 # Generated Explainer Pages: each build is the source of truth (docs/explainers/<page>/README.md).
 docs/explainers/factory-lifecycle.html
 docs/explainers/launcher-sandbox.html
+docs/explainers/deep-scan.html
 # The dashboard theme is kept byte for byte as the design canvas exported it, and the Factory's
 # module is generated from it (scripts/sync-dashboard-theme.mjs).
 skills/orchestrate/pages/theme.css
