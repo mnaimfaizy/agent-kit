@@ -2,10 +2,10 @@ name: Harness images refresh
 
 # Once a month (ADR 0029): move each Harness image's bases to their current
 # digests, rebuild and push every image, record the new digests, and open a
-# pull request. Merging it is a pin change like any other (ADR 0028): the
-# contract tests must pass. A pull request opened with the job token starts no
-# workflow by itself, so this dispatches CI, the image check and the live suite
-# on its branch.
+# pull request through the Kit-owned runner (ADR 0050). Merging it is a pin
+# change like any other (ADR 0028): the contract tests must pass. A pull
+# request opened with the job token starts no workflow by itself, so this
+# dispatches CI, the image check and the live suite on its branch.
 #
 # Opening the pull request needs the repository setting "Allow GitHub Actions
 # to create and approve pull requests". Without it the run fails at that step,
@@ -38,6 +38,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The pull request runner proves the branch's merge base from its history.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -74,11 +76,38 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docker/harness-images cli/src/harness
           git commit --message "chore: refresh the Harness images ($month)"
+          cat > "$RUNNER_TEMP/pr-body.md" <<'BODY'
+          ## Why
+
+          The monthly refresh (ADR 0029) keeps each Harness image's bases and packages current.
+
+          ## Summary
+
+          The bases are at their current digests, every Harness image is rebuilt and pushed, and each adapter records its new digest.
+
+          ## Changes
+
+          - `docker/harness-images/`: the base digests and the date in each Dockerfile.
+          - `cli/src/harness/`: the image digest each adapter records.
+
+          ## Issues
+
+          None: a scheduled refresh.
+
+          ## Test plan
+
+          - CI, the image check and the live suite are dispatched on this branch. Merge only when CI and the image check pass (ADR 0028).
+
+          ## Merge risk
+
+          **Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.
+          BODY
+          merge_base="$(git merge-base origin/main HEAD)"
+          # The runner pushes the branch with this login, then opens the pull request (ADR 0050).
           gh auth setup-git
-          git push origin "$branch"
-          gh pr create --base main --head "$branch" \
+          node .github/agent-factory/sweep.mjs open-pr --base main --merge-base "$merge_base" \
             --title "chore: refresh the Harness images ($month)" \
-            --body "The monthly refresh (ADR 0029): the bases are at their current digests, every Harness image is rebuilt and pushed, and each adapter records its new digest. Merge only when CI and the image check pass (ADR 0028)."
+            --body-file "$RUNNER_TEMP/pr-body.md"
           gh workflow run ci.yml --ref "$branch"
           gh workflow run harness-images.yml --ref "$branch"
           gh workflow run harness-live.yml --ref "$branch"

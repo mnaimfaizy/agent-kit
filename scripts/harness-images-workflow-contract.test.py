@@ -7,7 +7,10 @@ and rebuilds every image. The script both run is held by
 harness-images-script.test.mjs.
 """
 
+import json
 import re
+import shlex
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -38,6 +41,26 @@ def assert_pinned(job: dict) -> None:
         assert "${{" not in step.get("run", ""), step.get("run")
     for image in re.findall(r"(?:tonistiigi/binfmt|moby/buildkit)\S*", script_of(job)):
         assert re.search(r"@sha256:[0-9a-f]{64}", image), image
+
+
+def check_body(body: str) -> dict:
+    """What the runner's own checker says of a pull request body (ADR 0050)."""
+    module = (ROOT / "cli" / "src" / "pull-request" / "body.mjs").as_uri()
+    script = (
+        f"import * as m from {json.dumps(module)};"
+        "let body = '';"
+        "for await (const chunk of process.stdin.setEncoding('utf8')) body += chunk;"
+        "console.log(JSON.stringify({ problems: m.checkPullRequestBody(body),"
+        " notAssessed: m.PR_REVERSIBLE_NOT_ASSESSED }));"
+    )
+    result = subprocess.run(
+        ["node", "--input-type=module", "--eval", script],
+        input=body,
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
 
 
 def test_the_image_workflow_runs_on_the_pull_request_that_changes_a_pin():
@@ -109,8 +132,10 @@ def test_the_refresh_rebuilds_every_image_then_opens_a_pull_request():
         'image.mjs publish "$harness"',
         'image.mjs record "$harness"',
         "git commit",
-        "git push",
-        "gh pr create",
+        "git merge-base origin/main HEAD",
+        # The runner pushes the branch with this login: the checkout holds none.
+        "gh auth setup-git",
+        "node .github/agent-factory/sweep.mjs open-pr",
         # A pull request opened with the job token starts no workflow.
         'gh workflow run ci.yml --ref "$branch"',
         'gh workflow run harness-images.yml --ref "$branch"',
@@ -121,9 +146,41 @@ def test_the_refresh_rebuilds_every_image_then_opens_a_pull_request():
     assert at == sorted(at), run
     for harness in HARNESSES:
         assert harness in job["env"]["HARNESSES"].split()
-    # Never a push to the default branch.
-    assert not re.search(r"git push\b.*\bmain\b", run)
+    # The runner is the only writer of the branch and the pull request.
+    assert "git push" not in run
+    assert "gh pr " not in run
     assert "--force" not in run
+
+
+def test_the_refresh_opens_its_pull_request_through_the_runner():
+    """ADR 0050: a workflow calls the Kit-owned runner as `sweep.mjs open-pr`."""
+    _, flow = load("harness-images-refresh.yml")
+    job = flow["jobs"]["refresh"]
+    checkout = job["steps"][0]
+    # The runner proves the branch's merge base from its history.
+    assert checkout["with"] == {"fetch-depth": 0, "persist-credentials": False}
+    run = script_of(job).replace("\\\n", " ")
+    assert 'merge_base="$(git merge-base origin/main HEAD)"' in run
+    [call] = [line for line in run.splitlines() if "sweep.mjs open-pr" in line]
+    # No --head, so the runner pushes the branch itself. No label, no reviewer.
+    assert shlex.split(call) == [
+        "node",
+        ".github/agent-factory/sweep.mjs",
+        "open-pr",
+        "--base",
+        "main",
+        "--merge-base",
+        "$merge_base",
+        "--title",
+        "chore: refresh the Harness images ($month)",
+        "--body-file",
+        "$RUNNER_TEMP/pr-body.md",
+    ]
+    [body] = re.findall(r"""^cat > "\$RUNNER_TEMP/pr-body\.md" <<'BODY'\n(.*?\n)BODY$""", run, re.M | re.S)
+    verdict = check_body(body)
+    assert verdict["problems"] == []
+    # The kit's own automation never judges a diff (ADR 0050).
+    assert body.rstrip().splitlines()[-1] == verdict["notAssessed"]
 
 
 if __name__ == "__main__":
@@ -132,4 +189,5 @@ if __name__ == "__main__":
     test_a_fork_pull_request_builds_without_logging_in_or_pushing()
     test_the_refresh_runs_monthly_and_by_hand_on_main_only()
     test_the_refresh_rebuilds_every_image_then_opens_a_pull_request()
+    test_the_refresh_opens_its_pull_request_through_the_runner()
     print("harness images workflow contract tests passed")
