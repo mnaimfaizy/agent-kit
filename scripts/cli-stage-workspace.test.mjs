@@ -40,6 +40,13 @@ function commitLinks(dir, links) {
 const skillsOf = (ws) =>
   Object.fromEntries(Object.entries(ws).filter(([p]) => p.startsWith(".claude/skills/")));
 
+/** What a writing Stage seeds its repository with, as Claude Code's copy has it. */
+function seedOf(dir, head, trusted) {
+  const { checkoutConfig, instructionFiles } = claudeCode();
+  const runner = runnerFor("deep-scan");
+  return seedPack({ runner, root: dir, commit: head, trusted, checkoutConfig, instructionFiles });
+}
+
 describe("agent-kit stage audit: the copy of the checkout", () => {
   it("is the checked-out commit, not the working tree", async () => {
     const dir = auditRepo();
@@ -201,11 +208,17 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
       ".claude/skills/portable": "../../.agents/skills/portable/",
       ".agents/skills/portable": "../../skills/portable",
     });
-    const head = commit(dir, {
+    commit(dir, {
       ".agents/skills/kit/SKILL.md": "injected\n",
       ".agents/skills/kit/added.md": "injected\n",
       ".claude/skills/kit/SKILL.md": "injected\n",
       ".claude/skills/kit/extra.md": "injected\n",
+    });
+    // `git add -A` drops a link that is only in the index: put these two back,
+    // so the head tracks a link where the copy holds a folder.
+    const head = commitLinks(dir, {
+      ".claude/skills/portable": "../../.agents/skills/portable/",
+      ".agents/skills/portable": "../../skills/portable",
     });
     const res = await runStage(dir, ["--trusted-ref", trusted]);
     assert.equal(res.code, 0, res.text);
@@ -217,15 +230,9 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
     });
     assert.ok(!Object.keys(ws).some((p) => p.startsWith(".agents/skills/")));
 
-    const { checkoutConfig, instructionFiles } = claudeCode();
-    const seed = await seedPack({
-      runner: runnerFor("deep-scan"),
-      root: dir,
-      commit: head,
-      trusted,
-      checkoutConfig,
-      instructionFiles,
-    });
+    const seed = await seedOf(dir, head, trusted);
+    // The head still tracks this link where the copy holds a folder.
+    assert.ok(seed.skip.includes(".claude/skills/portable"), "skip the link");
     assert.ok(seed.added.includes(".claude/skills/portable/SKILL.md"));
     assert.ok(seed.skip.includes(".claude/skills/kit/SKILL.md"));
   });
@@ -245,6 +252,10 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
       ".claude/skills/kit/SKILL.md": "trusted kit\n",
       ".claude/skills/portable/SKILL.md": "trusted portable\n",
     });
+    const seed = await seedOf(dir, trusted, trusted);
+    assert.ok(seed.skip.includes(".claude/skills"), "skip the link");
+    assert.ok(seed.added.includes(".claude/skills/kit/SKILL.md"));
+    assert.ok(seed.added.includes(".claude/skills/portable/SKILL.md"));
   });
 
   it("refuses a directory link that leaves the trusted tree or leads back to itself", async () => {
