@@ -493,7 +493,7 @@
       "file": "cli/src/factory/snapshot/write.mjs",
       "start": "delegations: (delegations ?? []).map((d) => ({ id: d.id, state: d.state })),"
     },
-    "cli/src/factory/snapshot/write.mjs:127-132": {
+    "cli/src/factory/snapshot/write.mjs:127-135": {
       "file": "cli/src/factory/snapshot/write.mjs",
       "start": "refusals: (refusals ?? []).map((r) => ({",
       "end": "})),"
@@ -502,7 +502,7 @@
       "file": "cli/src/factory/snapshot/write.mjs",
       "start": "// A GitHub read the Snapshot lacks is a read the agent cannot make."
     },
-    "cli/src/factory/snapshot/write.mjs:141-174": {
+    "cli/src/factory/snapshot/write.mjs:144-177": {
       "file": "cli/src/factory/snapshot/write.mjs",
       "start": "files[\"untrusted/issue.md\"] = untrustedFence(",
       "end": "}"
@@ -511,7 +511,7 @@
       "file": "cli/src/factory/snapshot/write.mjs",
       "start": "export const SNAPSHOT_VERSION = 1;"
     },
-    "cli/src/factory/snapshot/write.mjs:167-174": {
+    "cli/src/factory/snapshot/write.mjs:170-177": {
       "file": "cli/src/factory/snapshot/write.mjs",
       "start": "for (const d of delegations ?? []) {",
       "end": "}"
@@ -550,12 +550,12 @@
       "start": "files[MARKER_FILE] =",
       "end": "`${JSON.stringify({ agent_kit_factory: SNAPSHOT_VERSION, engine: \"orchestrate\", repo: task.repo, issue: task.issue, claim: task.claim }, null, 2)}\\n`;"
     },
-    "cli/src/factory/snapshot/write.mjs:91-139": {
+    "cli/src/factory/snapshot/write.mjs:91-142": {
       "file": "cli/src/factory/snapshot/write.mjs",
       "start": "const facts = {",
       "end": "files[SNAPSHOT_FILE] = `${JSON.stringify(facts, null, 2)}\\n`;"
     },
-    "cli/src/factory/snapshot/write.mjs:93-137": {
+    "cli/src/factory/snapshot/write.mjs:93-140": {
       "file": "cli/src/factory/snapshot/write.mjs",
       "start": "sweep: { number: num(sweep.number), at: str(sweep.at, 40) },",
       "end": "},"
