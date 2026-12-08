@@ -1317,14 +1317,14 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> The ledger marks this concept rejected. The scan finds it again but cannot reproduce it. What does the report do? Choices: Reports it as a new finding · Skips it · Reports it as reopening the decision.
-              <div class="detail"><p>Answer: Skips it. A rejected concept comes back only when reproduced; otherwise the human decision stands.</p><p class="refs">Refs: <code>skills/security-audit/DEEP.md:35</code></p></div>
+              <div class="detail"><p>Answer: Skips it. A rejected concept comes back only when reproduced; otherwise the human decision stands.</p><p class="refs">Refs: <code>skills/security-audit/DEEP.md:36</code></p></div>
             </li>
             <li class="log-beat" data-beat="ledger-2">
               <a class="log-go" href="#story" data-go-beat="ledger-2"><span class="n">6.2</span> <span class="actor" title="Agent, inside the sandbox"><span aria-hidden="true">◆</span><span class="sr-only">Agent, inside the sandbox:</span></span> <span class="route">in Sandbox</span> <span class="cap">Rejected or accepted-risk returns only if reproduced, as reopening.</span></a>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:35</code>, <code>skills/security-audit/report-format.md:74</code></p>
+                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:36</code>, <code>skills/security-audit/report-format.md:74</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="ledger-3">
@@ -1332,7 +1332,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:36</code></p>
+                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:37</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="ledger-4">
@@ -1446,7 +1446,7 @@ a stopped run exits 3</pre>
               <div class="detail">
 
                 <p>The next Deep scan reads this ledger with the brief, and it decides what that scan skips, reopens or flags as a regression.</p>
-                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:38</code></p>
+                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:39</code></p>
               </div>
             </li>
           </ol>
@@ -1485,17 +1485,16 @@ a stopped run exits 3</pre>
             <thead><tr><th scope="col">The finding matches a ledger concept with Status</th><th scope="col">Reproduced: yes</th><th scope="col">Reproduced: no</th></tr></thead>
             <tbody>
               <tr><td><code>rejected</code> or <code>accepted-risk</code></td><td>Reported, marked as reopening that decision.</td><td>Skipped: the human decision stands.</td></tr>
-              <tr><td><code>fixed</code>, or <code>released &lt;tag&gt;</code> <span class="derived">derived</span></td><td>Reported, as a regression.</td><td>Skipped.</td></tr>
+              <tr><td><code>fixed</code> or <code>released &lt;tag&gt;</code></td><td>Reported, as a regression.</td><td>Skipped.</td></tr>
             </tbody>
           </table></div>
           <ul>
             <li>Deep and static runs share one concept-id space; a finding that matches a ledger row reuses its concept id. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:30-32</code>, <code>GLOSSARY.md (Concept id)</code></p></li>
-            <li>The two rows follow the procedure's ledger rules. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:35</code>, <code>skills/security-audit/DEEP.md:36</code></p></li>
-            <li><span class="derived">derived</span> Treating <code>released &lt;tag&gt;</code> as fixed is read from the ledger's status values, not stated by the procedure. <p class="refs">Refs: <code>examples/threat-pack/findings-ledger.md:9</code></p></li>
-            <li><span class="derived">derived</span> The procedure also names an "open" ledger concept; the ledger as written holds none (a concept under response is in a draft advisory, which the scan does not see). <p class="refs">Refs: <code>skills/security-audit/DEEP.md:34</code>, <code>examples/threat-pack/findings-ledger.md:9</code>, <code>skills/security-response/RUN.md:288-292</code></p></li>
+            <li>The two rows follow the procedure's ledger rules. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:36</code>, <code>skills/security-audit/DEEP.md:37</code></p></li>
+            <li>Every ledger row holds a final status, so a concept whose response is still under way has no row, and is reported like any other finding. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:34</code>, <code>examples/threat-pack/findings-ledger.md:9</code></p></li>
             <li>Only a Security Response Run's <code>close</code> writes the ledger, or the maintainer by hand. <p class="refs">Refs: <code>examples/threat-pack/findings-ledger.md:3</code>, <code>GLOSSARY.md (Security Response Run)</code></p></li>
             <li>Triage never edits it: its outcome carries a proposed row. <p class="refs">Refs: <code>skills/security-finding-triage/SKILL.md:21</code></p></li>
-            <li>The audit and the Deep scan never write it: no field or flag says which concept reproduced. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:38</code></p></li>
+            <li>The audit and the Deep scan never write it: no field or flag says which concept reproduced. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:39</code></p></li>
           </ul>
         </div>
       </section>
@@ -1560,9 +1559,9 @@ a stopped run exits 3</pre>
         <div class="ref-body" id="ref-verify">
           <p class="settles">Settles: how is a fix checked?</p>
           <ul>
-            <li>A confirm-only Deep scan on a fix branch: it takes a finding file and re-attempts each Reproduction. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:40-42</code>, <code>GLOSSARY.md (Verification run)</code></p></li>
-            <li>It reports no new findings. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:40-42</code></p></li>
-            <li>Its report never leaves the maintainer's machine. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:40-42</code></p></li>
+            <li>A confirm-only Deep scan on a fix branch: it takes a finding file and re-attempts each Reproduction. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:41-43</code>, <code>GLOSSARY.md (Verification run)</code></p></li>
+            <li>It reports no new findings. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:41-43</code></p></li>
+            <li>Its report never leaves the maintainer's machine. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:41-43</code></p></li>
           </ul>
         </div>
       </section>
@@ -1678,7 +1677,7 @@ its whole world: the brief, the repository copy and the grounding</pre><p class=
   record another fixture user owns returned that record. (No request shown.)</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:29-41</code>, <code>skills/security-audit/report-format.md:69-75</code>, <code>examples/threat-pack/threat-model.md:31</code></p></dd>
             <dd><strong>Example finding B (an example, not a real finding)</strong> <span class="muted">(example B)</span><pre class="shape">Reproduced: no, with a one-line reason
 its concept id matches a ledger row with Status rejected
-→ skipped: the human decision stands</pre><p class="refs">Refs: <code>skills/security-audit/DEEP.md:35</code>, <code>skills/security-audit/report-format.md:74</code></p></dd>
+→ skipped: the human decision stands</pre><p class="refs">Refs: <code>skills/security-audit/DEEP.md:36</code>, <code>skills/security-audit/report-format.md:74</code></p></dd>
             <dd><strong>Below the Medium floor</strong> <span class="muted">(below floor)</span><pre class="shape">a Low candidate is dropped, reproduced or not
 severity floor: Medium</pre><p class="refs">Refs: <code>skills/security-audit/SKILL.md:31</code>, <code>skills/security-audit/DEEP.md:13</code></p></dd>
             <dd><strong>Report file</strong> <span class="muted">(report)</span><pre class="shape">/agent-kit/out/report.md
@@ -1689,7 +1688,7 @@ severity floor: Medium</pre><p class="refs">Refs: <code>skills/security-audit/SK
 - **Max severity:** …
 - **Finding count:** …
 - **Stopped:** wall clock | turns | tokens   (only when a limit fired; the launcher adds it)
-then the findings, then ### Open questions, then ### Notes</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:11-17</code>, <code>skills/security-audit/report-format.md:61-65</code>, <code>skills/security-audit/report-format.md:83-91</code></p></dd>
+then the findings, then ### Open questions, then ### Notes</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:11-17</code>, <code>skills/security-audit/report-format.md:61-65</code>, <code>skills/security-audit/report-format.md:45-53</code>, <code>skills/security-audit/report-format.md:83-89</code></p></dd>
           </dl>
         </div>
       </section>
@@ -2659,7 +2658,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "skills/security-audit/DEEP.md:35",
+      "skills/security-audit/DEEP.md:36",
       "skills/security-audit/report-format.md:74"
      ]
     },
@@ -2670,7 +2669,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      "caption": "A fixed concept returns only if reproduced, as a regression.",
      "delta": [],
      "refs": [
-      "skills/security-audit/DEEP.md:36"
+      "skills/security-audit/DEEP.md:37"
      ]
     },
     {
@@ -2930,7 +2929,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      "caption": "A Deep scan adds nothing to the ledger: no reproduced flag, ever.",
      "delta": [],
      "refs": [
-      "skills/security-audit/DEEP.md:38"
+      "skills/security-audit/DEEP.md:39"
      ],
      "detail": {
       "note": "The next Deep scan reads this ledger with the brief, and it decides what that scan skips, reopens or flags as a regression."
@@ -2952,7 +2951,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "correct": 1,
    "why": "A rejected concept comes back only when reproduced; otherwise the human decision stands.",
    "refs": [
-    "skills/security-audit/DEEP.md:35"
+    "skills/security-audit/DEEP.md:36"
    ]
   }
  ],
@@ -3217,7 +3216,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "title": "Example finding B (an example, not a real finding)",
    "shape": "Reproduced: no, with a one-line reason\nits concept id matches a ledger row with Status rejected\n→ skipped: the human decision stands",
    "refs": [
-    "skills/security-audit/DEEP.md:35",
+    "skills/security-audit/DEEP.md:36",
     "skills/security-audit/report-format.md:74"
    ]
   },
@@ -3235,7 +3234,8 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "refs": [
     "skills/security-audit/report-format.md:11-17",
     "skills/security-audit/report-format.md:61-65",
-    "skills/security-audit/report-format.md:83-91"
+    "skills/security-audit/report-format.md:45-53",
+    "skills/security-audit/report-format.md:83-89"
    ]
   }
  }
@@ -3680,11 +3680,11 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
   },
   "skills/security-audit/DEEP.md:24": {
    "file": "skills/security-audit/DEEP.md",
-   "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `seed`, `start` and `ready`; do not run them again."
+   "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `start`, `ready` and `seed`; do not run them again."
   },
   "skills/security-audit/DEEP.md:24-28": {
    "file": "skills/security-audit/DEEP.md",
-   "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `seed`, `start` and `ready`; do not run them again.",
+   "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `start`, `ready` and `seed`; do not run them again.",
    "end": "6. Write the report early and update it as each finding lands. A limit may end the run at any time, and the launcher then delivers the report as it stands, so a finding that is not yet in the report is lost. Trace each finding to a `file:line` Location. When tracing fails, the Location is the entry point, and `Notes` says the code site was not pinned down. Put a question you could not settle from your own knowledge and the repository under `Open questions`, phrased so the maintainer can answer it by adding grounding. Never write the `Stopped:` line: the launcher adds it."
   },
   "skills/security-audit/DEEP.md:25": {
@@ -3714,21 +3714,21 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
   },
   "skills/security-audit/DEEP.md:34": {
    "file": "skills/security-audit/DEEP.md",
-   "start": "- An open concept: skip it as a finding. Say in the report's `Notes` whether it reproduced, as evidence for the response under way."
-  },
-  "skills/security-audit/DEEP.md:35": {
-   "file": "skills/security-audit/DEEP.md",
-   "start": "- A `rejected` or `accepted-risk` concept: report it again only when reproduced, marked as reopening that decision."
+   "start": "Every ledger row holds a final status, so a concept whose response is still under way has no row and is reported like any other finding."
   },
   "skills/security-audit/DEEP.md:36": {
    "file": "skills/security-audit/DEEP.md",
-   "start": "- A fixed concept: report it again only when reproduced, as a regression."
+   "start": "- A `rejected` or `accepted-risk` concept: report it again only when reproduced, marked as reopening that decision."
   },
-  "skills/security-audit/DEEP.md:38": {
+  "skills/security-audit/DEEP.md:37": {
    "file": "skills/security-audit/DEEP.md",
-   "start": "The public findings ledger gains nothing from a Deep scan: no field or flag says which concept reproduced. Only triage updates the ledger, as in `full`."
+   "start": "- A `fixed` or `released \u003ctag>` concept: report it again only when reproduced, as a regression."
   },
-  "skills/security-audit/DEEP.md:40-42": {
+  "skills/security-audit/DEEP.md:39": {
+   "file": "skills/security-audit/DEEP.md",
+   "start": "The public findings ledger gains nothing from a Deep scan: no field or flag says which concept reproduced. Only a Security Response Run's `close`, or the maintainer by hand, writes the ledger; `security-finding-triage` never edits it."
+  },
+  "skills/security-audit/DEEP.md:41-43": {
    "file": "skills/security-audit/DEEP.md",
    "start": "## Verification run",
    "end": "The launcher may instead hand you a finding file, for a Verification run on the maintainer's fix branch. It is confirm-only. Run steps 1 and 2 of the procedure as written, so a Verification run never runs from the host either. Then, instead of steps 3 to 5 (no `full` walk and no exploration), for each finding in the file (concept id, Location, Observation), re-attempt its Reproduction and report `Reproduced: yes` (the fix does not hold) or `no` (it holds), each with a reason, in the Verification-run variant of the report format, written early as step 6 says. Report no new findings. The report stays on the maintainer's machine: no advisory, comment or ledger note."
@@ -3746,6 +3746,11 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
   "skills/security-audit/report-format.md:29-41": {
    "file": "skills/security-audit/report-format.md",
    "start": "```markdown",
+   "end": "```"
+  },
+  "skills/security-audit/report-format.md:45-53": {
+   "file": "skills/security-audit/report-format.md",
+   "start": "Optional closing section:",
    "end": "```"
   },
   "skills/security-audit/report-format.md:59": {
@@ -3775,10 +3780,10 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "file": "skills/security-audit/report-format.md",
    "start": "- `yes`: the Observation follows. It names the location, the attacker's position, the kind of input in words and the effect seen. It never holds payload values, encoded strings, exact requests, command sequences or timing tricks: a maintainer can understand the finding and check a fix from it, but cannot paste it into anything."
   },
-  "skills/security-audit/report-format.md:83-91": {
+  "skills/security-audit/report-format.md:83-89": {
    "file": "skills/security-audit/report-format.md",
    "start": "After the findings, always (write `None.` when empty):",
-   "end": "In `### Notes`, each skipped open ledger concept says whether it reproduced."
+   "end": "```"
   },
   "skills/security-audit/SKILL.md:31": {
    "file": "skills/security-audit/SKILL.md",
@@ -3808,11 +3813,6 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
   "skills/security-response/RUN.md:288": {
    "file": "skills/security-response/RUN.md",
    "start": "`security-response close` writes the findings ledger once, through one public pull request the human merges, and the run closes only when those lines are on `main`. The ledger is the run's only public projection: nothing else in the run folder leaves the machine."
-  },
-  "skills/security-response/RUN.md:288-292": {
-   "file": "skills/security-response/RUN.md",
-   "start": "`security-response close` writes the findings ledger once, through one public pull request the human merges, and the run closes only when those lines are on `main`. The ledger is the run's only public projection: nothing else in the run folder leaves the machine.",
-   "end": "A run is closable only when every row and every advisory is final ([Final](#final)). `next` then recommends `close`: Waiting on you holds one item, `Run security-response close to preview the ledger lines`, below any contradicted-final entry not yet acknowledged ([Final rows and advisories](#final-rows-and-advisories)), and Next (agent) reads `nothing until one of the above lands`. Nothing closes on its own."
   },
   "skills/security-response/RUN.md:292-298": {
    "file": "skills/security-response/RUN.md",

@@ -280,7 +280,6 @@ const table = (head, rowsList) => `          <div class="table-wrap"><table>
 ${rowsList.map((r) => `              <tr>${r.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("\n")}
             </tbody>
           </table></div>`;
-const derived = '<span class="derived">derived</span>';
 
 const ledgerTable = table(
   ["The finding matches a ledger concept with Status", "Reproduced: yes", "Reproduced: no"],
@@ -290,11 +289,7 @@ const ledgerTable = table(
       "Reported, marked as reopening that decision.",
       "Skipped: the human decision stands.",
     ],
-    [
-      `${c("fixed")}, or ${c("released <tag>")} ${derived}`,
-      "Reported, as a regression.",
-      "Skipped.",
-    ],
+    [`${c("fixed")} or ${c("released <tag>")}`, "Reported, as a regression.", "Skipped."],
   ],
 );
 
@@ -358,12 +353,11 @@ const reference = [
     `${ledgerTable}
           <ul>
             <li>Deep and static runs share one concept-id space; a finding that matches a ledger row reuses its concept id. ${refs([DEEP + ":30-32", "GLOSSARY.md (Concept id)"])}</li>
-            <li>The two rows follow the procedure's ledger rules. ${refs([DEEP + ":35", DEEP + ":36"])}</li>
-            <li>${derived} Treating ${c("released <tag>")} as fixed is read from the ledger's status values, not stated by the procedure. ${refs([FL + ":9"])}</li>
-            <li>${derived} The procedure also names an "open" ledger concept; the ledger as written holds none (a concept under response is in a draft advisory, which the scan does not see). ${refs([DEEP + ":34", FL + ":9", RUN + ":288-292"])}</li>
+            <li>The two rows follow the procedure's ledger rules. ${refs([DEEP + ":36", DEEP + ":37"])}</li>
+            <li>Every ledger row holds a final status, so a concept whose response is still under way has no row, and is reported like any other finding. ${refs([DEEP + ":34", FL + ":9"])}</li>
             <li>Only a Security Response Run's ${c("close")} writes the ledger, or the maintainer by hand. ${refs([FL + ":3", "GLOSSARY.md (Security Response Run)"])}</li>
             <li>Triage never edits it: its outcome carries a proposed row. ${refs([TRI + ":21"])}</li>
-            <li>The audit and the Deep scan never write it: no field or flag says which concept reproduced. ${refs([DEEP + ":38"])}</li>
+            <li>The audit and the Deep scan never write it: no field or flag says which concept reproduced. ${refs([DEEP + ":39"])}</li>
           </ul>`,
   ),
   panel(
@@ -408,9 +402,9 @@ const reference = [
     "Verification run, in three lines",
     "how is a fix checked?",
     `          <ul>
-            <li>A confirm-only Deep scan on a fix branch: it takes a finding file and re-attempts each Reproduction. ${refs([DEEP + ":40-42", "GLOSSARY.md (Verification run)"])}</li>
-            <li>It reports no new findings. ${refs([DEEP + ":40-42"])}</li>
-            <li>Its report never leaves the maintainer's machine. ${refs([DEEP + ":40-42"])}</li>
+            <li>A confirm-only Deep scan on a fix branch: it takes a finding file and re-attempts each Reproduction. ${refs([DEEP + ":41-43", "GLOSSARY.md (Verification run)"])}</li>
+            <li>It reports no new findings. ${refs([DEEP + ":41-43"])}</li>
+            <li>Its report never leaves the maintainer's machine. ${refs([DEEP + ":41-43"])}</li>
           </ul>`,
   ),
   panel(

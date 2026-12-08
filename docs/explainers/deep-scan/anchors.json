@@ -355,11 +355,11 @@
     },
     "skills/security-audit/DEEP.md:24": {
       "file": "skills/security-audit/DEEP.md",
-      "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `seed`, `start` and `ready`; do not run them again."
+      "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `start`, `ready` and `seed`; do not run them again."
     },
     "skills/security-audit/DEEP.md:24-28": {
       "file": "skills/security-audit/DEEP.md",
-      "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `seed`, `start` and `ready`; do not run them again.",
+      "start": "2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `start`, `ready` and `seed`; do not run them again.",
       "end": "6. Write the report early and update it as each finding lands. A limit may end the run at any time, and the launcher then delivers the report as it stands, so a finding that is not yet in the report is lost. Trace each finding to a `file:line` Location. When tracing fails, the Location is the entry point, and `Notes` says the code site was not pinned down. Put a question you could not settle from your own knowledge and the repository under `Open questions`, phrased so the maintainer can answer it by adding grounding. Never write the `Stopped:` line: the launcher adds it."
     },
     "skills/security-audit/DEEP.md:25": {
@@ -389,21 +389,21 @@
     },
     "skills/security-audit/DEEP.md:34": {
       "file": "skills/security-audit/DEEP.md",
-      "start": "- An open concept: skip it as a finding. Say in the report's `Notes` whether it reproduced, as evidence for the response under way."
-    },
-    "skills/security-audit/DEEP.md:35": {
-      "file": "skills/security-audit/DEEP.md",
-      "start": "- A `rejected` or `accepted-risk` concept: report it again only when reproduced, marked as reopening that decision."
+      "start": "Every ledger row holds a final status, so a concept whose response is still under way has no row and is reported like any other finding."
     },
     "skills/security-audit/DEEP.md:36": {
       "file": "skills/security-audit/DEEP.md",
-      "start": "- A fixed concept: report it again only when reproduced, as a regression."
+      "start": "- A `rejected` or `accepted-risk` concept: report it again only when reproduced, marked as reopening that decision."
     },
-    "skills/security-audit/DEEP.md:38": {
+    "skills/security-audit/DEEP.md:37": {
       "file": "skills/security-audit/DEEP.md",
-      "start": "The public findings ledger gains nothing from a Deep scan: no field or flag says which concept reproduced. Only triage updates the ledger, as in `full`."
+      "start": "- A `fixed` or `released <tag>` concept: report it again only when reproduced, as a regression."
     },
-    "skills/security-audit/DEEP.md:40-42": {
+    "skills/security-audit/DEEP.md:39": {
+      "file": "skills/security-audit/DEEP.md",
+      "start": "The public findings ledger gains nothing from a Deep scan: no field or flag says which concept reproduced. Only a Security Response Run's `close`, or the maintainer by hand, writes the ledger; `security-finding-triage` never edits it."
+    },
+    "skills/security-audit/DEEP.md:41-43": {
       "file": "skills/security-audit/DEEP.md",
       "start": "## Verification run",
       "end": "The launcher may instead hand you a finding file, for a Verification run on the maintainer's fix branch. It is confirm-only. Run steps 1 and 2 of the procedure as written, so a Verification run never runs from the host either. Then, instead of steps 3 to 5 (no `full` walk and no exploration), for each finding in the file (concept id, Location, Observation), re-attempt its Reproduction and report `Reproduced: yes` (the fix does not hold) or `no` (it holds), each with a reason, in the Verification-run variant of the report format, written early as step 6 says. Report no new findings. The report stays on the maintainer's machine: no advisory, comment or ledger note."
@@ -421,6 +421,11 @@
     "skills/security-audit/report-format.md:29-41": {
       "file": "skills/security-audit/report-format.md",
       "start": "```markdown",
+      "end": "```"
+    },
+    "skills/security-audit/report-format.md:45-53": {
+      "file": "skills/security-audit/report-format.md",
+      "start": "Optional closing section:",
       "end": "```"
     },
     "skills/security-audit/report-format.md:59": {
@@ -450,10 +455,10 @@
       "file": "skills/security-audit/report-format.md",
       "start": "- `yes`: the Observation follows. It names the location, the attacker's position, the kind of input in words and the effect seen. It never holds payload values, encoded strings, exact requests, command sequences or timing tricks: a maintainer can understand the finding and check a fix from it, but cannot paste it into anything."
     },
-    "skills/security-audit/report-format.md:83-91": {
+    "skills/security-audit/report-format.md:83-89": {
       "file": "skills/security-audit/report-format.md",
       "start": "After the findings, always (write `None.` when empty):",
-      "end": "In `### Notes`, each skipped open ledger concept says whether it reproduced."
+      "end": "```"
     },
     "skills/security-audit/SKILL.md:31": {
       "file": "skills/security-audit/SKILL.md",
@@ -483,11 +488,6 @@
     "skills/security-response/RUN.md:288": {
       "file": "skills/security-response/RUN.md",
       "start": "`security-response close` writes the findings ledger once, through one public pull request the human merges, and the run closes only when those lines are on `main`. The ledger is the run's only public projection: nothing else in the run folder leaves the machine."
-    },
-    "skills/security-response/RUN.md:288-292": {
-      "file": "skills/security-response/RUN.md",
-      "start": "`security-response close` writes the findings ledger once, through one public pull request the human merges, and the run closes only when those lines are on `main`. The ledger is the run's only public projection: nothing else in the run folder leaves the machine.",
-      "end": "A run is closable only when every row and every advisory is final ([Final](#final)). `next` then recommends `close`: Waiting on you holds one item, `Run security-response close to preview the ledger lines`, below any contradicted-final entry not yet acknowledged ([Final rows and advisories](#final-rows-and-advisories)), and Next (agent) reads `nothing until one of the above lands`. Nothing closes on its own."
     },
     "skills/security-response/RUN.md:292-298": {
       "file": "skills/security-response/RUN.md",

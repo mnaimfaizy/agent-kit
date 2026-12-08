@@ -598,7 +598,7 @@ export const DATA = {
           actor: "agent",
           caption: "Rejected or accepted-risk returns only if reproduced, as reopening.",
           delta: [{ zone: "sandbox", key: "candB", value: "skipped: rejected, not reproduced" }],
-          refs: [DEEP + ":35", RF + ":74"],
+          refs: [DEEP + ":36", RF + ":74"],
         },
         {
           id: "ledger-3",
@@ -606,7 +606,7 @@ export const DATA = {
           actor: "agent",
           caption: "A fixed concept returns only if reproduced, as a regression.",
           delta: [],
-          refs: [DEEP + ":36"],
+          refs: [DEEP + ":37"],
         },
         {
           id: "ledger-4",
@@ -772,7 +772,7 @@ export const DATA = {
           actor: "person",
           caption: "A Deep scan adds nothing to the ledger: no reproduced flag, ever.",
           delta: [],
-          refs: [DEEP + ":38"],
+          refs: [DEEP + ":39"],
           detail: {
             note: "The next Deep scan reads this ledger with the brief, and it decides what that scan skips, reopens or flags as a regression.",
           },
@@ -789,7 +789,7 @@ export const DATA = {
       choices: ["Reports it as a new finding", "Skips it", "Reports it as reopening the decision"],
       correct: 1,
       why: "A rejected concept comes back only when reproduced; otherwise the human decision stands.",
-      refs: [DEEP + ":35"],
+      refs: [DEEP + ":36"],
     },
   ],
   halts: [
@@ -968,7 +968,7 @@ export const DATA = {
       title: "Example finding B (an example, not a real finding)",
       shape:
         "Reproduced: no, with a one-line reason\nits concept id matches a ledger row with Status rejected\n→ skipped: the human decision stands",
-      refs: [DEEP + ":35", RF + ":74"],
+      refs: [DEEP + ":36", RF + ":74"],
     },
     "sandbox:low": {
       title: "Below the Medium floor",
@@ -978,7 +978,7 @@ export const DATA = {
     "sandbox:report": {
       title: "Report file",
       shape: `${SB.report}\n## Security audit report\n- **Mode:** deep\n- **Scope:** …\n- **Date:** …\n- **Max severity:** …\n- **Finding count:** …\n- **Stopped:** ${M.deepScanStoppedValues.join(" | ")}   (only when a limit fired; the launcher adds it)\nthen the findings, then ### Open questions, then ### Notes`,
-      refs: [RF + ":11-17", RF + ":61-65", RF + ":83-91"],
+      refs: [RF + ":11-17", RF + ":61-65", RF + ":45-53", RF + ":83-89"],
     },
   },
 };
