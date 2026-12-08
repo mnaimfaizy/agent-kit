@@ -118,6 +118,7 @@ const EXAMPLE = {
     merge: "gh pr merge <n> --merge",
   },
   regate: ["uv run pytest", "npm test"],
+  verification: { route: "full" },
   skills: { implement: "tdd", triage: "triage", review: "code-review" },
   triage_labels: "docs/agents/triage-labels.md",
   models: {

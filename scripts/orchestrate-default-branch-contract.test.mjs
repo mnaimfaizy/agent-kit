@@ -146,6 +146,18 @@ describe("SKILL.md: what the check reads and what each outcome does", () => {
     assert.match(DEFAULT_BRANCH_CHECK, /strict rule or not/);
   });
 
+  it("re-gates the merge result under either verification route, since no CI runs on it", () => {
+    for (const [name, text] of [
+      ["SKILL.md", DEFAULT_BRANCH_CHECK],
+      ["CONFIG.md", section(CONFIG, "### `verification`")],
+    ])
+      assert.match(
+        text,
+        /merge commit is built locally and never pushed, so no CI runs on it/,
+        name,
+      );
+  });
+
   it("writes the Default branch line at each check", () => {
     assert.match(DEFAULT_BRANCH_CHECK, /rewrite the board's `Default branch` line/);
   });
