@@ -655,7 +655,7 @@ ${block(["R1", "tests passed locally"])}
 
 describe("publish: a summary or note over its cap", () => {
   const CUT = "… [cut by Agent-kit]";
-  /** `length` characters in all, as they stand in the report. */
+  /** A run of `char` cut to the cap: 500 characters in all, ending in the mark. */
   const cut = (char) => `${char.repeat(500 - CUT.length)}${CUT}`;
 
   it("shortens a note to the cap, with a mark, and publishes the rest", () => {
