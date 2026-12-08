@@ -8,7 +8,7 @@ Requirements: [uv](https://docs.astral.sh/uv/) ≥ 0.9, Node.js ≥ 22 (`.nvmrc`
 
 ```bash
 uv sync                      # Python 3.12 venv + pytest, pyyaml, ruff, pre-commit
-npm ci                       # prettier
+npm ci                       # prettier and playwright (browser setup under Checks)
 uv run pre-commit install    # run the lint hooks on every commit
 ```
 
@@ -32,6 +32,8 @@ Everything CI runs, locally:
 | All lint hooks at once   | `uv run pre-commit run --all-files`                                                                 |
 
 The full suites are slow locally, much slower on Windows than on CI's Linux, because many tests start real `git` processes. While you work, run only the suites your change touches, and leave the full run to CI: `node --test scripts/cli-deep-scan-*.test.mjs`, `node --test --test-name-pattern='<test name>' <file>`, `uv run pytest scripts/<area>-contract.test.py -k <name>`. `node --test` runs files in parallel but the tests within one file one after another, so split a suite that grows into one long file (as the `cli-deep-scan-*` suites share `cli-deep-scan-fixtures.mjs`).
+
+CI installs Playwright's Chromium and requires it for the Portable skill suites. To run all Manual QA suites with the same browser requirement on Linux, run `npx --no-install playwright install --with-deps chromium` after `npm ci`, then run `AGENT_KIT_REQUIRE_CHROMIUM=1 node --test tests/skills/manual-qa/*.test.mjs`.
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on every PR and push to `main`: **Tests**, **Lint and format**, **Internal links**. External links are checked weekly by [links.yml](.github/workflows/links.yml), which opens a tracking issue on failure. The live tier of the Harness adapter tests, [harness-live.yml](.github/workflows/harness-live.yml), reports a **Harness live** check on every PR: it runs each pinned harness against the kit's stub model under gVisor, one parallel job per harness, when a change touches the CLI's source, the Harness images or the live tier itself, and also runs weekly on `main`, where a failure opens an issue ([A failed Guard probe](docs/cutting-releases.md#a-failed-guard-probe)).
 
