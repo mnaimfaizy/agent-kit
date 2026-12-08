@@ -254,6 +254,18 @@ describe("the glossary and DESIGN.md", () => {
 });
 
 describe("docs/orchestrate.md and CONFIG.md", () => {
+  it("re-gates the merge result under either verification route, since no CI runs on it", () => {
+    for (const [name, text] of [
+      ["SKILL.md", DEFAULT_BRANCH_CHECK],
+      ["CONFIG.md", section(CONFIG, "### `verification`")],
+    ])
+      assert.match(
+        text,
+        /merge commit is built locally and never pushed, so no CI runs on it/,
+        name,
+      );
+  });
+
   it("the guide's `--status` row says it runs the check and writes nothing", () => {
     const line = DOCS.split("\n").find((l) => l.startsWith("| `/orchestrate --status [<run>]`"));
     assert.ok(line, "the `--status` row exists");

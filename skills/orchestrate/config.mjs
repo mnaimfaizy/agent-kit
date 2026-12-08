@@ -261,6 +261,9 @@ export const LAND_REFUSALS = /** @type {const} */ ([
 /** `regate` as a mapping: the commands, and the tests that fail on the default branch too. */
 export const REGATE_KEYS = /** @type {const} */ (["commands", "allowed_failures"]);
 export const ALLOWED_FAILURE_KEYS = /** @type {const} */ (["test", "reason"]);
+export const VERIFICATION_KEYS = /** @type {const} */ (["route"]);
+/** `verification.route`: whether the Chief of Staff re-gates each head itself, or CI on it stands in. */
+export const VERIFICATION_ROUTES = /** @type {const} */ (["full", "delegation-and-ci"]);
 export const SPEC_KEYS = /** @type {const} */ (["landing", "integration_branch"]);
 export const LANDINGS = /** @type {const} */ (["ask", "integration-branch", "per-ticket"]);
 
@@ -333,6 +336,7 @@ export const DEFAULTS = Object.freeze({
   review: "settled",
   qa: "none",
   review_workflow: "detect",
+  verification_route: "full",
   landing: "ask",
   integration_branch: "orchestrate/spec-<n>",
   tracker: "detect",
@@ -1024,6 +1028,15 @@ export const SECTIONS = {
       }
     });
   },
+  verification(sink, value) {
+    if (!isMapping(value)) return sink.add("verification", "expected a mapping");
+    unknownKeys(sink, value, "verification", VERIFICATION_KEYS);
+    if (
+      given(sink, value, "route", "verification.route") &&
+      !VERIFICATION_ROUTES.includes(value.route)
+    )
+      sink.add("verification.route", `expected one of: ${VERIFICATION_ROUTES.join(", ")}`);
+  },
   skills(sink, value) {
     stringMapping(sink, value, "skills", SKILL_KEYS);
   },
@@ -1433,6 +1446,7 @@ export function effectiveConfig(config) {
     routes: pick(routes, ROUTE_KEYS),
     regate: regateCommands(config.regate),
     regate_allowed_failures: regateAllowed(config.regate),
+    verification: { route: section("verification").route ?? DEFAULTS.verification_route },
     skills: pick(section("skills"), SKILL_KEYS),
     triage_labels: triageLabels(config.triage_labels),
     models: pick(section("models"), MODEL_KEYS),
