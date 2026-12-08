@@ -262,6 +262,7 @@ describe("examples/orchestrate.config.yml", () => {
       ...sub("ready_to_merge", config.READY_KEYS),
       ...sub("spec", config.SPEC_KEYS),
       ...sub("regate", config.REGATE_KEYS),
+      ...sub("verification", config.VERIFICATION_KEYS),
       ...sub("regate.allowed_failures", config.ALLOWED_FAILURE_KEYS),
     ];
     // Each section the reader resolves to a mapping of values (all but
