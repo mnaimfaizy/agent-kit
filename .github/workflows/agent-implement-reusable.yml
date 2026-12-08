@@ -602,9 +602,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in implement-branch.mjs implement-publish.mjs; do
-            if [ ! -f ".github/agent-runtime/$file" ]; then
-              echo "::error title=Missing kit files::.github/agent-runtime/$file is missing; copy .github/agent-runtime/ from the same tag as the workflow pin."
+          # sweep.mjs is the pull request runner the draft-pr job opens through.
+          for file in agent-runtime/implement-branch.mjs agent-runtime/implement-publish.mjs agent-factory/sweep.mjs; do
+            if [ ! -f ".github/$file" ]; then
+              echo "::error title=Missing kit files::.github/$file is missing; copy .github/${file%/*}/ from the same tag as the workflow pin."
               exit 1
             fi
           done
@@ -1764,8 +1765,9 @@ jobs:
           bash .github/agent-pipeline/open-draft-pr.sh "$ISSUE" "$BASE" "$BRANCH"
 
   # The one way a pull request opens on the Launcher's path: always a draft,
-  # from the trusted commit's script, after the verify commands passed. A failed
-  # verify leaves the pushed branch for a human to inspect.
+  # from the trusted commit's script and through the Kit-owned runner (ADR 0050),
+  # after the verify commands passed. A failed verify leaves the pushed branch
+  # for a human to inspect.
   draft-pr:
     needs: [prepare, publish, verify]
     # Not in the Factory: its publish job opens the pull request.
@@ -1784,6 +1786,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The runner proves the branch's merge base from its history.
+          fetch-depth: 0
           persist-credentials: false
 
       # The Consumer's own GitHub App (ADR 0026): a token for this repository
@@ -1802,7 +1806,7 @@ jobs:
         id: open
         env:
           GH_TOKEN: ${{ github.token }}
-          # Opens the pull request, and nothing else; empty without an App.
+          # The runner's token, which opens the pull request; empty without an App.
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           ISSUE: ${{ inputs.issue_number }}
           BASE: ${{ inputs.base_branch }}
