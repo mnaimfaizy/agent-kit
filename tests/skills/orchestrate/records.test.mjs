@@ -3774,6 +3774,12 @@ describe("dashboard: the Repository switcher and the pages", () => {
     assert.match(all, /data-kpi="merge-rate"[^>]*><b>\d+%<\/b>/);
     assert.match(all, /data-kpi="merge-rate"[^>]*><b>75%<\/b>/);
     assert.match(all, /data-kpi="steps-per-run"/);
+    assert.match(all, /data-chart="avoidable-trend"/);
+    assert.match(all, /data-kpi="top-cause"[\s\S]*?class="chip cause c-/);
+    const chart = all.split('data-chart="repositories"')[1];
+    for (const ns of [NS_A, NS_B]) assert.match(chart.split("</svg>")[0], new RegExp(ns));
+    assert.match(all, /data-table="recent-runs"/);
+    assert.match(all, /data-tree/);
   });
 
   it("leaves an analysed run out of the merge rate, and draws its outcome as done", async () => {
@@ -3789,13 +3795,9 @@ describe("dashboard: the Repository switcher and the pages", () => {
       all,
       /data-kpi="merge-rate"[^>]*><b>75%<\/b><span>of building runs merged<\/span>/,
     );
-    assert.equal(STATUS_ROLES.analysed, "done");
-    assert.match(all, /data-chart="avoidable-trend"/);
-    assert.match(all, /data-kpi="top-cause"[\s\S]*?class="chip cause c-/);
-    const chart = all.split('data-chart="repositories"')[1];
-    for (const ns of [NS_A, NS_B]) assert.match(chart.split("</svg>")[0], new RegExp(ns));
-    assert.match(all, /data-table="recent-runs"/);
-    assert.match(all, /data-tree/);
+    // The run's row in Recent runs draws its outcome as a done pill.
+    const row = all.split("/run/2026-11-04-tickets-3/")[1].split("</tr>")[0];
+    assert.match(row, /<span class="state ak-pill ak-role-done">analysed<\/span>/);
   });
 
   it("has an Avoidable tile, summed from the Run Records' summaries, in neutral colours", async () => {

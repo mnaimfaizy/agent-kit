@@ -1,0 +1,14 @@
+{"at":"2026-11-28T09:00:00Z","kind":"run-opened","actor":"chief-of-staff","repo":"github.com/demo-org/demo-api","tracker":"github","run_kind":"tickets","team":false,"tickets":[60,61],"harness":"claude-code-desktop","support_level":"verified","decision_authority":"relay"}
+{"at":"2026-11-28T09:00:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w1","step_kind":"plan-approval","cause":"by-design","how":"chat"}
+{"at":"2026-11-28T09:04:00Z","kind":"wait-closed","actor":"human","wait_id":"w1"}
+{"at":"2026-11-28T09:04:00Z","kind":"plan-approved","actor":"human"}
+{"at":"2026-11-28T09:05:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d60","issue":60,"delegation_kind":"analysis","executor":"sub-agent","model":"default","start_route":"direct"}
+{"at":"2026-11-28T09:05:00Z","kind":"delegation-started","actor":"chief-of-staff","delegation":"d61","issue":61,"delegation_kind":"analysis","executor":"sub-agent","model":"default","start_route":"direct"}
+{"at":"2026-11-28T09:30:00Z","kind":"delegation-ended","actor":"chief-of-staff","delegation":"d60","outcome":"analysis-delivered"}
+{"at":"2026-11-28T09:35:00Z","kind":"delegation-ended","actor":"chief-of-staff","delegation":"d61","outcome":"analysis-delivered"}
+{"at":"2026-11-28T09:36:00Z","kind":"decision-request","actor":"chief-of-staff","delegation":"d60","id":"dr1"}
+{"at":"2026-11-28T09:36:00Z","kind":"wait-opened","actor":"chief-of-staff","wait_id":"w2","delegation":"d60","step_kind":"close-out","cause":"by-design","how":"chat"}
+{"at":"2026-11-28T09:50:00Z","kind":"wait-closed","actor":"human","wait_id":"w2","covers":["dr1"]}
+{"at":"2026-11-28T09:52:00Z","kind":"write","actor":"chief-of-staff","write_kind":"move-label","as_human":true}
+{"at":"2026-11-28T09:52:00Z","kind":"write","actor":"chief-of-staff","write_kind":"move-label","as_human":true}
+{"at":"2026-11-28T09:55:00Z","kind":"run-closed","actor":"chief-of-staff","outcome":"analysed"}
