@@ -11,10 +11,13 @@
 //      a push is a bundle the engine reads as git objects, checks against the plan's
 //      Allowed paths and pushes, the pull request gets `Closes #n` and the Rulings
 //      block, a reply goes to a review thread. A refused entry comes back in the next
-//      Snapshot with its reason and is never an Attempt.
+//      Snapshot with its reason and is never an Attempt. The pull request is written
+//      through the Kit-owned runner (ADR 0050), whose refusal comes back the same way.
+//      A failed `gh` call is tried again on every pump; any other refusal after a new push.
 //   4. the Stage ends on the `result` entry:
 //        done       a verified head: pushed, a pull request that closes the issue, green
-//                   CI on that head, and the re-gate passed (the engine re-reads it all)
+//                   CI on that head, the re-gate passed (the engine re-reads it all), and no
+//                   pull request write refused or held back is pending
 //        questions  a Decision Request tagged with the Claim; the sweep releases the
 //                   Claim `question`, which is not an Attempt
 //        failed, or no result at all    a build-failed note: one failed Attempt
@@ -31,6 +34,7 @@ import { checkOutbox } from "../outbox/check.mjs";
 import { renderBuildFailure, renderBuildQuestions } from "./notes.mjs";
 import { factoryPullRequestText } from "./pull-request.mjs";
 import { buildSnapshot } from "../snapshot/write.mjs";
+import { PullRequestRefusal } from "../../pull-request/runner.mjs";
 
 export const BUILD_PUMP_MS = 15_000;
 /** A refusal stays in the Snapshot for this many sweeps, so a Chief of Staff that reads between two writes still sees it. */
@@ -138,6 +142,9 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       rulings: [],
       delegations: new Map(),
       pushedHead: null,
+      written: false,
+      // The pull request write refused or held back, until one holds: `{ from, record, passing, head }`.
+      unwritten: null,
       result: null,
       regate: "",
     };
@@ -232,15 +239,59 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       state.delegations.set(id, entry);
     };
 
-    const syncPullBody = (pull, title, body) => {
+    // Opens the pull request or rewrites it. `from` is the Outbox entry that asked for it.
+    const syncPullBody = ({ title, body }, from) => {
       const text = factoryPullRequestText({
         issue: issueNumber,
         result: { title, body },
         rulings: state.rulings,
       });
-      if (pull) host.editPullBody(pull.number, text.body);
-      else host.openPull({ branch, base: base.branch, ...text });
       state.pullText = { title, body };
+      // The body on GitHub may lack a Ruling while a write is held back, so no head verifies until
+      // one holds. A retry that fails the same way keeps its entry's record; a new entry gets its own.
+      const hold = (why, passing) => {
+        const when = passing ? "on its next pump" : "after a new push or `pr` entry";
+        const reason = `${why}; the engine tries again ${when}`;
+        const listed = state.unwritten?.from === from ? state.unwritten.record : null;
+        const record = listed?.reason === reason ? listed : refuse(from, reason);
+        record.sweep = state.sweep;
+        state.unwritten = { from, record, passing, head: state.pushedHead };
+      };
+      // A rewrite waits for its pull request: closed or retargeted, the runner would open another.
+      if (state.written && readPull()?.base !== base.branch) {
+        return hold("the pull request is closed or has another base", true);
+      }
+      try {
+        host.writePull({
+          branch,
+          base: base.branch,
+          baseSha: base.sha,
+          head: state.pushedHead,
+          ...text,
+        });
+        state.unwritten = null;
+        state.written = true;
+      } catch (error) {
+        if (!(error instanceof PullRequestRefusal)) throw error;
+        // Only a failed `gh` call can clear with nothing changed.
+        hold(error.message, error.message.startsWith("gh "));
+      }
+    };
+
+    const retryPullWrite = () => {
+      const pending = state.unwritten;
+      if (!pending) return;
+      // One record, listed for as long as the write is pending.
+      pending.record.sweep = state.sweep;
+      if (!pending.passing && pending.head === state.pushedHead) return;
+      syncPullBody(state.pullText, pending.from);
+    };
+
+    const refuse = ({ index, kind, file }, reason) => {
+      const record = { index, kind, reason, sweep: state.sweep, file };
+      state.refusals.push(record);
+      ctx.log?.(`#${issueNumber} outbox ${file} refused: ${reason}`);
+      return record;
     };
 
     /** Reads each new Outbox entry, checks it and acts on what it accepts. */
@@ -261,7 +312,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         entries.push(parsed);
         origin.push(name);
       }
-      if (entries.length === 0) return;
+      if (entries.length === 0) return retryPullWrite();
       const pull = readPull();
       const bundlePaths = {};
       for (const e of entries) {
@@ -284,17 +335,11 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         resulted: state.result !== null,
       });
       for (const r of refused) {
-        state.refusals.push({
-          index: r.index,
-          kind: r.kind,
-          reason: r.reason,
-          sweep: state.sweep,
-          file: origin[r.index],
-        });
-        ctx.log?.(`#${issueNumber} outbox ${origin[r.index]} refused: ${r.reason}`);
+        refuse({ index: r.index, kind: r.kind, file: origin[r.index] }, r.reason);
       }
-      let rulingsChanged = false;
+      let ruled = null;
       let prText = null;
+      let ending = null;
       for (const { entry, index } of accepted) {
         switch (entry.kind) {
           case "delegate":
@@ -325,18 +370,18 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
             ) {
               state.pushedHead = entry.head;
             } else {
-              state.refusals.push({
-                index,
-                kind: "push",
-                reason: "the bundle's tip is not the head the push names, or git refused it",
-                sweep: state.sweep,
-                file: origin[index],
-              });
+              refuse(
+                { index, kind: "push", file: origin[index] },
+                "the bundle's tip is not the head the push names, or git refused it",
+              );
             }
             break;
           }
           case "pr":
-            prText = { title: entry.title, body: entry.body };
+            prText = {
+              text: { title: entry.title, body: entry.body },
+              from: { index, kind: "pr", file: origin[index] },
+            };
             break;
           case "reply": {
             const p = readPull();
@@ -352,20 +397,24 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
               reason: entry.reason,
               evidence: entry.evidence,
             });
-            rulingsChanged = true;
+            ruled = { index, kind: "ruling", file: origin[index] };
             break;
           case "result":
-            state.result = entry;
-            state.regate = entry.regate === "passed" ? "passed" : state.regate;
+            ending = { entry, from: { index, kind: "result", file: origin[index] } };
             break;
         }
       }
-      // The pull request: opened by a `pr` entry, and its body rebuilt (Closes #n and the
-      // Rulings block) whenever either changes.
-      if (prText && state.pushedHead !== null) syncPullBody(readPull(), prText.title, prText.body);
-      else if (rulingsChanged) {
-        const p = readPull();
-        if (p && state.pullText) syncPullBody(p, state.pullText.title, state.pullText.body);
+      // The pull request: opened by a `pr` entry, and rewritten (title, and the body with
+      // Closes #n and the Rulings block) on a later one or a Ruling.
+      if (prText && state.pushedHead !== null) syncPullBody(prText.text, prText.from);
+      else if (ruled && state.pullText) syncPullBody(state.pullText, ruled);
+      else retryPullWrite();
+      // Judged after this pump's writes: a `done` while one is pending comes back like any other.
+      if (ending?.entry.result === "done" && state.unwritten) {
+        refuse(ending.from, "done waits: a pull request write is pending; write it again after");
+      } else if (ending) {
+        state.result = ending.entry;
+        state.regate = ending.entry.regate === "passed" ? "passed" : state.regate;
       }
     };
 
@@ -458,6 +507,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         pull.head === result.head &&
         pull.head === state.pushedHead &&
         pull.closes &&
+        !state.unwritten &&
         pull.ci === "SUCCESS" &&
         state.regate === "passed";
       if (verified) {

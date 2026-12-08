@@ -461,7 +461,7 @@ describe("publish: the Review report", () => {
   });
 });
 
-describe("publish: the Review result and severity (ADR 0035, ADR 0053)", () => {
+describe("publish: the Review result and severity (ADR 0035, ADR 0054)", () => {
   const HEADER =
     /^<!-- agent-kit-review v=1 result=(pass|fail) head=([0-9a-f]{40}) blocking=(\d+) -->$/m;
   const fresh = [

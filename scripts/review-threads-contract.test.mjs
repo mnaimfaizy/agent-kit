@@ -364,7 +364,7 @@ describe("the open-threads block", () => {
   });
 });
 
-describe("the Review report's result, severity and footer (ADR 0035, ADR 0053)", () => {
+describe("the Review report's result, severity and footer (ADR 0035, ADR 0054)", () => {
   const HEAD = "a".repeat(40);
   const entry = (axis, severity, n) => ({
     axis,

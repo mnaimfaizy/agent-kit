@@ -24,7 +24,7 @@
  *                  and the replies. Over a cap, or naming a thread that is not
  *                  one of the reviewer's open ones, nothing is published.
  *                  The report opens with its strict header (ADR 0035, ADR
- *                  0053): the Review result, the head and the count of open
+ *                  0054): the Review result, the head and the count of open
  *                  Blocking findings. `--factory` changes only what the report
  *                  says happens next
  *   status         the run's one status comment: `status start`, and
@@ -75,7 +75,7 @@ const IDENTITY = reviewerIdentity();
 const VERDICT_MARKER_LINE = /^<!-- address-pr-review verdict=(fixed|addressed|declined) -->$/;
 
 /**
- * A Finding's severity (ADR 0053), which the kit alone writes: the first line of
+ * A Finding's severity (ADR 0054), which the kit alone writes: the first line of
  * a thread's first comment, and the whole of a reply that changes it. Agent text
  * is neutralised, so it can carry neither.
  */
@@ -169,7 +169,7 @@ export function reviewerThreads(threads, who = IDENTITY) {
     );
     let verdict = null;
     let repliedAfter = false;
-    // The marked severity, else the rule before marks (ADR 0053): `nit:` first.
+    // The marked severity, else the rule before marks (ADR 0054): `nit:` first.
     let severity = rootSeverity(root.body) ?? (isNitBody(root.body) ? "nit" : "blocking");
     for (const reply of replies) {
       // A severity change is the reviewer's, but it is no disagreement with a Verdict.
@@ -710,7 +710,7 @@ function threadSummary(body) {
  * The Review report, from the entries as their threads stand: `{ axis,
  * severity, path, line, url, summary }`, the counted threads no entry names
  * (`stillOpen`: `{ severity, url, body, verdict }`), and the result's notes. The
- * kit writes every line around the agent's summaries and notes (ADR 0053).
+ * kit writes every line around the agent's summaries and notes (ADR 0054).
  */
 export function renderReport({
   entries,
@@ -780,7 +780,7 @@ export function renderReport({
 /**
  * Whether a thread's first comment is a nit by the rule before severity marks:
  * its first line, after the kit's own "moved here" note, starts `nit:` (ADR
- * 0053 keeps it for threads that carry no mark).
+ * 0054 keeps it for threads that carry no mark).
  */
 export function isNitBody(body) {
   let text = String(body ?? "")

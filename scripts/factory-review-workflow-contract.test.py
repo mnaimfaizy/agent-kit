@@ -11,7 +11,7 @@
 - with the input on, a harness on claude-code-action is refused before the agent
   starts, the reviewer is told the merge gate reads its result, and the publish
   job passes `--factory`, so the Review report says the merge gate decides. The
-  severity rule is the Launcher's, in every review's brief (ADR 0053).
+  severity rule is the Launcher's, in every review's brief (ADR 0054).
 
 Two seams: each workflow parsed as YAML, and a step's own script run under bash.
 """
@@ -167,7 +167,7 @@ def test_the_factory_rule_is_in_the_brief_only_for_the_factory() -> None:
     guard = run.index('if [ "${FACTORY:-}" = true ]')
     rule = run.index("FACTORY_RULES")
     assert guard < rule and "the merge gate reads it" in run[rule:]
-    # Severity is the result file's field now, in the Launcher's own brief (ADR 0053).
+    # Severity is the result file's field now, in the Launcher's own brief (ADR 0054).
     assert "`nit:`" not in run
     # The rule sits after the Launcher's own rules, so today's text is untouched.
     assert run.index("LAUNCHER_RULES") < guard

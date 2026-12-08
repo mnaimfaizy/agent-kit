@@ -56,7 +56,7 @@ export const stoppedNote = () => "partial, so nothing of it is to be published";
 export const PROMPT = `Read the review brief at ${BRIEF_PATH} and follow it exactly. Write your whole review as JSON to the result path it names, and put no finding, file content or review text in your answer.\n`;
 
 const AXES = Object.freeze(["standards", "spec", "correctness"]);
-/** A Finding's severity (ADR 0053). */
+/** A Finding's severity (ADR 0054). */
 const SEVERITIES = Object.freeze(["blocking", "nit"]);
 
 /**

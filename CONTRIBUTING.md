@@ -245,7 +245,7 @@ EOF
 
 ## Pull requests
 
-- Branch from `main`; use [Conventional Commits](https://www.conventionalcommits.org/) (`fix:`, `feat:`, `ci:`, `docs:`, `chore:`).
+- Branch from `main`; commit with the [commit-change skill](.agents/skills/commit-change/SKILL.md) and `node cli/bin/agent-kit.mjs commit --message-file <path>`. Stage paths by name. Use Conventional Commit types `fix`, `feat`, `docs`, `test`, `chore`, `refactor`, `style` or `ci`; a `fix` also needs an `Introduced by #<n>` or `Introduced by unknown: <why>` line. Install hooks with `uv run pre-commit install` first.
 - Open and update them with the Kit-owned runner ([Opening a pull request](#opening-a-pull-request)). Add an `[Unreleased]` CHANGELOG line for anything a Consumer would notice.
 - Security issues: never in a public PR or issue. See [SECURITY.md](SECURITY.md).
 - Changes under the paths in [.github/CODEOWNERS](.github/CODEOWNERS) — everything in `.github/workflows/`, the runtime files, Portable skills, and Caller templates Consumers copy, `scripts/`, the npm CLI (`cli/`), this repository's Threat pack and Scan recipe (`.security/`) and pull request config (`.github/agent-kit/`), and the review/dependency routing files — request review from the maintainer once the PR is marked ready for review (draft PRs, including every pipeline PR, request no one until then).

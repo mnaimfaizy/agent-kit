@@ -2,6 +2,10 @@
 
 How to work on Agent-kit itself: see [CONTRIBUTING.md](CONTRIBUTING.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md).
 
+## Commits
+
+Use the [commit-change skill](.agents/skills/commit-change/SKILL.md); see [contribution instructions](CONTRIBUTING.md).
+
 ## Pull requests
 
 Open and update them only through the Kit-owned runner: [Opening a pull request](CONTRIBUTING.md#opening-a-pull-request).

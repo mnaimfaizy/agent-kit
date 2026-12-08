@@ -18,7 +18,7 @@ The jobs that write the status hold `statuses: write` and run no agent. The reus
 
 ## The strict header
 
-Every Review report the publish job writes carries one line under its title ([ADR 0053](../adr/0053-the-review-result-is-shown-in-the-report-never-as-a-github-approval.md)); with `factory: true` the job runs `review-threads.mjs publish --factory`, which changes only what the report says happens next:
+Every Review report the publish job writes carries one line under its title ([ADR 0054](../adr/0054-the-review-result-is-shown-in-the-report-never-as-a-github-approval.md)); with `factory: true` the job runs `review-threads.mjs publish --factory`, which changes only what the report says happens next:
 
 ```
 <!-- agent-kit-review v=1 result=pass|fail head=<40 hex> blocking=<n> -->

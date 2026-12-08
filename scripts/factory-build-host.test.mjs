@@ -8,15 +8,15 @@ import { createBuildHost } from "../cli/src/factory/build/host.mjs";
 function setup({
   pulls = [],
   checks = { state: "success", contexts: [{ name: "ci", state: "success" }] },
+  mergeBase = "1".repeat(40),
 } = {}) {
   const calls = [];
   const gh = (args, input) => {
     calls.push({ args, input });
-    const url = args[1] ?? "";
+    const url = args[1] === "-X" ? (args[3] ?? "") : (args[1] ?? "");
     if (url.startsWith("repos/o/r/pulls?"))
       return { status: 0, stdout: JSON.stringify(pulls), stderr: "" };
-    if (args[0] === "pr") return { status: 0, stdout: "", stderr: "" };
-    if (url === "repos/o/r/pulls")
+    if (url === "repos/o/r/pulls" || url === "repos/o/r/pulls/9")
       return { status: 0, stdout: JSON.stringify({ number: 9 }), stderr: "" };
     if (url.startsWith("repos/o/r/git/ref/heads/"))
       return { status: 0, stdout: JSON.stringify({ object: { sha: "1".repeat(40) } }), stderr: "" };
@@ -26,6 +26,7 @@ function setup({
   const git = (args, opts) => {
     gitCalls.push({ args, opts });
     if (args.includes("rev-parse")) return { status: 0, stdout: `${"2".repeat(40)}\n`, stderr: "" };
+    if (args[0] === "merge-base") return { status: 0, stdout: `${mergeBase}\n`, stderr: "" };
     if (args.includes("cat-file")) return { status: 0, stdout: "", stderr: "" };
     if (args.includes("rev-list")) return { status: 0, stdout: `${"2".repeat(40)}\n`, stderr: "" };
     if (args.includes("diff-tree")) return { status: 0, stdout: "docs/a.md\0", stderr: "" };
@@ -61,12 +62,21 @@ function setup({
 
 test("the open pull request carries its head, its body and the rollup of its checks", () => {
   const { host } = setup({
-    pulls: [{ number: 9, html_url: "u", body: "Closes #7", head: { sha: "2".repeat(40) } }],
+    pulls: [
+      {
+        number: 9,
+        html_url: "u",
+        body: "Closes #7",
+        head: { sha: "2".repeat(40) },
+        base: { ref: "main" },
+      },
+    ],
   });
   const pull = host.pull("factory/7/attempt-1");
   assert.equal(pull.number, 9);
   assert.equal(pull.ci, "SUCCESS");
   assert.equal(pull.head, "2".repeat(40));
+  assert.equal(pull.base, "main");
   assert.equal(setup().host.pull("factory/7/attempt-1"), null);
 });
 
@@ -121,27 +131,69 @@ test("a push needs the bundle's tip to be the head the entry names, and carries 
   assert.equal(gitCalls.filter((c) => c.opts?.push).length, 1);
 });
 
-test("a body edit goes through a file, never an argument, and the file is removed", () => {
-  const { host, calls, written } = setup();
-  host.editPullBody(9, "Closes #7\n\n<!-- factory:rulings v=1 count=0 -->");
-  const edit = calls.find((c) => c.args?.[0] === "pr");
-  assert.deepEqual(edit.args.slice(0, 5), ["pr", "edit", "9", "--repo", "o/r"]);
-  assert.ok(edit.args.includes("--body-file"));
-  assert.ok(!edit.args.join(" ").includes("Closes"));
-  assert.equal(written.size, 0);
-});
+const BODY = [
+  "## Why\n\nw\n",
+  "## Summary\n\ns\n",
+  "## Changes\n\nc\n",
+  "## Issues\n\nCloses #7\n",
+  "## Test plan\n\nt\n",
+  "## Merge risk\n\n**Reversible:** no — not assessed\n",
+].join("\n");
 
-test("a new pull request is opened ready for review, on the Attempt's branch", () => {
-  const { host, calls } = setup();
-  host.openPull({ branch: "factory/7/attempt-1", base: "main", title: "t", body: "Closes #7" });
-  const open = calls.find((c) => c.args?.[1] === "repos/o/r/pulls");
-  assert.deepEqual(JSON.parse(open.input), {
+const WRITE = {
+  branch: "factory/7/attempt-1",
+  base: "main",
+  baseSha: "1".repeat(40),
+  head: "2".repeat(40),
+  title: "t",
+  body: BODY,
+};
+
+const writes = (calls) => calls.filter((c) => c.input !== undefined);
+
+test("a new pull request is opened through the runner, ready for review, on the Attempt's branch", () => {
+  const { host, calls, gitCalls } = setup();
+  host.writePull(WRITE);
+  assert.deepEqual(
+    writes(calls).map((c) => c.args),
+    [["api", "repos/o/r/pulls", "--input", "-"]],
+  );
+  assert.deepEqual(JSON.parse(writes(calls)[0].input), {
     title: "t",
-    body: "Closes #7",
+    body: BODY,
     head: "factory/7/attempt-1",
     base: "main",
     draft: false,
   });
+  // The merge base is proved against the Stage's base, not the clone's `origin`.
+  assert.deepEqual(gitCalls.find((c) => c.args[0] === "merge-base").args, [
+    "merge-base",
+    "1".repeat(40),
+    "2".repeat(40),
+  ]);
+  assert.ok(!gitCalls.some((c) => c.opts?.push || c.args[0] === "push"), "nothing is pushed");
+});
+
+test("an open pull request is rewritten through the runner, its text on stdin", () => {
+  const { host, calls } = setup({ pulls: [{ number: 9 }] });
+  host.writePull(WRITE);
+  assert.deepEqual(
+    writes(calls).map((c) => c.args),
+    [["api", "-X", "PATCH", "repos/o/r/pulls/9", "--input", "-"]],
+  );
+  assert.deepEqual(JSON.parse(writes(calls)[0].input), { title: "t", body: BODY });
+  assert.ok(!calls.some((c) => c.args?.join(" ").includes("Closes")));
+});
+
+test("the runner's checks stop a write: a body out of shape, or a head not cut from the base", () => {
+  for (const [options, input, reason] of [
+    [{}, { ...WRITE, body: "Closes #7" }, /the body is refused/],
+    [{ mergeBase: "3".repeat(40) }, WRITE, /is not the merge base/],
+  ]) {
+    const { host, calls } = setup(options);
+    assert.throws(() => host.writePull(input), reason);
+    assert.equal(writes(calls).length, 0);
+  }
 });
 
 test("the base is the default branch's head", () => {
