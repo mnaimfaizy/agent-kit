@@ -2,6 +2,8 @@
 
 A **harness** is the agent that runs a Stage. A Stage chooses its harness with `AGENT_KIT_<STAGE>_HARNESS`, else `AGENT_KIT_HARNESS`, else `claude-code` ([the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables)). [Which harness runs each Stage](#which-harness-runs-each-stage) lists the harnesses each Stage runs on, and which of them go through the Launcher.
 
+Through the Launcher, every built-in harness's Stage copy excludes the branch's `.agents/skills` at any depth. Stages read skill text from the trusted default branch. For Claude Code, real Consumer instructions under `.claude/skills/` come from the trusted commit; Kit skill links into `.agents/skills/` are not placed in the copy.
+
 ## Which harness runs each Stage
 
 A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`cli/harnesses.json`](#harnessesjson)); its workflow refuses any other. Every harness but `claude-code` runs through Agent-kit's Launcher ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)); `claude-code` runs on `claude-code-action`, except on the Deep scan, in the kit's own repository and in the Factory's review Stage, where it runs through the Launcher too. Each Stage links to its Launcher path; [Cursor CLI](#cursor-cli) runs there in a weaker form of the Guards.

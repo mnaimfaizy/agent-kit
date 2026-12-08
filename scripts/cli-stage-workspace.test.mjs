@@ -8,6 +8,9 @@ import assert from "node:assert/strict";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { runnerFor } from "../cli/src/exec.mjs";
+import { claudeCode } from "../cli/src/harness/claude-code.mjs";
+import { seedPack } from "../cli/src/stage/workspace.mjs";
 import { copiedIn, git, REAL_KEY, writeTree } from "./cli-deep-scan-fixtures.mjs";
 import { auditRepo, OPENAI_KEY, runStage, workspaceOf } from "./cli-stage-fixtures.mjs";
 
@@ -60,7 +63,7 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
     [
       "claude-code",
       { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY },
-      [".claude/settings.json", ".claude/settings.local.json", ".mcp.json"],
+      [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".agents/skills/s.md"],
     ],
     ["codex", CODEX, [".codex/config.toml", ".agents/plugins/p.json", ".agents/skills/s.md"]],
   ]) {
@@ -84,6 +87,7 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
       "CLAUDE.md": "trusted\n",
       "docs/CLAUDE.md": "trusted docs\n",
       ".claude/rules/r.md": "trusted rule\n",
+      ".claude/skills/own/SKILL.md": "trusted skill\n",
     });
     const trusted = git(dir, "rev-parse", "HEAD");
     commit(dir, {
@@ -92,6 +96,7 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
       "CLAUDE.local.md": "injected\n",
       ".claude/rules/extra.md": "injected\n",
       ".claude/skills/x/SKILL.md": "injected\n",
+      ".claude/skills/own/SKILL.md": "injected\n",
     });
     const res = await runStage(dir, ["--trusted-ref", trusted]);
     assert.equal(res.code, 0, res.text);
@@ -99,6 +104,7 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
     assert.equal(ws["CLAUDE.md"], "trusted\n");
     assert.equal(ws["docs/CLAUDE.md"], "trusted docs\n");
     assert.equal(ws[".claude/rules/r.md"], "trusted rule\n");
+    assert.equal(ws[".claude/skills/own/SKILL.md"], "trusted skill\n");
     for (const path of [
       "src/CLAUDE.md",
       "CLAUDE.local.md",
@@ -108,6 +114,46 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
       assert.equal(ws[path], undefined, path);
     }
     assert.ok(!JSON.stringify(ws).includes("injected"));
+  });
+
+  it("omits changed and linked branch skills from the archive and writing seed", async () => {
+    const dir = auditRepo({
+      ".agents/skills/kit/SKILL.md": "original\n",
+      "pkg/.agents/skills/kit/SKILL.md": "original nested\n",
+      "target.txt": "ordinary content\n",
+    });
+    const trusted = git(dir, "rev-parse", "HEAD");
+    commit(dir, {
+      ".agents/skills/kit/SKILL.md": "edited\n",
+      "pkg/.agents/skills/kit/SKILL.md": "edited nested\n",
+      ".agents/skills/added/SKILL.md": "added\n",
+      "pkg/.agents/skills/added/SKILL.md": "added nested\n",
+    });
+    // Add inert Git symlinks directly to the index, including on Windows hosts.
+    const oid = git(dir, "hash-object", "-w", "target.txt");
+    for (const path of [".agents/skills/link", "pkg/.agents/skills/link"]) {
+      git(dir, "update-index", "--add", "--cacheinfo", `120000,${oid},${path}`);
+    }
+    git(dir, "commit", "-qm", "add links");
+    const head = git(dir, "rev-parse", "HEAD");
+    const res = await runStage(dir, ["--trusted-ref", trusted]);
+    assert.equal(res.code, 0, res.text);
+    const paths = copiedIn(res).map((entry) => entry.name);
+    assert.ok(!paths.some((path) => path.includes(".agents/skills/")));
+    const { checkoutConfig, instructionFiles } = claudeCode();
+    const seed = await seedPack({
+      runner: runnerFor("deep-scan"),
+      root: dir,
+      commit: head,
+      trusted,
+      checkoutConfig,
+      instructionFiles,
+    });
+    for (const prefix of [".agents/skills", "pkg/.agents/skills"]) {
+      for (const suffix of ["kit/SKILL.md", "added/SKILL.md", "link"]) {
+        assert.ok(seed.skip.includes(`${prefix}/${suffix}`), `${prefix}/${suffix}`);
+      }
+    }
   });
 
   it("places a trusted instruction link as the trusted file it names", async (t) => {

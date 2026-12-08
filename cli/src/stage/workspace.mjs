@@ -1,10 +1,10 @@
 // The copy of the checkout a CI Stage's sandbox gets (ADR 0025), as a tar the
 // Launcher builds itself, under `workspace/`: every file of the checked-out
 // commit, read blob by blob from git's objects, so no `.gitattributes` in the
-// tree can leave a file out or rewrite it; none of the executable harness
-// config the adapter's launch plan lists, at any depth; and the instruction
-// files the harness loads by itself from the trusted commit alone. Untracked
-// files (a scanner's output) come too only when asked for, under the same
+// tree can leave a file out or rewrite it; no listed harness config or
+// branch `.agents/skills` at any depth; trusted instructions, including real
+// Claude Code skills from the trusted commit; and untracked files only when
+// asked for, under the same
 // rules. A submodule is not copied.
 
 import { lstatSync, readFileSync } from "node:fs";

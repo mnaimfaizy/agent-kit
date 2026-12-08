@@ -219,7 +219,12 @@ export function claudeCode({
     // The checkout's executable harness config, and what Claude Code loads by
     // itself. Declared for the Launcher; the Deep scan keeps the config from
     // loading by the flags above, and removes nothing from the copy.
-    checkoutConfig: [".claude/settings.json", ".claude/settings.local.json", ".mcp.json"],
+    checkoutConfig: [
+      ".claude/settings.json",
+      ".claude/settings.local.json",
+      ".mcp.json",
+      ".agents/skills",
+    ],
     instructionFiles: [
       "CLAUDE.md",
       "CLAUDE.local.md",
