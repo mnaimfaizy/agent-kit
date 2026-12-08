@@ -1,9 +1,8 @@
 {
-  "note": "factory mode: a clean report still fails while a Ruling cites evidence GitHub no longer shows",
+  "note": "factory mode: a report with no finding still fails while a Ruling cites evidence GitHub no longer shows, which the publish step counted in blocking",
   "input": {
-    "report": "# Review\n<!-- agent-kit-review v=1 result=pass head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blocking=0 -->\n",
-    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "unheld": 1
+    "report": "# Review\n<!-- agent-kit-review v=1 result=fail head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blocking=1 -->\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
   "expect": {
     "context": "factory/review",
