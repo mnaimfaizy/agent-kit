@@ -104,7 +104,9 @@ A Ruling needs evidence that picks one option, cited so that it can still be che
 
 ## Verify every report
 
-A Delegation's report says what it believes it did. A branch that was never pushed, a check that is still running, a review comment marked handled that was not: each reads as done in a report and is not. So the Chief of Staff checks every claim against git, the tracker and CI before it tells the human anything, and re-gates in its own worktree, so a dirty working copy in the Delegation's cannot make a command pass.
+A Delegation's report says what it believes it did. A branch that was never pushed, a check that is still running, a review comment marked handled that was not: each reads as done in a report and is not. So the Chief of Staff checks every claim against git, the tracker and CI before it tells the human anything, and by default re-gates in its own worktree, so a dirty working copy in the Delegation's cannot make a command pass.
+
+Where CI runs the same commands on a clean checkout, that second re-gate repeats it, takes minutes in each review round and may run another tool version than CI does. So a repository may choose `verification.route: delegation-and-ci`, in its config, where the choice holds for every run, rather than in each run's chat. It defaults to `full`, and it never reaches a commit no CI runs on: a spec's local integration-branch tickets, or the default-branch check's merge result.
 
 ## Stalls and crashes
 
@@ -248,7 +250,7 @@ People are shown by login, sorted by login, with no ranking, score or total, and
 
 The live board is `board.html`, written beside `board.md` each time the Chief of Staff rewrites it, instead of a server, because a file works in every harness, needs no port and no process that outlives a turn, and holds nothing the run folder does not. The cost is that it moves only as fast as the board is written, so the page reloads itself every 15 seconds and the Chief of Staff rewrites it with the board. A server on 127.0.0.1 is the optional second way: it pushes Run Events to the second, but it needs a process that harnesses do not all allow, so nothing depends on it.
 
-The board's Verification cell keeps CI, the independent re-gate, review, QA and the default-branch check separate: a green check on one is not evidence for the others. A stopped check stays stopped, including when the human merges before verification finishes.
+The board's Verification cell keeps CI, the independent re-gate, review, QA and the default-branch check separate: a green check on one is not evidence for the others, except where the config's `delegation-and-ci` route names CI as the re-gate, and the cell says so. A stopped check stays stopped, including when the human merges before verification finishes.
 
 The server uses Node built-ins alone. It reads the events files on a short timer rather than trusting file-system notifications, which differ between platforms, and sends events one way over Server-Sent Events, since the board is read-only. It listens on the loopback address, refuses a request made to any other name (so a web page cannot reach it through a DNS name it controls) and sends no CORS header. A page served over HTTP cannot send the browser to a file, so when the server stops the page says so and gives the file board's address, and reloads only while the server answers, so it never leaves the reader on an error page. `/dashboard` reads no sink and no tracker: a page request should not spend the human's credentials or wait on the network, so it shows what this machine already holds.
 

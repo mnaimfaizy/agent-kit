@@ -12,6 +12,7 @@ routes:
 regate:
   - uv run pytest
   - npm test
+verification: { route: full } # full | delegation-and-ci
 skills: { implement: tdd, triage: triage, review: code-review }
 triage_labels: docs/agents/triage-labels.md # or a mapping of the five roles
 models:
@@ -58,6 +59,7 @@ Tabs, anchors, aliases, multi-line scalars, flow collections that span lines, a 
 | `read_first`     | none: asked         | The documents every Delegation reads before it plans: agent instructions, contributing guide, glossary. Each must be in the repository. `[]` for none.                                                                    |
 | `routes`         | see below           | How a Delegation commits and opens its pull request, and how the human merges.                                                                                                                                            |
 | `regate`         | none: asked         | The commands that re-check a finished branch, run from the repository root of a worktree at the branch's head. `[]` leaves it to CI. A list of commands, or a mapping with `allowed_failures`: see below.                 |
+| `verification`   | see below           | Whether the Chief of Staff re-gates each reported head itself, or CI on a pull request's head stands in.                                                                                                                  |
 | `skills`         | none                | Companion skills a brief names. See below.                                                                                                                                                                                |
 | `triage_labels`  | each role's name    | The repository's own mapping of the five triage roles to its labels. See below.                                                                                                                                           |
 | `models`         | the harness default | The model for each kind of work. See below.                                                                                                                                                                               |
@@ -143,6 +145,19 @@ The commands run from the repository root, or with `--repo <dir>`, and print wha
 `node "<skill>/config.mjs" regate <sha> --out <file> [--tools <a,b>]` runs the `commands` in order, from a detached worktree at `<sha>`, made beside `<file>` and removed after, even when a command fails. `<file>` must be inside `run_dir`. The commands are the repository's own config, never the commit's. After the commands run, it writes each command's exit code and output to `<file>` as JSON. A failed preflight exits 1 before running commands and does not write the results file. A failing command's tests are read from its output: Node's `failing tests:` summary and `ℹ fail <n>`, and pytest's `FAILED <id>` lines and its count. A name is matched whole, against the test's own name or its whole pytest id. It exits 1 when any failure is not on the list, naming it, which includes a command that fails with no test named and one that counts more failures than it names. Exit 2 is bad usage.
 
 `node "<skill>/config.mjs" land <branch> --cut <sha> --onto <integration> --fence <glob>...` is [SPEC.md](SPEC.md#on-an-integration-branch) item 5's landing. `<branch>` is a branch or a commit. It refuses unless the commit descends from `--cut`, every path changed since `--cut` matches a `--fence` glob (quote them, so the shell does not expand them; where `<integration>` is an ancestor of the commit, the paths checked are the ones the move changes on `<integration>`, so a path an earlier ticket landed counts if this branch's merge changed it back, and one it left identical does not), no worktree has `<integration>` checked out, and `<integration>` is an ancestor of the commit. Only then does it run `git update-ref refs/heads/<integration> <new> <old>`. It never merges, rebases or pushes. A refusal prints JSON with `landed: false`, a `refusal` code (`unknown-ref`, `not-descended`, `outside-fence`, `checked-out`, `not-fast-forward` or `moved`) and its `cause`, and exits 1.
+
+### `verification`
+
+| Key     | Default | Meaning                                                  |
+| ------- | ------- | -------------------------------------------------------- |
+| `route` | `full`  | `full` or `delegation-and-ci`: which checks a head gets. |
+
+On both routes the Delegation re-gates its own branch before it reports ([BRIEF.md](BRIEF.md#the-brief-contract)), and every check on the head must pass ([SKILL.md](SKILL.md#7-verify-each-report)). The Dispatch Plan names the route in use.
+
+- **`full`:** the Chief of Staff also runs the `regate` commands on each reported head, in a detached worktree of its own.
+- **`delegation-and-ci`:** CI on the head stands in for the Chief of Staff's re-gate, and the board's Verification cell says `re-gate: CI (config)`. Choose it where CI runs what `regate` runs: the Chief of Staff does not compare the two, so a command CI leaves out is run by the Delegation alone. A head on which no CI ran is re-gated as under `full`.
+
+The route applies only to a run's pull-request rows: a spec's integration-branch tickets ([SPEC.md](SPEC.md#on-an-integration-branch)) and factory mode ([FACTORY.md](FACTORY.md#the-steps-kept)) keep the full re-gate. The default-branch check's re-gate on the merge result also runs on both routes, because that merge commit is built locally and never pushed, so no CI runs on it ([SKILL.md](SKILL.md#the-default-branch-check)).
 
 ### `models`
 

@@ -79,7 +79,7 @@ The Stage ends on one `result` entry, or on none.
 | `questions`                           | Posts a Decision Request tied to the Claim (`<!-- factory:build-questions claim=… -->`, the `A<n>:` form). The sweep moves the task to `factory:needs-decision` and releases the Claim `question`.                                                                                                                                     | **No**          |
 | `failed`, no result, a failed sandbox | Posts the build-failed note; the sweep releases the Claim `failed` and the task goes back to `factory:planned`.                                                                                                                                                                                                                        | One failed one  |
 
-**The re-gate** runs in the Chief of Staff's sandbox (its step 7): the engine never runs the repository's commands on the host. What the engine checks is the attestation's head, and everything it can read itself on GitHub.
+**The re-gate** runs in the Chief of Staff's sandbox (its step 7): the engine never runs the repository's commands on the host. `verification.route` in `orchestrate.config.yml` does not change it: factory mode keeps the full re-gate. What the engine checks is the attestation's head, and everything it can read itself on GitHub.
 
 ## The Launcher's side
 

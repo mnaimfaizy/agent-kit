@@ -118,6 +118,7 @@ const EXAMPLE = {
     merge: "gh pr merge <n> --merge",
   },
   regate: ["uv run pytest", "npm test"],
+  verification: { route: "full" },
   skills: { implement: "tdd", triage: "triage", review: "code-review" },
   triage_labels: "docs/agents/triage-labels.md",
   models: {
@@ -218,6 +219,7 @@ test("each key's default, with an empty config", () => {
     decisions: { to: "pull-request", marker: null },
     ready_to_merge: { review: "settled", qa: "none", qa_labels: [], review_workflow: "detect" },
     spec: { landing: "ask", integration_branch: "orchestrate/spec-<n>" },
+    verification: { route: "full" },
     tracker: "detect",
     records: { repository: null, upload: "offer", sink: null, raw: { sink: null } },
     prune: { after_days: null },
@@ -234,6 +236,23 @@ test("each key's default, with an empty config", () => {
     },
   });
   assert.equal(DEFAULTS.run_dir, "tmp/orchestrate");
+});
+
+test("`verification.route` takes `full` or `delegation-and-ci`, in YAML and JSON, and `check` prints it", () => {
+  for (const route of ["full", "delegation-and-ci"]) {
+    const files = {
+      "orchestrate.config.yml": `verification:\n  route: ${route}`,
+      "orchestrate.config.json": JSON.stringify({ verification: { route } }),
+    };
+    for (const [name, text] of Object.entries(files)) {
+      const { code, out } = main(["check"], { read: reader({ [name]: text }), exists: () => true });
+      assert.equal(code, 0, out);
+      assert.deepEqual(JSON.parse(out).effective.verification, { route });
+    }
+  }
+  assert.deepEqual(effectiveConfig(yaml("verification: {}").config).verification, {
+    route: "full",
+  });
 });
 
 test("an empty mapping takes its section's defaults, and an empty list is a value", () => {
@@ -660,6 +679,26 @@ const YAML_PROBLEMS = [
     ["ready_to_merge:", "  ci: green"],
     /^line 2: `ready_to_merge\.ci`: unknown key/,
   ],
+  [
+    "an unknown verification route",
+    ["verification:", "  route: ci-only"],
+    /^line 2: `verification\.route`: expected one of: full, delegation-and-ci/,
+  ],
+  [
+    "an unknown verification key",
+    ["verification:", "  regate: ci"],
+    /^line 2: `verification\.regate`: unknown key \(CONFIG\.md documents: route\)/,
+  ],
+  [
+    "a verification route with no value",
+    ["verification:", "  route:"],
+    /^line 2: `verification\.route`: no value/,
+  ],
+  [
+    "verification not a mapping",
+    ["verification: full"],
+    /^line 1: `verification`: expected a mapping/,
+  ],
   // The YAML subset's own limits.
   ["a tab", ["routes:", "\tcommit: x"], /^line 2: indented with a tab/],
   ["a duplicate key", ["run_dir: a", "run_dir: b"], /^line 2: duplicate key `run_dir`/],
@@ -830,7 +869,7 @@ test("JSON: each problem is named with its line, like YAML's", () => {
     "}",
   ].join("\n");
   assert.deepEqual(json(text).problems, [
-    "line 3: `routs`: unknown key (CONFIG.md documents: run_dir, read_first, routes, regate, skills, triage_labels, models, efforts, harness, executors, limits, decisions, ready_to_merge, spec, tracker, team, records, prune)",
+    "line 3: `routs`: unknown key (CONFIG.md documents: run_dir, read_first, routes, regate, verification, skills, triage_labels, models, efforts, harness, executors, limits, decisions, ready_to_merge, spec, tracker, team, records, prune)",
     "line 10: `read_first[1]`: expected a relative path inside the repository",
     "line 6: `routes.push`: unknown key (CONFIG.md documents: commit, pull_request, merge)",
     "line 5: `routes.commit`: expected a non-empty string",
