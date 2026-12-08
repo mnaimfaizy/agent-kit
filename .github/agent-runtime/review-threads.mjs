@@ -25,8 +25,9 @@
  *                  one of the reviewer's open ones, nothing is published.
  *                  The report opens with its strict header (ADR 0035, ADR
  *                  0054): the Review result, the head and the count of open
- *                  Blocking findings. `--factory` changes only what the report
- *                  says happens next
+ *                  Blocking findings. `--factory` also reads the pull
+ *                  request body and counts each Ruling there that does not
+ *                  hold (ADR 0040), and says the merge gate decides
  *   status         the run's one status comment: `status start`, and
  *                  `status finish` with the outcome
  *
@@ -673,17 +674,29 @@ function bySeverity(list) {
 }
 
 /** The report's opening block: the Review result, what happens next, and its head. */
-function headline({ blocking, nit, head, factory }) {
+function headline({ blocking, nit, rulings, head, factory }) {
   const short = `\`${head.slice(0, 7)}\``;
   const nits = nit ? `: ${plural(nit, "nit")}` : "";
+  const why = [
+    ...(blocking || !rulings ? [plural(blocking, "blocking finding")] : []),
+    ...(nit ? [plural(nit, "nit")] : []),
+    ...(rulings ? [plural(rulings, "Ruling not held", "Rulings not held")] : []),
+  ];
+  // A Ruling not held has no thread, so the Review responder cannot clear it:
+  // only a Ruling made again with evidence GitHub shows, which the engine
+  // renders into a new Rulings block, does.
+  const remake =
+    "the Chief of Staff must make it again with evidence GitHub shows, and the engine rebuilds the Rulings block";
+  const next = !factory
+    ? "> Answer each blocking finding's thread; where the Review responder is set up, it does so next."
+    : !rulings
+      ? "> `factory/review` fails on this head, so the merge gate holds the merge. The Review responder answers these next."
+      : !blocking
+        ? `> \`factory/review\` fails on this head, so the merge gate holds the merge. A Ruling not held has no thread, so the Review responder cannot clear it: ${remake}.`
+        : `> \`factory/review\` fails on this head, so the merge gate holds the merge. The Review responder answers the blocking threads next; a Ruling not held has no thread, so for each one ${remake}.`;
   const out =
-    blocking > 0
-      ? [
-          `> ### ❌ Changes requested: ${plural(blocking, "blocking finding")}${nit ? `, ${plural(nit, "nit")}` : ""}`,
-          factory
-            ? "> `factory/review` fails on this head, so the merge gate holds the merge. The Review responder answers these next."
-            : "> Answer each blocking finding's thread; where the Review responder is set up, it does so next.",
-        ]
+    blocking + rulings > 0
+      ? [`> ### ❌ Changes requested: ${why.join(", ")}`, next]
       : [
           `> ### ✅ No blocking findings${nits}`,
           factory ? "> The merge gate decides the merge." : "> Ready for a human merge.",
@@ -709,12 +722,15 @@ function threadSummary(body) {
 /**
  * The Review report, from the entries as their threads stand: `{ axis,
  * severity, path, line, url, summary }`, the counted threads no entry names
- * (`stillOpen`: `{ severity, url, body, verdict }`), and the result's notes. The
+ * (`stillOpen`: `{ severity, url, body, verdict }`), in factory mode the Rulings
+ * that do not hold (`rulings`: `{ id, problem }`, each counted like a Blocking
+ * finding), and the result's notes. The
  * kit writes every line around the agent's summaries and notes (ADR 0054).
  */
 export function renderReport({
   entries,
   stillOpen = [],
+  rulings = [],
   fixed,
   checked,
   harness,
@@ -727,9 +743,9 @@ export function renderReport({
   const counts = bySeverity([...entries, ...stillOpen]);
   const out = [
     `**Agent-kit review report** · harness \`${harness}\` · ${run} · head \`${head.slice(0, 7)}\``,
-    reviewHeader({ head, blocking: counts.blocking }),
+    reviewHeader({ head, blocking: counts.blocking + rulings.length }),
     "",
-    ...headline({ ...counts, head, factory }),
+    ...headline({ ...counts, rulings: rulings.length, head, factory }),
   ];
   const perAxis = [];
   for (const axis of AXES) {
@@ -762,17 +778,24 @@ export function renderReport({
       );
     }
   }
+  if (rulings.length) {
+    // The one part of the report that is not an index of threads (ADR 0054).
+    out.push("", "## Rulings not held", "");
+    for (const r of rulings) out.push(`- \`${r.id}\` — ${oneLine(r.problem)}`);
+  }
   const total = entries.length + stillOpen.length;
+  const also = [
+    ...(stillOpen.length ? [`${stillOpen.length} still open from earlier reviews`] : []),
+    ...(rulings.length ? [plural(rulings.length, "Ruling not held", "Rulings not held")] : []),
+  ];
   out.push(
     "",
     "---",
     "",
     `**${plural(total, "finding")}**: ${counts.blocking} blocking, ${plural(counts.nit, "nit")}  `,
-    `By axis: ${perAxis.join(" · ")}${stillOpen.length ? "  " : ""}`,
+    `By axis: ${perAxis.join(" · ")}${also.length ? "  " : ""}`,
   );
-  if (stillOpen.length) {
-    out.push(`Also counted: ${stillOpen.length} still open from earlier reviews`);
-  }
+  if (also.length) out.push(`Also counted: ${also.join(" · ")}`);
   out.push("");
   return out.join("\n");
 }
@@ -818,6 +841,88 @@ export function stillOpenThreads(threads, named, listed = []) {
       !judged.has(t.url) &&
       !(t.verdict && !t.replied_after_verdict),
   );
+}
+
+// ---------------------------------------------------------------------------
+// The Rulings block (ADR 0040): in factory mode, a Ruling in the pull request
+// body that cites no evidence GitHub still shows is a Finding above nit. This
+// file imports nothing from the repository, so these are copies of
+// `evidenceForm` and `rulingFindings` in cli/src/factory/outbox/rulings.mjs;
+// scripts/factory-outbox-rulings.test.mjs runs both over the same fixtures.
+// ---------------------------------------------------------------------------
+
+const RULING_ID = /^R[1-9][0-9]{0,3}$/;
+const PATH_AT_SHA =
+  /^([A-Za-z0-9._@+-]+(?:\/[A-Za-z0-9._@+-]+)*):([1-9][0-9]{0,6})(?:-([1-9][0-9]{0,6}))?@([0-9a-f]{40})$/;
+const RULING_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/**
+ * The form one piece of a Ruling's evidence takes, or null when it is no
+ * evidence GitHub still shows. A copy of rulings.mjs's `evidenceForm`.
+ * @param {string} text
+ * @param {{ repo: string, earlier?: string[] }} where
+ */
+export function rulingEvidenceForm(text, { repo, earlier = [] }) {
+  const value = String(text ?? "").trim();
+  if (value === "" || value !== String(text) || /[\s\u0000-\u001f\u007f`<>]/.test(value))
+    return null;
+  if (RULING_ID.test(value)) return earlier.includes(value) ? "ruling" : null;
+  const at = PATH_AT_SHA.exec(value);
+  if (at) {
+    if (at[1].split("/").some((s) => s === "." || s === "..")) return null;
+    if (at[3] !== undefined && Number(at[3]) < Number(at[2])) return null;
+    return "path-line";
+  }
+  if (!RULING_REPO.test(repo ?? "")) return null;
+  const slug = repo.replace(/[.]/g, "\\.");
+  const base = `https://github\\.com/${slug}`;
+  if (
+    new RegExp(
+      `^${base}/(?:issues|pull)/[1-9][0-9]*(?:#(?:issuecomment|discussion_r|pullrequestreview)-?[0-9]+)?$`,
+    ).test(value) ||
+    new RegExp(
+      `^${base}/pull/[1-9][0-9]*/(?:files|commits/[0-9a-f]{40})(?:#diff-[0-9a-f]+(?:R|L)[0-9]+)?$`,
+    ).test(value)
+  )
+    return "tracker-permalink";
+  if (
+    new RegExp(`^${base}/actions/runs/[1-9][0-9]*(?:/job/[1-9][0-9]*)?$`).test(value) ||
+    new RegExp(`^${base}/runs/[1-9][0-9]*$`).test(value)
+  )
+    return "run-link";
+  return null;
+}
+
+/**
+ * The Rulings in a pull request body's trusted block that do not hold, once
+ * each with the first reason, in block order: `{ id, problem }`. No block, none.
+ * Agent text in the body cannot forge the block: the engine neutralises `<!--`
+ * in it. Read as rulings.mjs's `parseRulingsBlock` and `rulingFindings` read it.
+ */
+export function unheldRulings(body, repo) {
+  const match =
+    /<!-- factory:rulings v=1 count=([0-9]+) -->\n([\s\S]*?)\n<!-- \/factory:rulings -->/.exec(
+      String(body ?? "").replace(/\r\n/g, "\n"),
+    );
+  if (!match) return [];
+  const earlier = [];
+  const found = new Map();
+  for (const part of match[2].split(/^### /m).slice(1)) {
+    const head = /^(R[1-9][0-9]*): (.*)$/m.exec(part);
+    if (!head) continue;
+    const id = head[1];
+    const evidence = (/^- \*\*Evidence:\*\* (.*)$/m.exec(part)?.[1] ?? "")
+      .split(" ")
+      .filter(Boolean);
+    if (evidence.length === 0 && !found.has(id)) found.set(id, "cites no evidence");
+    for (const item of evidence) {
+      if (rulingEvidenceForm(item, { repo, earlier }) === null && !found.has(id)) {
+        found.set(id, `cites ${item}, which is not evidence GitHub still shows`);
+      }
+    }
+    earlier.push(id);
+  }
+  return [...found].map(([id, problem]) => ({ id, problem }));
 }
 
 /** The Review report's strict header: the result and the head it judged. */
@@ -899,6 +1004,10 @@ function publish(args) {
   const diff = readFileSync(option(args, "diff"), "utf8");
   const threads = reviewerThreads(fetchThreads(pr));
   const plan = planPublish(result, { listed, threads, diff });
+  const factory = args.includes("--factory");
+  // Factory mode: the Rulings the body carries that do not hold count like
+  // Blocking findings, in the header the Stage check reads and in the headline.
+  const rulings = factory ? unheldRulings(fetchPullBody(pr), repository().slug) : [];
   const { serverUrl, repository: slug } = where(pr);
   // The report's size is judged before any write, with the longest url a
   // new thread can have.
@@ -912,7 +1021,8 @@ function publish(args) {
       ...run,
       marker,
       head,
-      factory: args.includes("--factory"),
+      factory,
+      rulings,
       fixed,
       checked,
       stillOpen: plan.stillOpen.filter((t) => !own.has(t.url)),
@@ -1164,6 +1274,11 @@ function fetchList(path) {
 
 function fetchReviewComments(pr) {
   return fetchList(`repos/${repository().slug}/pulls/${pr}/comments`);
+}
+
+/** The pull request's body, as GitHub has it now. */
+function fetchPullBody(pr) {
+  return JSON.parse(gh(["api", `repos/${repository().slug}/pulls/${pr}`])).body ?? "";
 }
 
 function where(pr) {

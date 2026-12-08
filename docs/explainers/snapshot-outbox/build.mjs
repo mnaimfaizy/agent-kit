@@ -612,7 +612,7 @@ ${kinds}
             <li>It has two to six options, its choice is one of them, and it cites one to eight pieces of evidence. ${refs([RU + ":21-22", RU + ":86-108"])}</li>
             <li>Evidence takes four forms: ${c("path:line@SHA")} (or a line range) with the full commit; a tracker permalink on this repository; a check or Actions run link on this repository; an earlier Ruling's id. ${refs([RU + ":35-64"])}</li>
             <li>The engine renders accepted Rulings into a trusted block, between ${c("<!-- factory:rulings v=1 count=N -->")} and ${c("<!-- /factory:rulings -->")}, at most 40 of them. ${refs([RU + ":23", RU + ":135-142", "GLOSSARY.md (Rulings block)"])}</li>
-            <li>The review Stage holds each Ruling against its evidence. ${refs([RU + ":177-195"])}</li>
+            <li>The review Stage holds each Ruling against its evidence. ${refs([RU + ":178-196"])}</li>
           </ul>`,
   ),
   panel(

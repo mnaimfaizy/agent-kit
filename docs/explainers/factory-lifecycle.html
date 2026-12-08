@@ -1209,7 +1209,7 @@ if (pull?.ci === &quot;SUCCESS&quot;) …</pre>
                 <pre>commit status on &lt;sha&gt;
   context: factory/review
   state:   success</pre>
-                <p>The Stage's agent never writes a Stage check; a shared trusted step does (GLOSSARY.md, Stage check writer). A review refused before its Launcher started writes an error check naming the refusal instead (cli/src/factory/checks/review.mjs:56-66).</p>
+                <p>The Stage's agent never writes a Stage check; a shared trusted step does (GLOSSARY.md, Stage check writer). A review refused before its Launcher started writes an error check naming the refusal instead (cli/src/factory/checks/review.mjs:56-60).</p>
                 <p class="refs">Refs: <code>cli/src/factory/checks/stage-check.mjs:8-12</code>, <code>GLOSSARY.md (Stage check writer)</code></p>
               </div>
             </li>
@@ -1636,7 +1636,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
           </table></div>
           <ul>
             <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its <code>Refused:</code> line. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1212-1224</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:43-52</code>, <code>cli/src/factory/claims/release.mjs:177</code></p></li>
-            <li>Review and security write an <code>error</code> Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. <p class="refs">Refs: <code>cli/src/factory/checks/review.mjs:65-66</code>, <code>cli/src/factory/checks/security.mjs:42-43</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1720-1731</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1874-1883</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1927-1930</code></p></li>
+            <li>Review and security write an <code>error</code> Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. <p class="refs">Refs: <code>cli/src/factory/checks/review.mjs:59-60</code>, <code>cli/src/factory/checks/security.mjs:42-43</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1720-1731</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1874-1883</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1927-1930</code></p></li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason <code>refused-&lt;stage&gt;-&lt;claim&gt;</code>); add <code>factory:paused</code> (reason <code>refused</code>); release the Claim <code>paused</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:58-59</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:62-76</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:95-122</code></p></li>
             <li>The comment tells the person to remove <code>factory:paused</code> once it is fixed. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:74</code></p></li>
             <li>The refused run's release comment reads <code>refused before it started</code> and carries <code>tokens=0</code>; its marker keeps outcome <code>failed</code>, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim <code>paused</code>, so no Attempt is spent. <p class="refs">Refs: <code>cli/src/factory/claims/command.mjs:204-216</code>, <code>cli/src/factory/claims/release.mjs:172-177</code></p></li>
@@ -1773,7 +1773,7 @@ once it is verified, the earlier Attempts' open PRs are closed (branches kept)</
 states: pending, success, failure, error
 counts only when the engine's identity wrote it; a new head has none
 security passes only as success with description exactly &quot;passed&quot;
-review and security may be error carrying a refusal</pre><p class="refs">Refs: <code>cli/src/factory/checks/stage-check.mjs:8-15</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1631-1633</code>, <code>cli/src/factory/checks/security.mjs:54-59</code>, <code>cli/src/factory/checks/review.mjs:65-66</code>, <code>cli/src/factory/checks/security.mjs:42-43</code></p></dd>
+review and security may be error carrying a refusal</pre><p class="refs">Refs: <code>cli/src/factory/checks/stage-check.mjs:8-15</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1631-1633</code>, <code>cli/src/factory/checks/security.mjs:54-59</code>, <code>cli/src/factory/checks/review.mjs:59-60</code>, <code>cli/src/factory/checks/security.mjs:42-43</code></p></dd>
             <dd><strong>Pull request state</strong> <span class="muted">(state)</span><pre class="shape">open → MERGED; in shadow a person merges</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:163</code>, <code>.github/factory/config.json:52</code></p></dd>
             <dt>Stage job <span class="muted">(never moves a label)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:47-52</code></p></dd>
@@ -2611,7 +2611,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      ],
      "detail": {
       "shape": "commit status on \u003csha>\n  context: factory/review\n  state:   success",
-      "note": "The Stage's agent never writes a Stage check; a shared trusted step does (GLOSSARY.md, Stage check writer). A review refused before its Launcher started writes an error check naming the refusal instead (cli/src/factory/checks/review.mjs:56-66)."
+      "note": "The Stage's agent never writes a Stage check; a shared trusted step does (GLOSSARY.md, Stage check writer). A review refused before its Launcher started writes an error check naming the refusal instead (cli/src/factory/checks/review.mjs:56-60)."
      }
     },
     {
@@ -3404,7 +3404,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
     "cli/src/factory/checks/stage-check.mjs:8-15",
     "cli/src/factory/sweep/sweep-core.mjs:1631-1633",
     "cli/src/factory/checks/security.mjs:54-59",
-    "cli/src/factory/checks/review.mjs:65-66",
+    "cli/src/factory/checks/review.mjs:59-60",
     "cli/src/factory/checks/security.mjs:42-43"
    ]
   },
@@ -3715,12 +3715,12 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "export function refusalDescription(value) {",
    "end": "}"
   },
-  "cli/src/factory/checks/review.mjs:56-66": {
+  "cli/src/factory/checks/review.mjs:56-60": {
    "file": "cli/src/factory/checks/review.mjs",
-   "start": "export function reviewStageCheck({",
+   "start": "export function reviewStageCheck({ started = false, report = null, head = \"\", refused = \"\" } = {}) {",
    "end": "if (refusal) return check(\"error\", refusal);"
   },
-  "cli/src/factory/checks/review.mjs:65-66": {
+  "cli/src/factory/checks/review.mjs:59-60": {
    "file": "cli/src/factory/checks/review.mjs",
    "start": "const refusal = refusalDescription(refused);",
    "end": "if (refusal) return check(\"error\", refusal);"
