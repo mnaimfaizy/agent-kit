@@ -1258,6 +1258,163 @@ describe("derive: the cause list", () => {
   });
 });
 
+describe("derive: an analysis-only run closes as analysed", () => {
+  const ID = "2026-12-08-739-742";
+  /** A run whose two Delegations are both analysis, ending with the human's answers and no pull request. */
+  function analysisRun({ kinds = ["analysis", "analysis"], closed = {} } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), "orchestrate-records-"));
+    made.push(dir);
+    const folder = join(dir, "tmp", "orchestrate", ID);
+    const line = (e) => `${JSON.stringify(e)}
+`;
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, "events.jsonl"),
+      [
+        {
+          at: "2026-12-08T01:34:20Z",
+          kind: "run-opened",
+          actor: "chief-of-staff",
+          repo: NS_A,
+          tracker: "github",
+          run_kind: "tickets",
+          team: false,
+          tickets: [739, 742],
+          harness: "claude-code-desktop",
+          support_level: "verified",
+          decision_authority: "relay",
+        },
+        { at: "2026-12-08T01:37:52Z", kind: "plan-approved", actor: "human" },
+        {
+          at: "2026-12-08T02:10:00Z",
+          kind: "write",
+          actor: "chief-of-staff",
+          write_kind: "move-label",
+          as_human: true,
+        },
+        {
+          at: "2026-12-08T02:20:00Z",
+          kind: "run-closed",
+          actor: "chief-of-staff",
+          outcome: "analysed",
+          ...closed,
+        },
+      ]
+        .map(line)
+        .join(""),
+    );
+    kinds.forEach((kind, i) => {
+      const id = `d${[739, 742][i]}`;
+      mkdirSync(join(folder, "delegations", id), { recursive: true });
+      writeFileSync(
+        join(folder, "delegations", id, "events.jsonl"),
+        line({
+          at: "2026-12-08T01:40:00Z",
+          kind: "delegation-started",
+          actor: "delegation",
+          delegation: id,
+          issue: [739, 742][i],
+          delegation_kind: kind,
+          executor: "live-session",
+          model: "default",
+          start_route: "direct",
+        }) +
+          line({
+            at: "2026-12-08T02:00:00Z",
+            kind: "delegation-ended",
+            actor: "delegation",
+            delegation: id,
+            outcome: kind === "analysis" ? "analysis-delivered" : "abandoned",
+          }),
+      );
+    });
+    return dir;
+  }
+  const deriveRun = (dir) =>
+    main(["derive", `tmp/orchestrate/${ID}`], { cwd: dir, env: { ORCHESTRATE_OPERATOR: "naim" } });
+
+  it("accepts run-closed --outcome analysed as an event", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "orchestrate-records-"));
+    made.push(dir);
+    const result = await main(
+      [
+        "event",
+        "--file",
+        "events.jsonl",
+        "--kind",
+        "run-closed",
+        "--actor",
+        "chief-of-staff",
+        "--outcome",
+        "analysed",
+      ],
+      { cwd: dir, now: at("2026-12-08T02:20:00Z") },
+    );
+    assert.equal(result.code, 0, result.out);
+    assert.match(readFileSync(join(dir, "events.jsonl"), "utf8"), /"outcome":"analysed"/);
+  });
+
+  it("derives the record of a run whose Delegations were all analysis", async () => {
+    const dir = analysisRun();
+    const result = await deriveRun(dir);
+    assert.equal(result.code, 0, result.out);
+    const record = JSON.parse(
+      readFileSync(join(dir, "tmp", "orchestrate", "records", `${ID}.json`), "utf8"),
+    );
+    assert.equal(record.run.outcome, "analysed");
+    assert.deepEqual(record.run.pull_requests, []);
+    assert.deepEqual(
+      record.delegations.map((d) => [d.id, d.kind, d.outcome]),
+      [
+        ["d739", "analysis", "analysis-delivered"],
+        ["d742", "analysis", "analysis-delivered"],
+      ],
+    );
+  });
+
+  it("refuses analysed over a Delegation that is not an analysis, and writes nothing", async () => {
+    const dir = analysisRun({ kinds: ["analysis", "building"] });
+    const result = await deriveRun(dir);
+    assert.equal(result.code, 1);
+    assert.match(
+      result.out,
+      /outcome `analysed` needs every Delegation to be an analysis; `d742` is `building`/,
+    );
+    assert.ok(!existsSync(join(dir, "tmp", "orchestrate", "records", `${ID}.json`)));
+  });
+
+  it("refuses analysed with a pull request", async () => {
+    const dir = analysisRun({ closed: { pull_requests: [760] } });
+    const result = await deriveRun(dir);
+    assert.equal(result.code, 1);
+    assert.match(result.out, /outcome `analysed` names no pull request/);
+  });
+
+  it("still refuses an outcome outside the list", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "orchestrate-records-"));
+    made.push(dir);
+    const result = await main(
+      [
+        "event",
+        "--file",
+        "events.jsonl",
+        "--kind",
+        "run-closed",
+        "--actor",
+        "chief-of-staff",
+        "--outcome",
+        "triaged",
+      ],
+      { cwd: dir, now: at("2026-12-08T02:20:00Z") },
+    );
+    assert.equal(result.code, 1);
+    assert.match(
+      result.out,
+      /outcome: must be one of merged \| partly-merged \| abandoned \| analysed/,
+    );
+  });
+});
+
 describe("the safe-field check", () => {
   const good = async () => derived();
 
@@ -3617,6 +3774,22 @@ describe("dashboard: the Repository switcher and the pages", () => {
     assert.match(all, /data-kpi="merge-rate"[^>]*><b>\d+%<\/b>/);
     assert.match(all, /data-kpi="merge-rate"[^>]*><b>75%<\/b>/);
     assert.match(all, /data-kpi="steps-per-run"/);
+  });
+
+  it("leaves an analysed run out of the merge rate, and draws its outcome as done", async () => {
+    const { dir, transport, files, bytes } = await readyToRead();
+    files.set(
+      sinkFile(NS_A, "naim", "2026-11-04-tickets-3"),
+      bytes({ repo: NS_A, login: "naim", id: "2026-11-04-tickets-3", outcome: "analysed" }),
+    );
+    await build(dir, transport);
+    const all = section(body(page(dir)), "/");
+    // Still three merged of four building runs: the analysed run counts neither way.
+    assert.match(
+      all,
+      /data-kpi="merge-rate"[^>]*><b>75%<\/b><span>of building runs merged<\/span>/,
+    );
+    assert.equal(STATUS_ROLES.analysed, "done");
     assert.match(all, /data-chart="avoidable-trend"/);
     assert.match(all, /data-kpi="top-cause"[\s\S]*?class="chip cause c-/);
     const chart = all.split('data-chart="repositories"')[1];

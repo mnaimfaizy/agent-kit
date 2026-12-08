@@ -334,7 +334,7 @@ Once the list is printed, delete the heartbeat (step 6), with anything the harne
 
 Then one line for the harness: each **check before use** item this run settled, and what it found, so the harness file can be corrected; and, on an unlisted harness, an offer to draft a harness file from what the run learned. Writing either is a change to this skill, made only on the human's yes.
 
-**Derive the Run Record.** Once the human has said they have merged, or the run ends without a merge, write `pull-request` for each pull request, the human's merge and close-out answers as `wait-closed` or `human-step` events (cause `by-design`), and last `run-closed` with the run's outcome. Then derive the record from the events:
+**Derive the Run Record.** Once the human has said they have merged, or the run ends without a merge, write `pull-request` for each pull request, the human's merge and close-out answers as `wait-closed` or `human-step` events (cause `by-design`), and last `run-closed` with the run's outcome: `merged`, `partly-merged` or `abandoned`, or `analysed` for a run whose Delegations were all analysis, which ends with the human's answers and label moves and no pull request. Then derive the record from the events:
 
 ```bash
 node "<skill>/records.mjs" derive "<run_dir>/<run>"

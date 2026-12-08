@@ -96,7 +96,8 @@ const RUN_KINDS = ["tickets", "spec", "team"];
 const SUPPORT = ["verified", "tried", "documented"];
 const AUTHORITY = ["relay", "autonomous"];
 const LANDINGS = ["integration-branch", "per-ticket"];
-const RUN_OUTCOMES = ["merged", "partly-merged", "abandoned"];
+/** `analysed`: every Delegation was an analysis, and the run ended with the human's answers, no pull request. */
+const RUN_OUTCOMES = ["merged", "partly-merged", "abandoned", "analysed"];
 const DELEGATION_KINDS = ["building", "fix", "qa", "analysis", "review"];
 const EXECUTORS = ["live-session", "sub-agent", "headless", "human-started"];
 const ROUTES = ["direct", "card"];
@@ -886,6 +887,17 @@ function build(events, runId, operator) {
   for (const s of steps)
     for (const id of s.covers)
       if (!dr.has(id)) problems.push(`covers: \`${id}\` names no \`decision-request\` event`);
+
+  // `analysed` claims a run that built nothing: refuse it over a building Delegation or a pull request.
+  if (closed.outcome === "analysed") {
+    for (const d of delegations.values())
+      if (d.kind !== "analysis")
+        problems.push(
+          `run-closed: outcome \`analysed\` needs every Delegation to be an analysis; \`${d.id}\` is \`${d.kind}\``,
+        );
+    if ((closed.pull_requests ?? []).length || pulls.size)
+      problems.push("run-closed: outcome `analysed` names no pull request, and this run has one");
+  }
 
   const approved = first("plan-approved");
   const byCause = {};
