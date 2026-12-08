@@ -65,7 +65,7 @@ const str = (v, cap = 300) => (typeof v === "string" ? v.slice(0, cap) : null);
  * @property {string} findings the earlier Attempts' notes on this task
  * @property {Array<{ id: string }>} rulings the Rulings made so far
  * @property {Array<{ id: string, state: string, report?: string }>} delegations
- * @property {Array<{ index: number, kind: string, reason: string, sweep: number }>} refusals the Outbox entries refused since the last Snapshot
+ * @property {Array<{ index: number, kind: string, reason: string, sweep: number, file?: string }>} refusals the Outbox entries refused in the last few pumps, each with the Outbox file it came from
  * @property {{ pushed: boolean, resulted: boolean, regate: string }} progress
  * @returns {Record<string, string>} file name (relative to the Snapshot dir) -> text
  */
@@ -125,6 +125,9 @@ export function buildSnapshot(input) {
     rulings: (rulings ?? []).map((r) => r.id),
     delegations: (delegations ?? []).map((d) => ({ id: d.id, state: d.state })),
     refusals: (refusals ?? []).map((r) => ({
+      // The Outbox file the entry came from: the Chief of Staff's own name for it, so it
+      // can tell which entry to correct when several arrive in one pump.
+      file: str(r.file, 120),
       index: r.index,
       kind: str(r.kind, 20),
       reason: str(r.reason, 400),

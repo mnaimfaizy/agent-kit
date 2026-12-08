@@ -544,6 +544,7 @@ test("an unreadable Outbox file is refused, never thrown", async () => {
     await waitFor(w, 3);
     const facts = JSON.parse(w.files.get(`${SNAP}/snapshot.json`));
     assert.equal(facts.refusals[0].kind, "unreadable");
+    assert.equal(facts.refusals[0].file, "001-x.json");
     write(w, { kind: "result", result: "failed" });
     return 0;
   });
