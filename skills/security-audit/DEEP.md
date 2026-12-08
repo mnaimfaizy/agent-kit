@@ -21,7 +21,7 @@ The whole repository at the default branch, optionally narrowed by path or attac
 ## Procedure
 
 1. Confirm you are inside the launcher's sandbox. The launcher starts the run in its sandbox and hands you this procedure, the Threat pack and the Scan recipe in its brief. If you have no such brief, for example because `deep` was invoked from an ordinary Claude Code session, you are on the host: build, run and probe nothing, say that a Deep scan runs only through `npx @mnaimfaizy/agent-kit deep-scan` (or the CI deep-scan workflow), and stop. Never trust a check of your own to decide you are sandboxed: what the target runs can fake it, and only the launcher, outside the sandbox, chooses the boundary.
-2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `seed`, `start` and `ready`; do not run them again.
+2. Read the Threat pack and the Scan recipe. The Threat pack (threat model and findings ledger) is found as in `full`, and the brief may inline it. From the Scan recipe, read its entry points (each with its note), its fixtures (test users, roles and similar, with fake values), its grounding sources, already at `/agent-kit/grounding` (the brief names where each one is), and its notes on what stays static-only. Write the report to `/agent-kit/out/report.md`. The launcher has already run `setup`, `start`, `ready` and `seed`; do not run them again.
 3. Run the `full` walk: the static procedure in SKILL.md, over the same scope, keeping every reachable Medium+ candidate. A Deep scan never sees less than `full`.
 4. Attempt a Reproduction of each candidate, through the Scan recipe's entry points and fixtures. Record `Reproduced: yes` with an Observation, `no` with a one-line reason, or `not attempted` with why not (for example, no recipe entry point reaches it).
 5. Probe further along the Threat pack's attack paths, only against the Scan recipe's entry points, for bugs the static walk missed. Never probe a deployed, production or third-party system, and nothing the recipe's notes keep static-only. A new Medium+ finding joins the report with its Reproduction.
@@ -31,11 +31,12 @@ The whole repository at the default branch, optionally narrowed by path or attac
 
 Deep and static runs share one concept-id space. A finding that matches a ledger row reuses that row's concept id.
 
-- An open concept: skip it as a finding. Say in the report's `Notes` whether it reproduced, as evidence for the response under way.
-- A `rejected` or `accepted-risk` concept: report it again only when reproduced, marked as reopening that decision.
-- A fixed concept: report it again only when reproduced, as a regression.
+Every ledger row holds a final status, so a concept whose response is still under way has no row and is reported like any other finding.
 
-The public findings ledger gains nothing from a Deep scan: no field or flag says which concept reproduced. Only triage updates the ledger, as in `full`.
+- A `rejected` or `accepted-risk` concept: report it again only when reproduced, marked as reopening that decision.
+- A `fixed` or `released <tag>` concept: report it again only when reproduced, as a regression.
+
+The public findings ledger gains nothing from a Deep scan: no field or flag says which concept reproduced. Only a Security Response Run's `close`, or the maintainer by hand, writes the ledger; `security-finding-triage` never edits it.
 
 ## Verification run
 
