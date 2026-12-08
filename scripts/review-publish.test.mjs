@@ -126,6 +126,9 @@ child.execFileSync = (command, args, options = {}) => {
   appendFileSync(dir + "/calls.jsonl", JSON.stringify({ method, path, args, input }) + "\\n");
   const s = state();
   if (s.fail && path.endsWith(s.fail)) throw new Error("HTTP 422 from the fake");
+  if (method === "GET" && path === "repos/o/r/pulls/7") {
+    return JSON.stringify({ number: 7, body: s.prBody ?? "" });
+  }
   if (path === "graphql") {
     return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: {
       pageInfo: { hasNextPage: false, endCursor: null }, nodes: s.threads } } } } });
@@ -163,10 +166,12 @@ syncBuiltinESMExports();
 );
 
 /** Run the script's command with the faked API. */
-function run(args, { threads = THREADS, fail, env = {}, again } = {}) {
+function run(args, { threads = THREADS, prBody, fail, env = {}, again } = {}) {
   // `again` runs on the GitHub an earlier run left behind, nothing failing.
   const dir = again?.dir ?? mkdtempSync(join(tmp, "run-"));
-  const left = again ? JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) : { threads };
+  const left = again
+    ? JSON.parse(readFileSync(join(dir, "state.json"), "utf8"))
+    : { threads, prBody };
   rmSync(join(dir, "calls.jsonl"), { force: true });
   writeFileSync(join(dir, "state.json"), JSON.stringify({ ...left, fail }));
   const output = join(dir, "github_output");
@@ -484,12 +489,81 @@ describe("publish: the Review result and severity (ADR 0035, ADR 0054)", () => {
     );
   });
 
+  describe("with --factory, the Rulings in the pull request body (ADR 0040)", () => {
+    const SHA = "d".repeat(40);
+    const block = (...rulings) =>
+      [
+        `<!-- factory:rulings v=1 count=${rulings.length} -->`,
+        "## Rulings",
+        "",
+        ...rulings.flatMap(([id, evidence]) => [
+          `### ${id}: Which store?`,
+          "",
+          "- **Options:** file | db",
+          "- **Choice:** file",
+          "- **Reason:** The ADR says so.",
+          `- **Evidence:** ${evidence}`,
+          "",
+        ]),
+        "<!-- /factory:rulings -->",
+      ].join("\n");
+
+    it("count a Ruling whose evidence GitHub does not show, and list it", () => {
+      const prBody = `## Issues\n\nCloses #5\n\n${block(["R1", "tests passed locally"], ["R2", `a.md:1@${SHA}`])}\n`;
+      const res = publish(empty, { extra: ["--factory"], threads: [], prBody });
+      assert.equal(res.code, 0, res.text);
+      const text = report(res);
+      assert.deepEqual(HEADER.exec(text).slice(1), ["fail", HEAD, "1"]);
+      assert.ok(text.includes("> ### ❌ Changes requested: 1 Ruling not held"), text);
+      assert.ok(text.includes("## Rulings not held"));
+      assert.ok(
+        text.includes("- `R1` — cites tests, which is not evidence GitHub still shows"),
+        text,
+      );
+      assert.ok(!text.includes("`R2`"));
+      assert.ok(text.includes("Also counted: 1 Ruling not held"));
+      // No thread holds a Ruling, so the Review responder is not the next step.
+      assert.ok(!text.includes("The Review responder answers"), text);
+      assert.ok(text.includes("the Review responder cannot clear it: the Chief of Staff"), text);
+    });
+
+    it("name both next steps when blocking findings and Rulings hold the result", () => {
+      const prBody = `Closes #5
+
+${block(["R1", "tests passed locally"])}
+`;
+      const res = publish(
+        { ...empty, entries: [fresh[0]] },
+        { extra: ["--factory"], threads: [], prBody },
+      );
+      assert.equal(res.code, 0, res.text);
+      const text = report(res);
+      assert.deepEqual(HEADER.exec(text).slice(1), ["fail", HEAD, "2"]);
+      assert.ok(text.includes("> ### ❌ Changes requested: 1 blocking finding, 1 Ruling not held"));
+      assert.ok(text.includes("The Review responder answers the blocking threads next"), text);
+      assert.ok(text.includes("for each one the Chief of Staff must make it again"), text);
+    });
+
+    it("pass when every Ruling holds, and read no body without --factory", () => {
+      const prBody = `Closes #5\n\n${block(["R1", `a.md:1@${SHA}`], ["R2", "R1"])}\n`;
+      const held = publish(empty, { extra: ["--factory"], threads: [], prBody });
+      assert.deepEqual(HEADER.exec(report(held)).slice(1), ["pass", HEAD, "0"]);
+      assert.ok(!report(held).includes("Rulings not held"));
+      const plain = publish(empty, { threads: [], prBody: block(["R1", "local"]) });
+      assert.deepEqual(HEADER.exec(report(plain)).slice(1), ["pass", HEAD, "0"]);
+      assert.ok(!plain.calls.some((c) => c.path === "repos/o/r/pulls/7"));
+    });
+  });
+
   it("says the merge gate decides with --factory", () => {
     const res = publish({ ...empty, entries: [fresh[1]] }, { extra: ["--factory"], threads: [] });
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(HEADER.exec(report(res)).slice(1), ["pass", HEAD, "0"]);
     assert.ok(report(res).includes("> ### ✅ No blocking findings: 1 nit"));
     assert.ok(report(res).includes("> The merge gate decides the merge."));
+    const failed = publish({ ...empty, entries: fresh }, { extra: ["--factory"], threads: [] });
+    assert.ok(report(failed).includes("> `factory/review` fails on this head"));
+    assert.ok(report(failed).includes("The Review responder answers these next."));
     assert.ok(review(res).comments[0].body.startsWith(SEVERITY_HEAD.nit));
   });
 

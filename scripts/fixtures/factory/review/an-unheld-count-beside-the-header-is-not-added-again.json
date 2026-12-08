@@ -1,5 +1,5 @@
 {
-  "note": "factory mode: unheld Rulings count with the open threads",
+  "note": "factory mode: the publish step counts a Ruling that does not hold in the header's blocking, so a count passed beside it is never added again",
   "input": {
     "report": "<!-- agent-kit-review v=1 result=fail head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blocking=2 -->",
     "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -8,6 +8,6 @@
   "expect": {
     "context": "factory/review",
     "state": "failure",
-    "description": "changes requested: 3 open findings above nit"
+    "description": "changes requested: 2 open findings above nit"
   }
 }

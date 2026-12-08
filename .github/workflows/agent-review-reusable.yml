@@ -1414,7 +1414,9 @@ jobs:
           # Where a comment can go, from the same two commits. Without --text, so
           # a binary file, which takes no comment, shows no lines.
           git diff --no-ext-diff --no-textconv "$BASE_SHA...$HEAD_SHA" > "$OUT/review-diff.patch"
-          # The Factory's review Stage: the Review report says the merge gate decides.
+          # The Factory's review Stage: the publish step also reads the pull request
+          # body and counts each Ruling that does not hold in the Review report's
+          # blocking (ADR 0040), and the report says the merge gate decides.
           FACTORY_ARGS=()
           if [ "${FACTORY:-}" = true ]; then FACTORY_ARGS=(--factory); fi
           node .github/agent-runtime/review-threads.mjs publish --pr "$PR" --head "$HEAD_SHA" \
