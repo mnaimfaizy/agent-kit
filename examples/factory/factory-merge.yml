@@ -16,6 +16,9 @@ name: factory-merge
 #
 # It needs the App of #469: the AGENT_KIT_APP_ID variable and the
 # AGENT_KIT_APP_PRIVATE_KEY secret, with Contents and Pull requests write only.
+# The `merge` job runs in the `factory-publish` environment, where
+# `agent-kit factory setup` stores the key (a repository secret still works).
+# Required reviewers on that environment would hold every merge.
 # Nothing runs unless AGENT_KIT_FACTORY_ENABLED is exactly `true`. See
 # docs/factory/merge-gate.md.
 run-name: "factory-merge #${{ inputs.issue }} pull ${{ inputs.pull }} head=${{ inputs.head }}"
@@ -55,6 +58,8 @@ jobs:
     if: ${{ vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The App key's environment; the `record` job needs no key and names none.
+    environment: factory-publish
     permissions:
       contents: read
     steps:

@@ -68,7 +68,8 @@ export async function lockIssue(gh, repo, number) {
  * The `factory-publish` environment, its deployment branches limited to the
  * default branch. Refused on a private repository of a Free plan (environment
  * secrets there need a paid plan): the caller then falls back to a repository
- * secret.
+ * secret. A failure marked `unlimited` is different: the environment was made
+ * but its branch limit was not, and the caller does not fall back.
  */
 export async function createEnvironment(gh, repo, { name, branch }) {
   const put = await gh([
@@ -94,8 +95,9 @@ export async function createEnvironment(gh, repo, { name, branch }) {
   ]);
   // A policy that already exists is the state we want.
   if (post.status !== 0 && /already exists/i.test(`${post.stderr}${post.stdout}`)) return ok();
-  return ok();
-  return done(post, `limit environment ${name} to ${branch}`);
+  // `unlimited` tells this from a refused PUT: the environment now exists.
+  const limited = done(post, `limit environment ${name} to ${branch}`);
+  return limited.ok ? limited : { ...limited, unlimited: true };
 }
 
 /** A secret, from stdin: in an environment, or (no `env`) the repository's. */
