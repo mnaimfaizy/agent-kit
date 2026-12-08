@@ -86,7 +86,7 @@ Each finding gains `Reproduced: yes | no | not attempted`. With `yes`, a prose O
 
 A deep report never contains anything runnable: no payload values, encoded strings, exact requests, command sequences, timing tricks, script or step-by-step recipe, in the report or the draft advisory, not even privately ([ADR 0016](adr/0016-security-pocs-are-never-delivered-rather-than-never-produced.md)). You can understand a finding and check a fix from it, but you cannot paste any of it into anything.
 
-Deep findings share concept ids with static runs. An open ledger concept is skipped, with the report's notes saying whether it reproduced. A `rejected` or `accepted-risk` concept comes back only when reproduced, as reopening that decision, and a fixed concept only when reproduced, as a regression. The public findings ledger gains nothing from a deep scan. `security-finding-triage` reads `Reproduced` and the Observation as evidence and stays static.
+Deep findings share concept ids with static runs. Every ledger row is final, so a concept whose response is still under way has no row and is reported like any other finding. A `rejected` or `accepted-risk` concept comes back only when reproduced, as reopening that decision, and a `fixed` or `released <tag>` concept only when reproduced, as a regression. The public findings ledger gains nothing from a deep scan. `security-finding-triage` reads `Reproduced` and the Observation as evidence and stays static.
 
 A **Verification run** re-attempts the Reproduction of known findings on your fix branch, and answers `yes` (the fix does not hold) or `no` (it holds) for each. It reports no new findings, and its report stays on your machine. How to run one: [Verification run](#verification-run).
 
