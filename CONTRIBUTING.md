@@ -54,7 +54,7 @@ Change a dashboard, run the demo, and look. The coverage tests (`scripts/dashboa
 | `.github/workflows/harness-live.yml`         | Prove each pinned harness against the stub model in the real sandbox, and report a failed weekly run.                                                                                                                                                                                                                     |
 | `.github/harness-live/`                      | The scripts that workflow runs: which changes need the suite, and the weekly failure's issue.                                                                                                                                                                                                                             |
 | `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them, on each adapter and on a fixture Custom harness (`harness test`'s).                                                                                                                                                                    |
-| `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy.                                                                                                                                                                                                                                                                                             |
+| `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy (except `agent-kit/`, below).                                                                                                                                                                                                                                                                |
 | `.github/agent-kit/`                         | This repository's pull request config, which the Kit-owned runner reads: allowed labels and irreversible cases.                                                                                                                                                                                                           |
 | `.github/CODEOWNERS`                         | Review owners for kit-critical paths.                                                                                                                                                                                                                                                                                     |
 | `skills/`                                    | Portable skills' source, which Consumers copy into `.agents/skills/` (linked from `.claude/skills/` for Claude Code), so each folder holds only what its skill runs; its `*.test.mjs` suites and fixtures live in `tests/skills/<name>/` ([ADR 0051](docs/adr/0051-skill-suites-live-in-tests-skills.md)), which CI runs. |
@@ -250,7 +250,7 @@ EOF
 
 ### Opening a pull request
 
-Every pull request goes through the Kit-owned runner ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). Commit on your branch, write the body to a file, then:
+Open and update a pull request with the Kit-owned runner ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). Commit on your branch, write the body to a file, then:
 
 ```bash
 git fetch origin main

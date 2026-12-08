@@ -116,7 +116,7 @@ _Avoid_: dependency skill, bundled skill
 The external skills repository Companion skills come from; outside the Release line.
 
 **Kit-owned runner**:
-Agent-kit's one piece of code for opening and updating a pull request, run as `agent-kit pr open` in a local session and `sweep.mjs open-pr` in CI; it refuses a pull request that fails its checks ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). It starts no agent, so it is not a Launcher, a Driver or an Executor. Not a GitHub Actions runner, the machine a job runs on.
+Agent-kit's shared code for opening and updating a pull request, run as `agent-kit pr open` in a local session and `sweep.mjs` in CI; it refuses a pull request that fails its checks ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). It starts no agent and drives no Surface, so it is not a Launcher, an Executor or a Driver. Not a GitHub Actions runner, the machine a job runs on.
 _Avoid_: runner (alone, before the full name has been said), pr-runner (the Pattern guide's shell skeleton, which a Consumer copies and edits), PR drafter (what writes the title and body)
 
 **Pattern guide**:
