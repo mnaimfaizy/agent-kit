@@ -185,7 +185,7 @@ export const DATA = {
           actor: "engine",
           caption: "First Snapshot written to the host folder; sweep counter becomes 1.",
           delta: [{ zone: "engine", key: "sweep", value: "1" }],
-          refs: [FB + ":164-194", FB + ":415"],
+          refs: [FB + ":164-194", FB + ":422"],
           detail: {
             shape: SNAPSHOT_SHAPE,
             note: "writeSnapshot adds one to state.sweep, re-reads the pull request and its threads, and writes every file into the host's snapshot/ folder.",
@@ -230,7 +230,7 @@ export const DATA = {
           actor: "engine",
           caption: "Chief of Staff launched: /orchestrate --factory, no GitHub credential.",
           delta: [{ zone: "chief", key: "status", value: "running" }],
-          refs: [FB + ":47-53", FB + ":416-439"],
+          refs: [FB + ":47-53", FB + ":423-446"],
           detail: {
             shape:
               "/orchestrate --factory <snapshot dir>\n\nYour Outbox is <outbox dir>. Write one JSON file per entry, named <sequence>-<kind>.json.",
@@ -300,7 +300,7 @@ export const DATA = {
             "Every 15 s pump, the engine re-reads the pull request and rewrites the Snapshot.",
           derived: true,
           delta: [{ zone: "engine", key: "sweep", value: "2" }],
-          refs: [FB + ":39", FB + ":454-461"],
+          refs: [FB + ":39", FB + ":461-468"],
           detail: {
             shape:
               "while (!exited && !aborted && state.result === null) {\n  await sleep(pumpMs);   // 15_000\n  pump();\n  writeSnapshot();\n}",
@@ -414,7 +414,7 @@ export const DATA = {
           msg: "start d1",
           caption: "Engine starts d1: a sibling sandbox, never inside the Chief's.",
           delta: [{ zone: "deleg", key: "d1", value: "running" }],
-          refs: [FB + ":196-240", FB + ":344-345"],
+          refs: [FB + ":196-240", FB + ":345-346"],
           detail: {
             shape:
               'ctx.launch({ stage: "implement", briefPath: delegations/d1/brief.md,\n  resultPath: delegations/d1/result.json, bundlePath: delegations/d1/work.bundle, … })',
@@ -700,7 +700,7 @@ export const DATA = {
             { zone: "github", key: "branch", value: "c0ffee1 (pushed)" },
             { zone: "engine", key: "pushed", value: "c0ffee1" },
           ],
-          refs: [HO + ":176-189", FB + ":361-370"],
+          refs: [HO + ":176-189", FB + ":362-371"],
           detail: {
             shape:
               "git push <the repository's https URL on github.com> <head>:refs/heads/factory/<issue>/attempt-<n>\nthe token is in git's environment for this push only",
@@ -840,7 +840,7 @@ export const DATA = {
           msg: "rewrite PR",
           caption: "Pull request title and body rewritten with the trusted Rulings block.",
           delta: [{ zone: "github", key: "pull", value: "open · Closes #n · R1" }],
-          refs: [FB + ":390-400", FB + ":410", RU + ":122-144"],
+          refs: [FB + ":391-401", FB + ":410", RU + ":122-144"],
           detail: {
             shape:
               "<!-- factory:rulings v=1 count=1 -->\n### R1: <question>\n- **Options:** … - **Choice:** … - **Reason:** … - **Evidence:** …\n<!-- /factory:rulings -->",
@@ -892,7 +892,7 @@ export const DATA = {
           msg: "reply on T1",
           caption: "A reply goes only to a review thread of this pull request.",
           delta: [{ zone: "github", key: "threads", value: "T1 · engine replied" }],
-          refs: [CK + ":170-176", FB + ":385-389"],
+          refs: [CK + ":170-176", FB + ":386-390"],
           detail: { shape: 'host.reply({ pull: <number>, thread: "T1", text })' },
         },
       ],
@@ -979,7 +979,7 @@ export const DATA = {
             { zone: "engine", key: "result", value: "done c0ffee1" },
             { zone: "chief", key: "status", value: "stopped after 30 s grace" },
           ],
-          refs: [CK + ":104", CK + ":233", FB + ":43", FB + ":462-468"],
+          refs: [CK + ":104", CK + ":233", FB + ":43", FB + ":469-475"],
           detail: {
             shape:
               'resulted = true → later entries: "an entry after the result: the Stage has ended"\nawait Promise.race([chief, sleep(EXIT_GRACE_MS)])   // 30_000\nchiefCtl.abort()',
@@ -991,7 +991,7 @@ export const DATA = {
           actor: "engine",
           caption: "One last Outbox read; every running Delegation is torn down.",
           delta: [],
-          refs: [FB + ":474-477", LV + ":275-284"],
+          refs: [FB + ":481-484", LV + ":275-284"],
           detail: {
             shape:
               "live link: finish() reads the Outbox once more, stable or not\nengine: pump() once more; every running Delegation's controller aborted",
@@ -1006,7 +1006,7 @@ export const DATA = {
           msg: "re-read PR",
           caption: "Engine re-reads GitHub itself: verified head, or one failed Attempt.",
           delta: [{ zone: "engine", key: "result", value: "verified · Claim released" }],
-          refs: [FB + ":494-511"],
+          refs: [FB + ":501-518"],
           detail: {
             shape:
               'verified = pull open && pull.head === result.head && pull.head === pushedHead\n  && pull.closes && pull.ci === "SUCCESS" && regate === "passed"\n  && no refused or held-back pull request write is pending\nverified → release, outcome done\nelse → build-failed note: "the head the Chief of Staff named is not a verified head on GitHub"',
@@ -1113,17 +1113,17 @@ export const DATA = {
     "engine:pushed": {
       title: "state.pushedHead",
       shape: "the head of the last push the engine made; null until one",
-      refs: [FB + ":361-370"],
+      refs: [FB + ":362-371"],
     },
     "engine:rulings": {
       title: "state.rulings",
       shape: "[{ id, question, options, choice, reason, evidence }]: each accepted ruling entry",
-      refs: [FB + ":390-400"],
+      refs: [FB + ":391-401"],
     },
     "engine:result": {
       title: "state.result",
       shape: "the accepted result entry; the Stage's loop stops on it",
-      refs: [FB + ":138-150", FB + ":462-468"],
+      refs: [FB + ":138-150", FB + ":469-475"],
     },
     "link:generation": {
       title: "Snapshot generation",

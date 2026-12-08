@@ -339,6 +339,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       }
       let ruled = null;
       let prText = null;
+      let ending = null;
       for (const { entry, index } of accepted) {
         switch (entry.kind) {
           case "delegate":
@@ -399,8 +400,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
             ruled = { index, kind: "ruling", file: origin[index] };
             break;
           case "result":
-            state.result = entry;
-            state.regate = entry.regate === "passed" ? "passed" : state.regate;
+            ending = { entry, from: { index, kind: "result", file: origin[index] } };
             break;
         }
       }
@@ -409,6 +409,13 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       if (prText && state.pushedHead !== null) syncPullBody(prText.text, prText.from);
       else if (ruled && state.pullText) syncPullBody(state.pullText, ruled);
       else retryPullWrite();
+      // Judged after this pump's writes: a `done` while one is pending comes back like any other.
+      if (ending?.entry.result === "done" && state.unwritten) {
+        refuse(ending.from, "done waits: a pull request write is pending; write it again after");
+      } else if (ending) {
+        state.result = ending.entry;
+        state.regate = ending.entry.regate === "passed" ? "passed" : state.regate;
+      }
     };
 
     // ── run the Chief of Staff ────────────────────────────────────────────────────

@@ -395,20 +395,20 @@ const kinds = table(
         "the brief is empty or too long",
         "at most 8 delegations run at once",
       ]) + refs([CK + ":107-117"]),
-      `starts a sibling sandbox on the brief. ${refs([FB + ":344-345", FB + ":196-240"])}`,
+      `starts a sibling sandbox on the brief. ${refs([FB + ":345-346", FB + ":196-240"])}`,
     ],
     [
       "message",
       `${c("to")}, ${c("text")} ${m(CK + ":44")}`,
       R(['"<to>" is not a running delegation', "the message is empty or too long"]) +
         refs([CK + ":118-126"]),
-      `puts the text in that Delegation's inbox. ${refs([FB + ":347-354"])}`,
+      `puts the text in that Delegation's inbox. ${refs([FB + ":348-355"])}`,
     ],
     [
       "cancel",
       `${c("id")} ${m(CK + ":45")}`,
       R(['"<id>" is not a running delegation']) + refs([CK + ":127-135"]),
-      `marks it ${c("cancelled")} and stops its sandbox. ${refs([FB + ":355-360"])}`,
+      `marks it ${c("cancelled")} and stops its sandbox. ${refs([FB + ":356-361"])}`,
     ],
     [
       "push",
@@ -423,7 +423,7 @@ const kinds = table(
         "the push changes <n> path(s) outside the plan's Allowed paths: <paths>",
       ]) +
         refs([CK + ":136-158", AP + ":38-50"]) +
-        `<p>After the check, the engine also refuses: ${q("the bundle's tip is not the head the push names, or git refused it")}. ${refs([FB + ":361-376"])}</p>`,
+        `<p>After the check, the engine also refuses: ${q("the bundle's tip is not the head the push names, or git refused it")}. ${refs([FB + ":362-377"])}</p>`,
       `fetches the bundle again as git objects and pushes its tip to the Attempt's branch, only if the tip is the named head. ${refs([HO + ":176-189"])}`,
     ],
     [
@@ -435,7 +435,7 @@ const kinds = table(
         "the title is empty or too long",
         "the body is not text or is too long",
       ]) + refs([CK + ":159-169"]),
-      `opens the task's pull request, or rewrites its title and body, through the Kit-owned runner. A write the runner refuses is listed under ${c("refusals")}: a failed ${c("gh")} call is retried every pump, anything else after a new push or ${c("pr")} entry. ${refs([FB + ":379-384", FB + ":407-411", FB + ":242-288"])}`,
+      `opens the task's pull request, or rewrites its title and body, through the Kit-owned runner. A write the runner refuses is listed under ${c("refusals")}: a failed ${c("gh")} call is retried every pump, anything else after a new push or ${c("pr")} entry. ${refs([FB + ":380-385", FB + ":407-411", FB + ":242-288"])}`,
     ],
     [
       "reply",
@@ -444,7 +444,7 @@ const kinds = table(
         "a reply goes to a review thread of this pull request",
         "the reply is empty or too long",
       ]) + refs([CK + ":170-176"]),
-      `replies on that review thread. ${refs([FB + ":385-389"])}`,
+      `replies on that review thread. ${refs([FB + ":386-390"])}`,
     ],
     [
       "ruling",
@@ -461,7 +461,7 @@ const kinds = table(
       ]) +
         `<p class="muted">The first problem found is the reason.</p>` +
         refs([CK + ":177-182", RU + ":74-110"]),
-      `records the Ruling, and rewrites the pull request's title and body with the Rulings block; a refused write is retried as for ${c("pr")}. ${refs([FB + ":390-400", FB + ":410", FB + ":281-288"])}`,
+      `records the Ruling, and rewrites the pull request's title and body with the Rulings block; a refused write is retried as for ${c("pr")}. ${refs([FB + ":391-401", FB + ":410", FB + ":281-288"])}`,
     ],
     [
       "result",
@@ -481,8 +481,10 @@ const kinds = table(
         "the pull request does not close #<issue>",
         "done needs green CI on the head, and it is <state or not reported yet>",
         "only a done result names a head and the re-gate",
-      ]) + refs([CK + ":183-235"]),
-      `ends the Stage: it stops reading new entries and gives the Chief of Staff 30 s to exit. ${refs([FB + ":401-404", FB + ":462-468"])}`,
+      ]) +
+        refs([CK + ":183-235"]) +
+        `<p>After the check, the engine also refuses a ${c("done")} while a pull request write is pending, judged after that pump's writes. ${refs([FB + ":412-418"])}</p>`,
+      `ends the Stage: it stops reading new entries and gives the Chief of Staff 30 s to exit. ${refs([FB + ":412-418", FB + ":469-475"])}`,
     ],
   ],
   "kinds-table",
@@ -540,8 +542,8 @@ const reference = [
     "how fresh is what the Chief of Staff reads?",
     `          <ul>
             <li>The engine's sweep (the Dispatcher's poll) runs every 60 s by default, and every 30 s at the least. It does not drive the Snapshot. ${refs([RC + ":49-50"])}</li>
-            <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. ${refs([FB + ":39", FB + ":454-461", PL + ":787-792"])}</li>
-            <li>${c("snapshot.json")}'s ${c("sweep.number")} counts Snapshot writes: the first before the launch, then one after each build pump. ${refs([FB + ":164-194", FB + ":415"])}</li>
+            <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. ${refs([FB + ":39", FB + ":461-468", PL + ":787-792"])}</li>
+            <li>${c("snapshot.json")}'s ${c("sweep.number")} counts Snapshot writes: the first before the launch, then one after each build pump. ${refs([FB + ":164-194", FB + ":422"])}</li>
             <li>Each write re-reads the pull request, its checks and its threads; the issue, the plan, the base and the findings are read once, when the Stage starts. ${refs([FB + ":129-136", FB + ":164-194"])}</li>
             <li>The live link pump: every 2 s it copies a changed Snapshot in and stable Outbox files out. ${refs([SB + ":46", LV + ":236-249"])}</li>
           </ul>`,
@@ -632,8 +634,8 @@ ${kinds}
     "what does each ending leave on GitHub?",
     `${endings}
           <ul>
-            <li>The engine's verified head: the pull request is open, its head equals the result's head and the pushed head, its body has ${c("Closes #<issue>")} on a line of its own, CI is ${c("SUCCESS")}, the re-gate ${c("passed")}, and no refused or held-back pull request write is pending. ${refs([FB + ":160", FB + ":497-505", "GLOSSARY.md (Verified head)"])}</li>
-            <li>The table follows the engine's ending code. ${refs([FB + ":480-523"])}</li>
+            <li>The engine's verified head: the pull request is open, its head equals the result's head and the pushed head, its body has ${c("Closes #<issue>")} on a line of its own, CI is ${c("SUCCESS")}, the re-gate ${c("passed")}, and no refused or held-back pull request write is pending. ${refs([FB + ":160", FB + ":504-512", "GLOSSARY.md (Verified head)"])}</li>
+            <li>The table follows the engine's ending code. ${refs([FB + ":487-530"])}</li>
           </ul>`,
   ),
   panel(

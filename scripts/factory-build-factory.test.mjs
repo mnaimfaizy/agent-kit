@@ -521,6 +521,38 @@ test("each entry refused for the same reason is listed under its own file", asyn
   assert.ifError(w.chiefError);
 });
 
+const DONE = { kind: "result", result: "done", head: HEAD, regate: "passed" };
+
+test("a done written while a pull request write is pending comes back, and holds once it is made", async () => {
+  for (const [when, first] of [
+    ["read in the pump that reads the Ruling", [RULING, DONE]],
+    ["written after the refusal is listed", [RULING]],
+  ]) {
+    const w = throughTheRunner(world({ ci: "SUCCESS" }));
+    const { out } = await run(w, async () => {
+      await waitFor(w, 1);
+      write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+      write(w, { kind: "pr", title: "t", body: "b" });
+      await waitFor(w, 3);
+      w.ghDown = true;
+      for (const entry of first) write(w, entry);
+      await waitFor(w, 5);
+      if (!first.includes(DONE)) {
+        write(w, DONE);
+        await waitFor(w, 7);
+      }
+      assert.equal(refusalsOf(w, "result").length, 1, when);
+      assert.match(refusalsOf(w, "result")[0].reason, /pull request write is pending/);
+      w.ghDown = false;
+      await waitFor(w, 9);
+      write(w, DONE);
+      return 0;
+    });
+    assert.ifError(w.chiefError);
+    assert.equal(out.outcome, "done", `${when}: ${w.comments.join("|")}`);
+  }
+});
+
 test("result: questions ends the Stage as a Decision Request tied to the Claim, released as a done run, never a failure", async () => {
   const w = world();
   const { out, releases } = await run(w, async () => {
