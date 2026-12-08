@@ -679,11 +679,11 @@ ${holdList}
           </ul>
 ${refusalTable}
           <ul>
-            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1212-1224", RP + ":43-52", REL + ":163"])}</li>
+            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1212-1224", RP + ":43-52", REL + ":177"])}</li>
             <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:65-66", SEC + ":42-43", SC + ":1720-1731", SC + ":1874-1883", SC + ":1927-1930"])}</li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason ${c("refused-<stage>-<claim>")}); add ${c("factory:paused")} (reason ${c("refused")}); release the Claim ${c("paused")}. ${refs([RP + ":58-59", RP + ":62-76", RP + ":95-122"])}</li>
             <li>The comment tells the person to remove ${c("factory:paused")} once it is fixed. ${refs([RP + ":74"])}</li>
-            <li>The refused run's release comment carries ${c("tokens=0")} and outcome ${c("failed")}; the Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:203-215"])}</li>
+            <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:204-216", REL + ":172-177"])}</li>
             <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":1226-1235", SC + ":1507-1515", SC + ":1491", SC + ":1769-1779"])}</li>
           </ul>`,
   ),
@@ -692,9 +692,9 @@ ${refusalTable}
     "The evidence trail",
     "where do the numbers come from?",
     `          <ul>
-            <li>Every Stage run ends with an engine release comment on the issue: ${c("<!-- factory:release v=1 claim=… stage=… attempt=… outcome=… tokens=… -->")}. ${refs([REL + ":6", REL + ":109"])}</li>
-            <li>Its outcomes are ${c("done")}, ${c("failed")}, ${c("error")}, ${c("stopped:turns")}, ${c("stopped:minutes")} and ${c("stopped:tokens")}. ${refs([REL + ":37-44"])}</li>
-            <li>A run that did not end ${c("done")} may add human lines ${c("Reason:")}, ${c("Run:")} and ${c("Refused:")}; the reasons are ${c("no-code")}, ${c("agent-failed")}, ${c("limit-turns")}, ${c("limit-minutes")}, ${c("limit-tokens")} and ${c("no-result")}. ${refs([REL + ":54-61", REL + ":158-163"])}</li>
+            <li>Every Stage run ends with an engine release comment on the issue: ${c("<!-- factory:release v=1 claim=… stage=… attempt=… outcome=… tokens=… -->")}. ${refs([REL + ":6", REL + ":116"])}</li>
+            <li>Its outcomes are ${c("done")}, ${c("failed")}, ${c("error")}, ${c("stopped:turns")}, ${c("stopped:minutes")} and ${c("stopped:tokens")}. ${refs([REL + ":41-48"])}</li>
+            <li>A run that did not end ${c("done")} may add human lines ${c("Reason:")}, ${c("Run:")} and ${c("Refused:")}; the reasons are ${c("no-code")}, ${c("agent-failed")}, ${c("limit-turns")}, ${c("limit-minutes")}, ${c("limit-tokens")}, ${c("no-result")} and ${c("refused")}. ${refs([REL + ":58-66", REL + ":172-177"])}</li>
             <li>The gate leaves one gate comment on the pull request: ${c("Would merge at <sha>.")} in shadow, or ${c("Held: tier <t> only (would merge at <sha>).")} when the tier alone holds. ${refs(["cli/src/factory/gate/comment.mjs:52", "cli/src/factory/gate/comment.mjs:63", FA + ":48-71"])}</li>
             <li>Each Stage run also yields a ${c("run-record/2")} Run Record; its ${c("exit")} is one of a closed list. ${refs(["cli/src/factory/records/record.mjs:14", "cli/src/factory/records/record.mjs:21-28", "cli/src/factory/records/record.mjs:148-173"])}</li>
             <li>On the Workflow engine the record goes to a private sink repository, create-only; a sink that is not private gets nothing. ${refs(["cli/src/factory/records/sink.mjs:23-57"])}</li>

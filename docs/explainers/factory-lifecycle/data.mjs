@@ -1214,6 +1214,7 @@ export const MANIFEST = {
     "limit-minutes",
     "limit-tokens",
     "no-result",
+    "refused",
   ],
   rolloutPhases: [
     { phase: 0, name: "Installed", kill: "false", plan: "low", mode: "shadow", tiers: ["low"] },

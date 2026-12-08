@@ -474,6 +474,31 @@
       }
     }
   ],
+  "refusedRender": [
+    {
+      "name": "a security Stage refused for its advisories token (#731)",
+      "input": {
+        "claim": "6-1-4ac87b80",
+        "stage": "security",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 0,
+        "reason": "refused",
+        "runUrl": "https://github.com/mnaimfaizy/factory-scratch/actions/runs/47736759216/attempts/1",
+        "refused": "advisories-token"
+      },
+      "comment": "<!-- factory:release v=1 claim=6-1-4ac87b80 stage=security attempt=1 outcome=failed tokens=0 -->\nFactory release: security stage, attempt 1, refused before it started, 0 tokens.\nReason: the Stage was refused before the Launcher started.\nRun: https://github.com/mnaimfaizy/factory-scratch/actions/runs/47736759216/attempts/1\nRefused: advisories-token",
+      "before": "<!-- factory:release v=1 claim=6-1-4ac87b80 stage=security attempt=1 outcome=failed tokens=0 -->\nFactory release: security stage, attempt 1, outcome failed, 0 tokens.\nReason: the Stage ended before the Launcher reported an exit code.\nRun: https://github.com/mnaimfaizy/factory-scratch/actions/runs/47736759216/attempts/1\nRefused: advisories-token",
+      "parsed": {
+        "claim": "6-1-4ac87b80",
+        "stage": "security",
+        "attempt": 1,
+        "outcome": "failed",
+        "tokens": 0,
+        "refused": "advisories-token"
+      }
+    }
+  ],
   "refusedRelease": [
     {
       "name": "a review refused for a missing model credential",
@@ -493,7 +518,7 @@
         "--refused",
         "credential:openai_api_key"
       ],
-      "comment": "<!-- factory:release v=1 claim=n7a1 stage=review attempt=1 outcome=failed tokens=0 -->\nFactory release: review stage, attempt 1, outcome failed, 0 tokens.\nReason: the Stage ended before the Launcher reported an exit code.\nRefused: credential:openai_api_key"
+      "comment": "<!-- factory:release v=1 claim=n7a1 stage=review attempt=1 outcome=failed tokens=0 -->\nFactory release: review stage, attempt 1, refused before it started, 0 tokens.\nReason: the Stage was refused before the Launcher started.\nRefused: credential:openai_api_key"
     },
     {
       "name": "a security run refused for its advisories token",
@@ -513,7 +538,7 @@
         "--refused",
         "advisories-token"
       ],
-      "comment": "<!-- factory:release v=1 claim=s7a1 stage=security attempt=1 outcome=failed tokens=0 -->\nFactory release: security stage, attempt 1, outcome failed, 0 tokens.\nReason: the Stage ended before the Launcher reported an exit code.\nRefused: advisories-token"
+      "comment": "<!-- factory:release v=1 claim=s7a1 stage=security attempt=1 outcome=failed tokens=0 -->\nFactory release: security stage, attempt 1, refused before it started, 0 tokens.\nReason: the Stage was refused before the Launcher started.\nRefused: advisories-token"
     },
     {
       "name": "an exit code 0 does not lower the refusal to done",
@@ -533,7 +558,7 @@
         "--refused",
         "advisories-token"
       ],
-      "comment": "<!-- factory:release v=1 claim=s7a2 stage=security attempt=1 outcome=failed tokens=0 -->\nFactory release: security stage, attempt 1, outcome failed, 0 tokens.\nReason: the Stage ended before the Launcher reported an exit code.\nRefused: advisories-token"
+      "comment": "<!-- factory:release v=1 claim=s7a2 stage=security attempt=1 outcome=failed tokens=0 -->\nFactory release: security stage, attempt 1, refused before it started, 0 tokens.\nReason: the Stage was refused before the Launcher started.\nRefused: advisories-token"
     },
     {
       "name": "a stopped exit code with a usage file does not keep stopped",
@@ -551,7 +576,7 @@
         "--refused",
         "credential:openai_api_key"
       ],
-      "comment": "<!-- factory:release v=1 claim=b7a2 stage=build attempt=1 outcome=failed tokens=0 -->\nFactory release: build stage, attempt 1, outcome failed, 0 tokens.\nRefused: credential:openai_api_key"
+      "comment": "<!-- factory:release v=1 claim=b7a2 stage=build attempt=1 outcome=failed tokens=0 -->\nFactory release: build stage, attempt 1, refused before it started, 0 tokens.\nReason: the Stage was refused before the Launcher started.\nRefused: credential:openai_api_key"
     }
   ],
   "notRefused": [
