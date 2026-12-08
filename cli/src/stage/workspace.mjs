@@ -2,7 +2,7 @@
 // Launcher builds itself, under `workspace/`: every file of the checked-out
 // commit, read blob by blob from git's objects, so no `.gitattributes` in the
 // tree can leave a file out or rewrite it; no listed harness config or branch
-// `.agents/skills` at any depth; trusted instructions, including real Claude
+// `.agents/skills` at any depth; trusted instructions, including Claude
 // Code skills from the trusted commit; and untracked files only when asked
 // for. Untracked files follow the same filtering and trusted-instruction
 // rules. A submodule is not copied.
