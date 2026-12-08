@@ -18,7 +18,7 @@ Before anything else, read `<snapshot dir>/marker.json`. Run only when it is an 
 - **Step 2. Open the run.** The run folder and its board are local to the sandbox. Write the run's Run Events as step 2 says; the engine collects the run folder at teardown.
 - **Step 5. Dispatch.** A Delegation is started by an Outbox `delegate` entry, never by a process of your own. Each is a **sibling sandbox** the engine starts on its own brief, with its own scope fence: the plan's Allowed paths or fewer. Write each brief as [BRIEF.md](BRIEF.md) says, as the entry's `brief`.
 - **Step 6. Run the loop.** Read the Snapshot again each time it changes (its `sweep.number` rises), act on what changed, and write Outbox entries. There is no heartbeat to arm: the engine rewrites the Snapshot and reads the Outbox on its own pace. A Decision Request from a Delegation is ruled on by you, as a Ruling, or ends the Stage (below).
-- **Step 7. Verify each report.** As step 7, **without its review bullet**: the review Stage reviews the head, never you. Check git, the pull request, CI, the re-gate, the scope fence and the Rulings map, against the Snapshot and your own checkout.
+- **Step 7. Verify each report.** As step 7, **without its review bullet**: the review Stage reviews the head, never you. Check git, the pull request, CI, the re-gate, the scope fence and the Rulings map, against the Snapshot and your own checkout. Factory mode keeps the full re-gate under either `verification.route` ([CONFIG.md](CONFIG.md#verification)).
 
 ## The Snapshot
 
