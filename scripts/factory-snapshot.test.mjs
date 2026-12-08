@@ -39,6 +39,20 @@ for (const f of readdirSync(DIR)
   });
 }
 
+test("a refusal names the Outbox file it came from", () => {
+  const base = JSON.parse(
+    readFileSync(new URL("a-later-sweep-with-a-refusal.json", DIR), "utf8"),
+  ).input;
+  const facts = JSON.parse(buildSnapshot(base)[SNAPSHOT_FILE]);
+  assert.equal(facts.refusals[0].file, "003-push.json");
+  const unnamed = JSON.parse(
+    buildSnapshot({ ...base, refusals: [{ index: 0, kind: "push", reason: "r", sweep: 1 }] })[
+      SNAPSHOT_FILE
+    ],
+  );
+  assert.equal(unnamed.refusals[0].file, null);
+});
+
 test("a text cannot close its own fence", () => {
   const out = untrustedFence("Issue", "a\n```\nmore\n````\nb", 1000);
   const fence = /^(`+)text$/m.exec(out)[1];
