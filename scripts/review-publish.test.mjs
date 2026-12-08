@@ -3,9 +3,10 @@
 // fixture Stage results and a faked GitHub API. It posts every new entry as one
 // pull request review, moves an anchor that is not in the diff to the first
 // changed line under a note of the kit's, writes the Review report from the
-// threads it posted, and publishes nothing for a result over a cap or one that
-// names a thread that is not the reviewer's. With it: the open threads it
-// lists for the brief, and the status comment.
+// threads it posted, shortens a summary or note over its cap, and publishes
+// nothing for a result over any other cap or one that names a thread that is
+// not the reviewer's. With it: the open threads it lists for the brief, and the
+// status comment.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -652,6 +653,53 @@ ${block(["R1", "tests passed locally"])}
   });
 });
 
+describe("publish: a summary or note over its cap", () => {
+  const CUT = "… [cut by Agent-kit]";
+  /** `length` characters in all, as they stand in the report. */
+  const cut = (char) => `${char.repeat(500 - CUT.length)}${CUT}`;
+
+  it("shortens a note to the cap, with a mark, and publishes the rest", () => {
+    const res = publish({
+      ...empty,
+      fixed: { spec: ["f".repeat(501)] },
+      checked: { standards: ["c".repeat(2000), "short"] },
+    });
+    assert.equal(res.code, 0, res.text);
+    const lines = report(res).split("\n");
+    assert.ok(lines.includes(`- ${cut("f")}`), report(res));
+    assert.ok(lines.includes(`- ${cut("c")}`), report(res));
+    assert.ok(lines.includes("- short"), report(res));
+  });
+
+  it("shortens a summary the same way, and keeps the finding's body whole", () => {
+    const res = publish({
+      ...empty,
+      entries: [finding("src/app.js", 2, { summary: "s".repeat(501), body: "b".repeat(600) })],
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.ok(report(res).includes(`— ${cut("s")}\n`), report(res));
+    assert.equal(bodyOf(review(res).comments[0]), "b".repeat(600));
+  });
+
+  it("leaves a note at the cap as it is", () => {
+    const res = publish({ ...empty, fixed: { spec: ["n".repeat(500)] } });
+    assert.equal(res.code, 0, res.text);
+    assert.ok(
+      report(res)
+        .split("\n")
+        .includes(`- ${"n".repeat(500)}`),
+      report(res),
+    );
+  });
+
+  it("does not split a character in two at the cut", () => {
+    const keep = "n".repeat(500 - CUT.length - 1);
+    const res = publish({ ...empty, fixed: { spec: [`${keep}${"😀".repeat(40)}`] } });
+    assert.equal(res.code, 0, res.text);
+    assert.ok(report(res).split("\n").includes(`- ${keep}${CUT}`), report(res));
+  });
+});
+
 describe("publish: nothing is published", () => {
   const nothing = (res, why) => {
     assert.equal(res.code, 1, res.text);
@@ -691,9 +739,7 @@ describe("publish: nothing is published", () => {
     ["entries", { ...empty, entries: many(101, () => finding("src/app.js", 2)) }],
     ["replies", { ...empty, replies: many(101, () => ({ thread: threadUrl(11), reply: "r" })) }],
     ["notes in a list", { ...empty, checked: { spec: many(51, () => "n") } }],
-    ["a summary", { ...empty, entries: [finding("a", 1, { summary: "s".repeat(501) })] }],
     ["a body", { ...empty, entries: [finding("a", 1, { body: "b".repeat(10_001) })] }],
-    ["a note", { ...empty, fixed: { spec: ["n".repeat(501)] } }],
     // Copied into the move note, a long path would pass GitHub's comment limit.
     ["a path", { ...empty, entries: [finding("p".repeat(1001), 1, { summary: "s", body: "b" })] }],
     ["a reply", { ...empty, replies: [{ thread: threadUrl(11), reply: "r".repeat(4001) }] }],
