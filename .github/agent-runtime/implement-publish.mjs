@@ -110,8 +110,8 @@ function readResult(file) {
 
 /**
  * The agent's text made inert on GitHub: no mention notifies, no issue
- * reference or closing keyword links or closes anything, and no HTML comment
- * can pass for one of the kit's markers.
+ * reference or closing keyword links or closes anything, no HTML tag renders,
+ * and no HTML comment can pass for one of the kit's markers.
  */
 export function neutralise(text) {
   const gap = "​";
@@ -126,6 +126,8 @@ export function neutralise(text) {
       .replace(/\b(GH-)(?=[0-9])/gi, `$1${gap}`)
       .replace(/\/(issues|pull|discussions)\/(?=[0-9])/gi, `/$1/${gap}`)
       .replace(/<!--/g, "&lt;!--")
+      // A tag would close the quote the body sits in, or fold away what follows.
+      .replace(/<(?=[A-Za-z/!?])/g, `<${gap}`)
   );
 }
 
@@ -311,7 +313,13 @@ function openThroughRunner({ slug, baseBranch, branch, sha, title, body }) {
         env: { ...process.env, GH_TOKEN: process.env.APP_TOKEN || process.env.GH_TOKEN },
       },
     );
-    if (run.status !== 0) throw new Error(run.stderr || String(run.error ?? "the runner failed"));
+    if (run.status !== 0) {
+      // Its first line is the runner's own reason; what gh said follows, and
+      // goes to the issue comment alone.
+      const said = run.stderr || String(run.error ?? "the runner failed");
+      console.error(said.split("\n")[0]);
+      throw new Error(said);
+    }
     process.stdout.write(run.stdout);
   } finally {
     rmSync(dir, { recursive: true, force: true });

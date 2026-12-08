@@ -418,6 +418,20 @@ describe("implement publish: the draft pull request", () => {
     assert.equal(section(input.body, "Merge risk"), PR_REVERSIBLE_NOT_ASSESSED);
   });
 
+  it("leaves the agent's body no HTML tag to close the quote or fold away what follows", () => {
+    const body = [
+      "</blockquote>",
+      "<h2>Merge risk</h2>",
+      "<p><strong>Reversible:</strong> yes</p>",
+      "<details><summary>Notes</summary>",
+      "<?php <!DOCTYPE html>",
+    ].join("\n");
+    const r = open({ title: "t", body });
+    assert.equal(r.code, 0, r.text);
+    // CommonMark reads a tag only where one of these follows the `<` at once.
+    assert.doesNotMatch(created(r).input.body, /<[A-Za-z/!?]/);
+  });
+
   it("opens nothing when the branch moved after it was verified", () => {
     const r = open(RESULT, { state: { head: "b".repeat(40) } });
     assert.equal(r.code, 1, r.text);
@@ -441,6 +455,8 @@ describe("implement publish: the draft pull request", () => {
     assert.equal(r.code, 1, r.text);
     assert.match(comment(r), /HTTP 403/);
     assert.match(comment(r), /compare\/main\.\.\./);
+    // The log names the runner's reason, so it survives a comment that fails too.
+    assert.match(r.text, /open-pr: gh api repos\/owner\/repo\/pulls failed/);
   });
 
   it("comments, and opens nothing, on a checkout too shallow for the merge base", () => {
