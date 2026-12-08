@@ -97,6 +97,36 @@ describe("the gate's rules", () => {
       );
   });
 
+  it("reads a link inside the citation-anchors block as quoted source, not a URL the page names", () => {
+    write("src/link.md", "See https://github.com/example/repo/issues/1 for why.\n");
+    const quoted =
+      `<script type="application/json" id="citation-anchors">` +
+      JSON.stringify({
+        anchors: {
+          "src/thing.mjs:1": { file: "src/thing.mjs", start: "export const LIMIT = 3;" },
+          "src/link.md:1": {
+            file: "src/link.md",
+            start: "See https://github.com/example/repo/issues/1 for why.",
+          },
+        },
+      }) +
+      `</script>`;
+    const body = "<p>The limit is 3 (src/thing.mjs:1), and why (src/link.md:1).</p>";
+    assert.deepEqual(check(page({ body, blocks: manifest + quoted })), []);
+    fails(
+      check(
+        page({
+          body,
+          blocks:
+            manifest +
+            quoted +
+            `<script type="application/json" id="x">{"u":"https://example.com/a"}</script>`,
+        }),
+      ),
+      /remote URL, https:\/\/example\.com\/a/,
+    );
+  });
+
   it("fails a JSON block that does not parse", () => {
     fails(
       check(page({ blocks: `<script type="application/json" id="x">{,}</script>` })),

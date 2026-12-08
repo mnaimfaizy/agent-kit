@@ -616,7 +616,7 @@ ${JSON.stringify(DATA, null, 1).replace(/</g, "\\u003c")}
 ${JSON.stringify(MANIFEST, null, 2).replace(/</g, "\\u003c")}
 </script>
 <script type="application/json" id="citation-anchors">
-${JSON.stringify(ANCHORS, null, 1).replace(/</g, "\\u003c").replace(/:\/\//g, ":\\/\\/")}
+${JSON.stringify(ANCHORS, null, 1).replace(/</g, "\\u003c")}
 </script>
 <script>
 ${runtime}</script>

@@ -18,10 +18,6 @@ node docs/explainers/qa-end-to-end/build.mjs --check   # exit 1 if the page is n
 node docs/explainers/qa-end-to-end/anchors.mjs         # list every citation that no longer holds
 ```
 
-`build.mjs` writes `://` in the page's citation-anchors block as `:\/\/`. Two cited ADR lines
-link an issue, and the gate refuses a page that names a remote URL; the block still parses to
-`anchors.json`.
-
 ## What keeps it current
 
 The gate every Explainer Page passes, `node scripts/check-explainer.mjs docs/explainers/qa-end-to-end.html`,
@@ -55,8 +51,10 @@ the page says: an anchor copied from the wrong line keeps a wrong citation green
 The test checks citations, not prose. A change in behaviour that moves no cited line, such as a
 new step in manual-qa's run, a new driver, or a change to how `factory/qa` picks the report it
 reads, can still leave the page out of date. When you change `skills/qa-plan/`,
-`skills/manual-qa/`, `cli/src/factory/qa/` or `cli/src/factory/checks/qa.mjs`, read the page's
-chapters as well.
+`skills/manual-qa/`, `cli/src/factory/qa/`, `cli/src/factory/checks/qa.mjs`,
+`.github/workflows/factory-qa.yml`, `.github/workflows/factory-qa-reusable.yml`,
+`examples/factory/factory-config.json` or `.github/factory/config.json`, read the page's chapters
+as well.
 
 `build.mjs` also refuses to write the page when the stage data breaks a rule of the shape: a
 caption over 15 words, a beat with no refs or no drawn edge, a state change to an entry that does

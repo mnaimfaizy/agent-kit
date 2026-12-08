@@ -110,7 +110,12 @@ test("every GLOSSARY term the page cites is defined", () => {
 });
 
 test("the page loads nothing from the network", () => {
-  const urls = [...html.matchAll(/https?:\/\/[^\s"'<)]+/g)]
+  // The citation-anchors block quotes cited lines and is never loaded (scripts/check-explainer.mjs).
+  const page = html.replace(
+    /<script type="application\/json" id="citation-anchors">[\s\S]*?<\/script>/,
+    "",
+  );
+  const urls = [...page.matchAll(/https?:\/\/[^\s"'<)]+/g)]
     .map((m) => m[0])
     .filter((u) => u !== "http://www.w3.org/2000/svg");
   assert.deepEqual(urls, []);
