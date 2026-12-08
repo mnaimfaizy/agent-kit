@@ -9,18 +9,33 @@
 //            no protected path, no path unsafe to check out), with local
 //            actions and every harness's instruction files and config added
 //            to the protected paths. Anything else pushes nothing.
-//   open-pr  opens the draft pull request: the kit writes `Closes #<issue>`
-//            and the contract notes, and the agent's title and body follow as
-//            untrusted text, capped and with mentions and references broken.
-//            APP_TOKEN, the Consumer's own GitHub App's, creates it when set;
-//            every other call stays on GH_TOKEN, the job token.
+//   open-pr  opens the draft pull request through the Kit-owned runner
+//            (.github/agent-factory/sweep.mjs open-pr, ADR 0050): the kit
+//            writes the sections, with `Closes #<issue>` and the contract
+//            notes, and the agent's title and body are untrusted text, capped,
+//            with mentions and references broken, the body quoted under
+//            Changes. A pull request already open for the branch is left as it
+//            is. The checkout needs full history, for the merge base.
+//            APP_TOKEN, the Consumer's own GitHub App's, is the runner's token
+//            when set (it creates the pull request, after one read); this
+//            script's own calls stay on GH_TOKEN, the job token.
 //
 // The result and the bundle are the agent's: both are read as data, and none of
 // their text reaches a shell or the log.
 
-import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, statSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { receiveRound } from "../agent-review-response/review-response.mjs";
 
 /** The most the result holds (cli/src/stage/implement.mjs holds the same). */
@@ -28,6 +43,8 @@ export const MAX_RESULT_BYTES = 64 * 1024;
 const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;
 export const MAX_TITLE_CHARS = 200;
 export const MAX_BODY_CHARS = 20_000;
+/** The Kit-owned runner, from the same trusted checkout as this script. */
+const RUNNER = fileURLToPath(new URL("../agent-factory/sweep.mjs", import.meta.url));
 /** Refused beside ADR 0005's protected and workflow paths. */
 export const LOCAL_ACTIONS = ".github/actions";
 /**
@@ -93,8 +110,8 @@ function readResult(file) {
 
 /**
  * The agent's text made inert on GitHub: no mention notifies, no issue
- * reference or closing keyword links or closes anything, and no HTML comment
- * can pass for one of the kit's markers.
+ * reference or closing keyword links or closes anything, no HTML tag renders,
+ * and no HTML comment can pass for one of the kit's markers.
  */
 export function neutralise(text) {
   const gap = "​";
@@ -109,35 +126,64 @@ export function neutralise(text) {
       .replace(/\b(GH-)(?=[0-9])/gi, `$1${gap}`)
       .replace(/\/(issues|pull|discussions)\/(?=[0-9])/gi, `/$1/${gap}`)
       .replace(/<!--/g, "&lt;!--")
+      // A tag would close the quote the body sits in, or fold away what follows.
+      .replace(/<(?=[A-Za-z/!?])/g, `<${gap}`)
   );
 }
 
-const capped = (text, max) =>
-  text.length > max ? `${text.slice(0, max)}\n\n_(truncated by agent-kit)_` : text;
+const quoted = (text) =>
+  text
+    .split("\n")
+    .map((line) => (line === "" ? ">" : `> ${line}`))
+    .join("\n");
 
-/** The draft pull request's title and body. */
+/**
+ * The draft pull request's title and body, in the runner's sections. The
+ * agent's body is quoted, so none of it can add a section or swallow one.
+ */
 export function pullRequestText({ issue, verified, result }) {
   const line = neutralise(result.title).replace(/\s+/g, " ").trim().slice(0, MAX_TITLE_CHARS);
   const title = line || `Implement the verified plan for #${issue}`;
+  const description = neutralise(result.body);
   const body = [
-    `Closes #${issue}`,
+    "## Why",
     "",
-    "## Contract notes",
+    `Issue #${issue} has a verified plan, and this pull request implements it.`,
+    "",
+    "## Summary",
+    "",
+    "The implementer worked from that plan. What changed is its own account, quoted under Changes.",
+    "",
+    "## Changes",
     "",
     "Written by agent-kit:",
     "",
     "- Opened as a draft by a trusted workflow step. The implementer held no GitHub credential and pushed nothing.",
     "- Its commits were validated before the push: no workflow file, local action or protected path, no merge, symbolic link or submodule.",
+    "",
+    "### The implementer's description",
+    "",
+    "_The quote below is the agent's own text, not checked by agent-kit._",
+    "",
+    quoted(description.slice(0, MAX_BODY_CHARS)),
+    // The kit's own words, so outside the quote: the agent can only write inside it.
+    ...(description.length > MAX_BODY_CHARS ? ["", "_(truncated by agent-kit)_"] : []),
+    "",
+    "## Issues",
+    "",
+    `Closes #${issue}`,
+    "",
+    "## Test plan",
+    "",
     verified === "passed"
       ? "- The caller's verify commands passed on the pushed commit, in a job with no write credential."
       : "- No verify commands are configured, so none ran.",
     "- Do not merge without a human review.",
     "",
-    "## The implementer's description",
+    "## Merge risk",
     "",
-    "_Everything below is the agent's own text, not checked by agent-kit._",
-    "",
-    capped(neutralise(result.body), MAX_BODY_CHARS),
+    // The runner's wording for a pull request nobody has judged (ADR 0050).
+    "**Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.",
     "",
   ].join("\n");
   return { title, body };
@@ -216,16 +262,68 @@ function push({ bundle, result, baseSha, branch, baseBranch }) {
   output({ branch, sha: round.tip });
 }
 
-/** `gh api`, with a JSON request body on stdin; `token` replaces the job token. */
-function api(path, { method, input, token } = {}) {
+/** `gh api`, with a JSON request body on stdin, on the job token. */
+function api(path, { method, input } = {}) {
   const args = ["api", ...(method ? ["-X", method] : []), path];
   const options = { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 };
-  if (token) options.env = { ...process.env, GH_TOKEN: token };
   if (input) {
     args.push("--input", "-");
     options.input = JSON.stringify(input);
   }
   return JSON.parse(execFileSync("gh", args, options) || "null");
+}
+
+/**
+ * Opens the pull request through the runner. Throws with what it said. It
+ * writes `number` and `url` to GITHUB_OUTPUT itself.
+ */
+function openThroughRunner({ slug, baseBranch, branch, sha, title, body }) {
+  if (!existsSync(RUNNER)) {
+    throw new Error(
+      "Missing kit files: .github/agent-factory/ is not on the default branch; copy it from the same tag as the workflow.",
+    );
+  }
+  let mergeBase;
+  try {
+    mergeBase = git(["merge-base", `refs/remotes/origin/${baseBranch}`, sha]);
+  } catch (e) {
+    throw new Error(`git merge-base failed (the checkout needs full history). ${e.stderr}`);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "agent-kit-implement-pr-"));
+  try {
+    const file = join(dir, "body.md");
+    writeFileSync(file, body);
+    const run = spawnSync(
+      process.execPath,
+      [
+        RUNNER,
+        "open-pr",
+        "--draft",
+        `--repo=${slug}`,
+        `--base=${baseBranch}`,
+        `--head=${branch}`,
+        `--merge-base=${mergeBase}`,
+        // `=`: a title of the agent's that starts with a dash is not an option.
+        `--title=${title}`,
+        `--body-file=${file}`,
+      ],
+      {
+        encoding: "utf8",
+        // The Consumer's own GitHub App, when it has one: this process alone.
+        env: { ...process.env, GH_TOKEN: process.env.APP_TOKEN || process.env.GH_TOKEN },
+      },
+    );
+    if (run.status !== 0) {
+      // Its first line is the runner's own reason; what gh said follows, and
+      // goes to the issue comment alone.
+      const said = run.stderr || String(run.error ?? "the runner failed");
+      console.error(said.split("\n")[0]);
+      throw new Error(said);
+    }
+    process.stdout.write(run.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function openPr({ issue, baseBranch, branch, sha, result, verified }) {
@@ -239,6 +337,8 @@ function openPr({ issue, baseBranch, branch, sha, result, verified }) {
   if (api(`repos/${slug}/git/ref/heads/${encoded}`).object.sha !== sha) {
     throw new Error("the branch moved after it was verified");
   }
+  // The runner would write its text over an open one, and a re-run of this job
+  // must not undo what a person changed since.
   const head = encodeURIComponent(`${slug.split("/")[0]}:${branch}`);
   const [existing] = api(`repos/${slug}/pulls?state=open&head=${head}`);
   if (existing) {
@@ -246,14 +346,8 @@ function openPr({ issue, baseBranch, branch, sha, result, verified }) {
     output({ number: existing.number, url: existing.html_url });
     return;
   }
-  let pr;
   try {
-    pr = api(`repos/${slug}/pulls`, {
-      method: "POST",
-      input: { ...text, head: branch, base: baseBranch, draft: true },
-      // The Consumer's own GitHub App, when it has one: this call alone.
-      token: process.env.APP_TOKEN,
-    });
+    openThroughRunner({ slug, baseBranch, branch, sha, ...text });
   } catch (e) {
     const compare = `${process.env.GITHUB_SERVER_URL}/${slug}/compare/${encodeURIComponent(baseBranch)}...${encoded}?expand=1`;
     const error = String(e.stderr || e.message)
@@ -265,10 +359,8 @@ function openPr({ issue, baseBranch, branch, sha, result, verified }) {
         body: `Agent-kit could not open the draft pull request.\n\nExact error:\n\n\`\`\`\n${error}\n\`\`\`\n\nCompare link: ${compare}\n`,
       },
     });
-    throw new Error("GitHub refused the draft pull request");
+    throw new Error("the draft pull request could not be opened");
   }
-  console.log(`Opened the draft pull request: ${pr.html_url}`);
-  output({ number: pr.number, url: pr.html_url });
 }
 
 /** `--name value` pairs, as camelCase keys. */

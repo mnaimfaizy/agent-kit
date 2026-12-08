@@ -16,11 +16,7 @@ This amends [ADR 0012](0012-pattern-guides-are-docs-a-consumer-adapts.md) for th
 
 ## Paths not yet on the runner
 
-Some writers still open their pull request themselves, and a later change may move them:
-
-- The implementer's Launcher path outside the Factory: the `draft-pr` job runs `.github/agent-runtime/implement-publish.mjs open-pr`, with that script's own body.
-- The `claude-code-action` implementer, which opens its own draft with the GitHub MCP tool. `open-draft-pr.sh`, the fallback when it opens none, is on the runner.
-- This repository's release preparation (`scripts/release.py --open-pr`) and its monthly Harness image refresh workflow.
+One writer still opens its pull request itself, and a later change may move it: the `claude-code-action` implementer, which opens its own draft with the GitHub MCP tool. `open-draft-pr.sh`, the fallback when it opens none, is on the runner.
 
 ## Considered Options
 
@@ -30,6 +26,6 @@ Some writers still open their pull request themselves, and a later change may mo
 ## Consequences
 
 - Factory and workflow pull requests in Consumer repositories adopt the shared runner and unified body shape; this is a Consumer-visible change and requires a `CHANGELOG.md` entry.
-- `open-draft-pr.sh` and `build-pr` become thin callers of the shared runner instead of assembling bespoke PR bodies. `open-draft-pr.sh` therefore needs `.github/agent-factory/` from the same tag, and its job a checkout with history.
+- `open-draft-pr.sh` and `build-pr` become thin callers of the shared runner instead of assembling bespoke PR bodies. `open-draft-pr.sh` therefore needs `.github/agent-factory/` from the same tag, and its job a checkout with history. So do `implement-publish.mjs open-pr`, the implementer's Launcher path outside the Factory, and its `draft-pr` job.
 - The kit's own automation never judges a diff, so its pull requests say `**Reversible:** no — not assessed`.
 - Agent-kit's own `.github/pull_request_template.md`, `orchestrate.config.yml`, and `CONTRIBUTING.md` align to the same body shape and runner.
