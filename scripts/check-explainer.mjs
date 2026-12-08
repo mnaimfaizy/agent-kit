@@ -3,7 +3,9 @@
 //
 //   it is registered: listed in .prettierignore, so no formatter rewrites its hand-tuned markup
 //   it is a page: <html lang>, <meta charset>, a viewport, a <title>
-//   it is self-contained: no <link>, @import, fetch, remote src or url(); only data: URIs
+//   it is self-contained: no <link>, @import, fetch, remote src or url(); only data: URIs. The
+//   citation-anchors block is left out of the remote-URL search: it quotes cited source lines
+//   word for word, the page never loads it, and a cited line may hold a link
 //   every JSON block on it parses
 //   a grounded page (one that cites a `file:line`) carries a `<slug>-manifest` block, a
 //   `citation-anchors` block whose every anchor still holds, and a checker for the manifest,
@@ -72,8 +74,13 @@ export function checkPage(page, root = REPO_ROOT) {
   if (!/<meta name="viewport"/.test(html)) problems.push(`${rel}: no viewport <meta>`);
   if (!/<title>[^<\s][^<]*<\/title>/.test(html)) problems.push(`${rel}: no <title>`);
 
-  // Self-contained.
-  const remote = [...html.matchAll(/\b(?:https?:)?\/\/[\w.-]+\.[a-z]{2,}[^\s"'<>)]*/g)]
+  // Self-contained. The citation-anchors block quotes source lines as data and is never loaded,
+  // so a link in a cited line is not a URL the page names; every other part of the page is read.
+  const outsideAnchors = html.replace(
+    /<script type="application\/json" id="citation-anchors">[\s\S]*?<\/script>/g,
+    "",
+  );
+  const remote = [...outsideAnchors.matchAll(/\b(?:https?:)?\/\/[\w.-]+\.[a-z]{2,}[^\s"'<>)]*/g)]
     .map((m) => m[0])
     .filter((u) => !SVG_NAMESPACES.has(u));
   for (const u of new Set(remote)) problems.push(`${rel}: names a remote URL, ${u}`);

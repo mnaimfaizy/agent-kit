@@ -70,11 +70,18 @@ test("the header is read as manual-qa's strict reader reads it", () => {
     `QA Report: result=maybe; commit=${H}; left-for-person=0; deferred=0`,
     `QA Report: no manual QA needed; commit=${H}.`,
     `qa report: no manual QA needed; commit=${H}`,
+    `QA Report: result=passed; commit=${H}; left-for-person=999999; deferred=999999`,
+    `QA Report: result=passed; commit=${H}; left-for-person=1000000; deferred=0`,
+    `QA Report: result=passed; commit=${H}; left-for-person=0; deferred=1000000`,
   ];
   for (const line of lines) {
     const theirs = parseHeader(line).header;
     const ours = parseQaHeader(`<!-- qa-report -->\n${line}\n`);
     assert.equal(ours !== null, theirs !== null, line);
-    if (theirs) assert.equal(ours.commit, theirs.commit, line);
+    if (theirs) {
+      assert.equal(ours.commit, theirs.commit, line);
+      assert.equal(ours.leftForPerson, theirs.leftForPerson, line);
+      assert.equal(ours.deferred, theirs.deferred, line);
+    }
   }
 });

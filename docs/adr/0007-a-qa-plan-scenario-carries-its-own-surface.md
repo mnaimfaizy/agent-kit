@@ -18,7 +18,7 @@ Recorded in [#203](https://github.com/mnaimfaizy/agent-kit/issues/203), part of 
 
 ## Consequences
 
-- **The composer writes `format=2`.** The reader accepts `format=1` and `format=2`; a `format=1` plan carries no per-scenario field, so a per-scenario **Surface:** there is a plan problem. A copy that reads `format=1` only refuses a `format=2` plan: update the skill.
+- **The composer writes `format=2`.** Later decisions raised the format again; `ANATOMY.md` names the one the composer writes now. The reader accepts `format=1` and `format=2`; a `format=1` plan carries no per-scenario field, so a per-scenario **Surface:** there is a plan problem. A copy that reads `format=1` only refuses a `format=2` plan: update the skill.
 - **A revision still finds the plan it replaces.** Delivery accepts a tracker issue or comment whose marker says `format=1` or `format=2`.
 - **Target stays one per plan.** Every scenario runs against the one build at the one address the run checked; only what it drives there changes.
 - **One run can need several drivers.** A scenario whose surface has no driver here is left for a person, as before; the others still run.

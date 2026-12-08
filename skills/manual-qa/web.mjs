@@ -39,8 +39,8 @@
 //
 //   Exit 0: every action completed. Exit 1: the sequence was refused (nothing
 //   run), or an action did not complete (the step file holds every step up to
-//   it). Exit 2: usage, or no Playwright with Chromium here. Stdout is a JSON
-//   summary.
+//   it). Exit 2: usage, a Playwright folder that does not resolve, no Playwright
+//   with Chromium here, or Chromium did not start. Stdout is a JSON summary.
 
 import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
