@@ -463,7 +463,7 @@ describe("the Review report's result, severity and footer (ADR 0035, ADR 0054)",
     assert.ok(text.includes("> ### ❌ Changes requested: 1 blocking finding, 1 nit"));
     assert.ok(text.includes("## Still open from earlier reviews"));
     assert.ok(text.includes("- `blocking` [src/9.ts:9]"));
-    assert.ok(text.includes("— The old bug. · no answer from the Review responder yet"));
+    assert.ok(text.includes("— The old bug. · opened after this review read its threads"));
     assert.ok(text.includes("Also counted: 1 still open from earlier reviews"));
     assert.ok(text.includes("blocking=1 -->"));
   });
@@ -533,6 +533,11 @@ describe("the Review report's result, severity and footer (ADR 0035, ADR 0054)",
     assert.deepEqual(
       stillOpenThreads(threads, new Set(["g"])).map((t) => t.url),
       ["a", "b", "e"],
+    );
+    // A thread the brief listed is the reviewer's to judge: with no entry, it is settled.
+    assert.deepEqual(
+      stillOpenThreads(threads, new Set(["g"]), ["a", "e"]).map((t) => t.url),
+      ["b"],
     );
   });
 });

@@ -15,26 +15,21 @@
         "entries": [
           {
             "axis": "standards",
+            "severity": "nit",
             "path": "src/app.js",
             "line": 2,
             "summary": "The name breaks the convention",
-            "body": "`value2` is not a name CONTRIBUTING.md allows.",
-            "severity": "nit"
+            "body": "`value2` is not a name CONTRIBUTING.md allows."
           },
           {
             "axis": "correctness",
+            "severity": "blocking",
             "summary": "The null case still throws",
-            "thread": "https://github.com/o/r/pull/7#discussion_r11",
-            "severity": "blocking"
+            "thread": "https://github.com/o/r/pull/7#discussion_r11"
           }
         ],
-        "fixed": {
-          "correctness": ["The off-by-one is fixed."]
-        },
-        "checked": {
-          "spec": ["Each acceptance criterion."],
-          "standards": []
-        },
+        "fixed": { "correctness": ["The off-by-one is fixed."] },
+        "checked": { "spec": ["Each acceptance criterion."], "standards": [] },
         "replies": [
           {
             "thread": "https://github.com/o/r/pull/7#discussion_r11",
@@ -69,40 +64,16 @@
     }
   ],
   "invalid": [
-    {
-      "name": "an array",
-      "result": []
-    },
-    {
-      "name": "a string",
-      "result": "done"
-    },
-    {
-      "name": "no replies key",
-      "result": {
-        "entries": [],
-        "fixed": {},
-        "checked": {}
-      }
-    },
+    { "name": "an array", "result": [] },
+    { "name": "a string", "result": "done" },
+    { "name": "no replies key", "result": { "entries": [], "fixed": {}, "checked": {} } },
     {
       "name": "an unknown top-level key",
-      "result": {
-        "entries": [],
-        "fixed": {},
-        "checked": {},
-        "replies": [],
-        "verdict": "ok"
-      }
+      "result": { "entries": [], "fixed": {}, "checked": {}, "replies": [], "verdict": "ok" }
     },
     {
       "name": "entries that are no array",
-      "result": {
-        "entries": {},
-        "fixed": {},
-        "checked": {},
-        "replies": []
-      }
+      "result": { "entries": {}, "fixed": {}, "checked": {}, "replies": [] }
     },
     {
       "name": "an unknown axis",
@@ -110,11 +81,11 @@
         "entries": [
           {
             "axis": "security",
+            "severity": "blocking",
             "path": "a",
             "line": 1,
             "summary": "s",
-            "body": "b",
-            "severity": "blocking"
+            "body": "b"
           }
         ],
         "fixed": {},
@@ -126,13 +97,7 @@
       "name": "a new entry with no body",
       "result": {
         "entries": [
-          {
-            "axis": "spec",
-            "path": "a",
-            "line": 1,
-            "summary": "s",
-            "severity": "blocking"
-          }
+          { "axis": "spec", "severity": "blocking", "path": "a", "line": 1, "summary": "s" }
         ],
         "fixed": {},
         "checked": {},
@@ -145,11 +110,11 @@
         "entries": [
           {
             "axis": "spec",
+            "severity": "blocking",
             "path": "a",
             "line": 0,
             "summary": "s",
-            "body": "b",
-            "severity": "blocking"
+            "body": "b"
           }
         ],
         "fixed": {},
@@ -163,11 +128,11 @@
         "entries": [
           {
             "axis": "spec",
+            "severity": "blocking",
             "path": "a\nb",
             "line": 1,
             "summary": "s",
-            "body": "b",
-            "severity": "blocking"
+            "body": "b"
           }
         ],
         "fixed": {},
@@ -181,12 +146,12 @@
         "entries": [
           {
             "axis": "spec",
+            "severity": "blocking",
             "path": "a",
             "line": 1,
             "summary": "s",
             "body": "b",
-            "thread": "https://github.com/o/r/pull/7#discussion_r11",
-            "severity": "blocking"
+            "thread": "https://github.com/o/r/pull/7#discussion_r11"
           }
         ],
         "fixed": {},
@@ -200,11 +165,11 @@
         "entries": [
           {
             "axis": "spec",
+            "severity": "blocking",
             "path": "a",
             "line": 1,
             "summary": " ",
-            "body": "b",
-            "severity": "blocking"
+            "body": "b"
           }
         ],
         "fixed": {},
@@ -214,25 +179,11 @@
     },
     {
       "name": "notes under an unknown axis",
-      "result": {
-        "entries": [],
-        "fixed": {
-          "style": []
-        },
-        "checked": {},
-        "replies": []
-      }
+      "result": { "entries": [], "fixed": { "style": [] }, "checked": {}, "replies": [] }
     },
     {
       "name": "a note that is no string",
-      "result": {
-        "entries": [],
-        "fixed": {},
-        "checked": {
-          "spec": [1]
-        },
-        "replies": []
-      }
+      "result": { "entries": [], "fixed": {}, "checked": { "spec": [1] }, "replies": [] }
     },
     {
       "name": "a reply with an extra key",
@@ -240,27 +191,13 @@
         "entries": [],
         "fixed": {},
         "checked": {},
-        "replies": [
-          {
-            "thread": "https://x",
-            "reply": "r",
-            "resolve": true
-          }
-        ]
+        "replies": [{ "thread": "https://x", "reply": "r", "resolve": true }]
       }
     },
     {
       "name": "an entry with no severity",
       "result": {
-        "entries": [
-          {
-            "axis": "spec",
-            "path": "a",
-            "line": 1,
-            "summary": "s",
-            "body": "b"
-          }
-        ],
+        "entries": [{ "axis": "spec", "path": "a", "line": 1, "summary": "s", "body": "b" }],
         "fixed": {},
         "checked": {},
         "replies": []

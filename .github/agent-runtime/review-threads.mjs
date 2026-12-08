@@ -756,7 +756,7 @@ export function renderReport({
     for (const t of stillOpen) {
       const why = t.verdict
         ? `the reviewer disagrees with its \`${t.verdict}\` Verdict`
-        : "no answer from the Review responder yet";
+        : "opened after this review read its threads";
       out.push(
         `- \`${t.severity}\` [${linkText(t.path, t.line)}](${t.url}) — ${oneLine(threadSummary(t.body))} · ${why}`,
       );
@@ -794,16 +794,29 @@ export function isNitBody(body) {
 }
 
 /**
- * The reviewer's threads that still count on the pull request but that no
- * entry of this result names: unresolved, and not one with a Verdict the
- * reviewer left silent, which means it agrees (the brief's re-review rule 3;
- * ADR 0035 said it of `declined`, ADR 0054 of every Verdict). The Review
- * responder resolves only a `fixed` thread, so an agreed `addressed` one would
- * otherwise block every later review until a person resolved it.
+ * The reviewer's threads that still count on the pull request though no entry
+ * of this result names them: unresolved, never listed in this review's brief,
+ * and not one with a Verdict the reviewer left silent.
+ *
+ * A thread the brief listed is the reviewer's to judge, and its re-review rules
+ * make every one whose finding still stands an entry: one the head fixed, or
+ * whose Verdict it accepts, is no entry (rules 2 and 3). So a listed thread no
+ * entry names is settled, and counting it would hold "Changes requested" until
+ * a person resolved it. Only a thread opened after the brief was built goes
+ * unjudged, and it counts unless its Verdict was left silent (ADR 0035, ADR
+ * 0054).
+ * @param {ReturnType<typeof reviewerThreads>} threads
+ * @param {Set<string>} named  the urls the result's existing entries name
+ * @param {readonly string[]} listed  the urls of the threads the brief listed
  */
-export function stillOpenThreads(threads, named) {
+export function stillOpenThreads(threads, named, listed = []) {
+  const judged = new Set(listed);
   return threads.filter(
-    (t) => !t.resolved && !named.has(t.url) && !(t.verdict && !t.replied_after_verdict),
+    (t) =>
+      !t.resolved &&
+      !named.has(t.url) &&
+      !judged.has(t.url) &&
+      !(t.verdict && !t.replied_after_verdict),
   );
 }
 
@@ -862,7 +875,7 @@ export function planPublish(result, { listed, threads, diff, who = IDENTITY }) {
     const found = named(thread, `reply ${at}`);
     return { comment_id: Number(THREAD_LINK.exec(found.url)[3]), reply };
   });
-  const stillOpen = stillOpenThreads(threads, seen);
+  const stillOpen = stillOpenThreads(threads, seen, listed);
   return { comments, entries, stillOpen, replies, severities };
 }
 

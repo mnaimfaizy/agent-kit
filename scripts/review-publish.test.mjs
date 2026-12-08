@@ -493,9 +493,9 @@ describe("publish: the Review result and severity (ADR 0035, ADR 0054)", () => {
     assert.ok(review(res).comments[0].body.startsWith(SEVERITY_HEAD.nit));
   });
 
-  it("counts the reviewer's older open threads, and lists those no entry names", () => {
+  it("counts an open thread the brief did not list, and lists it, as no entry names it", () => {
     // Thread 11 here is the reviewer's, open, with no Verdict, and no mark: blocking.
-    const older = publish(empty, { threads: [thread(11)] });
+    const older = publish(empty, { threads: [thread(11)], listed: [] });
     assert.equal(older.code, 0, older.text);
     assert.deepEqual(HEADER.exec(report(older)).slice(1), ["fail", HEAD, "1"]);
     assert.ok(report(older).includes("## Still open from earlier reviews"));
@@ -504,8 +504,18 @@ describe("publish: the Review result and severity (ADR 0035, ADR 0054)", () => {
     );
     assert.ok(report(older).includes("Also counted: 1 still open from earlier reviews"));
     // A declined one the reviewer left silent is not counted.
-    const settled = publish(empty, { threads: [thread(11, { replies: [declined] })] });
+    const settled = publish(empty, { threads: [thread(11, { replies: [declined] })], listed: [] });
     assert.deepEqual(HEADER.exec(report(settled)).slice(1), ["pass", HEAD, "0"]);
+  });
+
+  it("lets a listed thread the head fixed stop counting: no entry, a fixed note (re-review rule 2)", () => {
+    const res = publish(
+      { ...empty, fixed: { correctness: ["The earlier finding is fixed."] } },
+      { threads: [thread(11)] },
+    );
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(HEADER.exec(report(res)).slice(1), ["pass", HEAD, "0"]);
+    assert.ok(!report(res).includes("Still open from earlier reviews"));
   });
 
   it("lists no thread of its own as still open when run again after a partial publish", () => {
