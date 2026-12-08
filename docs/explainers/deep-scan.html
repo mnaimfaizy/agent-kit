@@ -1662,17 +1662,19 @@ no agent and no model credential while it runs</pre><p class="refs">Refs: <code>
             <dd><strong>The agent</strong> <span class="muted">(agent)</span><pre class="shape">the security-audit skill in deep mode, inside the sandbox
 its whole world: the brief, the repository copy and the grounding</pre><p class="refs">Refs: <code>skills/security-audit/DEEP.md:3</code>, <code>skills/security-audit/DEEP.md:24-28</code></p></dd>
             <dd><strong>Web tools</strong> <span class="muted">(web tools)</span><pre class="shape">none: a search query shaped by a finding discloses it before Private delivery</pre><p class="refs">Refs: <code>skills/security-audit/DEEP.md:12</code></p></dd>
-            <dd><strong>Example finding A (an example, not a real finding)</strong> <span class="muted">(example A)</span><pre class="shape">- Severity: High (example)
-- Evidence class: code-path
-- Asset: user records (example)
-- Location: &lt;path&gt;:&lt;line&gt; (example)
-- Attack path: a signed-in user → asks for another user's record by id → reads it
-- Evidence: the handler loads the record by id and never checks the caller owns it
-- Preconditions: an account on the app
-- Fix direction: check ownership before returning the record
-- Concept id: `example-owner-check`
-- Reproduced: yes
-- Observation: signed in as one fixture user, asking the record entry point for a
+            <dd><strong>Example finding A (an example, not a real finding)</strong> <span class="muted">(example A)</span><pre class="shape">### F1 — the record endpoint skips the owner check (example)
+
+- **Severity:** High (example)
+- **Evidence class:** code-path
+- **Asset:** user records (example)
+- **Location:** `&lt;path&gt;:&lt;line&gt;` (example)
+- **Attack path:** a signed-in user → asks for another user's record by id → reads it
+- **Evidence:** the handler loads the record by id and never checks the caller owns it
+- **Preconditions:** an account on the app
+- **Fix direction:** check ownership before returning the record
+- **Concept id:** `example-owner-check`
+- **Reproduced:** yes
+- **Observation:** signed in as one fixture user, asking the record entry point for a
   record another fixture user owns returned that record. (No request shown.)</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:29-41</code>, <code>skills/security-audit/report-format.md:69-75</code>, <code>examples/threat-pack/threat-model.md:31</code></p></dd>
             <dd><strong>Example finding B (an example, not a real finding)</strong> <span class="muted">(example B)</span><pre class="shape">Reproduced: no, with a one-line reason
 its concept id matches a ledger row with Status rejected
@@ -3204,7 +3206,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
   },
   "sandbox:candA": {
    "title": "Example finding A (an example, not a real finding)",
-   "shape": "- Severity: High (example)\n- Evidence class: code-path\n- Asset: user records (example)\n- Location: \u003cpath>:\u003cline> (example)\n- Attack path: a signed-in user → asks for another user's record by id → reads it\n- Evidence: the handler loads the record by id and never checks the caller owns it\n- Preconditions: an account on the app\n- Fix direction: check ownership before returning the record\n- Concept id: `example-owner-check`\n- Reproduced: yes\n- Observation: signed in as one fixture user, asking the record entry point for a\n  record another fixture user owns returned that record. (No request shown.)",
+   "shape": "### F1 — the record endpoint skips the owner check (example)\n\n- **Severity:** High (example)\n- **Evidence class:** code-path\n- **Asset:** user records (example)\n- **Location:** `\u003cpath>:\u003cline>` (example)\n- **Attack path:** a signed-in user → asks for another user's record by id → reads it\n- **Evidence:** the handler loads the record by id and never checks the caller owns it\n- **Preconditions:** an account on the app\n- **Fix direction:** check ownership before returning the record\n- **Concept id:** `example-owner-check`\n- **Reproduced:** yes\n- **Observation:** signed in as one fixture user, asking the record entry point for a\n  record another fixture user owns returned that record. (No request shown.)",
    "refs": [
     "skills/security-audit/report-format.md:29-41",
     "skills/security-audit/report-format.md:69-75",

@@ -961,7 +961,7 @@ export const DATA = {
     },
     "sandbox:candA": {
       title: "Example finding A (an example, not a real finding)",
-      shape: `- Severity: High (example)\n- Evidence class: code-path\n- Asset: user records (example)\n- Location: <path>:<line> (example)\n- Attack path: a signed-in user → asks for another user's record by id → reads it\n- Evidence: the handler loads the record by id and never checks the caller owns it\n- Preconditions: an account on the app\n- Fix direction: check ownership before returning the record\n- Concept id: \`${EX_ID}\`\n- Reproduced: yes\n- Observation: signed in as one fixture user, asking the record entry point for a\n  record another fixture user owns returned that record. (No request shown.)`,
+      shape: `### F1 — the record endpoint skips the owner check (example)\n\n- **Severity:** High (example)\n- **Evidence class:** code-path\n- **Asset:** user records (example)\n- **Location:** \`<path>:<line>\` (example)\n- **Attack path:** a signed-in user → asks for another user's record by id → reads it\n- **Evidence:** the handler loads the record by id and never checks the caller owns it\n- **Preconditions:** an account on the app\n- **Fix direction:** check ownership before returning the record\n- **Concept id:** \`${EX_ID}\`\n- **Reproduced:** yes\n- **Observation:** signed in as one fixture user, asking the record entry point for a\n  record another fixture user owns returned that record. (No request shown.)`,
       refs: [RF + ":29-41", RF + ":69-75", TM + ":31"],
     },
     "sandbox:candB": {
