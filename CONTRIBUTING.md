@@ -12,7 +12,7 @@ npm ci                       # prettier and playwright (browser setup under Chec
 uv run pre-commit install    # run the lint hooks on every commit
 ```
 
-On Windows, work in Git Bash. `.gitattributes` forces LF working copies; a CRLF `*.sh` breaks bash on the runner and fails CI. The skill tree uses symlinks (`.claude/skills` and each `.agents/skills/<name>`, see [Repository layout](#repository-layout)), so enable them before you clone, or in this clone and then check the links out again: turn on Developer Mode (or run as administrator), then `git config core.symlinks true` and `git checkout -- .claude/skills .agents/skills`.
+On Windows, work in Git Bash. `.gitattributes` forces LF working copies; a CRLF `*.sh` breaks bash on the CI runner and fails CI. The skill tree uses symlinks (`.claude/skills` and each `.agents/skills/<name>`, see [Repository layout](#repository-layout)), so enable them before you clone, or in this clone and then check the links out again: turn on Developer Mode (or run as administrator), then `git config core.symlinks true` and `git checkout -- .claude/skills .agents/skills`.
 
 ## Checks
 
@@ -56,7 +56,8 @@ Change a dashboard, run the demo, and look. The coverage tests (`scripts/dashboa
 | `.github/workflows/harness-live.yml`         | Prove each pinned harness against the stub model in the real sandbox, and report a failed weekly run.                                                                                                                                                                                                                     |
 | `.github/harness-live/`                      | The scripts that workflow runs: which changes need the suite, and the weekly failure's issue.                                                                                                                                                                                                                             |
 | `cli/src/harness-live/`                      | The live suite: the probes of each Guard and the host-side checks that judge them, on each adapter and on a fixture Custom harness (`harness test`'s).                                                                                                                                                                    |
-| `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy.                                                                                                                                                                                                                                                                                             |
+| `.github/agent-*`, `.github/security-audit/` | Runtime files Consumers copy (except `agent-kit/`, below).                                                                                                                                                                                                                                                                |
+| `.github/agent-kit/`                         | This repository's pull request config, which the Kit-owned runner reads: allowed labels and irreversible cases.                                                                                                                                                                                                           |
 | `.github/CODEOWNERS`                         | Review owners for kit-critical paths.                                                                                                                                                                                                                                                                                     |
 | `skills/`                                    | Portable skills' source, which Consumers copy into `.agents/skills/` (linked from `.claude/skills/` for Claude Code), so each folder holds only what its skill runs; its `*.test.mjs` suites and fixtures live in `tests/skills/<name>/` ([ADR 0051](docs/adr/0051-skill-suites-live-in-tests-skills.md)), which CI runs. |
 | `.agents/skills/`, `.claude/skills`          | This repository's skill tree: a link to each Portable skill, and Maintainer skills as real folders; `.claude/skills` links here ([ADR 0049](docs/adr/0049-portable-skills-live-in-skills-and-maintainer-skills-in-dot-agents-skills.md)).                                                                                 |
@@ -247,11 +248,11 @@ EOF
 - Branch from `main`; use [Conventional Commits](https://www.conventionalcommits.org/) (`fix:`, `feat:`, `ci:`, `docs:`, `chore:`).
 - Open and update them with the Kit-owned runner ([Opening a pull request](#opening-a-pull-request)). Add an `[Unreleased]` CHANGELOG line for anything a Consumer would notice.
 - Security issues: never in a public PR or issue. See [SECURITY.md](SECURITY.md).
-- Changes under the paths in [.github/CODEOWNERS](.github/CODEOWNERS) — everything in `.github/workflows/`, the runtime files, Portable skills, and Caller templates Consumers copy, `scripts/`, the npm CLI (`cli/`), this repository's Threat pack and Scan recipe (`.security/`), and the review/dependency routing files — request review from the maintainer once the PR is marked ready for review (draft PRs, including every pipeline PR, request no one until then).
+- Changes under the paths in [.github/CODEOWNERS](.github/CODEOWNERS) — everything in `.github/workflows/`, the runtime files, Portable skills, and Caller templates Consumers copy, `scripts/`, the npm CLI (`cli/`), this repository's Threat pack and Scan recipe (`.security/`) and pull request config (`.github/agent-kit/`), and the review/dependency routing files — request review from the maintainer once the PR is marked ready for review (draft PRs, including every pipeline PR, request no one until then).
 
 ### Opening a pull request
 
-Every pull request goes through one runner ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). Commit on your branch, write the body to a file, then:
+Open and update a pull request with the Kit-owned runner ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). Commit on your branch, write the body to a file, then:
 
 ```bash
 git fetch origin main
@@ -259,7 +260,7 @@ git merge-base origin/main HEAD
 node cli/bin/agent-kit.mjs pr open --title "<title>" --body-file <path> --merge-base <sha> --draft
 ```
 
-`<sha>` is what the second command prints. The runner pushes the branch and opens its pull request, or updates the one already open for it. It refuses:
+`<sha>` is what the second command prints. The Kit-owned runner pushes the branch and opens its pull request, or updates the one already open for it. It refuses:
 
 - a merge base that is not the branch's;
 - a body without the [template](.github/pull_request_template.md)'s sections in order: Why, Summary, Changes, Issues, optionally Decisions, Test plan, Merge risk;
