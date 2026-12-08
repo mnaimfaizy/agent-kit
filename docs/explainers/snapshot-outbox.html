@@ -1493,7 +1493,7 @@ body:  Issues → Closes #&lt;issue&gt;
        Decisions → the Rulings block (empty while there are no Rulings)
        Changes → the builder's body, made inert and quoted, at most 20,000 characters</pre>
                 <p>The engine opens it only once a push was accepted, and rewrites its title and body whenever the pr text or the Rulings change. A write the Kit-owned runner refuses is listed under refusals: a failed gh call is retried every pump, anything else after a new push or pr entry, and no head verifies meanwhile.</p>
-                <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:242-279</code>, <code>cli/src/factory/build/factory.mjs:407-411</code>, <code>cli/src/factory/build/pull-request.mjs:53-87</code>, <code>cli/src/factory/outbox/rulings.mjs:122-144</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:242-279</code>, <code>cli/src/factory/build/factory.mjs:407-411</code>, <code>cli/src/factory/build/pull-request.mjs:55-89</code>, <code>cli/src/factory/outbox/rulings.mjs:122-144</code></p>
               </div>
             </li>
           </ol>
@@ -1842,8 +1842,8 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
         <div class="ref-body" id="ref-pull">
           <p class="settles">Settles: which part of the pull request can the Chief of Staff's text not forge?</p>
           <ul>
-            <li><code>Closes #&lt;issue&gt;</code> goes under Issues, and the Rulings block under Decisions; both are the engine's. <p class="refs">Refs: <code>cli/src/factory/build/pull-request.mjs:53-87</code></p></li>
-            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, <code>&lt;!--</code>), and the body is quoted. <p class="refs">Refs: <code>cli/src/factory/build/pull-request.mjs:20-34</code>, <code>cli/src/factory/build/pull-request.mjs:53-87</code></p></li>
+            <li><code>Closes #&lt;issue&gt;</code> goes under Issues, and the Rulings block under Decisions; both are the engine's. <p class="refs">Refs: <code>cli/src/factory/build/pull-request.mjs:55-89</code></p></li>
+            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, <code>&lt;!--</code>), and the body is quoted. <p class="refs">Refs: <code>cli/src/factory/build/pull-request.mjs:20-36</code>, <code>cli/src/factory/build/pull-request.mjs:55-89</code></p></li>
             <li>The title is cut at 200 characters and the body at 20,000. <p class="refs">Refs: <code>cli/src/factory/build/pull-request.mjs:12-13</code></p></li>
             <li>A body cap of 20,000 has three scopes: the pull request body in the Snapshot, a <code>pr</code> entry's body, and the builder's text the engine quotes. <p class="refs">Refs: <code>cli/src/factory/snapshot/write.mjs:24</code>, <code>cli/src/factory/outbox/check.mjs:32</code>, <code>cli/src/factory/build/pull-request.mjs:13</code></p></li>
             <li>The engine opens the pull request only once a push was accepted. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:407-411</code></p></li>
@@ -3103,7 +3103,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      "refs": [
       "cli/src/factory/build/factory.mjs:242-279",
       "cli/src/factory/build/factory.mjs:407-411",
-      "cli/src/factory/build/pull-request.mjs:53-87",
+      "cli/src/factory/build/pull-request.mjs:55-89",
       "cli/src/factory/outbox/rulings.mjs:122-144"
      ],
      "detail": {
@@ -4045,12 +4045,12 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "file": "cli/src/factory/build/pull-request.mjs",
    "start": "export const PR_BODY_CAP = 20_000;"
   },
-  "cli/src/factory/build/pull-request.mjs:20-34": {
+  "cli/src/factory/build/pull-request.mjs:20-36": {
    "file": "cli/src/factory/build/pull-request.mjs",
    "start": "export function neutralisePullRequestText(text) {",
    "end": "}"
   },
-  "cli/src/factory/build/pull-request.mjs:53-87": {
+  "cli/src/factory/build/pull-request.mjs:55-89": {
    "file": "cli/src/factory/build/pull-request.mjs",
    "start": "export function factoryPullRequestText({ issue, result, rulings = [] }) {",
    "end": "}"

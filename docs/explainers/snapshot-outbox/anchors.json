@@ -270,12 +270,12 @@
       "file": "cli/src/factory/build/pull-request.mjs",
       "start": "export const PR_BODY_CAP = 20_000;"
     },
-    "cli/src/factory/build/pull-request.mjs:20-34": {
+    "cli/src/factory/build/pull-request.mjs:20-36": {
       "file": "cli/src/factory/build/pull-request.mjs",
       "start": "export function neutralisePullRequestText(text) {",
       "end": "}"
     },
-    "cli/src/factory/build/pull-request.mjs:53-87": {
+    "cli/src/factory/build/pull-request.mjs:55-89": {
       "file": "cli/src/factory/build/pull-request.mjs",
       "start": "export function factoryPullRequestText({ issue, result, rulings = [] }) {",
       "end": "}"

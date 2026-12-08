@@ -620,8 +620,8 @@ ${kinds}
     "What the engine adds to the pull request",
     "which part of the pull request can the Chief of Staff's text not forge?",
     `          <ul>
-            <li>${c("Closes #<issue>")} goes under Issues, and the Rulings block under Decisions; both are the engine's. ${refs([PR + ":53-87"])}</li>
-            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, ${c("<!--")}), and the body is quoted. ${refs([PR + ":20-34", PR + ":53-87"])}</li>
+            <li>${c("Closes #<issue>")} goes under Issues, and the Rulings block under Decisions; both are the engine's. ${refs([PR + ":55-89"])}</li>
+            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, ${c("<!--")}), and the body is quoted. ${refs([PR + ":20-36", PR + ":55-89"])}</li>
             <li>The title is cut at 200 characters and the body at 20,000. ${refs([PR + ":12-13"])}</li>
             <li>A body cap of 20,000 has three scopes: the pull request body in the Snapshot, a ${c("pr")} entry's body, and the builder's text the engine quotes. ${refs([WR + ":24", CK + ":32", PR + ":13"])}</li>
             <li>The engine opens the pull request only once a push was accepted. ${refs([FB + ":407-411"])}</li>
