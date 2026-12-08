@@ -19,7 +19,7 @@
 
 import { pathMatchesGlob } from "../plan/risk.mjs";
 
-/** The Place a held item is tagged with: the default Place that holds a merge (`manual-qa`'s config). */
+/** The Place a held item is tagged with: a default Place that holds a merge (`DEFAULT_HOLDS`, held to it by a test). */
 export const QA_PLACE = "local";
 
 /** The path-rule key of the factory config: a list of globs, the app paths. */

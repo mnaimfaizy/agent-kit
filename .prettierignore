@@ -13,6 +13,7 @@ docs/explainers/factory-lifecycle.html
 docs/explainers/launcher-sandbox.html
 docs/explainers/deep-scan.html
 docs/explainers/snapshot-outbox.html
+docs/explainers/qa-end-to-end.html
 # The dashboard theme is kept byte for byte as the design canvas exported it, and the Factory's
 # module is generated from it (scripts/sync-dashboard-theme.mjs).
 skills/orchestrate/pages/theme.css
