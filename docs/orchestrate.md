@@ -141,7 +141,7 @@ When a `qa.config.yml` (or `.yaml`, `.json`) is at the repository root and the c
 
 ## The Dispatch Plan
 
-Before any Delegation starts, the skill shows the plan. Above the table it names the harness and its Support Level, and the verification route from the config: `full` or `delegation-and-ci` ([`verification.route`](#the-config)). Then one table, one row per Delegation:
+Before any Delegation starts, the skill shows the plan. Above the table it names the harness and its Support Level, and the verification route from the config ([`verification.route`](#the-config)). Then one table, one row per Delegation:
 
 | Column           | What it says                                                                                                                                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

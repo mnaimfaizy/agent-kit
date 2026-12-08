@@ -343,6 +343,15 @@ describe("`verification.route`: the hand-written copies of its values and defaul
     assert.deepEqual(listed(CONFIG_MD, "verification: { route:"), routes);
   });
 
+  it("SKILL.md's Dispatch Plan paragraph explains every route", () => {
+    const line = read("skills/orchestrate/SKILL.md")
+      .split("\n")
+      .find((l) => l.startsWith("Then the verification route,"));
+    assert.ok(line, "step 4's verification route paragraph");
+    const explained = [...line.matchAll(/`([^`]+)`, where/g)].map((match) => match[1]);
+    assert.deepEqual(explained.sort(), routes);
+  });
+
   it("the guide's `verification` row lists every route and marks the default", () => {
     const [, , meaning] = cells(GUIDE, "| `verification`");
     assert.deepEqual(
