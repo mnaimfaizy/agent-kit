@@ -17,7 +17,7 @@
 //   4. the Stage ends on the `result` entry:
 //        done       a verified head: pushed, a pull request that closes the issue, green
 //                   CI on that head, the re-gate passed (the engine re-reads it all), and no
-//                   pull request write the runner refused is pending
+//                   pull request write refused or held back is pending
 //        questions  a Decision Request tagged with the Claim; the sweep releases the
 //                   Claim `question`, which is not an Attempt
 //        failed, or no result at all    a build-failed note: one failed Attempt
@@ -143,7 +143,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       delegations: new Map(),
       pushedHead: null,
       written: false,
-      // The pull request write the runner refused, until one holds: `{ from, record, passing, head }`.
+      // The pull request write refused or held back, until one holds: `{ from, record, passing, head }`.
       unwritten: null,
       result: null,
       regate: "",
@@ -247,6 +247,20 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         rulings: state.rulings,
       });
       state.pullText = { title, body };
+      // The body on GitHub may lack a Ruling while a write is held back, so no head verifies until
+      // one holds. One record is listed however often the same reason comes back.
+      const hold = (why, passing) => {
+        const when = passing ? "on its next pump" : "after a new push or `pr` entry";
+        const reason = `${why}; the engine tries again ${when}`;
+        const listed = state.unwritten?.record;
+        const record = listed?.reason === reason ? listed : refuse(from, reason);
+        record.sweep = state.sweep;
+        state.unwritten = { from, record, passing, head: state.pushedHead };
+      };
+      // A rewrite waits for its pull request: closed or retargeted, the runner would open another.
+      if (state.written && readPull()?.base !== base.branch) {
+        return hold("the pull request is closed or has another base", true);
+      }
       try {
         host.writePull({
           branch,
@@ -259,14 +273,8 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         state.written = true;
       } catch (error) {
         if (!(error instanceof PullRequestRefusal)) throw error;
-        // The body on GitHub may now lack a Ruling, so no head verifies until a write holds.
         // Only a failed `gh` call can clear with nothing changed.
-        const passing = error.message.startsWith("gh ");
-        const when = passing ? "on its next pump" : "after a new push or `pr` entry";
-        const reason = `${error.message}; the engine tries again ${when}`;
-        const listed = state.unwritten?.record;
-        const record = listed?.reason === reason ? listed : refuse(from, reason);
-        state.unwritten = { from, record, passing, head: state.pushedHead };
+        hold(error.message, error.message.startsWith("gh "));
       }
     };
 
@@ -276,8 +284,6 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       // One record, listed for as long as the write is pending.
       pending.record.sweep = state.sweep;
       if (!pending.passing && pending.head === state.pushedHead) return;
-      // A rewrite waits for its pull request: closed or retargeted, the runner would open another.
-      if (state.written && readPull()?.base !== base.branch) return;
       syncPullBody(state.pullText, pending.from);
     };
 
@@ -401,7 +407,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       // The pull request: opened by a `pr` entry, and rewritten (title, and the body with
       // Closes #n and the Rulings block) on a later one or a Ruling.
       if (prText && state.pushedHead !== null) syncPullBody(prText.text, prText.from);
-      else if (ruled && state.pullText && readPull()) syncPullBody(state.pullText, ruled);
+      else if (ruled && state.pullText) syncPullBody(state.pullText, ruled);
       else retryPullWrite();
     };
 

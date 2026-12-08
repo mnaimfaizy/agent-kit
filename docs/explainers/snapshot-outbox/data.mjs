@@ -185,7 +185,7 @@ export const DATA = {
           actor: "engine",
           caption: "First Snapshot written to the host folder; sweep counter becomes 1.",
           delta: [{ zone: "engine", key: "sweep", value: "1" }],
-          refs: [FB + ":164-194", FB + ":409"],
+          refs: [FB + ":164-194", FB + ":415"],
           detail: {
             shape: SNAPSHOT_SHAPE,
             note: "writeSnapshot adds one to state.sweep, re-reads the pull request and its threads, and writes every file into the host's snapshot/ folder.",
@@ -230,7 +230,7 @@ export const DATA = {
           actor: "engine",
           caption: "Chief of Staff launched: /orchestrate --factory, no GitHub credential.",
           delta: [{ zone: "chief", key: "status", value: "running" }],
-          refs: [FB + ":47-53", FB + ":410-433"],
+          refs: [FB + ":47-53", FB + ":416-439"],
           detail: {
             shape:
               "/orchestrate --factory <snapshot dir>\n\nYour Outbox is <outbox dir>. Write one JSON file per entry, named <sequence>-<kind>.json.",
@@ -300,7 +300,7 @@ export const DATA = {
             "Every 15 s pump, the engine re-reads the pull request and rewrites the Snapshot.",
           derived: true,
           delta: [{ zone: "engine", key: "sweep", value: "2" }],
-          refs: [FB + ":39", FB + ":448-455"],
+          refs: [FB + ":39", FB + ":454-461"],
           detail: {
             shape:
               "while (!exited && !aborted && state.result === null) {\n  await sleep(pumpMs);   // 15_000\n  pump();\n  writeSnapshot();\n}",
@@ -387,7 +387,7 @@ export const DATA = {
           actor: "engine",
           caption: "Pump reads new .json files in name order; each is read once.",
           delta: [{ zone: "engine", key: "seen", value: "001" }],
-          refs: [FB + ":292-309"],
+          refs: [FB + ":298-315"],
           detail: {
             shape:
               'names = list(outbox).filter(n => n.endsWith(".json") && !state.seen.has(n)).sort()\nstate.seen.add(name)\nnot JSON → { kind: "unreadable" }',
@@ -414,7 +414,7 @@ export const DATA = {
           msg: "start d1",
           caption: "Engine starts d1: a sibling sandbox, never inside the Chief's.",
           delta: [{ zone: "deleg", key: "d1", value: "running" }],
-          refs: [FB + ":196-240", FB + ":338-339"],
+          refs: [FB + ":196-240", FB + ":344-345"],
           detail: {
             shape:
               'ctx.launch({ stage: "implement", briefPath: delegations/d1/brief.md,\n  resultPath: delegations/d1/result.json, bundlePath: delegations/d1/work.bundle, … })',
@@ -490,7 +490,7 @@ export const DATA = {
           msg: "rename → outbox/",
           caption: "Copied out and read like any entry.",
           delta: [{ zone: "link", key: "delivered", value: "002-delegate.json" }],
-          refs: [LV + ":219-233", FB + ":292-309"],
+          refs: [LV + ":219-233", FB + ":298-315"],
           detail: { shape: COPY_OUT },
         },
         {
@@ -503,7 +503,7 @@ export const DATA = {
             { zone: "engine", key: "check", value: "✕ 002 d1 already exists" },
             { zone: "engine", key: "refusals", value: "002 · sweep 3" },
           ],
-          refs: [CK + ":109", FB + ":331-333", FB + ":284-289"],
+          refs: [CK + ":109", FB + ":337-339", FB + ":290-295"],
           detail: {
             shape:
               '{ index: 0, kind: "delegate", reason: "d1 already exists", sweep: 3, file: "002-delegate.json" }\nlog: #<issue> outbox 002-delegate.json refused: d1 already exists',
@@ -521,7 +521,7 @@ export const DATA = {
           detail: {
             shape:
               "refusals: state.refusals.filter(r => r.sweep > state.sweep - REFUSAL_SWEEPS).slice(-20)\nREFUSAL_SWEEPS = 5: recorded at sweep 3, shown in Snapshots 4, 5, 6 and 7",
-            note: "At most the last 20 refusals are shown. A refused pull request write stays listed while it is pending.",
+            note: "At most the last 20 refusals are shown. A refused or held-back pull request write stays listed while it is pending.",
           },
         },
         {
@@ -549,7 +549,7 @@ export const DATA = {
           actor: "chief",
           caption: "Not an Attempt: correct it in a new file, since read files are never reread.",
           delta: [],
-          refs: [CK + ":9-10", FB + ":295", FM + ":49"],
+          refs: [CK + ":9-10", FB + ":301", FM + ":49"],
           detail: {
             note: "A refusal never ends the Stage and is never an Attempt. A file already read is skipped by name, so a correction is a new file.",
           },
@@ -673,7 +673,7 @@ export const DATA = {
           actor: "engine",
           caption: "Bundle read as git objects: fsck strict, at least one new commit.",
           delta: [{ zone: "engine", key: "seen", value: "001 … 003" }],
-          refs: [FB + ":311-316", BC + ":121-171"],
+          refs: [FB + ":317-322", BC + ":121-171"],
           detail: {
             shape:
               "git fetch with fetch.fsckObjects and the tree-entry checks raised to errors\n  <bundle> +HEAD:refs/agent-factory/build\ntip equal to base → refused (no new commit)\ngit diff-tree per commit, renames off → the changed paths",
@@ -700,7 +700,7 @@ export const DATA = {
             { zone: "github", key: "branch", value: "c0ffee1 (pushed)" },
             { zone: "engine", key: "pushed", value: "c0ffee1" },
           ],
-          refs: [HO + ":176-189", FB + ":355-364"],
+          refs: [HO + ":176-189", FB + ":361-370"],
           detail: {
             shape:
               "git push <the repository's https URL on github.com> <head>:refs/heads/factory/<issue>/attempt-<n>\nthe token is in git's environment for this push only",
@@ -757,7 +757,7 @@ export const DATA = {
             { zone: "github", key: "pull", value: "open · Closes #n" },
             { zone: "github", key: "ci", value: "not reported yet" },
           ],
-          refs: [FB + ":242-271", FB + ":401-405", PR + ":53-87", RU + ":122-144"],
+          refs: [FB + ":242-279", FB + ":407-411", PR + ":53-87", RU + ":122-144"],
           detail: {
             shape:
               "title: the builder's title, made inert, at most 200 characters\nbody:  Issues → Closes #<issue>\n       Decisions → the Rulings block (empty while there are no Rulings)\n       Changes → the builder's body, made inert and quoted, at most 20,000 characters",
@@ -813,7 +813,7 @@ export const DATA = {
             { zone: "link", key: "delivered", value: "005-ruling.json" },
             { zone: "engine", key: "seen", value: "001 … 005" },
           ],
-          refs: [LV + ":219-233", FB + ":292-309"],
+          refs: [LV + ":219-233", FB + ":298-315"],
           detail: { shape: COPY_OUT },
         },
         {
@@ -840,7 +840,7 @@ export const DATA = {
           msg: "rewrite PR",
           caption: "Pull request title and body rewritten with the trusted Rulings block.",
           delta: [{ zone: "github", key: "pull", value: "open · Closes #n · R1" }],
-          refs: [FB + ":384-394", FB + ":404", RU + ":122-144"],
+          refs: [FB + ":390-400", FB + ":410", RU + ":122-144"],
           detail: {
             shape:
               "<!-- factory:rulings v=1 count=1 -->\n### R1: <question>\n- **Options:** … - **Choice:** … - **Reason:** … - **Evidence:** …\n<!-- /factory:rulings -->",
@@ -892,7 +892,7 @@ export const DATA = {
           msg: "reply on T1",
           caption: "A reply goes only to a review thread of this pull request.",
           delta: [{ zone: "github", key: "threads", value: "T1 · engine replied" }],
-          refs: [CK + ":170-176", FB + ":379-383"],
+          refs: [CK + ":170-176", FB + ":385-389"],
           detail: { shape: 'host.reply({ pull: <number>, thread: "T1", text })' },
         },
       ],
@@ -979,7 +979,7 @@ export const DATA = {
             { zone: "engine", key: "result", value: "done c0ffee1" },
             { zone: "chief", key: "status", value: "stopped after 30 s grace" },
           ],
-          refs: [CK + ":104", CK + ":233", FB + ":43", FB + ":456-462"],
+          refs: [CK + ":104", CK + ":233", FB + ":43", FB + ":462-468"],
           detail: {
             shape:
               'resulted = true → later entries: "an entry after the result: the Stage has ended"\nawait Promise.race([chief, sleep(EXIT_GRACE_MS)])   // 30_000\nchiefCtl.abort()',
@@ -991,7 +991,7 @@ export const DATA = {
           actor: "engine",
           caption: "One last Outbox read; every running Delegation is torn down.",
           delta: [],
-          refs: [FB + ":468-471", LV + ":275-284"],
+          refs: [FB + ":474-477", LV + ":275-284"],
           detail: {
             shape:
               "live link: finish() reads the Outbox once more, stable or not\nengine: pump() once more; every running Delegation's controller aborted",
@@ -1006,10 +1006,10 @@ export const DATA = {
           msg: "re-read PR",
           caption: "Engine re-reads GitHub itself: verified head, or one failed Attempt.",
           delta: [{ zone: "engine", key: "result", value: "verified · Claim released" }],
-          refs: [FB + ":488-505"],
+          refs: [FB + ":494-511"],
           detail: {
             shape:
-              'verified = pull open && pull.head === result.head && pull.head === pushedHead\n  && pull.closes && pull.ci === "SUCCESS" && regate === "passed"\n  && no refused pull request write is pending\nverified → release, outcome done\nelse → build-failed note: "the head the Chief of Staff named is not a verified head on GitHub"',
+              'verified = pull open && pull.head === result.head && pull.head === pushedHead\n  && pull.closes && pull.ci === "SUCCESS" && regate === "passed"\n  && no refused or held-back pull request write is pending\nverified → release, outcome done\nelse → build-failed note: "the head the Chief of Staff named is not a verified head on GitHub"',
           },
         },
       ],
@@ -1096,34 +1096,34 @@ export const DATA = {
     "engine:seen": {
       title: "state.seen",
       shape: "the Outbox file names already read; a name in it is never read again",
-      refs: [FB + ":292-309"],
+      refs: [FB + ":298-315"],
     },
     "engine:check": {
       title: "checkOutbox's verdict",
       shape:
         "{ accepted: [{ index, entry }], refused: [{ index, kind, reason }] }\n✓ accepted: the engine acts on it   ✕ refused: nothing acts; it is recorded",
-      refs: [CK + ":92-117", FB + ":331-333", FB + ":284-289"],
+      refs: [CK + ":92-117", FB + ":337-339", FB + ":290-295"],
     },
     "engine:refusals": {
       title: "The refusal record",
       shape:
         "engine:   { index, kind, reason, sweep, file }\nSnapshot: { file, index, kind, reason, sweep }   (shown while sweep > current − 5, last 20)",
-      refs: [FB + ":284-289", WR + ":127-135"],
+      refs: [FB + ":290-295", WR + ":127-135"],
     },
     "engine:pushed": {
       title: "state.pushedHead",
       shape: "the head of the last push the engine made; null until one",
-      refs: [FB + ":355-364"],
+      refs: [FB + ":361-370"],
     },
     "engine:rulings": {
       title: "state.rulings",
       shape: "[{ id, question, options, choice, reason, evidence }]: each accepted ruling entry",
-      refs: [FB + ":384-394"],
+      refs: [FB + ":390-400"],
     },
     "engine:result": {
       title: "state.result",
       shape: "the accepted result entry; the Stage's loop stops on it",
-      refs: [FB + ":138-150", FB + ":456-462"],
+      refs: [FB + ":138-150", FB + ":462-468"],
     },
     "link:generation": {
       title: "Snapshot generation",

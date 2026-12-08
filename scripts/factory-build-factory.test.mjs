@@ -450,6 +450,55 @@ test("a retried rewrite opens no second pull request when the first was closed o
   }
 });
 
+test("a Ruling or a later pr entry opens no second pull request once the first is retargeted", async () => {
+  for (const [kind, entry] of [
+    ["ruling", RULING],
+    ["pr", { kind: "pr", title: "t2", body: "b2" }],
+  ]) {
+    const w = throughTheRunner(world({ ci: "SUCCESS" }));
+    const { out } = await run(w, async () => {
+      await waitFor(w, 1);
+      write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+      write(w, { kind: "pr", title: "t", body: "b" });
+      await waitFor(w, 3);
+      w.pull.base = "release";
+      write(w, entry);
+      await waitFor(w, 12);
+      assert.equal(w.api.length, 1, `${kind}: nothing is written while it has another base`);
+      assert.equal(refusalsOf(w, kind).length, 1);
+      assert.match(refusalsOf(w, kind)[0].reason, /closed or has another base/);
+      // Back on the Stage's base, the write that was held goes out, with no new entry.
+      w.pull.base = "main";
+      await waitFor(w, 14);
+      write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
+      return 0;
+    });
+    assert.ifError(w.chiefError);
+    assert.equal(out.outcome, "done", w.comments.join("|"));
+    assert.deepEqual(
+      w.api.map((c) => c.method),
+      ["POST", "PATCH"],
+    );
+  }
+});
+
+test("a head whose Ruling waits on a retargeted pull request is not verified", async () => {
+  const w = throughTheRunner(world({ ci: "SUCCESS" }));
+  const { out } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "pr", title: "t", body: "b" });
+    await waitFor(w, 3);
+    w.pull.base = "release";
+    write(w, RULING);
+    await waitFor(w, 5);
+    write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
+    return 0;
+  });
+  assert.ifError(w.chiefError);
+  assert.equal(out.outcome, "failed");
+});
+
 test("result: questions ends the Stage as a Decision Request tied to the Claim, released as a done run, never a failure", async () => {
   const w = world();
   const { out, releases } = await run(w, async () => {
