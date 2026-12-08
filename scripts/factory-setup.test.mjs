@@ -555,16 +555,22 @@ describe("factory setup failures", () => {
     assert.match(r.text, /Run this again/);
   });
 
-  it("exits 1 and says why when the environment cannot be limited to the default branch", async () => {
-    const fake = fakeGitHub();
-    fake.state.policyRefusal = "gh: Validation Failed (HTTP 422)";
-    const r = await setup(fake);
-    assert.equal(r.code, 1, r.text);
-    assert.match(
-      r.text,
-      /FAILED {2}limit environment factory-publish to trunk: gh: Validation Failed/,
-    );
-    assert.equal(fake.state.secrets.get("env:factory-publish")?.size ?? 0, 0);
+  it("exits 1 and says how to repair when the environment cannot be limited to the default branch", async () => {
+    for (const isPrivate of [false, true]) {
+      const fake = fakeGitHub({ private: isPrivate });
+      fake.state.policyRefusal = "gh: Validation Failed (HTTP 422)";
+      const r = await setup(fake);
+      assert.equal(r.code, 1, r.text);
+      assert.match(
+        r.text,
+        /FAILED {2}limit environment factory-publish to trunk: gh: Validation Failed/,
+      );
+      assert.match(r.text, /add trunk to its deployment branches, or delete the environment/);
+      assert.doesNotMatch(r.text, /paid plan/);
+      assert.ok(!r.questions.some((q) => /repository secret/.test(q)));
+      assert.equal(fake.state.secrets.get("env:factory-publish")?.size ?? 0, 0);
+      assert.equal(fake.state.secrets.get("repo")?.size ?? 0, 0);
+    }
   });
 
   it("goes on when the default branch's policy already exists", async () => {

@@ -360,7 +360,14 @@ export async function runFactorySetup({
         branch: info.defaultBranch,
       });
       if (made.ok) scope = ENVIRONMENT;
-      else if (info.private) {
+      else if (made.unlimited) {
+        // A second run finds the environment and does not retry the limit.
+        failed += 1;
+        line(`FAILED  ${made.reason}`);
+        return out(
+          `The environment ${ENVIRONMENT} exists with no branch allowed: add ${info.defaultBranch} to its deployment branches, or delete the environment, before running this again.`,
+        );
+      } else if (info.private) {
         line(`${made.reason}`);
         out(
           "An environment's secrets need a paid plan on a private repository. The key can go in a repository secret instead.",
