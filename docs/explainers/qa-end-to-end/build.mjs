@@ -368,12 +368,11 @@ ${list([
   `The report comment's first line is ${c(M.reportMarker)}. ${c("report.mjs")} and ${c("checks/qa.mjs")} each define it, with the same value. ${r([REP + ":96", CQA + ":24"])}`,
   `The header has two forms: ${c("QA Report: result=passed|failed; commit=<sha>; left-for-person=<n>; deferred=<n>")} and ${c("QA Report: no manual QA needed; commit=<sha>")}. ${r([REP + ":122-126", CQA + ":30-33"])}`,
   `${c("<sha>")} is 40 hex digits, or 64, in both readers. ${r([REP + ":101", CQA + ":29"])}`,
-  `What the Factory accepts as ${c("<n>")}: ${c("0")}, or one to six digits with no leading zero. ${r([CQA + ":26"])}`,
-  `${c("report.mjs")} accepts a count of any length. The two readers differ here: the Factory caps a count at six digits. ${r([REP + ":124"])}`,
+  `Both readers accept ${c("<n>")} as ${c("0")}, or one to six digits with no leading zero. ${r([CQA + ":26", REP + ":124"])}`,
   `${c("report.mjs")} skips a ${c("**Stale:**")} line before the header; ${c("checks/qa.mjs")} does not, by design, so a report marked stale reads as ${c("error")}. ${r([REP + ":181", CQA + ":13-16"])}`,
   `Two writers write it: ${c("report.mjs")} for a person's run, with ${c("passed")} or ${c("failed")} and any counts, and the Factory's one renderer, with only ${c("no manual QA needed")} or ${c("passed")}, ${c("1")}, ${c("0")}. ${r([REP + ":1240-1242", FRE + ":27", FRE + ":39"])}`,
   `The Factory's ${c("factory/qa")} check reads only the newest report comment its engine's identity wrote. ${r([FCO + ":152-161"])}`,
-  `A test parses the renderer's output with both readers, for both verdicts. ${r([DT + ":97", A48 + ":16"])}`,
+  `A test parses the renderer's output with both readers, for both verdicts. ${r([DT + ":98", A48 + ":16"])}`,
   `A malformed header, or counts that disagree with the list, means no report. ${r([A33 + ":21"])}`,
 ])}`,
   ),
@@ -574,7 +573,7 @@ ${css}</style>
         </figcaption>
       </figure>
       <!-- fallback:end -->
-      <p class="reading-test"><strong>Reading test.</strong> If your change edits the plan format, raise <code>format</code> in both copies of <code>adapter.mjs</code> and <code>ANATOMY.md</code> in the same change. If it edits the header, a test must parse the output with both <code>report.mjs</code> and <code>checks/qa.mjs</code>. ${r([SHT + ":16", DT + ":97"])}</p>
+      <p class="reading-test"><strong>Reading test.</strong> If your change edits the plan format, raise <code>format</code> in both copies of <code>adapter.mjs</code> and <code>ANATOMY.md</code> in the same change. If it edits the header, a test must parse the output with both <code>report.mjs</code> and <code>checks/qa.mjs</code>. ${r([SHT + ":16", DT + ":98"])}</p>
       <p class="muted example-note">The story is one example change: subject #118, pull request #130, head <code>${HEAD}</code>, merge-base <code>${BASE}</code>. Its S2 is ANATOMY.md's S3 ${r([QAN + ":174-193"])}. Ids, numbers and shas are examples; the rules are the source's. The full header the zones cut short is <code>${esc(HEADER)}</code>.</p>
     </section>
 

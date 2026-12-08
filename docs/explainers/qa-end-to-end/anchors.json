@@ -287,7 +287,7 @@
       "file": "examples/factory/factory-config.json",
       "start": "\"qa\": { \"app_paths\": [\"**\"] },"
     },
-    "scripts/factory-qa-declare.test.mjs:97": {
+    "scripts/factory-qa-declare.test.mjs:98": {
       "file": "scripts/factory-qa-declare.test.mjs",
       "start": "test(\"the one renderer writes a header both readers parse, for both verdicts\", () => {"
     },
@@ -365,7 +365,7 @@
     },
     "skills/manual-qa/report.mjs:124": {
       "file": "skills/manual-qa/report.mjs",
-      "start": "\"left-for-person=(0|[1-9]\\\\d*); deferred=(0|[1-9]\\\\d*)$\","
+      "start": "\"left-for-person=(0|[1-9]\\\\d{0,5}); deferred=(0|[1-9]\\\\d{0,5})$\","
     },
     "skills/manual-qa/report.mjs:1240-1242": {
       "file": "skills/manual-qa/report.mjs",

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { DEFAULT_HOLDS } from "../skills/qa-plan/adapter.mjs";
 import { parseHeader, parseSummary } from "../skills/manual-qa/report.mjs";
 import { parseQaHeader, qaStageCheck, QA_REPORT_MARKER } from "../cli/src/factory/checks/qa.mjs";
 import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
@@ -338,4 +339,10 @@ test("a failed re-run holds the stale report through the tracker it built, with 
     qaStageCheck({ report: JSON.parse(patch[1]).body, head: HEAD }).description,
     "passed; held 1",
   );
+});
+
+// The bundle imports no skill, so the held item's Place is written out in decide.mjs; this
+// keeps it a Place that holds a merge under manual-qa's default Places (ADR 0033).
+test("a held item's Place is the first default Place that holds a merge", () => {
+  assert.equal(QA_PLACE, DEFAULT_HOLDS[0]);
 });

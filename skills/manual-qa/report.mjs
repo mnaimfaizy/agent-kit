@@ -121,7 +121,7 @@ function staleFor(body) {
 /** The two fixed forms of the posted comment's header line (ADR 0033). */
 const HEADER_RESULT = new RegExp(
   `^QA Report: result=(passed|failed); commit=(${HEAD_HEX}); ` +
-    "left-for-person=(0|[1-9]\\d*); deferred=(0|[1-9]\\d*)$",
+    "left-for-person=(0|[1-9]\\d{0,5}); deferred=(0|[1-9]\\d{0,5})$",
 );
 const HEADER_NONE = new RegExp(`^QA Report: no manual QA needed; commit=(${HEAD_HEX})$`);
 const SHA_WORDS = "a full lowercase commit SHA (40 hex digits, or 64 for SHA-256)";

@@ -92,7 +92,7 @@ const COMMENT =
   HEADER +
   "\n\n## QA Report\n\nRun by an agent on `c0ffee1` (<target, surfaces, date>). Result: **QA passed**\n\n| Scenario | Result | Notes |\n| -------- | ------ | ----- |\n| S1: The refresh cookie is HttpOnly | PASS | |\n| S2: An admin's password reset ends the user's session | PASS | |\n\n### Failures and how each was resolved\n\nNone.\n\n### Left for a person\n\n- [local] docs/x.html says the token lasts 30 days";
 const GRAMMARS =
-  "QA Report: result=passed|failed; commit=<sha>; left-for-person=<n>; deferred=<n>\nQA Report: no manual QA needed; commit=<sha>\n<sha>: 40 hex digits, or 64 (SHA-256)\n<n> the Factory accepts: 0, or 1 to 6 digits with no leading zero";
+  "QA Report: result=passed|failed; commit=<sha>; left-for-person=<n>; deferred=<n>\nQA Report: no manual QA needed; commit=<sha>\n<sha>: 40 hex digits, or 64 (SHA-256)\n<n> both readers accept: 0, or 1 to 6 digits with no leading zero";
 const MAPPING =
   "started                        → pending   qa started\nno valid header                → error     no valid qa result\nheader for another commit      → error     qa result is for another commit\nno manual QA needed            → success   passed\nresult=failed                  → failure   failed\nresult=passed, left-for-person=0 → success passed\nresult=passed, left-for-person=n → success passed; held n";
 

@@ -1020,7 +1020,7 @@ td {
         </figcaption>
       </figure>
       <!-- fallback:end -->
-      <p class="reading-test"><strong>Reading test.</strong> If your change edits the plan format, raise <code>format</code> in both copies of <code>adapter.mjs</code> and <code>ANATOMY.md</code> in the same change. If it edits the header, a test must parse the output with both <code>report.mjs</code> and <code>checks/qa.mjs</code>. <span class="refs">(<code>scripts/qa-shared-files-contract.test.mjs:16</code>, <code>scripts/factory-qa-declare.test.mjs:97</code>)</span></p>
+      <p class="reading-test"><strong>Reading test.</strong> If your change edits the plan format, raise <code>format</code> in both copies of <code>adapter.mjs</code> and <code>ANATOMY.md</code> in the same change. If it edits the header, a test must parse the output with both <code>report.mjs</code> and <code>checks/qa.mjs</code>. <span class="refs">(<code>scripts/qa-shared-files-contract.test.mjs:16</code>, <code>scripts/factory-qa-declare.test.mjs:98</code>)</span></p>
       <p class="muted example-note">The story is one example change: subject #118, pull request #130, head <code>c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b</code>, merge-base <code>4f1c0e2b7a9d3c5e8f6a1b2c3d4e5f6071829304</code>. Its S2 is ANATOMY.md's S3 <span class="refs">(<code>skills/qa-plan/ANATOMY.md:174-193</code>)</span>. Ids, numbers and shas are examples; the rules are the source's. The full header the zones cut short is <code>QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0</code>.</p>
     </section>
 
@@ -1572,12 +1572,11 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li>The report comment's first line is <code>&lt;!-- qa-report --&gt;</code>. <code>report.mjs</code> and <code>checks/qa.mjs</code> each define it, with the same value. <span class="refs">(<code>skills/manual-qa/report.mjs:96</code>, <code>cli/src/factory/checks/qa.mjs:24</code>)</span></li>
             <li>The header has two forms: <code>QA Report: result=passed|failed; commit=&lt;sha&gt;; left-for-person=&lt;n&gt;; deferred=&lt;n&gt;</code> and <code>QA Report: no manual QA needed; commit=&lt;sha&gt;</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:122-126</code>, <code>cli/src/factory/checks/qa.mjs:30-33</code>)</span></li>
             <li><code>&lt;sha&gt;</code> is 40 hex digits, or 64, in both readers. <span class="refs">(<code>skills/manual-qa/report.mjs:101</code>, <code>cli/src/factory/checks/qa.mjs:29</code>)</span></li>
-            <li>What the Factory accepts as <code>&lt;n&gt;</code>: <code>0</code>, or one to six digits with no leading zero. <span class="refs">(<code>cli/src/factory/checks/qa.mjs:26</code>)</span></li>
-            <li><code>report.mjs</code> accepts a count of any length. The two readers differ here: the Factory caps a count at six digits. <span class="refs">(<code>skills/manual-qa/report.mjs:124</code>)</span></li>
+            <li>Both readers accept <code>&lt;n&gt;</code> as <code>0</code>, or one to six digits with no leading zero. <span class="refs">(<code>cli/src/factory/checks/qa.mjs:26</code>, <code>skills/manual-qa/report.mjs:124</code>)</span></li>
             <li><code>report.mjs</code> skips a <code>**Stale:**</code> line before the header; <code>checks/qa.mjs</code> does not, by design, so a report marked stale reads as <code>error</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:181</code>, <code>cli/src/factory/checks/qa.mjs:13-16</code>)</span></li>
             <li>Two writers write it: <code>report.mjs</code> for a person's run, with <code>passed</code> or <code>failed</code> and any counts, and the Factory's one renderer, with only <code>no manual QA needed</code> or <code>passed</code>, <code>1</code>, <code>0</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1240-1242</code>, <code>cli/src/factory/qa/report.mjs:27</code>, <code>cli/src/factory/qa/report.mjs:39</code>)</span></li>
             <li>The Factory's <code>factory/qa</code> check reads only the newest report comment its engine's identity wrote. <span class="refs">(<code>cli/src/factory/qa/command.mjs:152-161</code>)</span></li>
-            <li>A test parses the renderer's output with both readers, for both verdicts. <span class="refs">(<code>scripts/factory-qa-declare.test.mjs:97</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:16</code>)</span></li>
+            <li>A test parses the renderer's output with both readers, for both verdicts. <span class="refs">(<code>scripts/factory-qa-declare.test.mjs:98</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:16</code>)</span></li>
             <li>A malformed header, or counts that disagree with the list, means no report. <span class="refs">(<code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:21</code>)</span></li>
           </ul>
         </div>
@@ -1876,7 +1875,7 @@ the two grammars:
 QA Report: result=passed|failed; commit=&lt;sha&gt;; left-for-person=&lt;n&gt;; deferred=&lt;n&gt;
 QA Report: no manual QA needed; commit=&lt;sha&gt;
 &lt;sha&gt;: 40 hex digits, or 64 (SHA-256)
-&lt;n&gt; the Factory accepts: 0, or 1 to 6 digits with no leading zero</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:122-126</code>, <code>cli/src/factory/checks/qa.mjs:26</code></p></dd>
+&lt;n&gt; both readers accept: 0, or 1 to 6 digits with no leading zero</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:122-126</code>, <code>cli/src/factory/checks/qa.mjs:26</code></p></dd>
             <dd><strong>The engine's QA Report comment</strong> <span class="muted">(engine's report)</span><pre class="shape">a held report, or QA Report: no manual QA needed; commit=&lt;head&gt;</pre><p class="refs">Refs: <code>cli/src/factory/qa/report.mjs:23-49</code></p></dd>
             <dd><strong>Its header (contract 2)</strong> <span class="muted">(its header ▣ contract)</span><pre class="shape">QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0</pre><p class="refs">Refs: <code>cli/src/factory/qa/report.mjs:39</code></p></dd>
             <dt>Factory QA Stage <span class="muted">(no agent · runs nothing)</span></dt>
@@ -3471,7 +3470,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   },
   "pr:header": {
    "title": "Its header (contract 2)",
-   "shape": "QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0\n\nthe two grammars:\nQA Report: result=passed|failed; commit=\u003csha>; left-for-person=\u003cn>; deferred=\u003cn>\nQA Report: no manual QA needed; commit=\u003csha>\n\u003csha>: 40 hex digits, or 64 (SHA-256)\n\u003cn> the Factory accepts: 0, or 1 to 6 digits with no leading zero",
+   "shape": "QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0\n\nthe two grammars:\nQA Report: result=passed|failed; commit=\u003csha>; left-for-person=\u003cn>; deferred=\u003cn>\nQA Report: no manual QA needed; commit=\u003csha>\n\u003csha>: 40 hex digits, or 64 (SHA-256)\n\u003cn> both readers accept: 0, or 1 to 6 digits with no leading zero",
    "refs": [
     "skills/manual-qa/report.mjs:122-126",
     "cli/src/factory/checks/qa.mjs:26"
@@ -3895,7 +3894,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "examples/factory/factory-config.json",
    "start": "\"qa\": { \"app_paths\": [\"**\"] },"
   },
-  "scripts/factory-qa-declare.test.mjs:97": {
+  "scripts/factory-qa-declare.test.mjs:98": {
    "file": "scripts/factory-qa-declare.test.mjs",
    "start": "test(\"the one renderer writes a header both readers parse, for both verdicts\", () => {"
   },
@@ -3973,7 +3972,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   },
   "skills/manual-qa/report.mjs:124": {
    "file": "skills/manual-qa/report.mjs",
-   "start": "\"left-for-person=(0|[1-9]\\\\d*); deferred=(0|[1-9]\\\\d*)$\","
+   "start": "\"left-for-person=(0|[1-9]\\\\d{0,5}); deferred=(0|[1-9]\\\\d{0,5})$\","
   },
   "skills/manual-qa/report.mjs:1240-1242": {
    "file": "skills/manual-qa/report.mjs",
