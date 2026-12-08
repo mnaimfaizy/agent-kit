@@ -669,11 +669,17 @@ function anchorOf(entry, anchors) {
 const neutralised = (text) => text.replace(/@(?=[A-Za-z0-9])/g, "@​").replace(/<!--/g, "&lt;!--");
 
 /**
+ * Agent text that cannot name the report header's marker: a reader of the report
+ * takes any other line naming it to mean there is no header to trust.
+ */
+const unmarked = (text) => text.replace(/agent-kit-review/g, "agent-kit-\u200breview");
+
+/**
  * Agent text as one line of the report: no line of its own, no HTML, and
  * nothing that opens a heading or a code fence.
  */
 function oneLine(text) {
-  const line = neutralised(text.replace(/\s+/g, " ").trim()).replace(/</g, "&lt;");
+  const line = unmarked(neutralised(text.replace(/\s+/g, " ").trim())).replace(/</g, "&lt;");
   return /^(```|~~~|#)/.test(line) ? `​${line}` : line;
 }
 
@@ -692,7 +698,7 @@ function commentBody(entry, anchor, who = IDENTITY) {
 
 /** A report entry's link text, its brackets escaped. */
 const linkText = (path, line) =>
-  neutralised(`${path}${line ? `:${line}` : ""}`)
+  unmarked(neutralised(`${path}${line ? `:${line}` : ""}`))
     .replace(/[\0-\x1f\x7f]+/g, " ")
     .replace(/[\\[\]<]/g, "\\$&");
 

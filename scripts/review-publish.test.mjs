@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseReviewHeader } from "../cli/src/factory/checks/review.mjs";
 import { invalid as invalidInLauncher } from "../cli/src/stage/review.mjs";
 import { checkReport } from "../.github/agent-runtime/review-threads.mjs";
 
@@ -758,6 +759,22 @@ describe("publish: a summary or note over its cap", () => {
     const [, , list] = wholeOf(report(res));
     assert.ok(list.endsWith(" &lt;/details> &lt;!-- x --> @\u200boctocat"), list);
     assert.equal(report(res).split("</details>").length, 2, report(res));
+  });
+
+  it("keeps the report's header readable when agent text names its marker", () => {
+    const named = "see the agent-kit-review-thread marker";
+    const res = publish({
+      ...empty,
+      entries: [finding("docs/agent-kit-review.md", 1, { summary: named })],
+      checked: { spec: [`${"n".repeat(500)} ${named}`] },
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.ok(wholeOf(report(res)), report(res));
+    assert.deepEqual(parseReviewHeader(report(res)), {
+      result: "fail",
+      head: HEAD,
+      blocking: 1,
+    });
   });
 
   it("leaves the section out, publishing the rest, when it would pass the report's cap", () => {
