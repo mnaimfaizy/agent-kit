@@ -102,6 +102,16 @@ test("the review publish step's copy reads Rulings exactly as this module does",
     { id: "R1", problem: "cites local-output, which is not evidence GitHub still shows" },
   ]);
   assert.deepEqual(copy.unheldRulings("Closes #1", "o/r"), []);
+  // A body saved in GitHub's web editor comes back with CRLF line endings: both read it.
+  const crlf = `Closes #1\r\n\r\n${renderRulingsBlock([ruling({ evidence: ["local-output"] })]).replace(/\n/g, "\r\n")}\r\n`;
+  assert.deepEqual(
+    copy.unheldRulings(crlf, "o/r").map((x) => x.id),
+    [...new Set(rulingFindings(crlf, { repo: "o/r" }).map((x) => x.id))],
+  );
+  assert.deepEqual(
+    parseRulingsBlock(crlf).map((r) => r.id),
+    ["R1"],
+  );
   assert.deepEqual(copy.unheldRulings(renderRulingsBlock([ruling({ evidence: [] })]), "o/r"), [
     { id: "R1", problem: "cites no evidence" },
   ]);

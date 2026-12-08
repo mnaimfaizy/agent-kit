@@ -840,7 +840,7 @@ export function stillOpenThreads(threads, named, listed = []) {
 // body that cites no evidence GitHub still shows is a Finding above nit. This
 // file imports nothing from the repository, so these are copies of
 // `evidenceForm` and `rulingFindings` in cli/src/factory/outbox/rulings.mjs;
-// scripts/review-threads-contract.test.mjs runs both over the same fixtures.
+// scripts/factory-outbox-rulings.test.mjs runs both over the same fixtures.
 // ---------------------------------------------------------------------------
 
 const RULING_ID = /^R[1-9][0-9]{0,3}$/;

@@ -3310,7 +3310,8 @@ function renderRulingsBlock(rulings) {
 function parseRulingsBlock(body) {
   const match =
     /<!-- factory:rulings v=1 count=([0-9]+) -->\n([\s\S]*?)\n<!-- \/factory:rulings -->/.exec(
-      String(body ?? ""),
+      // A body saved in GitHub's web editor comes back with CRLF line endings.
+      String(body ?? "").replace(/\r\n/g, "\n"),
     );
   if (!match) return null;
   const rulings = [];
