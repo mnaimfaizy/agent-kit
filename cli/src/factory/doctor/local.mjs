@@ -27,6 +27,7 @@ import { standingLease } from "../engine/lease.mjs";
 import { isControlBody } from "../init/blueprint.mjs";
 import { APP_PERMISSIONS } from "../setup/app.mjs";
 import { isSinkRepo, SINK_DOCS, SINK_TOKEN, SINK_VARIABLE } from "../setup/sink.mjs";
+import { BRANCH_POLICIES_JQ, listsBranch } from "../setup/reads.mjs";
 import { SETUP_LABELS } from "../setup/labels.mjs";
 import { orchestrateLocalChecks } from "./orchestrate.mjs";
 import {
@@ -260,7 +261,18 @@ function checkApp({ github, repo, owner, ownerType, engine }) {
   );
 }
 
-function checkEnvironment({ github, repo, ownerType, engine }) {
+/** Whether custom branch policies keep `branch` out. An unreadable list is not a fault. */
+function blocksBranch(github, repo, environment, branch) {
+  if (!environment.deployment_branch_policy?.custom_branch_policies) return false;
+  try {
+    const path = `repos/${repo}/environments/${ENVIRONMENT}/deployment-branch-policies`;
+    return !listsBranch(github.getLines(path, BRANCH_POLICIES_JQ), branch);
+  } catch {
+    return false;
+  }
+}
+
+function checkEnvironment({ github, repo, ownerType, engine, defaultBranch }) {
   if (engine === "orchestrate") {
     return make(
       "factory-environment",
@@ -304,6 +316,11 @@ function checkEnvironment({ github, repo, ownerType, engine }) {
     status = "warn";
     details.push(
       `${ENVIRONMENT} is open to every branch, and a Factory run may have created ${ENVIRONMENT} (GitHub creates an environment the first time a job names it): limit its deployment branches to the default branch (Settings > Environments > ${ENVIRONMENT} > Deployment branches and tags).`,
+    );
+  } else if (blocksBranch(github, repo, environment, defaultBranch)) {
+    status = "warn";
+    details.push(
+      `${ENVIRONMENT} does not let ${defaultBranch} deploy, so the build cannot push and the gate cannot merge: add ${defaultBranch} to its deployment branches (Settings > Environments > ${ENVIRONMENT} > Deployment branches and tags).`,
     );
   }
   return make("factory-environment", status, `${ENVIRONMENT} exists and ${APP_SECRET} is set.`, {
