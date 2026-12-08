@@ -131,9 +131,6 @@ export function neutralise(text) {
   );
 }
 
-const capped = (text, max) =>
-  text.length > max ? `${text.slice(0, max)}\n\n_(truncated by agent-kit)_` : text;
-
 const quoted = (text) =>
   text
     .split("\n")
@@ -147,6 +144,7 @@ const quoted = (text) =>
 export function pullRequestText({ issue, verified, result }) {
   const line = neutralise(result.title).replace(/\s+/g, " ").trim().slice(0, MAX_TITLE_CHARS);
   const title = line || `Implement the verified plan for #${issue}`;
+  const description = neutralise(result.body);
   const body = [
     "## Why",
     "",
@@ -167,7 +165,9 @@ export function pullRequestText({ issue, verified, result }) {
     "",
     "_The quote below is the agent's own text, not checked by agent-kit._",
     "",
-    quoted(capped(neutralise(result.body), MAX_BODY_CHARS)),
+    quoted(description.slice(0, MAX_BODY_CHARS)),
+    // The kit's own words, so outside the quote: the agent can only write inside it.
+    ...(description.length > MAX_BODY_CHARS ? ["", "_(truncated by agent-kit)_"] : []),
     "",
     "## Issues",
     "",

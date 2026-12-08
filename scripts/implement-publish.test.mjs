@@ -530,7 +530,8 @@ describe("implement publish: the draft pull request", () => {
     assert.ok(title.length <= 200);
     assert.doesNotMatch(title, /\n|@[a-z]/);
     assert.ok(body.length < 25_000);
-    assert.match(body, /truncated/);
+    // The kit's notice follows the quote, outside it.
+    assert.match(body, /\n> y+\n\n_\(truncated by agent-kit\)_\n\n## Issues\n/);
   });
 
   it("makes a title when the agent's is only spaces after cleaning", () => {
