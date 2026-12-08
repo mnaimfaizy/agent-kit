@@ -890,6 +890,8 @@ function build(events, runId, operator) {
 
   // `analysed` claims a run that built nothing: refuse it over a building Delegation or a pull request.
   if (closed.outcome === "analysed") {
+    if (delegations.size === 0)
+      problems.push("run-closed: outcome `analysed` needs at least one analysis Delegation");
     for (const d of delegations.values())
       if (d.kind !== "analysis")
         problems.push(

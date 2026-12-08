@@ -1261,7 +1261,7 @@ describe("derive: the cause list", () => {
 describe("derive: an analysis-only run closes as analysed", () => {
   const ID = "2026-12-08-739-742";
   /** A run whose two Delegations are both analysis, ending with the human's answers and no pull request. */
-  function analysisRun({ kinds = ["analysis", "analysis"], closed = {} } = {}) {
+  function analysisRun({ kinds = ["analysis", "analysis"], closed = {}, extra = [] } = {}) {
     const dir = mkdtempSync(join(tmpdir(), "orchestrate-records-"));
     made.push(dir);
     const folder = join(dir, "tmp", "orchestrate", ID);
@@ -1292,6 +1292,7 @@ describe("derive: an analysis-only run closes as analysed", () => {
           write_kind: "move-label",
           as_human: true,
         },
+        ...extra,
         {
           at: "2026-12-08T02:20:00Z",
           kind: "run-closed",
@@ -1388,6 +1389,26 @@ describe("derive: an analysis-only run closes as analysed", () => {
     const result = await deriveRun(dir);
     assert.equal(result.code, 1);
     assert.match(result.out, /outcome `analysed` names no pull request/);
+  });
+
+  it("refuses analysed when a pull-request event was written, and writes nothing", async () => {
+    const dir = analysisRun({
+      extra: [
+        { at: "2026-12-08T02:15:00Z", kind: "pull-request", actor: "chief-of-staff", pr: 760 },
+      ],
+    });
+    const result = await deriveRun(dir);
+    assert.equal(result.code, 1);
+    assert.match(result.out, /outcome `analysed` names no pull request/);
+    assert.ok(!existsSync(join(dir, "tmp", "orchestrate", "records", `${ID}.json`)));
+  });
+
+  it("refuses analysed for a run that started no Delegation", async () => {
+    const dir = analysisRun({ kinds: [] });
+    const result = await deriveRun(dir);
+    assert.equal(result.code, 1);
+    assert.match(result.out, /outcome `analysed` needs at least one analysis Delegation/);
+    assert.ok(!existsSync(join(dir, "tmp", "orchestrate", "records", `${ID}.json`)));
   });
 
   it("still refuses an outcome outside the list", async () => {

@@ -334,7 +334,7 @@ Every event carries an `actor`: `human`, `chief-of-staff` or `delegation`. `gh` 
 
 The plan's approval and the close-out are always `by-design`, and derive refuses a step of either kind with another cause.
 
-**At close-out** the Chief of Staff writes `run-closed`, then derives the record. Its outcome is `merged` when the human merged all of the run's work, `partly-merged` when only some, `abandoned` when none, and `analysed` when every Delegation was an analysis and the run ended with the human's answers and label moves, with no pull request. `derive` refuses `analysed` over a Delegation of another kind, or with a pull request:
+**At close-out** the Chief of Staff writes `run-closed`, then derives the record. Its outcome is `merged` when the human merged all of the run's work, `partly-merged` when only some, `abandoned` when none, and `analysed` when every Delegation was an analysis and the run ended with the human's answers and label moves, with no pull request. `derive` refuses `analysed` for a run with no Delegation, over a Delegation of another kind, or with a pull request:
 
 ```bash
 node "<skill>/records.mjs" derive <run_dir>/<run>
