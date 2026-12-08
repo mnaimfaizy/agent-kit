@@ -23,6 +23,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "security-audit-reusable.yml"
 PUBLISH = ROOT / ".github" / "security-audit" / "publish-draft-advisory.sh"
 STATUS = ROOT / ".github" / "security-audit" / "status-comment.sh"
 AUDIT_STAGE = ROOT / "cli" / "src" / "stage" / "audit.mjs"
+DOCS = ROOT / "docs" / "security-audit.md"
 CLI_VERSION = json.loads((ROOT / "cli" / "package.json").read_text(encoding="utf-8"))["version"]
 
 ON_ACTION = "${{ steps.settings.outputs.launcher != 'true' }}"
@@ -222,6 +223,15 @@ def test_a_full_audit_raises_the_launchers_token_cap_and_nothing_else_does(tmp_p
         result, args, _, _ = run_launch(tmp, MODE=mode, BASH_ENV=shim.as_posix(), RUNNER_TEMP=tmp.as_posix(), **env)
         assert result.returncode == 0, result.stdout + result.stderr
         assert token_flags(args) == expected, (mode, env)
+
+
+def test_the_docs_give_the_token_caps_the_code_holds() -> None:
+    default = int(re.search(r"tokens: ([\d_]+),", AUDIT_STAGE.read_text(encoding="utf-8")).group(1))
+    full = int(re.search(r"args\+=\(--max-tokens (\d+)\)", step(LAUNCH)["run"]).group(1))
+    page = DOCS.read_text(encoding="utf-8")
+    limits = next(line for line in page.splitlines() if line.startswith("- **Limits.** Setup"))
+    assert f"{default:,} tokens, or {full:,} on a `full` audit" in limits
+    assert f"keeps {default:,} unless `--max-tokens` says otherwise" in limits
 
 
 # --- Time ----------------------------------------------------------------------
