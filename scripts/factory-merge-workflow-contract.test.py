@@ -5,6 +5,8 @@
 - the `merge` job mints the App's token for this repository alone, with Contents and
   Pull requests write only, and that token is the `GH_TOKEN` of the one step that merges
   and of no other step; the job takes `contents: read`;
+- the `merge` job alone runs in the `factory-publish` environment, where `factory setup`
+  stores the App's key;
 - the merge runs `merge-run` with the exact head and the configured method: no workflow
   or command file says `--admin` or `--auto`, and no queue is used;
 - the `record` job holds `GITHUB_TOKEN` alone and no App token, so statuses and comments
@@ -89,6 +91,13 @@ def test_the_merge_job_mints_a_scoped_app_token_and_only_the_merge_step_holds_it
         for step in job["steps"]:
             if step is not merge and step is not mint:
                 assert "steps.app-token" not in str(step), step.get("name", step.get("uses"))
+
+
+def test_the_merge_job_alone_runs_in_the_environment_that_holds_the_app_key() -> None:
+    for path in (BLUEPRINT, DOGFOOD):
+        jobs = load(path)["jobs"]
+        assert jobs["merge"].get("environment") == "factory-publish", path
+        assert "environment" not in jobs["record"], path
 
 
 def test_the_record_job_holds_github_token_and_no_app_token() -> None:

@@ -482,6 +482,24 @@ describe("local checks (an admin gh login)", () => {
     }
   });
 
+  it("warns when the environment's branch policies do not list the default branch", async () => {
+    const dir = makeConsumer(tmp);
+    const policies = "repos/acme/app/environments/factory-publish/deployment-branch-policies";
+    for (const listed of [[], ["release/*"]]) {
+      const routes = { ...goodRoutes(), [policies]: listed };
+      const r = await check("factory-environment", { routes }, dir);
+      assert.equal(r.status, "WARN", r.text);
+      assert.match(r.text, /factory-publish does not let main deploy/);
+      assert.match(r.text, /add main to its deployment branches/);
+    }
+    // Listed by name or by pattern; and a list that cannot be read is no fault.
+    for (const listed of [["main"], ["*"], { http: 403 }]) {
+      const routes = { ...goodRoutes(), [policies]: listed };
+      const r = await check("factory-environment", { routes }, dir);
+      assert.equal(r.status, "PASS", r.text);
+    }
+  });
+
   it("an environment open to every branch is a warning, and --strict fails it", async () => {
     const dir = makeConsumer(tmp);
     const routes = {
