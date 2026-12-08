@@ -516,7 +516,9 @@ function stepProblems(s) {
     s.card === undefined &&
     !(s.kind === "card-start" && s.how === "chat")
   )
-    problems.push("human_steps: a `harness-limit` step must name its `card`");
+    problems.push(
+      "human_steps: a `harness-limit` step must name its `card` unless it is a `card-start` answered in `chat`",
+    );
   if (s.cause === "teammate-blocker") {
     if (s.kind !== "teammate-blocker")
       problems.push(

@@ -946,7 +946,10 @@ describe("derive: waits and Rulings as Run Events", () => {
     await emit(dir, "2026-11-19T06:11:00Z", ["--kind", "wait-closed", "--wait-id", "w41"], "human");
     const result = await derive(dir);
     assert.equal(result.code, 1);
-    assert.match(result.out, /human_steps: a `harness-limit` step must name its `card`/);
+    assert.match(
+      result.out,
+      /human_steps: a `harness-limit` step must name its `card` unless it is a `card-start` answered in `chat`/,
+    );
     assert.equal(existsSync(recordPath(dir)), false);
   });
 
