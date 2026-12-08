@@ -460,7 +460,7 @@
       "start": "return [",
       "end": "\"<!-- /factory:rulings -->\","
     },
-    "cli/src/factory/outbox/rulings.mjs:177-195": {
+    "cli/src/factory/outbox/rulings.mjs:178-196": {
       "file": "cli/src/factory/outbox/rulings.mjs",
       "start": "export function rulingFindings(body, { repo }) {",
       "end": "}"

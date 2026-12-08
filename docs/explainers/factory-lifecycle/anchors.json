@@ -63,12 +63,12 @@
       "start": "export function refusalDescription(value) {",
       "end": "}"
     },
-    "cli/src/factory/checks/review.mjs:56-66": {
+    "cli/src/factory/checks/review.mjs:56-60": {
       "file": "cli/src/factory/checks/review.mjs",
-      "start": "export function reviewStageCheck({",
+      "start": "export function reviewStageCheck({ started = false, report = null, head = \"\", refused = \"\" } = {}) {",
       "end": "if (refusal) return check(\"error\", refusal);"
     },
-    "cli/src/factory/checks/review.mjs:65-66": {
+    "cli/src/factory/checks/review.mjs:59-60": {
       "file": "cli/src/factory/checks/review.mjs",
       "start": "const refusal = refusalDescription(refused);",
       "end": "if (refusal) return check(\"error\", refusal);"
