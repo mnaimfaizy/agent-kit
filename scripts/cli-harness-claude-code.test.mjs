@@ -228,6 +228,16 @@ describe("the run's caller key in the plan", () => {
   }
 });
 
+describe("docs/harnesses.md's copy of the tool list", () => {
+  it("names every tool the adapter asks for", () => {
+    const doc = readFileSync(new URL("../docs/harnesses.md", import.meta.url), "utf8");
+    const section = doc.split("\n## Claude Code")[1].split("\n## ")[0];
+    for (const tool of [...AGENT_TOOLS, ...WEB_TOOLS]) {
+      assert.ok(section.includes(`\`${tool}\``), tool);
+    }
+  });
+});
+
 describe("the Claude Code adapter starts nothing", () => {
   it("imports no module, so it can reach no process, file or network", () => {
     const source = readFileSync(

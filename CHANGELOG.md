@@ -6,7 +6,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
-- **Minor:** Claude Code on the Launcher can use sub-agents when it runs on a subscription token ([#785](https://github.com/mnaimfaizy/agent-kit/issues/785)): `Agent` and `TodoWrite` joined its tools, with at most three sub-agents at once, one level deep, none in the background, and `WebFetch` and `WebSearch` still refused, to sub-agents too. A run on an API key is unchanged: it uses `--bare`, which gives Claude Code only `Bash`, `Read` and `Edit`, so it has no sub-agent ([docs/harnesses.md](docs/harnesses.md#claude-code)). Sub-agent turns do not count toward a run's turn limit; the wall clock and the token cap still bound them. The review brief says to run the three axes one after another where there is no sub-agent tool. **Consumer action:** none; update the CLI and your workflow pin as usual.
+- **Minor:** Claude Code on the Launcher can use sub-agents when it runs on a subscription token ([#785](https://github.com/mnaimfaizy/agent-kit/issues/785)): `Agent` and `TodoWrite` joined its tools, with at most three sub-agents at once, one level deep, none in the background, and `WebFetch` and `WebSearch` still refused, to sub-agents too. A run on an API key gets no new tool: it uses `--bare`, which gives Claude Code only `Bash`, `Read` and `Edit`, so it has no sub-agent ([docs/harnesses.md](docs/harnesses.md#claude-code)). Sub-agent turns do not count toward a run's turn limit; the wall clock and the token cap still bound them. The review brief says to run the three axes one after another where there is no sub-agent tool. **Consumer action:** none; update the CLI and your workflow pin as usual.
 
 ## [1.0.0-beta.19] - 2026-12-09
 

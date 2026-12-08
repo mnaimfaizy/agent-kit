@@ -69,7 +69,7 @@ A Stage's effort is written in its harness's own words and passed through as it 
 
 On the Launcher, Claude Code (`claude-code`) runs with its own web tools (`WebFetch`, `WebSearch`) off. What else it holds depends on the credential:
 
-- **Subscription token** (`claude_code_oauth_token`). `Bash`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `TodoWrite` and `Agent`. It may start **sub-agents**, the built-in ones included: at most three at once, one level deep (a sub-agent starts none), none in the background, with the web tools refused to them as to the agent. It discovers the `CLAUDE.md` files and skills of the copy it works in by itself.
+- **Subscription token** (`claude_code_oauth_token`). `Bash`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `TodoWrite` and `Agent`. It may start **sub-agents**, the built-in ones included: at most three at once, one level deep (a sub-agent starts none), none in the background, with the web tools refused to them as to the agent. A sub-agent definition in the copy's `.claude/agents/` is not loaded.
 - **API key** (`anthropic_api_key`). The run uses `--bare`, which discovers no `CLAUDE.md` and no skills, so those reach the agent only through its brief. `--bare` also leaves it `Bash`, `Read` and `Edit` alone: **no sub-agent**, and no `Write`, `Glob`, `Grep` or `TodoWrite`. A Stage's brief says what to do without a sub-agent.
 
 A run's turn limit counts the agent's own turns, not its sub-agents'; the wall clock and the model proxy's token cap bound both.
