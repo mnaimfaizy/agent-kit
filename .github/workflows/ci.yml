@@ -41,7 +41,11 @@ jobs:
         run: uv run pytest
       - name: Node contract tests
         run: node --test scripts/*.test.mjs
+      - name: Install Chromium for Manual QA
+        run: npx --no-install playwright install --with-deps chromium
       - name: Portable skill suites
+        env:
+          AGENT_KIT_REQUIRE_CHROMIUM: "1"
         run: node --test tests/skills/*/*.test.mjs
       - name: Pattern guide skeleton suites
         run: node --test examples/patterns/*/*.test.mjs
