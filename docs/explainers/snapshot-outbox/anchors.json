@@ -1,0 +1,727 @@
+{
+  "note": "The text each cited line must have. Checked by scripts/explainer-snapshot-outbox.test.mjs; see README.md.",
+  "anchors": {
+    "cli/src/factory/build/command.mjs:121-171": {
+      "file": "cli/src/factory/build/command.mjs",
+      "start": "export function bundleChangedPaths({ git, bundle, baseSha }) {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:114-123": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const limits = step(commands.limits, ctx, [\"--stage\", \"build\", \"--harness\", harness]);",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:125-132": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const plan = host.readPlan();",
+      "end": "const findings = host.findings();"
+    },
+    "cli/src/factory/build/factory.mjs:127-128": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "if (!plan || !checkedPlan.ok)",
+      "end": "return failed([\"the issue has no valid plan of the engine's\"], 1, null);"
+    },
+    "cli/src/factory/build/factory.mjs:134-143": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const state = {",
+      "end": "};"
+    },
+    "cli/src/factory/build/factory.mjs:153": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "? { ...pull, closes: new RegExp(`^Closes #${issueNumber}$`, \"m\").test(pull.body ?? \"\") }"
+    },
+    "cli/src/factory/build/factory.mjs:157-187": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const writeSnapshot = () => {",
+      "end": "};"
+    },
+    "cli/src/factory/build/factory.mjs:177": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "delegations: live().map((d) => ({ id: d.id, state: d.state, report: d.report })),"
+    },
+    "cli/src/factory/build/factory.mjs:178": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "refusals: state.refusals.filter((r) => r.sweep > state.sweep - REFUSAL_SWEEPS).slice(-20),"
+    },
+    "cli/src/factory/build/factory.mjs:18-19": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "// questions a Decision Request tagged with the Claim; the sweep releases the",
+      "end": "// Claim `question`, which is not an Attempt"
+    },
+    "cli/src/factory/build/factory.mjs:189-233": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const startDelegation = (id, brief) => {",
+      "end": "};"
+    },
+    "cli/src/factory/build/factory.mjs:215-227": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": ".then(",
+      "end": "},"
+    },
+    "cli/src/factory/build/factory.mjs:221-226": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "if (host.fs.read(join(d, \"work.bundle\")) !== null) {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:235-244": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const syncPullBody = (pull, title, body) => {",
+      "end": "};"
+    },
+    "cli/src/factory/build/factory.mjs:247-264": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const pump = () => {",
+      "end": "if (entries.length === 0) return;"
+    },
+    "cli/src/factory/build/factory.mjs:250": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": ".filter((n) => n.endsWith(\".json\") && !state.seen.has(n));"
+    },
+    "cli/src/factory/build/factory.mjs:255-260": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "let parsed;",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:266-271": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const bundlePaths = {};",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:286-295": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "for (const r of refused) {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:287-293": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "state.refusals.push({",
+      "end": "});"
+    },
+    "cli/src/factory/build/factory.mjs:300-301": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "case \"delegate\":",
+      "end": "startDelegation(entry.id, entry.brief);"
+    },
+    "cli/src/factory/build/factory.mjs:303-310": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "case \"message\": {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:311-316": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "case \"cancel\": {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:317-326": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "case \"push\": {",
+      "end": "state.pushedHead = entry.head;"
+    },
+    "cli/src/factory/build/factory.mjs:317-335": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "case \"push\": {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:338-340": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "case \"pr\":",
+      "end": "break;"
+    },
+    "cli/src/factory/build/factory.mjs:341-345": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "case \"reply\": {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:346-356": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "case \"ruling\":",
+      "end": "break;"
+    },
+    "cli/src/factory/build/factory.mjs:35": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "export const BUILD_PUMP_MS = 15_000;"
+    },
+    "cli/src/factory/build/factory.mjs:357-360": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "case \"result\":",
+      "end": "break;"
+    },
+    "cli/src/factory/build/factory.mjs:36-37": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "/** A refusal stays in the Snapshot for this many sweeps, so a Chief of Staff that reads between two writes still sees it. */",
+      "end": "export const REFUSAL_SWEEPS = 5;"
+    },
+    "cli/src/factory/build/factory.mjs:363-369": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "// The pull request: opened by a `pr` entry, and its body rebuilt (Closes #n and the",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:366-369": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "else if (rulingsChanged) {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:373": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "writeSnapshot();"
+    },
+    "cli/src/factory/build/factory.mjs:374-397": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "host.fs.writeFiles(dir, { \"chief-brief.md\": FACTORY_BRIEF(snapshotDir, outboxDir) });",
+      "end": "}),"
+    },
+    "cli/src/factory/build/factory.mjs:39": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "export const EXIT_GRACE_MS = 30_000;"
+    },
+    "cli/src/factory/build/factory.mjs:41": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "export const buildBranchOf = (issue, attempt) => `factory/${issue}/attempt-${attempt}`;"
+    },
+    "cli/src/factory/build/factory.mjs:412-419": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "while (!exited && !ctx.signal.aborted && state.result === null) {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:420-426": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "if (state.result !== null && !exited) {",
+      "end": "}"
+    },
+    "cli/src/factory/build/factory.mjs:43-49": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const FACTORY_BRIEF = (snapshotDir, outboxDir) =>",
+      "end": "].join(\"\\n\");"
+    },
+    "cli/src/factory/build/factory.mjs:432-435": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "if (!ctx.signal.aborted) pump();",
+      "end": "await Promise.allSettled(live().map((d) => d.done));"
+    },
+    "cli/src/factory/build/factory.mjs:438-480": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "// ── the ending ────────────────────────────────────────────────────────────────",
+      "end": ");"
+    },
+    "cli/src/factory/build/factory.mjs:452-468": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "if (result?.result === \"done\") {",
+      "end": "return failed([\"the head the Chief of Staff named is not a verified head on GitHub\"]);"
+    },
+    "cli/src/factory/build/factory.mjs:455-462": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const verified =",
+      "end": "state.regate === \"passed\";"
+    },
+    "cli/src/factory/build/factory.mjs:47": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "`Your Outbox is ${outboxDir}. Write one JSON file per entry, named <sequence>-<kind>.json.`,"
+    },
+    "cli/src/factory/build/factory.mjs:80-84": {
+      "file": "cli/src/factory/build/factory.mjs",
+      "start": "const dir = ctx.runDir(ctx.claim);",
+      "end": "for (const d of [snapshotDir, outboxDir, delegationsDir]) host.fs.mkdir(d);"
+    },
+    "cli/src/factory/build/host.mjs:117-125": {
+      "file": "cli/src/factory/build/host.mjs",
+      "start": "let ci = null;",
+      "end": "}"
+    },
+    "cli/src/factory/build/host.mjs:175-188": {
+      "file": "cli/src/factory/build/host.mjs",
+      "start": "push({ bundle, base, head, branch }) {",
+      "end": "},"
+    },
+    "cli/src/factory/build/host.mjs:82-106": {
+      "file": "cli/src/factory/build/host.mjs",
+      "start": "readPlan() {",
+      "end": "},"
+    },
+    "cli/src/factory/build/host.mjs:82-160": {
+      "file": "cli/src/factory/build/host.mjs",
+      "start": "readPlan() {",
+      "end": "},"
+    },
+    "cli/src/factory/build/notes.mjs:177-191": {
+      "file": "cli/src/factory/build/notes.mjs",
+      "start": "export function renderBuildQuestions({ claim, attempt, plan, questions }) {",
+      "end": "}"
+    },
+    "cli/src/factory/build/pull-request.mjs:12-13": {
+      "file": "cli/src/factory/build/pull-request.mjs",
+      "start": "export const PR_TITLE_CAP = 200;",
+      "end": "export const PR_BODY_CAP = 20_000;"
+    },
+    "cli/src/factory/build/pull-request.mjs:13": {
+      "file": "cli/src/factory/build/pull-request.mjs",
+      "start": "export const PR_BODY_CAP = 20_000;"
+    },
+    "cli/src/factory/build/pull-request.mjs:20-34": {
+      "file": "cli/src/factory/build/pull-request.mjs",
+      "start": "export function neutralisePullRequestText(text) {",
+      "end": "}"
+    },
+    "cli/src/factory/build/pull-request.mjs:53-87": {
+      "file": "cli/src/factory/build/pull-request.mjs",
+      "start": "export function factoryPullRequestText({ issue, result, rulings = [] }) {",
+      "end": "}"
+    },
+    "cli/src/factory/checks/allowed-paths.mjs:38-50": {
+      "file": "cli/src/factory/checks/allowed-paths.mjs",
+      "start": "export function checkAllowedPaths({ allowedPaths, changedPaths }) {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:104": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "if (resulted) return refuse(\"an entry after the result: the Stage has ended\");"
+    },
+    "cli/src/factory/outbox/check.mjs:107-117": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "case \"delegate\": {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:109": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "if (delegations.has(raw.id)) return refuse(`${raw.id} already exists`);"
+    },
+    "cli/src/factory/outbox/check.mjs:118-126": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "case \"message\": {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:127-135": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "case \"cancel\": {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:136-158": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "case \"push\": {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:143-145": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "if (raw.branch !== undefined && raw.branch !== ctx.branch) {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:159-169": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "case \"pr\": {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:17-26": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "export const OUTBOX_KINDS = Object.freeze([",
+      "end": "]);"
+    },
+    "cli/src/factory/outbox/check.mjs:170-176": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "case \"reply\": {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:177-182": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "case \"ruling\": {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:183-235": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "case \"result\": {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:192-207": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "for (const item of q) {",
+      "end": ");"
+    },
+    "cli/src/factory/outbox/check.mjs:212-229": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "if (raw.result === \"done\") {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:216-229": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "if (!FULL_SHA.test(raw.head ?? \"\")) return refuse(\"done names the head it verified\");",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:225-229": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "if (ctx.pull.ci !== \"SUCCESS\") {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:225-233": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "if (ctx.pull.ci !== \"SUCCESS\") {",
+      "end": "resulted = true;"
+    },
+    "cli/src/factory/outbox/check.mjs:233": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "resulted = true;"
+    },
+    "cli/src/factory/outbox/check.mjs:27": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "export const RESULTS = Object.freeze([\"done\", \"questions\", \"failed\"]);"
+    },
+    "cli/src/factory/outbox/check.mjs:28-37": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "export const OUTBOX_CAPS = Object.freeze({",
+      "end": "export const MAX_QUESTIONS = 12;"
+    },
+    "cli/src/factory/outbox/check.mjs:32": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "body: 20_000,"
+    },
+    "cli/src/factory/outbox/check.mjs:43": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "delegate: [\"kind\", \"id\", \"brief\"],"
+    },
+    "cli/src/factory/outbox/check.mjs:44": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "message: [\"kind\", \"to\", \"text\"],"
+    },
+    "cli/src/factory/outbox/check.mjs:45": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "cancel: [\"kind\", \"id\"],"
+    },
+    "cli/src/factory/outbox/check.mjs:46": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "push: [\"kind\", \"bundle\", \"base\", \"head\", \"branch\"],"
+    },
+    "cli/src/factory/outbox/check.mjs:47": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "pr: [\"kind\", \"title\", \"body\", \"number\"],"
+    },
+    "cli/src/factory/outbox/check.mjs:48": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "reply: [\"kind\", \"thread\", \"text\"],"
+    },
+    "cli/src/factory/outbox/check.mjs:49": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "ruling: [\"kind\", \"id\", \"question\", \"options\", \"choice\", \"reason\", \"evidence\"],"
+    },
+    "cli/src/factory/outbox/check.mjs:50": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "result: [\"kind\", \"result\", \"summary\", \"questions\", \"head\", \"regate\"],"
+    },
+    "cli/src/factory/outbox/check.mjs:7-9": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "// Eight kinds, and no other: delegate, message, cancel, push, pr, reply, ruling, result.",
+      "end": "// belong to the Dispatcher and the gate. A refusal comes back in the next Snapshot and"
+    },
+    "cli/src/factory/outbox/check.mjs:71": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "* @property {Array<{ id: string, state: \"running\" | \"done\" | \"failed\" | \"cancelled\" }>} delegations"
+    },
+    "cli/src/factory/outbox/check.mjs:9-10": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "// belong to the Dispatcher and the gate. A refusal comes back in the next Snapshot and",
+      "end": "// is never an Attempt. Contract suite: scripts/factory-outbox-check.test.mjs over"
+    },
+    "cli/src/factory/outbox/check.mjs:92-117": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "entries.forEach((raw, index) => {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/check.mjs:95-104": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "if (raw === null || typeof raw !== \"object\" || Array.isArray(raw))",
+      "end": "if (resulted) return refuse(\"an entry after the result: the Stage has ended\");"
+    },
+    "cli/src/factory/outbox/check.mjs:97-101": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "if (!OUTBOX_KINDS.includes(kind)) {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/rulings.mjs:122-144": {
+      "file": "cli/src/factory/outbox/rulings.mjs",
+      "start": "export function renderRulingsBlock(rulings) {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/rulings.mjs:13": {
+      "file": "cli/src/factory/outbox/rulings.mjs",
+      "start": "export const RULING_ID = /^R[1-9][0-9]{0,3}$/;"
+    },
+    "cli/src/factory/outbox/rulings.mjs:135-142": {
+      "file": "cli/src/factory/outbox/rulings.mjs",
+      "start": "return [",
+      "end": "\"<!-- /factory:rulings -->\","
+    },
+    "cli/src/factory/outbox/rulings.mjs:177-195": {
+      "file": "cli/src/factory/outbox/rulings.mjs",
+      "start": "export function rulingFindings(body, { repo }) {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/rulings.mjs:21-22": {
+      "file": "cli/src/factory/outbox/rulings.mjs",
+      "start": "export const MAX_RULING_OPTIONS = 6;",
+      "end": "export const MAX_RULING_EVIDENCE = 8;"
+    },
+    "cli/src/factory/outbox/rulings.mjs:23": {
+      "file": "cli/src/factory/outbox/rulings.mjs",
+      "start": "export const MAX_RULINGS = 40;"
+    },
+    "cli/src/factory/outbox/rulings.mjs:35-64": {
+      "file": "cli/src/factory/outbox/rulings.mjs",
+      "start": "export function evidenceForm(text, { repo, earlier = [] }) {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/rulings.mjs:74-110": {
+      "file": "cli/src/factory/outbox/rulings.mjs",
+      "start": "export function rulingProblems(ruling, where) {",
+      "end": "}"
+    },
+    "cli/src/factory/outbox/rulings.mjs:86-108": {
+      "file": "cli/src/factory/outbox/rulings.mjs",
+      "start": "const options = ruling.options;",
+      "end": "}"
+    },
+    "cli/src/factory/run/command.mjs:49-50": {
+      "file": "cli/src/factory/run/command.mjs",
+      "start": "export const DEFAULT_POLL_MS = 60_000;",
+      "end": "export const MIN_POLL_MS = 30_000;"
+    },
+    "cli/src/factory/run/pipelines.mjs:787-792": {
+      "file": "cli/src/factory/run/pipelines.mjs",
+      "start": "build: createFactoryBuild({",
+      "end": "}),"
+    },
+    "cli/src/factory/snapshot/write.mjs:124": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "threads_cut: Math.max(0, (threads ?? []).length - shownThreads.length),"
+    },
+    "cli/src/factory/snapshot/write.mjs:126": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "delegations: (delegations ?? []).map((d) => ({ id: d.id, state: d.state })),"
+    },
+    "cli/src/factory/snapshot/write.mjs:127-132": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "refusals: (refusals ?? []).map((r) => ({",
+      "end": "})),"
+    },
+    "cli/src/factory/snapshot/write.mjs:14": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "// A GitHub read the Snapshot lacks is a read the agent cannot make."
+    },
+    "cli/src/factory/snapshot/write.mjs:141-174": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "files[\"untrusted/issue.md\"] = untrustedFence(",
+      "end": "}"
+    },
+    "cli/src/factory/snapshot/write.mjs:16": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "export const SNAPSHOT_VERSION = 1;"
+    },
+    "cli/src/factory/snapshot/write.mjs:167-174": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "for (const d of delegations ?? []) {",
+      "end": "}"
+    },
+    "cli/src/factory/snapshot/write.mjs:19-27": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "export const CAPS = Object.freeze({",
+      "end": "});"
+    },
+    "cli/src/factory/snapshot/write.mjs:24": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "body: 20_000,"
+    },
+    "cli/src/factory/snapshot/write.mjs:29-34": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "const cut = (text, cap) => {",
+      "end": "};"
+    },
+    "cli/src/factory/snapshot/write.mjs:36-52": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "/** A text a person or agent wrote, inside a fence no text can close. */",
+      "end": "}"
+    },
+    "cli/src/factory/snapshot/write.mjs:42-51": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "return [",
+      "end": "].join(\"\\n\");"
+    },
+    "cli/src/factory/snapshot/write.mjs:54-55": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "const num = (v) => (Number.isInteger(v) ? v : null);",
+      "end": "const str = (v, cap = 300) => (typeof v === \"string\" ? v.slice(0, cap) : null);"
+    },
+    "cli/src/factory/snapshot/write.mjs:87-88": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "files[MARKER_FILE] =",
+      "end": "`${JSON.stringify({ agent_kit_factory: SNAPSHOT_VERSION, engine: \"orchestrate\", repo: task.repo, issue: task.issue, claim: task.claim }, null, 2)}\\n`;"
+    },
+    "cli/src/factory/snapshot/write.mjs:91-139": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "const facts = {",
+      "end": "files[SNAPSHOT_FILE] = `${JSON.stringify(facts, null, 2)}\\n`;"
+    },
+    "cli/src/factory/snapshot/write.mjs:93-137": {
+      "file": "cli/src/factory/snapshot/write.mjs",
+      "start": "sweep: { number: num(sweep.number), at: str(sweep.at, 40) },",
+      "end": "},"
+    },
+    "cli/src/stage.mjs:899-901": {
+      "file": "cli/src/stage.mjs",
+      "start": "// The Snapshot is read-only only to a user that is not root: check the harness's user",
+      "end": "if (link) await requireNonRootHarness(driver);"
+    },
+    "cli/src/stage/build.mjs:1-8": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "// What the factory-mode Chief of Staff is as a Stage (ADR 0039): the build Stage's",
+      "end": "// the result, and the engine checks it."
+    },
+    "cli/src/stage/build.mjs:28-32": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const SNAPSHOT_PATH = \"/agent-kit/snapshot\";",
+      "end": "export const OUTBOX_PATH = \"/agent-kit/outbox\";"
+    },
+    "cli/src/stage/build.mjs:39": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const MAX_OUTBOX_FILE_BYTES = 100 * 1024 * 1024;"
+    },
+    "cli/src/stage/build.mjs:39-40": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const MAX_OUTBOX_FILE_BYTES = 100 * 1024 * 1024;",
+      "end": "export const MAX_OUTBOX_BYTES = 256 * 1024 * 1024;"
+    },
+    "cli/src/stage/build.mjs:42-44": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;",
+      "end": "export const MAX_SNAPSHOT_BUNDLES_BYTES = 256 * 1024 * 1024;"
+    },
+    "cli/src/stage/build.mjs:46": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const PUMP_MS = 2_000;"
+    },
+    "cli/src/stage/build.mjs:86-92": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "\"You are the Chief of Staff in factory mode, inside a closed, disposable sandbox. \" +",
+      "end": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
+    },
+    "cli/src/stage/build.mjs:92": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
+    },
+    "cli/src/stage/factory-live.mjs:111-114": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "if (type !== \"0\" || !PLAIN_NAME.test(name)) {",
+      "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:117-126": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "// Over the per-file cap: refused for good (`forever`), and it counts toward nothing, so it",
+      "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:119-121": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "if (size > MAX_OUTBOX_FILE_BYTES) {",
+      "end": "continue;"
+    },
+    "cli/src/stage/factory-live.mjs:144-156": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs = PUMP_MS, out }) {",
+      "end": "const refusedWhy = new Set();"
+    },
+    "cli/src/stage/factory-live.mjs:157-161": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "const warn = (what) => {",
+      "end": "};"
+    },
+    "cli/src/stage/factory-live.mjs:169-173": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "if (files === null) {",
+      "end": "return lastDigest !== null;"
+    },
+    "cli/src/stage/factory-live.mjs:175-176": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "const digest = digestOf(files);",
+      "end": "if (digest === lastDigest) return true;"
+    },
+    "cli/src/stage/factory-live.mjs:177-188": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "generation += 1;",
+      "end": ");"
+    },
+    "cli/src/stage/factory-live.mjs:177-194": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "generation += 1;",
+      "end": "return true;"
+    },
+    "cli/src/stage/factory-live.mjs:183-186": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "const made = await driver.exec(",
+      "end": "` && for old in ${SNAPSHOTS_DIR}/*; do [ \"$old\" = ${dir} ] || { chmod -R u+w \"$old\"; rm -rf \"$old\"; }; done`,"
+    },
+    "cli/src/stage/factory-live.mjs:206-217": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "for (const r of refused) if (r.forever) tooBig.add(r.name);",
+      "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:211-217": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "for (const why of Object.keys(reasons)) {",
+      "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:219-233": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "const ready = files.filter(({ name, data }) => {",
+      "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:226-227": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "// A bundle (anything that is not an entry) before the entry that names it.",
+      "end": "ready.sort((a, b) => Number(a.name.endsWith(\".json\")) - Number(b.name.endsWith(\".json\")));"
+    },
+    "cli/src/stage/factory-live.mjs:228-232": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "for (const { name, data } of ready) {",
+      "end": "written.add(name);"
+    },
+    "cli/src/stage/factory-live.mjs:236-249": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "const pump = async () => {",
+      "end": "};"
+    },
+    "cli/src/stage/factory-live.mjs:252-271": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "/** The Outbox folder and the first Snapshot, before the agent starts. */",
+      "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:267-271": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "if (!(await syncSnapshot())) {",
+      "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:275-284": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "async finish() {",
+      "end": "},"
+    },
+    "cli/src/stage/factory-live.mjs:32": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;"
+    },
+    "cli/src/stage/factory-live.mjs:35-60": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "export function readTree(dir, max = MAX_SNAPSHOT_BYTES, maxBundles = MAX_SNAPSHOT_BUNDLES_BYTES) {",
+      "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:4-5": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "// No host path is mounted into the sandbox (the drivers are mountless: a daemon with its",
+      "end": "// own private /tmp could not see one), so both are copies through the driver:"
+    },
+    "skills/orchestrate/FACTORY.md:43": {
+      "file": "skills/orchestrate/FACTORY.md",
+      "start": "| `push` | `bundle` (a file in the Outbox), `base` (the Snapshot's `base_sha`), `head` (the bundle's tip), optionally `branch` (only the task's own) | Reads the bundle as git objects, refuses it if any commit changes a path outside the plan's Allowed paths, and pushes it to the task's branch. |"
+    },
+    "skills/orchestrate/FACTORY.md:49": {
+      "file": "skills/orchestrate/FACTORY.md",
+      "start": "**A refused entry comes back.** The next Snapshot lists it under `refusals` with its file, its kind and the reason. A refusal is never an Attempt and never ends the Stage: read it, correct the entry, write a new file. An entry the engine could not read as JSON is refused as `unreadable`. A file already read is not read again, so a correction is a new file."
+    },
+    "skills/orchestrate/FACTORY.md:9": {
+      "file": "skills/orchestrate/FACTORY.md",
+      "start": "Before anything else, read `<snapshot dir>/marker.json`. Run only when it is an object with `\"agent_kit_factory\": 1` and `\"engine\": \"orchestrate\"`. Otherwise stop at once with one line (`factory mode needs the Orchestrate engine's marker`) and write nothing: a person who types `--factory` in a terminal gets no run. The marker names the task (`repo`, `issue`, `claim`); the Snapshot is for that task alone."
+    }
+  }
+}
