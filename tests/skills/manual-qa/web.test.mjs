@@ -202,7 +202,11 @@ before(async () => {
       }
       if (url.pathname === "/rate-limit-fetch")
         return html(
-          "<button onclick=\"fetch('/rate-limit-429?from=btn', { method: 'POST' })\">Trigger</button>",
+          '<button id="trigger">Trigger</button><p id="result"></p>' +
+            "<script>document.getElementById('trigger').onclick = async () => {" +
+            "  await fetch('/rate-limit-429?from=btn', { method: 'POST' });" +
+            "  document.getElementById('result').textContent = 'Response received';" +
+            "};</script>",
         );
       if (url.pathname === "/keys")
         // Counts each field's key and input events, and whether the email field was
@@ -1543,9 +1547,12 @@ test(
       { session: "B", goto: "/rate-limit-503-retry" },
       { session: "B", goto: "/rate-limit-fetch" },
       { session: "B", click: { role: "button", name: "Trigger" } },
-      { session: "B", step: "Done" },
+      { session: "B", step: "Done", subject: { text: "Response received" } },
     ]);
     assert.equal(code, 0, stdout);
+    const requestStep = steps.rateLimits[2]?.step;
+    // The fetch can finish during the click or while the next step waits for its result.
+    assert.ok([5, 6].includes(requestStep), `POST response was recorded at step ${requestStep}`);
     assert.deepEqual(steps.rateLimits, [
       {
         session: "A",
@@ -1567,7 +1574,7 @@ test(
       },
       {
         session: "B",
-        step: 5,
+        step: requestStep,
         method: "POST",
         host: `127.0.0.1:${port}`,
         path: "/rate-limit-429?from=btn",

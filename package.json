@@ -13,6 +13,7 @@
     "test": "node --test scripts/*.test.mjs tests/skills/*/*.test.mjs examples/patterns/*/*.test.mjs"
   },
   "devDependencies": {
+    "playwright": "1.65.2",
     "prettier": "^3"
   }
 }
