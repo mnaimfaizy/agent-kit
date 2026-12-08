@@ -512,7 +512,7 @@ describe("the Review report's result, severity and footer (ADR 0035, ADR 0054)",
     assert.equal(kept.severity, "blocking");
   });
 
-  it("counts unresolved threads no entry names, less a silent declined one", () => {
+  it("counts unresolved threads no entry names, less one whose Verdict the reviewer left silent", () => {
     const open = (url, extra = {}) => ({
       url,
       resolved: false,
@@ -532,7 +532,7 @@ describe("the Review report's result, severity and footer (ADR 0035, ADR 0054)",
     ];
     assert.deepEqual(
       stillOpenThreads(threads, new Set(["g"])).map((t) => t.url),
-      ["a", "b", "e", "f"],
+      ["a", "b", "e"],
     );
   });
 });

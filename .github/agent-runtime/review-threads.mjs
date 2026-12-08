@@ -755,7 +755,7 @@ export function renderReport({
     out.push("", "## Still open from earlier reviews", "");
     for (const t of stillOpen) {
       const why = t.verdict
-        ? `answered \`${t.verdict}\`, not yet resolved`
+        ? `the reviewer disagrees with its \`${t.verdict}\` Verdict`
         : "no answer from the Review responder yet";
       out.push(
         `- \`${t.severity}\` [${linkText(t.path, t.line)}](${t.url}) — ${oneLine(threadSummary(t.body))} · ${why}`,
@@ -795,13 +795,15 @@ export function isNitBody(body) {
 
 /**
  * The reviewer's threads that still count on the pull request but that no
- * entry of this result names: unresolved, and not a declined one the reviewer
- * left silent (ADR 0035), which means it agrees.
+ * entry of this result names: unresolved, and not one with a Verdict the
+ * reviewer left silent, which means it agrees (the brief's re-review rule 3;
+ * ADR 0035 said it of `declined`, ADR 0054 of every Verdict). The Review
+ * responder resolves only a `fixed` thread, so an agreed `addressed` one would
+ * otherwise block every later review until a person resolved it.
  */
 export function stillOpenThreads(threads, named) {
   return threads.filter(
-    (t) =>
-      !t.resolved && !named.has(t.url) && !(t.verdict === "declined" && !t.replied_after_verdict),
+    (t) => !t.resolved && !named.has(t.url) && !(t.verdict && !t.replied_after_verdict),
   );
 }
 
@@ -889,7 +891,10 @@ function publish(args) {
   // new thread can have.
   const longest = `${serverUrl}/${slug}/pull/${pr}#discussion_r${"9".repeat(20)}`;
   const { fixed, checked } = result;
-  const reportWith = (urlOf) =>
+  // `own`: the threads this result's new entries became. Run again after a
+  // partial publish, the review is already posted, so the threads fetched
+  // above hold them too; they are entries, never still open from earlier.
+  const reportWith = (urlOf, own = new Set()) =>
     renderReport({
       ...run,
       marker,
@@ -897,7 +902,7 @@ function publish(args) {
       factory: args.includes("--factory"),
       fixed,
       checked,
-      stillOpen: plan.stillOpen,
+      stillOpen: plan.stillOpen.filter((t) => !own.has(t.url)),
       entries: plan.entries.map((e) => ({ ...e, url: e.url ?? urlOf(e.comment) })),
     });
   if (reportWith(() => longest).length > CAPS.report) {
@@ -913,7 +918,7 @@ function publish(args) {
     console.log("The Review report of this result is already posted.");
   } else {
     post(`repos/${slug}/issues/${pr}/comments`, {
-      body: reportWith((comment) => posted.get(comment)),
+      body: reportWith((comment) => posted.get(comment), new Set(posted.values())),
     });
   }
   console.log(

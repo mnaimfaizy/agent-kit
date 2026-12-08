@@ -508,6 +508,44 @@ describe("publish: the Review result and severity (ADR 0035, ADR 0054)", () => {
     assert.deepEqual(HEADER.exec(report(settled)).slice(1), ["pass", HEAD, "0"]);
   });
 
+  it("lists no thread of its own as still open when run again after a partial publish", () => {
+    const res = { ...empty, entries: [fresh[0]] };
+    const first = publish(res, { threads: [], fail: "/issues/7/comments" });
+    assert.equal(first.code, 1, first.text);
+    // GitHub now holds the thread the first run posted, as the reviewer's and unresolved.
+    const statePath = join(first.dir, "state.json");
+    const state = JSON.parse(readFileSync(statePath, "utf8"));
+    const [posted] = state.comments;
+    state.threads = [
+      {
+        isResolved: false,
+        path: posted.path,
+        line: posted.line,
+        originalLine: posted.line,
+        root: {
+          nodes: [{ databaseId: posted.id, url: posted.html_url, body: posted.body, author: bot }],
+        },
+        recent: { nodes: [] },
+      },
+    ];
+    writeFileSync(statePath, JSON.stringify(state));
+    const again = publish(res, { again: first });
+    assert.equal(again.code, 0, again.text);
+    assert.deepEqual(HEADER.exec(report(again)).slice(1), ["fail", HEAD, "1"]);
+    assert.ok(!report(again).includes("Still open from earlier reviews"), report(again));
+    assert.ok(report(again).includes("**1 finding**: 1 blocking, 0 nits"));
+  });
+
+  it("counts a thread whose Verdict the reviewer left silent as settled, whatever the Verdict", () => {
+    const addressed = {
+      ...declined,
+      body: "Handled.\n\n<!-- address-pr-review verdict=addressed -->",
+    };
+    const res = publish(empty, { threads: [thread(11, { replies: [addressed] })] });
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(HEADER.exec(report(res)).slice(1), ["pass", HEAD, "0"]);
+  });
+
   it("changes an existing thread's severity with one kit reply, after the report", () => {
     const entry = { axis: "correctness", severity: "nit", summary: "small", thread: threadUrl(11) };
     const res = publish({ ...empty, entries: [entry] }, { threads: [thread(11)] });
