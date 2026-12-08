@@ -601,7 +601,7 @@ describe("a Factory build on claude-code runs on the Launcher, not claude-code-a
     assert.doesNotMatch(text(r), /Claude|claude-code-action/);
   });
 
-  it("has ci-workflow ask it for no ci_workflow, with or without your App", () => {
+  it("has ci-workflow ask it for no ci_workflow on either harness, set or not", () => {
     for (const harness of ["claude-code", "codex"]) {
       for (const line of [[], ["ci_workflow: .github/workflows/none.yml"]]) {
         const callers = {
