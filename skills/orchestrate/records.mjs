@@ -506,6 +506,30 @@ export function checkEvent(event) {
   return problems;
 }
 
+/** Cross-field rules shared by event creation and record derivation. */
+function stepProblems(s) {
+  const problems = [];
+  if (["plan-approval", "close-out"].includes(s.kind) && s.cause !== "by-design")
+    problems.push(`human_steps: a \`${s.kind}\` step must have cause \`by-design\``);
+  if (
+    s.cause === "harness-limit" &&
+    s.card === undefined &&
+    !(s.kind === "card-start" && s.how === "chat")
+  )
+    problems.push("human_steps: a `harness-limit` step must name its `card`");
+  if (s.cause === "teammate-blocker") {
+    if (s.kind !== "teammate-blocker")
+      problems.push(
+        "human_steps: a `teammate-blocker` step must have step kind `teammate-blocker`",
+      );
+    if (s.blocker === undefined || s.blocker_login === undefined)
+      problems.push(
+        "human_steps: a `teammate-blocker` step must name its `blocker` ticket and `blocker_login`",
+      );
+  }
+  return problems;
+}
+
 // --- Appending an event.
 
 /** Read a CLI value as the type of the field it sets. Null when it does not read. */
@@ -600,6 +624,8 @@ function appendEvent(args, io) {
     event[name] = coerce(type, raw);
   }
   problems.push(...checkEvent(event));
+  if (problems.length === 0 && ["wait-opened", "human-step"].includes(kind))
+    problems.push(...stepProblems({ ...event, kind: event.step_kind }));
   if (problems.length) return { code: 1, out: `${[...new Set(problems)].join("\n")}\n` };
   if (checkOnly === "true") return { code: 0, out: `valid ${kind}; no event written\n` };
   const path = resolve(io.cwd ?? process.cwd(), file);
@@ -854,22 +880,7 @@ function build(events, runId, operator) {
 
   // An open wait is held to the same rules as a closed one: it never becomes a step.
   const openWaits = [...open.values()].map((o) => ({ ...o, kind: o.step_kind }));
-  for (const s of [...steps, ...openWaits]) {
-    if (["plan-approval", "close-out"].includes(s.kind) && s.cause !== "by-design")
-      problems.push(`human_steps: a \`${s.kind}\` step must have cause \`by-design\``);
-    if (s.cause === "harness-limit" && s.card === undefined)
-      problems.push("human_steps: a `harness-limit` step must name its `card`");
-    if (s.cause === "teammate-blocker") {
-      if (s.kind !== "teammate-blocker")
-        problems.push(
-          "human_steps: a `teammate-blocker` step must have step kind `teammate-blocker`",
-        );
-      if (s.blocker === undefined || s.blocker_login === undefined)
-        problems.push(
-          "human_steps: a `teammate-blocker` step must name its `blocker` ticket and `blocker_login`",
-        );
-    }
-  }
+  for (const s of [...steps, ...openWaits]) problems.push(...stepProblems(s));
   for (const s of steps)
     for (const id of s.covers)
       if (!dr.has(id)) problems.push(`covers: \`${id}\` names no \`decision-request\` event`);
