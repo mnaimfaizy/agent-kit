@@ -2,9 +2,10 @@
 # workflows, the runtime files and skills Consumers copy and their suites, the manifest that
 # lists them, the Caller templates Consumers copy, the contract tests and
 # release scripts, the npm CLI, the Harness images, the live suite's workflow
-# scripts, this repository's Threat pack and Scan recipe
-# (whose edits steer the next Deep scan), and the files
-# that control review routing and dependency bumps.
+# scripts, this repository's pull request config (the Kit-owned runner's label
+# allowlist and irreversible cases), its Threat pack and Scan recipe (whose edits
+# steer the next Deep scan), and the files that control review routing and
+# dependency bumps.
 # See CONTRIBUTING.md, section "Repository layout".
 
 /.github/workflows/       @mnaimfaizy
@@ -12,6 +13,7 @@
 /.github/agent-pipeline/  @mnaimfaizy
 /.github/security-audit/  @mnaimfaizy
 /.github/agent-review-response/ @mnaimfaizy
+/.github/agent-kit/       @mnaimfaizy
 /.github/harness-live/   @mnaimfaizy
 /skills/                  @mnaimfaizy
 /.agents/skills/          @mnaimfaizy
