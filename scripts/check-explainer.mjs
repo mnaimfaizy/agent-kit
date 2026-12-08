@@ -67,7 +67,8 @@ export function checkPage(page, root = REPO_ROOT) {
 
   // A page.
   if (!/<html\b[^>]*\blang="[^"]+"/.test(html)) problems.push(`${rel}: <html> has no lang`);
-  if (!/<meta charset="utf-8">/i.test(html)) problems.push(`${rel}: no <meta charset="utf-8">`);
+  if (!/<meta charset="utf-8"\s*\/?>/i.test(html))
+    problems.push(`${rel}: no <meta charset="utf-8">`);
   if (!/<meta name="viewport"/.test(html)) problems.push(`${rel}: no viewport <meta>`);
   if (!/<title>[^<\s][^<]*<\/title>/.test(html)) problems.push(`${rel}: no <title>`);
 

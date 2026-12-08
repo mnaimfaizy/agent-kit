@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Launcher's sandbox: what a Stage's agent can reach</title>
+    <!--
+  Explainer Page (system stage) for the Launcher's sandbox, grounded in source at main 3906ce3a.
+  The beat log, the static diagram, the state records and the sandbox rules are prerendered from
+  the launcher-sandbox-data block below; the stage, the inspector and the sandbox render from it
+  at run time. Machines read the launcher-sandbox-manifest block.
+-->
+    <script>
+      (function () {
+        var root = document.documentElement;
+        root.classList.add("js");
+        try {
+          var saved = localStorage.getItem("launcher-sandbox-theme");
+          if (saved === "light" || saved === "dark") root.setAttribute("data-theme", saved);
+        } catch (e) {
+          /* opaque origin: fall back to the system theme */
+        }
+      })();
+    </script>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div class="title-row">
+          <h1>The Launcher's sandbox: what a Stage's agent can reach</h1>
+          <button id="theme" class="t js-only" type="button">Theme: auto</button>
+        </div>
+        <p class="question">
+          When a Stage runs, what can the agent inside the sandbox reach, and at which step is
+          everything else taken away?
+        </p>
+      </header>
+
+      <main>
+        <section id="story" class="explainer" aria-label="Story">
+          <div class="stage-live js-only">
+            <nav class="rail" id="rail" aria-label="Chapters"></nav>
+            <p class="chapter-line" id="chapter-line"></p>
+            <div class="stage-box">
+              <svg
+                id="story-stage"
+                class="stage"
+                role="group"
+                tabindex="0"
+                aria-label="Stage: the Launcher and the model proxy on the runner host, the setup container and the agent's container on an isolated network, a relay between them, and the model API and publish job outside"
+                aria-describedby="story-desc"
+              >
+                <desc id="story-desc">
+                  The runner host holds the Launcher, the model proxy and an isolated network with
+                  no route out. On that network are the setup container (only when setup_commands is
+                  set) and the agent's container, inside a heavy boundary. A relay sits on the edge
+                  of the isolated network. The Launcher copies files in and out through docker exec
+                  and tar, never a mount or a network. After the cut, the only network edge out of
+                  the agent's container goes to the relay, which forwards bytes to the host-side
+                  model proxy, which alone talks to the model API. The publish job, a separate CI
+                  job, receives the result and bundle as files. Arrow keys step through the story
+                  while focus is inside it.
+                </desc>
+              </svg>
+            </div>
+            <ul class="legend" aria-label="Legend">
+              <li>
+                <svg width="34" height="10" aria-hidden="true">
+                  <line class="l-net" x1="0" y1="5" x2="34" y2="5" /></svg
+                >network route (dotted while closed, ✕ once cut)
+              </li>
+              <li>
+                <svg width="34" height="10" aria-hidden="true">
+                  <line class="l-exec" x1="0" y1="5" x2="34" y2="5" /></svg
+                >docker exec + tar: not a network, never a mount
+              </li>
+              <li>
+                <svg width="34" height="10" aria-hidden="true">
+                  <line class="l-art" x1="2" y1="5" x2="32" y2="5" /></svg
+                >files handed to another job
+              </li>
+              <li>
+                <svg width="22" height="14" aria-hidden="true">
+                  <rect class="l-wall" x="2" y="2" width="18" height="10" rx="2" /></svg
+                >the agent's container: the boundary
+              </li>
+            </ul>
+            <div class="prompt" id="prompt" hidden></div>
+            <div class="transport" role="group" aria-label="Story controls">
+              <div class="capbar">
+                <button id="cap-msg" class="capsule" type="button" hidden></button
+                ><span id="cap-route"></span><span id="cap-text"></span>
+              </div>
+              <div class="controls">
+                <button id="back" class="t" type="button">Back</button>
+                <button id="play" class="t primary" type="button">Play</button>
+                <button id="next" class="t" type="button" aria-describedby="next-why">Next</button>
+                <button id="replay" class="t" type="button" aria-label="Replay chapter">
+                  ↺ Replay
+                </button>
+                <div class="speed" role="group" aria-label="Speed">
+                  <button class="t sp" type="button" data-speed="0.5" aria-pressed="false">
+                    0.5×
+                  </button>
+                  <button class="t sp" type="button" data-speed="1" aria-pressed="true">1×</button>
+                  <button class="t sp" type="button" data-speed="2" aria-pressed="false">2×</button>
+                </div>
+                <label class="scrub"
+                  ><span class="sr-only">Beat in this chapter</span
+                  ><input id="scrub" type="range" min="0" max="1" step="1" value="0"
+                /></label>
+                <span id="next-why" class="sr-only"></span>
+              </div>
+            </div>
+            <p id="live" class="sr-only" aria-live="polite"></p>
+          </div>
+          <!-- fallback:start -->
+          <figure class="stage-fallback">
+            <div class="fb-scroll">
+              <!--FALLBACK-->
+            </div>
+            <figcaption>
+              The stage without script: the zones, their edges, and the beats on each (chapter.beat,
+              as in the beat log below).
+              <!--FALLBACK-LIST-->
+            </figcaption>
+          </figure>
+          <!-- fallback:end -->
+        </section>
+
+        <section id="log-section" aria-labelledby="log-h">
+          <div class="sec-head">
+            <h2 id="log-h">Beat log</h2>
+            <label class="switch js-only"
+              ><input type="checkbox" id="open-all" /> Open all details</label
+            >
+          </div>
+          <!-- log:start -->
+          <!--LOG-->
+          <!-- log:end -->
+        </section>
+
+        <section id="sandbox" aria-labelledby="sb-h">
+          <h2 id="sb-h">Sandbox: try what the agent might try</h2>
+          <!-- sandbox:start -->
+          <p class="disclaimer" id="sb-disclaimer"><!--DISCLAIMER--></p>
+          <p class="muted">
+            The stage is set at the agent step: the network cut, the model route open, the agent
+            running.
+          </p>
+          <!--RULES-->
+          <!-- sandbox:end -->
+          <div class="js-only">
+            <div class="sb-actions" id="sb-actions" role="group" aria-label="Sandbox actions"></div>
+            <p class="sb-now" id="sb-now" aria-hidden="true"></p>
+            <div class="stage-box">
+              <svg
+                id="sandbox-stage"
+                class="stage"
+                role="group"
+                tabindex="0"
+                aria-label="Sandbox stage: the same zones as the story, at the agent step"
+                aria-describedby="sb-desc"
+              >
+                <desc id="sb-desc">
+                  The same zones and edges as the story. Each action plays its messages here, and
+                  the event log below says what happened.
+                </desc>
+              </svg>
+            </div>
+            <h3>Event log</h3>
+            <ol class="sb-log" id="sb-log" aria-live="polite"></ol>
+          </div>
+          <p class="nojs-only muted">The sandbox needs script. Its rules are in the table above.</p>
+        </section>
+
+        <section id="reference" aria-labelledby="ref-h">
+          <div class="sec-head">
+            <h2 id="ref-h">Reference</h2>
+            <button id="expand-all" class="t js-only" type="button" aria-expanded="false">
+              Expand all
+            </button>
+          </div>
+          <p class="reading-test">
+            <strong>The reading test.</strong> If your change adds anything that crosses into the
+            agent's container — a mount, an environment variable, a network, a file copied in — it
+            may carry the scrubbed checkout, the brief and its inputs, or a placeholder key, and
+            nothing else. If it adds a way out, it must go through the model relay or end as a file
+            the Launcher copies out and a trusted step reads as data.
+          </p>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-guards"
+              >
+                The six Guards (the stated contract)
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-guards">
+              <p class="note">
+                From ADR 0025, a decision record, not code: what each Stage is promised. The
+                Launcher's preflight refuses, before the agent starts, any Stage whose adapter
+                cannot reach every Guard that Stage requires. There is no Consumer override.
+              </p>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Guard</th>
+                      <th scope="col">plan</th>
+                      <th scope="col">implement</th>
+                      <th scope="col">review</th>
+                      <th scope="col">Review response</th>
+                      <th scope="col">security audit</th>
+                      <th scope="col">Deep scan</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Reads stay in the workspace, by any tool including the shell</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                    </tr>
+                    <tr>
+                      <td>Writes</td>
+                      <td>none</td>
+                      <td>working tree</td>
+                      <td>none</td>
+                      <td>working tree</td>
+                      <td>none</td>
+                      <td>none</td>
+                    </tr>
+                    <tr>
+                      <td>The agent holds no GitHub write credential</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                    </tr>
+                    <tr>
+                      <td>The real model key and the Launcher's process are out of reach</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                    </tr>
+                    <tr>
+                      <td>The checkout's harness config is not loaded</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                    </tr>
+                    <tr>
+                      <td>The network reaches only the model proxy</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                      <td>yes</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="refs">
+                Refs:
+                <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code>
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-runtimes"
+              >
+                Accepted runtimes
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-runtimes">
+              <ul>
+                <li>
+                  The runtime is chosen on the host, from the runtimes' own CLIs and Docker's
+                  runtime registry, never from a check inside the sandbox.
+                </li>
+                <li>
+                  Preference order: Docker Sandboxes (sbx) 0.55.0 or later, then Kata Containers,
+                  then Firecracker, then gVisor (runsc).
+                </li>
+                <li>
+                  Kata, Firecracker and gVisor are accepted on Linux only, registered as a Docker
+                  runtime, on Docker Engine 28.0 or later.
+                </li>
+                <li>
+                  Docker Sandboxes older than 0.55.0 is refused: earlier versions could send a
+                  stored API key to domains a third-party kit named (CVE-2026-136998).
+                </li>
+                <li>
+                  Refused: plain Docker on Linux, Docker Desktop on Linux, Docker Desktop on Windows
+                  with WSL 2, Docker Desktop on macOS, and anything else.
+                </li>
+                <li>There is no override.</li>
+                <li>
+                  Docker Sandboxes reaches the same Guards with its own per-sandbox policy; this
+                  page draws the Docker-runtime driver.
+                </li>
+              </ul>
+              <p class="refs">
+                Refs: <code>cli/src/deep-scan/runtime.mjs:1-11</code>,
+                <code>cli/src/deep-scan/runtime.mjs:19-23</code>,
+                <code>cli/src/deep-scan/runtime.mjs:27-32</code>,
+                <code>cli/src/deep-scan/runtime.mjs:68</code>,
+                <code>cli/src/deep-scan/runtime.mjs:80-164</code>
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-cross"
+              >
+                What crosses, and how
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-cross">
+              <ul>
+                <li>
+                  In: the workspace tar, the brief, the Stage's inputs, and, for writing Stages, a
+                  git pack of the base commit.
+                </li>
+                <li>
+                  Out: one result file; for writing Stages, one git bundle; the transcript and error
+                  output to private files that are never read.
+                </li>
+                <li>
+                  Every copy goes through <code>docker exec</code> and <code>tar</code>, as root.
+                </li>
+                <li>
+                  Never <code>docker cp</code>: a running gVisor sandbox does not see what it moves.
+                </li>
+                <li>
+                  Never a mount: a bind mount of the checkout would let the agent change the
+                  runner's checkout, including the <code>.git/config</code> that later trusted steps
+                  read (ADR 0025, Considered Options).
+                </li>
+              </ul>
+              <h4>Size caps (separate quantities)</h4>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">What</th>
+                      <th scope="col">Cap</th>
+                      <th scope="col">Ref</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Workspace copy</td>
+                      <td>1 GiB</td>
+                      <td><code>cli/src/stage/workspace.mjs:16</code></td>
+                    </tr>
+                    <tr>
+                      <td>Untracked files added to it</td>
+                      <td>256 MiB</td>
+                      <td><code>cli/src/stage/workspace.mjs:18</code></td>
+                    </tr>
+                    <tr>
+                      <td>Setup archive carried to the agent's container</td>
+                      <td>2 GiB</td>
+                      <td><code>cli/src/stage/implement/carry.mjs:7</code></td>
+                    </tr>
+                    <tr>
+                      <td>Bundle the publish job accepts</td>
+                      <td>100 MiB</td>
+                      <td><code>.github/agent-runtime/implement-publish.mjs:28</code></td>
+                    </tr>
+                    <tr>
+                      <td>Result file</td>
+                      <td>capped per Stage</td>
+                      <td>each Stage's <code>MAX_RESULT_BYTES</code></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="refs">
+                Refs: <code>cli/src/deep-scan/docker-driver.mjs:14-17</code>,
+                <code>cli/src/stage.mjs:1035-1058</code>, <code>cli/src/stage.mjs:1093-1115</code>,
+                <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code>
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-user"
+              >
+                The user the agent runs as
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-user">
+              <ul>
+                <li>Every Stage runs as the image's user, root.</li>
+                <li>The exception is the factory-mode build Stage: it runs as uid 1000.</li>
+                <li>
+                  That Stage refuses to start the harness as root, so its Snapshot stays read-only
+                  to the agent.
+                </li>
+              </ul>
+              <p class="refs">
+                Refs: <code>cli/src/deep-scan/docker-driver.mjs:51-57</code>,
+                <code>cli/src/stage.mjs:510-512</code>, <code>cli/src/stage.mjs:781-791</code>
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-cursor"
+              >
+                Cursor CLI's weaker form
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-cursor">
+              <ul>
+                <li>The model proxy cannot front Cursor CLI.</li>
+                <li>
+                  Its egress goes only to the vendor's hosts, on port 443, through the Launcher's
+                  allowlist proxy.
+                </li>
+                <li>The vendor key sits in the sandbox.</li>
+                <li>
+                  The Launcher refuses, on the host, a result or bundle that contains the key.
+                </li>
+                <li>
+                  Allowed for plan, implement and review only; refused for the Review response, the
+                  security audit and the Deep scan.
+                </li>
+              </ul>
+              <p class="refs">
+                Refs: <code>cli/src/stage.mjs:498-501</code>,
+                <code>cli/src/stage.mjs:839-857</code>, <code>cli/src/stage.mjs:1008-1018</code>,
+                <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code>
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-limits"
+              >
+                Limits
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-limits">
+              <ul>
+                <li>
+                  Every run is bounded by a setup wall clock, an agent wall clock and the proxy's
+                  token cap.
+                </li>
+                <li>Where the adapter declares one, a turn limit bounds it too.</li>
+                <li>All of them are enforced from outside the sandbox.</li>
+                <li>A stopped writing Stage yields nothing.</li>
+                <li>
+                  The values differ per Stage (each Stage's <code>LIMITS</code>), so none is printed
+                  here.
+                </li>
+              </ul>
+              <p class="refs">
+                Refs: <code>cli/src/deep-scan/limits.mjs:1-8</code>,
+                <code>cli/src/stage.mjs:824</code>, <code>cli/src/stage.mjs:891</code>,
+                <code>cli/src/stage.mjs:993-997</code>
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-simple"
+              >
+                Simplifications and scope
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-simple">
+              <ul>
+                <li>
+                  The sandbox section is a model of the Launcher's rules on the Docker runtimes, not
+                  the sandbox itself.
+                </li>
+                <li>
+                  The setup container's egress goes through a setup relay of its own, a separate
+                  container from the model relay, to a host-side egress proxy. The stage draws it as
+                  one edge to the relay zone.
+                </li>
+                <li>
+                  With <code>setup_commands</code>, the container started in chapter 2 is the setup
+                  container, and the agent's container is a fresh one started in chapter 3 under the
+                  same name.
+                </li>
+                <li>
+                  The model proxy runs inside the Launcher's process on the host; the stage draws it
+                  as its own zone.
+                </li>
+                <li>
+                  The Deep scan shares this sandbox; its own recipe, grounding and report are not
+                  drawn here.
+                </li>
+                <li>
+                  The transitional <code>claude-code-action</code> path (its hooks, bubblewrap and
+                  environment scrub in <code>.github/agent-runtime/</code>) exists and works
+                  differently; it is not this page's subject.
+                </li>
+                <li>
+                  The factory-mode build Stage's Snapshot and Outbox are left out, beyond the user
+                  note above.
+                </li>
+              </ul>
+              <p class="refs">
+                Refs: <code>cli/src/deep-scan/sandbox-run.mjs:1-4</code>,
+                <code>cli/src/deep-scan/docker-driver.mjs:332-337</code>,
+                <code>cli/src/stage.mjs:751-766</code>
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-records"
+              >
+                What each zone holds
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-records">
+              <!-- records:start -->
+              <!--RECORDS-->
+              <!-- records:end -->
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <aside
+      id="inspector"
+      class="inspector"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="insp-title"
+      hidden
+    >
+      <div class="insp-head">
+        <h2 id="insp-title">Details</h2>
+        <button id="insp-close" class="t" type="button">Close</button>
+      </div>
+      <div class="insp-body" id="insp-body"></div>
+    </aside>
+
+    <script type="application/json" id="launcher-sandbox-data">
+      /*DATA*/
+    </script>
+    <script type="application/json" id="launcher-sandbox-manifest">
+      /*MANIFEST*/
+    </script>
+    <script type="application/json" id="citation-anchors">
+      /*ANCHORS*/
+    </script>
+    <script>
+      /*RUNTIME*/
+    </script>
+  </body>
+</html>
