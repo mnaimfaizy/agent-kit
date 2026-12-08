@@ -67,7 +67,7 @@ The steps below are the same adoption by hand.
 
 ## 2. Pick a tag
 
-Use the newest tag from [Releases](https://github.com/mnaimfaizy/agent-kit/releases), for example `v1.0.0-beta.18`. Every file you copy and every `uses:` pin must be the **same exact tag** — see [Adopt](adopt.md).
+Use the newest tag from [Releases](https://github.com/mnaimfaizy/agent-kit/releases), for example `v1.0.0-beta.19`. Every file you copy and every `uses:` pin must be the **same exact tag** — see [Adopt](adopt.md).
 
 > Do not use `v1.0.0-alpha.1` or `v1.0.0-alpha.2`: GitHub rejects their reusable workflows ("Invalid workflow file").
 
@@ -76,7 +76,7 @@ Use the newest tag from [Releases](https://github.com/mnaimfaizy/agent-kit/relea
 The reusable workflows run in _your_ checkout and load prompts, the read-confinement hook, and skills from it. These are the **Kit-owned paths**, listed in [`kit-owned-paths.txt`](../kit-owned-paths.txt) in every tag from `v1.0.0-alpha.11`. Copy them; the loop deletes each path, then copies it fresh, and leaves your own skills in `.agents/skills/` and `.claude/skills/` alone. The Portable skills land once, in `.agents/skills/`; if you use Claude Code, link each one from `.claude/skills/` as [Adopt](adopt.md#copy-kit-owned-paths-from-the-same-tag) shows (`agent-kit init` and `upgrade` do this for you):
 
 ```bash
-TAG=v1.0.0-beta.18
+TAG=v1.0.0-beta.19
 rm -rf /tmp/agent-kit
 git clone --depth 1 --branch "$TAG" https://github.com/mnaimfaizy/agent-kit.git /tmp/agent-kit &&
 grep -v -e '^#' -e '^$' -e '^format-' /tmp/agent-kit/kit-owned-paths.txt | while read -r src _ dest; do
@@ -287,10 +287,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: npx --yes @mnaimfaizy/agent-kit@1.0.0-beta.18 doctor --ci
+      - run: npx --yes @mnaimfaizy/agent-kit@1.0.0-beta.19 doctor --ci
 ```
 
-Pin the CLI version as you pin actions, and bump it with the tag. A CLI checks any tag from `v1.0.0-alpha.11` up to its own release; a tag whose `kit-owned-paths.txt` starts with a `format-2:` line (the first release after `1.0.0-beta.18`) needs a CLI from that release or later, and an older one refuses it, quoting that line. Tags before `v1.0.0-alpha.11` have no `kit-owned-paths.txt`, and the CLI refuses them: follow that tag's own `docs/adopt.md` instead.
+Pin the CLI version as you pin actions, and bump it with the tag. A CLI checks any tag from `v1.0.0-alpha.11` up to its own release; a tag whose `kit-owned-paths.txt` starts with a `format-2:` line (the first release after `1.0.0-beta.19`) needs a CLI from that release or later, and an older one refuses it, quoting that line. Tags before `v1.0.0-alpha.11` have no `kit-owned-paths.txt`, and the CLI refuses them: follow that tag's own `docs/adopt.md` instead.
 
 ## The Factory (optional)
 
