@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** a `full` static security audit on the Launcher path runs within 25,000,000 tokens instead of 5,000,000 ([#786](https://github.com/mnaimfaizy/agent-kit/issues/786)). The cap counts cache reads in full, and the 5,000,000 ended a full audit mid-walk with no report filed. This raises what one `full` audit may spend. A `pr` audit, a `factory: true` run, the `claude-code-action` path and `agent-kit stage audit` run by hand keep their limits. **Consumer action:** none beyond moving your pin to this tag.
+
 ## [1.0.0-beta.19] - 2026-12-09
 
 - **Patch:** one over-long note no longer costs the whole review on the Launcher path ([#745](https://github.com/mnaimfaizy/agent-kit/issues/745)). A `fixed` or `checked` note, or an entry's summary, over 500 characters is shortened to 500, ending `… [cut by Agent-kit]`, and the review is published; before, nothing was published and the run failed. A finding's body is never shortened, and every other cap still refuses the result. The reviewer's brief says both. **Consumer action:** copy `.github/agent-runtime/review-threads.mjs` from the same tag as your workflow pin (`agent-kit upgrade` does) and update the CLI for the new brief line.
