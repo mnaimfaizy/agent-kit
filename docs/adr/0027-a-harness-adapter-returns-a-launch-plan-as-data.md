@@ -51,6 +51,10 @@ Decided in [Harness adapter contract](https://github.com/mnaimfaizy/agent-kit/is
 - **The Custom harness as a workflow input.** Rejected. A launch plan is too large for one. The file does not break ADR 0009: it defines a harness, and the Stage still chooses its harness in the Caller.
 - **opencode 1.x.** Rejected. The install documentation and the CI recipe target 2.x, 1.x now prompts its users to upgrade, and the `transport: "http"` setting ADR 0023 relies on is documented only for 2.x.
 
+## Notes
+
+- **2026-12-09 ([#785](https://github.com/mnaimfaizy/agent-kit/issues/785)):** the Claude Code adapter now matches "every local tool allowed" for sub-agents too: `Agent` and `TodoWrite` joined its tool list. Sub-agents are capped at three at once and one level deep and run in the foreground, with the web tools refused to them as to the agent. This holds where Claude Code runs without `--bare` (the subscription path). With an API key it runs `--bare`, which leaves it the shell, file read and file edit tools whatever the adapter asks for, so such a run has no sub-agent. The live suite holds the pinned CLI to both.
+
 ## Consequences
 
 - opencode 2.x ships breaking minors every week or two, and several environment variables the adapter relies on (`OPENCODE_CONFIG`, `OPENCODE_DISABLE_AUTOUPDATE`) are read by its source but not documented. Each pin bump has to pass the contract tests.

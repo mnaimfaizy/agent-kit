@@ -18,6 +18,12 @@
 // its tool set, and are denied as well. Its turn limit is `--max-turns` on
 // the command line (#371).
 //
+// It may start sub-agents (#785): at most three at once, one level deep, in
+// the foreground, with the web tools refused to them as to itself. `--bare`
+// leaves a session its shell, file read and file edit tools alone, whatever
+// `--tools` names, so a run on an API key has no sub-agent; its brief says
+// what to do without one.
+//
 // On the subscription path (#375) it holds the caller key as its
 // CLAUDE_CODE_OAUTH_TOKEN instead, and runs without `--bare`, which never
 // reads one. So it can discover the scanned repository's CLAUDE.md and
@@ -67,9 +73,32 @@ export const FACTS = Object.freeze({
   defaultModel: "claude-opus-5-5",
 });
 
-/** The tools the agent has; the web tools are not among them. */
-export const TOOLS = Object.freeze(["Bash", "Read", "Write", "Edit", "Glob", "Grep"]);
+/** The tools the agent asks for; the web tools are not among them. */
+export const TOOLS = Object.freeze([
+  "Bash",
+  "Read",
+  "Write",
+  "Edit",
+  "Glob",
+  "Grep",
+  "Agent",
+  "TodoWrite",
+]);
 export const WEB_TOOLS = Object.freeze(["WebFetch", "WebSearch"]);
+
+/**
+ * How the agent's own tools behave in the sandbox. No task runs in the
+ * background: a print run that ends its turn ends the run. Three sub-agents at
+ * once leaves the model proxy's four requests in flight one for the agent
+ * itself, and a depth of one stops a sub-agent starting its own. TodoWrite is
+ * offered only with the Task tools off.
+ */
+const TOOL_ENV = Object.freeze([
+  "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+  "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=3",
+  "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1",
+  "CLAUDE_CODE_ENABLE_TASKS=0",
+]);
 
 /**
  * The credentials Claude Code accepts, by kind: the kit secret, the
@@ -214,6 +243,7 @@ export function claudeCode({
       env: [
         `${credential.env}=${credential.placeholder}`,
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+        ...TOOL_ENV,
       ],
     },
     // Stage workspaces exclude executable harness config and branch skills;

@@ -30,7 +30,18 @@ const REQUEST = {
   maxTurns: 200,
 };
 
-const TOOLS = "Bash,Read,Write,Edit,Glob,Grep";
+const TOOLS = "Bash,Read,Write,Edit,Glob,Grep,Agent,TodoWrite";
+
+/** What the sandbox's environment holds beside the credential (#785). */
+const ENV = [
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+  // No background task, at most three sub-agents at once, none below the first
+  // level, and TodoWrite rather than the Task tools that replaced it.
+  "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+  "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=3",
+  "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1",
+  "CLAUDE_CODE_ENABLE_TASKS=0",
+];
 
 const PINNED_IMAGE = /^ghcr\.io\/mnaimfaizy\/agent-kit-sandbox-claude-code@sha256:[0-9a-f]{64}$/;
 const IMAGE = `ghcr.io/o/h@sha256:${"c".repeat(64)}`;
@@ -42,7 +53,7 @@ const SETTINGS = {
     DISABLE_AUTOUPDATER: "1",
   },
   permissions: {
-    allow: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"],
+    allow: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "TodoWrite"],
     deny: ["WebFetch", "WebSearch"],
   },
 };
@@ -142,10 +153,7 @@ describe("the Claude Code launch plan with an API key", () => {
         ],
         stdin: { file: "/agent-kit/in/brief.md" },
         files: [],
-        env: [
-          "ANTHROPIC_API_KEY=agent-kit-deep-scan-placeholder",
-          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-        ],
+        env: ["ANTHROPIC_API_KEY=agent-kit-deep-scan-placeholder", ...ENV],
       },
     );
   });
@@ -195,10 +203,7 @@ describe("the Claude Code launch plan with a subscription token", () => {
         ],
         stdin: { file: "/agent-kit/in/brief.md" },
         files: [],
-        env: [
-          "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-agent-kit-deep-scan-placeholder",
-          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-        ],
+        env: ["CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-agent-kit-deep-scan-placeholder", ...ENV],
       },
     );
   });
@@ -216,10 +221,7 @@ describe("the run's caller key in the plan", () => {
       const fixed = claudeCode({ ...REQUEST, credentialKind });
       assert.equal(plan.credentials.accepted[credentialKind].placeholder, callerKey);
       assert.deepEqual(plan.credentials.accepted[other], fixed.credentials.accepted[other]);
-      assert.deepEqual(plan.launch.env, [
-        `${variable}=${callerKey}`,
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-      ]);
+      assert.deepEqual(plan.launch.env, [`${variable}=${callerKey}`, ...ENV]);
       assert.deepEqual(plan.launch.argv, fixed.launch.argv, "never on the command line");
       assert.deepEqual(claudeCode({ ...REQUEST, credentialKind }), fixed, "one run's key only");
     });
