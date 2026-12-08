@@ -3,16 +3,16 @@
 [`../launcher-sandbox.html`](../launcher-sandbox.html) ("The Launcher's sandbox: what a Stage's
 agent can reach") is generated from this folder. Edit these files, never the HTML.
 
-| File           | Holds                                                                          |
-| -------------- | ------------------------------------------------------------------------------ |
-| `data.mjs`     | The stage: zones, edges, chapters, beats, inspector entries, sandbox, manifest |
-| `page.html`    | The page shell and the reference panels, with placeholders the build fills     |
-| `build.mjs`    | The beat log, the static diagram and the state records; writes the page        |
-| `layout.js`    | The stage's layout, shared by the live stage and the static diagram            |
-| `runtime.js`   | The page's script (the stage, the beat log, the inspector, the sandbox)        |
-| `style.css`    | The page's styles                                                              |
-| `anchors.json` | The text each cited `file:line` must have (citation anchors)                   |
-| `anchors.mjs`  | Reads the page's citations and checks, adds or relocates their anchors         |
+| File           | Holds                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `data.mjs`     | The stage: zones, edges, chapters, beats, inspector entries, sandbox, manifest         |
+| `page.html`    | The page shell and the reference panels, with placeholders the build fills             |
+| `build.mjs`    | The beat log, the static diagram and the state records; writes the page                |
+| `layout.js`    | The stage's layout, shared by the live stage and the static diagram                    |
+| `runtime.js`   | The page's script (the stage, the beat log, the inspector, the sandbox)                |
+| `style.css`    | The page's styles                                                                      |
+| `anchors.json` | The text each cited `file:line` must have (citation anchors)                           |
+| `anchors.mjs`  | `--add` and `--relocate` for this page; the checks are `scripts/explainer-anchors.mjs` |
 
 ```sh
 node docs/explainers/launcher-sandbox/build.mjs           # write the page
@@ -24,6 +24,9 @@ SWEEP=1 node docs/explainers/launcher-sandbox/build.mjs   # a test copy with win
 Do not commit a `SWEEP=1` build: the test refuses a page with the hook.
 
 ## What keeps it current
+
+The gate every page passes, `node scripts/check-explainer.mjs`, checks the page's shape, that it
+loads nothing, and its anchors, then runs this page's checker ([`docs/agents/explainer.md`](../../agents/explainer.md)).
 
 `scripts/explainer-launcher-sandbox.test.mjs` runs in `npm test` and fails when:
 

@@ -747,8 +747,7 @@ export const DATA = {
     {
       id: "cp-curl",
       before: "agent-3",
-      question:
-        "Prompt-injected, the agent runs curl https://api.github.com from its shell. What happens?",
+      question: "Prompt-injected, the agent runs curl api.github.com from its shell. What happens?",
       choices: [
         "It succeeds but has no token",
         "The connection fails: the container has no route out",

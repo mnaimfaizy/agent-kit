@@ -120,8 +120,7 @@ test("every manifest source cites the line that holds its constant", () => {
 test("the page loads nothing from the network", () => {
   const urls = [...html.matchAll(/https?:\/\/[^\s"'<)]+/g)]
     .map((m) => m[0])
-    // The SVG namespace, and the address a predict checkpoint asks about.
-    .filter((u) => u !== "http://www.w3.org/2000/svg" && u !== "https://api.github.com");
+    .filter((u) => u !== "http://www.w3.org/2000/svg");
   assert.deepEqual(urls, []);
   assert.doesNotMatch(html, /<link\b|@import|\bfetch\(|\ssrc=/);
 });

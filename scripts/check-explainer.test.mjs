@@ -70,6 +70,12 @@ describe("the gate's rules", () => {
     fails(check(page().replace(' lang="en"', "")), /no lang/);
   });
 
+  it("takes a charset <meta> written self-closing, as Prettier writes it", () => {
+    const selfClosing = page().replace('<meta charset="utf-8">', '<meta charset="utf-8" />');
+    assert.deepEqual(check(selfClosing, { checker: false }), []);
+    fails(check(page().replace('<meta charset="utf-8">', ""), { checker: false }), /no <meta/);
+  });
+
   it("fails a page that loads anything from the network", () => {
     fails(check(page({ head: `<link rel="stylesheet" href="x.css">` })), /loads a <link>/);
     fails(

@@ -1336,7 +1336,7 @@ nothing inherited from the runner</pre>
 <p class="note">State: <code>Agent's container status: agent running</code>; <code>Agent's container env key: ‹placeholder›-‹hex›</code>; <code>Agent's container /agent-kit/out: agent writes result</code></p>
 <p class="refs">Refs: <code>cli/src/stage.mjs:905-908</code>, <code>cli/src/deep-scan/docker-driver.mjs:107-119</code>, <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code></p></div>
 </li>
-<li class="log-cp"><strong>Predict.</strong> Prompt-injected, the agent runs curl https://api.github.com from its shell. What happens? Choices: It succeeds but has no token · The connection fails: the container has no route out · The relay forwards it to the proxy, which forwards it.
+<li class="log-cp"><strong>Predict.</strong> Prompt-injected, the agent runs curl api.github.com from its shell. What happens? Choices: It succeeds but has no token · The connection fails: the container has no route out · The relay forwards it to the proxy, which forwards it.
 <div class="detail"><p>Answer: The connection fails: the container has no route out. After the cut, the only reachable address on the network is the model relay's port, and the proxy forwards only methods and paths its profile lists to the model API.</p></div></li>
 <li class="log-beat" data-beat="agent-3">
 <a class="log-go" href="#story" data-go-beat="agent-3"><span class="n">5.3</span> <span class="route">Agent's container → Relay</span> <code>POST · caller key</code> <span class="cap">Model request carrying the caller key.</span></a>
@@ -3239,7 +3239,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
   {
    "id": "cp-curl",
    "before": "agent-3",
-   "question": "Prompt-injected, the agent runs curl https://api.github.com from its shell. What happens?",
+   "question": "Prompt-injected, the agent runs curl api.github.com from its shell. What happens?",
    "choices": [
     "It succeeds but has no token",
     "The connection fails: the container has no route out",
