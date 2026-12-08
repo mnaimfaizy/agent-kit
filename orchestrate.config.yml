@@ -60,9 +60,8 @@ regate:
 
 # CI on a pull request's head stands in for the Chief of Staff's own re-gate;
 # each Delegation still re-gates its branch. CI runs the tests, ruff, prettier,
-# shellcheck and actionlint, not `pre-commit run`: its other hooks (whitespace,
-# line endings, YAML and JSON syntax, merge markers) are checked by the
-# Delegation's re-gate alone.
+# shellcheck, actionlint and, through `pre-commit run`, the remaining hooks
+# (whitespace, line endings, YAML and JSON syntax, merge markers).
 verification:
   route: delegation-and-ci
 
