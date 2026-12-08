@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createFactoryBuild } from "../cli/src/factory/build/factory.mjs";
+import { createBuildHost } from "../cli/src/factory/build/host.mjs";
 import { parseRulingsBlock } from "../cli/src/factory/outbox/rulings.mjs";
 import { parseDecisionRequest } from "../cli/src/factory/decision/request.mjs";
 
@@ -74,7 +75,12 @@ function world({ ci = "PENDING" } = {}) {
       w.pushes.push(p);
       return true;
     },
-    openPull: (p) => {
+    writePull: (p) => {
+      if (w.pull) {
+        w.edits.push({ number: w.pull.number, body: p.body });
+        w.pull.body = p.body;
+        return;
+      }
       w.pulls.push(p);
       w.pull = {
         number: 9,
@@ -84,10 +90,6 @@ function world({ ci = "PENDING" } = {}) {
         body: p.body,
         checks: [],
       };
-    },
-    editPullBody: (number, body) => {
-      w.edits.push({ number, body });
-      w.pull.body = body;
     },
     reply: (r) => w.replies.push(r),
     postComment: (body) => w.comments.push(body),
@@ -251,6 +253,116 @@ test("a Ruling made after the pull request is opened rebuilds its body", async (
     parseRulingsBlock(w.edits[0].body).map((r) => r.id),
     ["R1"],
   );
+});
+
+/**
+ * The world's pull request written by the real host, so by the Kit-owned runner, over a fake `gh`
+ * and `git`. `w.mergeBase` is what git says the head's merge base with the Stage's base is.
+ */
+function throughTheRunner(w) {
+  w.api = [];
+  w.mergeBase = BASE;
+  const real = createBuildHost({
+    repo: "o/r",
+    issue: 7,
+    identity: "bot",
+    tracker: {},
+    fsx: w.host.fs,
+    git: (args) => ({
+      status: 0,
+      stdout: args[0] === "merge-base" ? `${w.mergeBase}\n` : "1\n",
+      stderr: "",
+    }),
+    gh: (args, input) => {
+      if (input === undefined) {
+        return { status: 0, stdout: JSON.stringify(w.pull ? [{ number: 9 }] : []), stderr: "" };
+      }
+      const { title, body } = JSON.parse(input);
+      w.api.push({ method: args[1] === "-X" ? args[2] : "POST", title, body });
+      w.pull = { number: 9, head: HEAD, state: "OPEN", checks: [], ...w.pull, body };
+      return { status: 0, stdout: JSON.stringify({ number: 9 }), stderr: "" };
+    },
+  });
+  w.host.writePull = real.writePull;
+  return w;
+}
+
+const RULING = {
+  kind: "ruling",
+  id: "R1",
+  question: "q",
+  options: ["a", "b"],
+  choice: "b",
+  reason: "r",
+  evidence: [`a.md:1@${"a".repeat(40)}`],
+};
+
+test("the Stage opens and rewrites its pull request through the Kit-owned runner", async () => {
+  const w = throughTheRunner(world({ ci: "SUCCESS" }));
+  const { out } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "pr", title: "t", body: "b" });
+    await waitFor(w, 3);
+    write(w, RULING);
+    await waitFor(w, 5);
+    write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
+    return 0;
+  });
+  assert.ifError(w.chiefError);
+  assert.equal(out.outcome, "done", w.comments.join("|"));
+  assert.deepEqual(
+    w.api.map((c) => [c.method, c.title]),
+    [
+      ["POST", "t"],
+      ["PATCH", "t"],
+    ],
+  );
+  assert.deepEqual(
+    parseRulingsBlock(w.api[1].body).map((r) => r.id),
+    ["R1"],
+  );
+});
+
+test("a pull request the runner refuses comes back in the Snapshot, and the Stage goes on", async () => {
+  const w = throughTheRunner(world());
+  w.mergeBase = "3".repeat(40);
+  const { out } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "pr", title: "t", body: "b" });
+    await waitFor(w, 3);
+    const facts = JSON.parse(w.files.get(`${SNAP}/snapshot.json`));
+    assert.ok(
+      facts.refusals.some((r) => r.kind === "pr" && /is not the merge base/.test(r.reason)),
+      JSON.stringify(facts.refusals),
+    );
+    write(w, { kind: "result", result: "failed" });
+    return 0;
+  });
+  assert.ifError(w.chiefError);
+  assert.equal(out.outcome, "failed");
+  assert.equal(w.api.length, 0);
+});
+
+test("a pull request whose last rewrite the runner refused is no verified head", async () => {
+  const w = throughTheRunner(world({ ci: "SUCCESS" }));
+  const { out } = await run(w, async () => {
+    await waitFor(w, 1);
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+    write(w, { kind: "pr", title: "t", body: "b" });
+    await waitFor(w, 3);
+    w.mergeBase = "3".repeat(40);
+    write(w, RULING);
+    await waitFor(w, 5);
+    write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
+    return 0;
+  });
+  assert.ifError(w.chiefError);
+  // The body on GitHub lacks the Ruling the review Stage would hold.
+  assert.equal(w.api.length, 1, "only the opening write reached GitHub");
+  assert.doesNotMatch(w.pull.body, /factory:rulings .*R1/s);
+  assert.equal(out.outcome, "failed");
 });
 
 test("result: questions ends the Stage as a Decision Request tied to the Claim, released as a done run, never a failure", async () => {

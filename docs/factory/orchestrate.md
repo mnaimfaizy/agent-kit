@@ -47,6 +47,8 @@ The Snapshot grows by kit release, never by an agent's request: a GitHub read it
 
 A refused entry is listed under `refusals` in the next Snapshots (for five sweeps, so a read between two writes still sees it) with its file, kind and reason. It is **never an Attempt**: the Chief of Staff corrects it and writes a new file.
 
+The engine opens the pull request, ready for review, and rewrites it through the Kit-owned pull request runner ([ADR 0050](../adr/0050-pull-requests-go-through-one-kit-owned-runner.md)): the one `build-pr` uses, which checks the body's sections and that the pushed head's merge base with the Snapshot's `base_sha` is `base_sha` before it writes. A write the runner refuses is listed under `refusals` against the `pr` or `ruling` entry that asked for it, and the head is not a verified head until a later write holds.
+
 ## Delegations are sibling sandboxes
 
 A `delegate` entry makes the engine start a Launcher `implement` run of its own, in its own sandbox, on the entry's brief, with a `run_id`-style folder under the task's run folder (`delegations/<id>/`). A `message` lands in that folder's `inbox/`, a `cancel` aborts the run and tears the sandbox down. When the Delegation ends, its result file reaches the Snapshot as `untrusted/delegations/<id>.md` and its bundle as `delegations/<id>.bundle`: the Chief of Staff fetches and verifies it in its own checkout, then builds its own branch bundle and writes a `push`. Every Delegation is torn down with the Stage that started it.

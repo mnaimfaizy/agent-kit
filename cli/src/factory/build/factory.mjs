@@ -11,7 +11,8 @@
 //      a push is a bundle the engine reads as git objects, checks against the plan's
 //      Allowed paths and pushes, the pull request gets `Closes #n` and the Rulings
 //      block, a reply goes to a review thread. A refused entry comes back in the next
-//      Snapshot with its reason and is never an Attempt.
+//      Snapshot with its reason and is never an Attempt. The pull request is written
+//      through the Kit-owned runner (ADR 0050), whose refusal comes back the same way.
 //   4. the Stage ends on the `result` entry:
 //        done       a verified head: pushed, a pull request that closes the issue, green
 //                   CI on that head, and the re-gate passed (the engine re-reads it all)
@@ -31,6 +32,7 @@ import { checkOutbox } from "../outbox/check.mjs";
 import { renderBuildFailure, renderBuildQuestions } from "./notes.mjs";
 import { factoryPullRequestText } from "./pull-request.mjs";
 import { buildSnapshot } from "../snapshot/write.mjs";
+import { PullRequestRefusal } from "../../pull-request/runner.mjs";
 
 export const BUILD_PUMP_MS = 15_000;
 /** A refusal stays in the Snapshot for this many sweeps, so a Chief of Staff that reads between two writes still sees it. */
@@ -138,6 +140,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       rulings: [],
       delegations: new Map(),
       pushedHead: null,
+      pullStale: false,
       result: null,
       regate: "",
     };
@@ -232,15 +235,34 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       state.delegations.set(id, entry);
     };
 
-    const syncPullBody = (pull, title, body) => {
+    // Opens the pull request or rewrites it. `from` is the Outbox entry that asked for it.
+    const syncPullBody = ({ title, body }, from) => {
       const text = factoryPullRequestText({
         issue: issueNumber,
         result: { title, body },
         rulings: state.rulings,
       });
-      if (pull) host.editPullBody(pull.number, text.body);
-      else host.openPull({ branch, base: base.branch, ...text });
       state.pullText = { title, body };
+      try {
+        host.writePull({
+          branch,
+          base: base.branch,
+          baseSha: base.sha,
+          head: state.pushedHead,
+          ...text,
+        });
+        state.pullStale = false;
+      } catch (error) {
+        if (!(error instanceof PullRequestRefusal)) throw error;
+        // The body on GitHub may now lack a Ruling, so no head verifies until a write holds.
+        state.pullStale = true;
+        refuse(from, error.message);
+      }
+    };
+
+    const refuse = ({ index, kind, file }, reason) => {
+      state.refusals.push({ index, kind, reason, sweep: state.sweep, file });
+      ctx.log?.(`#${issueNumber} outbox ${file} refused: ${reason}`);
     };
 
     /** Reads each new Outbox entry, checks it and acts on what it accepts. */
@@ -284,16 +306,9 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         resulted: state.result !== null,
       });
       for (const r of refused) {
-        state.refusals.push({
-          index: r.index,
-          kind: r.kind,
-          reason: r.reason,
-          sweep: state.sweep,
-          file: origin[r.index],
-        });
-        ctx.log?.(`#${issueNumber} outbox ${origin[r.index]} refused: ${r.reason}`);
+        refuse({ index: r.index, kind: r.kind, file: origin[r.index] }, r.reason);
       }
-      let rulingsChanged = false;
+      let ruled = null;
       let prText = null;
       for (const { entry, index } of accepted) {
         switch (entry.kind) {
@@ -336,7 +351,10 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
             break;
           }
           case "pr":
-            prText = { title: entry.title, body: entry.body };
+            prText = {
+              text: { title: entry.title, body: entry.body },
+              from: { index, kind: "pr", file: origin[index] },
+            };
             break;
           case "reply": {
             const p = readPull();
@@ -352,7 +370,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
               reason: entry.reason,
               evidence: entry.evidence,
             });
-            rulingsChanged = true;
+            ruled = { index, kind: "ruling", file: origin[index] };
             break;
           case "result":
             state.result = entry;
@@ -362,11 +380,8 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       }
       // The pull request: opened by a `pr` entry, and its body rebuilt (Closes #n and the
       // Rulings block) whenever either changes.
-      if (prText && state.pushedHead !== null) syncPullBody(readPull(), prText.title, prText.body);
-      else if (rulingsChanged) {
-        const p = readPull();
-        if (p && state.pullText) syncPullBody(p, state.pullText.title, state.pullText.body);
-      }
+      if (prText && state.pushedHead !== null) syncPullBody(prText.text, prText.from);
+      else if (ruled && state.pullText && readPull()) syncPullBody(state.pullText, ruled);
     };
 
     // ── run the Chief of Staff ────────────────────────────────────────────────────
@@ -458,6 +473,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         pull.head === result.head &&
         pull.head === state.pushedHead &&
         pull.closes &&
+        !state.pullStale &&
         pull.ci === "SUCCESS" &&
         state.regate === "passed";
       if (verified) {
