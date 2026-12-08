@@ -11,11 +11,13 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LAND_REFUSALS } from "../skills/orchestrate/config.mjs";
+import { LAND_REFUSALS, parseConfig } from "../skills/orchestrate/config.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
@@ -134,4 +136,74 @@ describe("DESIGN.md", () => {
     assert.match(DESIGN, /^## The re-gate and the landing are commands$/m);
     assert.match(DESIGN, /by eye/);
   });
+});
+
+it("the repository's Node re-gate runs both test groups and skips the same two tests", async (t) => {
+  const { config, problems } = parseConfig(
+    "orchestrate.config.yml",
+    read("orchestrate.config.yml"),
+  );
+  assert.deepEqual(problems, []);
+  const command = config.regate.commands.find((entry) => entry.startsWith("node --test "));
+  assert.ok(command, "expected a Node re-gate command");
+
+  const cwd = mkdtempSync(join(tmpdir(), "orchestrate-node-regate-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const skipped = [
+    "denies an out-of-tree read with the staged hook",
+    "exits non-zero from the command line on an unexpected key",
+  ];
+  const runnable = ["runs the script test", "runs the skill test"];
+  const fixtures = [
+    ["scripts/fixture.test.mjs", skipped[0], runnable[0]],
+    ["tests/skills/fixture/fixture.test.mjs", skipped[1], runnable[1]],
+    ["examples/patterns/fixture/fixture.test.mjs", "outside the re-gate"],
+  ];
+  for (const [path, excluded, included] of fixtures) {
+    const file = join(cwd, path);
+    mkdirSync(dirname(file), { recursive: true });
+    const source = [
+      'import { test } from "node:test";',
+      `test("${excluded}", () => { throw new Error("unexpected test"); });`,
+    ];
+    if (included) source.push(`test("${included}", () => console.log("${included} completed"));`);
+    writeFileSync(file, source.join("\n"));
+  }
+
+  const options = {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+    timeout: 15_000,
+  };
+  const shells = [];
+  let sh = "/bin/sh";
+  if (process.platform === "win32") {
+    const gitExecPath = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+    sh = resolve(gitExecPath, "../../..", "bin", "sh.exe");
+    const encoded = Buffer.from(command, "utf16le").toString("base64");
+    shells.push(
+      ["cmd.exe", () => spawnSync(command, { ...options, shell: "cmd.exe" })],
+      [
+        "PowerShell",
+        () =>
+          spawnSync(
+            "powershell.exe",
+            ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+            options,
+          ),
+      ],
+    );
+  }
+  shells.push(["POSIX sh", () => spawnSync(sh, ["-c", command], options)]);
+  for (const [name, run] of shells) {
+    await t.test(name, () => {
+      const result = run();
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr + result.stdout);
+      for (const name of runnable) {
+        assert.ok(result.stdout.includes(`${name} completed`), result.stdout);
+      }
+    });
+  }
 });
