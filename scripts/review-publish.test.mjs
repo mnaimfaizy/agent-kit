@@ -232,6 +232,7 @@ function publish(result, { listed = [threadUrl(11)], diff = DIFF, extra = [], ..
 const empty = { entries: [], fixed: {}, checked: {}, replies: [] };
 const finding = (path, line, extra = {}) => ({
   axis: "correctness",
+  severity: "blocking",
   path,
   line,
   summary: `at ${path}:${line}`,
@@ -241,6 +242,13 @@ const finding = (path, line, extra = {}) => ({
 const review = (res) => res.writes.find((c) => c.path.endsWith("/reviews"))?.input;
 const report = (res) => res.writes.find((c) => c.path.endsWith("/issues/7/comments"))?.input.body;
 const replies = (res) => res.writes.filter((c) => c.path.endsWith("/replies"));
+/** The kit's first two lines of a finding's comment: its severity's mark and label. */
+const SEVERITY_HEAD = {
+  blocking: "<!-- agent-kit-severity=blocking -->\n**Blocking**\n\n",
+  nit: "<!-- agent-kit-severity=nit -->\n**Nit**\n\n",
+};
+/** A finding's comment without the kit's severity lines. */
+const bodyOf = (comment) => comment.body.split("\n").slice(3).join("\n");
 
 describe("publish: the review", () => {
   it("posts every new entry as one pull request review on the reviewed head", () => {
@@ -257,8 +265,8 @@ describe("publish: the review", () => {
     assert.deepEqual(
       posted.comments.map(({ path, line, side, body }) => [path, line, side, body]),
       [
-        ["src/app.js", 2, "RIGHT", "Body of src/app.js:2."],
-        ["a b.txt", 1, "RIGHT", "Body of a b.txt:1."],
+        ["src/app.js", 2, "RIGHT", `${SEVERITY_HEAD.blocking}Body of src/app.js:2.`],
+        ["a b.txt", 1, "RIGHT", `${SEVERITY_HEAD.blocking}Body of a b.txt:1.`],
       ],
     );
   });
@@ -273,7 +281,7 @@ describe("publish: the review", () => {
       const res = publish({ ...empty, entries: [finding(path, line)] });
       assert.equal(res.code, 0, res.text);
       assert.deepEqual(
-        review(res).comments.map((c) => [c.path, c.line, c.body]),
+        review(res).comments.map((c) => [c.path, c.line, bodyOf(c)]),
         [[path, line, `Body of ${path}:${line}.`]],
       );
     });
@@ -290,12 +298,13 @@ describe("publish: the review", () => {
       assert.equal(res.code, 0, res.text);
       const [comment] = review(res).comments;
       assert.deepEqual([comment.path, comment.line, comment.side], at);
-      const [first, , ...rest] = comment.body.split("\n");
+      assert.ok(comment.body.startsWith(SEVERITY_HEAD.blocking), comment.body);
+      const [first, , ...rest] = bodyOf(comment).split("\n");
       assert.match(first, /^\*\*Moved here by Agent-kit:\*\*/);
       assert.ok(first.includes(`\`${path}:${line}\``), first);
       assert.equal(rest.join("\n"), `Body of ${path}:${line}.`);
       // Its report entry links where it went.
-      assert.ok(report(res).includes(`- [${at[0]}:${at[1]}](`), report(res));
+      assert.ok(report(res).includes(`- \`blocking\` [${at[0]}:${at[1]}](`), report(res));
     });
   }
 
@@ -318,7 +327,13 @@ describe("publish: the review", () => {
       replies: [],
     });
     assert.equal(res.code, 0, res.text);
-    const text = `${report(res)}\n${review(res).comments[0].body}`;
+    // Past the kit's own lines: the header and the severity mark.
+    const kit =
+      /^<!-- agent-kit-(review v=1|severity=blocking) .*-->$|^<!-- agent-kit-severity=blocking -->$/;
+    const text = `${report(res)}\n${review(res).comments[0].body}`
+      .split("\n")
+      .filter((line) => !kit.test(line))
+      .join("\n");
     assert.doesNotMatch(text, /@[A-Za-z]|<!--|<details>/);
     assert.equal(report(res).match(/^## Spec$/gm).length, 1);
     assert.doesNotMatch(report(res), /^- ```/m);
@@ -329,7 +344,7 @@ describe("publish: the Review report", () => {
   const result = {
     entries: [
       finding("src/app.js", 2, { axis: "standards", summary: "the name" }),
-      { axis: "correctness", summary: "still throws", thread: threadUrl(11) },
+      { axis: "correctness", severity: "blocking", summary: "still throws", thread: threadUrl(11) },
       finding("src/app.js", 22, { summary: "wrong variable" }),
     ],
     fixed: { correctness: ["The off-by-one."] },
@@ -350,10 +365,18 @@ describe("publish: the Review report", () => {
         .slice(1)
         .map((s) => [s.split("\n")[0], s]),
     );
-    assert.ok(sections.Standards.includes(`- [src/app.js:2](${threadUrl(ids(2))}) — the name`));
-    assert.ok(sections.Correctness.includes(`- [src/old.js:5](${threadUrl(11)}) — still throws`));
     assert.ok(
-      sections.Correctness.includes(`- [src/app.js:22](${threadUrl(ids(22))}) — wrong variable`),
+      sections.Standards.includes(`- \`blocking\` [src/app.js:2](${threadUrl(ids(2))}) — the name`),
+    );
+    assert.ok(
+      sections.Correctness.includes(
+        `- \`blocking\` [src/old.js:5](${threadUrl(11)}) — still throws`,
+      ),
+    );
+    assert.ok(
+      sections.Correctness.includes(
+        `- \`blocking\` [src/app.js:22](${threadUrl(ids(22))}) — wrong variable`,
+      ),
     );
     assert.match(sections.Correctness, /### Fixed\n\n- The off-by-one\./);
     assert.match(sections.Spec, /No findings\./);
@@ -405,7 +428,7 @@ describe("publish: the Review report", () => {
     const second = publish(result, { again: first });
     assert.equal(second.code, 0, second.text);
     assert.equal(review(second), undefined);
-    assert.match(report(second), /- \[src\/app\.js:2\]\(/);
+    assert.match(report(second), /- `blocking` \[src\/app\.js:2\]\(/);
     const third = publish(result, { again: second });
     assert.equal(third.code, 0, third.text);
     assert.equal(review(third), undefined);
@@ -424,7 +447,7 @@ describe("publish: the Review report", () => {
     const res = publish({ ...empty, entries: [finding("other", 3)] }, { diff });
     assert.equal(res.code, 0, res.text);
     assert.equal(report(res).match(/^## Spec$/gm).length, 1);
-    assert.match(report(res), /^- \[x ## Spec:1\]\(/m);
+    assert.match(report(res), /^- `blocking` \[x ## Spec:1\]\(/m);
   });
 
   it("refuses a reply on a thread with no Verdict, with a warning", () => {
@@ -438,41 +461,72 @@ describe("publish: the Review report", () => {
   });
 });
 
-describe("publish --factory: the Review report's strict header (ADR 0035)", () => {
+describe("publish: the Review result and severity (ADR 0035, ADR 0053)", () => {
   const HEADER =
     /^<!-- agent-kit-review v=1 result=(pass|fail) head=([0-9a-f]{40}) blocking=(\d+) -->$/m;
   const fresh = [
     finding("src/app.js", 2, { summary: "a bug", body: "A bug." }),
-    finding("src/app.js", 22, { summary: "a nit", body: "nit: a name." }),
+    finding("src/app.js", 22, { severity: "nit", summary: "a nit", body: "A name." }),
   ];
 
-  it("writes no header without the flag", () => {
-    const res = publish({ ...empty, entries: fresh });
-    assert.equal(res.code, 0, res.text);
-    assert.ok(!report(res).includes("agent-kit-review"));
-  });
-
-  it("writes fail with the count of the open Findings above nit", () => {
-    const res = publish({ ...empty, entries: fresh }, { extra: ["--factory"] });
+  it("writes the header and the headline without the flag too", () => {
+    const res = publish({ ...empty, entries: fresh }, { threads: [] });
     assert.equal(res.code, 0, res.text);
     const match = HEADER.exec(report(res));
-    assert.ok(match, report(res));
     assert.deepEqual(match.slice(1), ["fail", HEAD, "1"]);
-    // Only the first line after the title; the report is otherwise today's.
     assert.equal(report(res).split("\n")[1], match[0]);
+    assert.ok(report(res).includes("> ### ❌ Changes requested: 1 blocking finding, 1 nit"));
+    assert.ok(report(res).includes("where the Review responder is set up"));
+    assert.ok(
+      report(res)
+        .split("\n")[0]
+        .endsWith(`· head \`${HEAD.slice(0, 7)}\``),
+    );
   });
 
-  it("writes pass when only nits are open, and counts the reviewer's older open threads", () => {
-    const nits = [fresh[1]];
-    const pass = publish({ ...empty, entries: nits }, { extra: ["--factory"] });
-    assert.deepEqual(HEADER.exec(report(pass)).slice(1), ["pass", HEAD, "0"]);
-    // Thread 11 here is the reviewer's, open, with no Verdict, and not a nit.
-    const older = publish(
-      { ...empty, entries: [{ axis: "correctness", summary: "still", thread: threadUrl(11) }] },
-      { extra: ["--factory"], threads: [thread(11)] },
-    );
+  it("says the merge gate decides with --factory", () => {
+    const res = publish({ ...empty, entries: [fresh[1]] }, { extra: ["--factory"], threads: [] });
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(HEADER.exec(report(res)).slice(1), ["pass", HEAD, "0"]);
+    assert.ok(report(res).includes("> ### ✅ No blocking findings: 1 nit"));
+    assert.ok(report(res).includes("> The merge gate decides the merge."));
+    assert.ok(review(res).comments[0].body.startsWith(SEVERITY_HEAD.nit));
+  });
+
+  it("counts the reviewer's older open threads, and lists those no entry names", () => {
+    // Thread 11 here is the reviewer's, open, with no Verdict, and no mark: blocking.
+    const older = publish(empty, { threads: [thread(11)] });
     assert.equal(older.code, 0, older.text);
     assert.deepEqual(HEADER.exec(report(older)).slice(1), ["fail", HEAD, "1"]);
+    assert.ok(report(older).includes("## Still open from earlier reviews"));
+    assert.ok(
+      report(older).includes(`- \`blocking\` [src/old.js:5](${threadUrl(11)}) — Earlier finding.`),
+    );
+    assert.ok(report(older).includes("Also counted: 1 still open from earlier reviews"));
+    // A declined one the reviewer left silent is not counted.
+    const settled = publish(empty, { threads: [thread(11, { replies: [declined] })] });
+    assert.deepEqual(HEADER.exec(report(settled)).slice(1), ["pass", HEAD, "0"]);
+  });
+
+  it("changes an existing thread's severity with one kit reply, after the report", () => {
+    const entry = { axis: "correctness", severity: "nit", summary: "small", thread: threadUrl(11) };
+    const res = publish({ ...empty, entries: [entry] }, { threads: [thread(11)] });
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(HEADER.exec(report(res)).slice(1), ["pass", HEAD, "0"]);
+    assert.deepEqual(
+      res.writes.map((c) => c.path.replace(/^repos\/o\/r\//, "")),
+      ["issues/7/comments", "pulls/7/comments/11/replies"],
+    );
+    assert.equal(
+      replies(res)[0].input.body,
+      "**The reviewer now rates this finding a Nit.**\n\n<!-- agent-kit-severity=nit -->",
+    );
+    // The same severity as the thread's posts nothing more.
+    const same = publish(
+      { ...empty, entries: [{ ...entry, severity: "blocking" }] },
+      { threads: [thread(11)] },
+    );
+    assert.equal(replies(same).length, 0);
   });
 });
 
@@ -483,7 +537,7 @@ describe("publish: nothing is published", () => {
     assert.match(res.text, /::error title=Review not published::/);
     if (why) assert.match(res.text, why);
   };
-  const existing = (url) => ({ axis: "spec", summary: "s", thread: url });
+  const existing = (url) => ({ axis: "spec", severity: "blocking", summary: "s", thread: url });
 
   for (const [why, url, listed] of [
     ["not listed in the brief", threadUrl(11), []],

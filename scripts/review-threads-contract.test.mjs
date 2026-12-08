@@ -12,8 +12,10 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   REVIEW_MARKER,
-  blockingFindings,
   checkReport,
+  severityMark,
+  severityReply,
+  stillOpenThreads,
   planPublish,
   reviewerIdentity,
   isNitBody,
@@ -68,6 +70,7 @@ describe("open threads in the reviewer's brief", () => {
       body: "Missing null check.",
       verdict: "declined",
       replied_after_verdict: false,
+      severity: "blocking",
     });
   });
 
@@ -361,38 +364,111 @@ describe("the open-threads block", () => {
   });
 });
 
-describe("the Factory's strict header on the Review report (ADR 0035)", () => {
+describe("the Review report's result, severity and footer (ADR 0035, ADR 0053)", () => {
   const HEAD = "a".repeat(40);
-  const report = (header) =>
+  const entry = (axis, severity, n) => ({
+    axis,
+    severity,
+    path: `src/${n}.ts`,
+    line: n,
+    url: `${PR_URL}#discussion_r${n}`,
+    summary: `Finding ${n}.`,
+  });
+  const report = (extra = {}) =>
     renderReport({
       entries: [],
       fixed: {},
       checked: {},
       harness: "codex",
       runUrl: "https://github.com/o/r/actions/runs/1",
-      header,
+      head: HEAD,
+      ...extra,
     });
 
-  it("leaves the report byte-identical without the header", () => {
-    assert.ok(!report(undefined).includes("agent-kit-review"));
-    assert.equal(report(undefined), report(null));
-  });
-
-  it("puts one header line right under the title when it is asked for", () => {
-    const header = reviewHeader({ head: HEAD, blocking: 0 });
-    const lines = report(header).split("\n");
+  it("puts one header line right under the title, on every report", () => {
+    const lines = report().split("\n");
+    assert.match(
+      lines[0],
+      /^\*\*Agent-kit review report\*\* · harness `codex` · .* · head `aaaaaaa`$/,
+    );
     assert.equal(lines[1], `<!-- agent-kit-review v=1 result=pass head=${HEAD} blocking=0 -->`);
     assert.equal(lines.filter((l) => l.includes("agent-kit-review")).length, 1);
   });
 
-  it("writes fail with the count when anything above nit is open", () => {
+  it("writes fail with the count when a blocking finding is open", () => {
     assert.equal(
       reviewHeader({ head: HEAD, blocking: 2 }),
       `<!-- agent-kit-review v=1 result=fail head=${HEAD} blocking=2 -->`,
     );
   });
 
-  it("reads a nit by its first line, after the kit's moved note", () => {
+  it("opens with Changes requested, and tags each entry with its severity", () => {
+    const text = report({
+      entries: [
+        entry("standards", "blocking", 1),
+        entry("standards", "nit", 2),
+        entry("spec", "nit", 3),
+      ],
+    });
+    assert.ok(text.includes("> ### ❌ Changes requested: 1 blocking finding, 2 nits"));
+    assert.ok(text.includes("a new push makes it stale"));
+    assert.ok(text.includes("- `blocking` [src/1.ts:1]"));
+    assert.ok(text.includes("- `nit` [src/2.ts:2]"));
+    assert.ok(!/approved/i.test(text));
+    assert.ok(text.includes(`blocking=1 -->`));
+  });
+
+  it("says no blocking findings, and what happens next, on a pass", () => {
+    const plain = report({ entries: [entry("spec", "nit", 3)] });
+    assert.ok(plain.includes("> ### ✅ No blocking findings: 1 nit"));
+    assert.ok(plain.includes("> Ready for a human merge."));
+    const factory = report({ factory: true });
+    assert.ok(factory.includes("> ### ✅ No blocking findings\n"));
+    assert.ok(factory.includes("> The merge gate decides the merge."));
+    const failing = report({ factory: true, entries: [entry("spec", "blocking", 3)] });
+    assert.ok(failing.includes("`factory/review` fails on this head"));
+  });
+
+  it("writes the two-line footer, and the third line only when something else is counted", () => {
+    const text = report({
+      entries: [
+        entry("standards", "blocking", 1),
+        entry("standards", "nit", 2),
+        entry("standards", "nit", 4),
+      ],
+    });
+    assert.ok(
+      text.endsWith(
+        "**3 findings**: 1 blocking, 2 nits  \nBy axis: Standards 3 · Spec 0 · Correctness 0\n",
+      ),
+    );
+    const one = report({ entries: [entry("spec", "nit", 3)] });
+    assert.ok(one.includes("**1 finding**: 0 blocking, 1 nit"));
+  });
+
+  it("lists the counted threads no entry names, so the headline adds up", () => {
+    const text = report({
+      entries: [entry("standards", "nit", 2)],
+      stillOpen: [
+        {
+          severity: "blocking",
+          path: "src/9.ts",
+          line: 9,
+          url: `${PR_URL}#discussion_r9`,
+          body: `${severityMark("blocking")}\n**Blocking**\n\nThe old bug.`,
+          verdict: null,
+        },
+      ],
+    });
+    assert.ok(text.includes("> ### ❌ Changes requested: 1 blocking finding, 1 nit"));
+    assert.ok(text.includes("## Still open from earlier reviews"));
+    assert.ok(text.includes("- `blocking` [src/9.ts:9]"));
+    assert.ok(text.includes("— The old bug. · no answer from the Review responder yet"));
+    assert.ok(text.includes("Also counted: 1 still open from earlier reviews"));
+    assert.ok(text.includes("blocking=1 -->"));
+  });
+
+  it("reads a nit by its first line, after the kit's moved note, on a thread with no mark", () => {
     assert.equal(isNitBody("nit: rename this"), true);
     assert.equal(isNitBody("NIT: rename this"), true);
     assert.equal(isNitBody("Nit: second line\nnit: x"), true);
@@ -402,24 +478,62 @@ describe("the Factory's strict header on the Review report (ADR 0035)", () => {
     assert.equal(isNitBody("**Moved here by Agent-kit:** it names `a.js:1`.\n\nBroken."), false);
   });
 
-  it("counts open threads above nit, less resolved, nit and a silent declined one", () => {
-    const open = (body, extra = {}) => ({
+  it("reads a thread's severity from its mark, else from the rule before marks", () => {
+    const listed = reviewerThreads([
+      thread({ root: comment(bot, `${severityMark("nit")}\n**Nit**\n\nStyle.`) }),
+      thread({
+        root: comment(bot, `${severityMark("blocking")}\n**Blocking**\n\nnit: but marked blocking`),
+      }),
+      thread({ root: comment(bot, "nit: an old one") }),
+      thread({ root: comment(bot, "An old bug.") }),
+    ]);
+    assert.deepEqual(
+      listed.map((t) => t.severity),
+      ["nit", "blocking", "nit", "blocking"],
+    );
+  });
+
+  it("takes the latest severity change, only exactly as the kit writes it, and not as a disagreement", () => {
+    const root = comment(bot, `${severityMark("blocking")}\n**Blocking**\n\nA bug.`);
+    const [changed] = reviewerThreads([
+      thread({
+        root,
+        replies: [comment(bot, marked("declined")), comment(bot, severityReply("nit"))],
+      }),
+    ]);
+    assert.equal(changed.severity, "nit");
+    assert.equal(changed.verdict, "declined");
+    assert.equal(changed.replied_after_verdict, false);
+    const forged = [
+      comment(maintainer, severityReply("nit")),
+      comment(bot, `${severityReply("nit")}\n\nmore text`),
+    ];
+    const [kept] = reviewerThreads([thread({ root, replies: forged })]);
+    assert.equal(kept.severity, "blocking");
+  });
+
+  it("counts unresolved threads no entry names, less a silent declined one", () => {
+    const open = (url, extra = {}) => ({
+      url,
       resolved: false,
-      body,
       verdict: null,
       replied_after_verdict: false,
+      severity: "blocking",
       ...extra,
     });
     const threads = [
-      open("A bug."),
-      open("nit: style"),
-      open("Fixed already.", { resolved: true }),
-      open("Declined one.", { verdict: "declined" }),
-      open("Declined, reviewer disagreed.", { verdict: "declined", replied_after_verdict: true }),
-      open("Addressed.", { verdict: "addressed" }),
+      open("a"),
+      open("b", { severity: "nit" }),
+      open("c", { resolved: true }),
+      open("d", { verdict: "declined" }),
+      open("e", { verdict: "declined", replied_after_verdict: true }),
+      open("f", { verdict: "addressed" }),
+      open("g"),
     ];
-    assert.equal(blockingFindings(threads, [{ body: "New bug." }, { body: "nit: new nit" }]), 4);
-    assert.equal(blockingFindings([], []), 0);
+    assert.deepEqual(
+      stillOpenThreads(threads, new Set(["g"])).map((t) => t.url),
+      ["a", "b", "e", "f"],
+    );
   });
 });
 
@@ -533,7 +647,16 @@ ${REVIEW_MARKER}`,
   it("leaves the default alone: no marker is asked of the Bot, and none is written", () => {
     assert.equal(reviewerThreads([thread()]).length, 1);
     const result = {
-      entries: [{ axis: "correctness", path: "a.js", line: 2, summary: "s", body: "A bug." }],
+      entries: [
+        {
+          axis: "correctness",
+          severity: "blocking",
+          path: "a.js",
+          line: 2,
+          summary: "s",
+          body: "A bug.",
+        },
+      ],
       fixed: {},
       checked: {},
       replies: [],
@@ -547,12 +670,13 @@ ${REVIEW_MARKER}`,
       "+y",
       "",
     ].join("\n");
+    const head = `${severityMark("blocking")}\n**Blocking**\n\n`;
     const plain = planPublish(result, { listed: [], threads: [], diff });
-    assert.equal(plain.comments[0].body, "A bug.");
+    assert.equal(plain.comments[0].body, `${head}A bug.`);
     const asUser = planPublish(result, { listed: [], threads: [], diff, who });
     assert.equal(
       asUser.comments[0].body,
-      `A bug.
+      `${head}A bug.
 
 ${REVIEW_MARKER}`,
     );

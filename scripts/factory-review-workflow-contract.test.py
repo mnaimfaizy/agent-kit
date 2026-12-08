@@ -9,8 +9,9 @@
   review-launcher-workflow-contract.test.py and
   review-report-workflow-contract.test.py, pass unchanged);
 - with the input on, a harness on claude-code-action is refused before the agent
-  starts, the reviewer is told to start a nit with `nit:`, and the publish job
-  asks for the Review report's strict header.
+  starts, the reviewer is told the merge gate reads its result, and the publish
+  job passes `--factory`, so the Review report says the merge gate decides. The
+  severity rule is the Launcher's, in every review's brief (ADR 0053).
 
 Two seams: each workflow parsed as YAML, and a step's own script run under bash.
 """
@@ -160,18 +161,20 @@ def test_the_factory_review_caller_defaults_to_claude_code() -> None:
         assert review["with"]["harness"] == want, path
 
 
-def test_the_nit_rule_is_in_the_brief_only_for_the_factory() -> None:
+def test_the_factory_rule_is_in_the_brief_only_for_the_factory() -> None:
     assert step(BRIEF)["env"]["FACTORY"] == "${{ inputs.factory }}"
     run = step(BRIEF)["run"]
     guard = run.index('if [ "${FACTORY:-}" = true ]')
     rule = run.index("FACTORY_RULES")
-    assert guard < rule and run.count("`nit:`") == 1
+    assert guard < rule and "the merge gate reads it" in run[rule:]
+    # Severity is the result file's field now, in the Launcher's own brief (ADR 0053).
+    assert "`nit:`" not in run
     # The rule sits after the Launcher's own rules, so today's text is untouched.
     assert run.index("LAUNCHER_RULES") < guard
     assert run.index("<<'FACTORY_RULES'") < run.rindex("FACTORY_RULES\n")
 
 
-def test_the_publish_job_asks_for_the_header_only_for_the_factory() -> None:
+def test_the_publish_job_passes_factory_only_for_the_factory() -> None:
     publish = step(PUBLISH, "publish")
     assert publish["env"]["FACTORY"] == "${{ inputs.factory }}"
     run = publish["run"]
