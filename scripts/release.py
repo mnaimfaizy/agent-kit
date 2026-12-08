@@ -593,6 +593,8 @@ def open_pull_request(base: str, branch: str, title: str, body: str, force_with_
 def prepare(args: argparse.Namespace) -> int:
     tag = args.tag
     tag_key(tag)
+    if args.force_with_lease and not args.open_pr:
+        raise ReleaseError("--force-with-lease works only with --open-pr: the runner is what pushes under the lease.")
     parsed = parse_tag(tag)
     assert parsed is not None
     os.chdir(repo_root())

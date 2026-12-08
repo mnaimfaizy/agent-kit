@@ -592,6 +592,15 @@ def test_open_pr_replaces_a_rebased_branch_only_with_force_with_lease() -> None:
         assert g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2").startswith(g("rev-parse", "HEAD"))
 
 
+def test_force_with_lease_is_refused_without_open_pr() -> None:
+    with sandbox():
+        for flags in ((), ("--commit",), ("--push",)):
+            code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--force-with-lease", *flags)
+            assert code == 1 and "--force-with-lease works only with --open-pr" in out, out
+            # Refused before anything is written, the release branch included.
+            assert g("branch", "--show-current") == "main"
+
+
 def test_the_next_step_keeps_a_from_tag() -> None:
     # Without it, `--open-pr` would name another previous tag in the pull request's body.
     with sandbox():
