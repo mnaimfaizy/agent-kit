@@ -75,7 +75,7 @@ export const DATA = {
       role: "other job",
       kind: "outside",
       rows: 2,
-      refs: [`${IP}:1-19`, `${WF}:1434-1436`],
+      refs: [`${IP}:1-24`, `${WF}:1435-1437`],
     },
   ],
   edges: [
@@ -707,7 +707,7 @@ export const DATA = {
           msg: "artifacts",
           caption: "Result and bundle handed to a job where no agent ran.",
           delta: [{ zone: "publish", key: "bundle", value: "received as data" }],
-          refs: [`${WF}:1434-1436`],
+          refs: [`${WF}:1435-1437`],
           detail: {
             shape:
               "upload-artifact: implement.json, branch.bundle\npublish job (needs: launch) downloads them",
@@ -733,7 +733,7 @@ export const DATA = {
           outcome: "ok",
           caption: "Push only if every check passes; else nothing is pushed.",
           delta: [{ zone: "publish", key: "push", value: "pushed, or nothing" }],
-          refs: [`${IP}:4-11`, `${WF}:1531-1552`],
+          refs: [`${IP}:4-11`, `${WF}:1532-1553`],
           detail: {
             shape:
               "node .github/agent-runtime/implement-publish.mjs push \\\n  --bundle branch.bundle --result implement.json \\\n  --base-sha <base> --branch <branch> --base-branch <base branch>",
@@ -915,13 +915,13 @@ export const DATA = {
       title: "Bundle checks",
       shape:
         "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; local actions and every harness's\ninstruction files and config added to the protected paths;\nat most 100 MiB",
-      refs: [`${IP}:4-11`, `${IP}:28`, `${IP}:31-38`],
+      refs: [`${IP}:4-11`, `${IP}:43`, `${IP}:48-55`],
     },
     "publish:push": {
       title: "Push",
       shape:
         "only when every check passes, from the trusted commit's script,\nin a job where no agent ran; anything else pushes nothing",
-      refs: [`${IP}:4-11`, `${WF}:1531-1552`],
+      refs: [`${IP}:4-11`, `${WF}:1532-1553`],
     },
   },
   sandbox: {
@@ -1007,7 +1007,7 @@ export const MANIFEST = {
     modelProxyMaxInFlight: "cli/src/model-proxy/core.mjs:39 MAX_IN_FLIGHT",
     resourceLabel: "cli/src/deep-scan/docker-driver.mjs:85 LABEL",
     sandboxNamePrefix: "cli/src/deep-scan/docker-driver.mjs:130",
-    publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:28 MAX_BUNDLE_BYTES",
+    publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:43 MAX_BUNDLE_BYTES",
     publishBundleMaxCommits:
       ".github/agent-review-response/review-response.mjs:49 MAX_ROUND_COMMITS",
   },

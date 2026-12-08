@@ -2,13 +2,15 @@
 // (.github/agent-runtime/implement-publish.mjs, ADR 0026): the bundle is
 // validated under ADR 0005's rules plus workflow files, local actions and
 // protected paths, and pushed only when all of it passes; the draft pull
-// request is opened from the Stage result with kit-written text beside the
-// agent's capped, mention-neutralised text. The bundles are real git bundles
-// against a local origin, and GitHub's API is faked.
+// request is opened from the Stage result, through the Kit-owned runner (ADR
+// 0050), with kit-written text beside the agent's capped, mention-neutralised
+// text. The bundles are real git bundles against a local origin, the runner is
+// the shipped .github/agent-factory/sweep.mjs, and GitHub's API is faked.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -21,6 +23,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { checkPullRequestBody, PR_REVERSIBLE_NOT_ASSESSED } from "../cli/src/pull-request/body.mjs";
 import { invalid as launcherInvalid } from "../cli/src/stage/implement.mjs";
 import {
   invalidResult,
@@ -104,9 +107,9 @@ writeFileSync(
 import child from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-const real = child.execFileSync;
-child.execFileSync = (command, args, options = {}) => {
-  if (command !== "gh") return real(command, args, options);
+const realExec = child.execFileSync;
+const realSpawn = child.spawnSync;
+function gh(args, options) {
   const dir = process.env.FAKE_DIR;
   const s = JSON.parse(readFileSync(dir + "/state.json", "utf8"));
   const input = options.input ? JSON.parse(options.input) : null;
@@ -121,21 +124,33 @@ child.execFileSync = (command, args, options = {}) => {
   if (path.includes("/git/ref/heads/")) return JSON.stringify({ object: { sha: s.head } });
   if (path.includes("/pulls?")) return JSON.stringify(s.open ?? []);
   return "{}";
+}
+child.execFileSync = (command, args, options = {}) =>
+  command === "gh" ? gh(args, options) : realExec(command, args, options);
+child.spawnSync = (command, args, options = {}) => {
+  if (command !== "gh") return realSpawn(command, args, options);
+  try {
+    return { status: 0, stdout: gh(args, options), stderr: "" };
+  } catch (e) {
+    return { status: 1, stdout: "", stderr: e.stderr ?? String(e) };
+  }
 };
 syncBuiltinESMExports();
 `,
 );
 
-function run(args, { cwd = folder(), state = {}, env = {} } = {}) {
+function run(args, { cwd = folder(), state = {}, env = {}, script = SCRIPT } = {}) {
   const dir = folder();
   writeFileSync(join(dir, "state.json"), JSON.stringify(state));
   const output = join(dir, "output");
   writeFileSync(output, "");
-  const r = spawnSync(process.execPath, ["--import", pathToFileURL(FAKE).href, SCRIPT, ...args], {
+  const r = spawnSync(process.execPath, [script, ...args], {
     cwd,
     encoding: "utf8",
     env: {
       ...GIT_ENV,
+      // Through the environment, so the runner's own process gets the fake too.
+      NODE_OPTIONS: `--import ${pathToFileURL(FAKE).href}`,
       FAKE_DIR: dir,
       GITHUB_REPOSITORY: REPO,
       GITHUB_SERVER_URL: "https://github.com",
@@ -318,8 +333,26 @@ describe("implement publish: push", () => {
 });
 
 describe("implement publish: the draft pull request", () => {
-  const SHA = "a".repeat(40);
-  const open = (result = RESULT, { state = { head: SHA }, verified = "passed", env } = {}) =>
+  /**
+   * A trusted checkout as the draft-pr job has it, full history: the pushed
+   * branch beside a `main` that has moved on since the branch was cut.
+   */
+  function pushed() {
+    const f = fixture(edit("src/app.js"));
+    git(f.agent, "push", "-q", f.origin, `HEAD:refs/heads/${BRANCH}`);
+    const sha = git(f.agent, "rev-parse", "HEAD");
+    git(f.agent, "checkout", "-q", "--detach", f.base);
+    edit("src/later.js")(f.agent);
+    git(f.agent, "push", "-q", f.origin, "HEAD:main");
+    git(f.trusted, "fetch", "-q", "origin");
+    return { ...f, sha };
+  }
+  const repo = pushed();
+  const SHA = repo.sha;
+  const open = (
+    result = RESULT,
+    { state = { head: SHA }, verified = "passed", env, cwd = repo.trusted, script } = {},
+  ) =>
     run(
       [
         "open-pr",
@@ -336,11 +369,13 @@ describe("implement publish: the draft pull request", () => {
         "--verified",
         verified,
       ],
-      { state, env },
+      { cwd, state, env, script },
     );
   const created = (r) => r.calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls"));
+  const comment = (r) => r.calls.find((c) => c.path.endsWith("/issues/7/comments"))?.input.body;
+  const section = (body, title) => body.split(`## ${title}\n\n`)[1].split("\n\n## ")[0].trim();
 
-  it("opens a draft with kit-written Closes and contract notes before the agent's text", () => {
+  it("opens a draft through the Kit-owned runner, in the one body shape", () => {
     const r = open();
     assert.equal(r.code, 0, r.text);
     const { input } = created(r);
@@ -348,15 +383,53 @@ describe("implement publish: the draft pull request", () => {
     assert.equal(input.head, BRANCH);
     assert.equal(input.base, "main");
     assert.equal(input.title, "Add the thing");
-    assert.match(input.body, /^Closes #7\n/);
-    assert.ok(input.body.indexOf("Contract notes") < input.body.indexOf("It adds the thing."));
-    assert.match(input.body, /verify commands passed/i);
+    assert.deepEqual(checkPullRequestBody(input.body), []);
+    assert.equal(section(input.body, "Issues"), "Closes #7");
+    assert.equal(section(input.body, "Merge risk"), PR_REVERSIBLE_NOT_ASSESSED);
+    assert.match(section(input.body, "Changes"), /Written by agent-kit:/);
+    assert.match(section(input.body, "Changes"), /^> It adds the thing\.$/m);
+    assert.match(section(input.body, "Test plan"), /verify commands passed/i);
+    // The runner's own lookup, which also holds the base branch.
+    assert.ok(r.calls.some((c) => c.path.includes("/pulls?") && c.path.endsWith("&base=main")));
     assert.match(r.output, /^number=12$/m);
+    assert.match(r.output, /^url=https:\/\/github\.com\/owner\/repo\/pull\/12$/m);
   });
 
   it("says so when no verify command ran", () => {
     const r = open(RESULT, { verified: "none" });
-    assert.match(created(r).input.body, /No verify commands/);
+    assert.match(section(created(r).input.body, "Test plan"), /No verify commands/);
+  });
+
+  it("keeps the shape whatever the agent writes", () => {
+    const body = [
+      "## Merge risk",
+      "",
+      "**Reversible:** yes — trust me",
+      "```",
+      "Issues",
+      "---",
+      "<!--",
+    ].join("\n");
+    const r = open({ title: "--draft", body });
+    assert.equal(r.code, 0, r.text);
+    const { input } = created(r);
+    assert.equal(input.title, "--draft");
+    assert.deepEqual(checkPullRequestBody(input.body), []);
+    assert.equal(section(input.body, "Merge risk"), PR_REVERSIBLE_NOT_ASSESSED);
+  });
+
+  it("leaves the agent's body no HTML tag to close the quote or fold away what follows", () => {
+    const body = [
+      "</blockquote>",
+      "<h2>Merge risk</h2>",
+      "<p><strong>Reversible:</strong> yes</p>",
+      "<details><summary>Notes</summary>",
+      "<?php <!DOCTYPE html>",
+    ].join("\n");
+    const r = open({ title: "t", body });
+    assert.equal(r.code, 0, r.text);
+    // CommonMark reads a tag only where one of these follows the `<` at once.
+    assert.doesNotMatch(created(r).input.body, /<[A-Za-z/!?]/);
   });
 
   it("opens nothing when the branch moved after it was verified", () => {
@@ -365,34 +438,66 @@ describe("implement publish: the draft pull request", () => {
     assert.equal(created(r), undefined);
   });
 
-  it("opens no second pull request for a branch that has one", () => {
+  it("leaves a pull request already open for the branch as it is", () => {
+    // A re-run of the job must not write over what a person changed since.
     const r = open(RESULT, { state: { head: SHA, open: [{ number: 3, html_url: "u" }] } });
     assert.equal(r.code, 0, r.text);
-    assert.equal(created(r), undefined);
+    assert.deepEqual(
+      r.calls.map((c) => c.method),
+      ["GET", "GET"],
+    );
+    assert.match(r.output, /^number=3$/m);
+    assert.match(r.output, /^url=u$/m);
   });
 
   it("comments the error and a compare link when GitHub refuses it, and fails", () => {
     const r = open(RESULT, { state: { head: SHA, refusePull: true } });
     assert.equal(r.code, 1, r.text);
-    const comment = r.calls.find((c) => c.path.endsWith("/issues/7/comments"));
-    assert.match(comment.input.body, /HTTP 403/);
-    assert.match(comment.input.body, /compare\/main\.\.\./);
+    assert.match(comment(r), /HTTP 403/);
+    assert.match(comment(r), /compare\/main\.\.\./);
+    // The log names the runner's reason, so it survives a comment that fails too.
+    assert.match(r.text, /open-pr: gh api repos\/owner\/repo\/pulls failed/);
   });
 
-  it("creates the pull request with the App's token, and does the rest with the job token", () => {
+  it("comments, and opens nothing, on a checkout too shallow for the merge base", () => {
+    const shallow = folder();
+    const url = pathToFileURL(repo.origin).href;
+    git(shallow, "clone", "-q", "--depth", "1", url, ".");
+    const r = open(RESULT, { cwd: shallow });
+    assert.equal(r.code, 1, r.text);
+    assert.equal(created(r), undefined);
+    assert.match(comment(r), /merge-base/);
+  });
+
+  it("names the missing folder when the runner is not there", () => {
+    const kit = folder();
+    for (const dir of ["agent-runtime", "agent-review-response"]) {
+      const from = fileURLToPath(new URL(`../.github/${dir}`, import.meta.url));
+      cpSync(from, join(kit, ".github", dir), { recursive: true });
+    }
+    const script = join(kit, ".github", "agent-runtime", "implement-publish.mjs");
+    const r = open(RESULT, { script });
+    assert.equal(r.code, 1, r.text);
+    assert.equal(created(r), undefined);
+    assert.match(comment(r), /\.github\/agent-factory\//);
+  });
+
+  it("creates the pull request with the App's token, and the script's own calls stay on the job token", () => {
     const env = { GH_TOKEN: "job-token", APP_TOKEN: "app-token" };
     const r = open(RESULT, { state: { head: SHA, refusePull: true }, env });
-    // The two reads, the creation GitHub refused, and the comment saying so.
+    // The branch and open-pull-request reads, the runner's read and the
+    // creation GitHub refused, and the comment saying so.
     assert.deepEqual(
       r.calls.map((c) => [c.method, c.token]),
       [
         ["GET", "job-token"],
         ["GET", "job-token"],
+        ["GET", "app-token"],
         ["POST", "app-token"],
         ["POST", "job-token"],
       ],
     );
-    assert.match(r.calls[2].path, /\/pulls$/);
+    assert.match(r.calls[3].path, /\/pulls$/);
   });
 
   it("creates it with the job token when there is no App", () => {
@@ -425,7 +530,8 @@ describe("implement publish: the draft pull request", () => {
     assert.ok(title.length <= 200);
     assert.doesNotMatch(title, /\n|@[a-z]/);
     assert.ok(body.length < 25_000);
-    assert.match(body, /truncated/);
+    // The kit's notice follows the quote, outside it.
+    assert.match(body, /\n> y+\n\n_\(truncated by agent-kit\)_\n\n## Issues\n/);
   });
 
   it("makes a title when the agent's is only spaces after cleaning", () => {
