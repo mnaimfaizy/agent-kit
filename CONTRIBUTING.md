@@ -8,7 +8,7 @@ Requirements: [uv](https://docs.astral.sh/uv/) ≥ 0.9, Node.js ≥ 22 (`.nvmrc`
 
 ```bash
 uv sync                      # Python 3.12 venv + pytest, pyyaml, ruff, pre-commit
-npm ci                       # prettier
+npm ci                       # prettier and playwright (browser setup under Checks)
 uv run pre-commit install    # run the lint hooks on every commit
 ```
 
