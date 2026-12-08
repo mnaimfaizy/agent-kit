@@ -562,7 +562,7 @@ def pr_body(tag: str, old: str, notes: Path) -> str:
     return "\n".join(f"## {title}\n\n{text}\n" for title, text in sections.items())
 
 
-def open_pull_request(base: str, branch: str, title: str, body: str) -> None:
+def open_pull_request(base: str, branch: str, title: str, body: str, force_with_lease: bool) -> None:
     """Push `branch` and open its pull request, or update the open one, through the Kit-owned runner."""
     require_gh("open the pull request")
     merge_base = git("merge-base", f"refs/remotes/{REMOTE}/{base}", "HEAD")
@@ -571,6 +571,8 @@ def open_pull_request(base: str, branch: str, title: str, body: str) -> None:
         write_file(body_file, body)
         command = ["pr", "open", "--repo", repo_slug(), "--base", base, "--title", title]
         command += ["--body-file", str(body_file), "--merge-base", merge_base]
+        if force_with_lease:
+            command.append("--force-with-lease")
         try:
             done = run_pr_runner(command)
         except FileNotFoundError:
@@ -579,11 +581,11 @@ def open_pull_request(base: str, branch: str, title: str, body: str) -> None:
             ) from None
     if done.returncode != 0:
         said = done.stderr.strip() or done.stdout.strip()
-        hint = ""
-        if "--force-with-lease" in said:
-            hint = f"\nAfter a rebase: git push --force-with-lease {REMOTE} {branch}, then re-run."
-        raise ReleaseError(f"The Kit-owned runner opened no pull request.\n{said}{hint}")
-    print(done.stdout.strip())
+        raise ReleaseError(f"The Kit-owned runner opened no pull request.\n{said}")
+    said = done.stdout.strip()
+    print(said)
+    if said.startswith("Updated "):
+        print("Its title and body were replaced with this script's.")
     # The runner's push sets no upstream; a later `git push` or `git pull` here needs one.
     git("branch", "--quiet", f"--set-upstream-to={REMOTE}/{branch}", branch, check=False)
 
@@ -741,7 +743,7 @@ def prepare(args: argparse.Namespace) -> int:
             git("commit", "--quiet", "-m", title)
             print(f"Committed: {title}")
     if args.open_pr:
-        open_pull_request(base, branch, title, pr_body(tag, old, notes))
+        open_pull_request(base, branch, title, pr_body(tag, old, notes), args.force_with_lease)
         return 0
     if args.push:
         git("push", "--quiet", "--set-upstream", REMOTE, f"refs/heads/{branch}")
@@ -752,7 +754,8 @@ def prepare(args: argparse.Namespace) -> int:
     for note in notes_for_author:
         print(f"  - {note}")
     if not args.push:
-        print("\nNext, once you have reviewed `git diff`, re-run with --open-pr. It commits what is left and opens the")
+        again = "--open-pr" + (f" --from {args.from_tag}" if args.from_tag else "")
+        print(f"\nNext, once you have reviewed `git diff`, re-run with {again}. It commits what is left and opens the")
         print(
             "pull request through the Kit-owned runner (node cli/bin/agent-kit.mjs pr open), which pushes the branch."
         )
@@ -1076,6 +1079,11 @@ def parser() -> argparse.ArgumentParser:
         "--open-pr",
         action="store_true",
         help="commit, then push and open the pull request through the Kit-owned runner (needs gh and Node)",
+    )
+    prep.add_argument(
+        "--force-with-lease",
+        action="store_true",
+        help="with --open-pr: after a rebase, let the runner replace commits this branch once held",
     )
     prep.add_argument("--allow-private-email", action="store_true", help="commit with a non-noreply address")
 

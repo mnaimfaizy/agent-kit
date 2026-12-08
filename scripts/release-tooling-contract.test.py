@@ -568,9 +568,35 @@ def test_open_pr_reports_why_the_runner_opened_nothing() -> None:
         code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")
         assert code == 1 and "The Kit-owned runner opened no pull request" in out, out
         assert "has commits this branch does not" in out
-        # release.py has no --force-with-lease flag, so it says what to do instead.
-        assert "git push --force-with-lease origin chore/release-v1.0.0-beta.2" in out
+        # No bare `git push` is suggested: its lease would trust what the runner has just fetched.
+        assert "run again with --force-with-lease" in out and "git push" not in out
+        # The flag keeps the runner's guard: commits this branch never held are not replaced.
+        theirs = g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2")
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr", "--force-with-lease")
+        assert code == 1 and "someone else pushed" in out, out
+        assert g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2") == theirs
         assert fake.pr_writes == []
+
+
+def test_open_pr_replaces_a_rebased_branch_only_with_force_with_lease() -> None:
+    with sandbox() as fake:
+        finished_notes()
+        assert run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")[0] == 0
+        fake.open_pr = True
+        g("commit", "-q", "--amend", "-m", "chore: amended")
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr")
+        assert code == 1 and "run again with --force-with-lease" in out, out
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--open-pr", "--force-with-lease")
+        assert code == 0, out
+        assert "Its title and body were replaced" in out
+        assert g("ls-remote", "--heads", "origin", "chore/release-v1.0.0-beta.2").startswith(g("rev-parse", "HEAD"))
+
+
+def test_the_next_step_keeps_a_from_tag() -> None:
+    # Without it, `--open-pr` would name another previous tag in the pull request's body.
+    with sandbox():
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2", "--from", "v1.0.0-beta.1")
+        assert code == 0 and "re-run with --open-pr --from v1.0.0-beta.1." in out, out
 
 
 def test_open_pr_needs_node_and_a_signed_in_gh() -> None:
