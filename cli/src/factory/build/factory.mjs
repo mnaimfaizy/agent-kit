@@ -12,11 +12,12 @@
 //      Allowed paths and pushes, the pull request gets `Closes #n` and the Rulings
 //      block, a reply goes to a review thread. A refused entry comes back in the next
 //      Snapshot with its reason and is never an Attempt. The pull request is written
-//      through the Kit-owned runner (ADR 0050), whose refusal comes back the same way,
-//      and the engine tries the write again on every pump until one holds.
+//      through the Kit-owned runner (ADR 0050), whose refusal comes back the same way.
+//      A failed `gh` call is tried again on every pump; any other refusal after a new push.
 //   4. the Stage ends on the `result` entry:
 //        done       a verified head: pushed, a pull request that closes the issue, green
-//                   CI on that head, and the re-gate passed (the engine re-reads it all)
+//                   CI on that head, the re-gate passed (the engine re-reads it all), and no
+//                   pull request write the runner refused is pending
 //        questions  a Decision Request tagged with the Claim; the sweep releases the
 //                   Claim `question`, which is not an Attempt
 //        failed, or no result at all    a build-failed note: one failed Attempt
@@ -141,7 +142,8 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
       rulings: [],
       delegations: new Map(),
       pushedHead: null,
-      // The entry whose pull request write the runner refused, until a write holds.
+      written: false,
+      // The pull request write the runner refused, until one holds: `{ from, record, passing, head }`.
       unwritten: null,
       result: null,
       regate: "",
@@ -254,21 +256,36 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
           ...text,
         });
         state.unwritten = null;
+        state.written = true;
       } catch (error) {
         if (!(error instanceof PullRequestRefusal)) throw error;
         // The body on GitHub may now lack a Ruling, so no head verifies until a write holds.
-        state.unwritten = from;
-        refuse(from, `${error.message}; the engine tries again on its next pump`);
+        // Only a failed `gh` call can clear with nothing changed.
+        const passing = error.message.startsWith("gh ");
+        const when = passing ? "on its next pump" : "after a new push or `pr` entry";
+        const reason = `${error.message}; the engine tries again ${when}`;
+        const listed = state.unwritten?.record;
+        const record = listed?.reason === reason ? listed : refuse(from, reason);
+        state.unwritten = { from, record, passing, head: state.pushedHead };
       }
     };
 
     const retryPullWrite = () => {
-      if (state.unwritten) syncPullBody(state.pullText, state.unwritten);
+      const pending = state.unwritten;
+      if (!pending) return;
+      // One record, listed for as long as the write is pending.
+      pending.record.sweep = state.sweep;
+      if (!pending.passing && pending.head === state.pushedHead) return;
+      // A rewrite waits for its pull request: closed or retargeted, the runner would open another.
+      if (state.written && readPull()?.base !== base.branch) return;
+      syncPullBody(state.pullText, pending.from);
     };
 
     const refuse = ({ index, kind, file }, reason) => {
-      state.refusals.push({ index, kind, reason, sweep: state.sweep, file });
+      const record = { index, kind, reason, sweep: state.sweep, file };
+      state.refusals.push(record);
       ctx.log?.(`#${issueNumber} outbox ${file} refused: ${reason}`);
+      return record;
     };
 
     /** Reads each new Outbox entry, checks it and acts on what it accepts. */
@@ -381,8 +398,8 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
             break;
         }
       }
-      // The pull request: opened by a `pr` entry, and its body rebuilt (Closes #n and the
-      // Rulings block) whenever either changes.
+      // The pull request: opened by a `pr` entry, and rewritten (title, and the body with
+      // Closes #n and the Rulings block) on a later one or a Ruling.
       if (prText && state.pushedHead !== null) syncPullBody(prText.text, prText.from);
       else if (ruled && state.pullText && readPull()) syncPullBody(state.pullText, ruled);
       else retryPullWrite();

@@ -127,6 +127,7 @@ export function createBuildHost(ctx) {
         number: found.number,
         url: found.html_url,
         head: found.head.sha,
+        base: found.base?.ref,
         state: "OPEN",
         body: found.body ?? "",
         ci,

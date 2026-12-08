@@ -62,12 +62,21 @@ function setup({
 
 test("the open pull request carries its head, its body and the rollup of its checks", () => {
   const { host } = setup({
-    pulls: [{ number: 9, html_url: "u", body: "Closes #7", head: { sha: "2".repeat(40) } }],
+    pulls: [
+      {
+        number: 9,
+        html_url: "u",
+        body: "Closes #7",
+        head: { sha: "2".repeat(40) },
+        base: { ref: "main" },
+      },
+    ],
   });
   const pull = host.pull("factory/7/attempt-1");
   assert.equal(pull.number, 9);
   assert.equal(pull.ci, "SUCCESS");
   assert.equal(pull.head, "2".repeat(40));
+  assert.equal(pull.base, "main");
   assert.equal(setup().host.pull("factory/7/attempt-1"), null);
 });
 

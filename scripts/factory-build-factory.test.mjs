@@ -86,6 +86,7 @@ function world({ ci = "PENDING" } = {}) {
         number: 9,
         url: "https://github.com/o/r/pull/9",
         head: HEAD,
+        base: "main",
         state: "OPEN",
         body: p.body,
         checks: [],
@@ -257,29 +258,37 @@ test("a Ruling made after the pull request is opened rebuilds its body", async (
 
 /**
  * The world's pull request written by the real host, so by the Kit-owned runner, over a fake `gh`
- * and `git`. `w.mergeBase` is what git says the head's merge base with the Stage's base is.
+ * and `git`. `w.mergeBase` is what git says the head's merge base with the Stage's base is,
+ * `w.proofs` counts those asks, and `w.ghDown` makes GitHub refuse every write.
  */
 function throughTheRunner(w) {
   w.api = [];
   w.mergeBase = BASE;
+  w.proofs = 0;
+  w.ghDown = false;
   const real = createBuildHost({
     repo: "o/r",
     issue: 7,
     identity: "bot",
     tracker: {},
     fsx: w.host.fs,
-    git: (args) => ({
-      status: 0,
-      stdout: args[0] === "merge-base" ? `${w.mergeBase}\n` : "1\n",
-      stderr: "",
-    }),
+    git: (args) => {
+      if (args[0] === "merge-base") w.proofs += 1;
+      return {
+        status: 0,
+        stdout: args[0] === "merge-base" ? `${w.mergeBase}\n` : "1\n",
+        stderr: "",
+      };
+    },
     gh: (args, input) => {
       if (input === undefined) {
-        return { status: 0, stdout: JSON.stringify(w.pull ? [{ number: 9 }] : []), stderr: "" };
+        const found = w.pull?.base === "main" ? [{ number: 9 }] : [];
+        return { status: 0, stdout: JSON.stringify(found), stderr: "" };
       }
+      if (w.ghDown) return { status: 1, stdout: "", stderr: "502" };
       const { title, body } = JSON.parse(input);
       w.api.push({ method: args[1] === "-X" ? args[2] : "POST", title, body });
-      w.pull = { number: 9, head: HEAD, state: "OPEN", checks: [], ...w.pull, body };
+      w.pull = { number: 9, head: HEAD, base: "main", state: "OPEN", checks: [], ...w.pull, body };
       return { status: 0, stdout: JSON.stringify({ number: 9 }), stderr: "" };
     },
   });
@@ -365,21 +374,30 @@ test("a pull request whose last rewrite the runner refused is no verified head",
   assert.equal(out.outcome, "failed");
 });
 
-test("the engine tries a refused write again, with no new entry", async () => {
+const refusalsOf = (w, kind) =>
+  JSON.parse(w.files.get(`${SNAP}/snapshot.json`)).refusals.filter((r) => r.kind === kind);
+
+/** Opens the pull request, then has `refuse` break the write a Ruling asks for. */
+async function refusedRewrite(w, refuse) {
+  await waitFor(w, 1);
+  write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
+  write(w, { kind: "pr", title: "t", body: "b" });
+  await waitFor(w, 3);
+  refuse();
+  write(w, RULING);
+  await waitFor(w, 5);
+}
+
+test("a write GitHub refused is tried again on every pump, and listed once", async () => {
   const w = throughTheRunner(world({ ci: "SUCCESS" }));
   const { out } = await run(w, async () => {
-    await waitFor(w, 1);
-    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: HEAD });
-    write(w, { kind: "pr", title: "t", body: "b" });
-    await waitFor(w, 3);
-    w.mergeBase = "3".repeat(40);
-    write(w, RULING);
-    await waitFor(w, 12);
-    // Still refused, so still listed, long after the five sweeps one refusal lasts.
-    const facts = JSON.parse(w.files.get(`${SNAP}/snapshot.json`));
-    assert.ok(facts.refusals.some((r) => r.kind === "ruling" && /tries again/.test(r.reason)));
-    w.mergeBase = BASE;
+    await refusedRewrite(w, () => (w.ghDown = true));
     await waitFor(w, 14);
+    // Long after the five sweeps one refusal lasts, still there, and still one.
+    assert.equal(refusalsOf(w, "ruling").length, 1);
+    assert.match(refusalsOf(w, "ruling")[0].reason, /gh api .* failed; the engine tries again/);
+    w.ghDown = false;
+    await waitFor(w, 16);
     write(w, { kind: "result", result: "done", head: HEAD, regate: "passed" });
     return 0;
   });
@@ -390,6 +408,46 @@ test("the engine tries a refused write again, with no new entry", async () => {
     parseRulingsBlock(w.api[1].body).map((r) => r.id),
     ["R1"],
   );
+});
+
+test("a write the runner's own checks refused waits for a new push, and is listed once", async () => {
+  const w = throughTheRunner(world({ ci: "SUCCESS" }));
+  const next = "4".repeat(40);
+  const { out } = await run(w, async () => {
+    await refusedRewrite(w, () => (w.mergeBase = "3".repeat(40)));
+    const proofs = w.proofs;
+    await waitFor(w, 14);
+    assert.equal(w.proofs, proofs, "nothing it depends on changed, so it is not run again");
+    assert.equal(refusalsOf(w, "ruling").length, 1);
+    w.mergeBase = BASE;
+    write(w, { kind: "push", bundle: "good.bundle", base: BASE, head: next });
+    await waitFor(w, 16);
+    assert.equal(w.api.length, 2);
+    w.pull.head = next;
+    write(w, { kind: "result", result: "done", head: next, regate: "passed" });
+    return 0;
+  });
+  assert.ifError(w.chiefError);
+  assert.equal(out.outcome, "done", w.comments.join("|"));
+});
+
+test("a retried rewrite opens no second pull request when the first was closed or retargeted", async () => {
+  for (const change of [(w) => (w.pull = null), (w) => (w.pull.base = "release")]) {
+    const w = throughTheRunner(world());
+    await run(w, async () => {
+      await refusedRewrite(w, () => (w.ghDown = true));
+      change(w);
+      w.ghDown = false;
+      await waitFor(w, 10);
+      write(w, { kind: "result", result: "failed" });
+      return 0;
+    });
+    assert.ifError(w.chiefError);
+    assert.deepEqual(
+      w.api.map((c) => c.method),
+      ["POST"],
+    );
+  }
 });
 
 test("result: questions ends the Stage as a Decision Request tied to the Claim, released as a done run, never a failure", async () => {
