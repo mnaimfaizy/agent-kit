@@ -8,6 +8,7 @@ agent ran.
 Two seams: the workflow parsed as YAML, and a step's own script, run under bash.
 """
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -153,7 +154,8 @@ def test_both_issue_publish_routes_use_the_same_triage_contract() -> None:
     assert "git " not in direct["run"]
     names = [s.get("name") for s in steps()]
     assert names.index("Choose how the planner runs") < names.index("Run planner (Claude Code)")
-    assert 'node "$RUNNER_TEMP/plan-comment.mjs" publish' in direct["run"]
+    assert 'node "$PUBLISHER" publish' in direct["run"]
+    assert direct["env"]["PUBLISHER_SHA256"] == "${{ steps.path.outputs.publisher_sha256 }}"
     assert "## Agent plan: questions" in step("Build planner brief with fenced untrusted issue text")["run"]
     inputs = workflow()[True]["workflow_call"]["inputs"]
     dogfood = workflow(WORKFLOWS / "dogfood-agent-pipeline.yml")["jobs"]["plan"]["with"]
@@ -238,7 +240,10 @@ def test_the_kits_claude_code_plan_waits_for_the_trusted_commit_to_hold_the_stag
     for has_stage in (True, False):
         r, out = run_choice("claude-code", has_stage=has_stage)
         assert r.returncode == 0, r.stdout + r.stderr
-        assert out == {"launcher": str(has_stage).lower(), "trusted_sha": "c" * 40}
+        expected = {"launcher": str(has_stage).lower(), "trusted_sha": "c" * 40}
+        if not has_stage:
+            expected["publisher_sha256"] = hashlib.sha256(b"trusted publisher\n").hexdigest()
+        assert out == expected
     # A Consumer on claude-code stays on the action, whatever the commit holds.
     r, out = run_choice("claude-code", launcher="false")
     assert r.returncode == 0 and out["launcher"] == "false", r.stdout
@@ -255,6 +260,43 @@ def test_the_fallback_to_the_action_warns_of_the_documented_level() -> None:
     assert f"> [!WARNING]\n> {warning}" in r.summary
     r, _ = run_choice("claude-code")
     assert "Support Level" not in r.stdout + r.summary
+
+
+def test_direct_publish_checks_the_staged_publisher_before_writing() -> None:
+    good = hashlib.sha256(b"trusted publisher\n").hexdigest()
+    for contents, expected_hash, publishes in (
+        ("trusted publisher\n", good, True),
+        ("different bytes\n", good, False),
+        (None, good, False),
+        ("trusted publisher\n", "", False),
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            if contents is not None:
+                (root / "plan-comment.mjs").write_text(contents, encoding="utf-8", newline="\n")
+            (root / "agent-plan.md").write_text("## Agent plan\nExample plan.\n", encoding="utf-8")
+            script = root / "step.sh"
+            script.write_text(
+                'node() { echo "publisher called"; }\ngh() { echo "gh called"; }\n'
+                + step("Post trusted plan comment")["run"],
+                encoding="utf-8",
+                newline="\n",
+            )
+            env = {
+                **os.environ,
+                **dict.fromkeys(step("Post trusted plan comment")["env"], "test"),
+                "PUBLISHER_SHA256": expected_hash,
+                "RUNNER_TEMP": root.as_posix(),
+                "GITHUB_WORKSPACE": root.as_posix(),
+            }
+            result = subprocess.run(
+                [bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False
+            )
+            assert result.returncode == (0 if publishes else 1), result.stdout + result.stderr
+            assert ("publisher called" in result.stdout) is publishes
+            assert "gh called" not in result.stdout
+            if not publishes:
+                assert "Plan publisher integrity check failed" in result.stdout
 
 
 def test_a_run_without_the_publish_script_fails_before_the_agent() -> None:

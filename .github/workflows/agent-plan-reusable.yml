@@ -371,6 +371,8 @@ jobs:
             # Stage the publisher from the trusted checkout before the agent runs.
             git show "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" > "$RUNNER_TEMP/plan-comment.mjs"
             chmod a-w "$RUNNER_TEMP/plan-comment.mjs"
+            PUBLISHER_SHA256="$(sha256sum < "$RUNNER_TEMP/plan-comment.mjs" | cut -d' ' -f1)"
+            echo "publisher_sha256=$PUBLISHER_SHA256" >> "$GITHUB_OUTPUT"
           fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
           echo "trusted_sha=$TRUSTED_SHA" >> "$GITHUB_OUTPUT"
@@ -602,6 +604,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
           MARKER: ${{ inputs.planner_marker }}
+          PUBLISHER_SHA256: ${{ steps.path.outputs.publisher_sha256 }}
           NEEDS_TRIAGE: ${{ inputs.needs_triage_label }}
           NEEDS_INFO: ${{ inputs.needs_info_label }}
           READY_FOR_AGENT: ${{ inputs.ready_for_agent_label }}
@@ -610,13 +613,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          PUBLISHER="$RUNNER_TEMP/plan-comment.mjs"
+          if [ -z "$PUBLISHER_SHA256" ] || ! ACTUAL="$(sha256sum < "$PUBLISHER" | cut -d' ' -f1)" || [ "$ACTUAL" != "$PUBLISHER_SHA256" ]; then
+            echo "::error title=Plan publisher integrity check failed::The staged publisher is missing or does not match the trusted copy."
+            exit 1
+          fi
           PLAN="$GITHUB_WORKSPACE/agent-plan.md"
           if [ ! -s "$PLAN" ]; then
             gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
               --body "Planner failed: no plan was written. See the workflow run for detail."
             exit 1
           fi
-          node "$RUNNER_TEMP/plan-comment.mjs" publish --issue "$ISSUE" --marker "$MARKER" --result "$PLAN" \
+          node "$PUBLISHER" publish --issue "$ISSUE" --marker "$MARKER" --result "$PLAN" \
             "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT" \
             "--ready-for-human=$READY_FOR_HUMAN" "--wontfix=$WONTFIX"
 
