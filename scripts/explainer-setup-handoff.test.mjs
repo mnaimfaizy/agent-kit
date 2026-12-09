@@ -50,6 +50,8 @@ test("every citation on the page still has its anchored text", () => {
 /** Each manifest key, read from the source it names. */
 async function factsFromSource() {
   const carry = await imp("cli/src/stage/implement/carry.mjs");
+  const implement = await imp("cli/src/stage/implement.mjs");
+  const claudeCode = await imp("cli/src/harness/claude-code.mjs");
   const carryText = src("cli/src/stage/implement/carry.mjs");
   const sandboxText = src("cli/src/stage/implement/sandbox.mjs");
   // Not exported: the setup shell, the log tail and the path pattern are read as text.
@@ -65,6 +67,11 @@ async function factsFromSource() {
     setupShell: shell ? shell[1] : "not found in sandbox.mjs",
     setupLogTailBytes: tail ? Number(tail[1].replaceAll("_", "")) : null,
     setupPathPattern: pattern ? pattern[1] : "not found in carry.mjs",
+    implementResultMaxBytes: implement.MAX_RESULT_BYTES,
+    implementBundleMaxBytes: implement.MAX_BUNDLE_BYTES,
+    implementResultPath: implement.RESULT_PATH,
+    implementPromptPath: implement.PROMPT_PATH,
+    claudeCodeWebTools: [...claudeCode.WEB_TOOLS],
   };
 }
 

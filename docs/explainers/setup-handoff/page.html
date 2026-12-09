@@ -34,8 +34,28 @@
           <button id="theme" class="t js-only" type="button">Theme: auto</button>
         </div>
         <p class="question">
-          Why does setup run in a container of its own while the agent starts in a fresh one, and
-          exactly what may pass from the first to the second, and how?
+          In a real implement run, what goes into the setup container, what goes into the agent's
+          container (and how Claude Code turns that into commits and a result), and exactly what
+          passes between them and back out?
+        </p>
+        <p class="example-note">
+          <strong>The worked run, an example:</strong> issue #123 "Add a --json flag to the status
+          command" (invented), harness <code>claude-code</code> with an API key;
+          <code>setup_commands: npm ci</code>, <code>setup_registries: registry.npmjs.org</code>,
+          <code>setup_paths: /root/.cache/ms-playwright</code>,
+          <code>verify_commands: npm test</code>.
+        </p>
+        <p class="scope-note">
+          <strong>Where this applies.</strong> On the implement Stage, <code>claude-code</code> runs
+          on the Launcher only in Agent-kit's own repository and in the Factory's build Stage; in
+          any other repository it runs on <code>claude-code-action</code>, and none of this page
+          applies there. <code>codex</code>, <code>gemini</code>, <code>antigravity</code> and
+          <code>cursor</code> always run the Launcher. So the example is Claude Code in Agent-kit's
+          own repository, on the same Launcher path every other harness takes
+          (<code>.github/workflows/agent-implement-reusable.yml:256-261</code>,
+          <code>.github/workflows/agent-implement-reusable.yml:457-468</code>,
+          <code>.github/workflows/agent-implement-reusable.yml:5-17</code>,
+          <code>.github/workflows/agent-implement-reusable.yml:32-35</code>).
         </p>
         <p class="zoom-note">
           A zoom into the setup chapter of
@@ -55,24 +75,34 @@
                 class="stage"
                 role="group"
                 tabindex="0"
-                aria-label="Stage: the setup container, the Launcher on the host, and the agent's container, with no edge between the two containers"
+                aria-label="Stage: GitHub and the trusted jobs, the Launcher on the launch job's runner, the setup container and the agent's container, with no edge between the two containers"
                 aria-describedby="story-desc"
               >
                 <desc id="story-desc">
-                  Three zones. The Launcher runs on the host and holds the copy of the checkout's
-                  commit (its instruction files from the trusted commit) and the checker. The setup
-                  container and the agent's container are both started from the same Sandbox image.
-                  Each container has one edge, to the Launcher: docker exec or sbx exec with tar.
-                  There is no edge between the two containers: everything that crosses goes up to
-                  the Launcher as one archive, is checked there, and comes down. The setup container
-                  is removed before the agent's container exists. Each container shows a tally of
-                  seven example things setup wrote, and in the agent's container whether each
-                  arrived, was replaced or did not cross. Arrow keys step through the story while
-                  focus is inside it.
+                  Four zones. GitHub and the trusted jobs hold the issue, the Verified plan, the
+                  launch job and the jobs that publish, verify and open the draft pull request. The
+                  launch job runs the Launcher on its runner, handing it files and flags, and takes
+                  two files back as an artifact; there is no edge from GitHub to either container.
+                  The Launcher holds the copy of the checkout's commit (its instruction files from
+                  the trusted commit), the checker, the model key in its model proxy, and the
+                  outputs. The setup container and the agent's container are both started from the
+                  same Sandbox image. Each container has one edge, to the Launcher: docker exec or
+                  sbx exec with tar. There is no edge between the two containers: everything that
+                  crosses goes up to the Launcher as one archive, is checked there, and comes down.
+                  The setup container is removed before the agent's container exists. Each container
+                  shows a tally of seven example things setup wrote, and in the agent's container
+                  whether each arrived, was replaced or did not cross. The agent's container also
+                  shows what is copied into /agent-kit/in, Claude Code's state, and /agent-kit/out.
+                  Arrow keys step through the story while focus is inside it.
                 </desc>
               </svg>
             </div>
             <ul class="legend" aria-label="Legend">
+              <li>
+                <svg width="34" height="10" aria-hidden="true">
+                  <line class="l-job" x1="0" y1="5" x2="34" y2="5" /></svg
+                >the launch job runs the Launcher on its runner
+              </li>
               <li>
                 <svg width="34" height="10" aria-hidden="true">
                   <line class="l-exec-idle" x1="0" y1="5" x2="34" y2="5" /></svg
@@ -141,7 +171,8 @@
             container from the setup container, it must travel inside <code>carryOut</code>'s
             archive and pass <code>checkCarry</code> on the host. A mount,
             <code>docker commit</code>, <code>docker cp</code>, or a second copy is a new edge on
-            this page, and this page has none.
+            this page, and this page has none. Text from the issue or the plan may reach the agent's
+            container only inside the brief, and never the setup container.
           </p>
         </section>
 
@@ -193,7 +224,7 @@
                 class="stage"
                 role="group"
                 tabindex="0"
-                aria-label="Sandbox stage: the same three zones, replaying the handoff for the path you check"
+                aria-label="Sandbox stage: the Launcher and the two containers, replaying the handoff for the path you check"
                 aria-describedby="sb-desc"
               >
                 <desc id="sb-desc">
@@ -215,6 +246,27 @@
               Expand all
             </button>
           </div>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-who"
+              >
+                Who sees what
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-who">
+              <p class="note">
+                In the worked run. The brief, the plan and the caller key are copied into the
+                agent's container only after the setup container is gone, so none of them reaches
+                setup.
+              </p>
+              <!--MATRIX-->
+            </div>
+          </section>
 
           <section class="ref-panel">
             <h3>
@@ -631,8 +683,13 @@
                   does not cover it (<code>cli/src/deep-scan/lifecycle.mjs:293-296</code>).
                 </li>
                 <li>
-                  Not the rest of the sandbox: network isolation, the relay and the model proxy are
-                  on <a href="launcher-sandbox.html">The Launcher's sandbox</a>.
+                  Not the rest of the sandbox: network isolation, the relay and the model proxy's
+                  internals are on <a href="launcher-sandbox.html">The Launcher's sandbox</a>.
+                </li>
+                <li>
+                  Not the planner, the publish job's validation rules or the verify job's internals:
+                  one beat each here; see
+                  <code>docs/plan-implement-review.md</code>.
                 </li>
               </ul>
             </div>
@@ -667,6 +724,10 @@
                   python images.
                 </li>
                 <li>The sandbox section is a model of the path rules, not the Launcher.</li>
+                <li>
+                  Issue #123 and its inputs are an example. Each model call goes through the model
+                  proxy; the stage draws that round trip once (beat 7.4), standing for every call.
+                </li>
               </ul>
             </div>
           </section>

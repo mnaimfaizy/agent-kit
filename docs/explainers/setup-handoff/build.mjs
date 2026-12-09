@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CHECKS, DATA, MANIFEST, WRITES } from "./data.mjs";
+import { CHECKS, DATA, MANIFEST, MATRIX, WRITES } from "./data.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const PAGE = join(here, "..", "setup-handoff.html");
@@ -92,7 +92,7 @@ const zoneH = (id) => {
 };
 const layout = new Function(`${layoutSrc}; return layout;`)();
 const FL = layout(1240, zoneH);
-let fb = `<svg viewBox="0 0 ${FL.W} ${FL.H}" role="img" aria-label="Static diagram: the setup container and the agent's container, each joined only to the Launcher between them, with no edge between the two containers" aria-describedby="fallback-desc"><desc id="fallback-desc">The Launcher, on the host, sits between the two containers. Each container is joined to the Launcher by docker exec or sbx exec with tar. There is no edge between the setup container and the agent's container: what crosses goes to the Launcher as one archive, is checked there, and goes down to the fresh container. The setup container is removed before the agent's container starts.</desc>\n`;
+let fb = `<svg viewBox="0 0 ${FL.W} ${FL.H}" role="img" aria-label="Static diagram: GitHub and the trusted jobs above the Launcher; the setup container and the agent's container, each joined only to the Launcher, with no edge between the two containers" aria-describedby="fallback-desc"><desc id="fallback-desc">GitHub's launch job runs the Launcher on its runner and takes two files back as an artifact; no edge runs from GitHub to either container. The Launcher sits between the two containers. Each container is joined to the Launcher by docker exec or sbx exec with tar. There is no edge between the setup container and the agent's container: what crosses goes to the Launcher as one archive, is checked there, and goes down to the fresh container. The setup container is removed before the agent's container starts.</desc>\n`;
 for (const e of DATA.edges)
   fb += `<polyline class="edge k-${e.kind} s-idle" points="${FL.edges[e.id].pts.map((p) => p.join(",")).join(" ")}"/>\n`;
 const N = FL.noEdge;
@@ -136,8 +136,16 @@ for (const e of DATA.edges)
   fbList += `<li><strong>${esc(ZONE[e.a].label)} – ${esc(ZONE[e.b].label)}</strong>: ${esc(e.label)}. Beats: ${(beatsOnEdge[e.id] || ["none"]).join(", ")}.</li>`;
 for (const z of DATA.zones)
   if (beatsIn[z.id]) fbList += `<li>In ${esc(z.label)}: beats ${beatsIn[z.id].join(", ")}.</li>`;
-fbList +=
-  "<li>No edge exists between the setup container and the agent's container. The setup container is removed (beat 4.2) before the agent's container starts (beat 4.3).</li></ul>";
+const beatNo = (id) => {
+  let n = null;
+  DATA.chapters.forEach((ch, ci) =>
+    ch.beats.forEach((b, bi) => {
+      if (b.id === id) n = `${ci + 1}.${bi + 1}`;
+    }),
+  );
+  return n;
+};
+fbList += `<li>No edge exists between the setup container and the agent's container, or from GitHub to either. The setup container is removed (beat ${beatNo("remove-2")}) before the agent's container starts (beat ${beatNo("remove-3")}).</li></ul>`;
 
 // ---- State records ------------------------------------------------------------------------------
 let records = '<h4>State records</h4>\n<dl class="records">\n';
@@ -169,6 +177,16 @@ for (const [t, ...r] of CHECKS)
   checks += `<tr><td>${esc(t)}</td><td>${r.map(code).join(", ")}</td></tr>\n`;
 checks += "</tbody></table></div>";
 
+let matrix = `<div class="table-wrap"><table class="matrix"><thead><tr><th scope="col">What</th>${MATRIX.cols.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead><tbody>\n`;
+for (const r of MATRIX.rows)
+  matrix += `<tr><th scope="row">${esc(r.what)}</th>${r.cells
+    .map(
+      ([mark, note, rs]) =>
+        `<td class="${mark === "✓" ? "yes" : "no"}"><span class="mk">${mark}</span> ${esc(note)}<br />${rs.map(code).join(", ")}</td>`,
+    )
+    .join("")}</tr>\n`;
+matrix += "</tbody></table></div>";
+
 const list = (items) => `<p>${items.map(code).join(", ")}</p>`;
 const refusedSystem = list(MANIFEST.setupPathsRefusedSystem);
 const refusedHome = list(MANIFEST.setupPathsRefusedInHome);
@@ -188,6 +206,7 @@ const page = read("page.html")
   .replace("<!--RECORDS-->", () => records)
   .replace("<!--WRITES-->", () => writes)
   .replace("<!--CHECKS-->", () => checks)
+  .replace("<!--MATRIX-->", () => matrix)
   .replace("<!--PATTERN-->", () => esc(MANIFEST.setupPathPattern))
   .replace("<!--REFUSED-SYSTEM-->", () => refusedSystem)
   .replace("<!--REFUSED-HOME-->", () => refusedHome)

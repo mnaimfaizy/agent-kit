@@ -75,7 +75,9 @@
   }
   function zoneHFor(initial) {
     return function (id) {
-      var list = initial[id] || [];
+      // A zone this stage does not show (the sandbox has no GitHub zone) has no height.
+      if (!initial[id]) return 0;
+      var list = initial[id];
       var plain = list.filter(function (e) {
         return !e.tally;
       }).length;
@@ -226,6 +228,7 @@
     var gM = el("g", { class: "msgs" }, svg);
     this.drawNoEdge(gN);
     DATA.edges.forEach(function (e) {
+      if (!L.edges[e.id]) return;
       var p = L.edges[e.id],
         st = self.state.edges[e.id] || "idle";
       var cls = "edge k-" + e.kind + " s-" + st + (self.edge === e.id ? " now" : "");
@@ -238,7 +241,7 @@
       }
     });
     DATA.zones.forEach(function (z) {
-      self.drawZone(gZ, z);
+      if (L.zones[z.id]) self.drawZone(gZ, z);
     });
     if (this.msg) this.drawMsg(gM);
     if (refocus) {

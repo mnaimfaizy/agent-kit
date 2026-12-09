@@ -43,7 +43,9 @@ loads nothing, and its anchors, then runs this page's checker ([`docs/agents/exp
 
 3. **A manifest fact differs from its source.** Every key of `MANIFEST` in `data.mjs` except
    `sources` is read from the constant the test names for it. Fix the value in `data.mjs` and
-   every sentence on the page that states it.
+   every sentence on the page that states it. The implement Stage's keys (`implement*`,
+   `claudeCodeWebTools`) come from `IMPL` at the top of `data.mjs`, which the worked run's
+   captions and inspector entries read too: fix it there.
 4. **A manifest source cites a line that does not hold its constant.** Each entry of
    `MANIFEST.sources` is `path:line[-line] [CONSTANT]`, and the cited lines must contain that
    constant, or, where none is named, the manifest's string value itself. An anchor only records what a line says, so an anchor written from the wrong line

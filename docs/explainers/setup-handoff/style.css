@@ -1111,3 +1111,39 @@ td {
 .reading-test.near {
   margin-top: 20px;
 }
+/* The launch job's edge to the Launcher: solid, the one the story starts and ends on. */
+.edge.k-job {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.legend .l-job {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.example-note,
+.scope-note {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.scope-note {
+  padding: 8px 12px;
+  border-left: 3px solid var(--now);
+  background: var(--panel);
+  border-radius: 4px;
+}
+.matrix th[scope="row"] {
+  text-align: left;
+  white-space: nowrap;
+}
+.matrix td {
+  vertical-align: top;
+}
+.matrix td .mk {
+  font-weight: 700;
+}
+.matrix td.yes .mk {
+  color: var(--ok);
+}
+.matrix td.no .mk {
+  color: var(--bad);
+}

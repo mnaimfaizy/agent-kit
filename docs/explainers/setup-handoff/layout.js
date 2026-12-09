@@ -1,8 +1,10 @@
 // Layout, recomputed from the container width. Wide: the setup container, the Launcher and the
 // agent's container in one row, so the only way from one container to the other runs through the
-// Launcher; the gap under the Launcher is marked "no edge". Tablet: the Launcher above, the two
-// containers side by side under it, the gap between them marked. Phone: stacked, the gap between
-// the two containers marked, the Launcher's edge to the agent's container in a side lane.
+// Launcher; GitHub and the trusted jobs sit above the Launcher, joined to it alone. The gap
+// between the containers is marked "no edge". Tablet: the Launcher and GitHub side by side on top,
+// the two containers side by side under them, the gap between them marked. Phone: stacked, the
+// gap between the two containers marked, the Launcher's edge to the agent's container in a side
+// lane. A stage without a GitHub zone (the sandbox) lays out the other three as before.
 function layout(W, ZH) {
   var L = { W: W, zones: {}, edges: {} };
   function Z(id, x, y, w) {
@@ -13,6 +15,7 @@ function layout(W, ZH) {
   function E(id, pts) {
     L.edges[id] = { pts: pts };
   }
+  var hasGH = ZH("github", 300) > 0;
   if (W >= 900) {
     L.mode = "row";
     var P = 14,
@@ -21,8 +24,14 @@ function layout(W, ZH) {
     var lw = Math.round(Math.max(240, Math.min(300, W * 0.24)));
     var cw = Math.floor((W - 2 * P - lw - 2 * G) / 2);
     var su = Z("setup", P, T, cw);
-    var la = Z("launcher", P + cw + G, T + 40, lw);
+    var gh = hasGH ? Z("github", P + cw + G, T, lw) : null;
+    var la = Z("launcher", P + cw + G, gh ? gh.b + 48 : T + 40, lw);
     var ag = Z("agent", la.r + G, T, cw);
+    if (gh)
+      E("github-launcher", [
+        [la.cx, gh.b],
+        [la.cx, la.y],
+      ]);
     var ey = la.y + 64;
     E("launcher-setup", [
       [la.x, ey],
@@ -42,7 +51,7 @@ function layout(W, ZH) {
         [ag.x, ny],
       ];
     } else {
-      // Short containers (the sandbox): under all three zones.
+      // Short containers (the sandbox), or a tall middle column: under all the zones.
       ny = Math.max(la.b, su.b, ag.b) + 30;
       pts = [
         [su.cx, su.b],
@@ -59,17 +68,39 @@ function layout(W, ZH) {
       G2 = 66,
       T2 = 8;
     var cw2 = Math.floor((W - 2 * P2 - G2) / 2);
-    var la2 = Z("launcher", P2, T2, W - 2 * P2);
-    var su2 = Z("setup", P2, la2.b + 52, cw2);
-    var ag2 = Z("agent", su2.r + G2, la2.b + 52, cw2);
+    var la2, top2;
+    if (hasGH) {
+      la2 = Z("launcher", P2, T2, cw2);
+      var gh2 = Z("github", la2.r + G2, T2, cw2);
+      E("github-launcher", [
+        [gh2.x, la2.y + 64],
+        [la2.r, la2.y + 64],
+      ]);
+      top2 = Math.max(la2.b, gh2.b);
+    } else {
+      la2 = Z("launcher", P2, T2, W - 2 * P2);
+      top2 = la2.b;
+    }
+    var su2 = Z("setup", P2, top2 + 52, cw2);
+    var ag2 = Z("agent", su2.r + G2, top2 + 52, cw2);
     E("launcher-setup", [
       [su2.x + 44, la2.b],
       [su2.x + 44, su2.y],
     ]);
-    E("launcher-agent", [
-      [ag2.x + 44, la2.b],
-      [ag2.x + 44, ag2.y],
-    ]);
+    if (hasGH) {
+      // From under the Launcher, across the row gap, down into the agent's container.
+      var ry = top2 + 26;
+      E("launcher-agent", [
+        [la2.r - 44, la2.b],
+        [la2.r - 44, ry],
+        [ag2.x + 44, ry],
+        [ag2.x + 44, ag2.y],
+      ]);
+    } else
+      E("launcher-agent", [
+        [ag2.x + 44, la2.b],
+        [ag2.x + 44, ag2.y],
+      ]);
     var ny2 = su2.y + 150;
     var mx = su2.r + G2 / 2;
     L.noEdge = {
@@ -89,7 +120,16 @@ function layout(W, ZH) {
       lane = 30,
       T3 = 8;
     var zw = W - P3 - lane - 4;
-    var la3 = Z("launcher", P3, T3, zw);
+    var y3 = T3;
+    if (hasGH) {
+      var gh3 = Z("github", P3, T3, zw);
+      y3 = gh3.b + 44;
+      E("github-launcher", [
+        [P3 + 44, gh3.b],
+        [P3 + 44, y3],
+      ]);
+    }
+    var la3 = Z("launcher", P3, y3, zw);
     var su3 = Z("setup", P3, la3.b + 44, zw);
     var ag3 = Z("agent", P3, su3.b + 76, zw);
     var lx = P3 + zw + lane / 2;
