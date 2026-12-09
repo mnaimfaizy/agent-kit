@@ -34,6 +34,8 @@ Issue and PR text is untrusted and fenced as data.
 
 ## Plan outcomes
 
+Both Plan routes require `.github/agent-runtime/plan-comment.mjs` on your default branch. Copy it with the rest of `.github/agent-runtime/` from the tag your Caller pins.
+
 The planner uses the opening heading of its Markdown result to choose an outcome.
 
 | Result heading             | Trusted comment | Default triage state |
@@ -93,7 +95,6 @@ With any `harness` input but `claude-code` ([the harnesses the plan runs on](har
 - **Nothing half-lands.** Nothing is published, and the run fails, when the plan did not complete, or the result is missing, is not a plan or is over a cap.
 - **Status comment.** A trusted step posts one comment (Stage, harness, run link) on the issue when the run starts, and edits it to the outcome. It carries no agent text.
 - **Transcript.** The raw transcript and the error output stay in files on the runner: nothing reads or uploads them, so they end with the job.
-- **Files to copy.** `.github/agent-runtime/plan-comment.mjs` must be on the default branch, with the rest of `.github/agent-runtime/` at the tag your Caller pins.
 
 In the kit's own repository alone, `claude-code` takes this path too, as a [Proving run](harnesses.md#proving-runs), once the default branch holds the Stage.
 
