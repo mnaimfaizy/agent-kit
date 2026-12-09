@@ -32,6 +32,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WIZARD = join(ROOT, "scripts", "factory-live-run-wizard.sh");
 const STAGES = 15;
+// The tag the wizard adopts by default: this checkout's CLI release (#802).
+const RELEASE_TAG = `v${JSON.parse(readFileSync(join(ROOT, "cli", "package.json"), "utf8")).version}`;
+const OLD_TAG = "v1.0.0-beta.16";
 const roots = [];
 after(() => roots.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -69,7 +72,7 @@ function sandbox({ exit = 99 } = {}) {
   return { dir, bin, log, work };
 }
 
-function run(box, { dry, input }) {
+function run(box, { dry, input, tag = "" }) {
   const env = {
     PATH: [box.bin, "/usr/bin", "/bin"].join(delimiter),
     HOME: box.dir,
@@ -77,7 +80,8 @@ function run(box, { dry, input }) {
     ...(dry ? { FACTORY_WIZARD_DRY_RUN: "1" } : {}),
   };
   // The banner's Enter, the answers, then whatever the case feeds every prompt after them.
-  const answers = ["", "owner/scratch", "v1.0.0-beta.16", "", ""].join("\n") + "\n";
+  // An empty tag accepts the default.
+  const answers = ["", "owner/scratch", tag, "", ""].join("\n") + "\n";
   const stdin = answers + input.repeat(200);
   const r = spawnSync("bash", [WIZARD], { cwd: box.work, env, input: stdin, encoding: "utf8" });
   const cwds = existsSync(`${box.log}.cwd`)
@@ -452,7 +456,6 @@ describe("the first live run wizard, continued", () => {
     const r = run(sandbox(), { dry: true, input: "\n" });
     assert.equal((r.out.match(/Whose step:/g) ?? []).length, STAGES);
     assert.match(r.out, /SECOND one/);
-    assert.match(r.out, /has no QA reusable/);
     for (const part of ["S3 raw-folder Sink", "systemd unit", "merge gate in shadow"])
       assert.match(r.out, new RegExp(part));
     assert.match(r.out, /proves it live/);
@@ -479,7 +482,9 @@ describe("the first live run wizard, continued", () => {
     const order = [
       /^gh repo create owner\/scratch --private/,
       /^gh repo clone owner\/scratch/,
-      / init --factory --yes --tag v1\.0\.0-beta\.16 --codeowners @owner/,
+      new RegExp(
+        ` init --factory --yes --tag ${RELEASE_TAG.replaceAll(".", "\\.")} --codeowners @owner`,
+      ),
       /^git push/,
       / factory setup --repo owner\/scratch/,
       /^gh variable set AGENT_KIT_FACTORY_ENABLED --body true --repo owner\/scratch/,
@@ -523,8 +528,9 @@ describe("the first live run wizard, continued", () => {
     assert.ok(push >= 0);
   });
 
-  it("proves the S3 Sink and systemd on a second scratch repository on the Orchestrate engine, and defers the gate", () => {
-    const r = run(sandbox({ exit: 0 }), { dry: false, input: "y\n" });
+  it("proves the S3 Sink and systemd on a second scratch repository on the Orchestrate engine, and reads the gate", () => {
+    const box = sandbox({ exit: 0 });
+    const r = run(box, { dry: false, input: "y\n" });
     assert.ok(r.calls.some((c) => / init --factory --engine orchestrate /.test(c)));
     assert.ok(
       r.calls.some((c) =>
@@ -539,9 +545,95 @@ describe("the first live run wizard, continued", () => {
       ),
     );
     assert.match(r.out, /AGENT_KIT_GITHUB_TOKEN/);
-    assert.match(r.out, /DEFERRED until a tag that ships the QA reusable/);
-    // The deferred gate stage saves no evidence and reads nothing.
+    // At the current release the gate is read, not deferred: it saves its report as evidence.
+    assert.doesNotMatch(r.out, /DEFERRED/);
+    assert.ok(
+      r.calls.some((c) =>
+        / factory report --json --gate --since 30d --repo owner\/scratch/.test(c),
+      ),
+    );
+    // run() feeds no answer for the evidence folder, so the first "y" names it.
+    assert.ok(existsSync(join(box.work, "y", "scratch-merge-gate-shadow.json")));
     assert.ok(!r.calls.some((c) => /factory:gate/.test(c)));
+  });
+
+  it("defers the gate and keeps the old-tag caveats at a tag before the QA reusable", () => {
+    const r = run(sandbox({ exit: 0 }), { dry: true, input: "\n", tag: OLD_TAG });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /has no QA reusable/);
+    assert.match(r.out, /QA ending 'error' is expected \(no QA reusable at v1\.0\.0-beta\.16\)/);
+    assert.equal((r.out.match(/does not lock/g) ?? []).length, 3, "the lock caveats");
+    assert.match(r.out, /does not offer the optional Run Record sink/);
+    assert.match(r.out, /DEFERRED until a tag that ships the QA reusable/);
+    assert.match(
+      r.out,
+      new RegExp(`is not this checkout's release \\(${RELEASE_TAG.replaceAll(".", "\\.")}\\)`),
+    );
+    assert.equal((r.out.match(/Whose step:/g) ?? []).length, STAGES);
+    assert.deepEqual(r.calls, []);
+  });
+
+  it("adopts the current release by default, in a dry run and in a live run", () => {
+    const dry = run(sandbox(), { dry: true, input: "\n" });
+    assert.equal(dry.status, 0, dry.out);
+    assert.match(
+      dry.out,
+      new RegExp(`init --factory --yes --tag ${RELEASE_TAG.replaceAll(".", "\\.")} `),
+    );
+    assert.match(
+      dry.out,
+      new RegExp(`@mnaimfaizy/agent-kit@${RELEASE_TAG.slice(1).replaceAll(".", "\\.")} `),
+    );
+    for (const stale of [
+      /has no QA reusable/,
+      /DEFERRED/,
+      /does not lock/,
+      /does not offer/,
+      /beta\.16/,
+    ])
+      assert.doesNotMatch(dry.out, stale);
+    assert.deepEqual(dry.calls, [], "a dry run reads the version without calling a tool");
+    const live = run(sandbox({ exit: 0 }), { dry: false, input: "y\n" });
+    assert.ok(
+      live.calls.some((c) =>
+        c.startsWith(
+          `npx --yes @mnaimfaizy/agent-kit@${RELEASE_TAG.slice(1)} init --factory --yes --tag ${RELEASE_TAG} `,
+        ),
+      ),
+      live.calls.join("\n"),
+    );
+  });
+
+  it("tag_before is true only for a v1.0.0-beta.N older than BETA, compared as numbers", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fn = src.match(/\ntag_before\(\) \{[\s\S]*?\n\}\n/)?.[0];
+    assert.ok(fn, "tag_before is in the wizard");
+    const before = (tag, beta) =>
+      spawnSync("bash", ["-c", `${fn}\ntag_before "$1" "$2"`, "x", tag, String(beta)]).status === 0;
+    assert.equal(before("v1.0.0-beta.16", 17), true);
+    assert.equal(before("v1.0.0-beta.17", 17), false);
+    assert.equal(before("v1.0.0-beta.19", 17), false);
+    assert.equal(before("v1.0.0-beta.9", 17), true, "numeric, not lexical");
+    assert.equal(before("v1.0.0-beta.17", 18), true);
+    assert.equal(before("v1.0.0", 17), false);
+    assert.equal(before("v1.2.0", 17), false);
+    assert.equal(before("not-a-tag", 17), false);
+    assert.equal(before("", 17), false);
+  });
+
+  it("kit_release_tag reads this checkout's CLI version, and prints nothing when it cannot", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fn = src.match(/\nkit_release_tag\(\) \{[\s\S]*?\n\}\n/)?.[0];
+    assert.ok(fn, "kit_release_tag is in the wizard");
+    const read = (root) =>
+      spawnSync("bash", ["-c", `KIT_ROOT="$1"\n${fn}\nkit_release_tag`, "x", root], {
+        encoding: "utf8",
+        env: { PATH: "/usr/bin:/bin" },
+      });
+    assert.equal(read(ROOT).stdout.trim(), RELEASE_TAG);
+    const empty = read(join(tmpdir(), "no-such-kit"));
+    assert.notEqual(empty.status, 0);
+    assert.equal(empty.stdout, "");
   });
 });
 

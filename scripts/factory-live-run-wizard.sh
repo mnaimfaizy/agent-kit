@@ -586,13 +586,26 @@ ENV_FILE=/dev/null # this wizard keeps no .env; nothing here is a secret
 # The kit checkout this script lives in: its CLI is the one from main.
 KIT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
+# The release this checkout's CLI is: the default tag, so it never goes stale (#802). Plain bash
+# and sed, with no node: a dry run calls no external tool.
+kit_release_tag() {
+  local v
+  v=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$KIT_ROOT/cli/package.json" 2>/dev/null | head -n1)
+  [[ -n "$v" ]] && printf 'v%s\n' "$v"
+}
+# tag_before TAG BETA: succeeds when TAG is a v1.0.0-beta.N with N < BETA. Any other shape
+# (a stable 1.x, an unknown string) counts as new enough.
+tag_before() {
+  [[ "$1" =~ ^v?1\.0\.0-beta\.([0-9]+)$ ]] && (( BASH_REMATCH[1] < $2 ))
+}
+
 banner "Factory first live run (#643)"
 if is_dry; then
   warn "DRY RUN: every stage prints what it would do; nothing is run, opened or written."
 fi
 say "Four parts: a scratch repository on the Workflow engine (stages 2-9), Agent-kit itself"
 say "(10-11), a second scratch repository on the Orchestrate engine for the S3 Sink and the"
-say "systemd unit (12-14), and the merge gate in shadow, which is deferred (15)."
+say "systemd unit (12-14), and the merge gate in shadow (15; deferred at a tag with no QA reusable)."
 say "Every write waits for your yes. This wizard never asks for, shows or stores the"
 say "GitHub App's private key: 'factory setup' puts it in a secret itself."
 
@@ -600,7 +613,12 @@ say "GitHub App's private key: 'factory setup' puts it in a secret itself."
 stage "Answers and preflight"
 who "yours: answer the questions. The wizard checks your tools (read-only)."
 ask_default SCRATCH_REPO "Scratch repository to create (owner/name)" "mnaimfaizy/factory-scratch"
-ask_default SCRATCH_TAG "Agent-kit tag the scratch repository adopts" "v1.0.0-beta.16"
+DEFAULT_TAG=$(kit_release_tag || true)
+if [[ -z "$DEFAULT_TAG" ]]; then
+  DEFAULT_TAG="v1.0.0-beta.19"
+  warn "could not read the version in $KIT_ROOT/cli/package.json: the default tag falls back to $DEFAULT_TAG. Type the tag you mean."
+fi
+ask_default SCRATCH_TAG "Agent-kit tag the scratch repository adopts (default: this checkout's release)" "$DEFAULT_TAG"
 ask_default ORCH_REPO "Second scratch repository, for the Orchestrate engine (owner/name)" "${SCRATCH_REPO%%/*}/factory-scratch-orchestrate"
 ask_default WORK_DIR "Folder to clone the scratch repositories into" "./factory-live-run"
 ask_default EVIDENCE_DIR "Folder for the evidence files" "./factory-live-run-evidence"
@@ -615,8 +633,19 @@ KIT_SCRATCH=(npx --yes "@mnaimfaizy/agent-kit@${SCRATCH_TAG#v}")
 KIT_MAIN=(node "$KIT_ROOT/cli/bin/agent-kit.mjs")
 KIT_CLI_SCRATCH=$(quoted "${KIT_SCRATCH[@]}")
 KIT_CLI_MAIN=$(quoted "${KIT_MAIN[@]}")
-warn "Scratch repository's Callers come from $SCRATCH_TAG, which has no QA reusable: its QA Stage"
-warn "ends 'error' until a newer tag. Reaching an open pull request is #643's bar, not a passed QA."
+# What the chosen tag lacks (#802): the QA reusable and the control issue lock came in beta.17, the optional Run Record sink in beta.18.
+OLD_QA=0; tag_before "$SCRATCH_TAG" 17 && OLD_QA=1
+OLD_LOCK=0; tag_before "$SCRATCH_TAG" 17 && OLD_LOCK=1
+OLD_SINK=0; tag_before "$SCRATCH_TAG" 18 && OLD_SINK=1
+if (( OLD_QA )); then
+  warn "Scratch repository's Callers come from $SCRATCH_TAG, which has no QA reusable: its QA Stage"
+  warn "ends 'error' until a newer tag. Reaching an open pull request is #643's bar, not a passed QA."
+else
+  say "Scratch repository's Callers come from $SCRATCH_TAG, which ships the QA reusable: a task can reach factory:ready-to-merge."
+fi
+if [[ "$DEFAULT_TAG" != "$SCRATCH_TAG" ]]; then
+  note "$SCRATCH_TAG is not this checkout's release ($DEFAULT_TAG): the live run proves $SCRATCH_TAG, not the release being shipped."
+fi
 say "CLI for the scratch repository: $KIT_CLI_SCRATCH"
 say "CLI for Agent-kit (main's, from this checkout): $KIT_CLI_MAIN"
 note "Check that $SCRATCH_TAG's npm version exists first: npm view @mnaimfaizy/agent-kit@${SCRATCH_TAG#v} version"
@@ -661,12 +690,20 @@ run_write_in "$SCRATCH_DIR" "push to the default branch" git push
 stage "Scratch repository: factory setup"
 who "YOURS ALONE: it needs a real terminal and an admin gh login, and it refuses in CI."
 say "'factory setup' shows each write and asks before it, in this order: the labels, the control"
-say "issue (pinned; locked to collaborators too when the CLI is this change or later: the CLI at $SCRATCH_TAG does not lock), the App by its manifest flow, the key into the factory-publish environment"
+if (( OLD_LOCK )); then
+  say "issue (pinned; locked to collaborators too when the CLI is this change or later: the CLI at $SCRATCH_TAG does not lock), the App by its manifest flow, the key into the factory-publish environment"
+else
+  say "issue (pinned and locked to collaborators), the App by its manifest flow, the key into the factory-publish environment"
+fi
 say "secret AGENT_KIT_APP_PRIVATE_KEY, the client ID into the variable AGENT_KIT_APP_ID, the App bot's"
 say "user ID into the variable AGENT_KIT_APP_BOT_ID, and the ruleset imported from"
 say ".github/factory/ruleset.json. The Dispatcher reads AGENT_KIT_APP_BOT_ID to wake on the App's merges."
 say "'factory doctor' does not check it yet: after setup, confirm it is set ('gh variable list')."
-say "The CLI at $SCRATCH_TAG does not offer the optional Run Record sink; Stage 7 does, for this repository."
+if (( OLD_SINK )); then
+  say "The CLI at $SCRATCH_TAG does not offer the optional Run Record sink; Stage 7 does, for this repository."
+else
+  say "'factory setup' also offers the optional Run Record sink after the App; Stage 7 offers it again for this repository."
+fi
 manual_step "It serves a page on 127.0.0.1 and sends GitHub the App manifest: click Create there."
 manual_step "GitHub then redirects back; setup trades the one-time code for the key. YOU never copy the key."
 note "This page has not been seen live yet, so its exact button text may differ."
@@ -678,8 +715,12 @@ save_evidence_in "$SCRATCH_DIR" "scratch-doctor-after-setup.txt" "doctor on the 
 
 # Confirm the workflows' token can still write to a LOCKED control issue (#638).
 say ""
-say "Lock check: the control issue must be locked to collaborators for this to prove anything. The CLI at"
-say "$SCRATCH_TAG ('factory setup' above) does not lock it, so this step locks it itself, then reads it back."
+say "Lock check: the control issue must be locked to collaborators for this to prove anything."
+if (( OLD_LOCK )); then
+  say "The CLI at $SCRATCH_TAG ('factory setup' above) does not lock it, so this step locks it itself, then reads it back."
+else
+  say "'factory setup' above should have locked it; this step locks it again (a no-op on a locked issue), then reads it back."
+fi
 say "GitHub's docs do not say whether the workflows' GITHUB_TOKEN (github-actions[bot]) can comment on a locked"
 say "issue. The merge gate's trip marker and the sweep's budget notices are written with it. The one-off"
 say "workflow added in Stage 4 comments on the control issue with that token."
@@ -773,7 +814,12 @@ say "Phase 1's plan_approval is 'low', so every plan waits for you. Expect facto
 say "and a 'Decision Request' comment with Q1 'Build this plan?'. Reply with a comment on that issue:"
 say "  A1: <the option number that approves>   (see docs/factory/decisions.md)"
 say "Then swap factory:needs-decision for factory:queued (the 'Answer' move, docs/factory/labels.md)."
-say "The bar is an OPEN pull request from the build. QA ending 'error' is expected (no QA reusable at $SCRATCH_TAG)."
+if (( OLD_QA )); then
+  say "The bar is an OPEN pull request from the build. QA ending 'error' is expected (no QA reusable at $SCRATCH_TAG)."
+else
+  say "The bar is an OPEN pull request from the build; QA then runs, and a passed QA moves the task to"
+  say "factory:ready-to-merge (Stage 15 reads the merge gate's comment on it)."
+fi
 show_url "https://github.com/$SCRATCH_REPO/actions"
 run_read "open pull requests" gh pr list --repo "$SCRATCH_REPO" --state open --json number,title,headRefName,url
 run_read "the issue's labels" gh issue list --repo "$SCRATCH_REPO" --state open --json number,labels
@@ -844,7 +890,11 @@ run_write "turn the Kill switch on for $ORCH_REPO" \
 say ""
 say "Lock check: the engine writes its Engine lease on the control issue with its own token"
 say "(AGENT_KIT_GITHUB_TOKEN). GitHub's docs do not say whether that token may comment on a LOCKED issue (#638)."
-say "The CLI at $SCRATCH_TAG does not lock the issue, so lock it here, and read it back before the engine starts."
+if (( OLD_LOCK )); then
+  say "The CLI at $SCRATCH_TAG does not lock the issue, so lock it here, and read it back before the engine starts."
+else
+  say "'factory setup' should have locked the issue; lock it here again (a no-op on a locked issue), and read it back before the engine starts."
+fi
 run_write "lock the control issue on $ORCH_REPO (PUT .../issues/<n>/lock)" lock_control_issue "$ORCH_REPO"
 run_read "the control issue's lock state (must be locked=true before the check counts)" lock_state "$ORCH_REPO"
 manual_step "Start the engine on $ORCH_REPO (docs/factory/host.md): 'factory run' takes its lease when it starts."
@@ -909,6 +959,7 @@ say "Save as evidence: the list-timers and journalctl output in $EVIDENCE_DIR/sy
 pause "Press Enter when done, or skip and open a ticket saying why not"
 
 # ── Stage 15 ───────────────────────────────────────────────────────────────
+if (( OLD_QA )); then
 stage "Fake-only part 3: the merge gate in shadow (DEFERRED)"
 who "nobody yet: this part cannot be proven with the tag this wizard adopts."
 warn "DEFERRED until a tag that ships the QA reusable. At $SCRATCH_TAG the scratch repository's QA Stage"
@@ -920,6 +971,23 @@ say "merges nothing (merge.mode is 'shadow'). That comment, edited in place on a
 say "with no merge made by the gate, is what proves it live. Then read the bar with:"
 say "  $KIT_CLI_MAIN factory report --json --gate --since 30d --repo <the scratch repository>"
 say "Until then, open a ticket saying the merge gate in shadow is not yet checked live, and why."
+else
+stage "Fake-only part 3: the merge gate in shadow"
+who "yours: the wizard only reads."
+say "On the Stage 9 task, once it reaches factory:ready-to-merge, the gate writes ONE comment, 'Would merge at <sha>'"
+say "or 'Held: ...', and merges nothing (merge.mode is 'shadow'). That comment, edited in place on a real pull"
+say "request, with no merge made by the gate, is what proves it live."
+note "This step has not been seen live yet: the gate's exact comment text may differ."
+pause "Press Enter once the Stage 9 task is at factory:ready-to-merge"
+run_read "merge.mode in the scratch repository's config (it must say \"shadow\" for this to prove the right thing)" \
+  git -C "$SCRATCH_DIR" show HEAD:.github/factory/config.json
+run_read "the scratch repository's pull requests (none may be merged by the gate)" \
+  gh pr list --repo "$SCRATCH_REPO" --state all --json number,state,mergedAt,url
+save_evidence "scratch-merge-gate-shadow.json" "the merge gate's report on the scratch repository" \
+  "${KIT_MAIN[@]}" factory report --json --gate --since 30d --repo "$SCRATCH_REPO"
+say "What proves it: the gate's comment is on the pull request, edited in place rather than posted again,"
+say "and no pull request was merged by the gate. If one is merged, check merge.mode above and who merged it."
+fi
 pause "Press Enter to finish"
 
 if is_dry; then
