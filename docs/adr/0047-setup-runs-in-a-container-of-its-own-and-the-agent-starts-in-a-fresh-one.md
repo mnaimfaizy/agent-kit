@@ -14,7 +14,7 @@ So setup now runs in a **setup container** of its own, and the agent runs in a n
 
 Nothing else does. A file setup wrote anywhere else, a system-wide install (`apt-get`, `npm install -g`, `pip install --user`), a change to the harness's files and an environment variable all stay in the setup container. The Launcher removes the setup container before the agent's starts, so every process setup left ends with it.
 
-**The harness is installed in the agent's container, after setup.** On the Docker runtimes the pinned harness is a layer of the image (ADR 0029), and the agent's container starts from that image unchanged. On Docker Sandboxes a Custom harness's npm package is installed in the agent's sandbox as it starts, before anything is carried in, as it was before setup.
+**The harness the agent runs is the agent's container's own, untouched by setup.** On the Docker runtimes the pinned harness is a layer of the image (ADR 0029), so the setup container has a copy too; whatever setup does to that copy is removed with its container, and the agent's container starts from the image unchanged. On Docker Sandboxes a Custom harness's npm package is installed in the agent's sandbox as it starts, before anything is carried in, as it was before setup.
 
 **How the files cross.** After setup, the Launcher runs `tar` as root in the setup container and reads the archive from its output (`docker exec`, never `docker cp`: under gVisor `docker cp` cannot see what the sandbox wrote, and a stopped gVisor container no longer holds it). The archive is setup's output, so the Launcher checks it on the host before anything of it goes in:
 

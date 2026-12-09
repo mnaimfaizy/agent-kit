@@ -186,7 +186,7 @@ export function claudeCode({
   const credential = accepted[credentialKind];
   if (callerKey !== undefined) credential.placeholder = callerKey;
   // The Launcher's own settings. Hooks are off where no `--bare` skips
-  // them: a setup step could have written some into the user settings.
+  // them, so no hook in user settings runs; setup cannot write them here (ADR 0047).
   const settings = {
     env: {
       ANTHROPIC_BASE_URL: proxyUrl,
