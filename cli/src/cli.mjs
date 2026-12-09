@@ -128,7 +128,8 @@ Commands:
              no model credential.
 
 Options for doctor:
-  --ci            Check only Kit-owned paths and uses: pins (no gh needed).
+  --ci            Check only Kit-owned paths, uses: pins, the Scan recipe and
+                  the host's gVisor (no gh needed).
                   Used automatically when gh has no admin login on the repo.
   --strict        Treat warnings as failures.
   --repo <o/r>    The GitHub repository to check (default: gh's choice for
