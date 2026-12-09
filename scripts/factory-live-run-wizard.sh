@@ -451,9 +451,7 @@ lock_check_unlock() {
   gh api --method DELETE "repos/$1/issues/$n/lock"
 }
 
-# add_test_workflow: writes a trivial workflow whose one job is named `test`, in the folder you
-# are in, so the scratch repository's required check `test` reports and a pull request can merge.
-# The starter Threat pack, for a CLI that predates 'init --factory' writing it: copy each starter
+# add_threat_pack_if_missing: the starter Threat pack, for a CLI that predates 'init --factory' writing it: copy each starter
 # from this checkout into security/, never over a file the repository already has.
 add_threat_pack_if_missing() {
   mkdir -p security
@@ -463,6 +461,8 @@ add_threat_pack_if_missing() {
   done
 }
 
+# add_test_workflow: writes a trivial workflow whose one job is named `test`, in the folder you
+# are in, so the scratch repository's required check `test` reports and a pull request can merge.
 add_test_workflow() {
   mkdir -p .github/workflows
   cat > .github/workflows/test.yml <<'YML'
