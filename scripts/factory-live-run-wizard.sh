@@ -765,6 +765,7 @@ say "The Workflow engine's security Caller defaults to codex (OPENAI_API_KEY) un
 say "This list is the one 'factory setup' ended with, read again now (names only, never a key; read-only):"
 run_read "the still-to-set list for $SCRATCH_REPO" still_to_set "$SCRATCH_DIR" "$SCRATCH_REPO"
 say "Set each missing secret with the command it printed: 'gh secret set' asks you for the value itself."
+pause "Press Enter once the Threat pack (security/) is on the default branch and each missing secret is set"
 say ""
 say "The Kill switch is the LAST step: until it is exactly 'true' the Factory drains and moves nothing."
 run_write "turn the Kill switch on for $SCRATCH_REPO" \
