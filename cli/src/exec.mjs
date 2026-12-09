@@ -3,11 +3,11 @@
 // subcommand gets a runner that runs only the commands on its own allowlist:
 // `init`, `upgrade` and `doctor` reach only `git` and `gh` (`doctor` also has a
 // second runner, `doctor-host`, for one host probe: `runsc --version`, #435);
-// `deep-scan` and
-// `factory-run` add the accepted sandbox runtimes' CLIs and the 1Password CLI, which
-// reads the model credential (ADR 0019), and `factory-run` adds `gh` beside them and the
-// host's keep-awake tools (`caffeinate`, `systemd-inhibit`) and the running Node
-// binary (`process.execPath`, for its trusted child scripts). There is no
+// `deep-scan` and `factory-run` add the accepted sandbox runtimes' CLIs and the
+// 1Password CLI, which reads the model credential (ADR 0019), and `factory-run`
+// adds `gh` beside them and the host's keep-awake tools (`caffeinate`,
+// `systemd-inhibit`) and the running Node binary (`process.execPath`, for its
+// trusted child scripts). There is no
 // second runner that bypasses this. Every module takes a runner as a
 // parameter; tests inject a fake one, or a fake spawn behind the real
 // allowlist. A runner also has `start`, the same command run without
