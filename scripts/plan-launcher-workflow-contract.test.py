@@ -279,7 +279,7 @@ def test_the_brief_names_the_file_each_path_writes() -> None:
     assert "Write your result to agent-plan.md in the repository root." in action
     launcher = run_brief("true")
     assert "Write your result to agent-plan.md" not in launcher
-    assert "the result path the Launcher's part of this brief names" in launcher
+    assert "write your result to the path the Launcher's part of this brief names" in launcher
     for brief in (action, launcher):
         assert "<untrusted_issue_context>" in brief and "ISSUE-TEXT" in brief
 
