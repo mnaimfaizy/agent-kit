@@ -312,7 +312,7 @@ def run_brief(launcher: str) -> str:
         root = Path(tmp)
         prompt = root / ".github" / "agent-pipeline" / "planner-prompt.md"
         prompt.parent.mkdir(parents=True)
-        prompt.write_text("PROMPT\n", encoding="utf-8")
+        shutil.copyfile(ROOT / ".github" / "agent-pipeline" / "planner-prompt.md", prompt)
         script = root / "step.sh"
         fakes = 'gh() { echo "ISSUE-TEXT"; }\n'
         run = step("Build planner brief with fenced untrusted issue text")["run"]
@@ -337,6 +337,10 @@ def test_the_brief_names_the_file_each_path_writes() -> None:
     assert "write your result to the path the Launcher's part of this brief names" in launcher
     for brief in (action, launcher):
         assert "<untrusted_issue_context>" in brief and "ISSUE-TEXT" in brief
+        assert brief.count('start with "## Agent plan"') == 1
+        assert brief.count('start with "## Agent plan: questions"') == 1
+        assert "questions the plan can leave open" in brief
+        assert "starting with exactly" not in brief
 
 
 GOOD_FLAGS = "--max-turns 40 --max-tokens 2000000 --scan-minutes 30"

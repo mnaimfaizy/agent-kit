@@ -410,7 +410,8 @@ jobs:
               cat .github/agent-factory/planner-header-prompt.md
               echo
             else
-              echo 'Use this alternate result if you cannot make a usable plan without maintainer answers: start with "## Agent plan: questions" and write the specific questions below it.'
+              echo 'If you can make a usable plan, start with "## Agent plan" and write the plan below it.'
+              echo 'If you need maintainer answers before you can make a usable plan, start with "## Agent plan: questions" and write the specific questions below it.'
               echo
             fi
             if [ "${LAUNCHER:-}" = true ]; then

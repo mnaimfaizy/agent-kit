@@ -139,6 +139,8 @@ def test_the_brief_adds_the_header_prompt_only_for_the_factory() -> None:
     assert "agent-kit-plan" not in plain and "Plan header" not in plain
     factory = run_brief("true")
     assert "Plan header" in factory and "agent-kit-plan" in factory
+    assert "## Agent plan: questions" not in factory
+    assert "\n## Agent plan\n\n```agent-kit-plan\n" in factory
     # Both end with the same fenced untrusted issue text.
     assert factory.endswith(plain[plain.index("Where the text above names") :])
 
