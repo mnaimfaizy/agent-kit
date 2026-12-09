@@ -361,4 +361,13 @@ describe("the runtime docs", () => {
     assert.match(section, /gvisor\.dev\/docs\/user_guide\/install/);
     assert.match(section, /cannot run with network enabled in root network namespace/);
   });
+
+  it("keep the gVisor minimum the same on the pages that repeat it (#435)", () => {
+    for (const file of ["docs/adopt.md", "cli/README.md"]) {
+      const page = readFileSync(join(import.meta.dirname, "..", file), "utf8");
+      const named = page.match(/release-\d+/g) ?? [];
+      assert.ok(named.length > 0, `${file} names the gVisor minimum`);
+      for (const name of named) assert.equal(name, MIN_RUNSC_TEXT, `${file} says ${name}`);
+    }
+  });
 });
