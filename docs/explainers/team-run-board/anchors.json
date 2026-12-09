@@ -1,0 +1,511 @@
+{
+  "note": "Expected content at each cited line; verified against the tree on 2026-12-09.",
+  "anchors": {
+    "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:13": {
+      "file": "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md",
+      "start": "- **The whole board in the spec issue's body, or in one pinned comment.** Rejected. Every write replaces the whole board, so two teammates writing within one read-write window lose each other's rows, silently. It is the lost write `RUN.md` already guards `--status` against, across machines."
+    },
+    "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:14": {
+      "file": "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md",
+      "start": "- **One comment per teammate on the spec issue.** Rejected. It has one writer per comment, but a reassignment moves a row from one teammate's comment to another's, and only one comment can be pinned, so the rest scroll away."
+    },
+    "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:15": {
+      "file": "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md",
+      "start": "- **A GitHub Projects (v2) board as the record.** Rejected as the record, kept as a possible view. It needs the `project` token scope and project access granted apart from the repository role, and it has no GitLab Free equivalent."
+    },
+    "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:16": {
+      "file": "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md",
+      "start": "- **A rendered whole-board summary on the spec issue, rebuilt from the rows.** Rejected. It brings back a shared whole-board write."
+    },
+    "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:21": {
+      "file": "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md",
+      "start": "- **A reassignment is a hand-off, not an edit.** The new owner usually cannot edit the old owner's comment, so it writes a new row comment. Readers take the comment written by the current assignee. The old one ends with a \"handed off\" line."
+    },
+    "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:7": {
+      "file": "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md",
+      "start": "In a **Team Run** of `orchestrate --spec`, several teammates each run their own Chief of Staff over the spec's tickets assigned to them, and every one of them reads one **Shared Board** on the issue tracker. The Shared Board is not one document. Each spec ticket carries one row comment, and only the Chief of Staff of that ticket's current assignee writes it, with a small set of coarse state labels mirroring the row's state. The whole board is assembled by reading the spec's tickets. Neither GitHub nor GitLab offers optimistic locking on any write a board would use: the last write wins, with no error to the loser. So the board is cut so that no two teammates ever write the same value. The tracker's assignee is the only ownership signal, read fresh before every write."
+    },
+    "docs/adr/0015-the-shared-board-is-a-published-projection-of-each-local-run-folder.md:15": {
+      "file": "docs/adr/0015-the-shared-board-is-a-published-projection-of-each-local-run-folder.md",
+      "start": "- **Move the run folder to the tracker** (or to a committed folder) so teammates share one store. Rejected. It publishes briefs, logs and evidence, and it makes `--resume` depend on the network and on other people's edits."
+    },
+    "docs/adr/0015-the-shared-board-is-a-published-projection-of-each-local-run-folder.md:21": {
+      "file": "docs/adr/0015-the-shared-board-is-a-published-projection-of-each-local-run-folder.md",
+      "start": "- **A lost machine cannot be rebuilt from the Shared Board.** It holds no briefs, logs or ledger. The teammate starts a new Team Run: it takes the old run's rows over, restarts unfinished tickets from their branch heads, and treats every unreviewed Ruling line as an open question again."
+    },
+    "skills/orchestrate/CONFIG.md:298": {
+      "file": "skills/orchestrate/CONFIG.md",
+      "start": "| `recent_activity` | `5` | How many milestones a Shared Board row keeps in its Recent activity list. A whole number of 1 or more. |"
+    },
+    "skills/orchestrate/CONFIG.md:300": {
+      "file": "skills/orchestrate/CONFIG.md",
+      "start": "The default labels are `team: planned`, `team: parked`, `team: running`, `team: waiting`, `team: ready to merge` and `team: merged`. In YAML, quote a label that holds `: `:"
+    },
+    "skills/orchestrate/config.mjs:1183-1186": {
+      "file": "skills/orchestrate/config.mjs",
+      "start": "given(sink, value, \"recent_activity\", \"team.recent_activity\") &&",
+      "end": "sink.add(\"team.recent_activity\", \"expected a whole number of 1 or more\");"
+    },
+    "skills/orchestrate/config.mjs:271-273": {
+      "file": "skills/orchestrate/config.mjs",
+      "start": "export const TRACKERS = /** @type {const} */ ([\"detect\", \"github\", \"gitlab\"]);",
+      "end": "export const TRACKER_HOSTS = Object.freeze({ \"github.com\": \"github\", \"gitlab.com\": \"gitlab\" });"
+    },
+    "skills/orchestrate/config.mjs:298-305": {
+      "file": "skills/orchestrate/config.mjs",
+      "start": "export const TEAM_STATES = /** @type {const} */ ([",
+      "end": "]);"
+    },
+    "skills/orchestrate/config.mjs:343": {
+      "file": "skills/orchestrate/config.mjs",
+      "start": "recent_activity: 5,"
+    },
+    "skills/orchestrate/config.mjs:345-347": {
+      "file": "skills/orchestrate/config.mjs",
+      "start": "team_labels: Object.freeze(",
+      "end": "),"
+    },
+    "skills/orchestrate/records.mjs:2536-2541": {
+      "file": "skills/orchestrate/records.mjs",
+      "start": "// The Shared Board is the spec issue's comments: the board links to it, never copies it.",
+      "end": ": null;"
+    },
+    "skills/orchestrate/records.mjs:523-531": {
+      "file": "skills/orchestrate/records.mjs",
+      "start": "if (s.cause === \"teammate-blocker\") {",
+      "end": ");"
+    },
+    "skills/orchestrate/records.mjs:68": {
+      "file": "skills/orchestrate/records.mjs",
+      "start": "\"teammate-blocker\": \"by-design\","
+    },
+    "skills/orchestrate/RUN.md:100": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "## States"
+    },
+    "skills/orchestrate/RUN.md:156": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "- **Columns.** Planned, Needs you, Running, Checking, Landed and Merged. A Delegation is a card in the column its state belongs to; with a wait on the human open on it, it is in Needs you instead. A wait on a teammate's ticket (`teammate-blocker`) waits on nobody in this session: it is never in Needs you, never counted in the Needs-you panel, the tab title or the favicon, and raises no notification. It parks the card (`parked`, in Planned), which shows it as `Parked on #<n> (@<login>)` with its age, until the blocker merges. A parked Delegation that then opens a wait on the human is `waiting`, in Needs you, and is `parked` again once that wait closes. The card shows its exact board state, how long it has been in it, and a badge for each Ruling (`R1 unreviewed`). A wait of the run, with no Delegation (the plan's approval, a review label, the merge, close-out), is a card of its own in Needs you."
+    },
+    "skills/orchestrate/RUN.md:162": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "- **Team Run and closed runs.** In a Team Run the board links to the Shared Board, on the spec's issue, and does not copy it: teammates' state has one source ([TEAM.md](TEAM.md#the-shared-board)). Once the run is closed, it links to the run's page in the dashboard (`<run_dir>/dashboard.html`), once `--dashboard` has built it."
+    },
+    "skills/orchestrate/RUN.md:205": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "- **Newly assigned to this teammate.** An open ticket of the spec whose single assignee is now this teammate, and that this run does not hold (not on its board, or there only as `dropped`), is never added silently. It is shown as an **amended Dispatch Plan** for just those tickets: a row each, as [TEAM.md](TEAM.md#the-dispatch-plan) gives the plan's rows, with its wave and what it is parked on, and, for a ticket handed off to this teammate, `picked up from @<previous> at <branch>@<head>`, read as [TEAM.md](TEAM.md#picking-up-a-handed-off-ticket) says. It changes neither the run's landing, its Decision authority nor its approved routine writes, which cover the added tickets. It needs its own \"go\": until then nothing is spawned and nothing is written on those tickets, and the rest of the run goes on. On \"go\", they join the board as `planned` or `parked`, and their first row write follows; on a no, they stay out of the run, and the board says so."
+    },
+    "skills/orchestrate/RUN.md:212-220": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "### After a lost machine",
+      "end": "The board records the old run id beside each ticket taken over, and `restarted from <branch>@<head>` beside each ticket restarted from its branch, and the Activity Log each answer. Nothing else of the old run comes back: its briefs, reports, logs and evidence were only in its folder."
+    },
+    "skills/orchestrate/RUN.md:238-251": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "```text",
+      "end": "Next moves: @alex merges #272 · @sam answers 1 question on #257 · someone assigns #260 · #261 needs one assignee"
+    },
+    "skills/orchestrate/RUN.md:260": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "- **\"Next moves\"** ends the output, one line, in merge order: each move a person makes for the spec to go on. `@<login> merges #<pr>` for a ticket `ready to merge`; `@<login> answers <k> question(s) on #<n>`; `@<login> reviews <N> Ruling(s) on #<n>`; `@<assignee> picks up #<n>` for a hand-off not picked up; for a reassignment with no hand-off, `@<old> hands #<n> off or asks for it back` when it has one assignee, and `@<old> asks for #<n> back` when it has none or several, as [TEAM.md](TEAM.md#reassignment) recommends; `someone assigns #<n>` for an `unassigned` ticket; `#<n> needs one assignee`. With none: `Next moves: none waits on a person.`"
+    },
+    "skills/orchestrate/RUN.md:262": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "It never says whether a teammate's run is alive or dead. A row's age is only when it last changed: an old row may be a run waiting on its human, on CI or on a merge, or a run that has stopped, and nothing on the tracker tells these apart. So it prints ages, and no word that guesses."
+    },
+    "skills/orchestrate/RUN.md:264": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "It writes nothing, as the rest of `--status`: no board, no row, no label, no file (the run folder's `shared-board/` copies included), and no write operation of any kind. What it finds, a ticket assigned away or a row of another run, raises no Decision Request: it is printed, and the live Chief of Staff session, or `--resume`, acts on it ([TEAM.md](TEAM.md#ownership)). A tracker read that fails is printed with what the tracker said, in the place of what it would have shown, and the rest is printed."
+    },
+    "skills/orchestrate/RUN.md:266-277": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "### `--status --spec <n>`",
+      "end": "It writes nothing: no row, no label, no file. It never says whether a run is alive or dead, as above."
+    },
+    "skills/orchestrate/RUN.md:268": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "`--status --spec <n>` prints the Shared Board of the spec `#<n>` for someone running nothing: a reviewer, the spec's owner, or a teammate with no tickets of their own. It reads only the tracker and needs no local run: it reads no run folder, makes no run folder, and works where its user has never run `orchestrate`."
+    },
+    "skills/orchestrate/RUN.md:272": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "3. Read the spec's tickets with the `spec-tickets` operation, each ticket's row with the `row` operation, and each open ticket's blockers with the `blockers` operation. Nothing else is read: no command outside the tracker file's, and no write operation."
+    },
+    "skills/orchestrate/RUN.md:5": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "## Layout"
+    },
+    "skills/orchestrate/SKILL.md:14": {
+      "file": "skills/orchestrate/SKILL.md",
+      "start": "The Chief of Staff plans, delegates, relays and verifies. It never does a Delegation's work itself, and it never merges (the Factory's merge gate does, never a Chief of Staff)."
+    },
+    "skills/orchestrate/TEAM.md:102": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **Parked on:** #<blocker> (@<teammate>) merged"
+    },
+    "skills/orchestrate/TEAM.md:105": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **Conflicts with:** #<pr> (@<teammate>), first merged wins"
+    },
+    "skills/orchestrate/TEAM.md:11-16": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| `pinned` | `detected` | The tracker |",
+      "end": "| null | null (an unknown host) | A Decision Request: say the remote's host, and ask which tracker the spec's tickets are on. Recommend pinning `tracker` in the config, so the next run does not ask. |"
+    },
+    "skills/orchestrate/TEAM.md:115": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "<!-- orchestrate:shared-board-row ticket=<n> run=<run> author=@<login> -->"
+    },
+    "skills/orchestrate/TEAM.md:120-135": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| Part | What it says |",
+      "end": "| Marker | Hidden when the comment is rendered: the ticket's number, this run's id (its run folder's name) and the author's login. The `row` operation finds a row by it. |"
+    },
+    "skills/orchestrate/TEAM.md:124": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| Waiting on | One `>` line for each open Decision Request that waits on this teammate: its question, in one line, written for publication from its heading. In an autonomous run, only the ones the Chief of Staff does not rule on. Left out when there is none. |"
+    },
+    "skills/orchestrate/TEAM.md:128": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| Parked on | While the ticket is `parked`, what it waits on: each blocker that is not merged yet, with whose ticket it is, or `nobody runs it yet` for one `unassigned` or needing one assignee ([Blocking across teammates](#blocking-across-teammates)). Left out when it is not parked. |"
+    },
+    "skills/orchestrate/TEAM.md:131": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| Conflicts with | Each open pull request of a teammate's ticket that this ticket's branch conflicts with ([Conflicts with a teammate's branch](#conflicts-with-a-teammates-branch)). Left out when there is none. |"
+    },
+    "skills/orchestrate/TEAM.md:141-161": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| Fine state | Coarse state | Headline |",
+      "end": "| `dropped` | none: its state label is removed | Taken out of @<login>'s Team Run; nobody runs it here now. |"
+    },
+    "skills/orchestrate/TEAM.md:144": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| `parked` | `parked` | Parked until #<blocker> is merged, then built on the default branch as it is then, or on the branch it was picked up or restarted from. |"
+    },
+    "skills/orchestrate/TEAM.md:145": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| `running` | `running` | Being built on `<branch>`, with no pull request yet; or, once there is one, #<pr> is being worked on. |"
+    },
+    "skills/orchestrate/TEAM.md:146": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| `waiting` | `waiting` | Waiting on @<login> to answer <k> question(s); work on it is paused until then. |"
+    },
+    "skills/orchestrate/TEAM.md:160": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| `merged` | `merged` | Done: #<pr> was merged on <YYYY-MM-DD>. |"
+    },
+    "skills/orchestrate/TEAM.md:163": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "The state label changes only when the coarse state changes, with the `set-state` operation: it adds the coarse state's label and removes any other of the six the ticket carries, so the ticket carries exactly one. A `dropped` ticket's label is removed, and its last row write says it was dropped, except on a hand-off, where the label is left for the new owner ([Handing a ticket off](#handing-a-ticket-off)). A state label the repository does not have, because the human said no to creating it ([Missing state labels](#missing-state-labels)), is not written, and the row is written as usual."
+    },
+    "skills/orchestrate/TEAM.md:163-165": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "The state label changes only when the coarse state changes, with the `set-state` operation: it adds the coarse state's label and removes any other of the six the ticket carries, so the ticket carries exactly one. A `dropped` ticket's label is removed, and its last row write says it was dropped, except on a hand-off, where the label is left for the new owner ([Handing a ticket off](#handing-a-ticket-off)). A state label the repository does not have, because the human said no to creating it ([Missing state labels](#missing-state-labels)), is not written, and the row is written as usual.",
+      "end": "`set-state` reads the ticket's labels back after each write, since a tracker can drop a label change silently, with no error (the tracker file says when). When the read-back does not show the new label, its name compared ignoring case and spaces at either end, as in [Missing state labels](#missing-state-labels), the label write did not hold, and the row comment stays the record. Log it once in the Activity Log, and put `Shared Board labels: not held, <why>` on the board, under the `Team Run:` line. It is not a Decision Request, and it is not retried until the next coarse state change."
+    },
+    "skills/orchestrate/TEAM.md:169": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "Rows and labels are written under the routine write \"Shared Board: row comment and state labels on my assigned tickets\", approved once at \"go\", and only on this teammate's own tickets: those the plan put in this teammate's group. Never on a teammate's ticket, an `unassigned` one, or one that needs one assignee, and never before \"go\" or after the run is closed. The one exception is the last row write of a ticket handed off on the human's yes ([Handing a ticket off](#handing-a-ticket-off))."
+    },
+    "skills/orchestrate/TEAM.md:171": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A row is written only when its text would change, so only when one of its parts changes: the fine state, a Decision Request opened or answered, the branch's head, the pull request, what it is parked on, the Rulings count, a conflict found or gone, or a new milestone. Each time, the Chief of Staff renders the row from the local board into the run folder, `shared-board/<n>.md`, and compares it with the copy it last wrote. When nothing changed, nothing is written, so a heartbeat that finds nothing new writes nothing (and `--status` writes nothing at all). The **Updated** time is part of the change, never a reason for one."
+    },
+    "skills/orchestrate/TEAM.md:173": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "The first write, right after \"go\", is the `planned` or `parked` row of each of this teammate's tickets, with its state label. Each write, that one included, is made only while the ticket's single assignee is this teammate, re-read just before it ([Who writes](#who-writes)). Then:"
+    },
+    "skills/orchestrate/TEAM.md:175": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "1. Read the ticket's row comments with the `row` operation. The row to edit is the one whose marker carries this run's id and this teammate's login. A row of this teammate's with another run's id is never edited ([Two runs of one teammate](#two-runs-of-one-teammate))."
+    },
+    "skills/orchestrate/TEAM.md:176": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "2. Write it with the `write-row` operation: edit that comment by its id, or create one when there is none, as for a row a person deleted ([A person's edits](#a-persons-edits)), and record its comment id on the board, beside the ticket's row: `Shared Board row: #<n> comment <id>`."
+    },
+    "skills/orchestrate/TEAM.md:177": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "3. When the coarse state changed, write the state label with `set-state`, after the row, so a label never runs ahead of the row it mirrors."
+    },
+    "skills/orchestrate/TEAM.md:179": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "These add to the run folder ([RUN.md](RUN.md#layout)) a `shared-board/` folder holding the copy of each row as last written, `<n>.md`, and to the board ([RUN.md](RUN.md#board)) the `Shared Board row:` line of each ticket and, when a label write did not hold, the `Shared Board labels:` line under `Team Run:`."
+    },
+    "skills/orchestrate/TEAM.md:181": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A write that fails is logged with what the tracker printed, and the run goes on; the next change writes the row again whole. The Shared Board never holds up the work."
+    },
+    "skills/orchestrate/TEAM.md:185": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "The **Recent activity** list keeps the last `team.recent_activity` milestones (default 5), each with its time in UTC, `MM-DD HH:MMZ`. A milestone is one of these lines, with only its fields filled in:"
+    },
+    "skills/orchestrate/TEAM.md:187-197": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- `planned`",
+      "end": "- `` picked up from @<login> at `<branch>@<head>` ``, the new owner's first milestone on a ticket handed off to them ([Picking up a handed-off ticket](#picking-up-a-handed-off-ticket))"
+    },
+    "skills/orchestrate/TEAM.md:188-189": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- `parked on #<blocker>` and `unparked: #<blocker> merged`",
+      "end": "- `spawned from <branch>@<head>`"
+    },
+    "skills/orchestrate/TEAM.md:191": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- `pull request #<pr> opened`, and `pushed <head>`"
+    },
+    "skills/orchestrate/TEAM.md:192": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- `stopped on a Decision Request` and `question answered`"
+    },
+    "skills/orchestrate/TEAM.md:205": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "Just before every `write-row` and every `set-state`, the Chief of Staff re-reads the ticket's assignees with the `spec-tickets` operation, and writes only while the ticket's single assignee is this teammate. The assignee read at \"go\", or at the last write, is never enough: the tracker's assignee is the only sign of whose ticket it is, and the human sets it at any time. It also re-reads them each time it wakes, on an `await` event or a heartbeat, and on `--resume` ([RUN.md](RUN.md#resuming-a-team-run)), so a ticket that has no row change pending is not reassigned unseen."
+    },
+    "skills/orchestrate/TEAM.md:207": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "When the re-read shows any other assignees, or none, nothing is written on the ticket, neither the row nor its label, and the work is not stopped: the ticket has been assigned away ([Reassignment](#reassignment)). Writing resumes only when a re-read shows this teammate as its single assignee again. The one write made on a ticket assigned away is the hand-off's last row write, on the human's yes ([Handing a ticket off](#handing-a-ticket-off))."
+    },
+    "skills/orchestrate/TEAM.md:211": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A ticket of this teammate's whose Delegation is running or parked, or waits on anything in the run, and whose re-read shows it assigned away, is a Decision Request to this teammate, its old owner, raised as soon as the re-read sees it. It is never a Ruling, in an autonomous run too: whether to give up a ticket is the human's, as stopping or dropping a Delegation is ([SKILL.md](SKILL.md#autonomous-runs)). It says who the ticket is assigned to now (one person, nobody, or several), the branch and its head, and what is done and left, and gives two options:"
+    },
+    "skills/orchestrate/TEAM.md:211-216": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A ticket of this teammate's whose Delegation is running or parked, or waits on anything in the run, and whose re-read shows it assigned away, is a Decision Request to this teammate, its old owner, raised as soon as the re-read sees it. It is never a Ruling, in an autonomous run too: whether to give up a ticket is the human's, as stopping or dropping a Delegation is ([SKILL.md](SKILL.md#autonomous-runs)). It says who the ticket is assigned to now (one person, nobody, or several), the branch and its head, and what is done and left, and gives two options:",
+      "end": "Recommend the hand-off when the ticket now has one assignee, since the team has said whose it is; when it has none or several, recommend asking for it back, since there is nobody yet to hand it to, and a hand-off waits until a re-read shows exactly one."
+    },
+    "skills/orchestrate/TEAM.md:218": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "While the question waits, the Delegation is never stopped unasked: it goes on with its work, and stops only on the human's answer. Only the Shared Board writes on that ticket pause. A ticket that is `planned` and not yet spawned is not spawned while the question waits."
+    },
+    "skills/orchestrate/TEAM.md:22": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "Read this teammate's login with the `viewer` operation. Record on the board, under the spec's line, `Team Run: <tracker>, as <login>, on <remote>`, with the tracker file's Support Level, and log the tracker, the login, the remote and the Support Level in the Activity Log. The line is where a resumed run reads `<remote>` from, so a remote the human named is not lost ([RUN.md](RUN.md#resuming-a-team-run))."
+    },
+    "skills/orchestrate/TEAM.md:224": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "1. The Delegation pushes its branch, as it stands, and reports its head; the Chief of Staff `message`s it to, and then stops it. A Delegation that no longer answers is not waited on: the Chief of Staff pushes its branch from its worktree as it is."
+    },
+    "skills/orchestrate/TEAM.md:225": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "2. The Chief of Staff makes one final row write, the last on this ticket: its row, with the fine state `dropped`, the headline \"Handed off to @<new>; @<new>'s Team Run carries it on.\", and, as its newest milestone, the line \"handed off to @<new> at `<branch>@<head>`\", with the head just pushed. This write is made although the ticket is no longer this teammate's, on the human's yes, and it is never repeated."
+    },
+    "skills/orchestrate/TEAM.md:226": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "3. The ticket's row on the local board becomes `dropped`, with `` handed off to @<new> at `<branch>@<head>` `` beside it, and the ticket leaves this run: no more writes on it, and its worktree is kept as it is."
+    },
+    "skills/orchestrate/TEAM.md:228": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "The state label is left as it is, not removed as for another `dropped` ticket: it is the new owner's to set now, and its next `set-state` puts it right. A ticket handed off before its Delegation was spawned has no branch to push: step 1 is skipped, and its final row line says `handed off to @<new>, not started`."
+    },
+    "skills/orchestrate/TEAM.md:232": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A ticket newly assigned to this teammate is planned by their own run: in the Dispatch Plan of a new Team Run, or in the amended Dispatch Plan `--resume` shows for it ([RUN.md](RUN.md#resuming-a-team-run)). Before it is planned, read its row comments with the `row` operation. When a row comment by another author has as its newest milestone `` handed off to @<this login> at `<branch>@<head>` `` (the newest such comment, when there are several), its author is the previous owner, and the plan says, beside the ticket, `` picked up from @<previous> at `<branch>@<head>` ``, and the board records it beside the ticket's row. On \"go\" the Chief of Staff starts a new Delegation from that branch, as a crashed Delegation's branch is picked up ([SKILL.md](SKILL.md#6-run-the-loop)): it fetches the branch from the remote, the new Delegation works on it from that head, and its brief says the branch carries the previous owner's work, to be read before it builds on it. The Executor and model are this run's own choice. When the remote's head of that branch is not the head the milestone names, or the milestone says `not started`, the plan says so, and the Delegation starts from the head the remote has, or from the default branch for `not started`."
+    },
+    "skills/orchestrate/TEAM.md:236": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "The new owner's first write is a **new** row comment, made with `write-row` and carrying this run's id and this teammate's login in its marker. It never edits the previous owner's comment, which keeps its hand-off milestone: editing another person's comment needs write access, and that row is the previous owner's record. Its first milestone is `` picked up from @<previous> at `<branch>@<head>` ``, and `spawned from <branch>@<head>` follows when its Delegation is spawned, at once or, for a parked ticket, when it is unparked."
+    },
+    "skills/orchestrate/TEAM.md:240": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A ticket can carry several row comments, one for each owner it has had. A row comment counts only when its marker's `author` is the login of the comment's own author, as the `row` operation reads it. Whoever reads the Shared Board, `--status`, a teammate's Dispatch Plan, or an observer, takes as the ticket's row the row comment written by the ticket's current assignee, the newest of theirs when there are several. Here, and wherever this file or RUN.md takes the newest of several row comments, the newest is the one with the latest `updated_at`, as the `row` operation reads it: the one changed last, not the one created last. So after a take-over ([Two runs of one teammate](#two-runs-of-one-teammate)), the row is the comment the run goes on writing, even when the other run created its own later. When there is none, because the new owner's run has not written yet or the ticket has no single assignee, the reader takes the newest row comment and shows it as stale: `stale: written by @<author>, who is not the assignee`. The older comments stay as they are: nothing deletes them."
+    },
+    "skills/orchestrate/TEAM.md:244-249": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "One teammate can have two Team Runs on one spec: a second session started by mistake, a run on another machine, or a new run after a lost one. Each run's id is in its rows' markers, and it is the only thing that tells the two apart, since both write as the same login. So a row comment of this teammate's, its marker's `author` and its comment author both this teammate's login, that carries another run id is never overwritten, and no second row is created beside it. When the `row` read before a write finds one, whether or not this run has its own row there too (two runs that both wrote first, right after their \"go\"), nothing is written on that ticket, a ticket not yet spawned is not spawned, and the Chief of Staff raises a Decision Request to this teammate. It is never a Ruling. It names the other run's id, the row's fine state, branch and head, and when it last changed, and gives two options:",
+      "end": "Recommend resuming that run when its run folder is on this machine and not closed, and taking the row over when it is not, as after a lost machine ([RUN.md](RUN.md#after-a-lost-machine)). With several such rows, the newest is the one taken over; the older stay as they are."
+    },
+    "skills/orchestrate/TEAM.md:255": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **An edited row** is overwritten on the next write: the row is rendered whole from the local board and compared with the run folder's own copy, `shared-board/<n>.md`, never with the comment, so an edit alone causes no write, and the next change replaces the comment's whole body."
+    },
+    "skills/orchestrate/TEAM.md:256": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **A deleted row**, or one whose marker was edited away, is re-created on the next write: the `row` read finds no comment with this run's id, so `write-row` creates a new one, and its new comment id replaces the old on the board. An edit that fails because the comment is gone is answered the same way."
+    },
+    "skills/orchestrate/TEAM.md:257": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **A removed state label**, or another state label added beside it, is restored on the next state change: `set-state` adds the coarse state's label and removes every other of the six. Until that change, the row stays the record, and nothing is written for the label alone."
+    },
+    "skills/orchestrate/TEAM.md:263": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A Chief of Staff rules only on its own branches. At SKILL.md step 8, beside the conflicts between this run's own branches, it test-merges each of this teammate's verified branches against the head of every open pull request of a teammate's ticket of the spec: found with `merged`, which lists each ticket's pull requests and their state, and read with the `pull-head` operation. It never changes, merges or comments on a teammate's branch or pull request, and a merge order between this teammate's branch and a teammate's is not its to set, nor a Ruling."
+    },
+    "skills/orchestrate/TEAM.md:263-265": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A Chief of Staff rules only on its own branches. At SKILL.md step 8, beside the conflicts between this run's own branches, it test-merges each of this teammate's verified branches against the head of every open pull request of a teammate's ticket of the spec: found with `merged`, which lists each ticket's pull requests and their state, and read with the `pull-head` operation. It never changes, merges or comments on a teammate's branch or pull request, and a merge order between this teammate's branch and a teammate's is not its to set, nor a Ruling.",
+      "end": "A conflict is shown on the row instead, in its **Conflicts with** line: the teammate's pull request and whose it is. It is not a Decision Request. First merged wins: whichever pull request merges first lands as it is, and the other merges the default branch in and re-gates, as SKILL.md step 10 says for a branch the default branch has moved past. The line is removed when the conflict is gone, or when either pull request is merged."
+    },
+    "skills/orchestrate/TEAM.md:265": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A conflict is shown on the row instead, in its **Conflicts with** line: the teammate's pull request and whose it is. It is not a Decision Request. First merged wins: whichever pull request merges first lands as it is, and the other merges the default branch in and re-gates, as SKILL.md step 10 says for a branch the default branch has moved past. The line is removed when the conflict is gone, or when either pull request is merged."
+    },
+    "skills/orchestrate/TEAM.md:279": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "The live board `board.html` stays local too: in a Team Run it links to the Shared Board on the spec's issue and never copies a teammate's row ([RUN.md](RUN.md#the-live-board))."
+    },
+    "skills/orchestrate/TEAM.md:28": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "Read the spec as SPEC.md says. On a tracker other than GitHub, SPEC.md's reading is `gh`'s, so it is not used: the spec's tickets are read through the tracker file, with the `spec-tickets` operation (on GitLab, the task list `- [ ] #<n>` in the spec's description, [trackers/gitlab.md](trackers/gitlab.md#spec-tickets)), and each ticket's blocking edges with the `blockers` operation. The spec is in the Tickets shape when `spec-tickets` lists any ticket, whatever its body holds, and SPEC.md's Tickets rules then hold as written: a closed ticket is done work, and the four Decision Requests (a cycle, an open blocker outside the spec, an edge that cannot be read, a blocker that gets no building Delegation) are raised as there. When it lists none, the spec is as **Neither** below, and the Decision Request asks for the tickets in the form the tracker file reads."
+    },
+    "skills/orchestrate/TEAM.md:281": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "The Shared Board publishes only the row and the state label. Everything else stays in this teammate's run folder, exactly as in a single-person run ([RUN.md](RUN.md#layout)): the briefs, the reports, the full Decision Requests and their answers, the Ruling Ledger, the evidence, both kinds of Activity Log, and the QA Plans and QA Reports. A QA Report reaches a pull request only through the QA skills' own post-on-a-yes route. Decision answers and Ruling lines are recorded where `decisions.to` says, as in any run. The copies of the rows in `shared-board/` are the run's own, too."
+    },
+    "skills/orchestrate/TEAM.md:3": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "`/orchestrate --spec <n> --team [go] [autonomous]` runs a spec as a **Team Run**: teammates who split a spec's tickets each run their own Chief of Staff, on their own machine and harness, over the tickets assigned to them, and every one of them reads one **Shared Board** on the issue tracker. Load this file only for `--team`, after [SPEC.md](SPEC.md), on `--resume` or `--status` of a run whose board says it is a Team Run, or for `--status --spec <n>`, which reads the Shared Board with no run of its own ([RUN.md](RUN.md#--status---spec-n)). A run without `--team` never reads it. It changes SPEC.md and steps 1 to 4 of [SKILL.md](SKILL.md#workflow) where it says so, adds the Shared Board's writes, the check against teammates' branches and the Ruling line to the steps after them, and leaves every other rule and step as written there. Why it is shaped this way: [DESIGN.md](DESIGN.md#team-run)."
+    },
+    "skills/orchestrate/TEAM.md:35": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "List the spec's tickets with the `spec-tickets` operation. A closed ticket is done work, as in SPEC.md. Each open ticket goes in exactly one group, by its assignees:"
+    },
+    "skills/orchestrate/TEAM.md:37-42": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| Assignees | Group | In this run |",
+      "end": "| two or more, this teammate among them or not | needs one assignee | Listed, with its assignees. Nobody runs it until exactly one remains: two runs building one ticket would race for one branch. |"
+    },
+    "skills/orchestrate/TEAM.md:41-42": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "| nobody | `unassigned` | Listed. Nobody runs it, and nothing is written on it, until someone is assigned. |",
+      "end": "| two or more, this teammate among them or not | needs one assignee | Listed, with its assignees. Nobody runs it until exactly one remains: two runs building one ticket would race for one branch. |"
+    },
+    "skills/orchestrate/TEAM.md:44": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A ticket's **state** is the one state label it carries, read through the config's `team.labels` ([CONFIG.md](CONFIG.md#team)): `planned`, `parked`, `running`, `waiting`, `ready to merge` or `merged`. A ticket with none says `no state yet`. One with two or more says which it carries: only its assignee's run writes it, and that run puts it right."
+    },
+    "skills/orchestrate/TEAM.md:48": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "SPEC.md's waves hold for this teammate's tickets, with the blockers each one has, read with the `blockers` operation, which reads the tracker's own blocking links ([TRACKERS.md](TRACKERS.md)). A blocker that is another ticket of the spec, but not this teammate's, is not SPEC.md's \"blocker that gets no building Delegation\" Decision Request: it is built in someone else's run, or in nobody's yet. The ticket it blocks is `parked`, and a teammate's blocker counts as cleared only when its pull request is merged, read with the `merged` operation, so the ticket is built on the code it will merge into. A blocker that is closed, or whose ticket is closed, with no merged pull request, is not cleared: it is a Decision Request to this teammate, since only a person knows why it was closed. The plan names, beside the parked ticket, whose ticket it waits on, or that nobody runs it yet when it is `unassigned` or needs one assignee. A blocker outside the spec is as SPEC.md says."
+    },
+    "skills/orchestrate/TEAM.md:5": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "A Team Run is federated. No Chief of Staff drives another person's machine, and there is nothing to join: each teammate starts their own run. Each keeps its own run folder, exactly as a single-person run does ([RUN.md](RUN.md#layout)); the Shared Board is a projection of it, never a store. A Chief of Staff never assigns, unassigns or reassigns a ticket: the tracker's assignee is the human's to set, and the only sign of whose ticket it is."
+    },
+    "skills/orchestrate/TEAM.md:50": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "While a ticket is parked, its row's **Parked on** line says on what ([The row](#the-row)). Each time the Chief of Staff wakes, on an `await` event or a heartbeat, and on `--resume`, it reads `merged` for every blocker of each parked ticket. Parking the ticket writes a `wait-opened` for each blocker that is another teammate's ticket, with step kind and cause `teammate-blocker` (by design, never avoidable), how `github`, the blocker ticket (`--blocker`), the teammate's login (`--blocker-login`) and the parked ticket's Delegation; when that blocker is merged, the Chief of Staff writes the `wait-closed` with the same `wait-id` at the wake-up that found it, and says in the Activity Log that the time is the wake-up's. When the last one is merged, the ticket is unparked: its Delegation is spawned from the default branch as it is then, and its row gets the milestone `unparked: #<blocker> merged`. A ticket picked up or restarted from a branch, which the board records beside it ([Picking up a handed-off ticket](#picking-up-a-handed-off-ticket), [RUN.md](RUN.md#after-a-lost-machine)), is spawned from that branch instead, at the remote's head, never from the default branch, so the work on it is kept: its brief says what the branch carries, and the Delegation first merges the default branch into it, as it is then. A conflict in that merge is the Delegation's Decision Request."
+    },
+    "skills/orchestrate/TEAM.md:58": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **Landing:** a Team Run always lands one pull request per ticket: there is no integration branch shared between teammates, and a teammate's ticket that blocks yours lands by its own merge. The plan says `**Landing:** per-ticket`. When the config's `spec.landing` is `integration-branch` or `ask`, it adds that `spec.landing: <value>` is overridden in a Team Run, with the value filled in. SPEC.md's [one pull request per ticket](SPEC.md#one-pull-request-per-ticket) is the landing, from wave to wave."
+    },
+    "skills/orchestrate/TEAM.md:63": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **Routine writes:** the kinds step 4 lists, and \"Shared Board: row comment and state labels on my assigned tickets\". It covers only this teammate's own tickets, never a teammate's or an `unassigned` one, and is approved once, at \"go\". When the `public` operation says the repository is public, that section opens with the line: \"This repository is **public**: row comments and state labels are readable by anyone.\" Each write is as [The Shared Board](#the-shared-board) says, and the approval is recorded on the board."
+    },
+    "skills/orchestrate/TEAM.md:64": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **Decision authority** is per teammate: the line covers this teammate's run only, and this teammate's `go` or `go autonomous` sets it. Each teammate chooses their own in their own run, and an `autonomous` run makes Rulings only on its own Delegations."
+    },
+    "skills/orchestrate/TEAM.md:72": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "Read the repository's labels with the `labels` operation, and compare them with the six names in `team.labels`, ignoring case and spaces at either end, as GitHub compares label names (for GitLab, its tracker file's **Check before use**): a repository label `Team: Planned` is the `team: planned` label, so it is not missing. When any are missing, the plan lists them with one ask to create them all with the `create-label` operation. Creating a label is a write as the human, never routine: it is a Decision Request in the plan, answered with the \"go\" or before it, and the labels are made only on a yes. A no leaves them uncreated, says so on the board, and the run goes on: a missing label is shown as such, never made without the yes."
+    },
+    "skills/orchestrate/TEAM.md:82": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "From \"go\" until this teammate's run closes, each of this teammate's tickets carries one **Shared Board row**: a comment on the ticket that is a status card, plus one state label. The row is a projection of the ticket's row on the local board, never a store of its own ([ADR 0015](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/adr/0015-the-shared-board-is-a-published-projection-of-each-local-run-folder.md)): `--resume` and verification still read the run folder, never the row. Only this teammate's Chief of Staff writes the rows of this teammate's tickets, and it writes no other ([ADR 0014](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md))."
+    },
+    "skills/orchestrate/TEAM.md:86": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **Every free-text piece is written for publication**: the headline, each question in the \"Waiting on\" box, and each milestone are written by the Chief of Staff, for this row, from the row's own fields. Each is never copied from a brief, a report, a log or an evidence file, and never quotes command output, a path in the run folder, or a secret."
+    },
+    "skills/orchestrate/TEAM.md:87": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **It carries only the fields below**: never the Handle, the Executor kind, the Model or the Wave. Those say how this teammate's machine runs the work, which is theirs."
+    },
+    "skills/orchestrate/TEAM.md:88": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "- **No line starts with `/`**: GitLab runs a note's line that starts with `/` as a quick action, and the same row is written on every tracker. Every line of the row starts with the form's own text, so a value, such as a branch name, never opens a line."
+    },
+    "skills/orchestrate/TEAM.md:92-116": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "```markdown",
+      "end": "```"
+    },
+    "skills/orchestrate/TRACKERS.md:10": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `merged` | read | Whether a ticket's pull request is merged: the pull request that closes it, and its state. |"
+    },
+    "skills/orchestrate/TRACKERS.md:12": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `labels` | read | The names of the repository's labels, to find which state labels are missing. |"
+    },
+    "skills/orchestrate/TRACKERS.md:13": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `create-label` | write as the human, asked | Create one state label in the repository. Never routine: the Dispatch Plan asks once for all the missing labels. |"
+    },
+    "skills/orchestrate/TRACKERS.md:14": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `row` | read | A ticket's Shared Board row comments: each comment that carries the row's hidden marker, with its id, its author's login, its body and when it was last changed. |"
+    },
+    "skills/orchestrate/TRACKERS.md:15": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `write-row` | routine write | Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off. |"
+    },
+    "skills/orchestrate/TRACKERS.md:16": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `set-state` | routine write | Set a ticket's single state label: add the one for its coarse state, remove any other of the six, and read its labels back. Approved with the row. |"
+    },
+    "skills/orchestrate/TRACKERS.md:17": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `pull-head` | read | The head branch and commit of an open pull request, to test-merge this teammate's branch against a teammate's. |"
+    },
+    "skills/orchestrate/TRACKERS.md:5-17": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| Operation | Kind | What it gives |",
+      "end": "| `pull-head` | read | The head branch and commit of an open pull request, to test-merge this teammate's branch against a teammate's. |"
+    },
+    "skills/orchestrate/TRACKERS.md:7": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `viewer` | read | The signed-in user's login: the teammate whose tickets this run builds. |"
+    },
+    "skills/orchestrate/TRACKERS.md:8": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `spec-tickets` | read | Each of the spec's tickets: its number, title, open or closed, its assignees' logins and its labels. Read again just before every row or label write, for the ticket's current assignees. |"
+    },
+    "skills/orchestrate/TRACKERS.md:9": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| `blockers` | read | The issues that block one ticket: the tracker's own blocking links, and a \"Blocked by\" list in its description. |"
+    },
+    "skills/orchestrate/trackers/github.md:4": {
+      "file": "skills/orchestrate/trackers/github.md",
+      "start": "- **Support Level:** `documented`. No Team Run has been recorded on GitHub yet; the first one that reaches its close-out moves it, citing its Activity Logs."
+    },
+    "skills/orchestrate/trackers/github.md:71-72": {
+      "file": "skills/orchestrate/trackers/github.md",
+      "start": "gh api --paginate repos/<owner>/<repo>/issues/<n>/comments \\",
+      "end": "--jq '.[] | select(.body | contains(\"<!-- orchestrate:shared-board-row \")) | {id, author: .user.login, updated_at, body}'"
+    },
+    "skills/orchestrate/trackers/github.md:72": {
+      "file": "skills/orchestrate/trackers/github.md",
+      "start": "--jq '.[] | select(.body | contains(\"<!-- orchestrate:shared-board-row \")) | {id, author: .user.login, updated_at, body}'"
+    },
+    "skills/orchestrate/trackers/github.md:77-84": {
+      "file": "skills/orchestrate/trackers/github.md",
+      "start": "### `write-row`",
+      "end": "The first creates ticket `<n>`'s row comment from `<file>`, the row as written in the run folder, and prints the new comment's id: record it on the board. The second edits the row comment `<id>` in place. `-F body=@<file>` reads the value from the file, so the body is never quoted on the command line. Commenting needs only read access and the right to comment on the issue; editing a comment needs its author, or write access. A refusal is logged as `gh` printed it, and the run goes on."
+    },
+    "skills/orchestrate/trackers/github.md:80-81": {
+      "file": "skills/orchestrate/trackers/github.md",
+      "start": "gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file> --jq .id",
+      "end": "gh api -X PATCH repos/<owner>/<repo>/issues/comments/<id> -F body=@<file> --jq .id"
+    },
+    "skills/orchestrate/trackers/github.md:91-94": {
+      "file": "skills/orchestrate/trackers/github.md",
+      "start": "gh api -X POST repos/<owner>/<repo>/issues/<n>/labels -f \"labels[]=<new>\"",
+      "end": "gh issue view <n> --json labels --jq '.labels[].name'"
+    },
+    "skills/orchestrate/trackers/gitlab.md:17": {
+      "file": "skills/orchestrate/trackers/gitlab.md",
+      "start": "- **A merge request is `!<mr>`.** On GitLab `#<n>` links an issue, so where the row writes a pull request, `#<pr>`, write `!<mr>`: in the **Pull request** and **Conflicts with** lines, the headline and the milestones. A blocker in **Parked on** is an issue, and stays `#<n>`."
+    },
+    "skills/orchestrate/trackers/gitlab.md:4": {
+      "file": "skills/orchestrate/trackers/gitlab.md",
+      "start": "- **Support Level:** `documented`. Written from GitLab's documentation and `glab`'s help alone: no Team Run has been recorded on GitLab yet, and no command below has been run against a GitLab instance. The first Team Run that reaches its close-out on GitLab moves it, citing its Activity Logs."
+    },
+    "skills/orchestrate/trackers/gitlab.md:87": {
+      "file": "skills/orchestrate/trackers/gitlab.md",
+      "start": "glab api --paginate --output ndjson \"projects/:id/issues/<n>/notes?sort=asc&order_by=created_at&per_page=100\" | jq -c 'select((.system | not) and (.body | contains(\"<!-- orchestrate:shared-board-row \"))) | {id, author: .author.username, updated_at, body}'"
+    }
+  }
+}
