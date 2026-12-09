@@ -300,10 +300,24 @@
       "start": "env: [",
       "end": "`${credential.env}=${credential.placeholder}`,"
     },
+    "cli/src/harness/claude-code.mjs:252-257": {
+      "file": "cli/src/harness/claude-code.mjs",
+      "start": "checkoutConfig: [",
+      "end": "],"
+    },
+    "cli/src/harness/claude-code.mjs:258-265": {
+      "file": "cli/src/harness/claude-code.mjs",
+      "start": "instructionFiles: [",
+      "end": "],"
+    },
     "cli/src/harness/claude-code.mjs:5-9": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "// The CLI: one pinned version, in `/opt/agent-kit` of the kit's Harness image",
       "end": "// override. Nothing is installed at run time."
+    },
+    "cli/src/harness/claude-code.mjs:77": {
+      "file": "cli/src/harness/claude-code.mjs",
+      "start": "export const TOOLS = Object.freeze(["
     },
     "cli/src/harness/claude-code.mjs:87": {
       "file": "cli/src/harness/claude-code.mjs",
@@ -423,6 +437,10 @@
       "file": "cli/src/stage.mjs",
       "start": "await driver.copyIn(carried, \"carrying setup's files over\");",
       "end": "if (seed) await seedRepository({ driver, definition, commit, seed, sandbox, out });"
+    },
+    "cli/src/stage.mjs:767": {
+      "file": "cli/src/stage.mjs",
+      "start": "await restoreCheckout({ driver, shape, workspace, root: definition.WORKSPACE });"
     },
     "cli/src/stage.mjs:767-771": {
       "file": "cli/src/stage.mjs",
@@ -706,6 +724,11 @@
       "start": "for (const path of checked.missing)",
       "end": "out(`Setup made nothing at ${path}, so nothing of it crosses.`);"
     },
+    "cli/src/stage/implement/sandbox.mjs:228-241": {
+      "file": "cli/src/stage/implement/sandbox.mjs",
+      "start": "export async function restoreCheckout({ driver, shape, workspace, root }) {",
+      "end": "}"
+    },
     "cli/src/stage/implement/sandbox.mjs:228-269": {
       "file": "cli/src/stage/implement/sandbox.mjs",
       "start": "export async function restoreCheckout({ driver, shape, workspace, root }) {",
@@ -737,6 +760,11 @@
     "cli/src/stage/review-response.mjs:73": {
       "file": "cli/src/stage/review-response.mjs",
       "start": "export const TAKES_SANDBOX = true;"
+    },
+    "cli/src/stage/workspace.mjs:177-187": {
+      "file": "cli/src/stage/workspace.mjs",
+      "start": "async function copied({ runner, root, commit, trusted, checkoutConfig, instructionFiles }) {",
+      "end": ");"
     },
     "cli/src/stage/workspace.mjs:177-217": {
       "file": "cli/src/stage/workspace.mjs",

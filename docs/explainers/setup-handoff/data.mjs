@@ -55,6 +55,21 @@ const IMPL = {
   resultPath: "/agent-kit/out/implement.json",
   promptPath: "/agent-kit/in/prompt.md",
   webTools: ["WebFetch", "WebSearch"],
+  tools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "TodoWrite"],
+  instructionFiles: [
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    ".claude/rules",
+    ".claude/skills",
+    ".claude/agents",
+    ".claude/commands",
+  ],
+  checkoutConfig: [
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".mcp.json",
+    ".agents/skills",
+  ],
 };
 const KIB = IMPL.resultMaxBytes / 1024;
 const MIB = IMPL.bundleMaxBytes / 1024 / 1024;
@@ -68,8 +83,8 @@ const WRITES = [
     setup: "written: dependencies",
     agent: "✓ arrived",
     crosses: "yes",
-    why: "The workspace crosses, with the dependency folders setup left in it.",
-    refs: [`${CA}:137-150`],
+    why: "The workspace crosses, with the dependency folders setup left in it. The checkout does not track node_modules, so the restore's copy of the checkout leaves setup's content there.",
+    refs: [`${CA}:137-150`, `${SB}:270`],
   },
   {
     key: "w2",
@@ -109,12 +124,12 @@ const WRITES = [
   },
   {
     key: "w6",
-    label: "/workspace/AGENTS.md",
+    label: "/workspace/CLAUDE.md",
     setup: "written: changed, or a link on its path",
-    agent: "↺ replaced: the commit's",
+    agent: "↺ replaced: the trusted commit's",
     crosses: "no (replaced)",
-    why: "It crosses with the workspace, then the restore removes harness config, instruction files and links on their paths, and copies the commit's files over.",
-    refs: [`${SB}:228-270`],
+    why: "CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's: that copy returns only where the trusted commit has one.",
+    refs: [`${CC}:258-265`, `${SB}:228-270`, `${WS}:177-187`],
   },
   {
     key: "w7",
@@ -609,7 +624,7 @@ export const DATA = {
         "agent.paths": "/root/.cache/ms-playwright",
       },
       endText:
-        "Of the seven things setup wrote, two arrived, one was replaced by the commit's, and four did not cross.",
+        "Of the seven things setup wrote, two arrived, one was replaced by the trusted commit's copy, and four did not cross.",
       beats: [
         {
           id: "carry-in-1",
@@ -648,7 +663,7 @@ export const DATA = {
             "Copy the checkout's files over again; instruction files are the trusted commit's.",
           delta: [
             { zone: "agent", key: "workspace", value: "restored + deps" },
-            { zone: "agent", key: "w6", value: "↺ replaced: the commit's" },
+            { zone: "agent", key: "w6", value: "↺ replaced: the trusted commit's" },
           ],
           refs: [`${SB}:270`, `${S}:767-771`],
         },
@@ -721,7 +736,7 @@ ${IMPL.promptPath}         one line: Read the implement brief at /agent-kit/in/b
   --settings '{"env":{"ANTHROPIC_BASE_URL":"<the model proxy>",…},
                "permissions":{"allow":[…],"deny":${JSON.stringify(IMPL.webTools)}}}'
   --setting-sources user
-  --tools Bash,Read,Write,Edit,Glob,Grep,Agent,TodoWrite  (and --allowedTools)
+  --tools ${IMPL.tools.join(",")}  (and --allowedTools)
   --disallowedTools ${IMPL.webTools.join(",")}
   --permission-mode dontAsk --add-dir /agent-kit
   --no-session-persistence [--max-turns n] [--model m] [--effort e]
@@ -1025,14 +1040,18 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
     disclaimer:
       "A model of the path rules in cli/src/stage/implement/carry.mjs, not the Launcher. The real check also reads each tar header: links, hard links, entry types, modes and the 2 GiB cap.",
     assumes:
-      "The model also assumes setup wrote only the path you type (and the workspace), and it knows one instruction file, AGENTS.md; the real list is each harness's own.",
+      "The model assumes setup wrote only the path you type (and the workspace). It uses Claude Code's instruction files and checkout config, the worked run's harness; each harness has its own lists. It cannot know which files the checkout tracks: a tracked file setup changed gets the checkout's copy back when the restore copies the checkout in again.",
     examples: [
       "/workspace/node_modules/",
       "/root/.cache/ms-playwright",
       "/usr/local/bin/tsc",
       "/root/.bashrc",
       "/workspace/.git/hooks/pre-commit",
+      "/workspace/CLAUDE.md",
+      "/workspace/pkg/CLAUDE.md",
       "/workspace/AGENTS.md",
+      "/workspace/.claude/settings.json",
+      "/workspace/package.json",
     ],
     rules: [
       {
@@ -1051,14 +1070,14 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
         refs: [`${CA}:125-126`],
       },
       {
-        rule: "A written path under /workspace crosses, unless it is under /workspace/.git.",
-        outcome: "crosses / does not cross",
-        refs: [`${CA}:148`, `${CA}:275-279`],
+        rule: "A written path under /workspace crosses, unless it is under /workspace/.git. The restore then copies the checkout in again, so a file the checkout tracks gets the checkout's copy back; untracked output (dependency folders, build output) keeps setup's content.",
+        outcome: "crosses / does not cross; a tracked file: the checkout's copy",
+        refs: [`${CA}:148`, `${CA}:275-279`, `${SB}:270`, `${S}:767`],
       },
       {
-        rule: "An instruction file or harness config in the workspace crosses, then is removed at any depth; the trusted commit's instruction file is put back only where that commit has one.",
+        rule: "A workspace path that is, ends with, or lies under one of Claude Code's instruction files (CLAUDE.md, CLAUDE.local.md, .claude/rules, .claude/skills, .claude/agents, .claude/commands) crosses, then is removed at any depth; the trusted commit's copy is put back only where that commit has one.",
         outcome: "crosses, then removed (the trusted commit's copy put back where it has one)",
-        refs: [`${SB}:228-270`],
+        refs: [`${CC}:258-265`, `${SB}:228-241`, `${SB}:270`, `${WS}:177-187`],
       },
       {
         rule: "A written path under a declared path crosses; anything else does not.",
@@ -1069,6 +1088,11 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
         rule: "A declared path setup never made is reported and skipped.",
         outcome: "reported and skipped",
         refs: [`${SB}:207-208`],
+      },
+      {
+        rule: "A workspace path that is, ends with, or lies under one of Claude Code's checkout config paths (.claude/settings.json, .claude/settings.local.json, .mcp.json, .agents/skills) crosses, then is removed at any depth; the copy of the checkout never holds it.",
+        outcome: "crosses, then removed (nothing put back)",
+        refs: [`${CC}:252-257`, `${SB}:228-241`, `${WS}:177-187`],
       },
     ],
   },
@@ -1151,6 +1175,9 @@ export const MANIFEST = {
   implementResultPath: IMPL.resultPath,
   implementPromptPath: IMPL.promptPath,
   claudeCodeWebTools: IMPL.webTools,
+  claudeCodeTools: IMPL.tools,
+  claudeCodeInstructionFiles: IMPL.instructionFiles,
+  claudeCodeCheckoutConfig: IMPL.checkoutConfig,
   sources: {
     carryMaxBytes: "cli/src/stage/implement/carry.mjs:7 MAX_CARRY_BYTES",
     setupPathsRefusedSystem: "cli/src/stage/implement/carry.mjs:18-50 REFUSED_PATHS",
@@ -1164,5 +1191,8 @@ export const MANIFEST = {
     implementResultPath: "cli/src/stage/implement.mjs:27 RESULT_PATH",
     implementPromptPath: "cli/src/stage/implement.mjs:25 PROMPT_PATH",
     claudeCodeWebTools: "cli/src/harness/claude-code.mjs:87 WEB_TOOLS",
+    claudeCodeTools: "cli/src/harness/claude-code.mjs:77 TOOLS",
+    claudeCodeInstructionFiles: "cli/src/harness/claude-code.mjs:258-265 instructionFiles",
+    claudeCodeCheckoutConfig: "cli/src/harness/claude-code.mjs:252-257 checkoutConfig",
   },
 };

@@ -168,7 +168,7 @@ records += "</dl>";
 let writes =
   '<div class="table-wrap"><table><thead><tr><th scope="col">Setup writes</th><th scope="col">Crosses?</th><th scope="col">Why</th><th scope="col">Refs</th></tr></thead><tbody>\n';
 for (const w of WRITES)
-  writes += `<tr><td>${code(w.label)}</td><td>${esc(w.agent.startsWith("↺") ? "↺ no: replaced by the commit's" : w.crosses === "yes" ? "✓ yes" : "✕ no")}</td><td>${esc(w.why)}</td><td>${w.refs.map(code).join(", ")}</td></tr>\n`;
+  writes += `<tr><td>${code(w.label)}</td><td>${esc(w.agent.startsWith("↺") ? "↺ no: removed; the trusted commit's copy put back where it has one" : w.crosses === "yes" ? "✓ yes" : "✕ no")}</td><td>${esc(w.why)}</td><td>${w.refs.map(code).join(", ")}</td></tr>\n`;
 writes += "</tbody></table></div>";
 
 let checks =

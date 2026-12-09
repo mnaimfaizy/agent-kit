@@ -1272,7 +1272,7 @@ td {
                   <rect class="l-absent" x="2" y="2" width="18" height="10" rx="2" /></svg
                 >not started yet; hatched with ✕: removed
               </li>
-              <li>✓ arrived · ↺ replaced by the commit's · ✕ did not cross</li>
+              <li>✓ arrived · ↺ replaced by the trusted commit's copy · ✕ did not cross</li>
             </ul>
             <div class="prompt" id="prompt" hidden></div>
             <div class="transport" role="group" aria-label="Story controls">
@@ -1313,8 +1313,8 @@ td {
 <polyline class="nogap" points="210.5,562 210.5,672 1029.5,672 1029.5,642"/><circle class="nobg" cx="620" cy="672" r="11"/><text class="notext" x="620" y="676.5" text-anchor="middle">✕</text><text class="nolabel" x="620" y="702" text-anchor="middle">no edge between the containers</text>
 <g class="zone kind-host"><rect class="zbg" x="471" y="8" width="298" height="208" rx="10"/><text class="fb-label" x="483" y="33">GitHub &amp; the trusted jobs</text><text class="fb-role" x="759" y="33" text-anchor="end">runner · job token</text><text class="fb-row" x="483" y="70">issue</text><text class="fb-row" x="483" y="110">plan comment</text><text class="fb-row" x="483" y="150">launch job</text><text class="fb-row" x="483" y="190">publish · verify · draft PR</text></g>
 <g class="zone kind-host"><rect class="zbg" x="471" y="264" width="298" height="288" rx="10"/><text class="fb-label" x="483" y="289">Launcher</text><text class="fb-role" x="759" y="289" text-anchor="end">on the launch job's runner</text><text class="fb-row" x="483" y="326">inputs</text><text class="fb-row" x="483" y="366">model key</text><text class="fb-row" x="483" y="406">the checkout's commit</text><text class="fb-row" x="483" y="446">setup archive</text><text class="fb-row" x="483" y="486">model proxy</text><text class="fb-row" x="483" y="526">outputs</text></g>
-<g class="zone kind-container"><rect class="zbg" x="14" y="8" width="393" height="554" rx="10"/><text class="fb-label" x="26" y="33">Setup container</text><text class="fb-role" x="397" y="33" text-anchor="end">▣ Sandbox image · temporary</text><text class="fb-row" x="26" y="70">status</text><text class="fb-row" x="26" y="110">egress</text><text class="fb-row" x="26" y="150">/workspace</text><text class="fb-row" x="26" y="190">.git/</text><text class="fb-row" x="26" y="230">never holds</text><text class="thead" x="26" y="268">Setup wrote (an example):</text><text class="tlabel" x="26" y="296">/workspace/node_modules/</text><text class="tlabel" x="26" y="336">/root/.cache/ms-playwright</text><text class="tlabel" x="26" y="376">/usr/local/… (npm -g, apt-get)</text><text class="tlabel" x="26" y="416">/root/.bashrc, /root/.claude/</text><text class="tlabel" x="26" y="456">/workspace/.git/hooks/pre-commit</text><text class="tlabel" x="26" y="496">/workspace/AGENTS.md</text><text class="tlabel" x="26" y="536">a background process, an env var</text></g>
-<g class="zone kind-container"><rect class="zbg" x="833" y="8" width="393" height="634" rx="10"/><text class="fb-label" x="845" y="33">Agent's container</text><text class="fb-role" x="1216" y="33" text-anchor="end">▣ same image, same name</text><text class="fb-row" x="845" y="70">status</text><text class="fb-row" x="845" y="110">/workspace</text><text class="fb-row" x="845" y="150">.git/</text><text class="fb-row" x="845" y="190">declared paths</text><text class="fb-row" x="845" y="230">/agent-kit/in</text><text class="fb-row" x="845" y="270">claude</text><text class="fb-row" x="845" y="310">/agent-kit/out</text><text class="thead" x="845" y="348">Of what setup wrote:</text><text class="tlabel" x="845" y="376">/workspace/node_modules/</text><text class="tlabel" x="845" y="416">/root/.cache/ms-playwright</text><text class="tlabel" x="845" y="456">/usr/local/… (npm -g, apt-get)</text><text class="tlabel" x="845" y="496">/root/.bashrc, /root/.claude/</text><text class="tlabel" x="845" y="536">/workspace/.git/hooks/pre-commit</text><text class="tlabel" x="845" y="576">/workspace/AGENTS.md</text><text class="tlabel" x="845" y="616">a background process, an env var</text></g>
+<g class="zone kind-container"><rect class="zbg" x="14" y="8" width="393" height="554" rx="10"/><text class="fb-label" x="26" y="33">Setup container</text><text class="fb-role" x="397" y="33" text-anchor="end">▣ Sandbox image · temporary</text><text class="fb-row" x="26" y="70">status</text><text class="fb-row" x="26" y="110">egress</text><text class="fb-row" x="26" y="150">/workspace</text><text class="fb-row" x="26" y="190">.git/</text><text class="fb-row" x="26" y="230">never holds</text><text class="thead" x="26" y="268">Setup wrote (an example):</text><text class="tlabel" x="26" y="296">/workspace/node_modules/</text><text class="tlabel" x="26" y="336">/root/.cache/ms-playwright</text><text class="tlabel" x="26" y="376">/usr/local/… (npm -g, apt-get)</text><text class="tlabel" x="26" y="416">/root/.bashrc, /root/.claude/</text><text class="tlabel" x="26" y="456">/workspace/.git/hooks/pre-commit</text><text class="tlabel" x="26" y="496">/workspace/CLAUDE.md</text><text class="tlabel" x="26" y="536">a background process, an env var</text></g>
+<g class="zone kind-container"><rect class="zbg" x="833" y="8" width="393" height="634" rx="10"/><text class="fb-label" x="845" y="33">Agent's container</text><text class="fb-role" x="1216" y="33" text-anchor="end">▣ same image, same name</text><text class="fb-row" x="845" y="70">status</text><text class="fb-row" x="845" y="110">/workspace</text><text class="fb-row" x="845" y="150">.git/</text><text class="fb-row" x="845" y="190">declared paths</text><text class="fb-row" x="845" y="230">/agent-kit/in</text><text class="fb-row" x="845" y="270">claude</text><text class="fb-row" x="845" y="310">/agent-kit/out</text><text class="thead" x="845" y="348">Of what setup wrote:</text><text class="tlabel" x="845" y="376">/workspace/node_modules/</text><text class="tlabel" x="845" y="416">/root/.cache/ms-playwright</text><text class="tlabel" x="845" y="456">/usr/local/… (npm -g, apt-get)</text><text class="tlabel" x="845" y="496">/root/.bashrc, /root/.claude/</text><text class="tlabel" x="845" y="536">/workspace/.git/hooks/pre-commit</text><text class="tlabel" x="845" y="576">/workspace/CLAUDE.md</text><text class="tlabel" x="845" y="616">a background process, an env var</text></g>
 </svg>
             </div>
             <figcaption>
@@ -1473,7 +1473,7 @@ env: the egress proxy's variables + CI=true</pre>
 <a class="log-go" href="#story" data-go-beat="setup-3"><span class="n">3.3</span> <span class="route">in Setup container</span> <span class="cap">Setup writes everywhere: workspace, caches, system, home, .git, processes.</span> <span class="muted">(derived)</span></a>
 <div class="detail">
 <p>Derived: an example of what setup code, and the dependency install scripts it runs, can reach. Before ADR 0047 each of these could steer the agent, because setup ran in the agent's own container.</p>
-<p class="note">State: <code>Setup container /workspace: the commit's files + deps</code>; <code>Setup container /workspace/node_modules/: written: dependencies</code>; <code>Setup container /root/.cache/ms-playwright: written: declared in setup_paths</code>; <code>Setup container /usr/local/… (npm -g, apt-get): written: system-wide install</code>; <code>Setup container /root/.bashrc, /root/.claude/: written: home-folder config</code>; <code>Setup container /workspace/.git/hooks/pre-commit: written: a git hook</code>; <code>Setup container /workspace/AGENTS.md: written: changed, or a link on its path</code>; <code>Setup container a background process, an env var: left running / exported</code></p>
+<p class="note">State: <code>Setup container /workspace: the commit's files + deps</code>; <code>Setup container /workspace/node_modules/: written: dependencies</code>; <code>Setup container /root/.cache/ms-playwright: written: declared in setup_paths</code>; <code>Setup container /usr/local/… (npm -g, apt-get): written: system-wide install</code>; <code>Setup container /root/.bashrc, /root/.claude/: written: home-folder config</code>; <code>Setup container /workspace/.git/hooks/pre-commit: written: a git hook</code>; <code>Setup container /workspace/CLAUDE.md: written: changed, or a link on its path</code>; <code>Setup container a background process, an env var: left running / exported</code></p>
 <p class="refs">Refs: <code>docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md (opening paragraph)</code></p></div>
 </li>
 </ol>
@@ -1575,7 +1575,7 @@ Docker Sandboxes: create from the same template, by the same name;
 <li class="log-beat" data-beat="carry-in-1">
 <a class="log-go" href="#story" data-go-beat="carry-in-1"><span class="n">6.1</span> <span class="route">Launcher → Agent's container</span> <code>setup.tar (checked)</code> <span class="cap">Unpack the checked archive with this container's own tar.</span></a>
 <div class="detail">
-<p class="note">State: <code>Agent's container /workspace: the commit's files + deps</code>; <code>Agent's container declared paths: /root/.cache/ms-playwright</code>; <code>Agent's container /workspace/node_modules/: ✓ arrived</code>; <code>Agent's container /root/.cache/ms-playwright: ✓ arrived</code>; <code>Agent's container /usr/local/… (npm -g, apt-get): ✕ did not cross</code>; <code>Agent's container /root/.bashrc, /root/.claude/: ✕ did not cross</code>; <code>Agent's container /workspace/.git/hooks/pre-commit: ✕ did not cross</code>; <code>Agent's container /workspace/AGENTS.md: arrived: setup's text</code>; <code>Agent's container a background process, an env var: ✕ did not cross</code></p>
+<p class="note">State: <code>Agent's container /workspace: the commit's files + deps</code>; <code>Agent's container declared paths: /root/.cache/ms-playwright</code>; <code>Agent's container /workspace/node_modules/: ✓ arrived</code>; <code>Agent's container /root/.cache/ms-playwright: ✓ arrived</code>; <code>Agent's container /usr/local/… (npm -g, apt-get): ✕ did not cross</code>; <code>Agent's container /root/.bashrc, /root/.claude/: ✕ did not cross</code>; <code>Agent's container /workspace/.git/hooks/pre-commit: ✕ did not cross</code>; <code>Agent's container /workspace/CLAUDE.md: arrived: setup's text</code>; <code>Agent's container a background process, an env var: ✕ did not cross</code></p>
 <p class="refs">Refs: <code>cli/src/stage.mjs:766</code>, <code>docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md (How the files cross)</code></p></div>
 </li>
 <li class="log-beat" data-beat="carry-in-2">
@@ -1584,13 +1584,13 @@ Docker Sandboxes: create from the same template, by the same name;
 <pre>cd /workspace &amp;&amp; find . -path ./.git -prune -o \( &lt;each config path and instruction file, at any depth&gt; \) -prune -exec rm -rf {} +
 then remove each symbolic link where the commit's copy writes,
 or on a harness config or instruction file's path or a folder above one, at any depth</pre>
-<p class="note">State: <code>Agent's container /workspace/AGENTS.md: removed</code></p>
+<p class="note">State: <code>Agent's container /workspace/CLAUDE.md: removed</code></p>
 <p class="refs">Refs: <code>cli/src/stage/implement/sandbox.mjs:228-269</code></p></div>
 </li>
 <li class="log-beat" data-beat="carry-in-3">
 <a class="log-go" href="#story" data-go-beat="carry-in-3"><span class="n">6.3</span> <span class="route">Launcher → Agent's container</span> <code>workspace.tar</code> <span class="cap">Copy the checkout's files over again; instruction files are the trusted commit's.</span></a>
 <div class="detail">
-<p class="note">State: <code>Agent's container /workspace: restored + deps</code>; <code>Agent's container /workspace/AGENTS.md: ↺ replaced: the commit's</code></p>
+<p class="note">State: <code>Agent's container /workspace: restored + deps</code>; <code>Agent's container /workspace/CLAUDE.md: ↺ replaced: the trusted commit's</code></p>
 <p class="refs">Refs: <code>cli/src/stage/implement/sandbox.mjs:270</code>, <code>cli/src/stage.mjs:767-771</code></p></div>
 </li>
 <li class="log-cp"><strong>Predict.</strong> A postinstall script wrote .git/hooks/pre-commit in the workspace. Does it run when the agent commits? Choices: Yes · Only if the Caller allowed it · No.
@@ -1602,7 +1602,7 @@ or on a harness config or instruction file's path or a folder above one, at any 
 <p class="refs">Refs: <code>cli/src/stage.mjs:772</code></p></div>
 </li>
 </ol>
-<p class="log-end"><strong>End state:</strong> Of the seven things setup wrote, two arrived, one was replaced by the commit's, and four did not cross. Agent's container /workspace <code>restored + deps</code>; Agent's container .git/ <code>from the commit</code>; Agent's container declared paths <code>/root/.cache/ms-playwright</code>.</p>
+<p class="log-end"><strong>End state:</strong> Of the seven things setup wrote, two arrived, one was replaced by the trusted commit's copy, and four did not cross. Agent's container /workspace <code>restored + deps</code>; Agent's container .git/ <code>from the commit</code>; Agent's container declared paths <code>/root/.cache/ms-playwright</code>.</p>
 </li>
 <li class="log-ch" data-chapter="agent">
 <h3 class="log-ch-title"><a class="log-go" href="#story" data-go-chapter="agent">7. Claude Code takes its input</a></h3>
@@ -1727,15 +1727,16 @@ draft-pr  open the draft pull request (Closes #123)</pre>
           <h2 id="sb-h">Sandbox: will it cross?</h2>
           <!-- sandbox:start -->
           <p class="disclaimer" id="sb-disclaimer">A model of the path rules in cli/src/stage/implement/carry.mjs, not the Launcher. The real check also reads each tar header: links, hard links, entry types, modes and the 2 GiB cap.</p>
-          <p class="muted">The model also assumes setup wrote only the path you type (and the workspace), and it knows one instruction file, AGENTS.md; the real list is each harness's own.</p>
+          <p class="muted">The model assumes setup wrote only the path you type (and the workspace). It uses Claude Code's instruction files and checkout config, the worked run's harness; each harness has its own lists. It cannot know which files the checkout tracks: a tracked file setup changed gets the checkout's copy back when the restore copies the checkout in again.</p>
           <div class="table-wrap"><table class="sb-rules"><thead><tr><th scope="col">Rule</th><th scope="col">Answer</th><th scope="col">Refs</th></tr></thead><tbody>
 <tr><td>A setup_paths line must match the path pattern, with no . or .. part; trailing slashes are dropped and blank lines ignored.</td><td>refused at the flag</td><td><code>cli/src/stage/implement/carry.mjs:10</code>, <code>cli/src/stage/implement/carry.mjs:105-116</code></td></tr>
 <tr><td>A declared path that is, lies under or holds a refused system path is refused; so is /home, a bare home folder, or a path in a home folder that is, lies under or holds a refused home entry. One refused line refuses the whole run.</td><td>refused at the flag</td><td><code>cli/src/stage/implement/carry.mjs:18-50</code>, <code>cli/src/stage/implement/carry.mjs:56-97</code>, <code>cli/src/stage/implement/carry.mjs:117-122</code></td></tr>
 <tr><td>A declared path under another declared path is folded into it.</td><td>folded</td><td><code>cli/src/stage/implement/carry.mjs:125-126</code></td></tr>
-<tr><td>A written path under /workspace crosses, unless it is under /workspace/.git.</td><td>crosses / does not cross</td><td><code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:275-279</code></td></tr>
-<tr><td>An instruction file or harness config in the workspace crosses, then is removed at any depth; the trusted commit's instruction file is put back only where that commit has one.</td><td>crosses, then removed (the trusted commit's copy put back where it has one)</td><td><code>cli/src/stage/implement/sandbox.mjs:228-270</code></td></tr>
+<tr><td>A written path under /workspace crosses, unless it is under /workspace/.git. The restore then copies the checkout in again, so a file the checkout tracks gets the checkout's copy back; untracked output (dependency folders, build output) keeps setup's content.</td><td>crosses / does not cross; a tracked file: the checkout's copy</td><td><code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:275-279</code>, <code>cli/src/stage/implement/sandbox.mjs:270</code>, <code>cli/src/stage.mjs:767</code></td></tr>
+<tr><td>A workspace path that is, ends with, or lies under one of Claude Code's instruction files (CLAUDE.md, CLAUDE.local.md, .claude/rules, .claude/skills, .claude/agents, .claude/commands) crosses, then is removed at any depth; the trusted commit's copy is put back only where that commit has one.</td><td>crosses, then removed (the trusted commit's copy put back where it has one)</td><td><code>cli/src/harness/claude-code.mjs:258-265</code>, <code>cli/src/stage/implement/sandbox.mjs:228-241</code>, <code>cli/src/stage/implement/sandbox.mjs:270</code>, <code>cli/src/stage/workspace.mjs:177-187</code></td></tr>
 <tr><td>A written path under a declared path crosses; anything else does not.</td><td>crosses / does not cross</td><td><code>cli/src/stage/implement/carry.mjs:275-278</code></td></tr>
 <tr><td>A declared path setup never made is reported and skipped.</td><td>reported and skipped</td><td><code>cli/src/stage/implement/sandbox.mjs:207-208</code></td></tr>
+<tr><td>A workspace path that is, ends with, or lies under one of Claude Code's checkout config paths (.claude/settings.json, .claude/settings.local.json, .mcp.json, .agents/skills) crosses, then is removed at any depth; the copy of the checkout never holds it.</td><td>crosses, then removed (nothing put back)</td><td><code>cli/src/harness/claude-code.mjs:252-257</code>, <code>cli/src/stage/implement/sandbox.mjs:228-241</code>, <code>cli/src/stage/workspace.mjs:177-187</code></td></tr>
 </tbody></table></div>
           <!-- sandbox:end -->
           <div class="js-only">
@@ -1848,12 +1849,12 @@ draft-pr  open the draft pull request (Closes #123)</pre>
               </ul>
               <h4>The seven example writes</h4>
               <div class="table-wrap"><table><thead><tr><th scope="col">Setup writes</th><th scope="col">Crosses?</th><th scope="col">Why</th><th scope="col">Refs</th></tr></thead><tbody>
-<tr><td><code>/workspace/node_modules/</code></td><td>✓ yes</td><td>The workspace crosses, with the dependency folders setup left in it.</td><td><code>cli/src/stage/implement/carry.mjs:137-150</code></td></tr>
+<tr><td><code>/workspace/node_modules/</code></td><td>✓ yes</td><td>The workspace crosses, with the dependency folders setup left in it. The checkout does not track node_modules, so the restore's copy of the checkout leaves setup's content there.</td><td><code>cli/src/stage/implement/carry.mjs:137-150</code>, <code>cli/src/stage/implement/sandbox.mjs:270</code></td></tr>
 <tr><td><code>/root/.cache/ms-playwright</code></td><td>✓ yes</td><td>A declared path outside the refused locations crosses.</td><td><code>cli/src/stage/implement/carry.mjs:105-127</code>, <code>cli/src/stage/implement/carry.mjs:275-278</code></td></tr>
 <tr><td><code>/usr/local/… (npm -g, apt-get)</code></td><td>✕ no</td><td>Not the workspace and not declared; and it could not be declared, because /usr/local/bin, /usr/local/lib and /usr/bin are refused locations.</td><td><code>cli/src/stage/implement/carry.mjs:18-50</code>, <code>cli/src/stage/implement/carry.mjs:275-278</code></td></tr>
 <tr><td><code>/root/.bashrc, /root/.claude/</code></td><td>✕ no</td><td>Outside the roots; and refused in a home folder even if declared.</td><td><code>cli/src/stage/implement/carry.mjs:56-80</code>, <code>cli/src/stage/implement/carry.mjs:85-97</code></td></tr>
 <tr><td><code>/workspace/.git/hooks/pre-commit</code></td><td>✕ no</td><td>The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.</td><td><code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:279</code>, <code>cli/src/stage.mjs:772</code></td></tr>
-<tr><td><code>/workspace/AGENTS.md</code></td><td>↺ no: replaced by the commit's</td><td>It crosses with the workspace, then the restore removes harness config, instruction files and links on their paths, and copies the commit's files over.</td><td><code>cli/src/stage/implement/sandbox.mjs:228-270</code></td></tr>
+<tr><td><code>/workspace/CLAUDE.md</code></td><td>↺ no: removed; the trusted commit's copy put back where it has one</td><td>CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's: that copy returns only where the trusted commit has one.</td><td><code>cli/src/harness/claude-code.mjs:258-265</code>, <code>cli/src/stage/implement/sandbox.mjs:228-270</code>, <code>cli/src/stage/workspace.mjs:177-187</code></td></tr>
 <tr><td><code>a background process, an env var</code></td><td>✕ no</td><td>The setup container is removed with every process in it; environment variables setup exported never cross.</td><td><code>cli/src/deep-scan/docker-driver.mjs:286-292</code>, <code>docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md (Consequences)</code></td></tr>
 </tbody></table></div>
               <p class="refs">
@@ -2391,7 +2392,7 @@ web tools off; a placeholder caller key</pre>Refs: <code>cli/src/harness/claude-
 /agent-kit/out/branch.bundle  made by the Launcher's script after the agent</pre>Refs: <code>cli/src/stage/implement.mjs:27</code>, <code>cli/src/stage/implement.mjs:29</code>, <code>cli/src/stage/implement.mjs:127-135</code></dd>
 <dt>Both containers: what setup wrote (an example)</dt>
 <dd><strong>/workspace/node_modules/</strong><pre>crosses: yes
-The workspace crosses, with the dependency folders setup left in it.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:137-150</code></dd>
+The workspace crosses, with the dependency folders setup left in it. The checkout does not track node_modules, so the restore's copy of the checkout leaves setup's content there.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:137-150</code>, <code>cli/src/stage/implement/sandbox.mjs:270</code></dd>
 <dd><strong>/root/.cache/ms-playwright</strong><pre>crosses: yes
 A declared path outside the refused locations crosses.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:105-127</code>, <code>cli/src/stage/implement/carry.mjs:275-278</code></dd>
 <dd><strong>/usr/local/… (npm -g, apt-get)</strong><pre>crosses: no
@@ -2400,8 +2401,8 @@ Not the workspace and not declared; and it could not be declared, because /usr/l
 Outside the roots; and refused in a home folder even if declared.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:56-80</code>, <code>cli/src/stage/implement/carry.mjs:85-97</code></dd>
 <dd><strong>/workspace/.git/hooks/pre-commit</strong><pre>crosses: no
 The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:279</code>, <code>cli/src/stage.mjs:772</code></dd>
-<dd><strong>/workspace/AGENTS.md</strong><pre>crosses: no (replaced)
-It crosses with the workspace, then the restore removes harness config, instruction files and links on their paths, and copies the commit's files over.</pre>Refs: <code>cli/src/stage/implement/sandbox.mjs:228-270</code></dd>
+<dd><strong>/workspace/CLAUDE.md</strong><pre>crosses: no (replaced)
+CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's: that copy returns only where the trusted commit has one.</pre>Refs: <code>cli/src/harness/claude-code.mjs:258-265</code>, <code>cli/src/stage/implement/sandbox.mjs:228-270</code>, <code>cli/src/stage/workspace.mjs:177-187</code></dd>
 <dd><strong>a background process, an env var</strong><pre>crosses: no
 The setup container is removed with every process in it; environment variables setup exported never cross.</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:286-292</code>, <code>docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md (Consequences)</code></dd>
 </dl>
@@ -2620,7 +2621,7 @@ The setup container is removed with every process in it; environment variables s
    },
    {
     "key": "w6",
-    "label": "/workspace/AGENTS.md",
+    "label": "/workspace/CLAUDE.md",
     "value": "—",
     "tally": true
    },
@@ -2699,7 +2700,7 @@ The setup container is removed with every process in it; environment variables s
    },
    {
     "key": "w6",
-    "label": "/workspace/AGENTS.md",
+    "label": "/workspace/CLAUDE.md",
     "value": "—",
     "tally": true
    },
@@ -3177,7 +3178,7 @@ The setup container is removed with every process in it; environment variables s
     "agent.git": "from the commit",
     "agent.paths": "/root/.cache/ms-playwright"
    },
-   "endText": "Of the seven things setup wrote, two arrived, one was replaced by the commit's, and four did not cross.",
+   "endText": "Of the seven things setup wrote, two arrived, one was replaced by the trusted commit's copy, and four did not cross.",
    "beats": [
     {
      "id": "carry-in-1",
@@ -3270,7 +3271,7 @@ The setup container is removed with every process in it; environment variables s
       {
        "zone": "agent",
        "key": "w6",
-       "value": "↺ replaced: the commit's"
+       "value": "↺ replaced: the trusted commit's"
       }
      ],
      "refs": [
@@ -3802,9 +3803,10 @@ The setup container is removed with every process in it; environment variables s
   },
   "write:w1": {
    "title": "/workspace/node_modules/",
-   "shape": "crosses: yes\nThe workspace crosses, with the dependency folders setup left in it.",
+   "shape": "crosses: yes\nThe workspace crosses, with the dependency folders setup left in it. The checkout does not track node_modules, so the restore's copy of the checkout leaves setup's content there.",
    "refs": [
-    "cli/src/stage/implement/carry.mjs:137-150"
+    "cli/src/stage/implement/carry.mjs:137-150",
+    "cli/src/stage/implement/sandbox.mjs:270"
    ]
   },
   "write:w2": {
@@ -3841,10 +3843,12 @@ The setup container is removed with every process in it; environment variables s
    ]
   },
   "write:w6": {
-   "title": "/workspace/AGENTS.md",
-   "shape": "crosses: no (replaced)\nIt crosses with the workspace, then the restore removes harness config, instruction files and links on their paths, and copies the commit's files over.",
+   "title": "/workspace/CLAUDE.md",
+   "shape": "crosses: no (replaced)\nCLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's: that copy returns only where the trusted commit has one.",
    "refs": [
-    "cli/src/stage/implement/sandbox.mjs:228-270"
+    "cli/src/harness/claude-code.mjs:258-265",
+    "cli/src/stage/implement/sandbox.mjs:228-270",
+    "cli/src/stage/workspace.mjs:177-187"
    ]
   },
   "write:w7": {
@@ -3858,14 +3862,18 @@ The setup container is removed with every process in it; environment variables s
  },
  "sandbox": {
   "disclaimer": "A model of the path rules in cli/src/stage/implement/carry.mjs, not the Launcher. The real check also reads each tar header: links, hard links, entry types, modes and the 2 GiB cap.",
-  "assumes": "The model also assumes setup wrote only the path you type (and the workspace), and it knows one instruction file, AGENTS.md; the real list is each harness's own.",
+  "assumes": "The model assumes setup wrote only the path you type (and the workspace). It uses Claude Code's instruction files and checkout config, the worked run's harness; each harness has its own lists. It cannot know which files the checkout tracks: a tracked file setup changed gets the checkout's copy back when the restore copies the checkout in again.",
   "examples": [
    "/workspace/node_modules/",
    "/root/.cache/ms-playwright",
    "/usr/local/bin/tsc",
    "/root/.bashrc",
    "/workspace/.git/hooks/pre-commit",
-   "/workspace/AGENTS.md"
+   "/workspace/CLAUDE.md",
+   "/workspace/pkg/CLAUDE.md",
+   "/workspace/AGENTS.md",
+   "/workspace/.claude/settings.json",
+   "/workspace/package.json"
   ],
   "rules": [
    {
@@ -3893,18 +3901,23 @@ The setup container is removed with every process in it; environment variables s
     ]
    },
    {
-    "rule": "A written path under /workspace crosses, unless it is under /workspace/.git.",
-    "outcome": "crosses / does not cross",
+    "rule": "A written path under /workspace crosses, unless it is under /workspace/.git. The restore then copies the checkout in again, so a file the checkout tracks gets the checkout's copy back; untracked output (dependency folders, build output) keeps setup's content.",
+    "outcome": "crosses / does not cross; a tracked file: the checkout's copy",
     "refs": [
      "cli/src/stage/implement/carry.mjs:148",
-     "cli/src/stage/implement/carry.mjs:275-279"
+     "cli/src/stage/implement/carry.mjs:275-279",
+     "cli/src/stage/implement/sandbox.mjs:270",
+     "cli/src/stage.mjs:767"
     ]
    },
    {
-    "rule": "An instruction file or harness config in the workspace crosses, then is removed at any depth; the trusted commit's instruction file is put back only where that commit has one.",
+    "rule": "A workspace path that is, ends with, or lies under one of Claude Code's instruction files (CLAUDE.md, CLAUDE.local.md, .claude/rules, .claude/skills, .claude/agents, .claude/commands) crosses, then is removed at any depth; the trusted commit's copy is put back only where that commit has one.",
     "outcome": "crosses, then removed (the trusted commit's copy put back where it has one)",
     "refs": [
-     "cli/src/stage/implement/sandbox.mjs:228-270"
+     "cli/src/harness/claude-code.mjs:258-265",
+     "cli/src/stage/implement/sandbox.mjs:228-241",
+     "cli/src/stage/implement/sandbox.mjs:270",
+     "cli/src/stage/workspace.mjs:177-187"
     ]
    },
    {
@@ -3919,6 +3932,15 @@ The setup container is removed with every process in it; environment variables s
     "outcome": "reported and skipped",
     "refs": [
      "cli/src/stage/implement/sandbox.mjs:207-208"
+    ]
+   },
+   {
+    "rule": "A workspace path that is, ends with, or lies under one of Claude Code's checkout config paths (.claude/settings.json, .claude/settings.local.json, .mcp.json, .agents/skills) crosses, then is removed at any depth; the copy of the checkout never holds it.",
+    "outcome": "crosses, then removed (nothing put back)",
+    "refs": [
+     "cli/src/harness/claude-code.mjs:252-257",
+     "cli/src/stage/implement/sandbox.mjs:228-241",
+     "cli/src/stage/workspace.mjs:177-187"
     ]
    }
   ]
@@ -3998,6 +4020,30 @@ The setup container is removed with every process in it; environment variables s
     "WebFetch",
     "WebSearch"
   ],
+  "claudeCodeTools": [
+    "Bash",
+    "Read",
+    "Write",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Agent",
+    "TodoWrite"
+  ],
+  "claudeCodeInstructionFiles": [
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    ".claude/rules",
+    ".claude/skills",
+    ".claude/agents",
+    ".claude/commands"
+  ],
+  "claudeCodeCheckoutConfig": [
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".mcp.json",
+    ".agents/skills"
+  ],
   "sources": {
     "carryMaxBytes": "cli/src/stage/implement/carry.mjs:7 MAX_CARRY_BYTES",
     "setupPathsRefusedSystem": "cli/src/stage/implement/carry.mjs:18-50 REFUSED_PATHS",
@@ -4010,7 +4056,10 @@ The setup container is removed with every process in it; environment variables s
     "implementBundleMaxBytes": "cli/src/stage/implement.mjs:42 MAX_BUNDLE_BYTES",
     "implementResultPath": "cli/src/stage/implement.mjs:27 RESULT_PATH",
     "implementPromptPath": "cli/src/stage/implement.mjs:25 PROMPT_PATH",
-    "claudeCodeWebTools": "cli/src/harness/claude-code.mjs:87 WEB_TOOLS"
+    "claudeCodeWebTools": "cli/src/harness/claude-code.mjs:87 WEB_TOOLS",
+    "claudeCodeTools": "cli/src/harness/claude-code.mjs:77 TOOLS",
+    "claudeCodeInstructionFiles": "cli/src/harness/claude-code.mjs:258-265 instructionFiles",
+    "claudeCodeCheckoutConfig": "cli/src/harness/claude-code.mjs:252-257 checkoutConfig"
   }
 }
     </script>
@@ -4317,10 +4366,24 @@ The setup container is removed with every process in it; environment variables s
    "start": "env: [",
    "end": "`${credential.env}=${credential.placeholder}`,"
   },
+  "cli/src/harness/claude-code.mjs:252-257": {
+   "file": "cli/src/harness/claude-code.mjs",
+   "start": "checkoutConfig: [",
+   "end": "],"
+  },
+  "cli/src/harness/claude-code.mjs:258-265": {
+   "file": "cli/src/harness/claude-code.mjs",
+   "start": "instructionFiles: [",
+   "end": "],"
+  },
   "cli/src/harness/claude-code.mjs:5-9": {
    "file": "cli/src/harness/claude-code.mjs",
    "start": "// The CLI: one pinned version, in `/opt/agent-kit` of the kit's Harness image",
    "end": "// override. Nothing is installed at run time."
+  },
+  "cli/src/harness/claude-code.mjs:77": {
+   "file": "cli/src/harness/claude-code.mjs",
+   "start": "export const TOOLS = Object.freeze(["
   },
   "cli/src/harness/claude-code.mjs:87": {
    "file": "cli/src/harness/claude-code.mjs",
@@ -4440,6 +4503,10 @@ The setup container is removed with every process in it; environment variables s
    "file": "cli/src/stage.mjs",
    "start": "await driver.copyIn(carried, \"carrying setup's files over\");",
    "end": "if (seed) await seedRepository({ driver, definition, commit, seed, sandbox, out });"
+  },
+  "cli/src/stage.mjs:767": {
+   "file": "cli/src/stage.mjs",
+   "start": "await restoreCheckout({ driver, shape, workspace, root: definition.WORKSPACE });"
   },
   "cli/src/stage.mjs:767-771": {
    "file": "cli/src/stage.mjs",
@@ -4723,6 +4790,11 @@ The setup container is removed with every process in it; environment variables s
    "start": "for (const path of checked.missing)",
    "end": "out(`Setup made nothing at ${path}, so nothing of it crosses.`);"
   },
+  "cli/src/stage/implement/sandbox.mjs:228-241": {
+   "file": "cli/src/stage/implement/sandbox.mjs",
+   "start": "export async function restoreCheckout({ driver, shape, workspace, root }) {",
+   "end": "}"
+  },
   "cli/src/stage/implement/sandbox.mjs:228-269": {
    "file": "cli/src/stage/implement/sandbox.mjs",
    "start": "export async function restoreCheckout({ driver, shape, workspace, root }) {",
@@ -4754,6 +4826,11 @@ The setup container is removed with every process in it; environment variables s
   "cli/src/stage/review-response.mjs:73": {
    "file": "cli/src/stage/review-response.mjs",
    "start": "export const TAKES_SANDBOX = true;"
+  },
+  "cli/src/stage/workspace.mjs:177-187": {
+   "file": "cli/src/stage/workspace.mjs",
+   "start": "async function copied({ runner, root, commit, trusted, checkoutConfig, instructionFiles }) {",
+   "end": ");"
   },
   "cli/src/stage/workspace.mjs:177-217": {
    "file": "cli/src/stage/workspace.mjs",
@@ -6085,9 +6162,13 @@ function layout(W, ZH) {
     });
     return { paths: kept, folded: folded };
   }
-  function isInstructionFile(path) {
-    var rel = path.slice("/workspace/".length);
-    return rel === "AGENTS.md" || /\/AGENTS\.md$/.test(rel);
+  // The restore's clearing (find -path './X' -o -path '*/X', pruned and removed): a workspace
+  // path that is, ends with, or lies under a listed entry, at any depth.
+  function listedIn(path, list) {
+    var walled = "/" + path.slice("/workspace/".length) + "/";
+    return list.some(function (entry) {
+      return walled.indexOf("/" + entry + "/") >= 0;
+    });
   }
   /** Where a written path ends up, given the declared paths. */
   function verdictOf(path, paths) {
@@ -6099,18 +6180,25 @@ function layout(W, ZH) {
         why: "It lies under /workspace/.git: the archive excludes it, and .git/ is made again from the checkout's commit.",
       };
     if (within(path, "/workspace")) {
-      if (path !== "/workspace" && isInstructionFile(path))
+      if (path !== "/workspace" && listedIn(path, MANIFEST.claudeCodeCheckoutConfig))
+        return {
+          kind: "removed",
+          text: "✕ crosses, then removed; the copy never has it",
+          rule: 7,
+          why: "It is, ends with or lies under one of Claude Code's checkout config paths. It crosses with the workspace; the restore removes it at any depth, and the copy of the checkout withholds harness config, so nothing is put back.",
+        };
+      if (path !== "/workspace" && listedIn(path, MANIFEST.claudeCodeInstructionFiles))
         return {
           kind: "replaced",
           text: "↺ crosses, then removed; the trusted commit's copy is put back where it has one",
           rule: 4,
-          why: "It crosses with the workspace; the restore removes every instruction-file path at any depth, then copies the checkout back, with the trusted commit's instruction files. Where that commit has none at this path, the agent finds nothing here.",
+          why: "It is, ends with or lies under one of Claude Code's instruction files. It crosses with the workspace; the restore removes it at any depth, then copies the checkout back, whose instruction files are the trusted commit's. Where that commit has none at this path, the agent finds nothing here.",
         };
       return {
         kind: "arrived",
-        text: "✓ crosses",
+        text: "✓ crosses; if the checkout tracks this file, the checkout's copy replaces it",
         rule: 3,
-        why: "It lies in the workspace, which crosses without .git/.",
+        why: "It lies in the workspace, which crosses without .git/, and the restore's clearing does not touch it. The restore then copies the checkout in again: a file the checkout tracks gets the checkout's copy back, while untracked output (dependency folders, build output) keeps setup's content.",
       };
     }
     var root = paths.find(function (p) {
@@ -6301,12 +6389,16 @@ function layout(W, ZH) {
         function () {
           setEntry("agent", "workspace", "the commit's files + what crossed");
           setEntry("agent", "paths", made.length ? made.join(", ") : "none");
-          setEntry("agent", "w0", v.kind === "replaced" ? "arrived: setup's text" : v.text);
+          setEntry(
+            "agent",
+            "w0",
+            v.kind === "replaced" || v.kind === "removed" ? "arrived: setup's text" : v.text,
+          );
         },
         ["agent:w0", "agent:paths"],
       ),
     ];
-    if (v.kind === "replaced")
+    if (v.kind === "replaced" || v.kind === "removed")
       hops.push(
         local(
           "agent",
@@ -6338,8 +6430,8 @@ function layout(W, ZH) {
   }
   function logEntry(p) {
     var li = node("li");
-    var gl = { arrived: "✓", replaced: "↺", stayed: "✕", refused: "!" }[p.glyph];
-    var g = node("span", "glyph " + p.glyph, gl);
+    var gl = { arrived: "✓", replaced: "↺", stayed: "✕", removed: "✕", refused: "!" }[p.glyph];
+    var g = node("span", "glyph " + (p.glyph === "removed" ? "stayed" : p.glyph), gl);
     g.setAttribute("aria-hidden", "true");
     li.appendChild(g);
     var body = node("div");

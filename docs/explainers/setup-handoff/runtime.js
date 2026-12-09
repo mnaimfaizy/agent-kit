@@ -1147,9 +1147,13 @@
     });
     return { paths: kept, folded: folded };
   }
-  function isInstructionFile(path) {
-    var rel = path.slice("/workspace/".length);
-    return rel === "AGENTS.md" || /\/AGENTS\.md$/.test(rel);
+  // The restore's clearing (find -path './X' -o -path '*/X', pruned and removed): a workspace
+  // path that is, ends with, or lies under a listed entry, at any depth.
+  function listedIn(path, list) {
+    var walled = "/" + path.slice("/workspace/".length) + "/";
+    return list.some(function (entry) {
+      return walled.indexOf("/" + entry + "/") >= 0;
+    });
   }
   /** Where a written path ends up, given the declared paths. */
   function verdictOf(path, paths) {
@@ -1161,18 +1165,25 @@
         why: "It lies under /workspace/.git: the archive excludes it, and .git/ is made again from the checkout's commit.",
       };
     if (within(path, "/workspace")) {
-      if (path !== "/workspace" && isInstructionFile(path))
+      if (path !== "/workspace" && listedIn(path, MANIFEST.claudeCodeCheckoutConfig))
+        return {
+          kind: "removed",
+          text: "✕ crosses, then removed; the copy never has it",
+          rule: 7,
+          why: "It is, ends with or lies under one of Claude Code's checkout config paths. It crosses with the workspace; the restore removes it at any depth, and the copy of the checkout withholds harness config, so nothing is put back.",
+        };
+      if (path !== "/workspace" && listedIn(path, MANIFEST.claudeCodeInstructionFiles))
         return {
           kind: "replaced",
           text: "↺ crosses, then removed; the trusted commit's copy is put back where it has one",
           rule: 4,
-          why: "It crosses with the workspace; the restore removes every instruction-file path at any depth, then copies the checkout back, with the trusted commit's instruction files. Where that commit has none at this path, the agent finds nothing here.",
+          why: "It is, ends with or lies under one of Claude Code's instruction files. It crosses with the workspace; the restore removes it at any depth, then copies the checkout back, whose instruction files are the trusted commit's. Where that commit has none at this path, the agent finds nothing here.",
         };
       return {
         kind: "arrived",
-        text: "✓ crosses",
+        text: "✓ crosses; if the checkout tracks this file, the checkout's copy replaces it",
         rule: 3,
-        why: "It lies in the workspace, which crosses without .git/.",
+        why: "It lies in the workspace, which crosses without .git/, and the restore's clearing does not touch it. The restore then copies the checkout in again: a file the checkout tracks gets the checkout's copy back, while untracked output (dependency folders, build output) keeps setup's content.",
       };
     }
     var root = paths.find(function (p) {
@@ -1363,12 +1374,16 @@
         function () {
           setEntry("agent", "workspace", "the commit's files + what crossed");
           setEntry("agent", "paths", made.length ? made.join(", ") : "none");
-          setEntry("agent", "w0", v.kind === "replaced" ? "arrived: setup's text" : v.text);
+          setEntry(
+            "agent",
+            "w0",
+            v.kind === "replaced" || v.kind === "removed" ? "arrived: setup's text" : v.text,
+          );
         },
         ["agent:w0", "agent:paths"],
       ),
     ];
-    if (v.kind === "replaced")
+    if (v.kind === "replaced" || v.kind === "removed")
       hops.push(
         local(
           "agent",
@@ -1400,8 +1415,8 @@
   }
   function logEntry(p) {
     var li = node("li");
-    var gl = { arrived: "✓", replaced: "↺", stayed: "✕", refused: "!" }[p.glyph];
-    var g = node("span", "glyph " + p.glyph, gl);
+    var gl = { arrived: "✓", replaced: "↺", stayed: "✕", removed: "✕", refused: "!" }[p.glyph];
+    var g = node("span", "glyph " + (p.glyph === "removed" ? "stayed" : p.glyph), gl);
     g.setAttribute("aria-hidden", "true");
     li.appendChild(g);
     var body = node("div");

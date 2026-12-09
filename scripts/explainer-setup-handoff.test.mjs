@@ -72,6 +72,10 @@ async function factsFromSource() {
     implementResultPath: implement.RESULT_PATH,
     implementPromptPath: implement.PROMPT_PATH,
     claudeCodeWebTools: [...claudeCode.WEB_TOOLS],
+    claudeCodeTools: [...claudeCode.TOOLS],
+    // The lists the adapter's plan hands the Launcher (the sandbox models its restore with them).
+    claudeCodeInstructionFiles: [...claudeCode.claudeCode({}).instructionFiles],
+    claudeCodeCheckoutConfig: [...claudeCode.claudeCode({}).checkoutConfig],
   };
 }
 
