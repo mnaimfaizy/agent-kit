@@ -160,6 +160,7 @@ const C = {
     pr: "#411",
     activity: [
       "12-01 10:30Z pull request #411 opened",
+      "12-01 10:30Z pushed 5d1c0a2",
       "12-01 09:20Z spawned from main@1a2b3c4",
       "12-01 09:02Z planned",
     ],
@@ -178,7 +179,7 @@ const C = {
       "12-01 12:20Z verified",
       "12-01 12:10Z reported",
       "12-01 10:30Z pull request #411 opened",
-      "12-01 09:20Z spawned from main@1a2b3c4",
+      "12-01 10:30Z pushed 5d1c0a2",
     ],
     updated: "2026-12-01 12:50Z",
   }),
@@ -252,6 +253,7 @@ const C = {
     branch: "`issue-403` at `b7e2f10`",
     activity: [
       "12-01 11:00Z stopped on a Decision Request",
+      "12-01 11:00Z pushed b7e2f10",
       "12-01 10:40Z spawned from main@1a2b3c4",
       "12-01 09:12Z planned",
     ],
@@ -267,6 +269,7 @@ const C = {
     activity: [
       "12-01 11:20Z question answered",
       "12-01 11:00Z stopped on a Decision Request",
+      "12-01 11:00Z pushed b7e2f10",
       "12-01 10:40Z spawned from main@1a2b3c4",
       "12-01 09:12Z planned",
     ],
@@ -284,8 +287,8 @@ const C = {
       "12-01 12:30Z verified",
       "12-01 12:25Z reported",
       "12-01 12:00Z pull request #413 opened",
+      "12-01 12:00Z pushed c41d9e3",
       "12-01 11:20Z question answered",
-      "12-01 11:00Z stopped on a Decision Request",
     ],
     updated: "2026-12-01 12:30Z",
   }),
@@ -302,8 +305,8 @@ const C = {
       "12-01 12:30Z verified",
       "12-01 12:25Z reported",
       "12-01 12:00Z pull request #413 opened",
+      "12-01 12:00Z pushed c41d9e3",
       "12-01 11:20Z question answered",
-      "12-01 11:00Z stopped on a Decision Request",
     ],
     updated: "2026-12-01 12:35Z",
   }),
@@ -319,8 +322,8 @@ const C = {
       "12-01 12:30Z verified",
       "12-01 12:25Z reported",
       "12-01 12:00Z pull request #413 opened",
+      "12-01 12:00Z pushed c41d9e3",
       "12-01 11:20Z question answered",
-      "12-01 11:00Z stopped on a Decision Request",
     ],
     updated: "2026-12-01 13:15Z",
   }),
@@ -1196,7 +1199,7 @@ export const DATA = {
           ops: ["spec-tickets"],
           caption: "Re-read before writing: #403 is no longer Priya's.",
           refs: [TEAM + ":205", TEAM + ":207"],
-          same: ["@sam · team: running"],
+          same: ["@sam · team: running\n✎ row by @priya"],
           note: "From here nothing is written on #403, row or label, and the work is not stopped.",
         }),
         {
@@ -1270,7 +1273,7 @@ export const DATA = {
           ops: ["row"],
           caption: "Finds Priya's hand-off milestone naming @sam.",
           refs: [TEAM + ":232"],
-          same: ["handed off to @sam"],
+          same: ["stale: row by @priya"],
         }),
         {
           id: "handoff-8",
@@ -1345,7 +1348,7 @@ export const DATA = {
             d(
               "observer",
               "tree",
-              "#401 merged @alex #411 · 2h 18m ago\n └ #402 running @sam · 2h 10m ago\n#403 running @sam #413 · 40m ago · picked up from @priya at issue-403@f00ba12\n#404 no row yet · unassigned\n#405 no row yet · @alex @sam",
+              "#401 merged @alex #411 · 2h 18m ago\n └ #402 running @sam · 2h 10m ago\n#403 running @sam #413 · 40m ago · picked up from @priya at issue-403@f00ba12\n#404 no row yet · unassigned\n#405 no row yet · @alex @sam · needs one assignee",
             ),
           ],
           refs: [RUN + ":257", RUN + ":262", RUN + ":264"],
@@ -1396,7 +1399,7 @@ export const DATA = {
           actor: "person",
           caption: "Opening a ticket shows its row comment: the full status card.",
           delta: [],
-          same: ["✎ row by @sam"],
+          same: ["✎ row by @sam: running, picked up"],
           refs: [ADR14 + ":23", TEAM + ":82", TEAM + ":240"],
           detail: {
             shape:

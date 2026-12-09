@@ -1353,6 +1353,7 @@ Row comment written (illustrative values):
 **Recent activity**
 
 - 12-01 10:30Z pull request #411 opened
+- 12-01 10:30Z pushed 5d1c0a2
 - 12-01 09:20Z spawned from main@1a2b3c4
 - 12-01 09:02Z planned
 
@@ -1451,6 +1452,7 @@ Row comment written (illustrative values):
 **Recent activity**
 
 - 12-01 11:00Z stopped on a Decision Request
+- 12-01 11:00Z pushed b7e2f10
 - 12-01 10:40Z spawned from main@1a2b3c4
 - 12-01 09:12Z planned
 
@@ -1503,6 +1505,7 @@ Row comment written (illustrative values):
 
 - 12-01 11:20Z question answered
 - 12-01 11:00Z stopped on a Decision Request
+- 12-01 11:00Z pushed b7e2f10
 - 12-01 10:40Z spawned from main@1a2b3c4
 - 12-01 09:12Z planned
 
@@ -1536,8 +1539,8 @@ Updated 2026-12-01 11:20Z.
 - 12-01 12:30Z verified
 - 12-01 12:25Z reported
 - 12-01 12:00Z pull request #413 opened
+- 12-01 12:00Z pushed c41d9e3
 - 12-01 11:20Z question answered
-- 12-01 11:00Z stopped on a Decision Request
 
 Updated 2026-12-01 12:30Z.
 
@@ -1591,8 +1594,8 @@ Row comment written (illustrative values):
 - 12-01 12:30Z verified
 - 12-01 12:25Z reported
 - 12-01 12:00Z pull request #413 opened
+- 12-01 12:00Z pushed c41d9e3
 - 12-01 11:20Z question answered
-- 12-01 11:00Z stopped on a Decision Request
 
 Updated 2026-12-01 12:35Z.
 
@@ -1625,7 +1628,7 @@ Updated 2026-12-01 12:35Z.
 - 12-01 12:20Z verified
 - 12-01 12:10Z reported
 - 12-01 10:30Z pull request #411 opened
-- 12-01 09:20Z spawned from main@1a2b3c4
+- 12-01 10:30Z pushed 5d1c0a2
 
 Updated 2026-12-01 12:50Z.
 
@@ -1771,8 +1774,8 @@ Row comment written (illustrative values):
 - 12-01 12:30Z verified
 - 12-01 12:25Z reported
 - 12-01 12:00Z pull request #413 opened
+- 12-01 12:00Z pushed c41d9e3
 - 12-01 11:20Z question answered
-- 12-01 11:00Z stopped on a Decision Request
 
 Updated 2026-12-01 13:15Z.
 
@@ -3296,7 +3299,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
        "zone": "tracker",
        "key": "t401",
        "value": "@alex · team: running\n✎ row by @alex: running, PR #411",
-       "card": "**#411 is being worked on.**\n\n`team: running` · running\n\n- **Assignee:** @alex\n- **Branch:** `issue-401` at `5d1c0a2`\n- **Pull request:** #411\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 10:30Z pull request #411 opened\n- 12-01 09:20Z spawned from main@1a2b3c4\n- 12-01 09:02Z planned\n\nUpdated 2026-12-01 10:30Z.\n\n\u003csub>Maintained by orchestrate for @alex's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=401 run=2026-12-01-spec-400 author=@alex -->"
+       "card": "**#411 is being worked on.**\n\n`team: running` · running\n\n- **Assignee:** @alex\n- **Branch:** `issue-401` at `5d1c0a2`\n- **Pull request:** #411\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 10:30Z pull request #411 opened\n- 12-01 10:30Z pushed 5d1c0a2\n- 12-01 09:20Z spawned from main@1a2b3c4\n- 12-01 09:02Z planned\n\nUpdated 2026-12-01 10:30Z.\n\n\u003csub>Maintained by orchestrate for @alex's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=401 run=2026-12-01-spec-400 author=@alex -->"
       },
       {
        "zone": "alex",
@@ -3311,7 +3314,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
       "skills/orchestrate/trackers/github.md:80-81"
      ],
      "detail": {
-      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nRow comment written (illustrative values):\n\n**#411 is being worked on.**\n\n`team: running` · running\n\n- **Assignee:** @alex\n- **Branch:** `issue-401` at `5d1c0a2`\n- **Pull request:** #411\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 10:30Z pull request #411 opened\n- 12-01 09:20Z spawned from main@1a2b3c4\n- 12-01 09:02Z planned\n\nUpdated 2026-12-01 10:30Z.\n\n\u003csub>Maintained by orchestrate for @alex's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=401 run=2026-12-01-spec-400 author=@alex -->",
+      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nRow comment written (illustrative values):\n\n**#411 is being worked on.**\n\n`team: running` · running\n\n- **Assignee:** @alex\n- **Branch:** `issue-401` at `5d1c0a2`\n- **Pull request:** #411\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 10:30Z pull request #411 opened\n- 12-01 10:30Z pushed 5d1c0a2\n- 12-01 09:20Z spawned from main@1a2b3c4\n- 12-01 09:02Z planned\n\nUpdated 2026-12-01 10:30Z.\n\n\u003csub>Maintained by orchestrate for @alex's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=401 run=2026-12-01-spec-400 author=@alex -->",
       "note": "Rendered into shared-board/401.md and compared with the last copy: the pull request, the branch's head and a milestone changed."
      }
     },
@@ -3418,7 +3421,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
        "zone": "tracker",
        "key": "t403",
        "value": "@priya · team: waiting\n✎ row by @priya: waiting, 1 question",
-       "card": "**Waiting on @priya to answer 1 question(s); work on it is paused until then.**\n\n`team: waiting` · waiting\n\n> **Waiting on @priya:** Should the export keep the old column order?\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `b7e2f10`\n- **Pull request:** none yet\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 11:00Z stopped on a Decision Request\n- 12-01 10:40Z spawned from main@1a2b3c4\n- 12-01 09:12Z planned\n\nUpdated 2026-12-01 11:00Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
+       "card": "**Waiting on @priya to answer 1 question(s); work on it is paused until then.**\n\n`team: waiting` · waiting\n\n> **Waiting on @priya:** Should the export keep the old column order?\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `b7e2f10`\n- **Pull request:** none yet\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 11:00Z stopped on a Decision Request\n- 12-01 11:00Z pushed b7e2f10\n- 12-01 10:40Z spawned from main@1a2b3c4\n- 12-01 09:12Z planned\n\nUpdated 2026-12-01 11:00Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
       },
       {
        "zone": "priya",
@@ -3436,7 +3439,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
       "skills/orchestrate/trackers/github.md:91-94"
      ],
      "detail": {
-      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nset-state · routine write\n  Set a ticket's single state label: add the one for its coarse state, remove any other of the six, and read its labels back. Approved with the row.\n  GitHub (illustrative of trackers/github.md):\n    gh api -X POST repos/\u003cowner>/\u003crepo>/issues/\u003cn>/labels -f \"labels[]=\u003cnew>\"\n    (each other state label, encoded with Node) gh api -X DELETE \"repos/\u003cowner>/\u003crepo>/issues/\u003cn>/labels/$encoded\"\n    gh issue view \u003cn> --json labels --jq '.labels[].name'\n\nRow comment written (illustrative values):\n\n**Waiting on @priya to answer 1 question(s); work on it is paused until then.**\n\n`team: waiting` · waiting\n\n> **Waiting on @priya:** Should the export keep the old column order?\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `b7e2f10`\n- **Pull request:** none yet\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 11:00Z stopped on a Decision Request\n- 12-01 10:40Z spawned from main@1a2b3c4\n- 12-01 09:12Z planned\n\nUpdated 2026-12-01 11:00Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->",
+      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nset-state · routine write\n  Set a ticket's single state label: add the one for its coarse state, remove any other of the six, and read its labels back. Approved with the row.\n  GitHub (illustrative of trackers/github.md):\n    gh api -X POST repos/\u003cowner>/\u003crepo>/issues/\u003cn>/labels -f \"labels[]=\u003cnew>\"\n    (each other state label, encoded with Node) gh api -X DELETE \"repos/\u003cowner>/\u003crepo>/issues/\u003cn>/labels/$encoded\"\n    gh issue view \u003cn> --json labels --jq '.labels[].name'\n\nRow comment written (illustrative values):\n\n**Waiting on @priya to answer 1 question(s); work on it is paused until then.**\n\n`team: waiting` · waiting\n\n> **Waiting on @priya:** Should the export keep the old column order?\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `b7e2f10`\n- **Pull request:** none yet\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 11:00Z stopped on a Decision Request\n- 12-01 11:00Z pushed b7e2f10\n- 12-01 10:40Z spawned from main@1a2b3c4\n- 12-01 09:12Z planned\n\nUpdated 2026-12-01 11:00Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->",
       "note": "The Waiting on line is written by the Chief of Staff for the row, never copied from a brief, a log or command output."
      }
     },
@@ -3478,7 +3481,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
        "zone": "tracker",
        "key": "t403",
        "value": "@priya · team: running\n✎ row by @priya: running",
-       "card": "**Being built on `issue-403`, with no pull request yet.**\n\n`team: running` · running\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `b7e2f10`\n- **Pull request:** none yet\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 11:20Z question answered\n- 12-01 11:00Z stopped on a Decision Request\n- 12-01 10:40Z spawned from main@1a2b3c4\n- 12-01 09:12Z planned\n\nUpdated 2026-12-01 11:20Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
+       "card": "**Being built on `issue-403`, with no pull request yet.**\n\n`team: running` · running\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `b7e2f10`\n- **Pull request:** none yet\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 11:20Z question answered\n- 12-01 11:00Z stopped on a Decision Request\n- 12-01 11:00Z pushed b7e2f10\n- 12-01 10:40Z spawned from main@1a2b3c4\n- 12-01 09:12Z planned\n\nUpdated 2026-12-01 11:20Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
       },
       {
        "zone": "priya",
@@ -3495,7 +3498,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
       "skills/orchestrate/trackers/github.md:91-94"
      ],
      "detail": {
-      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nset-state · routine write\n  Set a ticket's single state label: add the one for its coarse state, remove any other of the six, and read its labels back. Approved with the row.\n  GitHub (illustrative of trackers/github.md):\n    gh api -X POST repos/\u003cowner>/\u003crepo>/issues/\u003cn>/labels -f \"labels[]=\u003cnew>\"\n    (each other state label, encoded with Node) gh api -X DELETE \"repos/\u003cowner>/\u003crepo>/issues/\u003cn>/labels/$encoded\"\n    gh issue view \u003cn> --json labels --jq '.labels[].name'\n\nRow comment written (illustrative values):\n\n**Being built on `issue-403`, with no pull request yet.**\n\n`team: running` · running\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `b7e2f10`\n- **Pull request:** none yet\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 11:20Z question answered\n- 12-01 11:00Z stopped on a Decision Request\n- 12-01 10:40Z spawned from main@1a2b3c4\n- 12-01 09:12Z planned\n\nUpdated 2026-12-01 11:20Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
+      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nset-state · routine write\n  Set a ticket's single state label: add the one for its coarse state, remove any other of the six, and read its labels back. Approved with the row.\n  GitHub (illustrative of trackers/github.md):\n    gh api -X POST repos/\u003cowner>/\u003crepo>/issues/\u003cn>/labels -f \"labels[]=\u003cnew>\"\n    (each other state label, encoded with Node) gh api -X DELETE \"repos/\u003cowner>/\u003crepo>/issues/\u003cn>/labels/$encoded\"\n    gh issue view \u003cn> --json labels --jq '.labels[].name'\n\nRow comment written (illustrative values):\n\n**Being built on `issue-403`, with no pull request yet.**\n\n`team: running` · running\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `b7e2f10`\n- **Pull request:** none yet\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 11:20Z question answered\n- 12-01 11:00Z stopped on a Decision Request\n- 12-01 11:00Z pushed b7e2f10\n- 12-01 10:40Z spawned from main@1a2b3c4\n- 12-01 09:12Z planned\n\nUpdated 2026-12-01 11:20Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
      }
     }
    ]
@@ -3525,7 +3528,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
      "zone": "tracker",
      "key": "t403",
      "value": "@priya · team: running\n✎ row by @priya: verified, PR #413",
-     "card": "**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 11:20Z question answered\n- 12-01 11:00Z stopped on a Decision Request\n\nUpdated 2026-12-01 12:30Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
+     "card": "**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 12:00Z pushed c41d9e3\n- 12-01 11:20Z question answered\n\nUpdated 2026-12-01 12:30Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
     }
    ],
    "end": {
@@ -3582,7 +3585,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
        "zone": "tracker",
        "key": "t403",
        "value": "@priya · team: running\n✎ row by @priya: verified, PR #413\n  conflicts with #411 (@alex)",
-       "card": "**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n- **Conflicts with:** #411 (@alex), first merged wins\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 11:20Z question answered\n- 12-01 11:00Z stopped on a Decision Request\n\nUpdated 2026-12-01 12:35Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
+       "card": "**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n- **Conflicts with:** #411 (@alex), first merged wins\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 12:00Z pushed c41d9e3\n- 12-01 11:20Z question answered\n\nUpdated 2026-12-01 12:35Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
       }
      ],
      "refs": [
@@ -3592,7 +3595,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
       "skills/orchestrate/trackers/github.md:80-81"
      ],
      "detail": {
-      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nRow comment written (illustrative values):\n\n**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n- **Conflicts with:** #411 (@alex), first merged wins\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 11:20Z question answered\n- 12-01 11:00Z stopped on a Decision Request\n\nUpdated 2026-12-01 12:35Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->",
+      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nRow comment written (illustrative values):\n\n**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n- **Conflicts with:** #411 (@alex), first merged wins\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 12:00Z pushed c41d9e3\n- 12-01 11:20Z question answered\n\nUpdated 2026-12-01 12:35Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->",
       "note": "The coarse state did not change (verified is running), so no label write."
      }
     }
@@ -3618,7 +3621,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
      "zone": "tracker",
      "key": "t401",
      "value": "@alex · team: ready to merge\n✎ row by @alex: ready to merge, PR #411",
-     "card": "**Ready to merge: #411 passed every check and merges cleanly into the default branch.**\n\n`team: ready to merge` · ready to merge\n\n- **Assignee:** @alex\n- **Branch:** `issue-401` at `5d1c0a2`\n- **Pull request:** #411\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 12:50Z ready to merge\n- 12-01 12:20Z verified\n- 12-01 12:10Z reported\n- 12-01 10:30Z pull request #411 opened\n- 12-01 09:20Z spawned from main@1a2b3c4\n\nUpdated 2026-12-01 12:50Z.\n\n\u003csub>Maintained by orchestrate for @alex's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=401 run=2026-12-01-spec-400 author=@alex -->"
+     "card": "**Ready to merge: #411 passed every check and merges cleanly into the default branch.**\n\n`team: ready to merge` · ready to merge\n\n- **Assignee:** @alex\n- **Branch:** `issue-401` at `5d1c0a2`\n- **Pull request:** #411\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 12:50Z ready to merge\n- 12-01 12:20Z verified\n- 12-01 12:10Z reported\n- 12-01 10:30Z pull request #411 opened\n- 12-01 10:30Z pushed 5d1c0a2\n\nUpdated 2026-12-01 12:50Z.\n\n\u003csub>Maintained by orchestrate for @alex's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=401 run=2026-12-01-spec-400 author=@alex -->"
     }
    ],
    "end": {
@@ -3778,7 +3781,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
        "zone": "tracker",
        "key": "t403",
        "value": "@priya · team: running\n✎ row by @priya: verified, PR #413",
-       "card": "**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 11:20Z question answered\n- 12-01 11:00Z stopped on a Decision Request\n\nUpdated 2026-12-01 13:15Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
+       "card": "**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 12:00Z pushed c41d9e3\n- 12-01 11:20Z question answered\n\nUpdated 2026-12-01 13:15Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->"
       }
      ],
      "refs": [
@@ -3787,7 +3790,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
       "skills/orchestrate/trackers/github.md:80-81"
      ],
      "detail": {
-      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nRow comment written (illustrative values):\n\n**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 11:20Z question answered\n- 12-01 11:00Z stopped on a Decision Request\n\nUpdated 2026-12-01 13:15Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->",
+      "shape": "write-row · routine write\n  Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.\n  GitHub (illustrative of trackers/github.md):\n    gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id\n    gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id\n\nRow comment written (illustrative values):\n\n**#413 is checked and waits on its QA.**\n\n`team: running` · verified\n\n- **Assignee:** @priya\n- **Branch:** `issue-403` at `c41d9e3`\n- **Pull request:** #413\n- **Decision authority:** relay\n\n**Recent activity**\n\n- 12-01 12:30Z verified\n- 12-01 12:25Z reported\n- 12-01 12:00Z pull request #413 opened\n- 12-01 12:00Z pushed c41d9e3\n- 12-01 11:20Z question answered\n\nUpdated 2026-12-01 13:15Z.\n\n\u003csub>Maintained by orchestrate for @priya's Team Run. Edits here are overwritten.\u003c/sub>\n\n\u003c!-- orchestrate:shared-board-row ticket=403 run=2026-12-01-spec-400 author=@priya -->",
       "note": "First merged wins: #411 landed as it was; #413 merges the default branch in and re-gates."
      }
     }
@@ -3856,7 +3859,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
       "skills/orchestrate/TRACKERS.md:8"
      ],
      "same": [
-      "@sam · team: running"
+      "@sam · team: running\n✎ row by @priya"
      ],
      "detail": {
       "shape": "spec-tickets · read\n  Each of the spec's tickets: its number, title, open or closed, its assignees' logins and its labels. Read again just before every row or label write, for the ticket's current assignees.",
@@ -3978,7 +3981,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
       "skills/orchestrate/trackers/github.md:71-72"
      ],
      "same": [
-      "handed off to @sam"
+      "stale: row by @priya"
      ],
      "detail": {
       "shape": "row · read\n  A ticket's Shared Board row comments: each comment that carries the row's hidden marker, with its id, its author's login, its body and when it was last changed.\n  GitHub (illustrative of trackers/github.md):\n    gh api --paginate repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments \\\n      --jq '.[] | select(.body | contains(\"\u003c!-- orchestrate:shared-board-row \")) | {id, author: .user.login, updated_at, body}'"
@@ -4101,7 +4104,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
       {
        "zone": "observer",
        "key": "tree",
-       "value": "#401 merged @alex #411 · 2h 18m ago\n └ #402 running @sam · 2h 10m ago\n#403 running @sam #413 · 40m ago · picked up from @priya at issue-403@f00ba12\n#404 no row yet · unassigned\n#405 no row yet · @alex @sam"
+       "value": "#401 merged @alex #411 · 2h 18m ago\n └ #402 running @sam · 2h 10m ago\n#403 running @sam #413 · 40m ago · picked up from @priya at issue-403@f00ba12\n#404 no row yet · unassigned\n#405 no row yet · @alex @sam · needs one assignee"
       }
      ],
      "refs": [
@@ -4170,7 +4173,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
      "caption": "Opening a ticket shows its row comment: the full status card.",
      "delta": [],
      "same": [
-      "✎ row by @sam"
+      "✎ row by @sam: running, picked up"
      ],
      "refs": [
       "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:23",
