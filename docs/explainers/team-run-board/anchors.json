@@ -21,6 +21,10 @@
       "file": "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md",
       "start": "- **A reassignment is a hand-off, not an edit.** The new owner usually cannot edit the old owner's comment, so it writes a new row comment. Readers take the comment written by the current assignee. The old one ends with a \"handed off\" line."
     },
+    "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:23": {
+      "file": "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md",
+      "start": "- **The full row lives on each ticket.** The at-a-glance view is the spec's sub-issue list (assignee and state label), plus `--status`."
+    },
     "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:7": {
       "file": "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md",
       "start": "In a **Team Run** of `orchestrate --spec`, several teammates each run their own Chief of Staff over the spec's tickets assigned to them, and every one of them reads one **Shared Board** on the issue tracker. The Shared Board is not one document. Each spec ticket carries one row comment, and only the Chief of Staff of that ticket's current assignee writes it, with a small set of coarse state labels mirroring the row's state. The whole board is assembled by reading the spec's tickets. Neither GitHub nor GitLab offers optimistic locking on any write a board would use: the last write wins, with no error to the loser. So the board is cut so that no two teammates ever write the same value. The tracker's assignee is the only ownership signal, read fresh before every write."
@@ -65,6 +69,15 @@
       "start": "team_labels: Object.freeze(",
       "end": "),"
     },
+    "skills/orchestrate/pages/board.mjs:609-611": {
+      "file": "skills/orchestrate/pages/board.mjs",
+      "start": "if (model.run.team && sharedBoardHref)",
+      "end": "`<a href=\"${esc(sharedBoardHref)}\">Shared Board</a> <span class=\"muted\">(spec #${model.run.spec}, the teammates' live state: one source, not copied here; or run <code>--status --spec ${model.run.spec}</code>)</span>`,"
+    },
+    "skills/orchestrate/pages/teammates.mjs:489": {
+      "file": "skills/orchestrate/pages/teammates.mjs",
+      "start": "<p class=\"small\">Logins found: ${logins.map(esc).join(\", \")}. Live state, including open runs, is on the Shared Board: ${code(`/orchestrate --status --spec ${spec}`)}. This page never reads the tracker.</p>"
+    },
     "skills/orchestrate/records.mjs:2536-2541": {
       "file": "skills/orchestrate/records.mjs",
       "start": "// The Shared Board is the spec issue's comments: the board links to it, never copies it.",
@@ -86,6 +99,10 @@
     "skills/orchestrate/RUN.md:156": {
       "file": "skills/orchestrate/RUN.md",
       "start": "- **Columns.** Planned, Needs you, Running, Checking, Landed and Merged. A Delegation is a card in the column its state belongs to; with a wait on the human open on it, it is in Needs you instead. A wait on a teammate's ticket (`teammate-blocker`) waits on nobody in this session: it is never in Needs you, never counted in the Needs-you panel, the tab title or the favicon, and raises no notification. It parks the card (`parked`, in Planned), which shows it as `Parked on #<n> (@<login>)` with its age, until the blocker merges. A parked Delegation that then opens a wait on the human is `waiting`, in Needs you, and is `parked` again once that wait closes. The card shows its exact board state, how long it has been in it, and a badge for each Ruling (`R1 unreviewed`). A wait of the run, with no Delegation (the plan's approval, a review label, the merge, close-out), is a card of its own in Needs you."
+    },
+    "skills/orchestrate/RUN.md:160": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "- **Where its data comes from.** The Run Events of this run folder (the Chief of Staff's and each Delegation's), the State column of `board.md`, the Ruling Ledger and the Activity Logs, all from this folder. The page never reads a Sink or the tracker."
     },
     "skills/orchestrate/RUN.md:162": {
       "file": "skills/orchestrate/RUN.md",
@@ -133,6 +150,14 @@
     "skills/orchestrate/RUN.md:272": {
       "file": "skills/orchestrate/RUN.md",
       "start": "3. Read the spec's tickets with the `spec-tickets` operation, each ticket's row with the `row` operation, and each open ticket's blockers with the `blockers` operation. Nothing else is read: no command outside the tracker file's, and no write operation."
+    },
+    "skills/orchestrate/RUN.md:437": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "- **Spec.** A Spec page per `(host/owner/repo, run.spec)` where `run.team` is true reads every login's Team Run over the spec on one clock: a lane per run, grouped under its login, with the harness and model of each; the tickets each teammate built; the time parked on a teammate's ticket (the `teammate-blocker` waits, and whose ticket); takeovers, where a run that took over another marks it \"superseded by <run-id>\"; and the spec's totals (first start to last close, human steps, the listed tickets that landed in merged runs, and apart from them those landed in `partly-merged` runs, since the record holds no per-ticket merge). It points at `--status --spec <n>` for live state and never reads the tracker."
+    },
+    "skills/orchestrate/RUN.md:438": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "- **Who is not shown.** Every page that shows teammates (the People table on the Repository page and on _All repositories_, and each Spec page) names the Sink it read and says: \"Only runs uploaded to `<sink>` are here. Teammates who haven't uploaded, upload elsewhere, or have runs still open aren't shown.\" There is no roster, and the page never guesses who is missing; a login's last-record date shows that someone has stopped uploading."
     },
     "skills/orchestrate/RUN.md:5": {
       "file": "skills/orchestrate/RUN.md",
@@ -354,6 +379,10 @@
     "skills/orchestrate/TEAM.md:281": {
       "file": "skills/orchestrate/TEAM.md",
       "start": "The Shared Board publishes only the row and the state label. Everything else stays in this teammate's run folder, exactly as in a single-person run ([RUN.md](RUN.md#layout)): the briefs, the reports, the full Decision Requests and their answers, the Ruling Ledger, the evidence, both kinds of Activity Log, and the QA Plans and QA Reports. A QA Report reaches a pull request only through the QA skills' own post-on-a-yes route. Decision answers and Ruling lines are recorded where `decisions.to` says, as in any run. The copies of the rows in `shared-board/` are the run's own, too."
+    },
+    "skills/orchestrate/TEAM.md:285": {
+      "file": "skills/orchestrate/TEAM.md",
+      "start": "The Shared Board is live and holds no history. Once the runs have closed and uploaded their Run Records to the shared sink, the dashboard's Spec page for the spec reads every teammate's Team Run together, on one clock: a lane for each, the tickets each built, the time a ticket was parked on a teammate's, takeovers, and totals ([RUN.md](RUN.md#teammates-on-the-dashboard)). It shows only runs uploaded to the sink it names, and for live state, including open runs, it points at `--status --spec <n>`. The harness, Support Level, Executor kind and model it shows per lane come from the Run Record and stay off the Shared Board. Whoever can read the sink reads every teammate's record; who uploads and who can read the sink are the organization's controls."
     },
     "skills/orchestrate/TEAM.md:3": {
       "file": "skills/orchestrate/TEAM.md",

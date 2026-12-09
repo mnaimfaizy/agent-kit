@@ -1196,7 +1196,7 @@
       var end = node(
         "p",
         null,
-        "End of the story: three runs each wrote only their own tickets’ rows, every arrow went to or from the tracker, and anyone read the whole board from the tracker alone. ",
+        "End of the story: three runs each wrote only their own tickets’ rows, every arrow went to or from the tracker, and the one live board is on the tracker: its own pages, or --status --spec. ",
       );
       var a = node("a", null, "Read the reference below.");
       a.href = "#reference";

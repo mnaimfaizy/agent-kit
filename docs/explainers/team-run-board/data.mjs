@@ -10,12 +10,14 @@ const GL = "skills/orchestrate/trackers/gitlab.md";
 const CFG = "skills/orchestrate/config.mjs";
 const REC = "skills/orchestrate/records.mjs";
 const SKILL = "skills/orchestrate/SKILL.md";
+const BOARD = "skills/orchestrate/pages/board.mjs";
+const MATES = "skills/orchestrate/pages/teammates.mjs";
 const CONF = "skills/orchestrate/CONFIG.md";
 const ADR14 = "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md";
 const ADR15 =
   "docs/adr/0015-the-shared-board-is-a-published-projection-of-each-local-run-folder.md";
 
-export const P = { TEAM, RUN, TRK, GH, GL, CFG, REC, SKILL, CONF, ADR14, ADR15 };
+export const P = { TEAM, RUN, TRK, GH, GL, CFG, REC, SKILL, BOARD, MATES, CONF, ADR14, ADR15 };
 
 export const RUN_ID = "2026-12-01-spec-400";
 
@@ -1360,6 +1362,75 @@ export const DATA = {
           delta: [d("observer", "next", "someone assigns #404 ·\n#405 needs one assignee")],
           refs: [RUN + ":260"],
           detail: { shape: "Next moves: someone assigns #404 · #405 needs one assignee" },
+        },
+      ],
+    },
+    {
+      id: "see",
+      title: "Where the team sees it",
+      settles: "Where can the team see the Shared Board in a browser?",
+      end: {
+        "live board": "the tracker's own pages: the spec's ticket list and each ticket's row",
+        "board.html": "a link to the spec issue; no teammate's row copied",
+        dashboard: "history, once runs close and upload; never live",
+        anywhere: "nothing written",
+      },
+      beats: [
+        {
+          id: "see-1",
+          in: "tracker",
+          actor: "person",
+          caption: "A teammate opens spec #400 on GitHub: each ticket's assignee and label.",
+          delta: [],
+          same: ["team: "],
+          refs: [ADR14 + ":23", TEAM + ":82"],
+          detail: {
+            shape:
+              "spec #400's sub-issue list (illustrative)\n#401 @alex · team: merged\n#402 @sam · team: running\n#403 @sam · team: running\n#404 unassigned · no label\n#405 @alex @sam · no label",
+            note: "The at-a-glance view is the tracker's own: the spec's sub-issues, each with its assignee and its one state label. On GitLab Free, which has no sub-issues, the spec's description lists its tickets as a task list.",
+          },
+        },
+        {
+          id: "see-2",
+          in: "tracker",
+          actor: "person",
+          caption: "Opening a ticket shows its row comment: the full status card.",
+          delta: [],
+          same: ["✎ row by @sam"],
+          refs: [ADR14 + ":23", TEAM + ":82", TEAM + ":240"],
+          detail: {
+            shape:
+              "#403's page: @sam's row comment (the row: the current assignee's)\nbelow it, @priya's older comment, ending handed off to @sam",
+            note: "The full row lives on each ticket. The marker stays hidden when the comment is rendered.",
+          },
+        },
+        {
+          id: "see-3",
+          in: "sam",
+          actor: "local",
+          caption: "Sam's board.html links to the spec issue; it copies no teammate's row.",
+          delta: [],
+          same: ["#402 running"],
+          refs: [RUN + ":162", RUN + ":160", BOARD + ":609-611", REC + ":2536-2541"],
+          detail: {
+            shape:
+              "board.html (on Sam's machine only): Sam's own Delegations, from Sam's run folder\nlink: Shared Board → https://<repo>/issues/400 (GitLab: /-/issues/400)",
+            note: "It never reads the tracker. A wait on a teammate's ticket shows on its card as Parked on #<n> (@<login>), never in Needs you. The page stays on the machine: it holds private Activity Logs and is never hosted.",
+          },
+        },
+        {
+          id: "see-4",
+          in: "alex",
+          actor: "local",
+          caption: "After runs close and upload, the dashboard's Spec page shows every lane.",
+          delta: [],
+          derived: true,
+          refs: [RUN + ":437", RUN + ":438", TEAM + ":285", MATES + ":489"],
+          detail: {
+            shape:
+              "dashboard Spec page for #400: a lane per uploaded Team Run on one clock\ntickets each teammate built · time parked on a teammate's ticket · takeovers · totals",
+            note: "Built from uploaded Run Records only, never the tracker: open runs, and teammates who did not upload, are not shown. For live state it points back to --status --spec 400.",
+          },
         },
       ],
     },
