@@ -23,3 +23,4 @@ A Consumer's Portable skills now live in one canonical place, `.agents/skills/<n
 ## Consequences
 
 - For every built-in Harness, the Launcher removes the branch's `.agents/skills` at any depth from `agent-kit stage` workspaces. These Stages get skill text through trusted reads from the default branch. Deep scan uses a separate copy path; Claude Code's Deep scan keeps the branch's `.agents/skills`. Claude Code's Kit skill links are not placed in the copy; a Consumer's real `.claude/skills/` instruction files are placed from the trusted commit.
+  - Note (2026-12-09, [#749](https://github.com/mnaimfaizy/agent-kit/issues/749)): the copy now places a trusted `.claude/skills` link as the trusted commit's files of the folder it names, so the last sentence above no longer holds for the links.

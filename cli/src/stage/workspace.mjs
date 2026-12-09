@@ -2,7 +2,7 @@
 // Launcher builds itself, under `workspace/`: every file of the checked-out
 // commit, read blob by blob from git's objects, so no `.gitattributes` in the
 // tree can leave a file out or rewrite it; no listed harness config or branch
-// `.agents/skills` at any depth; trusted instructions, including real Claude
+// `.agents/skills` at any depth; trusted instructions, including Claude
 // Code skills from the trusted commit; and untracked files only when asked
 // for. Untracked files follow the same filtering and trusted-instruction
 // rules. A submodule is not copied.
@@ -186,24 +186,35 @@ async function copied({ runner, root, commit, trusted, checkoutConfig, instructi
     (e) => underListed(e.path, instructionFiles) && !underListed(e.path, checkoutConfig),
   );
 
-  // A trusted instruction file that is a link is placed as the trusted file it
-  // names, so the checkout under audit does not decide its text.
+  // A trusted instruction file that is a link is placed as what it names in the
+  // trusted commit, a file or a folder's files (a Kit skill under
+  // `.claude/skills`), so the checkout under audit does not decide its text.
   const byPath = new Map(base.map((e) => [e.path, e]));
   const links = await blobs(
     runner,
     root,
     base.filter((e) => e.mode === LINK),
   );
-  const resolve = (entry) => {
-    let current = entry;
-    for (let hop = 0; current && current.mode === LINK && hop < LINK_HOPS; hop++) {
-      const target = links.get(current.oid).toString("utf8");
-      if (posix.isAbsolute(target)) return null;
-      current = byPath.get(posix.normalize(posix.join(posix.dirname(current.path), target)));
-    }
-    return current && current.mode !== LINK ? { ...current, path: entry.path } : null;
+  // The entries `entry` puts at the path `at`. `entered` holds the folders
+  // already being placed, so that links cannot lead round in a circle.
+  const place = (entry, at, entered = [], hops = 0) => {
+    if (entry.mode !== LINK) return [{ ...entry, path: at }];
+    const target = links.get(entry.oid).toString("utf8");
+    if (hops >= LINK_HOPS || posix.isAbsolute(target)) return [];
+    const named = posix.join(posix.dirname(entry.path), target).replace(/\/$/, "");
+    const file = byPath.get(named);
+    if (file) return place(file, at, entered, hops + 1);
+    if (entered.includes(named)) return [];
+    // A target outside the tree, or the tree's root, has nothing under it here.
+    return base
+      .filter((e) => e.path.startsWith(`${named}/`))
+      .flatMap((e) =>
+        place(e, `${at}${e.path.slice(named.length)}`, [...entered, named], hops + 1),
+      );
   };
-  const placed = instructions.map(resolve).filter(Boolean);
+  const placed = instructions
+    .flatMap((e) => place(e, e.path))
+    .filter((e) => !underListed(e.path, checkoutConfig));
   // A file or link of the checkout's where a trusted instruction file needs a
   // folder would send it elsewhere, or stop the unpacking: it is left out.
   const shadows = (e) => placed.some((p) => p.path.startsWith(`${e.path}/`));
