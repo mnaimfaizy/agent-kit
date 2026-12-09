@@ -129,6 +129,11 @@
       "start": "async function seedRepository({ driver, definition, commit, seed, sandbox, out }) {",
       "end": "}"
     },
+    "cli/src/stage.mjs:459-484": {
+      "file": "cli/src/stage.mjs",
+      "start": "const repository = openRepository({ runner, cwd });",
+      "end": "if (definition.WRITES_BUNDLE) seed = await seedPack(copy);"
+    },
     "cli/src/stage.mjs:649-675": {
       "file": "cli/src/stage.mjs",
       "start": "async ({ driver, clocks }) => {",
@@ -405,6 +410,10 @@
       "file": "cli/src/stage/implement/verify.mjs",
       "start": "export async function cutForVerify(driver, out) {",
       "end": "}"
+    },
+    "cli/src/stage/review-response.mjs:115": {
+      "file": "cli/src/stage/review-response.mjs",
+      "start": "`- The repository: \\`${WORKSPACE}\\`, a git repository holding one commit, the pull request's head you build on, with no remote and no earlier history.`,"
     },
     "cli/src/stage/review-response.mjs:120": {
       "file": "cli/src/stage/review-response.mjs",

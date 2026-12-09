@@ -59,15 +59,16 @@
                 aria-describedby="story-desc"
               >
                 <desc id="story-desc">
-                  Three zones. The Launcher runs on the host and holds the trusted commit's copy and
-                  the checker. The setup container and the agent's container are both started from
-                  the same Sandbox image. Each container has one edge, to the Launcher: docker exec
-                  or sbx exec with tar. There is no edge between the two containers: everything that
-                  crosses goes up to the Launcher as one archive, is checked there, and comes down.
-                  The setup container is removed before the agent's container exists. Each container
-                  shows a tally of seven example things setup wrote, and in the agent's container
-                  whether each arrived, was replaced or did not cross. Arrow keys step through the
-                  story while focus is inside it.
+                  Three zones. The Launcher runs on the host and holds the copy of the checkout's
+                  commit (its instruction files from the trusted commit) and the checker. The setup
+                  container and the agent's container are both started from the same Sandbox image.
+                  Each container has one edge, to the Launcher: docker exec or sbx exec with tar.
+                  There is no edge between the two containers: everything that crosses goes up to
+                  the Launcher as one archive, is checked there, and comes down. The setup container
+                  is removed before the agent's container exists. Each container shows a tally of
+                  seven example things setup wrote, and in the agent's container whether each
+                  arrived, was replaced or did not cross. Arrow keys step through the story while
+                  focus is inside it.
                 </desc>
               </svg>
             </div>
@@ -234,7 +235,7 @@
                 </li>
                 <li>Crosses: each path declared in <code>setup_paths</code> that setup made.</li>
                 <li>
-                  <code>.git/</code> comes from the trusted commit, made again in the agent's
+                  <code>.git/</code> comes from the checkout's commit, made again in the agent's
                   container; setup's never crosses.
                 </li>
                 <li>

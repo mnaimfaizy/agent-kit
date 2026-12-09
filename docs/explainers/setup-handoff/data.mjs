@@ -64,7 +64,7 @@ const WRITES = [
     setup: "written: a git hook",
     agent: "✕ did not cross",
     crosses: "no",
-    why: "The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the trusted commit.",
+    why: "The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.",
     refs: [`${CA}:148`, `${CA}:279`, `${S}:772`],
   },
   {
@@ -162,7 +162,7 @@ export const DATA = {
   absent: ["absent"],
   initial: {
     launcher: [
-      { key: "commit", label: "trusted commit", value: "workspace.tar + base.pack" },
+      { key: "commit", label: "the checkout's commit", value: "workspace.tar + base.pack" },
       { key: "archive", label: "setup archive", value: "none" },
       { key: "paths", label: "setup_paths (declared)", value: "/root/.cache/ms-playwright" },
     ],
@@ -186,10 +186,10 @@ export const DATA = {
   chapters: [
     {
       id: "copy-in",
-      title: "The trusted commit goes into a container",
+      title: "The checkout's commit goes into a container",
       settles: "What does setup start from?",
       end: { "setup.status": "running", "setup.egress": "off", "agent.status": "absent" },
-      endText: "The setup container holds the trusted commit's files and its git repository.",
+      endText: "The setup container holds the checkout's files and a git repository of its commit.",
       beats: [
         {
           id: "copy-in-1",
@@ -197,16 +197,16 @@ export const DATA = {
           to: "setup",
           msg: "workspace.tar",
           caption:
-            "Copy the trusted commit's files in; harness config and untrusted instructions left out.",
+            "Copy the checkout's commit in; harness config left out, instruction files the trusted commit's.",
           delta: [
             { zone: "setup", key: "status", value: "running" },
             { zone: "setup", key: "workspace", value: "the commit's files" },
           ],
-          refs: [`${S}:738-744`, `${WS}:177-217`],
+          refs: [`${S}:738-744`, `${S}:459-484`, `${WS}:177-217`, `${RR}:115`],
           detail: {
             shape:
-              "workspace.tar: the commit's tracked files under workspace/\n− each harness's checkout-config paths\n− instruction files that are not the trusted commit's",
-            note: "The Launcher logs how many files it copied and how many it left out as harness config or untrusted instructions.",
+              "workspace.tar: the checkout's commit's tracked files under workspace/\n  (implement: the base; the Review response: the pull request's head)\n− each harness's checkout-config paths\n± instruction files: the trusted commit's (--trusted-ref), not the checkout's",
+            note: "Only the instruction files come from the trusted commit. Every other file is the checkout's, so on the Review response setup runs the pull request head's own code and dependency scripts. The Launcher logs how many files it copied and how many it left out as harness config or untrusted instructions.",
           },
         },
         {
@@ -214,7 +214,7 @@ export const DATA = {
           from: "launcher",
           to: "setup",
           msg: "base.pack",
-          caption: "Make a git repository holding the base commit alone.",
+          caption: "Make a git repository holding the checkout's commit alone.",
           delta: [{ zone: "setup", key: "git", value: "from the commit" }],
           refs: [`${S}:745`, `${S}:1035-1056`, `${IM}:103-120`],
           detail: {
@@ -430,7 +430,8 @@ export const DATA = {
           from: "launcher",
           to: "agent",
           msg: "workspace.tar",
-          caption: "Copy the trusted commit's files over again.",
+          caption:
+            "Copy the checkout's files over again; instruction files are the trusted commit's.",
           delta: [
             { zone: "agent", key: "workspace", value: "restored + deps" },
             { zone: "agent", key: "w6", value: "↺ replaced: the commit's" },
@@ -442,7 +443,7 @@ export const DATA = {
           from: "launcher",
           to: "agent",
           msg: "base.pack",
-          caption: "Make .git/ again from the trusted commit; setup's .git/ never crossed.",
+          caption: "Make .git/ again from the checkout's commit; setup's .git/ never crossed.",
           delta: [{ zone: "agent", key: "git", value: "from the commit" }],
           refs: [`${S}:772`],
         },
@@ -453,7 +454,7 @@ export const DATA = {
       title: "The agent starts, and is told what happened",
       settles: "Does the agent know setup's files are untrusted?",
       end: { "agent.status": "ready" },
-      endText: "The agent runs on the trusted checkout plus what setup was allowed to hand it.",
+      endText: "The agent runs on the restored checkout plus what setup was allowed to hand it.",
       beats: [
         {
           id: "agent-1",
@@ -498,16 +499,16 @@ export const DATA = {
         "A postinstall script wrote .git/hooks/pre-commit in the workspace. Does it run when the agent commits?",
       choices: ["Yes", "Only if the Caller allowed it", "No"],
       correct: 2,
-      why: "The archive excludes workspace/.git, and the Launcher makes .git/ again from the trusted commit (cli/src/stage/implement/carry.mjs:148, cli/src/stage.mjs:772).",
+      why: "The archive excludes workspace/.git, and the Launcher makes .git/ again from the checkout's commit (cli/src/stage/implement/carry.mjs:148, cli/src/stage.mjs:772).",
     },
   ],
   halts: [],
   inspect: {
     "launcher:commit": {
-      title: "The trusted commit's copy",
+      title: "The checkout's copy",
       shape:
-        "workspace.tar: the commit's tracked files; harness config and\n  instruction files that are not the trusted commit's left out\nbase.pack: the base commit alone, unpacked by the seed script",
-      refs: [`${WS}:177-217`, `${IM}:103-120`],
+        "the checkout's commit: implement's base, or the Review response's pull request head\nworkspace.tar: that commit's tracked files; harness config left out,\n  instruction files taken from the trusted commit (--trusted-ref)\nbase.pack: the checkout's commit alone, unpacked by the seed script",
+      refs: [`${S}:459-484`, `${WS}:177-217`, `${IM}:103-120`, `${RR}:115`],
     },
     "launcher:archive": {
       title: "The setup archive (setup.tar)",
@@ -535,13 +536,14 @@ export const DATA = {
     },
     "setup:workspace": {
       title: "Setup's /workspace",
-      shape: "the trusted commit's files, then what setup leaves in them\ncrosses without .git/",
+      shape:
+        "the checkout's files (instruction files the trusted commit's),\nthen what setup leaves in them\ncrosses without .git/",
       refs: [`${S}:738-744`, `${CA}:137-150`],
     },
     "setup:git": {
       title: "Setup's .git/",
       shape:
-        "made from the base commit before setup runs\nexcluded from the archive: never crosses",
+        "made from the checkout's commit before setup runs\nexcluded from the archive: never crosses",
       refs: [`${S}:745`, `${CA}:148`],
     },
     "agent:status": {
@@ -553,12 +555,12 @@ export const DATA = {
     "agent:workspace": {
       title: "The agent's /workspace",
       shape:
-        "the checked archive, unpacked\n− harness config, instruction files and links on their paths\n+ the trusted commit's files, copied over again\ndependency folders setup left stay",
+        "the checked archive, unpacked\n− harness config, instruction files and links on their paths\n+ the checkout's files (instruction files the trusted commit's), copied over again\ndependency folders setup left stay",
       refs: [`${S}:766`, `${SB}:228-270`],
     },
     "agent:git": {
       title: "The agent's .git/",
-      shape: "made again from the trusted commit by the same seed script",
+      shape: "made again from the checkout's commit by the same seed script",
       refs: [`${S}:772`, `${IM}:103-120`],
     },
     "agent:paths": {
@@ -609,8 +611,8 @@ export const DATA = {
         refs: [`${CA}:148`, `${CA}:275-279`],
       },
       {
-        rule: "An instruction file or harness config in the workspace crosses, then is removed and the trusted commit's put back.",
-        outcome: "crosses, then replaced by the trusted commit's",
+        rule: "An instruction file or harness config in the workspace crosses, then is removed at any depth; the trusted commit's instruction file is put back only where that commit has one.",
+        outcome: "crosses, then removed (the trusted commit's copy put back where it has one)",
         refs: [`${SB}:228-270`],
       },
       {

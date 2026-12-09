@@ -1172,15 +1172,16 @@ td {
                 aria-describedby="story-desc"
               >
                 <desc id="story-desc">
-                  Three zones. The Launcher runs on the host and holds the trusted commit's copy and
-                  the checker. The setup container and the agent's container are both started from
-                  the same Sandbox image. Each container has one edge, to the Launcher: docker exec
-                  or sbx exec with tar. There is no edge between the two containers: everything that
-                  crosses goes up to the Launcher as one archive, is checked there, and comes down.
-                  The setup container is removed before the agent's container exists. Each container
-                  shows a tally of seven example things setup wrote, and in the agent's container
-                  whether each arrived, was replaced or did not cross. Arrow keys step through the
-                  story while focus is inside it.
+                  Three zones. The Launcher runs on the host and holds the copy of the checkout's
+                  commit (its instruction files from the trusted commit) and the checker. The setup
+                  container and the agent's container are both started from the same Sandbox image.
+                  Each container has one edge, to the Launcher: docker exec or sbx exec with tar.
+                  There is no edge between the two containers: everything that crosses goes up to
+                  the Launcher as one archive, is checked there, and comes down. The setup container
+                  is removed before the agent's container exists. Each container shows a tally of
+                  seven example things setup wrote, and in the agent's container whether each
+                  arrived, was replaced or did not cross. Arrow keys step through the story while
+                  focus is inside it.
                 </desc>
               </svg>
             </div>
@@ -1243,7 +1244,7 @@ td {
 <polyline class="edge k-exec s-idle" points="471,112 407,112"/>
 <polyline class="edge k-exec s-idle" points="769,136 833,136"/>
 <polyline class="nogap" points="407,369 833,369"/><circle class="nobg" cx="620" cy="369" r="11"/><text class="notext" x="620" y="373.5" text-anchor="middle">✕</text><text class="nolabel" x="620" y="399" text-anchor="middle">no edge between the containers</text>
-<g class="zone kind-host"><rect class="zbg" x="471" y="48" width="298" height="168" rx="10"/><text class="fb-label" x="483" y="73">Launcher</text><text class="fb-role" x="759" y="73" text-anchor="end">host</text><text class="fb-row" x="483" y="110">trusted commit</text><text class="fb-row" x="483" y="150">setup archive</text><text class="fb-row" x="483" y="190">setup_paths (declared)</text></g>
+<g class="zone kind-host"><rect class="zbg" x="471" y="48" width="298" height="168" rx="10"/><text class="fb-label" x="483" y="73">Launcher</text><text class="fb-role" x="759" y="73" text-anchor="end">host</text><text class="fb-row" x="483" y="110">the checkout's commit</text><text class="fb-row" x="483" y="150">setup archive</text><text class="fb-row" x="483" y="190">setup_paths (declared)</text></g>
 <g class="zone kind-container"><rect class="zbg" x="14" y="8" width="393" height="514" rx="10"/><text class="fb-label" x="26" y="33">Setup container</text><text class="fb-role" x="397" y="33" text-anchor="end">▣ Sandbox image · temporary</text><text class="fb-row" x="26" y="70">status</text><text class="fb-row" x="26" y="110">egress</text><text class="fb-row" x="26" y="150">/workspace</text><text class="fb-row" x="26" y="190">.git/</text><text class="thead" x="26" y="228">Setup wrote (an example):</text><text class="tlabel" x="26" y="256">/workspace/node_modules/</text><text class="tlabel" x="26" y="296">/root/.cache/ms-playwright</text><text class="tlabel" x="26" y="336">/usr/local/… (npm -g, apt-get)</text><text class="tlabel" x="26" y="376">/root/.bashrc, /root/.claude/</text><text class="tlabel" x="26" y="416">/workspace/.git/hooks/pre-commit</text><text class="tlabel" x="26" y="456">/workspace/AGENTS.md</text><text class="tlabel" x="26" y="496">a background process, an env var</text></g>
 <g class="zone kind-container"><rect class="zbg" x="833" y="8" width="393" height="554" rx="10"/><text class="fb-label" x="845" y="33">Agent's container</text><text class="fb-role" x="1216" y="33" text-anchor="end">▣ same image, same name</text><text class="fb-row" x="845" y="70">status</text><text class="fb-row" x="845" y="110">/workspace</text><text class="fb-row" x="845" y="150">.git/</text><text class="fb-row" x="845" y="190">declared paths</text><text class="fb-row" x="845" y="230">harness</text><text class="thead" x="845" y="268">Of what setup wrote:</text><text class="tlabel" x="845" y="296">/workspace/node_modules/</text><text class="tlabel" x="845" y="336">/root/.cache/ms-playwright</text><text class="tlabel" x="845" y="376">/usr/local/… (npm -g, apt-get)</text><text class="tlabel" x="845" y="416">/root/.bashrc, /root/.claude/</text><text class="tlabel" x="845" y="456">/workspace/.git/hooks/pre-commit</text><text class="tlabel" x="845" y="496">/workspace/AGENTS.md</text><text class="tlabel" x="845" y="536">a background process, an env var</text></g>
 </svg>
@@ -1274,21 +1275,22 @@ td {
           <!-- log:start -->
           <ol class="log" id="log">
 <li class="log-ch" data-chapter="copy-in">
-<h3 class="log-ch-title"><a class="log-go" href="#story" data-go-chapter="copy-in">1. The trusted commit goes into a container</a></h3>
+<h3 class="log-ch-title"><a class="log-go" href="#story" data-go-chapter="copy-in">1. The checkout's commit goes into a container</a></h3>
 <p class="settles">Settles: What does setup start from?</p>
 <ol class="log-beats">
 <li class="log-beat" data-beat="copy-in-1">
-<a class="log-go" href="#story" data-go-beat="copy-in-1"><span class="n">1.1</span> <span class="route">Launcher → Setup container</span> <code>workspace.tar</code> <span class="cap">Copy the trusted commit's files in; harness config and untrusted instructions left out.</span></a>
+<a class="log-go" href="#story" data-go-beat="copy-in-1"><span class="n">1.1</span> <span class="route">Launcher → Setup container</span> <code>workspace.tar</code> <span class="cap">Copy the checkout's commit in; harness config left out, instruction files the trusted commit's.</span></a>
 <div class="detail">
-<pre>workspace.tar: the commit's tracked files under workspace/
+<pre>workspace.tar: the checkout's commit's tracked files under workspace/
+  (implement: the base; the Review response: the pull request's head)
 − each harness's checkout-config paths
-− instruction files that are not the trusted commit's</pre>
-<p>The Launcher logs how many files it copied and how many it left out as harness config or untrusted instructions.</p>
+± instruction files: the trusted commit's (--trusted-ref), not the checkout's</pre>
+<p>Only the instruction files come from the trusted commit. Every other file is the checkout's, so on the Review response setup runs the pull request head's own code and dependency scripts. The Launcher logs how many files it copied and how many it left out as harness config or untrusted instructions.</p>
 <p class="note">State: <code>Setup container status: running</code>; <code>Setup container /workspace: the commit's files</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:738-744</code>, <code>cli/src/stage/workspace.mjs:177-217</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:738-744</code>, <code>cli/src/stage.mjs:459-484</code>, <code>cli/src/stage/workspace.mjs:177-217</code>, <code>cli/src/stage/review-response.mjs:115</code></p></div>
 </li>
 <li class="log-beat" data-beat="copy-in-2">
-<a class="log-go" href="#story" data-go-beat="copy-in-2"><span class="n">1.2</span> <span class="route">Launcher → Setup container</span> <code>base.pack</code> <span class="cap">Make a git repository holding the base commit alone.</span></a>
+<a class="log-go" href="#story" data-go-beat="copy-in-2"><span class="n">1.2</span> <span class="route">Launcher → Setup container</span> <code>base.pack</code> <span class="cap">Make a git repository holding the checkout's commit alone.</span></a>
 <div class="detail">
 <pre>set -e
 cd /workspace
@@ -1305,7 +1307,7 @@ git read-tree HEAD
 <p class="refs">Refs: <code>cli/src/stage.mjs:745</code>, <code>cli/src/stage.mjs:1035-1056</code>, <code>cli/src/stage/implement.mjs:103-120</code></p></div>
 </li>
 </ol>
-<p class="log-end"><strong>End state:</strong> The setup container holds the trusted commit's files and its git repository. Setup container status <code>running</code>; Setup container egress <code>off</code>; Agent's container status <code>absent</code>.</p>
+<p class="log-end"><strong>End state:</strong> The setup container holds the checkout's files and a git repository of its commit. Setup container status <code>running</code>; Setup container egress <code>off</code>; Agent's container status <code>absent</code>.</p>
 </li>
 <li class="log-ch" data-chapter="setup">
 <h3 class="log-ch-title"><a class="log-go" href="#story" data-go-chapter="setup">2. Setup runs, with registries only</a></h3>
@@ -1452,15 +1454,15 @@ or on a harness config or instruction file's path or a folder above one, at any 
 <p class="refs">Refs: <code>cli/src/stage/implement/sandbox.mjs:228-269</code></p></div>
 </li>
 <li class="log-beat" data-beat="carry-in-3">
-<a class="log-go" href="#story" data-go-beat="carry-in-3"><span class="n">5.3</span> <span class="route">Launcher → Agent's container</span> <code>workspace.tar</code> <span class="cap">Copy the trusted commit's files over again.</span></a>
+<a class="log-go" href="#story" data-go-beat="carry-in-3"><span class="n">5.3</span> <span class="route">Launcher → Agent's container</span> <code>workspace.tar</code> <span class="cap">Copy the checkout's files over again; instruction files are the trusted commit's.</span></a>
 <div class="detail">
 <p class="note">State: <code>Agent's container /workspace: restored + deps</code>; <code>Agent's container /workspace/AGENTS.md: ↺ replaced: the commit's</code></p>
 <p class="refs">Refs: <code>cli/src/stage/implement/sandbox.mjs:270</code>, <code>cli/src/stage.mjs:767-771</code></p></div>
 </li>
 <li class="log-cp"><strong>Predict.</strong> A postinstall script wrote .git/hooks/pre-commit in the workspace. Does it run when the agent commits? Choices: Yes · Only if the Caller allowed it · No.
-<div class="detail"><p>Answer: No. The archive excludes workspace/.git, and the Launcher makes .git/ again from the trusted commit (cli/src/stage/implement/carry.mjs:148, cli/src/stage.mjs:772).</p></div></li>
+<div class="detail"><p>Answer: No. The archive excludes workspace/.git, and the Launcher makes .git/ again from the checkout's commit (cli/src/stage/implement/carry.mjs:148, cli/src/stage.mjs:772).</p></div></li>
 <li class="log-beat" data-beat="carry-in-4">
-<a class="log-go" href="#story" data-go-beat="carry-in-4"><span class="n">5.4</span> <span class="route">Launcher → Agent's container</span> <code>base.pack</code> <span class="cap">Make .git/ again from the trusted commit; setup's .git/ never crossed.</span></a>
+<a class="log-go" href="#story" data-go-beat="carry-in-4"><span class="n">5.4</span> <span class="route">Launcher → Agent's container</span> <code>base.pack</code> <span class="cap">Make .git/ again from the checkout's commit; setup's .git/ never crossed.</span></a>
 <div class="detail">
 <p class="note">State: <code>Agent's container .git/: from the commit</code></p>
 <p class="refs">Refs: <code>cli/src/stage.mjs:772</code></p></div>
@@ -1490,7 +1492,7 @@ or on a harness config or instruction file's path or a folder above one, at any 
 <p class="refs">Refs: <code>cli/src/stage/implement.mjs:168</code>, <code>cli/src/stage/review-response.mjs:120</code>, <code>cli/src/stage.mjs:861</code></p></div>
 </li>
 </ol>
-<p class="log-end"><strong>End state:</strong> The agent runs on the trusted checkout plus what setup was allowed to hand it. Agent's container status <code>ready</code>.</p>
+<p class="log-end"><strong>End state:</strong> The agent runs on the restored checkout plus what setup was allowed to hand it. Agent's container status <code>ready</code>.</p>
 </li>
 </ol>
           <!-- log:end -->
@@ -1506,7 +1508,7 @@ or on a harness config or instruction file's path or a folder above one, at any 
 <tr><td>A declared path that is, lies under or holds a refused system path is refused; so is /home, a bare home folder, or a path in a home folder that is, lies under or holds a refused home entry. One refused line refuses the whole run.</td><td>refused at the flag</td><td><code>cli/src/stage/implement/carry.mjs:18-50</code>, <code>cli/src/stage/implement/carry.mjs:56-97</code>, <code>cli/src/stage/implement/carry.mjs:117-122</code></td></tr>
 <tr><td>A declared path under another declared path is folded into it.</td><td>folded</td><td><code>cli/src/stage/implement/carry.mjs:125-126</code></td></tr>
 <tr><td>A written path under /workspace crosses, unless it is under /workspace/.git.</td><td>crosses / does not cross</td><td><code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:275-279</code></td></tr>
-<tr><td>An instruction file or harness config in the workspace crosses, then is removed and the trusted commit's put back.</td><td>crosses, then replaced by the trusted commit's</td><td><code>cli/src/stage/implement/sandbox.mjs:228-270</code></td></tr>
+<tr><td>An instruction file or harness config in the workspace crosses, then is removed at any depth; the trusted commit's instruction file is put back only where that commit has one.</td><td>crosses, then removed (the trusted commit's copy put back where it has one)</td><td><code>cli/src/stage/implement/sandbox.mjs:228-270</code></td></tr>
 <tr><td>A written path under a declared path crosses; anything else does not.</td><td>crosses / does not cross</td><td><code>cli/src/stage/implement/carry.mjs:275-278</code></td></tr>
 <tr><td>A declared path setup never made is reported and skipped.</td><td>reported and skipped</td><td><code>cli/src/stage/implement/sandbox.mjs:207-208</code></td></tr>
 </tbody></table></div>
@@ -1582,7 +1584,7 @@ or on a harness config or instruction file's path or a folder above one, at any 
                 </li>
                 <li>Crosses: each path declared in <code>setup_paths</code> that setup made.</li>
                 <li>
-                  <code>.git/</code> comes from the trusted commit, made again in the agent's
+                  <code>.git/</code> comes from the checkout's commit, made again in the agent's
                   container; setup's never crosses.
                 </li>
                 <li>
@@ -1597,7 +1599,7 @@ or on a harness config or instruction file's path or a folder above one, at any 
 <tr><td><code>/root/.cache/ms-playwright</code></td><td>✓ yes</td><td>A declared path outside the refused locations crosses.</td><td><code>cli/src/stage/implement/carry.mjs:105-127</code>, <code>cli/src/stage/implement/carry.mjs:275-278</code></td></tr>
 <tr><td><code>/usr/local/… (npm -g, apt-get)</code></td><td>✕ no</td><td>Not the workspace and not declared; and it could not be declared, because /usr/local/bin, /usr/local/lib and /usr/bin are refused locations.</td><td><code>cli/src/stage/implement/carry.mjs:18-50</code>, <code>cli/src/stage/implement/carry.mjs:275-278</code></td></tr>
 <tr><td><code>/root/.bashrc, /root/.claude/</code></td><td>✕ no</td><td>Outside the roots; and refused in a home folder even if declared.</td><td><code>cli/src/stage/implement/carry.mjs:56-80</code>, <code>cli/src/stage/implement/carry.mjs:85-97</code></td></tr>
-<tr><td><code>/workspace/.git/hooks/pre-commit</code></td><td>✕ no</td><td>The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the trusted commit.</td><td><code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:279</code>, <code>cli/src/stage.mjs:772</code></td></tr>
+<tr><td><code>/workspace/.git/hooks/pre-commit</code></td><td>✕ no</td><td>The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.</td><td><code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:279</code>, <code>cli/src/stage.mjs:772</code></td></tr>
 <tr><td><code>/workspace/AGENTS.md</code></td><td>↺ no: replaced by the commit's</td><td>It crosses with the workspace, then the restore removes harness config, instruction files and links on their paths, and copies the commit's files over.</td><td><code>cli/src/stage/implement/sandbox.mjs:228-270</code></td></tr>
 <tr><td><code>a background process, an env var</code></td><td>✕ no</td><td>The setup container is removed with every process in it; environment variables setup exported never cross.</td><td><code>cli/src/deep-scan/docker-driver.mjs:286-292</code>, <code>docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md (Consequences)</code></td></tr>
 </tbody></table></div>
@@ -2056,9 +2058,10 @@ or on a harness config or instruction file's path or a folder above one, at any 
 <dl class="records">
 <dt>Launcher <span class="muted">(host)</span></dt>
 <dd>Refs: <code>cli/src/stage.mjs:678-686</code>, <code>cli/src/stage/implement/sandbox.mjs:188-214</code></dd>
-<dd><strong>The trusted commit's copy</strong> <span class="muted">(trusted commit)</span><pre>workspace.tar: the commit's tracked files; harness config and
-  instruction files that are not the trusted commit's left out
-base.pack: the base commit alone, unpacked by the seed script</pre>Refs: <code>cli/src/stage/workspace.mjs:177-217</code>, <code>cli/src/stage/implement.mjs:103-120</code></dd>
+<dd><strong>The checkout's copy</strong> <span class="muted">(the checkout's commit)</span><pre>the checkout's commit: implement's base, or the Review response's pull request head
+workspace.tar: that commit's tracked files; harness config left out,
+  instruction files taken from the trusted commit (--trusted-ref)
+base.pack: the checkout's commit alone, unpacked by the seed script</pre>Refs: <code>cli/src/stage.mjs:459-484</code>, <code>cli/src/stage/workspace.mjs:177-217</code>, <code>cli/src/stage/implement.mjs:103-120</code>, <code>cli/src/stage/review-response.mjs:115</code></dd>
 <dd><strong>The setup archive (setup.tar)</strong> <span class="muted">(setup archive)</span><pre>read from exec's output, at most 2 GiB
 checked entry by entry on the host (see the reference: The archive check)
 any failure: FAILED  setup's files could not be carried to the agent's container</pre>Refs: <code>cli/src/stage/implement/sandbox.mjs:199-214</code>, <code>cli/src/stage/implement/carry.mjs:227-308</code></dd>
@@ -2073,9 +2076,10 @@ removed with every process in it before the agent's starts</pre>Refs: <code>cli/
 <dd><strong>Setup egress</strong> <span class="muted">(egress)</span><pre>off → setup_registries only → cut, checked from the host
 Docker: relay to the host-side egress proxy
 Docker Sandboxes: a per-sandbox sbx policy</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:298-305</code>, <code>cli/src/deep-scan/sbx-driver.mjs:436-444</code>, <code>cli/src/deep-scan/sandbox-run.mjs:146-153</code></dd>
-<dd><strong>Setup's /workspace</strong> <span class="muted">(/workspace)</span><pre>the trusted commit's files, then what setup leaves in them
+<dd><strong>Setup's /workspace</strong> <span class="muted">(/workspace)</span><pre>the checkout's files (instruction files the trusted commit's),
+then what setup leaves in them
 crosses without .git/</pre>Refs: <code>cli/src/stage.mjs:738-744</code>, <code>cli/src/stage/implement/carry.mjs:137-150</code></dd>
-<dd><strong>Setup's .git/</strong> <span class="muted">(.git/)</span><pre>made from the base commit before setup runs
+<dd><strong>Setup's .git/</strong> <span class="muted">(.git/)</span><pre>made from the checkout's commit before setup runs
 excluded from the archive: never crosses</pre>Refs: <code>cli/src/stage.mjs:745</code>, <code>cli/src/stage/implement/carry.mjs:148</code></dd>
 <dt>Agent's container <span class="muted">(▣ same image, same name)</span></dt>
 <dd>Refs: <code>cli/src/stage.mjs:762-773</code>, <code>cli/src/deep-scan/docker-driver.mjs:286-295</code>, <code>GLOSSARY.md (Sandbox image)</code></dd>
@@ -2083,9 +2087,9 @@ excluded from the archive: never crosses</pre>Refs: <code>cli/src/stage.mjs:745<
 then started fresh from the same image, by the same name, on the cut network</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:286-295</code>, <code>cli/src/deep-scan/sbx-driver.mjs:422-434</code></dd>
 <dd><strong>The agent's /workspace</strong> <span class="muted">(/workspace)</span><pre>the checked archive, unpacked
 − harness config, instruction files and links on their paths
-+ the trusted commit's files, copied over again
++ the checkout's files (instruction files the trusted commit's), copied over again
 dependency folders setup left stay</pre>Refs: <code>cli/src/stage.mjs:766</code>, <code>cli/src/stage/implement/sandbox.mjs:228-270</code></dd>
-<dd><strong>The agent's .git/</strong> <span class="muted">(.git/)</span><pre>made again from the trusted commit by the same seed script</pre>Refs: <code>cli/src/stage.mjs:772</code>, <code>cli/src/stage/implement.mjs:103-120</code></dd>
+<dd><strong>The agent's .git/</strong> <span class="muted">(.git/)</span><pre>made again from the checkout's commit by the same seed script</pre>Refs: <code>cli/src/stage.mjs:772</code>, <code>cli/src/stage/implement.mjs:103-120</code></dd>
 <dd><strong>Declared paths</strong> <span class="muted">(declared paths)</span><pre>each declared path setup made, at the same place
 one setup did not make: reported and skipped</pre>Refs: <code>cli/src/stage/implement/carry.mjs:275-278</code>, <code>cli/src/stage/implement/sandbox.mjs:207-208</code></dd>
 <dd><strong>The harness</strong> <span class="muted">(harness)</span><pre>Docker: a layer of the image; nothing is installed
@@ -2101,7 +2105,7 @@ Not the workspace and not declared; and it could not be declared, because /usr/l
 <dd><strong>/root/.bashrc, /root/.claude/</strong><pre>crosses: no
 Outside the roots; and refused in a home folder even if declared.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:56-80</code>, <code>cli/src/stage/implement/carry.mjs:85-97</code></dd>
 <dd><strong>/workspace/.git/hooks/pre-commit</strong><pre>crosses: no
-The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the trusted commit.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:279</code>, <code>cli/src/stage.mjs:772</code></dd>
+The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:279</code>, <code>cli/src/stage.mjs:772</code></dd>
 <dd><strong>/workspace/AGENTS.md</strong><pre>crosses: no (replaced)
 It crosses with the workspace, then the restore removes harness config, instruction files and links on their paths, and copies the commit's files over.</pre>Refs: <code>cli/src/stage/implement/sandbox.mjs:228-270</code></dd>
 <dd><strong>a background process, an env var</strong><pre>crosses: no
@@ -2194,7 +2198,7 @@ The setup container is removed with every process in it; environment variables s
   "launcher": [
    {
     "key": "commit",
-    "label": "trusted commit",
+    "label": "the checkout's commit",
     "value": "workspace.tar + base.pack"
    },
    {
@@ -2349,21 +2353,21 @@ The setup container is removed with every process in it; environment variables s
  "chapters": [
   {
    "id": "copy-in",
-   "title": "The trusted commit goes into a container",
+   "title": "The checkout's commit goes into a container",
    "settles": "What does setup start from?",
    "end": {
     "setup.status": "running",
     "setup.egress": "off",
     "agent.status": "absent"
    },
-   "endText": "The setup container holds the trusted commit's files and its git repository.",
+   "endText": "The setup container holds the checkout's files and a git repository of its commit.",
    "beats": [
     {
      "id": "copy-in-1",
      "from": "launcher",
      "to": "setup",
      "msg": "workspace.tar",
-     "caption": "Copy the trusted commit's files in; harness config and untrusted instructions left out.",
+     "caption": "Copy the checkout's commit in; harness config left out, instruction files the trusted commit's.",
      "delta": [
       {
        "zone": "setup",
@@ -2378,11 +2382,13 @@ The setup container is removed with every process in it; environment variables s
      ],
      "refs": [
       "cli/src/stage.mjs:738-744",
-      "cli/src/stage/workspace.mjs:177-217"
+      "cli/src/stage.mjs:459-484",
+      "cli/src/stage/workspace.mjs:177-217",
+      "cli/src/stage/review-response.mjs:115"
      ],
      "detail": {
-      "shape": "workspace.tar: the commit's tracked files under workspace/\n− each harness's checkout-config paths\n− instruction files that are not the trusted commit's",
-      "note": "The Launcher logs how many files it copied and how many it left out as harness config or untrusted instructions."
+      "shape": "workspace.tar: the checkout's commit's tracked files under workspace/\n  (implement: the base; the Review response: the pull request's head)\n− each harness's checkout-config paths\n± instruction files: the trusted commit's (--trusted-ref), not the checkout's",
+      "note": "Only the instruction files come from the trusted commit. Every other file is the checkout's, so on the Review response setup runs the pull request head's own code and dependency scripts. The Launcher logs how many files it copied and how many it left out as harness config or untrusted instructions."
      }
     },
     {
@@ -2390,7 +2396,7 @@ The setup container is removed with every process in it; environment variables s
      "from": "launcher",
      "to": "setup",
      "msg": "base.pack",
-     "caption": "Make a git repository holding the base commit alone.",
+     "caption": "Make a git repository holding the checkout's commit alone.",
      "delta": [
       {
        "zone": "setup",
@@ -2771,7 +2777,7 @@ The setup container is removed with every process in it; environment variables s
      "from": "launcher",
      "to": "agent",
      "msg": "workspace.tar",
-     "caption": "Copy the trusted commit's files over again.",
+     "caption": "Copy the checkout's files over again; instruction files are the trusted commit's.",
      "delta": [
       {
        "zone": "agent",
@@ -2794,7 +2800,7 @@ The setup container is removed with every process in it; environment variables s
      "from": "launcher",
      "to": "agent",
      "msg": "base.pack",
-     "caption": "Make .git/ again from the trusted commit; setup's .git/ never crossed.",
+     "caption": "Make .git/ again from the checkout's commit; setup's .git/ never crossed.",
      "delta": [
       {
        "zone": "agent",
@@ -2815,7 +2821,7 @@ The setup container is removed with every process in it; environment variables s
    "end": {
     "agent.status": "ready"
    },
-   "endText": "The agent runs on the trusted checkout plus what setup was allowed to hand it.",
+   "endText": "The agent runs on the restored checkout plus what setup was allowed to hand it.",
    "beats": [
     {
      "id": "agent-1",
@@ -2884,17 +2890,19 @@ The setup container is removed with every process in it; environment variables s
     "No"
    ],
    "correct": 2,
-   "why": "The archive excludes workspace/.git, and the Launcher makes .git/ again from the trusted commit (cli/src/stage/implement/carry.mjs:148, cli/src/stage.mjs:772)."
+   "why": "The archive excludes workspace/.git, and the Launcher makes .git/ again from the checkout's commit (cli/src/stage/implement/carry.mjs:148, cli/src/stage.mjs:772)."
   }
  ],
  "halts": [],
  "inspect": {
   "launcher:commit": {
-   "title": "The trusted commit's copy",
-   "shape": "workspace.tar: the commit's tracked files; harness config and\n  instruction files that are not the trusted commit's left out\nbase.pack: the base commit alone, unpacked by the seed script",
+   "title": "The checkout's copy",
+   "shape": "the checkout's commit: implement's base, or the Review response's pull request head\nworkspace.tar: that commit's tracked files; harness config left out,\n  instruction files taken from the trusted commit (--trusted-ref)\nbase.pack: the checkout's commit alone, unpacked by the seed script",
    "refs": [
+    "cli/src/stage.mjs:459-484",
     "cli/src/stage/workspace.mjs:177-217",
-    "cli/src/stage/implement.mjs:103-120"
+    "cli/src/stage/implement.mjs:103-120",
+    "cli/src/stage/review-response.mjs:115"
    ]
   },
   "launcher:archive": {
@@ -2932,7 +2940,7 @@ The setup container is removed with every process in it; environment variables s
   },
   "setup:workspace": {
    "title": "Setup's /workspace",
-   "shape": "the trusted commit's files, then what setup leaves in them\ncrosses without .git/",
+   "shape": "the checkout's files (instruction files the trusted commit's),\nthen what setup leaves in them\ncrosses without .git/",
    "refs": [
     "cli/src/stage.mjs:738-744",
     "cli/src/stage/implement/carry.mjs:137-150"
@@ -2940,7 +2948,7 @@ The setup container is removed with every process in it; environment variables s
   },
   "setup:git": {
    "title": "Setup's .git/",
-   "shape": "made from the base commit before setup runs\nexcluded from the archive: never crosses",
+   "shape": "made from the checkout's commit before setup runs\nexcluded from the archive: never crosses",
    "refs": [
     "cli/src/stage.mjs:745",
     "cli/src/stage/implement/carry.mjs:148"
@@ -2956,7 +2964,7 @@ The setup container is removed with every process in it; environment variables s
   },
   "agent:workspace": {
    "title": "The agent's /workspace",
-   "shape": "the checked archive, unpacked\n− harness config, instruction files and links on their paths\n+ the trusted commit's files, copied over again\ndependency folders setup left stay",
+   "shape": "the checked archive, unpacked\n− harness config, instruction files and links on their paths\n+ the checkout's files (instruction files the trusted commit's), copied over again\ndependency folders setup left stay",
    "refs": [
     "cli/src/stage.mjs:766",
     "cli/src/stage/implement/sandbox.mjs:228-270"
@@ -2964,7 +2972,7 @@ The setup container is removed with every process in it; environment variables s
   },
   "agent:git": {
    "title": "The agent's .git/",
-   "shape": "made again from the trusted commit by the same seed script",
+   "shape": "made again from the checkout's commit by the same seed script",
    "refs": [
     "cli/src/stage.mjs:772",
     "cli/src/stage/implement.mjs:103-120"
@@ -3020,7 +3028,7 @@ The setup container is removed with every process in it; environment variables s
   },
   "write:w5": {
    "title": "/workspace/.git/hooks/pre-commit",
-   "shape": "crosses: no\nThe archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the trusted commit.",
+   "shape": "crosses: no\nThe archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.",
    "refs": [
     "cli/src/stage/implement/carry.mjs:148",
     "cli/src/stage/implement/carry.mjs:279",
@@ -3088,8 +3096,8 @@ The setup container is removed with every process in it; environment variables s
     ]
    },
    {
-    "rule": "An instruction file or harness config in the workspace crosses, then is removed and the trusted commit's put back.",
-    "outcome": "crosses, then replaced by the trusted commit's",
+    "rule": "An instruction file or harness config in the workspace crosses, then is removed at any depth; the trusted commit's instruction file is put back only where that commit has one.",
+    "outcome": "crosses, then removed (the trusted commit's copy put back where it has one)",
     "refs": [
      "cli/src/stage/implement/sandbox.mjs:228-270"
     ]
@@ -3319,6 +3327,11 @@ The setup container is removed with every process in it; environment variables s
    "file": "cli/src/stage.mjs",
    "start": "async function seedRepository({ driver, definition, commit, seed, sandbox, out }) {",
    "end": "}"
+  },
+  "cli/src/stage.mjs:459-484": {
+   "file": "cli/src/stage.mjs",
+   "start": "const repository = openRepository({ runner, cwd });",
+   "end": "if (definition.WRITES_BUNDLE) seed = await seedPack(copy);"
   },
   "cli/src/stage.mjs:649-675": {
    "file": "cli/src/stage.mjs",
@@ -3596,6 +3609,10 @@ The setup container is removed with every process in it; environment variables s
    "file": "cli/src/stage/implement/verify.mjs",
    "start": "export async function cutForVerify(driver, out) {",
    "end": "}"
+  },
+  "cli/src/stage/review-response.mjs:115": {
+   "file": "cli/src/stage/review-response.mjs",
+   "start": "`- The repository: \\`${WORKSPACE}\\`, a git repository holding one commit, the pull request's head you build on, with no remote and no earlier history.`,"
   },
   "cli/src/stage/review-response.mjs:120": {
    "file": "cli/src/stage/review-response.mjs",
@@ -4894,15 +4911,15 @@ function layout(W, ZH) {
         kind: "stayed",
         text: "✕ does not cross",
         rule: 3,
-        why: "It lies under /workspace/.git: the archive excludes it, and .git/ is made again from the trusted commit.",
+        why: "It lies under /workspace/.git: the archive excludes it, and .git/ is made again from the checkout's commit.",
       };
     if (within(path, "/workspace")) {
       if (path !== "/workspace" && isInstructionFile(path))
         return {
           kind: "replaced",
-          text: "↺ crosses, then replaced by the trusted commit's",
+          text: "↺ crosses, then removed; the trusted commit's copy is put back where it has one",
           rule: 4,
-          why: "It crosses with the workspace; the restore then removes it and copies the trusted commit's files over.",
+          why: "It crosses with the workspace; the restore removes every instruction-file path at any depth, then copies the checkout back, with the trusted commit's instruction files. Where that commit has none at this path, the agent finds nothing here.",
         };
       return {
         kind: "arrived",
@@ -4934,7 +4951,7 @@ function layout(W, ZH) {
 
   var sbInitial = {
     launcher: [
-      { key: "commit", label: "trusted commit", value: "workspace.tar + base.pack" },
+      { key: "commit", label: "the checkout's commit", value: "workspace.tar + base.pack" },
       { key: "archive", label: "setup archive", value: "none" },
       { key: "paths", label: "setup_paths (declared)", value: "—" },
     ],

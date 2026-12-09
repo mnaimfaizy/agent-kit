@@ -1155,15 +1155,15 @@
         kind: "stayed",
         text: "✕ does not cross",
         rule: 3,
-        why: "It lies under /workspace/.git: the archive excludes it, and .git/ is made again from the trusted commit.",
+        why: "It lies under /workspace/.git: the archive excludes it, and .git/ is made again from the checkout's commit.",
       };
     if (within(path, "/workspace")) {
       if (path !== "/workspace" && isInstructionFile(path))
         return {
           kind: "replaced",
-          text: "↺ crosses, then replaced by the trusted commit's",
+          text: "↺ crosses, then removed; the trusted commit's copy is put back where it has one",
           rule: 4,
-          why: "It crosses with the workspace; the restore then removes it and copies the trusted commit's files over.",
+          why: "It crosses with the workspace; the restore removes every instruction-file path at any depth, then copies the checkout back, with the trusted commit's instruction files. Where that commit has none at this path, the agent finds nothing here.",
         };
       return {
         kind: "arrived",
@@ -1195,7 +1195,7 @@
 
   var sbInitial = {
     launcher: [
-      { key: "commit", label: "trusted commit", value: "workspace.tar + base.pack" },
+      { key: "commit", label: "the checkout's commit", value: "workspace.tar + base.pack" },
       { key: "archive", label: "setup archive", value: "none" },
       { key: "paths", label: "setup_paths (declared)", value: "—" },
     ],
