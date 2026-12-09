@@ -4,8 +4,8 @@
 // and the fenced issue text, is built by the trusted step that calls the
 // Launcher.
 //
-// The result is one Markdown file, the plan. Its shape alone is checked here,
-// to judge completion. The trusted step that posts it
+// The result is one Markdown file containing a plan or questions. The Launcher
+// checks its shape to judge completion. The trusted publishing step
 // (.github/agent-runtime/plan-comment.mjs `publish`) checks the shape again,
 // then the caps, and scripts/plan-publish.test.mjs holds the two to the same
 // shapes.
