@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { DATA, HEADLINES, MANIFEST, OPS, P } from "./data.mjs";
+import { DATA, FINE_STATE_ROWS, MANIFEST, MILESTONES, OPS, P } from "./data.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const PAGE = join(here, "..", "team-run-board.html");
@@ -27,6 +27,12 @@ const esc = (s) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 const c = (s) => `<code>${esc(s)}</code>`;
+/** Markdown inline code in a source table cell: each `…` span as code, the rest as text. */
+const inline = (s) =>
+  s
+    .split("`")
+    .map((part, i) => (i % 2 ? c(part) : esc(part)))
+    .join("");
 const refs = (list) => `<p class="refs">Refs: ${list.map(c).join(", ")}</p>`;
 const { TEAM, RUN, TRK, GH, GL, CFG, REC, SKILL, CONF, ADR14, ADR15 } = P;
 const ZL = Object.fromEntries(DATA.zones.map((z) => [z.id, z.label]));
@@ -363,10 +369,10 @@ const ROW_FORM = [
 ].join("\n");
 const statesTable = table(
   ["Fine state", "Coarse state (label)", "Headline"],
-  Object.entries(MANIFEST.fineToCoarseState).map(([fine, coarse]) => [
+  Object.entries(FINE_STATE_ROWS).map(([fine, row]) => [
     c(fine),
-    coarse === "none" ? m("none") : c(coarse),
-    esc(HEADLINES[fine]),
+    inline(row.coarse),
+    inline(row.headline),
   ]),
 );
 const trackerTable = table(
@@ -390,30 +396,6 @@ const trackerTable = table(
     ],
   ],
 );
-const milestones = [
-  "planned",
-  "parked on #<blocker>",
-  "unparked: #<blocker> merged",
-  "spawned from <branch>@<head>",
-  "reported",
-  "verified",
-  "sent back",
-  "stalled",
-  "pull request #<pr> opened",
-  "pushed <head>",
-  "stopped on a Decision Request",
-  "question answered",
-  "QA passed on <head>",
-  "QA failed on <head>",
-  "crashed, branch kept at <head>",
-  "restarted from <head>",
-  "ready to merge",
-  "merged",
-  "dropped",
-  "handed off to @<login> at `<branch>@<head>`",
-  "handed off to @<login>, not started",
-  "picked up from @<login> at `<branch>@<head>`",
-];
 
 const reference = [
   panel(
@@ -463,7 +445,7 @@ ${rowParts}
     "Milestones",
     "what can the Recent activity list say?",
     `          <ul class="holds">
-${milestones.map((x) => `            <li>${c(x)}</li>`).join("\n")}
+${MILESTONES.map((x) => `            <li>${c(x)}</li>`).join("\n")}
           </ul>
           ${refs([TEAM + ":187-197"])}
           <ul>

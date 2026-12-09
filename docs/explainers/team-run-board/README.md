@@ -39,9 +39,10 @@ runs the checks below too ([`docs/agents/explainer.md`](../../agents/explainer.m
 
 3. **A manifest fact differs from its source**: the six coarse states or their default labels
    (`config.mjs`), the `recent_activity` default, the tracker values and hosts, the operation
-   table in `TRACKERS.md`, the row marker in `TEAM.md` (and the tracker files' `row` commands that
-   search for it), the fine-to-coarse table in `TEAM.md`, or the `teammate-blocker` cause's class
-   in `records.mjs`. Fix the value in `data.mjs` and every sentence and row comment on the page
+   table in `TRACKERS.md` (its kinds and what each operation gives), the row marker in `TEAM.md`
+   (and the tracker files' `row` commands that search for it), the States and labels table in
+   `TEAM.md` (coarse states and headlines), the milestone list in `TEAM.md`, or the
+   `teammate-blocker` cause's class in `records.mjs`. Fix the value in `data.mjs` and every sentence and row comment on the page
    that states it.
 4. **A cited GLOSSARY term is gone,** or the page loads something from the network.
 
@@ -50,5 +51,7 @@ drops anchors that nothing cites any more. Before committing, read each added an
 the page says: an anchor copied from the wrong line keeps a wrong citation green.
 
 The test checks citations and the manifest, not the story. A change to the Team Run's rules that
-moves no cited line, such as a new milestone or a new write, can still leave the page out of date.
+moves no cited line, such as a new write or a new step in the order of writes, can still leave the
+page out of date. The example row comments are illustrative: when a milestone is added, check that
+the cards' Recent activity lists still show every milestone a run would write.
 When you change `TEAM.md`, `TRACKERS.md` or a tracker file, read the page's chapters as well.

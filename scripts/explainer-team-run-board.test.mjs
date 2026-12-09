@@ -88,9 +88,29 @@ async function factsFromSource() {
       coarse.startsWith("none") ? "none" : unquote(coarse),
     ]),
   );
-  const trackerOperations = Object.fromEntries(
-    tableAfter(trackers, "# Tracker operations").map(([op, kind]) => [unquote(op), kind]),
+  // The States and labels table whole: the coarse state cell and the headline, as written.
+  const fineStateRows = Object.fromEntries(
+    tableAfter(team, "### States and labels").map(([fine, coarse, headline]) => [
+      unquote(fine),
+      { coarse, headline },
+    ]),
   );
+  const operationRows = tableAfter(trackers, "# Tracker operations");
+  const trackerOperations = Object.fromEntries(
+    operationRows.map(([op, kind]) => [unquote(op), kind]),
+  );
+  const trackerOperationGives = Object.fromEntries(
+    operationRows.map(([op, , gives]) => [unquote(op), gives]),
+  );
+  // Every code span of each bullet under "### Milestones", in order; ``…`` spans hold a backtick.
+  const milestoneLines = team.slice(
+    team.indexOf("### Milestones"),
+    team.indexOf("\n## ", team.indexOf("### Milestones")),
+  );
+  const milestones = milestoneLines
+    .split("\n")
+    .filter((l) => l.startsWith("- "))
+    .flatMap((l) => [...l.matchAll(/``\s?(.+?)\s?``|`([^`]+)`/g)].map((m) => m[1] ?? m[2]));
   return {
     teamStates: [...cfg.TEAM_STATES],
     defaultTeamLabels: { ...cfg.DEFAULTS.team_labels },
@@ -98,8 +118,11 @@ async function factsFromSource() {
     trackerValues: [...cfg.TRACKERS],
     trackerHosts: { ...cfg.TRACKER_HOSTS },
     trackerOperations,
+    trackerOperationGives,
     rowMarkerPrefix,
     fineToCoarseState,
+    fineStateRows,
+    milestones,
     teammateBlockerClass: rec.CAUSES["teammate-blocker"],
   };
 }

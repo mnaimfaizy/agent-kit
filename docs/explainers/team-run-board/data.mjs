@@ -98,9 +98,12 @@ const HEAD = {
   parked: (b) => `Parked until #${b} is merged, then built on the default branch as it is then.`,
   running: (pr) => `#${pr} is being worked on.`,
   runningNoPr: (br) => `Being built on \`${br}\`, with no pull request yet.`,
+  reported: (l) => `Its work is reported, and @${l}'s Chief of Staff is checking it.`,
   waiting: (l, k) =>
     `Waiting on @${l} to answer ${k} question(s); work on it is paused until then.`,
   verified: (pr) => `#${pr} is checked and waits on its QA.`,
+  ready: (pr) =>
+    `Ready to merge: #${pr} passed every check and merges cleanly into the default branch.`,
   merged: (pr) => `Done: #${pr} was merged on 2026-12-01.`,
   handedOff: (to) => `Handed off to @${to}; @${to}'s Team Run carries it on.`,
 };
@@ -135,6 +138,16 @@ const C = {
     activity: ["12-01 09:02Z planned"],
     updated: "2026-12-01 09:02Z",
   }),
+  a401spawned: card({
+    n: 401,
+    login: "alex",
+    headline: HEAD.runningNoPr("issue-401"),
+    label: "team: running",
+    fine: "running",
+    branch: "`issue-401` at `1a2b3c4`",
+    activity: ["12-01 09:20Z spawned from main@1a2b3c4", "12-01 09:02Z planned"],
+    updated: "2026-12-01 09:20Z",
+  }),
   a401running: card({
     n: 401,
     login: "alex",
@@ -143,8 +156,29 @@ const C = {
     fine: "running",
     branch: "`issue-401` at `5d1c0a2`",
     pr: "#411",
-    activity: ["12-01 10:30Z pull request #411 opened", "12-01 09:02Z planned"],
+    activity: [
+      "12-01 10:30Z pull request #411 opened",
+      "12-01 09:20Z spawned from main@1a2b3c4",
+      "12-01 09:02Z planned",
+    ],
     updated: "2026-12-01 10:30Z",
+  }),
+  a401ready: card({
+    n: 401,
+    login: "alex",
+    headline: HEAD.ready(411),
+    label: "team: ready to merge",
+    fine: "ready to merge",
+    branch: "`issue-401` at `5d1c0a2`",
+    pr: "#411",
+    activity: [
+      "12-01 12:50Z ready to merge",
+      "12-01 12:20Z verified",
+      "12-01 12:10Z reported",
+      "12-01 10:30Z pull request #411 opened",
+      "12-01 09:20Z spawned from main@1a2b3c4",
+    ],
+    updated: "2026-12-01 12:50Z",
   }),
   a401merged: card({
     n: 401,
@@ -156,8 +190,10 @@ const C = {
     pr: "#411",
     activity: [
       "12-01 13:02Z merged",
+      "12-01 12:50Z ready to merge",
+      "12-01 12:20Z verified",
+      "12-01 12:10Z reported",
       "12-01 10:30Z pull request #411 opened",
-      "12-01 09:02Z planned",
     ],
     updated: "2026-12-01 13:02Z",
   }),
@@ -194,6 +230,16 @@ const C = {
     activity: ["12-01 09:12Z planned"],
     updated: "2026-12-01 09:12Z",
   }),
+  p403spawned: card({
+    n: 403,
+    login: "priya",
+    headline: HEAD.runningNoPr("issue-403"),
+    label: "team: running",
+    fine: "running",
+    branch: "`issue-403` at `1a2b3c4`",
+    activity: ["12-01 10:40Z spawned from main@1a2b3c4", "12-01 09:12Z planned"],
+    updated: "2026-12-01 10:40Z",
+  }),
   p403waiting: card({
     n: 403,
     login: "priya",
@@ -202,7 +248,11 @@ const C = {
     fine: "waiting",
     waiting: "Should the export keep the old column order?",
     branch: "`issue-403` at `b7e2f10`",
-    activity: ["12-01 11:00Z stopped on a Decision Request", "12-01 09:12Z planned"],
+    activity: [
+      "12-01 11:00Z stopped on a Decision Request",
+      "12-01 10:40Z spawned from main@1a2b3c4",
+      "12-01 09:12Z planned",
+    ],
     updated: "2026-12-01 11:00Z",
   }),
   p403running: card({
@@ -215,6 +265,7 @@ const C = {
     activity: [
       "12-01 11:20Z question answered",
       "12-01 11:00Z stopped on a Decision Request",
+      "12-01 10:40Z spawned from main@1a2b3c4",
       "12-01 09:12Z planned",
     ],
     updated: "2026-12-01 11:20Z",
@@ -229,10 +280,10 @@ const C = {
     pr: "#413",
     activity: [
       "12-01 12:30Z verified",
+      "12-01 12:25Z reported",
       "12-01 12:00Z pull request #413 opened",
       "12-01 11:20Z question answered",
       "12-01 11:00Z stopped on a Decision Request",
-      "12-01 09:12Z planned",
     ],
     updated: "2026-12-01 12:30Z",
   }),
@@ -247,10 +298,10 @@ const C = {
     conflicts: "#411 (@alex), first merged wins",
     activity: [
       "12-01 12:30Z verified",
+      "12-01 12:25Z reported",
       "12-01 12:00Z pull request #413 opened",
       "12-01 11:20Z question answered",
       "12-01 11:00Z stopped on a Decision Request",
-      "12-01 09:12Z planned",
     ],
     updated: "2026-12-01 12:35Z",
   }),
@@ -264,12 +315,29 @@ const C = {
     pr: "#413",
     activity: [
       "12-01 12:30Z verified",
+      "12-01 12:25Z reported",
       "12-01 12:00Z pull request #413 opened",
       "12-01 11:20Z question answered",
       "12-01 11:00Z stopped on a Decision Request",
-      "12-01 09:12Z planned",
     ],
     updated: "2026-12-01 13:15Z",
+  }),
+  p403regate: card({
+    n: 403,
+    login: "priya",
+    headline: HEAD.reported("priya"),
+    label: "team: running",
+    fine: "reported",
+    branch: "`issue-403` at `e2a7c55`",
+    pr: "#413",
+    activity: [
+      "12-01 13:25Z reported",
+      "12-01 13:20Z pushed e2a7c55",
+      "12-01 12:30Z verified",
+      "12-01 12:25Z reported",
+      "12-01 12:00Z pull request #413 opened",
+    ],
+    updated: "2026-12-01 13:25Z",
   }),
   p403dropped: card({
     n: 403,
@@ -281,10 +349,10 @@ const C = {
     pr: "#413",
     activity: [
       "12-01 14:20Z handed off to @sam at `issue-403@f00ba12`",
+      "12-01 13:25Z reported",
+      "12-01 13:20Z pushed e2a7c55",
       "12-01 12:30Z verified",
-      "12-01 12:00Z pull request #413 opened",
-      "12-01 11:20Z question answered",
-      "12-01 11:00Z stopped on a Decision Request",
+      "12-01 12:25Z reported",
     ],
     updated: "2026-12-01 14:20Z",
   }),
@@ -746,6 +814,15 @@ export const DATA = {
       id: "progress",
       title: "Write on change only",
       settles: "When does a row change?",
+      startNote:
+        "Between chapters (derived): #401's Delegation was spawned from main. Its row was written as running, with the milestone spawned from main@1a2b3c4, and its label became team: running.",
+      start: [
+        d("alex", "board", "#401 running"),
+        d("alex", "copies", "401.md = row comment (running)"),
+        d("tracker", "t401", tk("@alex · team: running", "✎ row by @alex: running, no PR yet"), {
+          card: C.a401spawned,
+        }),
+      ],
       end: {
         "tracker.#401": "team: running; PR #411",
         "#401 Recent activity": "pull request #411 opened",
@@ -755,7 +832,7 @@ export const DATA = {
           id: "progress-1",
           in: "alex",
           actor: "local",
-          caption: "Delegation pushes; Alex's board: #401 running, PR #411 opened.",
+          caption: "Delegation opens PR #411; Alex's board: #401 running, PR #411.",
           delta: [
             d("alex", "board", "#401 running · PR #411"),
             d("tracker", "prs", "#411 open (@alex, #401)"),
@@ -773,24 +850,27 @@ export const DATA = {
           caption: "Row re-rendered; text changed, so it is written.",
           card: C.a401running,
           delta: [
-            d("tracker", "t401", tk("@alex · team: planned", "✎ row by @alex: running, PR #411"), {
+            d("tracker", "t401", tk("@alex · team: running", "✎ row by @alex: running, PR #411"), {
               card: C.a401running,
             }),
             d("alex", "copies", "401.md = row comment (running)"),
           ],
           refs: [TEAM + ":171", TEAM + ":191"],
-          note: "Rendered into shared-board/401.md and compared with the last copy: the fine state, the pull request and a milestone changed.",
+          note: "Rendered into shared-board/401.md and compared with the last copy: the pull request, the branch's head and a milestone changed.",
         }),
-        msgBeat({
+        {
           id: "progress-3",
-          from: "alex",
-          ops: ["set-state"],
-          caption: "Coarse state changed planned→running: label swapped.",
-          delta: [
-            d("tracker", "t401", tk("@alex · team: running", "✎ row by @alex: running, PR #411")),
-          ],
-          refs: [TEAM + ":163"],
-        }),
+          in: "alex",
+          actor: "local",
+          caption: "Coarse state still running: no label write.",
+          delta: [],
+          same: ["team: running"],
+          refs: [TEAM + ":163", TEAM + ":177"],
+          detail: {
+            shape: "coarse state before: running · after: running → set-state not called",
+            note: "The state label changes only when the coarse state changes. It became team: running when the Delegation was spawned.",
+          },
+        },
         {
           id: "progress-4",
           in: "priya",
@@ -811,6 +891,15 @@ export const DATA = {
       id: "question",
       title: "A question waits on Priya",
       settles: "What does a teammate see of another's Decision Request?",
+      startNote:
+        "Between chapters (derived): #403's Delegation was spawned from main. Its row was written as running, with the milestone spawned from main@1a2b3c4, and its label became team: running.",
+      start: [
+        d("priya", "board", "#403 running"),
+        d("priya", "copies", "403.md = row comment (running)"),
+        d("tracker", "t403", tk("@priya · team: running", "✎ row by @priya: running, no PR yet"), {
+          card: C.p403spawned,
+        }),
+      ],
       end: {
         "tracker.#403": "team: running; Waiting on box removed",
         "priya's run folder": "the full Decision Request and its answer",
@@ -884,7 +973,7 @@ export const DATA = {
       title: "A conflict across teammates",
       settles: "Who decides merge order between two teammates' PRs?",
       startNote:
-        "Between chapters (derived): #403's Delegation was verified, with pull request #413, and its row was written as usual.",
+        "Between chapters (derived): #403's Delegation opened pull request #413, then its work was reported and verified. Each change wrote its row.",
       start: [
         d("priya", "board", "#403 verified · PR #413"),
         d("priya", "copies", "403.md = row comment (verified)"),
@@ -944,6 +1033,18 @@ export const DATA = {
       id: "merge",
       title: "A merge unparks a teammate",
       settles: "How does Sam's run learn #401 landed?",
+      startNote:
+        "Between chapters (derived): #401's work was reported, then verified, then listed ready to merge. Each change wrote its row, and the last set the label team: ready to merge.",
+      start: [
+        d("alex", "board", "#401 ready to merge · PR #411"),
+        d("alex", "copies", "401.md = row comment (ready to merge)"),
+        d(
+          "tracker",
+          "t401",
+          tk("@alex · team: ready to merge", "✎ row by @alex: ready to merge, PR #411"),
+          { card: C.a401ready },
+        ),
+      ],
       end: {
         "tracker.#401": "team: merged",
         "tracker.#402": "team: running; milestone unparked: #401 merged",
@@ -960,7 +1061,10 @@ export const DATA = {
             d(
               "tracker",
               "t401",
-              tk("@alex · team: running · closed", "✎ row by @alex: running, PR #411"),
+              tk(
+                "@alex · team: ready to merge · closed",
+                "✎ row by @alex: ready to merge, PR #411",
+              ),
             ),
           ],
           refs: [SKILL + ":14"],
@@ -1055,6 +1159,15 @@ export const DATA = {
       id: "handoff",
       title: "Reassignment is a hand-off",
       settles: "How does a row change owner?",
+      startNote:
+        "Between chapters (derived): to re-gate, #403's Delegation merged the moved default branch into issue-403 and pushed e2a7c55. The push sent #403 back to reported, and its row was written.",
+      start: [
+        d("priya", "board", "#403 reported · PR #413"),
+        d("priya", "copies", "403.md = row comment (reported)"),
+        d("tracker", "t403", tk("@priya · team: running", "✎ row by @priya: reported, PR #413"), {
+          card: C.p403regate,
+        }),
+      ],
       end: {
         "tracker.#403": "two row comments: @priya's ending handed off to @sam, and @sam's new one",
         "tracker.#403 label": "left by @priya; set by @sam",
@@ -1067,7 +1180,7 @@ export const DATA = {
           actor: "person",
           caption: "A person reassigns #403 to @sam.",
           delta: [
-            d("tracker", "t403", tk("@sam · team: running", "✎ row by @priya: verified, PR #413")),
+            d("tracker", "t403", tk("@sam · team: running", "✎ row by @priya: reported, PR #413")),
           ],
           refs: [TEAM + ":5"],
           detail: {
@@ -1090,7 +1203,7 @@ export const DATA = {
           actor: "local",
           caption: "Decision Request: hand it off, or ask for it back.",
           delta: [
-            d("priya", "board", "#403 verified · writes on it paused"),
+            d("priya", "board", "#403 reported · writes on it paused"),
             d("priya", "waits", "Decision Request: #403 now @sam's"),
           ],
           refs: [TEAM + ":211-216"],
@@ -1230,10 +1343,10 @@ export const DATA = {
             d(
               "observer",
               "tree",
-              "#401 merged @alex #411 · 2h 18m ago\n └ #402 running @sam · 2h 10m ago\n#403 running @sam #413 · 40m ago\n#404 no row yet · unassigned\n#405 no row yet · @alex @sam",
+              "#401 merged @alex #411 · 2h 18m ago\n └ #402 running @sam · 2h 10m ago\n#403 running @sam #413 · 40m ago · picked up from @priya at issue-403@f00ba12\n#404 no row yet · unassigned\n#405 no row yet · @alex @sam",
             ),
           ],
-          refs: [RUN + ":262", RUN + ":264"],
+          refs: [RUN + ":257", RUN + ":262", RUN + ":264"],
           detail: {
             shape:
               "a row's age is only when it last changed; nothing on the tracker tells a waiting run from a stopped one",
@@ -1412,13 +1525,13 @@ DATA.inspect["observer:tree"] = {
     "",
     "#401 merged           @alex          #411   changed 2h 18m ago",
     " └─ #402 running      @sam           none   changed 2h 10m ago",
-    "#403 running          @sam           #413   changed 40m ago",
+    "#403 running          @sam           #413   changed 40m ago     picked up from @priya at issue-403@f00ba12",
     "#404 no row yet       unassigned     none",
     "#405 no row yet       @alex @sam     none                      needs one assignee",
     "",
     "Next moves: someone assigns #404 · #405 needs one assignee",
   ].join("\n"),
-  refs: [RUN + ":238-251", RUN + ":260", RUN + ":262"],
+  refs: [RUN + ":238-251", RUN + ":257", RUN + ":260", RUN + ":262"],
 };
 DATA.inspect["observer:next"] = {
   title: "Next moves",
@@ -1479,30 +1592,117 @@ export const MANIFEST = {
   teammateBlockerClass: "by-design",
 };
 
-// Headlines for the States and labels panel, as TEAM.md's table gives them.
-export const HEADLINES = {
-  planned: "Planned in @<login>'s Team Run, not started yet.",
-  parked:
-    "Parked until #<blocker> is merged, then built on the default branch as it is then, or on the branch it was picked up or restarted from.",
-  running:
-    "Being built on `<branch>`, with no pull request yet; or, once there is one, #<pr> is being worked on.",
-  waiting: "Waiting on @<login> to answer <k> question(s); work on it is paused until then.",
-  reported: "Its work is reported, and @<login>'s Chief of Staff is checking it.",
-  "sent back": "Sent back to be fixed after its check.",
-  verified: "#<pr> is checked and waits on its QA.",
-  stalled: "Stalled, and raised to @<login>.",
-  crashed:
-    "Its session ended without a report; its branch is kept, and it waits to be restarted from it.",
-  analysed: "Its options are with @<login>, waiting on a choice.",
-  landed: "Never shown (a Team Run has no integration branch).",
-  reviewed: "Never shown (a review Delegation's state, a milestone on its ticket).",
-  passed: "Never shown (a QA Delegation's state, a milestone on its ticket).",
-  failed: "Never shown (a QA Delegation's state, a milestone on its ticket).",
-  void: "Never shown (a QA Delegation's state, a milestone on its ticket).",
-  "awaiting Ruling Review": "Waiting on @<login> to review <N> Ruling(s) before it can merge.",
-  "ready to merge":
-    "Ready to merge: #<pr> passed every check and merges cleanly into the default branch.",
-  merged: "Done: #<pr> was merged on <YYYY-MM-DD>.",
-  dropped:
-    "Taken out of @<login>'s Team Run; nobody runs it here now (its state label is removed).",
+// The States and labels table (fine state → its coarse state cell and its headline) and the
+// milestone list, as TEAM.md gives them. Both are manifest keys, so the page's checker compares them
+// with TEAM.md; the operations' "what it gives" is checked the same way.
+export const FINE_STATE_ROWS = {
+  planned: {
+    coarse: "`planned`",
+    headline: "Planned in @<login>'s Team Run, not started yet.",
+  },
+  parked: {
+    coarse: "`parked`",
+    headline:
+      "Parked until #<blocker> is merged, then built on the default branch as it is then, or on the branch it was picked up or restarted from.",
+  },
+  running: {
+    coarse: "`running`",
+    headline:
+      "Being built on `<branch>`, with no pull request yet; or, once there is one, #<pr> is being worked on.",
+  },
+  waiting: {
+    coarse: "`waiting`",
+    headline: "Waiting on @<login> to answer <k> question(s); work on it is paused until then.",
+  },
+  reported: {
+    coarse: "`running`",
+    headline: "Its work is reported, and @<login>'s Chief of Staff is checking it.",
+  },
+  "sent back": {
+    coarse: "`running`",
+    headline: "Sent back to be fixed after its check.",
+  },
+  verified: {
+    coarse: "`running`",
+    headline: "#<pr> is checked and waits on its QA.",
+  },
+  stalled: {
+    coarse: "`waiting`",
+    headline: "Stalled, and raised to @<login>.",
+  },
+  crashed: {
+    coarse: "`waiting`",
+    headline:
+      "Its session ended without a report; its branch is kept, and it waits to be restarted from it.",
+  },
+  analysed: {
+    coarse: "`waiting`",
+    headline: "Its options are with @<login>, waiting on a choice.",
+  },
+  landed: {
+    coarse: "none: a Team Run has no integration branch",
+    headline: "Never shown.",
+  },
+  reviewed: {
+    coarse: "none: a review Delegation's state, a milestone on its ticket",
+    headline: "Never shown.",
+  },
+  passed: {
+    coarse: "none: a QA Delegation's state, a milestone on its ticket",
+    headline: "Never shown.",
+  },
+  failed: {
+    coarse: "none: a QA Delegation's state, a milestone on its ticket",
+    headline: "Never shown.",
+  },
+  void: {
+    coarse: "none: a QA Delegation's state, a milestone on its ticket",
+    headline: "Never shown.",
+  },
+  "awaiting Ruling Review": {
+    coarse: "`waiting`",
+    headline: "Waiting on @<login> to review <N> Ruling(s) before it can merge.",
+  },
+  "ready to merge": {
+    coarse: "`ready to merge`",
+    headline:
+      "Ready to merge: #<pr> passed every check and merges cleanly into the default branch.",
+  },
+  merged: {
+    coarse: "`merged`",
+    headline: "Done: #<pr> was merged on <YYYY-MM-DD>.",
+  },
+  dropped: {
+    coarse: "none: its state label is removed",
+    headline: "Taken out of @<login>'s Team Run; nobody runs it here now.",
+  },
 };
+export const MILESTONES = [
+  "planned",
+  "parked on #<blocker>",
+  "unparked: #<blocker> merged",
+  "spawned from <branch>@<head>",
+  "reported",
+  "verified",
+  "sent back",
+  "stalled",
+  "pull request #<pr> opened",
+  "pushed <head>",
+  "stopped on a Decision Request",
+  "question answered",
+  "QA passed on <head>",
+  "QA failed on <head>",
+  "crashed, branch kept at <head>",
+  "restarted from <head>",
+  "ready to merge",
+  "merged",
+  "dropped",
+  "handed off to @<login> at `<branch>@<head>`",
+  "handed off to @<login>, not started",
+  "picked up from @<login> at `<branch>@<head>`",
+];
+MANIFEST.fineStateRows = FINE_STATE_ROWS;
+MANIFEST.milestones = MILESTONES;
+MANIFEST.trackerOperationGives = Object.fromEntries(
+  Object.entries(OPS).map(([op, { gives }]) => [op, gives]),
+);
