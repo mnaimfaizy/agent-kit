@@ -4,9 +4,9 @@
 // from checks made on the host (the runtimes' own CLIs and Docker's runtime
 // registry), never from a check inside the sandbox, which the target could
 // fake. Preference: Docker Sandboxes (0.55.0 or later), then Kata or Firecracker (Linux), then
-// gVisor (Linux), the last two on Docker Engine 28.0 or later, whose
-// isolated gateway mode leaves the host no address on a sandbox network
-// (#404). A Mac uses Docker Sandboxes: Docker Desktop for macOS has no way
+// gVisor (Linux, release-20261102 or later), the last two on Docker Engine
+// 28.0 or later, whose isolated gateway mode leaves the host no address on a
+// sandbox network (#404). A Mac uses Docker Sandboxes: Docker Desktop for macOS has no way
 // to keep a container from the host's services. Everything else is refused,
 // and there is no override. Every probe here only reads: nothing is started.
 
@@ -17,7 +17,7 @@ export const RUNTIMES_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v
 
 /** The lines every runtime refusal ends with: what is accepted, and the CI path. */
 export const ACCEPTED_LINES = Object.freeze([
-  "Accepted runtimes: Docker Sandboxes (sbx) 0.55.0 or later; Kata Containers or Firecracker on Linux; gVisor (runsc) on Linux; the last two on Docker Engine 28.0 or later.",
+  "Accepted runtimes: Docker Sandboxes (sbx) 0.55.0 or later; Kata Containers or Firecracker on Linux; gVisor (runsc) release-20261102 or later on Linux; the last two on Docker Engine 28.0 or later.",
   "There is no override: on a host without one of them, use the CI path.",
   "CI path: the deep-scan reusable workflow runs the scan in a gVisor container on an ephemeral GitHub-hosted runner.",
 ]);
@@ -64,6 +64,69 @@ export function sbxProblem(text) {
   ];
 }
 
+/**
+ * The oldest gVisor (runsc) release deep-scan runs on. An older runsc cannot
+ * start a container on Docker Engine 28 or later: it stops with "cannot run
+ * with network enabled in root network namespace" (seen with Ubuntu's
+ * `runsc` 0.0~20240729 on Docker Engine 29, #435).
+ *
+ * Source: gVisor's release notes, https://github.com/google/gvisor/releases.
+ * No note there could be read when this was set (the build has no network),
+ * so none is cited as the fix. The value is release-20261102.0, the oldest
+ * release verified on Docker Engine 28 and later (the CI workflows pin it).
+ * Lower it only to a release whose note names the fix for that error.
+ */
+export const MIN_RUNSC = Object.freeze({ release: 20261102 });
+export const MIN_RUNSC_TEXT = `release-${MIN_RUNSC.release}`;
+
+/** Where to get a current gVisor: its own apt repository, not the distribution's package. */
+const RUNSC_INSTALL = `Install a current gVisor release from gVisor's own apt repository (https://gvisor.dev/docs/user_guide/install/), not your distribution's \`runsc\` package, then run deep-scan again.`;
+
+/**
+ * The release `runsc --version` names: the date and the point release, or
+ * null. Reads the first line only, in the forms seen in practice:
+ * "runsc version release-20261102.0" (gVisor's builds and apt repository) and
+ * "runsc version 0.0~20240729" (the Debian and Ubuntu package).
+ * @param {string} text
+ * @returns {{ date: number, point: number, label: string } | null}
+ */
+export function runscRelease(text) {
+  const line = String(text ?? "").split(/\r\n|\r|\n/, 1)[0];
+  const m = /(?:release-|~)(\d{8})(?:\.(\d+))?(?!\d)/.exec(line);
+  if (!m) return null;
+  return {
+    date: Number(m[1]),
+    point: Number(m[2] ?? 0),
+    label: `release-${m[1]}${m[2] === undefined ? "" : `.${m[2]}`}`,
+  };
+}
+
+/**
+ * Refusal lines when `runsc --version`'s output names a release older than
+ * MIN_RUNSC or none that can be read (as in "runsc version VERSION_MISSING",
+ * from a source build), else null.
+ * @param {string} text
+ * @returns {string[] | null}
+ */
+export function runscProblem(text) {
+  const found = runscRelease(text);
+  if (!found) {
+    return [
+      `Could not read the gVisor version from \`runsc --version\` (${JSON.stringify(
+        String(text ?? "")
+          .split(/\r\n|\r|\n/, 1)[0]
+          .trim(),
+      )}); deep-scan runs gVisor only on ${MIN_RUNSC_TEXT} or later.`,
+      RUNSC_INSTALL,
+    ];
+  }
+  if (found.date >= MIN_RUNSC.release) return null;
+  return [
+    `gVisor (runsc) ${found.label} is older than ${MIN_RUNSC_TEXT}, the oldest deep-scan runs on: older releases cannot start a container on Docker Engine 28 or later ("cannot run with network enabled in root network namespace").`,
+    RUNSC_INSTALL,
+  ];
+}
+
 /** The oldest Docker Engine deep-scan runs Kata, Firecracker or gVisor on. */
 export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });
 
@@ -79,7 +142,6 @@ export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });
  */
 export function selectRuntime({ runner, platform }) {
   const host = PLATFORMS[platform] ?? platform;
-  const succeeds = (cmd, args) => runner(cmd, args).status === 0;
 
   const sbxVersion = runner("sbx", ["version"]);
   let sbxNote = [];
@@ -100,9 +162,15 @@ export function selectRuntime({ runner, platform }) {
   const refuse = (...lines) => ({ refused: [...sbxNote, ...lines, ...mac, ...ACCEPTED_LINES] });
 
   if (platform === "linux" && info.ok) {
+    let runscNote = [];
     const viaDocker = (id, label, pattern, cli) => {
       const name = registered(info.runtimes, pattern, id === "kata" ? FIRECRACKER : null);
-      if (name === null || !succeeds(cli, ["--version"])) return null;
+      if (name === null) return null;
+      const probe = runner(cli, ["--version"]);
+      if (probe.status !== 0) return null;
+      // Only gVisor's version matters: an old runsc cannot start a container
+      // on Docker Engine 28 or later. It is not read for Kata or Firecracker.
+      if (id === "gvisor") runscNote = runscProblem(String(probe.stdout ?? "")) ?? [];
       return {
         runtime: { id, name: `${label}, as the Docker runtime "${name}"`, dockerRuntime: name },
       };
@@ -113,13 +181,18 @@ export function selectRuntime({ runner, platform }) {
       viaDocker("gvisor", "gVisor (runsc)", RUNSC, "runsc");
     if (chosen) {
       const old = engineTooOld(info.version);
-      if (old === null) return chosen;
-      return refuse(
-        old === "unknown"
-          ? `Docker Engine's version is unknown (docker info shows ${JSON.stringify(info.version)}), and deep-scan runs ${chosen.runtime.name} only on ${MIN} or later: from ${MIN} a sandbox network can leave the host no address on it.`
-          : `Docker Engine ${info.version} is older than ${MIN}, the oldest deep-scan runs ${chosen.runtime.name} on: from ${MIN} a sandbox network can leave the host no address on it.`,
-        `Upgrade Docker Engine to ${MIN} or later, or use Docker Sandboxes (sbx).`,
-      );
+      if (old === null && runscNote.length === 0) return chosen;
+      // Both problems at once are both reported, so one run tells the whole story.
+      const engineNote =
+        old === null
+          ? []
+          : [
+              old === "unknown"
+                ? `Docker Engine's version is unknown (docker info shows ${JSON.stringify(info.version)}), and deep-scan runs ${chosen.runtime.name} only on ${MIN} or later: from ${MIN} a sandbox network can leave the host no address on it.`
+                : `Docker Engine ${info.version} is older than ${MIN}, the oldest deep-scan runs ${chosen.runtime.name} on: from ${MIN} a sandbox network can leave the host no address on it.`,
+              `Upgrade Docker Engine to ${MIN} or later, or use Docker Sandboxes (sbx).`,
+            ];
+      return refuse(...runscNote, ...engineNote);
     }
     // An old sbx is installed: say to upgrade it, not to install one.
     if (sbxNote.length) return refuse();

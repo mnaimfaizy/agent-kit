@@ -128,7 +128,8 @@ Commands:
              no model credential.
 
 Options for doctor:
-  --ci            Check only Kit-owned paths and uses: pins (no gh needed).
+  --ci            Check only Kit-owned paths, uses: pins, the Scan recipe and
+                  the host's gVisor (no gh needed).
                   Used automatically when gh has no admin login on the repo.
   --strict        Treat warnings as failures.
   --repo <o/r>    The GitHub repository to check (default: gh's choice for
@@ -535,6 +536,7 @@ const COMMAND_OPTIONS = {
  *   timers?: { setTimeout: Function, clearTimeout: Function },
  *   openTag?: Function,
  *   openRepo?: Function,
+ *   hostRunner?: import("./exec.mjs").Runner,
  *   prompt?: ((question: string) => Promise<string>) | null,
  * }} io  `prompt` is null (or absent) when there is no terminal to ask on.
  *   Without `runner`, each command runs through its own allowlist
@@ -1027,9 +1029,22 @@ export async function main(argv, io) {
     stderr(`--repo must be owner/name, got: ${JSON.stringify(values.repo)}`);
     return 2;
   }
+  // `doctor`'s one host probe, `runsc --version`, has a runner of its own: the
+  // `doctor` list above is shared with `factory`, `pr` and `commit`.
+  // A test that injects `runner` gets no host probe unless it injects `hostRunner` too.
+  const hostRunner =
+    io.hostRunner ??
+    (io.runner
+      ? undefined
+      : runnerFor("doctor-host", {
+          ...(io.spawn ? { spawn: io.spawn } : {}),
+          ...(io.spawnAsync ? { spawnAsync: io.spawnAsync } : {}),
+        }));
   const report = runDoctor({
     cwd,
     runner,
+    ...(hostRunner ? { hostRunner } : {}),
+    ...(io.platform ? { platform: io.platform } : {}),
     ci: Boolean(values.ci),
     strict: Boolean(values.strict),
     repo: values.repo,

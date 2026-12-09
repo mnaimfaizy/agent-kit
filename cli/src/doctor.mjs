@@ -40,6 +40,7 @@ import {
   readHarnessFacts,
   STAGE_CHECKS,
 } from "./checks/stages.mjs";
+import { MIN_RUNSC_TEXT, runscProblem, runscRelease } from "./deep-scan/runtime.mjs";
 import { firstLine } from "./exec.mjs";
 import {
   engineOf,
@@ -85,6 +86,8 @@ const skipAll = (ids, reason) => ids.map(([id, title]) => result(id, title, "ski
  * @param {{
  *   cwd: string,
  *   runner: import("./exec.mjs").Runner,
+ *   hostRunner?: import("./exec.mjs").Runner,
+ *   platform?: string,
  *   ci?: boolean,
  *   strict?: boolean,
  *   repo?: string,
@@ -97,6 +100,8 @@ const skipAll = (ids, reason) => ids.map(([id, title]) => result(id, title, "ski
 export function runDoctor({
   cwd,
   runner,
+  hostRunner = null,
+  platform = process.platform,
   ci = false,
   strict = false,
   repo: repoArg,
@@ -214,6 +219,13 @@ export function runDoctor({
     }
 
     results.push(guarded("scan-recipe", () => checkScanRecipe({ root }), "Scan recipe"));
+    // Reads the host, not GitHub: it runs in CI mode too. A caller with no host
+    // runner is told so, never left with a report that silently lacks the check.
+    results.push(
+      hostRunner
+        ? guarded("gvisor-version", () => checkGvisor({ hostRunner, platform }), GVISOR)
+        : result("gvisor-version", GVISOR, "skip", "not checked by this command"),
+    );
 
     // A checkout with no Factory is checked exactly as before.
     const factory = hasFactory(root);
@@ -279,6 +291,30 @@ export function runDoctor({
     refusal: null,
     strict,
   });
+}
+
+const GVISOR = "gVisor (runsc) meets the deep-scan minimum";
+
+/**
+ * gVisor's version, from `runsc --version`, against the deep-scan minimum.
+ * An old or unreadable runsc is a warning: it breaks only a local Deep scan,
+ * not the repository's adoption. `--strict` still fails it.
+ */
+function checkGvisor({ hostRunner, platform }) {
+  const skip = (why) => result("gvisor-version", GVISOR, "skip", why);
+  if (platform !== "linux") return skip("deep-scan uses gVisor on Linux only.");
+  const r = hostRunner("runsc", ["--version"]);
+  if (r.status !== 0) {
+    return skip("runsc not found; it is needed only for a local Deep scan on gVisor.");
+  }
+  const text = String(r.stdout ?? "");
+  const problem = runscProblem(text);
+  if (problem === null) {
+    const { label } = runscRelease(text);
+    return result("gvisor-version", GVISOR, "pass", `runsc ${label} (minimum ${MIN_RUNSC_TEXT})`);
+  }
+  const [summary, ...details] = problem;
+  return result("gvisor-version", GVISOR, "warn", summary, { details });
 }
 
 /** The Factory's file checks; a crash becomes one failed check, never a silent pass. */

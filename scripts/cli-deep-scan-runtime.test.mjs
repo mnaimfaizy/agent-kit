@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { MIN_RUNSC_TEXT } from "../cli/src/deep-scan/runtime.mjs";
 import { allowedCommands, RUNTIME_CLIS, runnerFor } from "../cli/src/exec.mjs";
 import {
   git,
@@ -347,6 +348,26 @@ describe("the runtime docs", () => {
       ".env",
     ]) {
       assert.ok(section.includes(name), `the section names ${name}`);
+    }
+  });
+
+  it("state the gVisor minimum and where to get a current release (#435)", () => {
+    const page = readFileSync(join(import.meta.dirname, "..", "docs", "security-audit.md"), "utf8");
+    const at = page.indexOf("## Sandbox runtimes");
+    const end = page.indexOf("\n## ", at + 1);
+    const section = page.slice(at, end < 0 ? undefined : end);
+    assert.ok(section.includes(MIN_RUNSC_TEXT), `the section names ${MIN_RUNSC_TEXT}`);
+    assert.match(section, /gVisor older than release-20261102/);
+    assert.match(section, /gvisor\.dev\/docs\/user_guide\/install/);
+    assert.match(section, /cannot run with network enabled in root network namespace/);
+  });
+
+  it("keep the gVisor minimum the same on the pages that repeat it (#435)", () => {
+    for (const file of ["docs/adopt.md", "cli/README.md"]) {
+      const page = readFileSync(join(import.meta.dirname, "..", file), "utf8");
+      const named = page.match(/release-\d+/g) ?? [];
+      assert.ok(named.length > 0, `${file} names the gVisor minimum`);
+      for (const name of named) assert.equal(name, MIN_RUNSC_TEXT, `${file} says ${name}`);
     }
   });
 });

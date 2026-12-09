@@ -275,7 +275,7 @@ describe("a model API that refuses the credential is named as such", () => {
           [COPY_OUT]: { status: 1, stderr: "Error: Could not find the file\n" },
         },
       }),
-      runsc: ok("runsc version release-20251110.0\n"),
+      runsc: ok("runsc version release-20261102.0\n"),
       ...(op ? { op } : {}),
     });
   const REFUSED = /^The model API refused the credential/m;

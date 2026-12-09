@@ -188,6 +188,15 @@
       "start": "// Sandbox runtime selection for the Deep scan launcher (#368, ADR 0018).",
       "end": "// and there is no override. Every probe here only reads: nothing is started."
     },
+    "cli/src/deep-scan/runtime.mjs:131": {
+      "file": "cli/src/deep-scan/runtime.mjs",
+      "start": "export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });"
+    },
+    "cli/src/deep-scan/runtime.mjs:143-237": {
+      "file": "cli/src/deep-scan/runtime.mjs",
+      "start": "export function selectRuntime({ runner, platform }) {",
+      "end": "}"
+    },
     "cli/src/deep-scan/runtime.mjs:19-23": {
       "file": "cli/src/deep-scan/runtime.mjs",
       "start": "export const ACCEPTED_LINES = Object.freeze([",
@@ -195,7 +204,7 @@
     },
     "cli/src/deep-scan/runtime.mjs:20-22": {
       "file": "cli/src/deep-scan/runtime.mjs",
-      "start": "\"Accepted runtimes: Docker Sandboxes (sbx) 0.55.0 or later; Kata Containers or Firecracker on Linux; gVisor (runsc) on Linux; the last two on Docker Engine 28.0 or later.\",",
+      "start": "\"Accepted runtimes: Docker Sandboxes (sbx) 0.55.0 or later; Kata Containers or Firecracker on Linux; gVisor (runsc) release-20261102 or later on Linux; the last two on Docker Engine 28.0 or later.\",",
       "end": "\"CI path: the deep-scan reusable workflow runs the scan in a gVisor container on an ephemeral GitHub-hosted runner.\","
     },
     "cli/src/deep-scan/runtime.mjs:27-32": {
@@ -206,15 +215,6 @@
     "cli/src/deep-scan/runtime.mjs:32": {
       "file": "cli/src/deep-scan/runtime.mjs",
       "start": "export const MIN_SBX = Object.freeze({ major: 0, minor: 55, patch: 0 });"
-    },
-    "cli/src/deep-scan/runtime.mjs:68": {
-      "file": "cli/src/deep-scan/runtime.mjs",
-      "start": "export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });"
-    },
-    "cli/src/deep-scan/runtime.mjs:80-164": {
-      "file": "cli/src/deep-scan/runtime.mjs",
-      "start": "export function selectRuntime({ runner, platform }) {",
-      "end": "}"
     },
     "cli/src/deep-scan/sandbox-run.mjs:1-4": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
