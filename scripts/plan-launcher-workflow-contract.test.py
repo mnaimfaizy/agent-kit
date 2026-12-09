@@ -29,7 +29,6 @@ ACTION_STEPS = (
     "Install Bun (pinned, checksum-verified)",
     "Run planner (Claude Code)",
     "Verify read-confinement hook unchanged",
-    "Post trusted plan comment",
 )
 LAUNCHER_STEPS = (
     "Post the status comment",
@@ -145,6 +144,30 @@ def test_publish_runs_only_for_a_completed_plan_with_the_job_token() -> None:
     assert finish["env"]["STAGE_CODE"] == "${{ needs.plan.outputs.stage_code }}"
 
 
+def test_both_issue_publish_routes_use_the_same_triage_contract() -> None:
+    direct = step("Post trusted plan comment")
+    launcher = step("Publish the plan", "publish")
+    planner = step("Run planner (Claude Code)")
+    assert planner["id"] == "claude"
+    assert direct["if"] == "steps.path.outputs.launcher != 'true' && steps.claude.outputs.conclusion == 'success'"
+    assert 'git show "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs"' in direct["run"]
+    assert 'node "$RUNNER_TEMP/plan-comment.mjs" publish' in direct["run"]
+    assert "## Agent plan: questions" in step("Build planner brief with fenced untrusted issue text")["run"]
+    inputs = workflow()[True]["workflow_call"]["inputs"]
+    dogfood = workflow(WORKFLOWS / "dogfood-agent-pipeline.yml")["jobs"]["plan"]["with"]
+    for flag, env in (
+        ("needs-triage", "NEEDS_TRIAGE"),
+        ("needs-info", "NEEDS_INFO"),
+        ("ready-for-agent", "READY_FOR_AGENT"),
+    ):
+        key = f"{env.lower()}_label"
+        assert inputs[key]["default"] == flag
+        assert key not in dogfood
+        for publish in (direct, launcher):
+            assert publish["env"][env] == f"${{{{ inputs.{key} }}}}"
+            assert f'"--{flag}=${env}"' in publish["run"]
+
+
 def test_a_result_at_its_cap_crosses_in_parts_a_variable_can_hold() -> None:
     # Linux refuses one environment string over 131072 bytes.
     launch = step(LAUNCH)["run"]
@@ -203,16 +226,16 @@ def run_choice(
 
 def test_the_kits_claude_code_plan_waits_for_the_trusted_commit_to_hold_the_stage() -> None:
     for has_stage in (True, False):
-        r, out = run_choice("claude-code", has_stage=has_stage, has_script=has_stage)
+        r, out = run_choice("claude-code", has_stage=has_stage)
         assert r.returncode == 0, r.stdout + r.stderr
         assert out == {"launcher": str(has_stage).lower(), "trusted_sha": "c" * 40}
     # A Consumer on claude-code stays on the action, whatever the commit holds.
-    r, out = run_choice("claude-code", launcher="false", has_script=False)
+    r, out = run_choice("claude-code", launcher="false")
     assert r.returncode == 0 and out["launcher"] == "false", r.stdout
 
 
 def test_the_fallback_to_the_action_warns_of_the_documented_level() -> None:
-    r, _ = run_choice("claude-code", has_stage=False, has_script=False)
+    r, _ = run_choice("claude-code", has_stage=False)
     warning = "claude-code is at Support Level documented for the plan Stage: no run of it has been recorded."
     assert f"::warning title=Support Level documented::{warning}" in r.stdout
     assert "Harness: `claude-code` · Support Level: `documented` · Proving run: no" in r.summary
@@ -221,10 +244,11 @@ def test_the_fallback_to_the_action_warns_of_the_documented_level() -> None:
     assert "Support Level" not in r.stdout + r.summary
 
 
-def test_a_launcher_run_without_the_publish_script_fails_before_the_agent() -> None:
-    r, out = run_choice("codex", has_script=False)
-    assert r.returncode == 1 and out == {}, r.stdout + r.stderr
-    assert "::error title=Plan comment script missing::" in r.stdout
+def test_a_run_without_the_publish_script_fails_before_the_agent() -> None:
+    for harness, launcher in (("codex", "true"), ("claude-code", "false")):
+        r, out = run_choice(harness, launcher=launcher, has_script=False)
+        assert r.returncode == 1 and out == {}, r.stdout + r.stderr
+        assert "::error title=Plan comment script missing::" in r.stdout
 
 
 def run_brief(launcher: str) -> str:
@@ -252,9 +276,9 @@ def run_brief(launcher: str) -> str:
 
 def test_the_brief_names_the_file_each_path_writes() -> None:
     action = run_brief("false")
-    assert "Write your complete plan to agent-plan.md in the repository root." in action
+    assert "Write your result to agent-plan.md in the repository root." in action
     launcher = run_brief("true")
-    assert "Write your complete plan to agent-plan.md" not in launcher
+    assert "Write your result to agent-plan.md" not in launcher
     assert "the result path the Launcher's part of this brief names" in launcher
     for brief in (action, launcher):
         assert "<untrusted_issue_context>" in brief and "ISSUE-TEXT" in brief

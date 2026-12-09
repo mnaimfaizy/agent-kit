@@ -166,6 +166,8 @@ gh label create "agent:address-review" --color FBCA04 --description "Agent-kit: 
 
 Each run removes its label when it finishes, so adding it again re-runs the stage.
 
+If you use Plan, set up the triage labels named in the [Plan workflow inputs](reference.md#plan). Use the defaults, pass your own label names, or pass empty inputs to disable the roles you do not use.
+
 ## 7. Prepare the security audit
 
 Skip if you only use plan → implement → review.
@@ -243,7 +245,7 @@ Each harness and Stage pair has a **Support Level**, and the run summary names i
 
 **Plan → implement → review:**
 
-1. Open an issue describing a small change. Add `agent:plan`. The planner comments a plan that starts with the planner marker — that comment is the **Verified plan**.
+1. Open an issue describing a small change and add `agent:plan`. The planner publishes a **Verified plan** or posts questions. If it asks questions, update the issue description with the answers and run Plan again. See [Plan outcomes](plan-implement-review.md#plan-outcomes).
 2. Read the plan. If you agree, add `agent:implement`. The implementer works only from the Verified plan and opens a **draft** PR (or comments the exact error and a compare link).
 3. On the PR, add `agent:review`. The reviewer comments a three-axis review. It never pushes, approves, or merges.
 
@@ -308,7 +310,7 @@ Once the flows above run, the opt-in Agentic Software Factory can drive them fro
 | Audit: "advisories token lacks Repository security advisories: write"                         | The PAT is live but not scoped for advisories. Give it **Repository security advisories: Read and write** on this repository.                                                                                                                                                                                                      |
 | Audit: "Publish failed after 3 attempts"                                                      | The token lost access mid-run, or GitHub was down. With `notify_email` on, the full report was emailed; fix the token and re-run.                                                                                                                                                                                                  |
 | Audit: "Dependabot alerts fetch failed" / "not set"                                           | Informational. Add `AGENT_KIT_DEPENDABOT_ALERTS_TOKEN` if you want alert grounding.                                                                                                                                                                                                                                                |
-| Implement: "No verified plan found from trusted author with required marker."                 | The plan comment must start with `planner_marker` and be authored by `trusted_plan_author` (default `github-actions[bot]`). Edited or copied plans don't count.                                                                                                                                                                    |
+| Implement: "No current Verified plan found."                                                  | The plan comment must start with `planner_marker`, come from `trusted_plan_author` (default `github-actions[bot]`), and follow any trusted questions. If the planner asked questions, update the issue description and rerun Plan.                                                                                                 |
 | Implement: "Invalid base"                                                                     | Set `base_branch` to a valid branch name and retry.                                                                                                                                                                                                                                                                                |
 | Implement: "Remote branch absent" / "No work pushed"                                          | On the Claude Code action path, inspect the implementer log, commit and push the intended work, and retry. A permission denial does not by itself establish why the push was missing.                                                                                                                                              |
 | Implement: "Remote lookup failed"                                                             | On the Claude Code action path, check repository access and authentication, and ensure both the implementer's branch and `base_branch` exist on the remote, then retry.                                                                                                                                                            |

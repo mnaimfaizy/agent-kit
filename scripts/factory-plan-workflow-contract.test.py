@@ -257,6 +257,9 @@ def test_the_publish_step_runs_the_factorys_step_only_when_the_input_is_on() -> 
                 "FACTORY": factory,
                 "FACTORY_CLAIM": "c7",
                 "FACTORY_ATTEMPT": "2",
+                "NEEDS_TRIAGE": "needs-triage",
+                "NEEDS_INFO": "needs-info",
+                "READY_FOR_AGENT": "ready-for-agent",
             }
             r = subprocess.run(
                 [bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False
