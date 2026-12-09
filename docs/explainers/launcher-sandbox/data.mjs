@@ -219,10 +219,10 @@ export const DATA = {
           outcome: "refused",
           caption: "Pick a runtime from host checks; refuse plain Docker, no override.",
           delta: [{ zone: "launcher", key: "runtime", value: "chosen on host" }],
-          refs: [`${S}:490-492`, `${RT}:80-164`, `${RT}:20-22`],
+          refs: [`${S}:490-492`, `${RT}:143-237`, `${RT}:20-22`],
           detail: {
             shape:
-              "selectRuntime({ runner, platform }), in this order:\n  1. Docker Sandboxes (sbx) 0.55.0 or later\n  2. Kata Containers     (Linux, a Docker runtime)\n  3. Firecracker         (Linux, a Docker runtime)\n  4. gVisor (runsc)      (Linux, a Docker runtime)\n  2–4 on Docker Engine 28.0 or later\nanything else: refused. There is no override.",
+              "selectRuntime({ runner, platform }), in this order:\n  1. Docker Sandboxes (sbx) 0.55.0 or later\n  2. Kata Containers     (Linux, a Docker runtime)\n  3. Firecracker         (Linux, a Docker runtime)\n  4. gVisor (runsc)      (Linux, a Docker runtime, release-20261102 or later)\n  2–4 on Docker Engine 28.0 or later\nanything else: refused. There is no override.",
             note: "The checks run on the host (the runtimes' own CLIs and Docker's runtime registry), never inside the sandbox, which the target could fake. In source the workspace copy (chapter 2, first beat) is built just before this choice; both happen on the host before any container exists.",
           },
         },
@@ -792,8 +792,8 @@ export const DATA = {
     "launcher:runtime": {
       title: "Sandbox runtime",
       shape:
-        "sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor\n(the last three on Linux, Docker Engine ≥ 28.0)\nrefused: everything else; no override",
-      refs: [`${RT}:80-164`, `${RT}:32`, `${RT}:68`],
+        "sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor (release-20261102 or later)\n(the last three on Linux, Docker Engine ≥ 28.0)\nrefused: everything else; no override",
+      refs: [`${RT}:143-237`, `${RT}:32`, `${RT}:131`],
     },
     "launcher:copy": {
       title: "Workspace copy",
@@ -1000,7 +1000,7 @@ export const MANIFEST = {
     githubTokenVarsRefused: "cli/src/deep-scan/preflight.mjs:89 GITHUB_TOKEN_VARS",
     isolatedNetworkOptions: "cli/src/deep-scan/docker-driver.mjs:94-97 ISOLATED_OPTIONS",
     minSbxVersion: "cli/src/deep-scan/runtime.mjs:32 MIN_SBX",
-    minDockerEngineForVmRuntimes: "cli/src/deep-scan/runtime.mjs:68 MIN_DOCKER_ENGINE",
+    minDockerEngineForVmRuntimes: "cli/src/deep-scan/runtime.mjs:131 MIN_DOCKER_ENGINE",
     workspaceCopyMaxBytes: "cli/src/stage/workspace.mjs:16 MAX_WORKSPACE_BYTES",
     untrackedCopyMaxBytes: "cli/src/stage/workspace.mjs:18 MAX_UNTRACKED_BYTES",
     setupCarryMaxBytes: "cli/src/stage/implement/carry.mjs:7 MAX_CARRY_BYTES",

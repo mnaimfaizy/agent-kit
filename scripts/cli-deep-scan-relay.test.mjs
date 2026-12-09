@@ -990,7 +990,7 @@ describe("the relay script: digest-checked, built in, Node core only (#404)", ()
 
 describe("Docker Engine 28.0 or later is required for Kata, Firecracker and gVisor (#404)", () => {
   for (const [label, cli, runtimes] of [
-    ["gVisor", { runsc: ok("runsc version release-20251110.0\n") }, RUNSC],
+    ["gVisor", { runsc: ok("runsc version release-20261102.0\n") }, RUNSC],
     ["Kata", { "kata-runtime": ok("kata-runtime  : 3.10.1\n") }, KATA],
     ["Firecracker", { firecracker: ok("Firecracker v1.10.1\n") }, FC],
   ]) {
@@ -1017,7 +1017,7 @@ describe("Docker Engine 28.0 or later is required for Kata, Firecracker and gVis
   it("refuses a Docker Engine whose version it cannot read", async () => {
     const host = makeHost("linux", {
       docker: docker({ version: "", runtimes: { ...RUNC, ...RUNSC } }),
-      runsc: ok("runsc version release-20251110.0\n"),
+      runsc: ok("runsc version release-20261102.0\n"),
     });
     const res = await run(recipeRepo(VALID), [], { host });
     assert.equal(res.code, 1, res.text);
@@ -1029,7 +1029,7 @@ describe("Docker Engine 28.0 or later is required for Kata, Firecracker and gVis
     it(`accepts Docker Engine ${version}`, async () => {
       const host = makeHost("linux", {
         docker: docker({ version, runtimes: { ...RUNC, ...RUNSC } }),
-        runsc: ok("runsc version release-20251110.0\n"),
+        runsc: ok("runsc version release-20261102.0\n"),
       });
       const res = await run(recipeRepo(VALID), [], { host });
       assert.equal(res.code, 0, res.text);

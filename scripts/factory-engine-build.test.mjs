@@ -44,7 +44,7 @@ const gvisorHost = (cmd, args) => {
       }),
     );
   }
-  return out(0, "runsc version release-20251110.0" + String.fromCharCode(10));
+  return out(0, "runsc version release-20261102.0" + String.fromCharCode(10));
 };
 
 test("on sbx, which runs a non-root harness, the Launcher sets factory and the engine offers build", () => {

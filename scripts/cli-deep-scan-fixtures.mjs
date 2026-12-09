@@ -585,7 +585,7 @@ export function spawnFor(host, spawned, envs = []) {
 export const gvisorHost = () =>
   makeHost("linux", {
     docker: docker({ runtimes: { ...RUNC, ...RUNSC } }),
-    runsc: ok("runsc version release-20251110.0\n"),
+    runsc: ok("runsc version release-20261102.0\n"),
   });
 
 /**
@@ -701,7 +701,7 @@ export const CLI_ONLY = `entry_points:
 // --- Sandbox runtime selection (#368) -----------------------------------
 
 export const ACCEPTED_LIST =
-  /Accepted runtimes: Docker Sandboxes \(sbx\) 0\.55\.0 or later; Kata Containers or Firecracker on Linux; gVisor \(runsc\) on Linux; the last two on Docker Engine 28\.0 or later\./;
+  /Accepted runtimes: Docker Sandboxes \(sbx\) 0\.55\.0 or later; Kata Containers or Firecracker on Linux; gVisor \(runsc\) release-20261102 or later on Linux; the last two on Docker Engine 28\.0 or later\./;
 export const CI_PATH = /CI path: the deep-scan reusable workflow/;
 export const NO_OVERRIDE = /There is no override/;
 export const RUNTIME_DOCS = /docs\/security-audit\.md#sandbox-runtimes/;
@@ -728,7 +728,7 @@ export const ALL_RUNTIMES = {
   docker: docker({ runtimes: { ...RUNC, ...KATA, ...FC, ...RUNSC } }),
   "kata-runtime": ok("kata-runtime  : 3.10.1\n"),
   firecracker: ok("Firecracker v1.10.1\n"),
-  runsc: ok("runsc version release-20251110.0\n"),
+  runsc: ok("runsc version release-20261102.0\n"),
 };
 export const without = (...names) =>
   Object.fromEntries(Object.entries(ALL_RUNTIMES).filter(([k]) => !names.includes(k)));
@@ -808,7 +808,7 @@ export const containerOf = (calls) => {
 export const gvisorWith = (extra) =>
   makeHost("linux", {
     docker: docker({ runtimes: { ...RUNC, ...RUNSC }, extra }),
-    runsc: ok("runsc version release-20251110.0\n"),
+    runsc: ok("runsc version release-20261102.0\n"),
   });
 
 // --- The Docker Sandboxes driver (#369, the human's option 1) ---------------
@@ -928,7 +928,7 @@ export function rawRequest(port, text) {
 export const gvisorWithOp = (answer) =>
   makeHost("linux", {
     docker: docker({ runtimes: { ...RUNC, ...RUNSC } }),
-    runsc: ok("runsc version release-20251110.0\n"),
+    runsc: ok("runsc version release-20261102.0\n"),
     op: answer,
   });
 
