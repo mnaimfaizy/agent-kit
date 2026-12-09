@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The setup handoff: what passes from the setup container to the agent's</title>
+    <!--
+  Explainer Page (system stage) for the setup handoff (ADR 0047), grounded in source at main
+  5693d654. The beat log, the static diagram, the state records and the reference tables are
+  prerendered from the setup-handoff-data and setup-handoff-manifest blocks below; the stage, the
+  inspector and the sandbox render from them at run time. Machines read the manifest block.
+-->
+    <script>
+      (function () {
+        var root = document.documentElement;
+        root.classList.add("js");
+        try {
+          var saved = localStorage.getItem("setup-handoff-theme");
+          if (saved === "light" || saved === "dark") root.setAttribute("data-theme", saved);
+        } catch (e) {
+          /* opaque origin: fall back to the system theme */
+        }
+      })();
+    </script>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div class="title-row">
+          <h1>The setup handoff: what passes from the setup container to the agent's</h1>
+          <button id="theme" class="t js-only" type="button">Theme: auto</button>
+        </div>
+        <p class="question">
+          Why does setup run in a container of its own while the agent starts in a fresh one, and
+          exactly what may pass from the first to the second, and how?
+        </p>
+        <p class="zoom-note">
+          A zoom into the setup chapter of
+          <a href="launcher-sandbox.html">The Launcher's sandbox</a>, which draws the rest: the
+          network, the relay and the model proxy.
+        </p>
+      </header>
+
+      <main>
+        <section id="story" class="explainer" aria-label="Story">
+          <div class="stage-live js-only">
+            <nav class="rail" id="rail" aria-label="Chapters"></nav>
+            <p class="chapter-line" id="chapter-line"></p>
+            <div class="stage-box">
+              <svg
+                id="story-stage"
+                class="stage"
+                role="group"
+                tabindex="0"
+                aria-label="Stage: the setup container, the Launcher on the host, and the agent's container, with no edge between the two containers"
+                aria-describedby="story-desc"
+              >
+                <desc id="story-desc">
+                  Three zones. The Launcher runs on the host and holds the trusted commit's copy and
+                  the checker. The setup container and the agent's container are both started from
+                  the same Sandbox image. Each container has one edge, to the Launcher: docker exec
+                  or sbx exec with tar. There is no edge between the two containers: everything that
+                  crosses goes up to the Launcher as one archive, is checked there, and comes down.
+                  The setup container is removed before the agent's container exists. Each container
+                  shows a tally of seven example things setup wrote, and in the agent's container
+                  whether each arrived, was replaced or did not cross. Arrow keys step through the
+                  story while focus is inside it.
+                </desc>
+              </svg>
+            </div>
+            <ul class="legend" aria-label="Legend">
+              <li>
+                <svg width="34" height="10" aria-hidden="true">
+                  <line class="l-exec-idle" x1="0" y1="5" x2="34" y2="5" /></svg
+                >docker exec or sbx exec with tar (dotted while it has no container)
+              </li>
+              <li>
+                <svg width="34" height="10" aria-hidden="true">
+                  <line class="l-gap" x1="2" y1="5" x2="32" y2="5" /></svg
+                >✕ no edge: nothing passes between the containers directly
+              </li>
+              <li>
+                <svg width="22" height="14" aria-hidden="true">
+                  <rect class="l-box" x="2" y="2" width="18" height="10" rx="2" /></svg
+                >▣ a container from the Sandbox image
+              </li>
+              <li>
+                <svg width="22" height="14" aria-hidden="true">
+                  <rect class="l-absent" x="2" y="2" width="18" height="10" rx="2" /></svg
+                >not started yet; hatched with ✕: removed
+              </li>
+              <li>✓ arrived · ↺ replaced by the commit's · ✕ did not cross</li>
+            </ul>
+            <div class="prompt" id="prompt" hidden></div>
+            <div class="transport" role="group" aria-label="Story controls">
+              <div class="capbar">
+                <button id="cap-msg" class="capsule" type="button" hidden></button
+                ><span id="cap-route"></span><span id="cap-text"></span>
+              </div>
+              <div class="controls">
+                <button id="back" class="t" type="button">Back</button>
+                <button id="play" class="t primary" type="button">Play</button>
+                <button id="next" class="t" type="button" aria-describedby="next-why">Next</button>
+                <button id="replay" class="t" type="button" aria-label="Replay chapter">
+                  ↺ Replay
+                </button>
+                <div class="speed" role="group" aria-label="Speed">
+                  <button class="t sp" type="button" data-speed="0.5" aria-pressed="false">
+                    0.5×
+                  </button>
+                  <button class="t sp" type="button" data-speed="1" aria-pressed="true">1×</button>
+                  <button class="t sp" type="button" data-speed="2" aria-pressed="false">2×</button>
+                </div>
+                <label class="scrub"
+                  ><span class="sr-only">Beat in this chapter</span
+                  ><input id="scrub" type="range" min="0" max="1" step="1" value="0"
+                /></label>
+                <span id="next-why" class="sr-only"></span>
+              </div>
+            </div>
+            <p id="live" class="sr-only" aria-live="polite"></p>
+          </div>
+          <!-- fallback:start -->
+          <figure class="stage-fallback">
+            <div class="fb-scroll">
+              <!--FALLBACK-->
+            </div>
+            <figcaption>
+              The stage without script: the zones, their edges, and the beats on each (chapter.beat,
+              as in the beat log below).
+              <!--FALLBACK-LIST-->
+            </figcaption>
+          </figure>
+          <!-- fallback:end -->
+          <p class="reading-test near">
+            <strong>The reading test.</strong> If your change lets anything reach the agent's
+            container from the setup container, it must travel inside <code>carryOut</code>'s
+            archive and pass <code>checkCarry</code> on the host. A mount,
+            <code>docker commit</code>, <code>docker cp</code>, or a second copy is a new edge on
+            this page, and this page has none.
+          </p>
+        </section>
+
+        <section id="log-section" aria-labelledby="log-h">
+          <div class="sec-head">
+            <h2 id="log-h">Beat log</h2>
+            <label class="switch js-only"
+              ><input type="checkbox" id="open-all" /> Open all details</label
+            >
+          </div>
+          <!-- log:start -->
+          <!--LOG-->
+          <!-- log:end -->
+        </section>
+
+        <section id="sandbox" aria-labelledby="sb-h">
+          <h2 id="sb-h">Sandbox: will it cross?</h2>
+          <!-- sandbox:start -->
+          <p class="disclaimer" id="sb-disclaimer"><!--DISCLAIMER--></p>
+          <p class="muted"><!--ASSUMES--></p>
+          <!--RULES-->
+          <!-- sandbox:end -->
+          <div class="js-only">
+            <form class="sb-form" id="sb-form">
+              <label
+                >A path setup wrote
+                <input
+                  id="sb-path"
+                  type="text"
+                  value="/root/.cache/ms-playwright"
+                  spellcheck="false"
+                  autocomplete="off"
+              /></label>
+              <label
+                >setup_paths <span class="hint">(one per line; empty declares none)</span>
+                <textarea id="sb-paths" rows="3" spellcheck="false">
+/root/.cache/ms-playwright</textarea>
+              </label>
+              <div class="row">
+                <button id="sb-check" class="t primary" type="submit">Check</button>
+                <button id="sb-reset" class="t" type="button">Reset</button>
+              </div>
+            </form>
+            <div class="sb-examples" id="sb-examples" role="group" aria-label="Example paths"></div>
+            <p class="sb-now" id="sb-now" aria-hidden="true"></p>
+            <div class="stage-box">
+              <svg
+                id="sandbox-stage"
+                class="stage"
+                role="group"
+                tabindex="0"
+                aria-label="Sandbox stage: the same three zones, replaying the handoff for the path you check"
+                aria-describedby="sb-desc"
+              >
+                <desc id="sb-desc">
+                  The same zones and edges as the story. Each check replays the handoff for the path
+                  you typed, and the event log below says where it ends up and by which rule.
+                </desc>
+              </svg>
+            </div>
+            <h3>Event log</h3>
+            <ol class="sb-log" id="sb-log" aria-live="polite"></ol>
+          </div>
+          <p class="nojs-only muted">The sandbox needs script. Its rules are in the table above.</p>
+        </section>
+
+        <section id="reference" aria-labelledby="ref-h">
+          <div class="sec-head">
+            <h2 id="ref-h">Reference</h2>
+            <button id="expand-all" class="t js-only" type="button" aria-expanded="false">
+              Expand all
+            </button>
+          </div>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-cross"
+              >
+                What crosses and what stays
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-cross">
+              <ul>
+                <li>
+                  Crosses: the workspace, with the dependency folders setup left in it, without
+                  <code>.git/</code>.
+                </li>
+                <li>Crosses: each path declared in <code>setup_paths</code> that setup made.</li>
+                <li>
+                  <code>.git/</code> comes from the trusted commit, made again in the agent's
+                  container; setup's never crosses.
+                </li>
+                <li>
+                  Everything else stays in the setup container and is removed with it: a file setup
+                  wrote anywhere else, a system-wide install, a change to the harness's files, an
+                  environment variable, a process left running.
+                </li>
+              </ul>
+              <h4>The seven example writes</h4>
+              <!--WRITES-->
+              <p class="refs">
+                Refs: <code>cli/src/stage/implement/carry.mjs:137-150</code>,
+                <code>cli/src/stage.mjs:772</code>,
+                <code
+                  >docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md</code
+                >
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-check"
+              >
+                The archive check
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-check">
+              <p class="note">
+                <code>checkCarry</code> reads every tar header of the archive on the host, before
+                anything of it goes in. Any failure ends the run before the agent's container
+                starts.
+              </p>
+              <!--CHECKS-->
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-paths"
+              >
+                <code>setup_paths</code> rules
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-paths">
+              <ul>
+                <li>
+                  Absolute paths, one per line, each made of letters, digits and
+                  <code>._@+-</code> between slashes, with no <code>.</code> or <code>..</code> part
+                  (pattern <code><!--PATTERN--></code>).
+                </li>
+                <li>Trailing slashes are dropped and blank lines ignored.</li>
+                <li>
+                  A path is refused, and the run with it, when it is, lies under, or holds one of
+                  the refused system paths below.
+                </li>
+                <li>
+                  So are <code>/home</code>, a bare home folder (<code>/root</code>,
+                  <code>/home/&lt;name&gt;</code>), and a path in a home folder that is, lies under
+                  or holds one of the refused home entries below.
+                </li>
+                <li>
+                  "Holds one" means a path such as <code>/root</code> or <code>/usr</code> is
+                  refused too.
+                </li>
+                <li>A declared path under another declared path is folded into it.</li>
+                <li>
+                  What stays open is a toolchain or a cache outside those, such as
+                  <code>/root/.cache/ms-playwright</code>, <code>/root/.cargo</code>,
+                  <code>/usr/local/go</code> or <code>/opt/flutter</code>.
+                </li>
+                <li>
+                  The Launcher checks the paths (<code>--setup-paths</code>) and refuses a wrong one
+                  before any sandbox starts.
+                </li>
+                <li>
+                  The Python and mixed presets declare <code>/root/.local/lib</code> and run tools
+                  as modules: <code>python -m pytest</code>, not <code>pytest</code>.
+                </li>
+              </ul>
+              <h4>Refused system paths</h4>
+              <!--REFUSED-SYSTEM-->
+              <h4>Refused in a home folder</h4>
+              <!--REFUSED-HOME-->
+              <p class="refs">
+                Refs: <code>cli/src/stage/implement/carry.mjs:10</code>,
+                <code>cli/src/stage/implement/carry.mjs:18-50</code>,
+                <code>cli/src/stage/implement/carry.mjs:56-97</code>,
+                <code>cli/src/stage/implement/carry.mjs:105-127</code>,
+                <code>examples/setup-presets/python.sh:7-16</code>,
+                <code
+                  >docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md</code
+                >
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-runtimes"
+              >
+                Two runtimes
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-runtimes">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Step</th>
+                      <th scope="col">Docker runtimes</th>
+                      <th scope="col">Docker Sandboxes (sbx)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Setup egress</td>
+                      <td>
+                        A relay to the host-side egress proxy, <code>setup_registries</code> only
+                        (<code>cli/src/deep-scan/docker-driver.mjs:298-305</code>)
+                      </td>
+                      <td>
+                        A per-sandbox sbx policy on a deny-all global policy
+                        (<code>cli/src/deep-scan/sbx-driver.mjs:436-444</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Carry out</td>
+                      <td>
+                        <code
+                          >docker exec --user 0:0 --workdir / &lt;name&gt; sh -c
+                          &lt;script&gt;</code
+                        >, read from its output
+                        (<code>cli/src/deep-scan/docker-driver.mjs:272-276</code>)
+                      </td>
+                      <td>
+                        <code>sbx exec</code> as root, streamed on stdout
+                        (<code>cli/src/deep-scan/sbx-driver.mjs:411-419</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Size cap</td>
+                      <td>
+                        2 GiB, enforced as the output is read
+                        (<code>cli/src/deep-scan/docker-driver.mjs:275-277</code>)
+                      </td>
+                      <td>The same (<code>cli/src/deep-scan/sbx-driver.mjs:412-413</code>)</td>
+                    </tr>
+                    <tr>
+                      <td>Removal</td>
+                      <td>
+                        <code>docker rm --force &lt;name&gt;</code>
+                        (<code>cli/src/deep-scan/docker-driver.mjs:292</code>)
+                      </td>
+                      <td>
+                        <code>sbx rm --force &lt;name&gt;</code>
+                        (<code>cli/src/deep-scan/sbx-driver.mjs:428</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Fresh start</td>
+                      <td>
+                        Started again from the same image, on the same network, by the same name
+                        (<code>cli/src/deep-scan/docker-driver.mjs:286-293</code>)
+                      </td>
+                      <td>
+                        Created from the same template, by the same name
+                        (<code>cli/src/deep-scan/sbx-driver.mjs:429</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Network check</td>
+                      <td>
+                        The fresh container must be alone on its network
+                        (<code>cli/src/deep-scan/docker-driver.mjs:294</code>)
+                      </td>
+                      <td>
+                        The run fails if any network rule is left
+                        (<code>cli/src/deep-scan/sbx-driver.mjs:430-433</code>)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Harness</td>
+                      <td>
+                        A layer of the image; nothing is installed
+                        (<code>cli/src/deep-scan/docker-driver.mjs:264-265</code>)
+                      </td>
+                      <td>
+                        In the sandbox already
+                        (<code>cli/src/deep-scan/sbx-driver.mjs:402-403</code>); a Custom harness's
+                        npm package is installed as the sandbox is created
+                        (<code>cli/src/deep-scan/sbx-driver.mjs:599</code>,
+                        <code>cli/src/deep-scan/sbx-driver.mjs:281-295</code>)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-verify"
+              >
+                The verify run
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-verify">
+              <ul>
+                <li>
+                  The implement Stage's verify run is split the same way: setup in a setup
+                  container, then <code>verify_commands</code> in a fresh container from the same
+                  image.
+                </li>
+                <li>The same files are carried over, and the checkout is restored.</li>
+                <li>No agent runs, and no harness is installed.</li>
+                <li>
+                  The network is cut, and checked from the host, before the fresh container starts.
+                </li>
+                <li>
+                  Why: ADR 0029 chose one environment for the agent and verify. Verify in the setup
+                  container would let a tool setup installed system-wide pass a check in verify that
+                  then fails for the agent.
+                </li>
+              </ul>
+              <p class="refs">
+                Refs: <code>cli/src/stage.mjs:649-675</code>,
+                <code>cli/src/stage/implement/verify.mjs:1-6</code>,
+                <code>cli/src/stage/implement/verify.mjs:44-51</code>,
+                <code
+                  >docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md</code
+                >
+                (The verify run)
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-nosetup"
+              >
+                No <code>setup_commands</code>
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-nosetup">
+              <ul>
+                <li>A run with no <code>setup_commands</code> uses one container.</li>
+                <li>Nothing ran, so nothing is carried; the network is cut in that container.</li>
+              </ul>
+              <p class="refs">Refs: <code>cli/src/stage.mjs:746-750</code></p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-simpler"
+              >
+                Why not something simpler
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-simpler">
+              <p class="note">The options ADR 0047 considered and rejected.</p>
+              <ul>
+                <li>
+                  A separate Unix user for setup: setup often needs root, and a second user still
+                  shares <code>/tmp</code>, the process table and every file both may write.
+                </li>
+                <li>
+                  <code>docker commit</code> of the setup container: it carries everything setup
+                  wrote.
+                </li>
+                <li>
+                  A shared volume or bind mount: the sandbox is mountless, and under gVisor a mount
+                  shows the host's file, which the sandbox then writes.
+                </li>
+                <li>
+                  Restoring known paths in place: the list is never complete, and a process setup
+                  left cannot be told from the system's own.
+                </li>
+                <li>Carrying everything but a deny-list: it fails open.</li>
+                <li>
+                  An allow-list of toolchain folders: each new toolchain would need a kit release.
+                </li>
+                <li>Verify in the setup container: the agent and verify would differ again.</li>
+              </ul>
+              <p class="refs">
+                Refs:
+                <code
+                  >docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md</code
+                >
+                (Considered Options)
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-cost"
+              >
+                What it costs a Caller
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-cost">
+              <ul>
+                <li>
+                  <code>apt-get install</code>, <code>npm install -g</code> or a system-wide
+                  <code>pip install</code> in <code>setup_commands</code> no longer reaches the
+                  agent or verify.
+                </li>
+                <li>
+                  Move such a tool into the <code>sandbox_image</code>, into the workspace (a
+                  <code>.venv/</code>, <code>node_modules/.bin</code>), or under a declared
+                  <code>setup_paths</code> entry outside the refused ones.
+                </li>
+                <li>
+                  Environment variables setup exported never cross: call a tool off the default path
+                  by its full path, or add it to the path in <code>verify_commands</code>.
+                </li>
+                <li>
+                  On the sbx driver, which runs as <code>agent</code>, the user site is
+                  <code>/home/agent/.local/lib</code>.
+                </li>
+                <li>
+                  Setup costs a second container start and one archive out and in, capped at 2 GiB.
+                </li>
+              </ul>
+              <p class="refs">
+                Refs:
+                <code
+                  >docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md</code
+                >
+                (Consequences)
+              </p>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-scope"
+              >
+                Scope
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-scope">
+              <ul>
+                <li>
+                  It applies to the implement Stage and the Review response, the Stages that take a
+                  Sandbox image (<code>cli/src/stage/implement.mjs:55</code>,
+                  <code>cli/src/stage/review-response.mjs:73</code>).
+                </li>
+                <li>ADR 0047 was decided on 2026-12-03 and amends the Setup point of ADR 0025.</li>
+                <li>
+                  Not the <code>claude-code-action</code> path: there
+                  <code>setup_commands</code> run on the runner, and none of this applies
+                  (<code>.github/workflows/agent-implement-reusable.yml:91</code>,
+                  <code>.github/workflows/agent-review-response-reusable.yml:95</code>).
+                </li>
+                <li>
+                  Not the Deep scan: its setup phase runs in the scan's own container, and ADR 0047
+                  does not cover it (<code>cli/src/deep-scan/lifecycle.mjs:293-296</code>).
+                </li>
+                <li>
+                  Not the rest of the sandbox: network isolation, the relay and the model proxy are
+                  on <a href="launcher-sandbox.html">The Launcher's sandbox</a>.
+                </li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-simple"
+              >
+                Simplifications
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-simple">
+              <ul>
+                <li>
+                  The seven things setup writes in the story are an example; each rule is cited.
+                </li>
+                <li>
+                  The stage shows the Docker runtimes' commands; Docker Sandboxes takes the same
+                  steps with <code>sbx</code> (see Two runtimes).
+                </li>
+                <li>
+                  Setup's egress route (a relay and a host-side proxy) is shown as a state of the
+                  setup container, not drawn.
+                </li>
+                <li>
+                  Setup runs as the Sandbox image's user: root on the kit's image and the node and
+                  python images.
+                </li>
+                <li>The sandbox section is a model of the path rules, not the Launcher.</li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="ref-panel">
+            <h3>
+              <button
+                class="ref-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="ref-records"
+              >
+                What each zone holds
+              </button>
+            </h3>
+            <div class="ref-body" id="ref-records">
+              <!-- records:start -->
+              <!--RECORDS-->
+              <!-- records:end -->
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <aside
+      id="inspector"
+      class="inspector"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="insp-title"
+      hidden
+    >
+      <div class="insp-head">
+        <h2 id="insp-title">Details</h2>
+        <button id="insp-close" class="t" type="button">Close</button>
+      </div>
+      <div class="insp-body" id="insp-body"></div>
+    </aside>
+
+    <script type="application/json" id="setup-handoff-data">
+      /*DATA*/
+    </script>
+    <script type="application/json" id="setup-handoff-manifest">
+      /*MANIFEST*/
+    </script>
+    <script type="application/json" id="citation-anchors">
+      /*ANCHORS*/
+    </script>
+    <script>
+      /*RUNTIME*/
+    </script>
+  </body>
+</html>

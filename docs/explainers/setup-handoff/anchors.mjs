@@ -1,0 +1,187 @@
+// Citation anchors for the setup handoff page (the explainer skill's ANCHORS.md, Level 2).
+// anchors.json holds, for every `file:line` the page cites, the text that line must have, so a
+// check compares content, not just that the line exists.
+//
+//   node docs/explainers/setup-handoff/anchors.mjs              report every problem
+//   node docs/explainers/setup-handoff/anchors.mjs --relocate   move citations whose text moved
+//   node docs/explainers/setup-handoff/anchors.mjs --add        anchor new citations from the tree
+//
+// --relocate is for a citation whose text is unchanged but sits on other lines now: it finds the
+// anchored text once in the file, rewrites the line numbers in data.mjs, build.mjs and page.html, and re-keys
+// the anchor. Text that changed is never relocated: the claim has to be read again.
+// --add writes an anchor from the line as it is now. Read the line against what the page says
+// before you commit it: an anchor copied from a wrong line keeps a wrong citation green.
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import {
+  anchorFromTree,
+  anchorProblems,
+  linesOf,
+  norm,
+  parseKey,
+  REPO_ROOT,
+} from "../../../scripts/explainer-anchors.mjs";
+
+export {
+  anchorFromTree,
+  anchorProblems,
+  citationsOf,
+  parseKey,
+} from "../../../scripts/explainer-anchors.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const ROOT = REPO_ROOT;
+export const ANCHORS_FILE = join(here, "anchors.json");
+
+/**
+ * Where an anchor's text is now, or null. The start line must have the anchored text and, for a
+ * range, the end line its end text with the range's length unchanged (else the first end after
+ * the start). Of several places that fit, the one nearest the cited line wins; a tie is null.
+ */
+export function relocation(key, a, shift = 0) {
+  const { start: cited, end: citedEnd } = parseKey(key);
+  // `shift` is how far a neighbouring citation moved: the place it predicts is preferred.
+  const start = cited + shift;
+  const end = citedEnd + shift;
+  const lines = linesOf(a.file).map(norm);
+  const fits = [];
+  lines.forEach((l, i) => {
+    if (l !== a.start) return;
+    const s = i + 1;
+    if (end === start) return fits.push([s, s]);
+    if (lines[s + (end - start) - 1] === a.end) return fits.push([s, s + (end - start)]);
+  });
+  if (!fits.length && end > start) {
+    const starts = lines.flatMap((l, i) => (l === a.start ? [i + 1] : []));
+    if (starts.length === 1) {
+      const e = lines.findIndex((l, i) => i >= starts[0] && l === a.end);
+      if (e >= 0) fits.push([starts[0], e + 1]);
+    }
+  }
+  if (!fits.length) return null;
+  fits.sort((x, y) => Math.abs(x[0] - start) - Math.abs(y[0] - start));
+  if (fits.length > 1 && Math.abs(fits[0][0] - start) === Math.abs(fits[1][0] - start)) return null;
+  const [s, e] = fits[0];
+  return e > s ? `${a.file}:${s}-${e}` : `${a.file}:${s}`;
+}
+
+/**
+ * Rewrite citations in data.mjs, build.mjs and page.html in one pass, so a citation that moved is never
+ * moved twice: `${CONST}:a-b, :c` and `path:a-b, :c`. `moves` maps old keys to new ones.
+ * Returns the old keys that were rewritten.
+ */
+function rewriteSources(moves, consts) {
+  const done = new Set();
+  if (!moves.size) return done;
+  const files = [...new Set([...moves.keys()].map((k) => parseKey(k).file))];
+  const byName = Object.fromEntries(Object.entries(consts).filter(([, f]) => files.includes(f)));
+  const names = Object.keys(byName);
+  const literal = files.map((f) => f.replace(/[.]/g, "\\.")).join("|");
+  const tail = String.raw`(?<spec>\d+(?:-\d+)?)(?<rest>(?:, :\d+(?:-\d+)?)*)`;
+  const head = names.length
+    ? String.raw`(?:\$\{(?<name>${names.join("|")})\}:|(?<![\w./-])(?<file>${literal}):)`
+    : String.raw`(?<![\w./-])(?<file>${literal}):`;
+  const re = new RegExp(head + tail, "g");
+  const move = (file, spec) => {
+    const to = moves.get(`${file}:${spec}`);
+    if (!to) return spec;
+    done.add(`${file}:${spec}`);
+    return to.slice(file.length + 1);
+  };
+  for (const src of ["data.mjs", "build.mjs", "page.html"]) {
+    const path = join(here, src);
+    const text = readFileSync(path, "utf8").replace(re, (...args) => {
+      const g = args.at(-1);
+      const file = g.name ? byName[g.name] : g.file;
+      const lead = g.name ? "${" + g.name + "}:" : `${file}:`;
+      return (
+        lead +
+        move(file, g.spec) +
+        g.rest.replace(/:(\d+(?:-\d+)?)/g, (_, s) => ":" + move(file, s))
+      );
+    });
+    writeFileSync(path, text);
+  }
+  return done;
+}
+
+async function main() {
+  const { html } = await import(pathToFileURL(join(here, "build.mjs")).href + `?t=${Date.now()}`);
+  const anchors = JSON.parse(readFileSync(ANCHORS_FILE, "utf8"));
+  const problems = anchorProblems(html, anchors);
+  if (process.argv.includes("--add")) {
+    const added = problems.filter((p) => p.kind === "no-anchor").map((p) => p.key);
+    for (const key of added) anchors.anchors[key] = anchorFromTree(key);
+    for (const p of problems.filter((p) => p.kind === "orphan")) delete anchors.anchors[p.key];
+    anchors.anchors = Object.fromEntries(
+      Object.entries(anchors.anchors).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    writeFileSync(ANCHORS_FILE, JSON.stringify(anchors, null, 2) + "\n");
+    for (const key of added) console.log(`added ${key}: ${JSON.stringify(anchors.anchors[key])}`);
+    console.log(`${added.length} added. Read each against the page's claim before committing.`);
+    return;
+  }
+  if (process.argv.includes("--relocate")) {
+    const { P } = await import(pathToFileURL(join(here, "data.mjs")).href);
+    let left = 0;
+    const moves = new Map();
+    const moved = problems.filter((p) => p.kind === "moved");
+    for (const p of moved) {
+      const to = relocation(p.key, anchors.anchors[p.key]);
+      if (to) moves.set(p.key, to);
+    }
+    // A tie is broken by the shift of the nearest citation in the same file that did move.
+    for (const p of moved.filter((p) => !moves.has(p.key))) {
+      const { file, start } = parseKey(p.key);
+      const near = [...moves]
+        .map(([f, t]) => [parseKey(f), parseKey(t)])
+        .filter(([f]) => f.file === file)
+        .sort(([x], [y]) => Math.abs(x.start - start) - Math.abs(y.start - start))[0];
+      const to = near && relocation(p.key, anchors.anchors[p.key], near[1].start - near[0].start);
+      if (to) moves.set(p.key, to);
+      else {
+        console.log(`by hand: ${p.text}`);
+        left++;
+      }
+    }
+    // A target another citation already holds, and that does not move away, would merge two claims.
+    const staying = new Set(Object.keys(anchors.anchors).filter((k) => !moves.has(k)));
+    for (const [from, to] of moves)
+      if (staying.has(to)) {
+        console.log(`by hand (${to} is cited already): ${from}`);
+        moves.delete(from);
+        left++;
+      }
+    const done = rewriteSources(moves, P);
+    const next = {};
+    for (const [key, a] of Object.entries(anchors.anchors)) {
+      if (moves.has(key) && done.has(key)) {
+        next[moves.get(key)] = a;
+        console.log(`moved ${key} -> ${moves.get(key)}`);
+      } else {
+        if (moves.has(key)) {
+          console.log(`by hand (not found in the sources): ${key}`);
+          left++;
+        }
+        next[key] = a;
+      }
+    }
+    anchors.anchors = Object.fromEntries(
+      Object.entries(next).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    writeFileSync(ANCHORS_FILE, JSON.stringify(anchors, null, 2) + "\n");
+    console.log(
+      left
+        ? `${left} left to fix by hand; then rebuild.`
+        : "Now rebuild: node docs/explainers/setup-handoff/build.mjs",
+    );
+    return;
+  }
+  for (const p of problems) console.log(p.text);
+  console.log(problems.length ? `${problems.length} problems` : "every citation holds");
+  process.exitCode = problems.length ? 1 : 0;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
