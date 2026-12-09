@@ -262,6 +262,41 @@ def test_the_fallback_to_the_action_warns_of_the_documented_level() -> None:
     assert "Support Level" not in r.stdout + r.summary
 
 
+def run_direct_publish(
+    publisher: str | None, expected_hash: str, *, publish_exit: int = 0, kind: str = ""
+) -> subprocess.CompletedProcess:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        if publisher is not None:
+            (root / "plan-comment.mjs").write_text(publisher, encoding="utf-8", newline="\n")
+        (root / "agent-plan.md").write_text("## Agent plan\nExample plan.\n", encoding="utf-8")
+        output = root / "github_output"
+        output.touch()
+        script = root / "step.sh"
+        fakes = (
+            'node() { echo "publisher called"; '
+            'if [ -n "$PUBLISH_KIND" ]; then echo "kind=$PUBLISH_KIND" >> "$GITHUB_OUTPUT"; fi; '
+            'return "$PUBLISH_EXIT"; }\n'
+            'gh() { printf "gh called: %s\\n" "$*"; }\n'
+        )
+        publish = step("Post trusted plan comment")
+        script.write_text(fakes + publish["run"], encoding="utf-8", newline="\n")
+        env = {
+            **os.environ,
+            **dict.fromkeys(publish["env"], "test"),
+            "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_OUTPUT": output.as_posix(),
+            "PUBLISHER_SHA256": expected_hash,
+            "PUBLISH_EXIT": str(publish_exit),
+            "PUBLISH_KIND": kind,
+            "RUNNER_TEMP": root.as_posix(),
+            "GITHUB_WORKSPACE": root.as_posix(),
+        }
+        return subprocess.run(
+            [bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False
+        )
+
+
 def test_direct_publish_checks_the_staged_publisher_before_writing() -> None:
     good = hashlib.sha256(b"trusted publisher\n").hexdigest()
     for contents, expected_hash, publishes in (
@@ -270,33 +305,25 @@ def test_direct_publish_checks_the_staged_publisher_before_writing() -> None:
         (None, good, False),
         ("trusted publisher\n", "", False),
     ):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            if contents is not None:
-                (root / "plan-comment.mjs").write_text(contents, encoding="utf-8", newline="\n")
-            (root / "agent-plan.md").write_text("## Agent plan\nExample plan.\n", encoding="utf-8")
-            script = root / "step.sh"
-            script.write_text(
-                'node() { echo "publisher called"; }\ngh() { echo "gh called"; }\n'
-                + step("Post trusted plan comment")["run"],
-                encoding="utf-8",
-                newline="\n",
-            )
-            env = {
-                **os.environ,
-                **dict.fromkeys(step("Post trusted plan comment")["env"], "test"),
-                "PUBLISHER_SHA256": expected_hash,
-                "RUNNER_TEMP": root.as_posix(),
-                "GITHUB_WORKSPACE": root.as_posix(),
-            }
-            result = subprocess.run(
-                [bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False
-            )
-            assert result.returncode == (0 if publishes else 1), result.stdout + result.stderr
-            assert ("publisher called" in result.stdout) is publishes
+        result = run_direct_publish(contents, expected_hash)
+        assert result.returncode == (0 if publishes else 1), result.stdout + result.stderr
+        assert ("publisher called" in result.stdout) is publishes
+        assert "gh called" not in result.stdout
+        if not publishes:
+            assert "Plan publisher integrity check failed" in result.stdout
+
+
+def test_direct_publish_reports_failure_only_if_no_result_comment_was_posted() -> None:
+    publisher = "trusted publisher\n"
+    expected_hash = hashlib.sha256(publisher.encode()).hexdigest()
+    for kind in ("", "plan", "questions"):
+        result = run_direct_publish(publisher, expected_hash, publish_exit=1, kind=kind)
+        assert result.returncode == 1, result.stdout + result.stderr
+        if not kind:
+            assert "gh called: issue comment test --repo o/r" in result.stdout
+            assert "Planner failed: the result could not be published." in result.stdout
+        else:
             assert "gh called" not in result.stdout
-            if not publishes:
-                assert "Plan publisher integrity check failed" in result.stdout
 
 
 def test_a_run_without_the_publish_script_fails_before_the_agent() -> None:

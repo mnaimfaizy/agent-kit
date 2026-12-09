@@ -625,9 +625,16 @@ jobs:
               --body "Planner failed: no plan was written. See the workflow run for detail."
             exit 1
           fi
+          publish_exit=0
           node "$PUBLISHER" publish --issue "$ISSUE" --marker "$MARKER" --result "$PLAN" \
             "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT" \
-            "--ready-for-human=$READY_FOR_HUMAN" "--wontfix=$WONTFIX"
+            "--ready-for-human=$READY_FOR_HUMAN" "--wontfix=$WONTFIX" || publish_exit=$?
+          # The publisher writes kind only after GitHub accepts the comment.
+          if [ "$publish_exit" -ne 0 ] && ! grep -qxE 'kind=(plan|questions)' "$GITHUB_OUTPUT"; then
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
+              --body "Planner failed: the result could not be published. See the workflow run for detail before retrying Plan."
+          fi
+          exit "$publish_exit"
 
       - name: Install gVisor (pinned, checksum-verified)
         if: steps.path.outputs.launcher == 'true'
