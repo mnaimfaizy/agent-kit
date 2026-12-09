@@ -2047,7 +2047,7 @@ below it, @priya's older comment, ending handed off to @sam</pre>
                 <pre>board.html (on Sam's machine only): Sam's own Delegations, from Sam's run folder
 link: Shared Board → https://&lt;repo&gt;/issues/400 (GitLab: /-/issues/400)</pre>
                 <p>It never reads the tracker. A wait on a teammate's ticket shows on its card as Parked on #&lt;n&gt; (@&lt;login&gt;), never in Needs you. The page stays on the machine: it holds private Activity Logs and is never hosted.</p>
-                <p class="refs">Refs: <code>skills/orchestrate/RUN.md:162</code>, <code>skills/orchestrate/RUN.md:160</code>, <code>skills/orchestrate/pages/board.mjs:609-611</code>, <code>skills/orchestrate/records.mjs:2536-2541</code></p>
+                <p class="refs">Refs: <code>skills/orchestrate/RUN.md:162</code>, <code>skills/orchestrate/RUN.md:160</code>, <code>skills/orchestrate/RUN.md:156</code>, <code>skills/orchestrate/RUN.md:163</code>, <code>skills/orchestrate/pages/board.mjs:609-611</code>, <code>skills/orchestrate/records.mjs:2536-2541</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="see-4">
@@ -4152,7 +4152,7 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
      "caption": "A teammate opens spec #400 on GitHub: each ticket's assignee and label.",
      "delta": [],
      "same": [
-      "team: "
+      "· team: "
      ],
      "refs": [
       "docs/adr/0014-a-team-runs-shared-board-is-one-single-writer-row-per-ticket.md:23",
@@ -4189,11 +4189,13 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
      "caption": "Sam's board.html links to the spec issue; it copies no teammate's row.",
      "delta": [],
      "same": [
-      "#402 running"
+      "#403 running, picked up"
      ],
      "refs": [
       "skills/orchestrate/RUN.md:162",
       "skills/orchestrate/RUN.md:160",
+      "skills/orchestrate/RUN.md:156",
+      "skills/orchestrate/RUN.md:163",
       "skills/orchestrate/pages/board.mjs:609-611",
       "skills/orchestrate/records.mjs:2536-2541"
      ],
@@ -4867,6 +4869,10 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
   "skills/orchestrate/RUN.md:162": {
    "file": "skills/orchestrate/RUN.md",
    "start": "- **Team Run and closed runs.** In a Team Run the board links to the Shared Board, on the spec's issue, and does not copy it: teammates' state has one source ([TEAM.md](TEAM.md#the-shared-board)). Once the run is closed, it links to the run's page in the dashboard (`\u003crun_dir>/dashboard.html`), once `--dashboard` has built it."
+  },
+  "skills/orchestrate/RUN.md:163": {
+   "file": "skills/orchestrate/RUN.md",
+   "start": "- **Never hosted.** The drawer shows the Activity Logs, which are private prose, so the page says it holds them, with a \"private file\" marker in its header, and carries every credential of the environment redacted. It stays on the machine: a hosted board would be an upload, with its disclosure, and none exists. Do not share the file."
   },
   "skills/orchestrate/RUN.md:205": {
    "file": "skills/orchestrate/RUN.md",

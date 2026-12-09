@@ -108,6 +108,10 @@
       "file": "skills/orchestrate/RUN.md",
       "start": "- **Team Run and closed runs.** In a Team Run the board links to the Shared Board, on the spec's issue, and does not copy it: teammates' state has one source ([TEAM.md](TEAM.md#the-shared-board)). Once the run is closed, it links to the run's page in the dashboard (`<run_dir>/dashboard.html`), once `--dashboard` has built it."
     },
+    "skills/orchestrate/RUN.md:163": {
+      "file": "skills/orchestrate/RUN.md",
+      "start": "- **Never hosted.** The drawer shows the Activity Logs, which are private prose, so the page says it holds them, with a \"private file\" marker in its header, and carries every credential of the environment redacted. It stays on the machine: a hosted board would be an upload, with its disclosure, and none exists. Do not share the file."
+    },
     "skills/orchestrate/RUN.md:205": {
       "file": "skills/orchestrate/RUN.md",
       "start": "- **Newly assigned to this teammate.** An open ticket of the spec whose single assignee is now this teammate, and that this run does not hold (not on its board, or there only as `dropped`), is never added silently. It is shown as an **amended Dispatch Plan** for just those tickets: a row each, as [TEAM.md](TEAM.md#the-dispatch-plan) gives the plan's rows, with its wave and what it is parked on, and, for a ticket handed off to this teammate, `picked up from @<previous> at <branch>@<head>`, read as [TEAM.md](TEAM.md#picking-up-a-handed-off-ticket) says. It changes neither the run's landing, its Decision authority nor its approved routine writes, which cover the added tickets. It needs its own \"go\": until then nothing is spawned and nothing is written on those tickets, and the rest of the run goes on. On \"go\", they join the board as `planned` or `parked`, and their first row write follows; on a no, they stay out of the run, and the board says so."

@@ -1382,7 +1382,7 @@ export const DATA = {
           actor: "person",
           caption: "A teammate opens spec #400 on GitHub: each ticket's assignee and label.",
           delta: [],
-          same: ["team: "],
+          same: ["· team: "],
           refs: [ADR14 + ":23", TEAM + ":82"],
           detail: {
             shape:
@@ -1410,8 +1410,15 @@ export const DATA = {
           actor: "local",
           caption: "Sam's board.html links to the spec issue; it copies no teammate's row.",
           delta: [],
-          same: ["#402 running"],
-          refs: [RUN + ":162", RUN + ":160", BOARD + ":609-611", REC + ":2536-2541"],
+          same: ["#403 running, picked up"],
+          refs: [
+            RUN + ":162",
+            RUN + ":160",
+            RUN + ":156",
+            RUN + ":163",
+            BOARD + ":609-611",
+            REC + ":2536-2541",
+          ],
           detail: {
             shape:
               "board.html (on Sam's machine only): Sam's own Delegations, from Sam's run folder\nlink: Shared Board → https://<repo>/issues/400 (GitLab: /-/issues/400)",
