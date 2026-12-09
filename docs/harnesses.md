@@ -65,6 +65,15 @@ A Stage's effort is written in its harness's own words and passed through as it 
 - A Stage's own effort (`AGENT_KIT_<STAGE>_EFFORT`, or `deep-scan --effort`) that the harness does not accept, or any effort on a harness with no effort setting, fails the run before the agent starts.
 - An effort inherited from `AGENT_KIT_EFFORT` that the harness does not accept is dropped, with a line in the log, and the Stage runs on the model's own default. The reusable workflows tell the two apart by reading both variables: it is inherited when the Stage's own variable is unset and the `effort` input equals `AGENT_KIT_EFFORT`.
 
+## Claude Code
+
+On the Launcher, Claude Code (`claude-code`) runs with its own web tools (`WebFetch`, `WebSearch`) off. What else it holds depends on the credential:
+
+- **Subscription token** (`claude_code_oauth_token`). `Bash`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `TodoWrite` and `Agent`. It may start **sub-agents**, the built-in ones included: at most three at once, one level deep (a sub-agent starts none), none in the background, with the web tools refused to them as to the agent. A sub-agent definition in the copy's `.claude/agents/` is not loaded.
+- **API key** (`anthropic_api_key`). The run uses `--bare`, which discovers no `CLAUDE.md` and no skills, so those reach the agent only through its brief. `--bare` also leaves it `Bash`, `Read` and `Edit` alone: **no sub-agent**, and no `Write`, `Glob`, `Grep` or `TodoWrite`. A Stage's brief says what to do without a sub-agent.
+
+A run's turn limit counts the agent's own turns, not its sub-agents'; the wall clock and the model proxy's token cap bound both.
+
 ## Cursor CLI
 
 Cursor became **Grok Build** on 2026-11-30. The kit runs the **legacy Cursor CLI** (`cursor-agent`, dated versions like `2026.12.02-8b70b6c`), which keeps its name, key and hosts; it does not run xAI's `grok` 2.x CLI (versions `2.…`), which takes another key, other flags and other hosts ([research note](research/cursor-grok-build.md)).

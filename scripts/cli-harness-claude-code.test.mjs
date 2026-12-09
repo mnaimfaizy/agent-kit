@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import { AGENT_TOOLS, agentScript, WEB_TOOLS } from "../cli/src/deep-scan/agent.mjs";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
 import { layerDockerfile, pinnedHarnessImage } from "../cli/src/harness/install-layer.mjs";
+import { MAX_IN_FLIGHT } from "../cli/src/model-proxy/core.mjs";
 
 const PARTS = [
   "identity",
@@ -30,7 +31,18 @@ const REQUEST = {
   maxTurns: 200,
 };
 
-const TOOLS = "Bash,Read,Write,Edit,Glob,Grep";
+const TOOLS = "Bash,Read,Write,Edit,Glob,Grep,Agent,TodoWrite";
+
+/** What the sandbox's environment holds beside the credential (#785). */
+const ENV = [
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+  // No background task, at most three sub-agents at once, none below the first
+  // level, and TodoWrite rather than the Task tools that replaced it.
+  "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+  "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=3",
+  "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1",
+  "CLAUDE_CODE_ENABLE_TASKS=0",
+];
 
 const PINNED_IMAGE = /^ghcr\.io\/mnaimfaizy\/agent-kit-sandbox-claude-code@sha256:[0-9a-f]{64}$/;
 const IMAGE = `ghcr.io/o/h@sha256:${"c".repeat(64)}`;
@@ -42,7 +54,7 @@ const SETTINGS = {
     DISABLE_AUTOUPDATER: "1",
   },
   permissions: {
-    allow: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"],
+    allow: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "TodoWrite"],
     deny: ["WebFetch", "WebSearch"],
   },
 };
@@ -142,10 +154,7 @@ describe("the Claude Code launch plan with an API key", () => {
         ],
         stdin: { file: "/agent-kit/in/brief.md" },
         files: [],
-        env: [
-          "ANTHROPIC_API_KEY=agent-kit-deep-scan-placeholder",
-          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-        ],
+        env: ["ANTHROPIC_API_KEY=agent-kit-deep-scan-placeholder", ...ENV],
       },
     );
   });
@@ -195,12 +204,18 @@ describe("the Claude Code launch plan with a subscription token", () => {
         ],
         stdin: { file: "/agent-kit/in/brief.md" },
         files: [],
-        env: [
-          "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-agent-kit-deep-scan-placeholder",
-          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-        ],
+        env: ["CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-agent-kit-deep-scan-placeholder", ...ENV],
       },
     );
+  });
+});
+
+describe("the sub-agent cap", () => {
+  it("leaves the agent a request of its own among the model proxy's in flight", () => {
+    const cap = claudeCode(REQUEST)
+      .launch.env.find((v) => v.startsWith("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS="))
+      .split("=")[1];
+    assert.ok(Number(cap) >= 1 && Number(cap) < MAX_IN_FLIGHT, `${cap} of ${MAX_IN_FLIGHT}`);
   });
 });
 
@@ -216,14 +231,26 @@ describe("the run's caller key in the plan", () => {
       const fixed = claudeCode({ ...REQUEST, credentialKind });
       assert.equal(plan.credentials.accepted[credentialKind].placeholder, callerKey);
       assert.deepEqual(plan.credentials.accepted[other], fixed.credentials.accepted[other]);
-      assert.deepEqual(plan.launch.env, [
-        `${variable}=${callerKey}`,
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-      ]);
+      assert.deepEqual(plan.launch.env, [`${variable}=${callerKey}`, ...ENV]);
       assert.deepEqual(plan.launch.argv, fixed.launch.argv, "never on the command line");
       assert.deepEqual(claudeCode({ ...REQUEST, credentialKind }), fixed, "one run's key only");
     });
   }
+});
+
+describe("docs/harnesses.md's copy of the tool list", () => {
+  const doc = readFileSync(new URL("../docs/harnesses.md", import.meta.url), "utf8");
+  const section = doc.split("\n## Claude Code")[1].split("\n## ")[0];
+  const named = (text) => [...text.matchAll(/`([A-Za-z]+)`/g)].map((m) => m[1]).sort();
+
+  it("lists the tools the adapter asks for, no more and no fewer", () => {
+    const [, listed] = /\(`claude_code_oauth_token`\)\. ([^.]*)\./.exec(section) ?? [];
+    assert.deepEqual(named(listed ?? ""), [...AGENT_TOOLS].sort());
+  });
+
+  it("names both web tools as off", () => {
+    for (const tool of WEB_TOOLS) assert.ok(section.includes(`\`${tool}\``), tool);
+  });
 });
 
 describe("the Claude Code adapter starts nothing", () => {

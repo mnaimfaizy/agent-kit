@@ -154,8 +154,9 @@ export function buildReviewBrief(f) {
     "and read the diff and log files.",
     "",
     "This is a one-shot CI run: ending your turn ends the run. Run any",
-    "subagents in the foreground and wait for their results. Do not stop",
-    "until the result file holds the whole review.",
+    "subagents in the foreground and wait for their results.",
+    "Without a subagent tool, run the three axes one after another yourself.",
+    "Do not stop until the result file holds the whole review.",
     "",
   ].join("\n");
   const spec = f.spec

@@ -870,8 +870,9 @@ jobs:
             echo "and read the diff and log files."
             echo
             echo "This is a one-shot CI run: ending your turn ends the run. Run any"
-            echo "subagents in the foreground and wait for their results. Do not stop"
-            echo "until the result file holds the whole review."
+            echo "subagents in the foreground and wait for their results."
+            echo "Without a subagent tool, run the three axes one after another yourself."
+            echo "Do not stop until the result file holds the whole review."
             echo
             cat <<'LAUNCHER_RULES'
           The result file takes the place of the skill's report: its three axes

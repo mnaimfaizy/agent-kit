@@ -346,13 +346,13 @@ describe("the repository is copied in, never mounted, and only the listed inputs
         assert.doesNotMatch(a, /docker\.sock|\/home\/me|\.ssh|\.aws|gcloud|AWS_PROFILE/);
       }
       // The only variables set in the sandbox are the setup proxy's, and the
-      // agent's placeholder key and traffic switch.
+      // agent's placeholder key, traffic switch and tool settings.
       args.forEach((a, i) => {
         if (a === "--env" || a === "-e") {
           assert.match(
             args[i + 1],
             new RegExp(
-              `^(HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy)=|^ANTHROPIC_API_KEY=${PLACEHOLDER}-[0-9a-f]{48}$|^CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1$`,
+              `^(HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy)=|^ANTHROPIC_API_KEY=${PLACEHOLDER}-[0-9a-f]{48}$|^CLAUDE_CODE_(DISABLE_NONESSENTIAL_TRAFFIC=1|DISABLE_BACKGROUND_TASKS=1|MAX_CONCURRENT_SUBAGENTS=3|MAX_SUBAGENT_SPAWN_DEPTH=1|ENABLE_TASKS=0)$`,
             ),
           );
         }

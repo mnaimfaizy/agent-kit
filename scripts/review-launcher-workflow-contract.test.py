@@ -9,6 +9,7 @@ Two seams: the workflow parsed as YAML, and a step's own script, run under bash.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +22,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "agent-review-reusable.yml"
 AUDIT = ROOT / ".github" / "workflows" / "security-audit-reusable.yml"
 CALLER = ROOT / "examples" / "plan-implement-review-caller.yml"
 LAUNCH = "Run code review (agent-kit stage review)"
+FALLBACK = "Without a subagent tool, run the three axes one after another yourself."
 ON_LAUNCHER = "steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher == 'true'"
 OFF_LAUNCHER = "steps.path.outputs.launcher != 'true'"
 ACTION_STEPS = (
@@ -288,6 +290,24 @@ def test_a_consumer_has_no_stage_file_to_wait_for() -> None:
     # The wait for the trusted commit's review Stage is Agent-kit's own repository's alone.
     assert run_choice("claude-code", False, kit=False) == "launcher=true\n"
     assert run_choice("claude-code", False, kit=True) == "launcher=false\n"
+
+
+def said(source: str) -> str:
+    """The prose of a brief's source: its echoed or listed strings, joined."""
+    return " ".join(re.findall(r'^\s*(?:echo )?"(.*)",?$', source, re.M))
+
+
+def test_every_review_brief_says_the_one_line_for_a_run_without_subagents() -> None:
+    # A Claude Code run on an API key has no sub-agent tool, and nor do other
+    # harnesses (#785).
+    run = next(s["run"] for s in steps() if "launcher_brief()" in s.get("run", ""))
+    workflow_brief = run.split("launcher_brief() {")[1].split("LAUNCHER_RULES")[0]
+    for name, source in (
+        ("the reusable's launcher_brief", workflow_brief),
+        ("the Factory's brief", (ROOT / "cli/src/factory/review/brief.mjs").read_text(encoding="utf-8")),
+        ("the Launcher's preamble", (ROOT / "cli/src/stage/review.mjs").read_text(encoding="utf-8")),
+    ):
+        assert FALLBACK in said(source), name
 
 
 if __name__ == "__main__":
