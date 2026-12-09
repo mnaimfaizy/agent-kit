@@ -652,7 +652,7 @@ ${holdList}
             <li>That config is Phase 0 or 1; the Kill switch, which this page cannot read, decides which. ${refs([RO + ":16-18", RO + ":54-64", CFG + ":4", CFG + ":52"])}</li>
             <li>A config with neither key (the code defaults ${c("high")} and ${c("off")}) matches no phase, because no phase has ${c("merge.mode")} ${c("off")}. ${refs([RO + ":16-36", ST + ":58", ST + ":60"])}</li>
             <li>The Dispatcher's cron is ${c("*/15 * * * *")} in agent-kit's workflow and in the example. ${refs([WF + ":20-21", "examples/factory/factory-dispatcher.yml:19-20"])}</li>
-            <li>${c("agent-kit doctor")} checks the Factory's files and setup, and ${c("factory setup")} ends with a read-only "Still to set" list of missing Stage credentials. ${refs(["cli/src/factory/setup/still-to-set.mjs:27", "cli/src/factory/setup/still-to-set.mjs:1-10"])}</li>
+            <li>${c("agent-kit doctor")} checks the Factory's files and setup, and ${c("factory setup")} ends with a read-only "Still to set" list of missing Stage credentials. ${refs(["cli/src/factory/setup/still-to-set.mjs:28", "cli/src/factory/setup/still-to-set.mjs:1-10"])}</li>
           </ul>`,
   ),
   panel(

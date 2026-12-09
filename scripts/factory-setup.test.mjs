@@ -65,6 +65,8 @@ function fakeGitHub({
     orgVariables: new Set(),
     orgSecrets: new Set(),
     orgUnreadable: false,
+    // The Threat pack on the default branch (#804): the paths `GET contents` finds; null: it cannot be read.
+    pack: new Set(["security/threat-model.md", "security/findings-ledger.md"]),
   };
   const calls = [];
   const secretMap = (key) => {
@@ -170,6 +172,13 @@ function fakeGitHub({
         return ok();
       }
       const path = args.find((x, i) => i > 0 && /^(repos|app-manifests)\//.test(x));
+      const contents = /^repos\/acme\/app\/contents\/([^?]+)\?ref=trunk$/.exec(path ?? "");
+      if (method === "GET" && contents) {
+        if (state.pack === null) return fail("gh: Resource not accessible (HTTP 403)");
+        return state.pack.has(contents[1])
+          ? ok(JSON.stringify({ type: "file", path: contents[1] }))
+          : fail("gh: Not Found (HTTP 404)");
+      }
       const listed = /^repos\/acme\/app\/actions\/(secrets|variables)$/.exec(path ?? "");
       if (method === "GET" && listed) {
         // What doctor reads: the names (and, for variables, their values) as jq prints them.
@@ -1344,6 +1353,38 @@ describe("factory setup ends with a list of what each Stage still lacks (#681)",
   it("says plainly that nothing is missing", async () => {
     const r = await run(repository());
     assert.match(r.list, /^Still to set: nothing\./);
+  });
+
+  it("names the Threat pack when it is not on the default branch, and only then (#804)", async () => {
+    const fake = repository();
+    fake.state.pack.delete("security/findings-ledger.md");
+    const r = await run(fake);
+    assert.match(
+      r.list,
+      /security: the Threat pack is not on trunk: security\/findings-ledger\.md \(agent-kit init --factory writes starters/,
+    );
+    assert.doesNotMatch(r.list, /security\/threat-model\.md \(/);
+    assert.match(r.list, /needs threat pack/);
+    assert.doesNotMatch((await run(repository())).list, /Threat pack is not/);
+  });
+
+  it("does not call the Threat pack missing when it could not be read (#804)", async () => {
+    const fake = repository();
+    fake.state.pack = null;
+    const r = await run(fake);
+    assert.match(r.list, /security: not checked: the Threat pack could not be read on trunk/);
+    assert.doesNotMatch(r.list, /is not on trunk/);
+  });
+
+  it("names the Threat pack on the Orchestrate engine too (#804)", async () => {
+    const fake = repository();
+    fake.state.pack.clear();
+    const r = await run(fake, { engine: "orchestrate" });
+    assert.match(
+      r.list,
+      /security: the Threat pack is not on trunk: security\/threat-model\.md, security\/findings-ledger\.md/,
+    );
+    assert.match(r.list, /Threat pack \(security\/threat-model\.md/);
   });
 
   it("says so, and guesses nothing, when the login cannot list secrets", async () => {

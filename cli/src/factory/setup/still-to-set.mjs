@@ -23,6 +23,7 @@ import { factoryStageNeeds, readHarnessFacts } from "../../checks/stages.mjs";
 import { firstLine, systemRunner } from "../../exec.mjs";
 import { createGitHub } from "../../github.mjs";
 import { openKitTag, serverFromEnv } from "../../kit-tag.mjs";
+import { threatPackStatus } from "../security/threat-pack.mjs";
 
 const HEADING = "Still to set";
 
@@ -33,9 +34,34 @@ const setLine = (name, repo) => {
 };
 
 /**
+ * The Threat pack's line (#804), from the judgement doctor's `factory-threat-pack` check makes:
+ * empty when the pack is on the trusted branch or no Factory security Stage runs here.
+ * @param {{ github: object, repo: string, defaultBranch?: string, engine: string, callers: any[] }} io
+ * @returns {string[]}
+ */
+export function threatPackLines({ github, repo, defaultBranch, engine, callers }) {
+  if (!defaultBranch) {
+    return [
+      "  security: not checked: the default branch is not known, so the Threat pack was not read",
+    ];
+  }
+  const status = threatPackStatus({ github, repo, defaultBranch, engine, callers });
+  if (!status.applies) return [];
+  if ("unknown" in status) {
+    return [
+      `  security: not checked: the Threat pack could not be read on ${status.branch} (${status.unknown})`,
+    ];
+  }
+  if (!status.missing.length) return [];
+  return [
+    `  security: the Threat pack is not on ${status.branch}: ${status.missing.join(", ")} (agent-kit init --factory writes starters; commit them before the first task, or the security Stage pauses with "needs threat pack")`,
+  ];
+}
+
+/**
  * The list, as lines of text.
  * @param {{ runner: Function, cwd: string, info: { repo: string, owner: string, ownerType?: string,
- *   host?: string, inOrganization?: boolean }, env?: Record<string, string | undefined>,
+ *   host?: string, inOrganization?: boolean, defaultBranch?: string }, env?: Record<string, string | undefined>,
  *   openTag?: typeof openKitTag }} io
  * @returns {string[]}
  */
@@ -122,6 +148,15 @@ export function stillToSet({ runner, cwd, info, env = {}, openTag = openKitTag }
     for (const problem of requirements.problems.filter((p) => /advisories_token/.test(p))) {
       lines.push(`  security: ${problem}`);
     }
+    lines.push(
+      ...threatPackLines({
+        github,
+        repo,
+        defaultBranch: info.defaultBranch,
+        engine: "workflow",
+        callers,
+      }),
+    );
     const unchecked = needs.stages.filter((s) => s.status === "unchecked");
     for (const stage of unchecked) lines.push(`  ${stage.stage}: not checked: ${stage.text}`);
     if (needs.orgNote) lines.push(`  ${needs.orgNote}`);
@@ -132,7 +167,7 @@ export function stillToSet({ runner, cwd, info, env = {}, openTag = openKitTag }
     }
     if (lines.length === 0) {
       return [
-        `${HEADING}: nothing. Each Factory Stage has its model credential, and the security Stage its advisories token.`,
+        `${HEADING}: nothing. Each Factory Stage has its model credential, and the security Stage its advisories token and the Threat pack.`,
       ];
     }
     return [
@@ -146,7 +181,7 @@ export function stillToSet({ runner, cwd, info, env = {}, openTag = openKitTag }
 
 /** The Orchestrate engine's version of the list: its keys are its environment's, checked at start-up. */
 export const ORCHESTRATE_STILL_TO_SET = [
-  `${HEADING}: on the Orchestrate engine the model keys are not repository secrets. \`factory run\` reads them from its own environment and, before its first Claim, refuses to start naming each Stage (plan, build, review, security) whose harness has no key there.`,
+  `${HEADING}: on the Orchestrate engine the model keys are not repository secrets. \`factory run\` reads them from its own environment and, before its first Claim, refuses to start naming each Stage (plan, build, review, security) whose harness has no key there. The security Stage also needs the Threat pack (security/threat-model.md and security/findings-ledger.md) on the default branch.`,
 ];
 
 /** Run as a script: print the list for the repository in the current folder. */

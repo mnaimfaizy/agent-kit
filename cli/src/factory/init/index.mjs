@@ -26,6 +26,15 @@ import {
   stageFileModes,
 } from "../../local-writes.mjs";
 import { patPermissionsSummary } from "../setup/command.mjs";
+import {
+  FACTORY_THREAT_PACK,
+  fillInLine,
+  keptLine,
+  noStartersNote,
+  SECURITY_CALLER_EXAMPLE,
+  THREAT_MODEL,
+  threatPackPathsFromCaller,
+} from "../security/threat-pack.mjs";
 import { caseCollisions } from "../../safe-paths.mjs";
 import { isReleaseTag } from "../../tags.mjs";
 import {
@@ -163,6 +172,46 @@ export function planFactoryInit({
     add(RISK_RULES_PATH, "risk rules", checkRiskRules(text(RISK_RULES_EXAMPLE)));
     add(RULESET_PATH, "ruleset", renderRuleset(answers));
 
+    // The Threat pack the security Stage reads from the default branch (#804). It is the
+    // Consumer's data (the ledger may hold findings): an existing file is kept, even with --force.
+    const kept = [];
+    const notes = [];
+    if (engine === "workflow") {
+      const caller = snap.readFile(SECURITY_CALLER_EXAMPLE);
+      const named = caller === null ? null : threatPackPathsFromCaller(caller);
+      if (
+        named &&
+        (named.threatModel !== THREAT_MODEL || named.findingsLedger !== FACTORY_THREAT_PACK[1].path)
+      ) {
+        throw new Refusal(
+          `${tag}'s ${SECURITY_CALLER_EXAMPLE} names ${named.threatModel} and ${named.findingsLedger}, ` +
+            `but this agent-kit writes the Threat pack at ${FACTORY_THREAT_PACK.map((f) => f.path).join(" and ")}. ` +
+            "Use the agent-kit release that matches that tag.",
+        );
+      }
+    }
+    const starters = FACTORY_THREAT_PACK.map((f) => ({ ...f, text: snap.readFile(f.example) }));
+    if (starters.some((f) => f.text === null)) {
+      notes.push(
+        noStartersNote(
+          tag,
+          starters.map((f) => f.path),
+        ),
+      );
+    } else {
+      for (const f of starters) {
+        checkLocalPath(root, f.path);
+        const existing = lstatOrNull(join(root, f.path));
+        if (existing && !existing.isFile()) {
+          throw new Refusal(
+            `${f.path} exists and is not a file, so init cannot write the Threat pack there.`,
+          );
+        }
+        if (existing) kept.push(f.path);
+        else writes.push({ path: f.path, bytes: Buffer.from(text(f.example), "utf8") });
+      }
+    }
+
     const codeowners = CODEOWNERS_FILES.find((p) => lstatOrNull(join(root, p)) !== null);
     const target = codeowners ?? CODEOWNERS_FILES[0];
     checkLocalPath(root, target);
@@ -172,6 +221,7 @@ export function planFactoryInit({
     const next = addCodeowners(current, answers.codeowners);
     const rewrites = next === null ? [] : [{ path: target, bytes: Buffer.from(next, "utf8") }];
 
+    if (kept.length) notes.push(keptLine(kept));
     if (conflicts.length && !force) {
       throw new Refusal(
         `${conflicts.length} path(s) init --factory would write already exist, and init does not overwrite them ` +
@@ -188,6 +238,8 @@ export function planFactoryInit({
       writes,
       rewrites,
       conflicts,
+      kept,
+      notes,
       unchanged: kit.unchanged,
       links: kit.links ?? [],
       unlinks: kit.unlinks ?? [],
@@ -345,6 +397,11 @@ export async function runFactoryInit({
     out(`Wrote ${plan.writes.length + plan.rewrites.length} file(s).`);
     const note = stageFileModes({ runner, root, writes: plan.writes });
     if (note) out(note);
+    for (const n of plan.notes) out(n);
+    if (plan.writes.some((w) => w.path === THREAT_MODEL)) {
+      out("");
+      out(fillInLine(THREAT_MODEL));
+    }
     out("");
     const failed =
       engine === "workflow"

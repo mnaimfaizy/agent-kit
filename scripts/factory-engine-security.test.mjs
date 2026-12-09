@@ -5,7 +5,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { securityStageCheck } from "../cli/src/factory/checks/security.mjs";
-import { probeAdvisoryWrite } from "../cli/src/factory/security/audit.mjs";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  FINDINGS_LEDGER,
+  probeAdvisoryWrite,
+  THREAT_MODEL,
+} from "../cli/src/factory/security/audit.mjs";
+import {
+  FACTORY_THREAT_PACK,
+  threatPackPathsFromCaller,
+} from "../cli/src/factory/security/threat-pack.mjs";
 import { PAT_PERMISSIONS } from "../cli/src/factory/setup/command.mjs";
 import { createPipelines, TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
 import {
@@ -496,7 +507,7 @@ test("a Threat pack file missing from the default branch is a threat-pack refusa
   assert.deepEqual([checks[0].state, checks[0].description], ["failure", "held for a maintainer"]);
 });
 
-test("a missing Threat pack file names both paths and the security setup, never init", async () => {
+test("a missing Threat pack file names both paths, and points at init --factory, doctor and the security page (#804)", async () => {
   const { go, calls, logs } = run({ files: { "security/threat-model.md": null } });
   await go();
   assert.equal(
@@ -506,7 +517,40 @@ test("a missing Threat pack file names both paths and the security setup, never 
   const line = logs.find((l) => /Threat pack/.test(l));
   assert.match(line, /security\/threat-model\.md and security\/findings-ledger\.md/);
   assert.match(line, /docs\/factory\/security\.md/);
-  assert.doesNotMatch(line, /run init/);
+  assert.match(line, /agent-kit init --factory. writes starters/);
+  assert.match(line, /factory-threat-pack/);
+  assert.doesNotMatch(line, /never writes/);
+});
+
+test("the Callers and the engine name one Threat pack, the one init --factory writes (#804)", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const paths = FACTORY_THREAT_PACK.map((f) => f.path);
+  assert.deepEqual(paths, [THREAT_MODEL, FINDINGS_LEDGER]);
+  assert.deepEqual(paths, ["security/threat-model.md", "security/findings-ledger.md"]);
+  for (const file of [
+    ".github/workflows/factory-security.yml",
+    "examples/factory/factory-security.yml",
+  ]) {
+    const named = threatPackPathsFromCaller(readFileSync(join(root, file), "utf8"));
+    assert.deepEqual(named, { threatModel: THREAT_MODEL, findingsLedger: FINDINGS_LEDGER }, file);
+  }
+  // ... and each starter is shipped in the Kit's own examples.
+  for (const f of FACTORY_THREAT_PACK)
+    assert.ok(readFileSync(join(root, f.example), "utf8"), f.example);
+});
+
+test("threatPackPathsFromCaller reads quoted, unquoted and commented values, and gives null for none", () => {
+  const caller = (a, b) =>
+    `    with:\n      threat_model_path: ${a}\n      findings_ledger_path: ${b}\n`;
+  assert.deepEqual(threatPackPathsFromCaller(caller('"a/t.md"', "'a/f.md' # mine")), {
+    threatModel: "a/t.md",
+    findingsLedger: "a/f.md",
+  });
+  assert.deepEqual(threatPackPathsFromCaller(caller("a/t.md", "a/f.md")), {
+    threatModel: "a/t.md",
+    findingsLedger: "a/f.md",
+  });
+  assert.equal(threatPackPathsFromCaller("with:\n  mode: pr\n"), null);
 });
 
 test("an aborted run stops retrying the publish and passes the signal to its waits", async () => {

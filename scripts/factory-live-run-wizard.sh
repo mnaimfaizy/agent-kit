@@ -643,7 +643,9 @@ run_write_in "$SCRATCH_DIR" "init --factory at $SCRATCH_TAG" \
   "${KIT_SCRATCH[@]}" init --factory --yes \
   --tag "$SCRATCH_TAG" --codeowners "@$SCRATCH_OWNER" --ci-checks test
 say "Check after it: 'git status' lists .github/workflows/factory-*.yml, .github/factory/ and"
-say ".github/agent-factory/. The ruleset it writes requires a check named 'test' and allows no bypass,"
+say ".github/agent-factory/, and the starter Threat pack security/threat-model.md and security/findings-ledger.md"
+say "(the security Stage is refused without them on the default branch; the push in the next stage carries them)."
+say "The ruleset it writes requires a check named 'test' and allows no bypass,"
 say "so nobody could merge unless a check named 'test' reports: the next stage adds a trivial one."
 
 # ── Stage 4 ────────────────────────────────────────────────────────────────
@@ -744,6 +746,8 @@ records_sink_step "$SCRATCH_REPO"
 say ""
 say "Still to set: each Factory Stage (plan, build, review, security) runs the harness its Caller resolves, and"
 say "that harness needs its own key; the security Stage also needs AGENT_KIT_ADVISORIES_TOKEN, or it holds every audit."
+say "The security Stage also needs the Threat pack (security/threat-model.md and security/findings-ledger.md) on the default branch,"
+say "or it is refused with 'needs threat pack' and the task pauses; 'init --factory' wrote starters that stage 4 pushed."
 say "The Workflow engine's security Caller defaults to codex (OPENAI_API_KEY) unless AGENT_KIT_FACTORY_SECURITY_HARNESS is set."
 say "This list is the one 'factory setup' ended with, read again now (names only, never a key; read-only):"
 run_read "the still-to-set list for $SCRATCH_REPO" still_to_set "$SCRATCH_DIR" "$SCRATCH_REPO"

@@ -237,5 +237,8 @@ export function goodRoutes({ now = "2026-12-03T10:00:00Z" } = {}) {
     "orgs/acme/installations": [jsonLine(["123", "Iv1.abc", "selected", WRITES])],
     [`${repo}/rulesets?includes_parents=true`]: ["1"],
     [`${repo}/rulesets/1`]: JSON.stringify(ruleset),
+    // The Threat pack on the default branch (#804).
+    [`${repo}/contents/security/threat-model.md?ref=main`]: JSON.stringify({ type: "file" }),
+    [`${repo}/contents/security/findings-ledger.md?ref=main`]: JSON.stringify({ type: "file" }),
   };
 }
