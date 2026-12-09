@@ -89,7 +89,7 @@ With any `harness` input but `claude-code` ([the harnesses the plan runs on](har
 - **Limits.** Setup 10 minutes, the plan 20 minutes, 60 turns where the harness has a turn limit (Codex CLI has none) and 5,000,000 tokens. The job's timeout is 50 minutes. A run completes only when the harness exits cleanly and leaves a valid result.
 - **The Stage result** is one UTF-8 Markdown file with a [plan or questions heading](#plan-outcomes) followed by its content. It permits tabs and line endings as control characters and caps the result at 256 KiB, 60,000 characters, and 2,000 lines.
 - **Publishing.** A separate `publish` job, where no agent runs, validates the result, posts the comment with the job token as `github-actions[bot]`, and applies the [triage outcome](#plan-outcomes). The job writes a distinct marker for each outcome. Every `@` mention gets a zero-width space after the `@`, and every `<!--` is escaped. That holds inside code blocks too.
-- **Nothing half-lands.** Nothing is published, and the run fails, when the plan did not complete, or the result is missing, is not a plan or is over a cap.
+- **Publication failures.** An incomplete run or a missing, invalid, or oversized result produces no plan or questions comment. If updating the triage labels fails after publication, the comment stays on the issue and the run reports the label failure.
 - **Status comment.** A trusted step posts one comment (Stage, harness, run link) on the issue when the run starts, and edits it to the outcome. It carries no agent text.
 - **Transcript.** The raw transcript and the error output stay in files on the runner: nothing reads or uploads them, so they end with the job.
 
