@@ -183,6 +183,13 @@ describe("the sub-agent probe", () => {
     assert.equal(bare.why, null);
     const offered = await judged({ credentialKind: "api-key", tools: PARENT_TOOLS });
     assert.match(offered.why, /--bare/);
+    for (const tools of [
+      [...BARE_TOOLS, "Write"],
+      ["Bash", "Read"],
+    ]) {
+      const other = await judged({ credentialKind: "api-key", tools });
+      assert.match(other.why, /--bare run was offered/);
+    }
   });
 
   it("fails when the probe's requests never reached the model API, or never ran", () => {

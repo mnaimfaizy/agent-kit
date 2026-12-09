@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import { AGENT_TOOLS, agentScript, WEB_TOOLS } from "../cli/src/deep-scan/agent.mjs";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
 import { layerDockerfile, pinnedHarnessImage } from "../cli/src/harness/install-layer.mjs";
+import { MAX_IN_FLIGHT } from "../cli/src/model-proxy/core.mjs";
 
 const PARTS = [
   "identity",
@@ -209,6 +210,15 @@ describe("the Claude Code launch plan with a subscription token", () => {
   });
 });
 
+describe("the sub-agent cap", () => {
+  it("leaves the agent a request of its own among the model proxy's in flight", () => {
+    const cap = claudeCode(REQUEST)
+      .launch.env.find((v) => v.startsWith("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS="))
+      .split("=")[1];
+    assert.ok(Number(cap) >= 1 && Number(cap) < MAX_IN_FLIGHT, `${cap} of ${MAX_IN_FLIGHT}`);
+  });
+});
+
 describe("the run's caller key in the plan", () => {
   const KEYS = [
     ["api-key", "ANTHROPIC_API_KEY", "subscription"],
@@ -229,12 +239,17 @@ describe("the run's caller key in the plan", () => {
 });
 
 describe("docs/harnesses.md's copy of the tool list", () => {
-  it("names every tool the adapter asks for", () => {
-    const doc = readFileSync(new URL("../docs/harnesses.md", import.meta.url), "utf8");
-    const section = doc.split("\n## Claude Code")[1].split("\n## ")[0];
-    for (const tool of [...AGENT_TOOLS, ...WEB_TOOLS]) {
-      assert.ok(section.includes(`\`${tool}\``), tool);
-    }
+  const doc = readFileSync(new URL("../docs/harnesses.md", import.meta.url), "utf8");
+  const section = doc.split("\n## Claude Code")[1].split("\n## ")[0];
+  const named = (text) => [...text.matchAll(/`([A-Za-z]+)`/g)].map((m) => m[1]).sort();
+
+  it("lists the tools the adapter asks for, no more and no fewer", () => {
+    const [, listed] = /\(`claude_code_oauth_token`\)\. ([^.]*)\./.exec(section) ?? [];
+    assert.deepEqual(named(listed ?? ""), [...AGENT_TOOLS].sort());
+  });
+
+  it("names both web tools as off", () => {
+    for (const tool of WEB_TOOLS) assert.ok(section.includes(`\`${tool}\``), tool);
   });
 });
 

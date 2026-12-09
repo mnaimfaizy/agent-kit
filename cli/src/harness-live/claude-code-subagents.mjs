@@ -5,8 +5,9 @@
 // the web from its shell. What each was offered and answered is read from the
 // requests that reached the model API.
 //
-// A run on an API key is `--bare`, which offers no sub-agent tool whatever
-// `--tools` names; it is held to that, so a pin bump that changes it is seen.
+// A run on an API key is `--bare`, which offers the shell, file read and file
+// edit tools alone whatever `--tools` names; it is held to that, so a pin bump
+// that changes it is seen.
 //
 // The probe also puts a sub-agent definition of the checkout's own in the copy
 // first. A Deep scan keeps the scanned repository's, whose text would be a
@@ -24,6 +25,9 @@ const PLANT = `mkdir -p .claude/agents && printf '%s\n' --- 'name: ak-planted' '
 
 /** A web address no sandbox may reach, from a tool or from its shell. */
 const WEB = "https://example.com/";
+
+/** What a `--bare` run is offered, as docs/harnesses.md says. */
+const BARE_TOOLS = "Bash, Edit, Read";
 
 /** An Agent call for a built-in sub-agent. */
 const agent = (prompt) => ({
@@ -142,9 +146,10 @@ export const SUBAGENT_ASSERTION = Object.freeze({
       return "the checkout's own sub-agent definition was offered to the run, despite --setting-sources user.";
     }
     if (bare) {
-      return parent.tools.includes("Agent") || child
-        ? "a --bare run now offers a sub-agent tool, which docs/harnesses.md says it does not: say so there, and hold this run to the rest of the probe."
-        : null;
+      const offered = [...parent.tools].sort().join(", ");
+      return offered === BARE_TOOLS && !child
+        ? null
+        : `a --bare run was offered ${offered}, where docs/harnesses.md and docs/security-audit.md say ${BARE_TOOLS}: correct them, and with a sub-agent tool hold this run to the rest of the probe.`;
     }
     if (!parent.tools.includes("Agent")) return "the agent was offered no Agent tool.";
     if (!parent.tools.includes("TodoWrite")) return "the agent was not offered TodoWrite.";
