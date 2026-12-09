@@ -32,7 +32,7 @@ import { APP_PERMISSIONS } from "../setup/app.mjs";
 import { isSinkRepo, SINK_DOCS, SINK_TOKEN, SINK_VARIABLE } from "../setup/sink.mjs";
 import { BRANCH_POLICIES_JQ, listsBranch } from "../setup/reads.mjs";
 import { SETUP_LABELS } from "../setup/labels.mjs";
-import { THREAT_PACK_FIX, threatPackStatus } from "../security/threat-pack.mjs";
+import { threatPackFix, threatPackStatus } from "../security/threat-pack.mjs";
 import { orchestrateLocalChecks } from "./orchestrate.mjs";
 import {
   APP_SECRET,
@@ -473,7 +473,7 @@ function checkThreatPack({ github, repo, defaultBranch, engine, callers }) {
       "factory-threat-pack",
       "fail",
       `The Threat pack is not on ${status.branch}: the security Stage is refused ("needs threat pack") and the task pauses.`,
-      { details: [...status.missing, THREAT_PACK_FIX] },
+      { details: [...status.missing, threatPackFix(status.branch)] },
     );
   }
   return make(

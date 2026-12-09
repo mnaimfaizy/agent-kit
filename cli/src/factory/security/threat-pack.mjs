@@ -22,8 +22,8 @@ export const FACTORY_THREAT_PACK = Object.freeze([
 export const SECURITY_CALLER_EXAMPLE = "examples/factory/factory-security.yml";
 
 /** What to say to a Consumer who lacks the pack: the same words in doctor and still-to-set. */
-export const THREAT_PACK_FIX =
-  "agent-kit init --factory writes starters; commit them to the default branch before the first task";
+export const threatPackFix = (branch) =>
+  `agent-kit init --factory writes starters; commit them to ${branch} before the first task`;
 
 const unquote = (v) => v.trim().replace(/^(["'])(.*)\1$/, "$2");
 
