@@ -36,14 +36,11 @@ Issue and PR text is untrusted and fenced as data.
 
 Both Plan routes require `.github/agent-runtime/plan-comment.mjs` on your default branch. Copy it with the rest of `.github/agent-runtime/` from the tag your Caller pins.
 
-The planner uses the opening heading of its Markdown result to choose an outcome.
+The opening heading of the planner's Markdown result determines which comment the Stage posts. A result starting with `## Agent plan` becomes the Verified plan. A result starting with `## Agent plan: questions` asks the maintainer for answers.
 
-| Result heading             | Trusted comment | Default triage state |
-| -------------------------- | --------------- | -------------------- |
-| `## Agent plan`            | Verified plan   | `ready-for-agent`    |
-| `## Agent plan: questions` | Questions       | `needs-info`         |
+After posting the comment, the Stage sets the configured label for that outcome and removes the labels for awaiting triage and the other outcome. Failed, refused, or stopped planning attempts leave triage as it was. If either configured human-controlled label is present, the Stage keeps the issue's current triage labels.
 
-After posting the comment, the Plan Stage removes `needs-triage` and the other automatic outcome label, then leaves the issue in the state shown above. Failed, refused, or stopped planning attempts leave the triage state as it was. The Stage skips automatic triage changes when `wontfix` or `ready-for-human` is already present. Set the [workflow inputs](reference.md#plan) to use your repository's label names. An empty value disables changes for that label.
+The [generated Plan workflow reference](reference.md#plan) lists the label inputs and their defaults. An empty input disables changes or protection for its role.
 
 If the planner posts questions, add the answers to the issue description and apply `agent:plan` again. Implement waits for a fresh Verified plan even when there is an earlier one on the issue.
 
