@@ -4,8 +4,8 @@
 // and the fenced issue text, is built by the trusted step that calls the
 // Launcher.
 //
-// The result is one Markdown file, the plan. Its shape alone is checked here,
-// to judge completion. The trusted step that posts it
+// The result is one Markdown file containing a plan or questions. The Launcher
+// checks its shape to judge completion. The trusted publishing step
 // (.github/agent-runtime/plan-comment.mjs `publish`) checks the shape again,
 // then the caps, and scripts/plan-publish.test.mjs holds the two to the same
 // shapes.
@@ -51,7 +51,7 @@ export const markStopped = (data) => data;
 /** What the result's line adds on a run a limit stopped. */
 export const stoppedNote = () => "partial, so nothing of it is to be published";
 
-export const PROMPT = `Read the plan brief at ${BRIEF_PATH} and follow it exactly. Write your whole plan to the result path it names, and put no plan or file content in your answer.\n`;
+export const PROMPT = `Read the plan brief at ${BRIEF_PATH} and follow it exactly. Write the result to the path it names, and put no file content in your answer.\n`;
 
 /** The Launcher's own opening of the brief, before the trusted step's. */
 export function briefPreamble(shape) {
@@ -65,13 +65,13 @@ export function briefPreamble(shape) {
       ", and the harness's own web and server-side tools are off. You hold no GitHub credential and post nothing: a trusted step posts your plan from your result file after you finish. Nothing you change here is kept.",
     "",
     `- The repository: \`${WORKSPACE}\`, a copy of the checked-out commit, with no \`.git\` folder.`,
-    `- Your result: write the plan to \`${RESULT_PATH}\`, whatever file name the text below uses. It is the one result that leaves the sandbox. Write it early and keep it whole as you add to it.`,
+    `- Your result: write it to \`${RESULT_PATH}\`, whatever file name the text below uses. It is the one result that leaves the sandbox. Write it early and keep it whole as you add to it.`,
     `- The harness's own config is not in the copy (${listed(checkoutConfig)}), so none of it could configure you.`,
     `- The files the harness loads by itself (${listed(instructionFiles)}) are the trusted commit's.`,
     "",
     "## The result file",
     "",
-    "Markdown. Its first line is exactly `## Agent plan`, and the plan follows it. Caps: 256 KiB, 60000 characters and 2000 lines. Over a cap, or without that heading, nothing is published and the plan fails.",
+    "Markdown. Start with `## Agent plan` followed by the plan, or use `## Agent plan: questions` followed by questions when the brief below offers that outcome. Caps: 256 KiB, 60000 characters and 2000 lines. An invalid result fails the Stage.",
     "",
     "-----",
     "",
@@ -79,14 +79,13 @@ export function briefPreamble(shape) {
   ].join("\n");
 }
 
-const HEADING = /^## Agent plan[ \t]*$/;
+const HEADING = /^## Agent plan(?:: questions)?[ \t]*$/;
 /** Any control character but a tab, a line feed and a carriage return. */
 const CONTROL = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 
 /**
- * Why `data` is no Stage result, or null when it is one: a plan, which opens
- * with `## Agent plan` and says something under it. The reason is the kit's own
- * words alone: nothing of the agent's goes into it.
+ * Why `data` is no Stage result, or null for a plan or questions under their
+ * heading. The reason is the kit's own words alone.
  * @param {Buffer} data
  * @returns {string | null}
  */
@@ -106,7 +105,7 @@ export function invalid(data) {
   const lines = text.split(/\r\n|\r|\n/);
   const first = lines.findIndex((line) => line.trim() !== "");
   if (first === -1 || !HEADING.test(lines[first])) {
-    return bad("its first line is not `## Agent plan`");
+    return bad("its first line is not a plan or questions heading");
   }
   if (!lines.slice(first + 1).some((line) => line.trim() !== "")) {
     return bad("nothing follows its heading");

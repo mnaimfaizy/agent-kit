@@ -139,6 +139,8 @@ def test_the_brief_adds_the_header_prompt_only_for_the_factory() -> None:
     assert "agent-kit-plan" not in plain and "Plan header" not in plain
     factory = run_brief("true")
     assert "Plan header" in factory and "agent-kit-plan" in factory
+    assert "## Agent plan: questions" not in factory
+    assert "\n## Agent plan\n\n```agent-kit-plan\n" in factory
     # Both end with the same fenced untrusted issue text.
     assert factory.endswith(plain[plain.index("Where the text above names") :])
 
@@ -202,6 +204,7 @@ def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.Comple
             "FACTORY": factory,
             "GITHUB_OUTPUT": str(out),
             "GITHUB_STEP_SUMMARY": str(root / "summary.md"),
+            "RUNNER_TEMP": root.as_posix(),
         }
         r = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False)
         r.launcher = (
@@ -257,6 +260,11 @@ def test_the_publish_step_runs_the_factorys_step_only_when_the_input_is_on() -> 
                 "FACTORY": factory,
                 "FACTORY_CLAIM": "c7",
                 "FACTORY_ATTEMPT": "2",
+                "NEEDS_TRIAGE": "needs-triage",
+                "NEEDS_INFO": "needs-info",
+                "READY_FOR_AGENT": "ready-for-agent",
+                "READY_FOR_HUMAN": "ready-for-human",
+                "WONTFIX": "wontfix",
             }
             r = subprocess.run(
                 [bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False

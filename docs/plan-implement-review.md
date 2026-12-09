@@ -4,7 +4,7 @@ This runbook documents the reusable plan -> implement -> review flow. Setup step
 
 ## How a change flows
 
-1. A human adds `agent:plan` to an issue. The plan is posted as a comment that starts with the planner marker, authored by the job token (`github-actions[bot]`): by the plan job on `claude-code`, and by a trusted job from the planner's result [through the Launcher](#the-plan-through-the-launcher) on [every other harness](harnesses.md#which-harness-runs-each-stage). That comment is the **Verified plan**.
+1. A human adds `agent:plan` to an issue. The Plan Stage publishes a **Verified plan** or asks for maintainer answers, then updates the issue's triage state. A trusted workflow step writes the comment as `github-actions[bot]`. See [Plan outcomes](#plan-outcomes).
 2. A human reads it and adds `agent:implement`. The implement job extracts only the Verified plan, runs the Caller's `setup_commands`, lets the agent change code under a deny-by-default tool list, and opens a **draft** PR as the Claude GitHub App. A separate read-only job checks out the agent's branch and runs `setup_commands` and `verify_commands` there. On [every harness but `claude-code`](harnesses.md#which-harness-runs-each-stage) the implementer runs [through the Launcher](#the-implementer-through-the-launcher), with setup and verify [in the sandbox](#the-sandbox-image-and-setup): trusted jobs push its commits, verify them, and only then open the draft PR.
 3. A human adds `agent:review` to the PR. The review job restores its runtime from the PR base (from the default branch when the base is not on it), reviews on three axes, and the findings land as review threads and one Review report: posted by the reviewer on `claude-code`, and by a trusted job from the reviewer's result [through the Launcher](#the-review-through-the-launcher) on [every other harness](harnesses.md#which-harness-runs-each-stage). It never pushes, approves, or merges.
 
@@ -32,12 +32,25 @@ Caller workflows should trigger plan and implement on `issues.labeled`, and revi
 
 Issue and PR text is untrusted and fenced as data.
 
+## Plan outcomes
+
+Both Plan routes require `.github/agent-runtime/plan-comment.mjs` on your default branch. Copy it with the rest of `.github/agent-runtime/` from the tag your Caller pins.
+
+The opening heading of the planner's Markdown result determines which comment the Stage posts. A result starting with `## Agent plan` becomes the Verified plan. A result starting with `## Agent plan: questions` asks the maintainer for answers.
+
+After posting the comment, the Stage sets the configured label for that outcome and removes the labels for awaiting triage and the other outcome. Failed, refused, or stopped planning attempts leave triage as it was. If either configured human-controlled label is present, the Stage keeps the issue's current triage labels.
+
+The [generated Plan workflow reference](reference.md#plan) lists the label inputs and their defaults. An empty input disables changes or protection for its role.
+
+If the planner posts questions, add the answers to the issue description and apply `agent:plan` again. Implement waits for a fresh Verified plan even when there is an earlier one on the issue.
+
 ## Verified plan contract
 
 Implement reads only a Verified plan comment that:
 
 - starts with the trusted marker
 - is authored by the trusted bot login
+- is newer than the latest questions comment from the same trusted author, if one exists
 - is extracted to `verified-plan.md` for this run only
 
 `verified-plan.md` is removed and must not be committed.
@@ -74,12 +87,11 @@ With any `harness` input but `claude-code` ([the harnesses the plan runs on](har
 - **Model and effort.** An empty `model` is `gpt-6.2-sol` on `codex`, `gemini-3.1-pro` on `antigravity` and `auto` on `gemini` and `cursor`. `codex` also takes `ultra` as an effort; Gemini CLI and Cursor CLI have no effort setting, and on `antigravity` each model takes only some of `low` to `max`. Another provider's model of the Stage's own fails the run, and one inherited from `AGENT_KIT_MODEL` is dropped for the default; the same check now holds on `claude-code`.
 - **Sandbox and tools.** The checkout is the default branch's tip. The harness runs under gVisor with the network cut to the model proxy (`cursor`: to the Launcher's allowlist proxy, which reaches Cursor's hosts alone; [Cursor CLI](harnesses.md#cursor-cli)). It has a shell and may write, in a disposable copy of that commit, with the harness's own config left out. There is no tool list: what bounds the plan is the sandbox.
 - **Limits.** Setup 10 minutes, the plan 20 minutes, 60 turns where the harness has a turn limit (Codex CLI has none) and 5,000,000 tokens. The job's timeout is 50 minutes. A run completes only when the harness exits cleanly and leaves a valid result.
-- **The Stage result** is one Markdown file, the plan. Its first line is `## Agent plan` and the plan follows. It is UTF-8 with no control character but tabs and line ends, at most 256 KiB, 60,000 characters and 2,000 lines.
-- **Publishing.** A separate `publish` job, where no agent runs, posts the plan with the job token, as `github-actions[bot]`, in a comment that starts with the planner marker, so implement reads it as the [Verified plan](#verified-plan-contract). Every `@` mention in it gets a zero-width space after the `@`, and every `<!--` is escaped, so the plan can ping no one and carry no marker of its own. That holds inside code blocks too.
-- **Nothing half-lands.** Nothing is published, and the run fails, when the plan did not complete, or the result is missing, is not a plan or is over a cap.
+- **The Stage result** is one UTF-8 Markdown file with a [plan or questions heading](#plan-outcomes) followed by its content. It permits tabs and line endings as control characters and caps the result at 256 KiB, 60,000 characters, and 2,000 lines.
+- **Publishing.** A separate `publish` job, where no agent runs, validates the result, posts the comment with the job token as `github-actions[bot]`, and applies the [triage outcome](#plan-outcomes). The job writes a distinct marker for each outcome. Every `@` mention gets a zero-width space after the `@`, and every `<!--` is escaped. That holds inside code blocks too.
+- **Publication failures.** An incomplete run or a missing, invalid, or oversized result produces no plan or questions comment. If updating the triage labels fails after publication, the comment stays on the issue and the run reports the label failure.
 - **Status comment.** A trusted step posts one comment (Stage, harness, run link) on the issue when the run starts, and edits it to the outcome. It carries no agent text.
 - **Transcript.** The raw transcript and the error output stay in files on the runner: nothing reads or uploads them, so they end with the job.
-- **Files to copy.** `.github/agent-runtime/plan-comment.mjs` must be on the default branch, with the rest of `.github/agent-runtime/` at the tag your Caller pins.
 
 In the kit's own repository alone, `claude-code` takes this path too, as a [Proving run](harnesses.md#proving-runs), once the default branch holds the Stage.
 

@@ -249,6 +249,35 @@ def test_every_plan_extraction_undoes_the_publish_steps_escapes() -> None:
         assert out == f"{marker}\n{text}\n"
 
 
+def test_each_implement_route_requires_a_plan_newer_than_trusted_questions() -> None:
+    marker = "<!-- custom plan -->"
+    questions = "<!-- agent-kit-plan-questions -->\n\n## Agent plan: questions\n\nWhich target?"
+
+    def comment(body, author="bot"):
+        return {"user": {"login": author}, "body": body}
+
+    old = comment(f"{marker}\n\n## Agent plan\n\nOld plan")
+    fresh = comment(f"{marker}\n\n## Agent plan\n\nFresh plan")
+    cases = [
+        ([old, comment(questions)], ""),
+        ([old, comment(questions, "reporter")], old["body"] + "\n"),
+        ([old, comment(questions), fresh], fresh["body"] + "\n"),
+    ]
+    for name in ("implement", "launch"):
+        extract = step(jobs()[name], "Extract verified plan only from trusted marker + author")
+        program = re.search(r"""--arg marker "\$MARKER" '(.*?)'\)""", extract["run"], re.DOTALL)
+        assert program
+        for comments, expected in cases:
+            result = subprocess.run(
+                ["jq", "-s", "-r", "--arg", "author", "bot", "--arg", "marker", marker, program[1]],
+                input="\n".join(json.dumps([item]) for item in comments),
+                capture_output=True,
+                encoding="utf-8",
+                check=True,
+            )
+            assert result.stdout == expected
+
+
 def inputs() -> dict:
     data = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     # YAML reads the `on` key as true.

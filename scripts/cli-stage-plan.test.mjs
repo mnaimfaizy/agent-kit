@@ -1,7 +1,7 @@
 // Contract for `agent-kit stage plan` (cli/): the plan Stage through the
 // Launcher (ADRs 0024, 0025 and 0026). It runs the harness in the same sandbox
-// as the audit, and completes only on a clean exit and a Stage result that is
-// a plan. The refusals and limits it shares with the audit are held by
+// as the audit, and completes only on a clean exit and a Stage result with a
+// plan or questions. The refusals and limits it shares with the audit are held by
 // cli-stage-audit.test.mjs; posting the result, with its caps, by
 // plan-publish.test.mjs.
 
@@ -80,6 +80,13 @@ describe("agent-kit stage plan: completion", () => {
       );
     });
   }
+
+  it("completes with a questions result", async () => {
+    const questions = "## Agent plan: questions\n\nWhich option should the plan cover?\n";
+    const res = await plan([], { host: host(questions) });
+    assert.equal(res.code, 0, res.text);
+    assert.equal(res.result.toString("utf8"), questions);
+  });
 
   it("takes its harness from the plan Stage's own variable", async () => {
     const res = await plan([], { env: { ...CODEX, AGENT_KIT_PLAN_HARNESS: "codex" } });

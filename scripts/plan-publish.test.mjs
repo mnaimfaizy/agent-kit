@@ -43,14 +43,16 @@ child.execFileSync = (command, args, options = {}) => {
   const path = args.find((a) => a.startsWith("repos/")) ?? "";
   appendFileSync(dir + "/calls.jsonl", JSON.stringify({ method, path, args, input }) + "\\n");
   if (process.env.FAKE_FAIL) throw new Error("HTTP 422 from the fake");
-  return JSON.stringify({ id: 777 });
+  if (process.env.FAKE_LABEL_FAIL && path.endsWith("/labels")) throw new Error("HTTP 422 from the fake");
+  if (method === "POST" && path.endsWith("/labels")) return JSON.stringify(input.labels.map((name) => ({ name })));
+  return JSON.stringify(method === "GET" ? { labels: JSON.parse(process.env.FAKE_LABELS).map((name) => ({ name })) } : { id: 777 });
 };
 syncBuiltinESMExports();
 `,
 );
 
 /** Run the script's command with the faked API. */
-function run(args, { fail = false } = {}) {
+function run(args, { fail = false, labels = [], labelFail = false } = {}) {
   const dir = mkdtempSync(join(tmp, "run-"));
   const output = join(dir, "github_output");
   writeFileSync(output, "");
@@ -63,6 +65,8 @@ function run(args, { fail = false } = {}) {
         ...process.env,
         FAKE_DIR: dir,
         FAKE_FAIL: fail ? "1" : "",
+        FAKE_LABEL_FAIL: labelFail ? "1" : "",
+        FAKE_LABELS: JSON.stringify(labels),
         GITHUB_REPOSITORY: REPO,
         GITHUB_OUTPUT: output,
       },
@@ -80,16 +84,134 @@ function run(args, { fail = false } = {}) {
 }
 
 /** Run `publish` on `result` (the file's text or bytes; null: no file). */
-function publish(result, { marker = MARKER, issue = "7", ...options } = {}) {
+function publish(result, { marker = MARKER, issue = "7", triage = [], ...options } = {}) {
   return run((dir) => {
     if (result !== null) writeFileSync(join(dir, "plan.md"), result);
-    return ["publish", "--issue", issue, "--marker", marker, "--result", join(dir, "plan.md")];
+    return [
+      "publish",
+      "--issue",
+      issue,
+      "--marker",
+      marker,
+      "--result",
+      join(dir, "plan.md"),
+      ...triage,
+    ];
   }, options);
 }
 
 const body = (res) => res.calls[0].input.body;
 
+const TRIAGE = [
+  "--needs-triage=needs-triage",
+  "--needs-info=needs-info",
+  "--ready-for-agent=ready-for-agent",
+];
+const QUESTIONS = "## Agent plan: questions\n\nWhich @team owns this?\n";
+
 describe("publish: the plan comment", () => {
+  it("posts questions as a trusted outcome and moves the issue to needs-info", () => {
+    assert.equal(invalidInLauncher(Buffer.from(QUESTIONS)), null);
+    const res = publish(QUESTIONS, {
+      labels: ["needs-triage", "ready-for-agent", "enhancement"],
+      triage: TRIAGE,
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.match(
+      body(res),
+      /^<!-- agent-kit-plan-questions -->\n\n## Agent plan: questions\n\nWhich @​team/,
+    );
+    assert.deepEqual(
+      res.calls.slice(1).map(({ method, path, input }) => [method, path, input]),
+      [
+        ["GET", "repos/o/r/issues/7", null],
+        ["POST", "repos/o/r/issues/7/labels", { labels: ["needs-info"] }],
+        ["DELETE", "repos/o/r/issues/7/labels/needs-triage", null],
+        ["DELETE", "repos/o/r/issues/7/labels/ready-for-agent", null],
+      ],
+    );
+  });
+
+  it("moves a published plan to ready-for-agent even if its body has a questions heading", () => {
+    const result = PLAN + QUESTIONS;
+    const res = publish(result, {
+      labels: ["needs-triage", "needs-info", "enhancement"],
+      triage: TRIAGE,
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.equal(res.output, "kind=plan\n");
+    assert.equal(body(res), MARKER + "\n\n" + result.replace("@team", "@​team"));
+    assert.deepEqual(
+      res.calls.slice(2).map(({ method, path, input }) => [method, path, input]),
+      [
+        ["POST", "repos/o/r/issues/7/labels", { labels: ["ready-for-agent"] }],
+        ["DELETE", "repos/o/r/issues/7/labels/needs-triage", null],
+        ["DELETE", "repos/o/r/issues/7/labels/needs-info", null],
+      ],
+    );
+  });
+
+  it("uses custom label names and skips the role with an empty input", () => {
+    const res = publish(PLAN, {
+      labels: ["In/Triage", "Awaiting reply"],
+      triage: ["--needs-triage=in/triage", "--needs-info=", "--ready-for-agent=For agent"],
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(
+      res.calls.slice(2).map(({ method, path, input }) => [method, path, input]),
+      [
+        ["POST", "repos/o/r/issues/7/labels", { labels: ["For agent"] }],
+        ["DELETE", "repos/o/r/issues/7/labels/In%2FTriage", null],
+      ],
+    );
+  });
+
+  it("leaves triage labels alone when a human-controlled state is present", () => {
+    for (const [result, label] of [
+      [PLAN, "Ready-for-human"],
+      [QUESTIONS, "wontfix"],
+    ]) {
+      const res = publish(result, { labels: [label, "needs-triage"], triage: TRIAGE });
+      assert.equal(res.code, 0, res.text);
+      assert.deepEqual(
+        res.calls.map(({ method }) => method),
+        ["POST", "GET"],
+      );
+    }
+  });
+  it("leaves custom human-controlled states alone and accepts an empty protection input", () => {
+    const options = ["--ready-for-human=Manual Review", "--wontfix=Declined"];
+    for (const label of ["manual review", "Declined"]) {
+      const res = publish(PLAN, {
+        labels: [label, "needs-triage"],
+        triage: [...TRIAGE, ...options],
+      });
+      assert.equal(res.code, 0, res.text);
+      assert.deepEqual(
+        res.calls.map(({ method }) => method),
+        ["POST", "GET"],
+      );
+    }
+    const disabled = publish(PLAN, {
+      labels: ["ready-for-human", "needs-triage"],
+      triage: [...TRIAGE, "--ready-for-human="],
+    });
+    assert.equal(disabled.code, 0, disabled.text);
+    assert.deepEqual(
+      disabled.calls.map(({ method }) => method),
+      ["POST", "GET", "POST", "DELETE"],
+    );
+  });
+
+  it("refuses an automatic label that collides with a configured human-controlled label", () => {
+    const res = publish(PLAN, {
+      triage: ["--ready-for-agent=Declined", "--wontfix=declined"],
+    });
+    assert.equal(res.code, 1, res.text);
+    assert.equal(res.calls.length, 0);
+    assert.match(res.text, /distinct labels outside the human-controlled states/);
+  });
+
   it("posts one issue comment: the marker, a blank line, then the plan", () => {
     const res = publish(PLAN);
     assert.equal(res.code, 0, res.text);
@@ -142,6 +264,8 @@ describe("publish: what publishes nothing and fails", () => {
   const tall = (lines) => `## Agent plan\n${"x\n".repeat(lines - 1)}`;
   for (const [why, result, message] of [
     ["a missing result", null, /no result file/],
+    ["a questions heading with no questions", "## Agent plan: questions\n\n", /nothing follows/],
+    ["a variant of the questions heading", "## Agent plan: question\n\nWhy?\n", /not a plan/],
     ...FIXTURES.invalid.map(({ name, result }) => [name, result, /not a plan/]),
     [
       "a result that is not UTF-8",
@@ -166,7 +290,7 @@ describe("publish: what publishes nothing and fails", () => {
       if (result !== null && !/cap of|GitHub/.test(why + message.source)) {
         assert.ok(invalidInLauncher(Buffer.from(result)), "the Launcher refuses it too");
       }
-      const res = publish(result);
+      const res = publish(result, { triage: TRIAGE });
       assert.equal(res.code, 1, res.text);
       assert.equal(res.calls.length, 0, "nothing written");
       assert.match(res.text, /^::error title=Plan not published::.*Nothing was published\./m);
@@ -182,10 +306,22 @@ describe("publish: what publishes nothing and fails", () => {
   });
 
   it("fails, saying so, when GitHub refuses the comment", () => {
-    const res = publish(PLAN, { fail: true });
+    const res = publish(PLAN, { fail: true, triage: TRIAGE });
     assert.equal(res.code, 1, res.text);
+    assert.equal(res.calls.length, 1, "the comment must post before any triage changes");
     assert.match(res.text, /::error title=Plan not published::/);
     assert.doesNotMatch(res.text, /Nothing was published/);
+  });
+
+  it("reports a label write failure after the comment and keeps the old label for retry", () => {
+    const res = publish(PLAN, { labelFail: true, labels: ["needs-triage"], triage: TRIAGE });
+    assert.equal(res.code, 1, res.text);
+    assert.equal(res.output, "kind=plan\n");
+    assert.match(res.text, /::error title=Triage labels not updated::/);
+    assert.deepEqual(
+      res.calls.map(({ method }) => method),
+      ["POST", "GET", "POST"],
+    );
   });
 
   for (const [why, options] of [
@@ -239,6 +375,18 @@ describe("status: the run's one comment", () => {
 
   it("never starts with a planner marker", () => {
     assert.doesNotMatch(body(status(["start", "--issue", "7", ...of])), /<!--/);
+  });
+
+  it("reports waiting for answers and distinguishes a failed triage write", () => {
+    const finish = ["finish", "--comment", "777", ...of, "--stage-code=0"];
+    assert.match(
+      body(status([...finish, "--published=success", "--kind=questions"])),
+      /waiting for maintainer answers/,
+    );
+    assert.match(
+      body(status([...finish, "--published=failure", "--kind=plan"])),
+      /comment published.*triage label update failed/,
+    );
   });
 
   it("fails nothing when the comment cannot be written", () => {

@@ -12,4 +12,6 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
+In the issue-triggered pipeline, adding `agent:plan` starts the [Plan Stage](../plan-implement-review.md#plan-outcomes). Its published outcome can update the issue's triage state. The [Plan workflow reference](../reference.md#plan) lists the inputs and defaults.
+
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.

@@ -37,6 +37,26 @@ on:
         required: false
         type: string
         default: "<!-- agent-kit-plan -->"
+      needs_triage_label:
+        description: "Triage label removed after publishing a Verified plan or planner questions. Empty disables changes for this role."
+        type: string
+        default: "needs-triage"
+      needs_info_label:
+        description: "Triage label added when the planner asks questions and removed when a Verified plan is published. Empty disables changes for this role."
+        type: string
+        default: "needs-info"
+      ready_for_agent_label:
+        description: "Triage label added when a Verified plan is published and removed when the planner asks questions. Empty disables changes for this role."
+        type: string
+        default: "ready-for-agent"
+      ready_for_human_label:
+        description: "If this issue has this label, keep its triage labels as they are. Empty disables this protection."
+        type: string
+        default: "ready-for-human"
+      wontfix_label:
+        description: "If this issue has this label, keep its triage labels as they are. Empty disables this protection."
+        type: string
+        default: "wontfix"
       harness:
         description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini`, `antigravity` and `cursor` run through the Launcher; `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
         required: false
@@ -53,7 +73,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's plan Stage (spec #500). Off by default, and a non-factory run behaves exactly as before. On, the plan always runs on the Launcher, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
+        description: "The Factory's plan Stage (spec #500). Off by default. On, the plan always runs on the Launcher, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
         required: false
         type: boolean
         default: false
@@ -97,6 +117,11 @@ on:
 permissions:
   contents: read
   issues: write
+
+# Keep the order of published outcomes and their label changes aligned per issue.
+concurrency:
+  group: agent-kit-plan-${{ inputs.issue_number }}-${{ inputs.factory && github.run_id || 'issue' }}
+  cancel-in-progress: false
 
 jobs:
   plan:
@@ -333,7 +358,7 @@ jobs:
             { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
           fi
           # Missing, the publish job could post nothing: fail before the agent.
-          if [ "$LAUNCHER" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" 2>/dev/null; then
+          if ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" 2>/dev/null; then
             echo "::error title=Plan comment script missing::.github/agent-runtime/plan-comment.mjs is missing. Copy .github/agent-runtime/ from the same tag as the workflow pin."
             exit 1
           fi
@@ -341,6 +366,13 @@ jobs:
           if [ "${FACTORY:-false}" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-factory/sweep.mjs" 2>/dev/null; then
             echo "::error title=Factory plan step missing::.github/agent-factory/sweep.mjs is missing. Copy .github/agent-factory/ from the same tag as the workflow pin."
             exit 1
+          fi
+          if [ "$LAUNCHER" != true ]; then
+            # Stage the publisher from the trusted checkout before the agent runs.
+            git show "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" > "$RUNNER_TEMP/plan-comment.mjs"
+            chmod a-w "$RUNNER_TEMP/plan-comment.mjs"
+            PUBLISHER_SHA256="$(sha256sum < "$RUNNER_TEMP/plan-comment.mjs" | cut -d' ' -f1)"
+            echo "publisher_sha256=$PUBLISHER_SHA256" >> "$GITHUB_OUTPUT"
           fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
           echo "trusted_sha=$TRUSTED_SHA" >> "$GITHUB_OUTPUT"
@@ -377,11 +409,15 @@ jobs:
               # The Factory's plan also carries a Plan header, written as data.
               cat .github/agent-factory/planner-header-prompt.md
               echo
+            else
+              echo 'If you can make a usable plan, start with "## Agent plan" and write the plan below it.'
+              echo 'If you need maintainer answers before you can make a usable plan, start with "## Agent plan: questions" and write the specific questions below it.'
+              echo
             fi
             if [ "${LAUNCHER:-}" = true ]; then
-              echo "Where the text above names agent-plan.md, write your complete plan to the result path the Launcher's part of this brief names instead."
+              echo "Where the text above names agent-plan.md, write your result to the path the Launcher's part of this brief names instead."
             else
-              echo "Write your complete plan to agent-plan.md in the repository root."
+              echo "Write your result to agent-plan.md in the repository root."
             fi
             echo "Do not print the plan to stdout."
             echo
@@ -502,6 +538,7 @@ jobs:
           echo "path=$dest/bun" >> "$GITHUB_OUTPUT"
 
       - name: Run planner (Claude Code)
+        id: claude
         if: steps.path.outputs.launcher != 'true'
         # Pinned to an immutable commit SHA. Bump deliberately; `@v1` is mutable.
         uses: anthropics/claude-code-action@8cf3482550831fb35a4fc3fbf7ca139cf8028b4c # v1.0.233
@@ -527,9 +564,9 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Read the planner brief at planner-brief.md in the repository root and follow it exactly.
-            Write your complete plan to agent-plan.md in the repository root.
-            Your final message must be one short line confirming the plan was written.
-          # This job publishes agent-plan.md to a public issue comment verbatim.
+            Write your result to agent-plan.md in the repository root.
+            Your final message must be one short line confirming the result was written.
+          # A trusted step validates and neutralises agent-plan.md before publishing.
           # Read / Glob / Grep cover its search; no Bash rule (a command-prefix
           # rule reaches the whole runner). The contract reviews every entry, not
           # only the Bash family. --disallowedTools refuses `.git` to Read (Grep
@@ -563,31 +600,41 @@ jobs:
           fi
 
       - name: Post trusted plan comment
-        if: steps.path.outputs.launcher != 'true'
+        if: steps.path.outputs.launcher != 'true' && steps.claude.outputs.conclusion == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
           MARKER: ${{ inputs.planner_marker }}
+          PUBLISHER_SHA256: ${{ steps.path.outputs.publisher_sha256 }}
+          NEEDS_TRIAGE: ${{ inputs.needs_triage_label }}
+          NEEDS_INFO: ${{ inputs.needs_info_label }}
+          READY_FOR_AGENT: ${{ inputs.ready_for_agent_label }}
+          READY_FOR_HUMAN: ${{ inputs.ready_for_human_label }}
+          WONTFIX: ${{ inputs.wontfix_label }}
         shell: bash
         run: |
           set -euo pipefail
+          PUBLISHER="$RUNNER_TEMP/plan-comment.mjs"
+          if [ -z "$PUBLISHER_SHA256" ] || ! ACTUAL="$(sha256sum < "$PUBLISHER" | cut -d' ' -f1)" || [ "$ACTUAL" != "$PUBLISHER_SHA256" ]; then
+            echo "::error title=Plan publisher integrity check failed::The staged publisher is missing or does not match the trusted copy."
+            exit 1
+          fi
           PLAN="$GITHUB_WORKSPACE/agent-plan.md"
           if [ ! -s "$PLAN" ]; then
             gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
               --body "Planner failed: no plan was written. See the workflow run for detail."
             exit 1
           fi
-          {
-            echo "$MARKER"
-            echo
-            if ! grep -q '^## Agent plan' "$PLAN"; then
-              echo "## Agent plan"
-              echo
-            fi
-            cat "$PLAN"
-          } > "$GITHUB_WORKSPACE/plan-comment.md"
-          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
-            --body-file "$GITHUB_WORKSPACE/plan-comment.md"
+          publish_exit=0
+          node "$PUBLISHER" publish --issue "$ISSUE" --marker "$MARKER" --result "$PLAN" \
+            "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT" \
+            "--ready-for-human=$READY_FOR_HUMAN" "--wontfix=$WONTFIX" || publish_exit=$?
+          # The publisher writes kind only after GitHub accepts the comment.
+          if [ "$publish_exit" -ne 0 ] && ! grep -qxE 'kind=(plan|questions)' "$GITHUB_OUTPUT"; then
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
+              --body "Planner failed: the result could not be published. See the workflow run for detail before retrying Plan."
+          fi
+          exit "$publish_exit"
 
       - name: Install gVisor (pinned, checksum-verified)
         if: steps.path.outputs.launcher == 'true'
@@ -805,6 +852,11 @@ jobs:
           FACTORY: ${{ inputs.factory }}
           FACTORY_CLAIM: ${{ inputs.factory_claim }}
           FACTORY_ATTEMPT: ${{ inputs.factory_attempt }}
+          NEEDS_TRIAGE: ${{ inputs.needs_triage_label }}
+          NEEDS_INFO: ${{ inputs.needs_info_label }}
+          READY_FOR_AGENT: ${{ inputs.ready_for_agent_label }}
+          READY_FOR_HUMAN: ${{ inputs.ready_for_human_label }}
+          WONTFIX: ${{ inputs.wontfix_label }}
         shell: bash
         run: |
           set -euo pipefail
@@ -815,7 +867,9 @@ jobs:
             # The Factory's plan: the Kit-owned step checks the Plan header and posts plan=<n>.
             node .github/agent-factory/sweep.mjs plan-publish --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" --result "$OUT/plan.md"
           else
-            node .github/agent-runtime/plan-comment.mjs publish --issue "$ISSUE" --marker "$MARKER" --result "$OUT/plan.md"
+            node .github/agent-runtime/plan-comment.mjs publish --issue "$ISSUE" --marker "$MARKER" --result "$OUT/plan.md" \
+              "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT" \
+              "--ready-for-human=$READY_FOR_HUMAN" "--wontfix=$WONTFIX"
           fi
 
       # The Factory's plan Stage ended with no result: one failed Attempt, on the
@@ -842,9 +896,10 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STAGE_CODE: ${{ needs.plan.outputs.stage_code }}
           PUBLISHED: ${{ steps.publish.outcome }}
+          KIND: ${{ steps.publish.outputs.kind }}
         shell: bash
         run: |
           set -euo pipefail
           node .github/agent-runtime/plan-comment.mjs status finish --comment "$COMMENT_ID" \
             --harness "$HARNESS" --run-url "$RUN_URL" \
-            "--published=$PUBLISHED" "--stage-code=$STAGE_CODE"
+            "--published=$PUBLISHED" "--stage-code=$STAGE_CODE" "--kind=$KIND"
