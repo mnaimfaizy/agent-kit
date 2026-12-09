@@ -220,10 +220,12 @@ export function runDoctor({
 
     results.push(guarded("scan-recipe", () => checkScanRecipe({ root }), "Scan recipe"));
     // Reads the host, not GitHub: it runs in CI mode too. A caller with no host
-    // runner (a test's fake `runner`) did not ask for it, so it is left out.
-    if (hostRunner) {
-      results.push(guarded("gvisor-version", () => checkGvisor({ hostRunner, platform }), GVISOR));
-    }
+    // runner is told so, never left with a report that silently lacks the check.
+    results.push(
+      hostRunner
+        ? guarded("gvisor-version", () => checkGvisor({ hostRunner, platform }), GVISOR)
+        : result("gvisor-version", GVISOR, "skip", "not checked by this command"),
+    );
 
     // A checkout with no Factory is checked exactly as before.
     const factory = hasFactory(root);

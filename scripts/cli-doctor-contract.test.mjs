@@ -730,7 +730,11 @@ describe("fail / warn / skip exit codes", () => {
   it("exits 0 when every check passes", async () => {
     const { code, text } = await run(ALL_GOOD);
     assert.equal(code, 0, text);
-    assert.match(text, /0 failed, 0 warning\(s\), 0 skipped/);
+    assert.match(text, /0 failed, 0 warning\(s\), 1 skipped/);
+    assert.match(
+      text,
+      /SKIP {2}gVisor \(runsc\) meets the deep-scan minimum: not checked by this command/,
+    );
   });
 
   it("exits 0 on warnings, and 1 on the same warnings with --strict", async () => {
@@ -765,7 +769,7 @@ describe("fail / warn / skip exit codes", () => {
     assert.match(text, /SKIP {2}Claude GitHub App installed/);
     assert.match(
       text,
-      /Skipped checks did not run and are not passes: secrets, claude-app, github-app, stage-credential\./,
+      /Skipped checks did not run and are not passes: gvisor-version, secrets, claude-app, github-app, stage-credential\./,
     );
   });
 
@@ -2771,8 +2775,10 @@ describe("the gVisor version check (#435)", () => {
     assert.deepEqual(mac.calls, [], "no probe off Linux");
   });
 
-  it("leaves the check out when the caller gives no host runner", () => {
-    assert.equal(gvisorCheck(doctor("gv-none", {})), undefined);
+  it("skips the check, saying so, when the caller gives no host runner", () => {
+    const check = gvisorCheck(doctor("gv-none", {}));
+    assert.equal(check.status, "skip", JSON.stringify(check));
+    assert.equal(check.summary, "not checked by this command");
   });
 
   it("turns a crash into one failed check", () => {
