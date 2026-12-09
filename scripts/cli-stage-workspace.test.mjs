@@ -5,8 +5,8 @@
 // and untracked files only when asked for.
 
 import assert from "node:assert/strict";
-import { symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { rmSync, symlinkSync } from "node:fs";
+import { basename, join } from "node:path";
 import { describe, it } from "node:test";
 import { runnerFor } from "../cli/src/exec.mjs";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
@@ -22,6 +22,29 @@ function commit(dir, files) {
   git(dir, "add", "-A");
   git(dir, "commit", "-qm", "change");
   return git(dir, "rev-parse", "HEAD");
+}
+
+/** Commit `links` (path to target) straight into the index, so a Windows host can too. */
+function commitLinks(dir, links) {
+  for (const [path, target] of Object.entries(links)) {
+    writeTree(dir, { "link-target.tmp": target });
+    const oid = git(dir, "hash-object", "-w", "link-target.tmp");
+    git(dir, "update-index", "--add", "--cacheinfo", `120000,${oid},${path}`);
+  }
+  rmSync(join(dir, "link-target.tmp"));
+  git(dir, "commit", "-qm", "add links");
+  return git(dir, "rev-parse", "HEAD");
+}
+
+/** The files of the copy under `.claude/skills`. */
+const skillsOf = (ws) =>
+  Object.fromEntries(Object.entries(ws).filter(([p]) => p.startsWith(".claude/skills/")));
+
+/** What a writing Stage seeds its repository with, as Claude Code's copy has it. */
+function seedOf(dir, head, trusted) {
+  const { checkoutConfig, instructionFiles } = claudeCode();
+  const runner = runnerFor("deep-scan");
+  return seedPack({ runner, root: dir, commit: head, trusted, checkoutConfig, instructionFiles });
 }
 
 describe("agent-kit stage audit: the copy of the checkout", () => {
@@ -170,6 +193,92 @@ describe("agent-kit stage audit: the copy of the checkout", () => {
     const ws = workspaceOf(res);
     assert.equal(ws["CLAUDE.md"], "trusted notes\n");
     assert.equal(ws["NOTES.md"], "injected\n", "the file under audit is the checkout's");
+  });
+
+  it("places a trusted directory link as the files of the trusted folder it names", async () => {
+    const dir = auditRepo({
+      ".agents/skills/kit/SKILL.md": "trusted kit\n",
+      ".agents/skills/kit/ref/notes.md": "trusted notes\n",
+      ".agents/skills/kit/.mcp.json": "planted\n",
+      "skills/portable/SKILL.md": "trusted portable\n",
+    });
+    const trusted = commitLinks(dir, {
+      ".claude/skills/kit": "../../.agents/skills/kit",
+      // A link to a folder through a link to a folder, as Agent-kit's own tree has.
+      ".claude/skills/portable": "../../.agents/skills/portable/",
+      ".agents/skills/portable": "../../skills/portable",
+    });
+    commit(dir, {
+      ".agents/skills/kit/SKILL.md": "injected\n",
+      ".agents/skills/kit/added.md": "injected\n",
+      ".claude/skills/kit/SKILL.md": "injected\n",
+      ".claude/skills/kit/extra.md": "injected\n",
+    });
+    // `git add -A` drops a link that is only in the index: put these two back,
+    // so the head tracks a link where the copy holds a folder.
+    const head = commitLinks(dir, {
+      ".claude/skills/portable": "../../.agents/skills/portable/",
+      ".agents/skills/portable": "../../skills/portable",
+    });
+    const res = await runStage(dir, ["--trusted-ref", trusted]);
+    assert.equal(res.code, 0, res.text);
+    const ws = workspaceOf(res);
+    assert.deepEqual(skillsOf(ws), {
+      ".claude/skills/kit/SKILL.md": "trusted kit\n",
+      ".claude/skills/kit/ref/notes.md": "trusted notes\n",
+      ".claude/skills/portable/SKILL.md": "trusted portable\n",
+    });
+    assert.ok(!Object.keys(ws).some((p) => p.startsWith(".agents/skills/")));
+
+    const seed = await seedOf(dir, head, trusted);
+    // The head still tracks this link where the copy holds a folder.
+    assert.ok(seed.skip.includes(".claude/skills/portable"), "skip the link");
+    assert.ok(seed.added.includes(".claude/skills/portable/SKILL.md"));
+    assert.ok(seed.skip.includes(".claude/skills/kit/SKILL.md"));
+  });
+
+  it("places one link to the whole skill tree", async () => {
+    const dir = auditRepo({
+      ".agents/skills/kit/SKILL.md": "trusted kit\n",
+      "skills/portable/SKILL.md": "trusted portable\n",
+    });
+    const trusted = commitLinks(dir, {
+      ".claude/skills": "../.agents/skills",
+      ".agents/skills/portable": "../../skills/portable",
+    });
+    const res = await runStage(dir, ["--trusted-ref", trusted]);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(skillsOf(workspaceOf(res)), {
+      ".claude/skills/kit/SKILL.md": "trusted kit\n",
+      ".claude/skills/portable/SKILL.md": "trusted portable\n",
+    });
+    const seed = await seedOf(dir, trusted, trusted);
+    assert.ok(seed.skip.includes(".claude/skills"), "skip the link");
+    assert.ok(seed.added.includes(".claude/skills/kit/SKILL.md"));
+    assert.ok(seed.added.includes(".claude/skills/portable/SKILL.md"));
+  });
+
+  it("refuses a directory link that leaves the trusted tree or leads back to itself", async () => {
+    const dir = auditRepo({ ".agents/skills/kit/SKILL.md": "trusted kit\n" });
+    const trusted = commitLinks(dir, {
+      ".claude/skills/kit": "../../.agents/skills/kit",
+      ".claude/skills/absolute": "/etc",
+      ".claude/skills/above": "../../../outside",
+      // Out of the tree and back in by the name the checkout happens to have.
+      ".claude/skills/around": `../../../${basename(dir)}/.agents/skills/kit`,
+      ".claude/skills/root": "../..",
+      ".claude/skills/gone": "../../.agents/skills/gone",
+      ".claude/skills/loop": "../skills",
+    });
+    const res = await runStage(dir, ["--trusted-ref", trusted]);
+    assert.equal(res.code, 0, res.text);
+    const paths = Object.keys(skillsOf(workspaceOf(res)));
+    for (const name of ["absolute", "above", "around", "root", "gone"]) {
+      assert.ok(!paths.some((p) => p.startsWith(`.claude/skills/${name}`)), name);
+    }
+    assert.ok(paths.includes(".claude/skills/kit/SKILL.md"));
+    // The loop holds the folder it names once, and never itself again.
+    assert.ok(!paths.some((p) => p.startsWith(".claude/skills/loop/loop")));
   });
 
   it("lets no file of the checkout stand where a trusted instruction file's folder goes", async () => {
