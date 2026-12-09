@@ -351,7 +351,7 @@ describe("the drivers' side of the carry", () => {
     assert.match((await driver.carryOut("S", { maxBytes: 1 })).error, /tar exited 2: tar: x/);
   });
 
-  it("Docker Sandboxes: writes the archive in the sandbox, copies it out, and renews the sandbox with no rule", async () => {
+  it("Docker Sandboxes: streams the archive out on sbx exec's output as root, and renews the sandbox with no rule", async () => {
     const reply = { truncated: false };
     const { sbxDriver } = await import("../cli/src/deep-scan/sbx-driver.mjs");
     const calls = [];
