@@ -179,6 +179,39 @@ describe("publish: the plan comment", () => {
       );
     }
   });
+  it("leaves custom human-controlled states alone and accepts an empty protection input", () => {
+    const options = ["--ready-for-human=Manual Review", "--wontfix=Declined"];
+    for (const label of ["manual review", "Declined"]) {
+      const res = publish(PLAN, {
+        labels: [label, "needs-triage"],
+        triage: [...TRIAGE, ...options],
+      });
+      assert.equal(res.code, 0, res.text);
+      assert.deepEqual(
+        res.calls.map(({ method }) => method),
+        ["POST", "GET"],
+      );
+    }
+    const disabled = publish(PLAN, {
+      labels: ["ready-for-human", "needs-triage"],
+      triage: [...TRIAGE, "--ready-for-human="],
+    });
+    assert.equal(disabled.code, 0, disabled.text);
+    assert.deepEqual(
+      disabled.calls.map(({ method }) => method),
+      ["POST", "GET", "POST", "DELETE"],
+    );
+  });
+
+  it("refuses an automatic label that collides with a configured human-controlled label", () => {
+    const res = publish(PLAN, {
+      triage: ["--ready-for-agent=Declined", "--wontfix=declined"],
+    });
+    assert.equal(res.code, 1, res.text);
+    assert.equal(res.calls.length, 0);
+    assert.match(res.text, /distinct labels outside the human-controlled states/);
+  });
+
   it("posts one issue comment: the marker, a blank line, then the plan", () => {
     const res = publish(PLAN);
     assert.equal(res.code, 0, res.text);

@@ -161,6 +161,8 @@ def test_both_issue_publish_routes_use_the_same_triage_contract() -> None:
         ("needs-triage", "NEEDS_TRIAGE"),
         ("needs-info", "NEEDS_INFO"),
         ("ready-for-agent", "READY_FOR_AGENT"),
+        ("ready-for-human", "READY_FOR_HUMAN"),
+        ("wontfix", "WONTFIX"),
     ):
         key = f"{env.lower()}_label"
         assert inputs[key]["default"] == flag

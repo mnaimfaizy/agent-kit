@@ -49,6 +49,14 @@ on:
         description: "Triage label added when a Verified plan is published and removed when the planner asks questions. Empty disables changes for this role."
         type: string
         default: "ready-for-agent"
+      ready_for_human_label:
+        description: "If this issue has this label, keep its triage labels as they are. Empty disables this protection."
+        type: string
+        default: "ready-for-human"
+      wontfix_label:
+        description: "If this issue has this label, keep its triage labels as they are. Empty disables this protection."
+        type: string
+        default: "wontfix"
       harness:
         description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini`, `antigravity` and `cursor` run through the Launcher; `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
         required: false
@@ -597,6 +605,8 @@ jobs:
           NEEDS_TRIAGE: ${{ inputs.needs_triage_label }}
           NEEDS_INFO: ${{ inputs.needs_info_label }}
           READY_FOR_AGENT: ${{ inputs.ready_for_agent_label }}
+          READY_FOR_HUMAN: ${{ inputs.ready_for_human_label }}
+          WONTFIX: ${{ inputs.wontfix_label }}
         shell: bash
         run: |
           set -euo pipefail
@@ -607,7 +617,8 @@ jobs:
             exit 1
           fi
           node "$RUNNER_TEMP/plan-comment.mjs" publish --issue "$ISSUE" --marker "$MARKER" --result "$PLAN" \
-            "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT"
+            "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT" \
+            "--ready-for-human=$READY_FOR_HUMAN" "--wontfix=$WONTFIX"
 
       - name: Install gVisor (pinned, checksum-verified)
         if: steps.path.outputs.launcher == 'true'
@@ -828,6 +839,8 @@ jobs:
           NEEDS_TRIAGE: ${{ inputs.needs_triage_label }}
           NEEDS_INFO: ${{ inputs.needs_info_label }}
           READY_FOR_AGENT: ${{ inputs.ready_for_agent_label }}
+          READY_FOR_HUMAN: ${{ inputs.ready_for_human_label }}
+          WONTFIX: ${{ inputs.wontfix_label }}
         shell: bash
         run: |
           set -euo pipefail
@@ -839,7 +852,8 @@ jobs:
             node .github/agent-factory/sweep.mjs plan-publish --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" --result "$OUT/plan.md"
           else
             node .github/agent-runtime/plan-comment.mjs publish --issue "$ISSUE" --marker "$MARKER" --result "$OUT/plan.md" \
-              "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT"
+              "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT" \
+              "--ready-for-human=$READY_FOR_HUMAN" "--wontfix=$WONTFIX"
           fi
 
       # The Factory's plan Stage ended with no result: one failed Attempt, on the

@@ -33,7 +33,6 @@ export class Unpublishable extends Error {}
 
 const HEADING = /^## Agent plan(?:: (questions))?[ \t]*$/;
 const QUESTIONS_MARKER = "<!-- agent-kit-plan-questions -->";
-const HUMAN_STATES = ["wontfix", "ready-for-human"];
 /** Any control character but a tab, a line feed and a carriage return. */
 const CONTROL = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 
@@ -106,10 +105,16 @@ function publish(args) {
   const needsTriage = given(args, "needs-triage");
   const needsInfo = given(args, "needs-info");
   const ready = given(args, "ready-for-agent");
+  const protectedLabels = [
+    given(args, "ready-for-human", "ready-for-human"),
+    given(args, "wontfix", "wontfix"),
+  ]
+    .filter(Boolean)
+    .map(foldLabel);
   const configured = [needsTriage, needsInfo, ready].filter(Boolean).map(foldLabel);
   if (
     new Set(configured).size !== configured.length ||
-    configured.some((label) => HUMAN_STATES.includes(label))
+    configured.some((label) => protectedLabels.includes(label))
   ) {
     throw new Unpublishable(
       "the triage label inputs must name distinct labels outside the human-controlled states",
@@ -124,10 +129,11 @@ function publish(args) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `kind=${kind}\n`);
   console.log(asksQuestions ? "Planner questions published." : "Plan comment published.");
   try {
-    updateTriage(path, asksQuestions ? needsInfo : ready, [
-      needsTriage,
-      asksQuestions ? ready : needsInfo,
-    ]);
+    updateTriage(path, {
+      add: asksQuestions ? needsInfo : ready,
+      remove: [needsTriage, asksQuestions ? ready : needsInfo],
+      protectedLabels,
+    });
   } catch {
     console.log(
       "::error title=Triage labels not updated::The comment is on the issue. Check the label configuration and the job token's issue access.",
@@ -138,11 +144,11 @@ function publish(args) {
 
 const foldLabel = (label) => label.toLowerCase();
 
-function updateTriage(path, add, remove) {
+function updateTriage(path, { add, remove, protectedLabels }) {
   if (!add && !remove.some(Boolean)) return;
   const { labels } = api(path);
   const current = new Map(labels.map(({ name }) => [foldLabel(name), name]));
-  if (HUMAN_STATES.some((label) => current.has(label))) return;
+  if (protectedLabels.some((label) => current.has(label))) return;
 
   if (add && !current.has(foldLabel(add))) {
     const updated = api(`${path}/labels`, "POST", { labels: [add] });
@@ -175,8 +181,8 @@ function outcome({ published, code, kind }) {
 }
 
 /** An option's value written `--name=value`, which may be empty. */
-const given = (args, name) =>
-  args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? "";
+const given = (args, name, fallback = "") =>
+  args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 
 /**
  * The run's one status comment (ADR 0026): the kit writes every word of it,
