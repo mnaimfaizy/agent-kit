@@ -49,7 +49,13 @@ import {
 } from "../cli/src/checks/secrets-and-variables.mjs";
 import { main } from "../cli/src/cli.mjs";
 import { formatReport, guarded, LOCAL_ONLY_CHECKS, runDoctor } from "../cli/src/doctor.mjs";
-import { firstLine, RUNTIME_CLIS, runnerFor, systemRunner } from "../cli/src/exec.mjs";
+import {
+  allowedCommands,
+  firstLine,
+  RUNTIME_CLIS,
+  runnerFor,
+  systemRunner,
+} from "../cli/src/exec.mjs";
 import { parseKitOwnedPaths } from "../cli/src/kit-owned-paths.mjs";
 import { openKitRepo, openKitTag, PreManifestTagError } from "../cli/src/kit-tag.mjs";
 import { filterDrivers, localTreeHashes } from "../cli/src/local-tree.mjs";
@@ -2675,5 +2681,168 @@ describe("the process allowlist (ADR 0019)", () => {
         new RegExp(`refusing to run ${cli}: doctor may run only git and gh`),
       );
     }
+  });
+});
+
+describe("the gVisor version check (#435)", () => {
+  const runsc = (stdout, status = 0) => {
+    const calls = [];
+    const hostRunner = (cmd, args) => {
+      calls.push([cmd, ...args]);
+      return { status, stdout, stderr: "" };
+    };
+    return { hostRunner, calls };
+  };
+  const gvisorCheck = (report) => report.results.find((r) => r.id === "gvisor-version");
+  const doctor = (name, host, extra = {}) =>
+    runDoctor({
+      cwd: makeConsumer(name),
+      runner: systemRunner,
+      ci: true,
+      openTag,
+      platform: "linux",
+      ...host,
+      ...extra,
+    });
+
+  it("passes a runsc at the minimum and names the release and the minimum", () => {
+    const { hostRunner, calls } = runsc("runsc version release-20261102.0\nspec: 1.1.0\n");
+    const check = gvisorCheck(doctor("gv-pass", { hostRunner }));
+    assert.equal(check.status, "pass", JSON.stringify(check));
+    assert.equal(check.summary, "runsc release-20261102.0 (minimum release-20261102)");
+    assert.deepEqual(calls, [["runsc", "--version"]]);
+  });
+
+  it("passes a newer runsc", () => {
+    const { hostRunner } = runsc("runsc version release-20270105.1\n");
+    assert.equal(gvisorCheck(doctor("gv-newer", { hostRunner })).status, "pass");
+  });
+
+  it("warns about an old runsc, with the apt repository in the details, and exits 0", () => {
+    const { hostRunner } = runsc("runsc version 0.0~20240729\n");
+    const report = doctor("gv-old", { hostRunner });
+    const check = gvisorCheck(report);
+    assert.equal(check.status, "warn", JSON.stringify(check));
+    assert.match(check.summary, /release-20240729 is older than release-20261102/);
+    assert.match(check.details.join("\n"), /gvisor\.dev\/docs\/user_guide\/install/);
+    assert.equal(report.exitCode, 0);
+  });
+
+  it("warns about a runsc whose version it cannot read", () => {
+    const { hostRunner } = runsc("runsc version VERSION_MISSING\n");
+    const check = gvisorCheck(doctor("gv-unreadable", { hostRunner }));
+    assert.equal(check.status, "warn", JSON.stringify(check));
+    assert.match(check.summary, /Could not read the gVisor version/);
+  });
+
+  it("fails an old runsc under --strict", async () => {
+    const { hostRunner } = runsc("runsc version 0.0~20240729\n");
+    const out = [];
+    const code = await main(["doctor", "--ci", "--strict"], {
+      cwd: makeConsumer("gv-strict"),
+      stdout: (s) => out.push(s),
+      stderr: (s) => out.push(s),
+      runner: systemRunner,
+      hostRunner,
+      platform: "linux",
+      openTag,
+    });
+    assert.equal(code, 1);
+    assert.match(out.join("\n"), /FAIL {2}gVisor \(runsc\) meets the deep-scan minimum.*--strict/);
+  });
+
+  it("skips when runsc is not installed, fails to run, or the host is not Linux", () => {
+    const missing = runsc("", null);
+    assert.equal(
+      gvisorCheck(doctor("gv-missing", { hostRunner: missing.hostRunner })).status,
+      "skip",
+    );
+    const failing = runsc("", 1);
+    assert.equal(
+      gvisorCheck(doctor("gv-fails", { hostRunner: failing.hostRunner })).status,
+      "skip",
+    );
+    const mac = runsc("runsc version 0.0~20240729\n");
+    const check = gvisorCheck(
+      doctor("gv-mac", { hostRunner: mac.hostRunner }, { platform: "darwin" }),
+    );
+    assert.equal(check.status, "skip");
+    assert.match(check.summary, /Linux only/);
+    assert.deepEqual(mac.calls, [], "no probe off Linux");
+  });
+
+  it("leaves the check out when the caller gives no host runner", () => {
+    assert.equal(gvisorCheck(doctor("gv-none", {})), undefined);
+  });
+
+  it("turns a crash into one failed check", () => {
+    const hostRunner = () => {
+      throw new Error("boom");
+    };
+    const check = gvisorCheck(doctor("gv-crash", { hostRunner }));
+    assert.equal(check.status, "fail");
+    assert.match(check.summary, /Check crashed: boom/);
+  });
+
+  it("escapes a control character in the host's output in the report", () => {
+    const { hostRunner } = runsc("runsc version \u001b[31mevil\u0007\n");
+    const report = doctor("gv-escape", { hostRunner });
+    const text = formatReport(report);
+    assert.doesNotMatch(text, /[\u001b\u0007]/);
+    assert.match(text, /Could not read the gVisor version.*\\u001b/);
+  });
+});
+
+describe("doctor's host runner (ADR 0019, amended #435)", () => {
+  it("holds runsc alone, called only with --version", () => {
+    assert.deepEqual([...allowedCommands("doctor-host")], ["runsc"]);
+    const seen = [];
+    const spawn = (cmd, args) => {
+      seen.push([cmd, ...args]);
+      return { status: 0, stdout: Buffer.from("x"), stderr: Buffer.from("") };
+    };
+    const runner = runnerFor("doctor-host", { spawn });
+    runner("runsc", ["--version"]);
+    assert.deepEqual(seen, [["runsc", "--version"]]);
+    for (const args of [[], ["--version", "--debug"], ["do", "--version"], ["--help"]]) {
+      assert.throws(() => runner("runsc", args), /doctor-host may run only runsc --version/);
+    }
+    for (const cli of ["git", "gh", "docker", "sbx", "kata-runtime", "op", "sh"]) {
+      assert.throws(() => runner(cli, ["--version"]), /doctor-host may run only runsc/);
+    }
+    assert.equal(seen.length, 1);
+  });
+
+  it("is not on the runner that factory, pr and commit share with doctor", () => {
+    assert.deepEqual([...allowedCommands("doctor")], ["git", "gh"]);
+    const runner = runnerFor("doctor", { spawn: () => assert.fail("must not spawn") });
+    assert.throws(() => runner("runsc", ["--version"]), /refusing to run runsc/);
+  });
+
+  it("is built by `doctor` through main, and a git repository is read through git alone", async () => {
+    const seen = [];
+    const spawn = (cmd, args) => {
+      seen.push(cmd);
+      if (cmd === "runsc") {
+        return {
+          status: 0,
+          stdout: Buffer.from("runsc version 0.0~20240729\n"),
+          stderr: Buffer.from(""),
+        };
+      }
+      return systemRunner(cmd, args);
+    };
+    const out = [];
+    const code = await main(["doctor", "--ci"], {
+      cwd: makeConsumer("gv-main"),
+      stdout: (s) => out.push(s),
+      stderr: (s) => out.push(s),
+      spawn,
+      platform: "linux",
+      openTag,
+    });
+    assert.equal(code, 0, out.join("\n"));
+    assert.ok(seen.includes("runsc"), "doctor probed runsc through its host runner");
+    assert.match(out.join("\n"), /WARN {2}gVisor \(runsc\) meets the deep-scan minimum/);
   });
 });

@@ -1,7 +1,9 @@
 // Runs commands as argument arrays, never through a shell, so no string from a
 // Consumer file or a GitHub response is ever parsed as shell syntax. Each
 // subcommand gets a runner that runs only the commands on its own allowlist:
-// `init`, `upgrade` and `doctor` reach only `git` and `gh`; `deep-scan` and
+// `init`, `upgrade` and `doctor` reach only `git` and `gh` (`doctor` also has a
+// second runner, `doctor-host`, for one host probe: `runsc --version`, #435);
+// `deep-scan` and
 // `factory-run` add the accepted sandbox runtimes' CLIs and the 1Password CLI, which
 // reads the model credential (ADR 0019), and `factory-run` adds `gh` beside them and the
 // host's keep-awake tools (`caffeinate`, `systemd-inhibit`) and the running Node
@@ -30,6 +32,9 @@ const ALLOWLISTS = Object.freeze({
   init: Object.freeze(["git", "gh"]),
   upgrade: Object.freeze(["git", "gh"]),
   doctor: Object.freeze(["git", "gh"]),
+  // Used only by `doctor`, for its gVisor version check (ADR 0019, amended #435).
+  // Not on `doctor`'s own list, which `factory`, `pr` and `commit` share.
+  "doctor-host": Object.freeze(["runsc"]),
   "deep-scan": Object.freeze(["git", ...RUNTIME_CLIS, ...SECRET_MANAGER_CLIS]),
   "factory-run": Object.freeze([
     "git",
@@ -119,18 +124,32 @@ function errorCollector() {
  * @returns {Runner}
  */
 export function runnerFor(subcommand, { spawn = spawnSync, spawnAsync = spawnChild } = {}) {
-  return makeRunner(allowedCommands(subcommand), subcommand, spawn, spawnAsync);
+  return makeRunner(
+    allowedCommands(subcommand),
+    subcommand,
+    spawn,
+    spawnAsync,
+    subcommand === "doctor-host" ? DOCTOR_HOST_ARGS : null,
+  );
 }
 
-function makeRunner(list, who, spawn, spawnAsync = spawnChild) {
+/** `doctor-host` may run `runsc --version` and nothing else. */
+const DOCTOR_HOST_ARGS = Object.freeze(["--version"]);
+
+function makeRunner(list, who, spawn, spawnAsync = spawnChild, onlyArgs = null) {
   const allowed = new Set(list);
-  const names = `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+  const names = list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0];
   const check = (cmd, args) => {
     if (!allowed.has(cmd)) {
       throw new Error(`refusing to run ${cmd}: ${who} may run only ${names}`);
     }
     if (!Array.isArray(args) || args.some((a) => typeof a !== "string")) {
       throw new TypeError("runner arguments must be an array of strings");
+    }
+    if (onlyArgs && (args.length !== onlyArgs.length || args.some((a, i) => a !== onlyArgs[i]))) {
+      throw new Error(
+        `refusing to run ${cmd} ${args.join(" ")}: ${who} may run only ${cmd} ${onlyArgs.join(" ")}`,
+      );
     }
   };
   const envFor = (opts) => ({

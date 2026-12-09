@@ -1124,12 +1124,12 @@ CREDENTIAL_VARS = every adapter's credentials.scrub, together</pre>
   1. Docker Sandboxes (sbx) 0.55.0 or later
   2. Kata Containers     (Linux, a Docker runtime)
   3. Firecracker         (Linux, a Docker runtime)
-  4. gVisor (runsc)      (Linux, a Docker runtime)
+  4. gVisor (runsc)      (Linux, a Docker runtime, release-20261102 or later)
   2–4 on Docker Engine 28.0 or later
 anything else: refused. There is no override.</pre>
 <p>The checks run on the host (the runtimes' own CLIs and Docker's runtime registry), never inside the sandbox, which the target could fake. In source the workspace copy (chapter 2, first beat) is built just before this choice; both happen on the host before any container exists.</p>
 <p class="note">State: <code>Launcher runtime: chosen on host</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:490-492</code>, <code>cli/src/deep-scan/runtime.mjs:80-164</code>, <code>cli/src/deep-scan/runtime.mjs:20-22</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:490-492</code>, <code>cli/src/deep-scan/runtime.mjs:143-237</code>, <code>cli/src/deep-scan/runtime.mjs:20-22</code></p></div>
 </li>
 </ol>
 <p class="log-end"><strong>End state:</strong> No container exists; the real key is in the Launcher's memory only. Launcher model key <code>real, in memory</code>; Launcher GitHub token <code>refused if set</code>; Launcher child env <code>model vars stripped</code>; Launcher runtime <code>chosen on host</code>; Agent's container status <code>not started</code>.</p>
@@ -1683,8 +1683,8 @@ publish job (needs: launch) downloads them</pre>
                 Refs: <code>cli/src/deep-scan/runtime.mjs:1-11</code>,
                 <code>cli/src/deep-scan/runtime.mjs:19-23</code>,
                 <code>cli/src/deep-scan/runtime.mjs:27-32</code>,
-                <code>cli/src/deep-scan/runtime.mjs:68</code>,
-                <code>cli/src/deep-scan/runtime.mjs:80-164</code>
+                <code>cli/src/deep-scan/runtime.mjs:131</code>,
+                <code>cli/src/deep-scan/runtime.mjs:143-237</code>
               </p>
             </div>
           </section>
@@ -1940,9 +1940,9 @@ from chapter 4: held by the model proxy, in memory only</pre>Refs: <code>cli/src
 <dd><strong>GitHub token check</strong> <span class="muted">(GitHub token)</span><pre>GH_TOKEN, GITHUB_TOKEN (any letter case) set to a value → refused before anything starts</pre>Refs: <code>cli/src/deep-scan/preflight.mjs:89</code>, <code>cli/src/deep-scan/preflight.mjs:97-101</code>, <code>cli/src/stage.mjs:432</code></dd>
 <dd><strong>The Launcher's child environment</strong> <span class="muted">(child env)</span><pre>CREDENTIAL_VARS: every harness's model credential variables,
 removed from every command the Launcher runs</pre>Refs: <code>cli/src/deep-scan/credential.mjs:63-69</code>, <code>cli/src/stage.mjs:444-448</code></dd>
-<dd><strong>Sandbox runtime</strong> <span class="muted">(runtime)</span><pre>sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor
+<dd><strong>Sandbox runtime</strong> <span class="muted">(runtime)</span><pre>sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor (release-20261102 or later)
 (the last three on Linux, Docker Engine ≥ 28.0)
-refused: everything else; no override</pre>Refs: <code>cli/src/deep-scan/runtime.mjs:80-164</code>, <code>cli/src/deep-scan/runtime.mjs:32</code>, <code>cli/src/deep-scan/runtime.mjs:68</code></dd>
+refused: everything else; no override</pre>Refs: <code>cli/src/deep-scan/runtime.mjs:143-237</code>, <code>cli/src/deep-scan/runtime.mjs:32</code>, <code>cli/src/deep-scan/runtime.mjs:131</code></dd>
 <dd><strong>Workspace copy</strong> <span class="muted">(workspace copy)</span><pre>a tar under workspace/, built from git objects blob by blob
 − each adapter's checkoutConfig paths, at any depth
 − instruction files not from the trusted commit
@@ -2411,11 +2411,11 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       "cli/src/stage.mjs:490-492",
-      "cli/src/deep-scan/runtime.mjs:80-164",
+      "cli/src/deep-scan/runtime.mjs:143-237",
       "cli/src/deep-scan/runtime.mjs:20-22"
      ],
      "detail": {
-      "shape": "selectRuntime({ runner, platform }), in this order:\n  1. Docker Sandboxes (sbx) 0.55.0 or later\n  2. Kata Containers     (Linux, a Docker runtime)\n  3. Firecracker         (Linux, a Docker runtime)\n  4. gVisor (runsc)      (Linux, a Docker runtime)\n  2–4 on Docker Engine 28.0 or later\nanything else: refused. There is no override.",
+      "shape": "selectRuntime({ runner, platform }), in this order:\n  1. Docker Sandboxes (sbx) 0.55.0 or later\n  2. Kata Containers     (Linux, a Docker runtime)\n  3. Firecracker         (Linux, a Docker runtime)\n  4. gVisor (runsc)      (Linux, a Docker runtime, release-20261102 or later)\n  2–4 on Docker Engine 28.0 or later\nanything else: refused. There is no override.",
       "note": "The checks run on the host (the runtimes' own CLIs and Docker's runtime registry), never inside the sandbox, which the target could fake. In source the workspace copy (chapter 2, first beat) is built just before this choice; both happen on the host before any container exists."
      }
     }
@@ -3290,11 +3290,11 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
   },
   "launcher:runtime": {
    "title": "Sandbox runtime",
-   "shape": "sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor\n(the last three on Linux, Docker Engine ≥ 28.0)\nrefused: everything else; no override",
+   "shape": "sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor (release-20261102 or later)\n(the last three on Linux, Docker Engine ≥ 28.0)\nrefused: everything else; no override",
    "refs": [
-    "cli/src/deep-scan/runtime.mjs:80-164",
+    "cli/src/deep-scan/runtime.mjs:143-237",
     "cli/src/deep-scan/runtime.mjs:32",
-    "cli/src/deep-scan/runtime.mjs:68"
+    "cli/src/deep-scan/runtime.mjs:131"
    ]
   },
   "launcher:copy": {
@@ -3556,7 +3556,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
     "githubTokenVarsRefused": "cli/src/deep-scan/preflight.mjs:89 GITHUB_TOKEN_VARS",
     "isolatedNetworkOptions": "cli/src/deep-scan/docker-driver.mjs:94-97 ISOLATED_OPTIONS",
     "minSbxVersion": "cli/src/deep-scan/runtime.mjs:32 MIN_SBX",
-    "minDockerEngineForVmRuntimes": "cli/src/deep-scan/runtime.mjs:68 MIN_DOCKER_ENGINE",
+    "minDockerEngineForVmRuntimes": "cli/src/deep-scan/runtime.mjs:131 MIN_DOCKER_ENGINE",
     "workspaceCopyMaxBytes": "cli/src/stage/workspace.mjs:16 MAX_WORKSPACE_BYTES",
     "untrackedCopyMaxBytes": "cli/src/stage/workspace.mjs:18 MAX_UNTRACKED_BYTES",
     "setupCarryMaxBytes": "cli/src/stage/implement/carry.mjs:7 MAX_CARRY_BYTES",
@@ -3759,6 +3759,15 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "start": "// Sandbox runtime selection for the Deep scan launcher (#368, ADR 0018).",
    "end": "// and there is no override. Every probe here only reads: nothing is started."
   },
+  "cli/src/deep-scan/runtime.mjs:131": {
+   "file": "cli/src/deep-scan/runtime.mjs",
+   "start": "export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });"
+  },
+  "cli/src/deep-scan/runtime.mjs:143-237": {
+   "file": "cli/src/deep-scan/runtime.mjs",
+   "start": "export function selectRuntime({ runner, platform }) {",
+   "end": "}"
+  },
   "cli/src/deep-scan/runtime.mjs:19-23": {
    "file": "cli/src/deep-scan/runtime.mjs",
    "start": "export const ACCEPTED_LINES = Object.freeze([",
@@ -3766,7 +3775,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
   },
   "cli/src/deep-scan/runtime.mjs:20-22": {
    "file": "cli/src/deep-scan/runtime.mjs",
-   "start": "\"Accepted runtimes: Docker Sandboxes (sbx) 0.55.0 or later; Kata Containers or Firecracker on Linux; gVisor (runsc) on Linux; the last two on Docker Engine 28.0 or later.\",",
+   "start": "\"Accepted runtimes: Docker Sandboxes (sbx) 0.55.0 or later; Kata Containers or Firecracker on Linux; gVisor (runsc) release-20261102 or later on Linux; the last two on Docker Engine 28.0 or later.\",",
    "end": "\"CI path: the deep-scan reusable workflow runs the scan in a gVisor container on an ephemeral GitHub-hosted runner.\","
   },
   "cli/src/deep-scan/runtime.mjs:27-32": {
@@ -3777,15 +3786,6 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
   "cli/src/deep-scan/runtime.mjs:32": {
    "file": "cli/src/deep-scan/runtime.mjs",
    "start": "export const MIN_SBX = Object.freeze({ major: 0, minor: 55, patch: 0 });"
-  },
-  "cli/src/deep-scan/runtime.mjs:68": {
-   "file": "cli/src/deep-scan/runtime.mjs",
-   "start": "export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });"
-  },
-  "cli/src/deep-scan/runtime.mjs:80-164": {
-   "file": "cli/src/deep-scan/runtime.mjs",
-   "start": "export function selectRuntime({ runner, platform }) {",
-   "end": "}"
   },
   "cli/src/deep-scan/sandbox-run.mjs:1-4": {
    "file": "cli/src/deep-scan/sandbox-run.mjs",
