@@ -359,6 +359,11 @@ jobs:
             echo "::error title=Factory plan step missing::.github/agent-factory/sweep.mjs is missing. Copy .github/agent-factory/ from the same tag as the workflow pin."
             exit 1
           fi
+          if [ "$LAUNCHER" != true ]; then
+            # Stage the publisher from the trusted checkout before the agent runs.
+            git show "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" > "$RUNNER_TEMP/plan-comment.mjs"
+            chmod a-w "$RUNNER_TEMP/plan-comment.mjs"
+          fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
           echo "trusted_sha=$TRUSTED_SHA" >> "$GITHUB_OUTPUT"
 
@@ -589,7 +594,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
           MARKER: ${{ inputs.planner_marker }}
-          TRUSTED_SHA: ${{ steps.path.outputs.trusted_sha }}
           NEEDS_TRIAGE: ${{ inputs.needs_triage_label }}
           NEEDS_INFO: ${{ inputs.needs_info_label }}
           READY_FOR_AGENT: ${{ inputs.ready_for_agent_label }}
@@ -602,7 +606,6 @@ jobs:
               --body "Planner failed: no plan was written. See the workflow run for detail."
             exit 1
           fi
-          git show "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" > "$RUNNER_TEMP/plan-comment.mjs"
           node "$RUNNER_TEMP/plan-comment.mjs" publish --issue "$ISSUE" --marker "$MARKER" --result "$PLAN" \
             "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT"
 

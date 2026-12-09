@@ -202,6 +202,7 @@ def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.Comple
             "FACTORY": factory,
             "GITHUB_OUTPUT": str(out),
             "GITHUB_STEP_SUMMARY": str(root / "summary.md"),
+            "RUNNER_TEMP": root.as_posix(),
         }
         r = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False)
         r.launcher = (

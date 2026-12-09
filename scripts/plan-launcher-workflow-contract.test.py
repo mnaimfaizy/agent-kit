@@ -150,7 +150,9 @@ def test_both_issue_publish_routes_use_the_same_triage_contract() -> None:
     planner = step("Run planner (Claude Code)")
     assert planner["id"] == "claude"
     assert direct["if"] == "steps.path.outputs.launcher != 'true' && steps.claude.outputs.conclusion == 'success'"
-    assert 'git show "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs"' in direct["run"]
+    assert "git " not in direct["run"]
+    names = [s.get("name") for s in steps()]
+    assert names.index("Choose how the planner runs") < names.index("Run planner (Claude Code)")
     assert 'node "$RUNNER_TEMP/plan-comment.mjs" publish' in direct["run"]
     assert "## Agent plan: questions" in step("Build planner brief with fenced untrusted issue text")["run"]
     inputs = workflow()[True]["workflow_call"]["inputs"]
@@ -193,12 +195,13 @@ def test_the_example_grants_what_the_jobs_request() -> None:
 def run_choice(
     harness: str, launcher: str = "true", has_stage: bool = True, has_script: bool = True
 ) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
-    """The path step's result and outputs, with `git cat-file` answering as told."""
+    """Run the path step with the Git objects for the checkout stubbed out."""
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "step.sh"
         fakes = (
             "git() {\n"
             '  if [ "$1" = rev-parse ]; then echo ' + "c" * 40 + "; return 0; fi\n"
+            '  if [ "$1" = show ]; then echo "trusted publisher"; return 0; fi\n'
             '  case "$3" in\n'
             f"    *cli/src/stage/plan.mjs) return {0 if has_stage else 1} ;;\n"
             f"    *plan-comment.mjs) return {0 if has_script else 1} ;;\n"
@@ -215,10 +218,15 @@ def run_choice(
             "HARNESS": harness,
             "GITHUB_OUTPUT": output.as_posix(),
             "GITHUB_STEP_SUMMARY": (Path(tmp) / "summary").as_posix(),
+            "RUNNER_TEMP": Path(tmp).as_posix(),
         }
         result = subprocess.run(
             [bash(), script.as_posix()], env=env, capture_output=True, text=True, encoding="utf-8", check=False
         )
+        publisher = Path(tmp) / "plan-comment.mjs"
+        result.publisher = publisher.read_text(encoding="utf-8") if publisher.exists() else None
+        if publisher.exists():
+            publisher.chmod(0o644)
         summary = Path(tmp) / "summary"
         result.summary = summary.read_text(encoding="utf-8") if summary.exists() else ""
         return result, dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
@@ -232,6 +240,9 @@ def test_the_kits_claude_code_plan_waits_for_the_trusted_commit_to_hold_the_stag
     # A Consumer on claude-code stays on the action, whatever the commit holds.
     r, out = run_choice("claude-code", launcher="false")
     assert r.returncode == 0 and out["launcher"] == "false", r.stdout
+    assert r.publisher == "trusted publisher\n"
+    launched, _ = run_choice("codex")
+    assert launched.publisher is None
 
 
 def test_the_fallback_to_the_action_warns_of_the_documented_level() -> None:
