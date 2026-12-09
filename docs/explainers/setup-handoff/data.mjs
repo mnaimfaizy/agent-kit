@@ -126,9 +126,9 @@ const WRITES = [
     key: "w6",
     label: "/workspace/CLAUDE.md",
     setup: "written: changed, or a link on its path",
-    agent: "↺ replaced: the trusted commit's",
-    crosses: "no (replaced)",
-    why: "CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's: that copy returns only where the trusted commit has one.",
+    agent: "✕ removed: the trusted commit has none",
+    crosses: "no (removed)",
+    why: "CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's. A trusted copy returns only where the trusted commit has one, and Agent-kit's own repository tracks no CLAUDE.md, so in this run the agent finds none.",
     refs: [`${CC}:258-265`, `${SB}:228-270`, `${WS}:177-187`],
   },
   {
@@ -624,7 +624,7 @@ export const DATA = {
         "agent.paths": "/root/.cache/ms-playwright",
       },
       endText:
-        "Of the seven things setup wrote, two arrived, one was replaced by the trusted commit's copy, and four did not cross.",
+        "Of the seven things setup wrote, two arrived and five did not cross; CLAUDE.md was removed, and this trusted commit has none to put back.",
       beats: [
         {
           id: "carry-in-1",
@@ -663,7 +663,7 @@ export const DATA = {
             "Copy the checkout's files over again; instruction files are the trusted commit's.",
           delta: [
             { zone: "agent", key: "workspace", value: "restored + deps" },
-            { zone: "agent", key: "w6", value: "↺ replaced: the trusted commit's" },
+            { zone: "agent", key: "w6", value: "✕ removed: the trusted commit has none" },
           ],
           refs: [`${SB}:270`, `${S}:767-771`],
         },

@@ -1590,7 +1590,7 @@ or on a harness config or instruction file's path or a folder above one, at any 
 <li class="log-beat" data-beat="carry-in-3">
 <a class="log-go" href="#story" data-go-beat="carry-in-3"><span class="n">6.3</span> <span class="route">Launcher → Agent's container</span> <code>workspace.tar</code> <span class="cap">Copy the checkout's files over again; instruction files are the trusted commit's.</span></a>
 <div class="detail">
-<p class="note">State: <code>Agent's container /workspace: restored + deps</code>; <code>Agent's container /workspace/CLAUDE.md: ↺ replaced: the trusted commit's</code></p>
+<p class="note">State: <code>Agent's container /workspace: restored + deps</code>; <code>Agent's container /workspace/CLAUDE.md: ✕ removed: the trusted commit has none</code></p>
 <p class="refs">Refs: <code>cli/src/stage/implement/sandbox.mjs:270</code>, <code>cli/src/stage.mjs:767-771</code></p></div>
 </li>
 <li class="log-cp"><strong>Predict.</strong> A postinstall script wrote .git/hooks/pre-commit in the workspace. Does it run when the agent commits? Choices: Yes · Only if the Caller allowed it · No.
@@ -1602,7 +1602,7 @@ or on a harness config or instruction file's path or a folder above one, at any 
 <p class="refs">Refs: <code>cli/src/stage.mjs:772</code></p></div>
 </li>
 </ol>
-<p class="log-end"><strong>End state:</strong> Of the seven things setup wrote, two arrived, one was replaced by the trusted commit's copy, and four did not cross. Agent's container /workspace <code>restored + deps</code>; Agent's container .git/ <code>from the commit</code>; Agent's container declared paths <code>/root/.cache/ms-playwright</code>.</p>
+<p class="log-end"><strong>End state:</strong> Of the seven things setup wrote, two arrived and five did not cross; CLAUDE.md was removed, and this trusted commit has none to put back. Agent's container /workspace <code>restored + deps</code>; Agent's container .git/ <code>from the commit</code>; Agent's container declared paths <code>/root/.cache/ms-playwright</code>.</p>
 </li>
 <li class="log-ch" data-chapter="agent">
 <h3 class="log-ch-title"><a class="log-go" href="#story" data-go-chapter="agent">7. Claude Code takes its input</a></h3>
@@ -1854,7 +1854,7 @@ draft-pr  open the draft pull request (Closes #123)</pre>
 <tr><td><code>/usr/local/… (npm -g, apt-get)</code></td><td>✕ no</td><td>Not the workspace and not declared; and it could not be declared, because /usr/local/bin, /usr/local/lib and /usr/bin are refused locations.</td><td><code>cli/src/stage/implement/carry.mjs:18-50</code>, <code>cli/src/stage/implement/carry.mjs:275-278</code></td></tr>
 <tr><td><code>/root/.bashrc, /root/.claude/</code></td><td>✕ no</td><td>Outside the roots; and refused in a home folder even if declared.</td><td><code>cli/src/stage/implement/carry.mjs:56-80</code>, <code>cli/src/stage/implement/carry.mjs:85-97</code></td></tr>
 <tr><td><code>/workspace/.git/hooks/pre-commit</code></td><td>✕ no</td><td>The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.</td><td><code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:279</code>, <code>cli/src/stage.mjs:772</code></td></tr>
-<tr><td><code>/workspace/CLAUDE.md</code></td><td>↺ no: removed; the trusted commit's copy put back where it has one</td><td>CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's: that copy returns only where the trusted commit has one.</td><td><code>cli/src/harness/claude-code.mjs:258-265</code>, <code>cli/src/stage/implement/sandbox.mjs:228-270</code>, <code>cli/src/stage/workspace.mjs:177-187</code></td></tr>
+<tr><td><code>/workspace/CLAUDE.md</code></td><td>✕ no</td><td>CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's. A trusted copy returns only where the trusted commit has one, and Agent-kit's own repository tracks no CLAUDE.md, so in this run the agent finds none.</td><td><code>cli/src/harness/claude-code.mjs:258-265</code>, <code>cli/src/stage/implement/sandbox.mjs:228-270</code>, <code>cli/src/stage/workspace.mjs:177-187</code></td></tr>
 <tr><td><code>a background process, an env var</code></td><td>✕ no</td><td>The setup container is removed with every process in it; environment variables setup exported never cross.</td><td><code>cli/src/deep-scan/docker-driver.mjs:286-292</code>, <code>docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md (Consequences)</code></td></tr>
 </tbody></table></div>
               <p class="refs">
@@ -2401,8 +2401,8 @@ Not the workspace and not declared; and it could not be declared, because /usr/l
 Outside the roots; and refused in a home folder even if declared.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:56-80</code>, <code>cli/src/stage/implement/carry.mjs:85-97</code></dd>
 <dd><strong>/workspace/.git/hooks/pre-commit</strong><pre>crosses: no
 The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.</pre>Refs: <code>cli/src/stage/implement/carry.mjs:148</code>, <code>cli/src/stage/implement/carry.mjs:279</code>, <code>cli/src/stage.mjs:772</code></dd>
-<dd><strong>/workspace/CLAUDE.md</strong><pre>crosses: no (replaced)
-CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's: that copy returns only where the trusted commit has one.</pre>Refs: <code>cli/src/harness/claude-code.mjs:258-265</code>, <code>cli/src/stage/implement/sandbox.mjs:228-270</code>, <code>cli/src/stage/workspace.mjs:177-187</code></dd>
+<dd><strong>/workspace/CLAUDE.md</strong><pre>crosses: no (removed)
+CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's. A trusted copy returns only where the trusted commit has one, and Agent-kit's own repository tracks no CLAUDE.md, so in this run the agent finds none.</pre>Refs: <code>cli/src/harness/claude-code.mjs:258-265</code>, <code>cli/src/stage/implement/sandbox.mjs:228-270</code>, <code>cli/src/stage/workspace.mjs:177-187</code></dd>
 <dd><strong>a background process, an env var</strong><pre>crosses: no
 The setup container is removed with every process in it; environment variables setup exported never cross.</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:286-292</code>, <code>docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md (Consequences)</code></dd>
 </dl>
@@ -3178,7 +3178,7 @@ The setup container is removed with every process in it; environment variables s
     "agent.git": "from the commit",
     "agent.paths": "/root/.cache/ms-playwright"
    },
-   "endText": "Of the seven things setup wrote, two arrived, one was replaced by the trusted commit's copy, and four did not cross.",
+   "endText": "Of the seven things setup wrote, two arrived and five did not cross; CLAUDE.md was removed, and this trusted commit has none to put back.",
    "beats": [
     {
      "id": "carry-in-1",
@@ -3271,7 +3271,7 @@ The setup container is removed with every process in it; environment variables s
       {
        "zone": "agent",
        "key": "w6",
-       "value": "↺ replaced: the trusted commit's"
+       "value": "✕ removed: the trusted commit has none"
       }
      ],
      "refs": [
@@ -3844,7 +3844,7 @@ The setup container is removed with every process in it; environment variables s
   },
   "write:w6": {
    "title": "/workspace/CLAUDE.md",
-   "shape": "crosses: no (replaced)\nCLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's: that copy returns only where the trusted commit has one.",
+   "shape": "crosses: no (removed)\nCLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's. A trusted copy returns only where the trusted commit has one, and Agent-kit's own repository tracks no CLAUDE.md, so in this run the agent finds none.",
    "refs": [
     "cli/src/harness/claude-code.mjs:258-265",
     "cli/src/stage/implement/sandbox.mjs:228-270",
