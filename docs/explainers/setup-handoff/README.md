@@ -43,8 +43,9 @@ loads nothing, and its anchors, then runs this page's checker ([`docs/agents/exp
 
 3. **A manifest fact differs from its source.** Every key of `MANIFEST` in `data.mjs` except
    `sources` is read from the constant the test names for it. Fix the value in `data.mjs` and
-   every sentence on the page that states it. The implement Stage's keys (`implement*`,
-   `claudeCodeWebTools`) come from `IMPL` at the top of `data.mjs`, which the worked run's
+   every sentence on the page that states it. The implement Stage's and Claude Code's keys (`implement*`,
+   `claudeCodeWebTools`, `claudeCodeTools`, `claudeCodeInstructionFiles`,
+   `claudeCodeCheckoutConfig`) come from `IMPL` at the top of `data.mjs`, which the worked run's
    captions and inspector entries read too: fix it there.
 4. **A manifest source cites a line that does not hold its constant.** Each entry of
    `MANIFEST.sources` is `path:line[-line] [CONSTANT]`, and the cited lines must contain that
@@ -70,5 +71,6 @@ new way for files to cross, a new runtime or a change to the restore, can still 
 of date. When you change the setup handoff (ADR 0047), read the page's chapters as well.
 
 The sandbox's path rules in `runtime.js` mirror `refusedBy` and `setupPathsOf` in
-`cli/src/stage/implement/carry.mjs`, reading their lists and pattern from the manifest. If those
+`cli/src/stage/implement/carry.mjs`, and `restoreCheckout`'s clearing in
+`cli/src/stage/implement/sandbox.mjs` (`listedIn`), reading their lists and pattern from the manifest. If those
 functions change shape, change the model too.
