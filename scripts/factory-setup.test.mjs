@@ -1139,6 +1139,7 @@ describe("the setup page's one table of Factory secrets and variables", () => {
       ["build", "factory-build.yml"],
       ["review", "factory-review.yml"],
       ["security", "factory-security.yml"],
+      ["resolve", "factory-resolve.yml"],
     ]) {
       const line = readFileSync(join(dir, file), "utf8")
         .split("\n")

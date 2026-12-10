@@ -10855,7 +10855,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     // an expired one does, but no Attempt was spent.
     const resumed = live.length === 0 && claims.at(-1)?.released === "paused";
 
-    // A plan or build Stage refused before its Launcher started (#687): it has no Stage check,
+    // A Stage with no Stage check (plan, build, resolve) refused before its Launcher started (#687),
     // so the engine's release comment for its live Claim carries the refusal. Only a maintainer
     // can fix it: the task is paused, the Claim released `paused`, no Attempt.
     if (state === "planning" || state === "building" || state === "resolving") {

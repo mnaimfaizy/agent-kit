@@ -68,12 +68,12 @@ export const DATA = {
       role: "read-only",
       refs: [RC + ":1-3", RM + ":53-73", RO + ":16-45"],
     },
-    { id: "issue", label: "Issue", role: "one state label", refs: [ST + ":8-18", ST + ":30-31"] },
+    { id: "issue", label: "Issue", role: "one state label", refs: [ST + ":8-19", ST + ":43-44"] },
     {
       id: "dispatcher",
       label: "Dispatcher",
       role: "sweep",
-      refs: [SC + ":1-7", WF + ":14-21", ST + ":21"],
+      refs: [SC + ":1-7", WF + ":14-21", ST + ":22-28"],
     },
     {
       id: "control",
@@ -82,13 +82,13 @@ export const DATA = {
       refs: [BP + ":17-19", TR + ":20-22", BU + ":22"],
     },
     { id: "person", label: "Person", role: "write access", refs: [MV + ":1-14"] },
-    { id: "pr", label: "Pull request", role: "head commit", refs: [ST + ":87", CK + ":8-12"] },
-    { id: "stage", label: "Stage job", role: "never moves a label", refs: [ST + ":47-52"] },
+    { id: "pr", label: "Pull request", role: "head commit", refs: [ST + ":103", CK + ":8-12"] },
+    { id: "stage", label: "Stage job", role: "never moves a label", refs: [ST + ":60-66"] },
     {
       id: "gate",
       label: "Merge gate",
       role: "ready-to-merge only",
-      refs: [GC + ":9-13", GC + ":45"],
+      refs: [GC + ":9-17", GC + ":49"],
     },
   ],
   edges: [
@@ -173,14 +173,14 @@ export const DATA = {
             { zone: "issue", key: "ready", value: "ready-for-agent" },
             { zone: "person", key: "move", value: "enter" },
           ],
-          refs: [MV + ":4", MV + ":22", ST + ":31"],
+          refs: [MV + ":4", MV + ":22", ST + ":44"],
           detail: {
             shape:
               "labels added to the issue:\n  ready-for-agent\n  factory:queued\nHuman move: enter (add factory:queued to an issue with no Factory state)",
             note:
               "Without ready-for-agent, the sweep comments why and moves queued → needs-decision instead (" +
               SC +
-              ":2260-2276).",
+              ":2489-2505).",
           },
         },
         {
@@ -209,16 +209,16 @@ export const DATA = {
           msg: "Claim plan#1",
           caption: "Sweep writes a Claim comment: Stage plan, Attempt 1, expiry.",
           delta: [{ zone: "issue", key: "claim", value: "plan#1 live" }],
-          refs: [SC + ":2446-2449"],
+          refs: [SC + ":2675-2678"],
           detail: {
             shape:
               'const attempt = failed + 1;\nconst claim = newClaim("plan", issue.number, attempt);\n{ type: "claim", issue, claim, body: renderClaimComment(claim) }',
             note:
               "A Claim is a comment, never a state (GLOSSARY.md, Claim). Its expiry is the Stage's minutes plus CLAIM_GRACE_MINUTES = 15 (" +
               ST +
-              ":61-63, " +
+              ":75-77, " +
               ST +
-              ":79).",
+              ":95).",
           },
         },
         {
@@ -229,7 +229,7 @@ export const DATA = {
           msg: "set-state planning",
           caption: "State label swapped: queued → planning.",
           delta: [{ zone: "issue", key: "state", value: "factory:planning" }],
-          refs: [SC + ":2450"],
+          refs: [SC + ":2679"],
           detail: { shape: '{ type: "set-state", issue, from: "queued", to: "planning" }' },
         },
         {
@@ -243,15 +243,15 @@ export const DATA = {
             { zone: "stage", key: "stage", value: "plan · Attempt 1" },
             { zone: "dispatcher", key: "slots", value: "1 of 3" },
           ],
-          refs: [SC + ":2451-2458", ST + ":21"],
+          refs: [SC + ":2680-2687", ST + ":22-28"],
           detail: {
             shape: '{ type: "start-stage", issue, stage: "plan", attempt, claim: claim.claim }',
             note:
               "planning is a running state, so the task holds one of max_running = 3 slots (" +
               ST +
-              ":21, " +
+              ":22-28, " +
               ST +
-              ":55).",
+              ":69).",
           },
         },
       ],
@@ -278,8 +278,8 @@ export const DATA = {
           refs: [
             "cli/src/factory/plan/comment.mjs:56-69",
             "cli/src/factory/plan/comment.mjs:96",
-            SC + ":154",
-            SC + ":1335-1337",
+            SC + ":170",
+            SC + ":1442-1444",
           ],
           detail: {
             shape:
@@ -287,7 +287,7 @@ export const DATA = {
             note:
               "The Plan header is checked by a trusted step before it is posted (GLOSSARY.md, Plan header). The sweep reads only the engine's own comments, and only the highest plan number (" +
               SC +
-              ":1331-1332).",
+              ":1438-1439).",
           },
         },
         {
@@ -296,7 +296,7 @@ export const DATA = {
           actor: "dispatcher",
           caption: "Next sweep checks the header: Risk tier, size, Allowed paths.",
           delta: [],
-          refs: [SC + ":1337", SC + ":1337-1343", PH + ":160"],
+          refs: [SC + ":1444", SC + ":1444-1450", PH + ":160"],
           detail: {
             shape:
               "const checked = answered ? checkPlanHeader(plan.data, { trusted: true }) : null;\nif (checked?.ok) {\n  const want = decisionForPlan({ header, planNumber, planApproval: cfg.plan_approval, … });",
@@ -310,7 +310,7 @@ export const DATA = {
           msg: "Decision Request",
           caption: "Tier is at or above plan_approval: Decision Request posted.",
           delta: [{ zone: "issue", key: "note", value: "Decision Request" }],
-          refs: [DP + ":47-52", DP + ":74-75", SC + ":1364-1376"],
+          refs: [DP + ":47-52", DP + ":74-75", SC + ":1471-1483"],
           detail: {
             shape:
               'planHeld(risk, planApproval): none holds nothing; else risk at or above planApproval\n{ type: "post-decision-request", issue,\n  body: renderDecisionRequest({ attempt, plan, kinds, title, intro, questions }) }',
@@ -333,7 +333,7 @@ export const DATA = {
             { zone: "stage", key: "stage", value: "none" },
             { zone: "dispatcher", key: "slots", value: "0 of 3" },
           ],
-          refs: [SC + ":1378-1390"],
+          refs: [SC + ":1485-1497"],
           detail: {
             shape:
               '{ type: "set-state", issue, from: "planning", to: "needs-decision",\n  reason: "decision-request:" + want.kinds.join("+") }\n{ type: "release", issue, commentId, reason: "question" }',
@@ -359,7 +359,7 @@ export const DATA = {
               SC +
               ":61-62). An empty answer sends it back to needs-decision (" +
               SC +
-              ":2295-2315).",
+              ":2524-2544).",
           },
         },
         {
@@ -373,16 +373,16 @@ export const DATA = {
             { zone: "issue", key: "state", value: "factory:planned" },
             { zone: "issue", key: "claim", value: "none live" },
           ],
-          refs: [SC + ":2368-2374"],
+          refs: [SC + ":2597-2603"],
           detail: {
             shape:
               '{ type: "set-state", issue, from: "queued", to: "planned", reason: "plan-approved" }',
             note:
               "A failed or malformed plan goes planning → queued as one failed Attempt (" +
               SC +
-              ":1443-1458). A plan with split becomes queued sub-issues (docs/factory/split.md; " +
+              ":1550-1565). A plan with split becomes queued sub-issues (docs/factory/split.md; " +
               SC +
-              ":941).",
+              ":967).",
           },
         },
       ],
@@ -409,12 +409,12 @@ export const DATA = {
             { zone: "issue", key: "claim", value: "build#1 live" },
             { zone: "issue", key: "state", value: "factory:building" },
           ],
-          refs: [SC + ":1571-1574"],
+          refs: [SC + ":1675-1678"],
           detail: {
             shape:
               '{ type: "claim", issue, claim, body: renderClaimComment(claim) }\n{ type: "set-state", issue, from: "planned", to: "building" }',
             note:
-              "A planned task whose Allowed paths overlap a held task's waits (" + ST + ":23-27).",
+              "A planned task whose Allowed paths overlap a held task's waits (" + ST + ":30-40).",
           },
         },
         {
@@ -428,15 +428,15 @@ export const DATA = {
             { zone: "stage", key: "stage", value: "build · Attempt 1" },
             { zone: "dispatcher", key: "slots", value: "1 of 3" },
           ],
-          refs: [SC + ":1575-1581"],
+          refs: [SC + ":1679-1685"],
           detail: {
             shape: '{ type: "start-stage", issue, stage: "build", attempt, claim: claim.claim }',
             note:
               "Refused → paused, not an Attempt: a build refused before its Launcher started, for a reason only a maintainer can fix (a missing model key, a harness not wired), is paused and never retried (" +
               SC +
-              ":1290-1302, " +
+              ":1397-1409, " +
               RP +
-              ":95-122).",
+              ":96-123).",
           },
         },
         {
@@ -451,7 +451,7 @@ export const DATA = {
             { zone: "pr", key: "head", value: "<sha>" },
             { zone: "pr", key: "state", value: "open" },
           ],
-          refs: [ST + ":81-87"],
+          refs: [ST + ":97-103"],
           detail: {
             shape: "buildBranch = (issue, attempt) => `factory/${issue}/attempt-${attempt}`",
           },
@@ -465,18 +465,18 @@ export const DATA = {
           same: ["attempt-1", "build#1"],
           caption: "Sweep finds the open PR on this Attempt's branch, CI green.",
           delta: [{ zone: "pr", key: "head", value: "<sha> · CI green" }],
-          refs: [SC + ":1641-1645"],
+          refs: [SC + ":1745-1749"],
           detail: {
             shape:
               'const pull = (issue.pulls ?? []).find(\n  (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, current.attempt));\nif (pull?.ci === "SUCCESS") …',
             note:
               "Red CI or a failure note: building → planned, one failed Attempt (" +
               SC +
-              ":1636-1637, " +
+              ":1740-1741, " +
               SC +
-              ":1653-1667). A request for wider Allowed paths or unresolved build questions: needs-decision, not an Attempt (" +
+              ":1757-1771). A request for wider Allowed paths or unresolved build questions: needs-decision, not an Attempt (" +
               SC +
-              ":1622-1634).",
+              ":1726-1738).",
           },
         },
         {
@@ -492,23 +492,23 @@ export const DATA = {
             { zone: "issue", key: "claim", value: "build#1 released (done)" },
             { zone: "stage", key: "stage", value: "none" },
           ],
-          refs: [SC + ":1645-1651"],
+          refs: [SC + ":1749-1755"],
           detail: {
             shape: 'actions.push(move("reviewing", "head-verified"), release("done"));',
             note:
               "reviewing is still a running state, so the task keeps its slot (" +
               ST +
-              ":21; the count is by state, " +
+              ":22-28; the count is by state, " +
               SC +
-              ":918-921). On a rebuild (Attempt 2 or later), the same sweep then closes every other open pull request of the task on an earlier Attempt's branch, with one fixed engine comment naming the replacement (marker reason superseded-by-<n>). The close comes after the move and never holds it; it is retried while the task is in reviewing or checking. A pull request from a fork, a merged one, or one a person reopened is not closed, and branches are kept (" +
+              ":944-947). On a rebuild (Attempt 2 or later), the same sweep then closes every other open pull request of the task on an earlier Attempt's branch, with one fixed engine comment naming the replacement (marker reason superseded-by-<n>). The close comes after the move and never holds it; it is retried while the task is in reviewing or checking. A pull request from a fork, a merged one, or one a person reopened is not closed, and branches are kept (" +
               SC +
-              ":231-275, " +
+              ":250-294, " +
               SC +
-              ":1648-1649, " +
+              ":1752-1753, " +
               SC +
-              ":1701-1702, " +
+              ":1805-1806, " +
               SC +
-              ":1877).",
+              ":1993).",
           },
         },
       ],
@@ -532,7 +532,7 @@ export const DATA = {
           msg: "start-stage review",
           caption: "Review Claim written; review Stage job dispatched.",
           delta: [{ zone: "stage", key: "stage", value: "review · Attempt 1" }],
-          refs: [SC + ":1851-1861"],
+          refs: [SC + ":1967-1977"],
           detail: {
             shape:
               'const claim = newClaim("review", issue.number, attempt);\n{ type: "claim", issue, claim, body: renderClaimComment(claim) }\n{ type: "start-stage", issue, stage: "review", attempt, claim: claim.claim }',
@@ -560,14 +560,14 @@ export const DATA = {
           msg: "read factory/review",
           caption: "Sweep counts the check only if the engine's identity wrote it.",
           delta: [],
-          refs: [SC + ":1712-1714"],
+          refs: [SC + ":1816-1818"],
           detail: {
             shape:
               "// A new head has none, so a fix push is always reviewed again.\nconst check = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);",
             note:
               "A factory/review failure comments the findings and goes back to building with a new build Attempt (" +
               SC +
-              ":1777-1783).",
+              ":1881-1887).",
           },
         },
         {
@@ -582,7 +582,7 @@ export const DATA = {
             { zone: "issue", key: "claim", value: "review#1 released (done)" },
             { zone: "stage", key: "stage", value: "none" },
           ],
-          refs: [SC + ":1715-1725"],
+          refs: [SC + ":1819-1829"],
           detail: {
             shape:
               '{ type: "set-state", issue, from: "reviewing", to: "checking", reason: "review-passed" },\n...releaseReviews("done")',
@@ -609,7 +609,7 @@ export const DATA = {
           msg: "start qa + security",
           caption: "QA and security Stages start, each under its own Claim.",
           delta: [{ zone: "stage", key: "stage", value: "qa + security" }],
-          refs: [SC + ":318", SC + ":1084", SC + ":2112-2128", ST + ":46"],
+          refs: [SC + ":337", SC + ":1115", SC + ":2246-2262", ST + ":59"],
           detail: {
             shape:
               '/** The Stages that run from `checking`, each under its own Claim. */\nconst CHECK_STAGES = ["qa", "security"];',
@@ -657,16 +657,16 @@ export const DATA = {
             { zone: "stage", key: "stage", value: "none" },
             { zone: "dispatcher", key: "slots", value: "0 of 3" },
           ],
-          refs: [SC + ":2014-2026"],
+          refs: [SC + ":2148-2160"],
           detail: {
             shape:
               'if (qa?.state === "success" && securityPassed(security))\n  closeStageClaims(), { type: "set-state", issue, from: "checking", to: "ready-to-merge", reason: "checks-passed" }',
             note:
               "Either check failing: back to building, new build Attempt (" +
               SC +
-              ":2184-2195). ready-to-merge holds no slot (" +
+              ":2322-2333). ready-to-merge holds no slot (" +
               ST +
-              ":21).",
+              ":22-28).",
           },
         },
       ],
@@ -690,7 +690,7 @@ export const DATA = {
           msg: "run gate on <sha>",
           caption: "Sweep runs the gate on the PR's exact head.",
           delta: [],
-          refs: [GT + ":1-10"],
+          refs: [GT + ":1-11"],
           detail: {
             shape: "gateActions({ issue, pull, read, cfg, … }) → decideGate(facts) → actions",
           },
@@ -701,7 +701,7 @@ export const DATA = {
           actor: "dispatcher",
           caption: "Risk tier: highest of plan, risk rules, risk: label; Guarded path → high.",
           delta: [{ zone: "gate", key: "tier", value: "low" }],
-          refs: [GC + ":94-124"],
+          refs: [GC + ":98-128"],
           detail: {
             shape:
               "gateTier({ plan, rulesText, files, lines, labels }) → { tier, reasons }\nunreadable plan, diff or size → high; Guarded path → high",
@@ -714,7 +714,7 @@ export const DATA = {
           actor: "dispatcher",
           caption: "All facts hold; mode is shadow, so decision is comment-only.",
           delta: [{ zone: "gate", key: "decision", value: "merge (shadow)" }],
-          refs: [GC + ":58-70", GT + ":9-10", CFG + ":52"],
+          refs: [GC + ":62-74", GT + ":10-11", CFG + ":52"],
           detail: {
             shape:
               '{ decision: "merge", head, tier: "low", mode: "shadow" }\nmerge → gate-comment, then in `on` a merge action; in `shadow` the comment alone ("would merge")',
@@ -728,7 +728,7 @@ export const DATA = {
           msg: "gate comment: would merge",
           caption: "Gate comment says it would merge; nothing is merged.",
           delta: [{ zone: "pr", key: "state", value: "open · gate comment" }],
-          refs: [GT + ":9-10", GT + ":182-185", "cli/src/factory/gate/comment.mjs:52"],
+          refs: [GT + ":10-11", GT + ":189-192", "cli/src/factory/gate/comment.mjs:55"],
           detail: {
             shape:
               'const merges = decision.decision === "merge" && decision.mode === "on";\nif (merges) actions.push({ type: "merge", … });   // not in shadow\ncomment line in shadow: "Would merge at <sha>."',
@@ -745,7 +745,7 @@ export const DATA = {
             { zone: "pr", key: "state", value: "MERGED" },
             { zone: "person", key: "move", value: "merge the PR" },
           ],
-          refs: [GC + ":163", MV + ":14"],
+          refs: [GC + ":169", MV + ":14"],
           detail: {
             shape: "pull request state: OPEN → MERGED",
             note:
@@ -762,7 +762,7 @@ export const DATA = {
           msg: "set-state merged",
           caption: "Gate sees it merged: ready-to-merge → merged.",
           delta: [{ zone: "issue", key: "state", value: "factory:merged" }],
-          refs: [GT + ":5", GT + ":56-62"],
+          refs: [GT + ":5", GT + ":60-66"],
           detail: {
             shape:
               '{ type: "set-state", issue, from: "ready-to-merge", to: "merged", reason: "merged-by-a-person" }',
@@ -874,7 +874,7 @@ export const DATA = {
             { zone: "pr", key: "state", value: "MERGED by a person" },
             { zone: "person", key: "move", value: "merge config PR" },
           ],
-          refs: [GU + ":9-13", GC + ":121", GC + ":215", GC + ":75-79"],
+          refs: [GU + ":9-13", GC + ":125", GC + ":227", GC + ":79-83"],
           detail: {
             shape:
               '.github/factory/config.json\n  "merge": { "mode": "on", "auto_tiers": ["low"] }',
@@ -890,7 +890,7 @@ export const DATA = {
             { zone: "gate", key: "mode", value: "on" },
             { zone: "gate", key: "phase", value: "3 (configured)" },
           ],
-          refs: [GC + ":58-70", GT + ":182-185", GC + ":47"],
+          refs: [GC + ":62-74", GT + ":189-192", GC + ":51"],
           detail: {
             shape:
               'gateMode("on", { state: "none" }) → { mode: "on" }\nmerge decision in on → gate comment, then a merge action (factory-merge)',
@@ -928,7 +928,7 @@ export const DATA = {
             { zone: "gate", key: "mode", value: "on (acting shadow: tripped)" },
             { zone: "gate", key: "phase", value: "3 (configured), acting as 2" },
           ],
-          refs: [GC + ":58-70", TR + ":8-11", TR + ":76-86"],
+          refs: [GC + ":62-74", TR + ":8-11", TR + ":76-86"],
           detail: {
             shape:
               'gateMode("on", { state: "tripped" }) → { mode: "shadow", why: "tripped" }\ncleared only by a person with write access editing state=tripped to state=cleared,\nand on returns only once the shadow bar is met again, counted from the trip',
@@ -953,7 +953,7 @@ export const DATA = {
       ],
       correct: 1,
       why: "A refusal only a maintainer can fix is a pause, not a failure.",
-      refs: [RP + ":95-122", SC + ":1290-1302"],
+      refs: [RP + ":96-123", SC + ":1397-1409"],
     },
     {
       id: "cp-new-head",
@@ -967,7 +967,7 @@ export const DATA = {
       ],
       correct: 1,
       why: "Stage checks belong to one head commit; a new head starts with none.",
-      refs: [SC + ":1712-1713", "GLOSSARY.md (Stage check)"],
+      refs: [SC + ":1816-1817", "GLOSSARY.md (Stage check)"],
     },
     {
       id: "cp-shadow",
@@ -981,7 +981,7 @@ export const DATA = {
       ],
       correct: 1,
       why: "agent-kit's config sets merge.mode to shadow; only on dispatches a merge.",
-      refs: [CFG + ":52", GT + ":182"],
+      refs: [CFG + ":52", GT + ":189"],
     },
     {
       id: "cp-report",
@@ -1048,20 +1048,20 @@ export const DATA = {
     "issue:state": {
       title: "State label",
       shape:
-        "one of nine, in order: queued, planning, planned, building, reviewing,\n  checking, ready-to-merge, merged, needs-decision (prefix factory:)\nmodifier: factory:paused\nholds a slot: planning, building, reviewing, checking\nholds Allowed paths: building, reviewing, checking, ready-to-merge",
-      refs: [ST + ":5", ST + ":8-18", ST + ":21", ST + ":27", ST + ":30"],
+        "one of ten, in order: queued, planning, planned, building, reviewing,\n  checking, resolving, ready-to-merge, merged, needs-decision (prefix factory:)\nmodifier: factory:paused\nholds a slot: planning, building, reviewing, checking, resolving\nholds Allowed paths: building, reviewing, checking, resolving, ready-to-merge",
+      refs: [ST + ":5", ST + ":8-19", ST + ":22-28", ST + ":34-40", ST + ":43"],
     },
     "issue:ready": {
       title: "Entry label",
       shape:
         "ready-for-agent: the one label the sweep reads besides the Factory labels\nqueued without it → comment, needs-decision",
-      refs: [ST + ":31", SC + ":2260-2276"],
+      refs: [ST + ":44", SC + ":2489-2505"],
     },
     "issue:claim": {
       title: "Claim comment",
       shape:
         "engine, Stage, Attempt, expiry; read back after writing; never a state\nread back against the Claims of the same Stage only\nexpiry = the Stage's minutes + CLAIM_GRACE_MINUTES (15)",
-      refs: ["GLOSSARY.md (Claim)", SH + ":69-78", ST + ":61-63", ST + ":79"],
+      refs: ["GLOSSARY.md (Claim)", SH + ":69-78", ST + ":75-77", ST + ":95"],
     },
     "issue:note": {
       title: "Plan comment or Decision Request",
@@ -1079,13 +1079,13 @@ export const DATA = {
       title: "Slots",
       shape:
         "max_running = 3\na task in planning, building, reviewing or checking holds one\na paused task holds none",
-      refs: [ST + ":21", ST + ":55", SC + ":918-921"],
+      refs: [ST + ":22-28", ST + ":69", SC + ":944-947"],
     },
     "control:trip": {
       title: "Trip marker",
       shape:
         "<!-- factory:trip v=1 at=<ISO> state=(tripped|cleared) -->\nwritten by the engine on the control issue; cleared by a person with write access\nread only when merge.mode is on; while tripped, on acts as shadow",
-      refs: [TR + ":6", TR + ":20-22", TR + ":76-86", SH + ":132-133", GC + ":58-70"],
+      refs: [TR + ":6", TR + ":20-22", TR + ":76-86", SH + ":132-133", GC + ":62-74"],
     },
     "control:budget": {
       title: "Daily cap notices",
@@ -1103,12 +1103,12 @@ export const DATA = {
       title: "Build branch",
       shape:
         "factory/<issue>/attempt-<n>\nonly the open PR on this Attempt's branch answers the build Claim\nonce it is verified, the earlier Attempts' open PRs are closed (branches kept)",
-      refs: [SC + ":231-275", ST + ":81-87", SC + ":1641-1644"],
+      refs: [SC + ":250-294", ST + ":97-103", SC + ":1745-1748"],
     },
     "pr:head": {
       title: "Head commit and CI",
       shape: "verified head: open PR, on the Attempt's branch, CI green",
-      refs: [SC + ":1645-1647", "GLOSSARY.md (Verified head)"],
+      refs: [SC + ":1749-1751", "GLOSSARY.md (Verified head)"],
     },
     "pr:checks": {
       title: "Stage checks",
@@ -1116,7 +1116,7 @@ export const DATA = {
         'contexts: factory/review, factory/qa, factory/security\nstates: pending, success, failure, error\ncounts only when the engine\'s identity wrote it; a new head has none\nsecurity passes only as success with description exactly "passed"\nreview and security may be error carrying a refusal',
       refs: [
         CK + ":8-15",
-        SC + ":1712-1714",
+        SC + ":1816-1818",
         SEC + ":112-117",
         "cli/src/factory/checks/review.mjs:59-60",
         SEC + ":59-60",
@@ -1125,40 +1125,40 @@ export const DATA = {
     "pr:state": {
       title: "Pull request state",
       shape: "open → MERGED; in shadow a person merges",
-      refs: [GC + ":163", CFG + ":52"],
+      refs: [GC + ":169", CFG + ":52"],
     },
     "stage:stage": {
       title: "Stage job",
       shape:
-        "planning → plan, building → build, reviewing → review,\nchecking → qa (security runs beside it)\nnever moves a label: the plan arrives as a comment; review, QA and\nsecurity results arrive as Stage checks written by a trusted step\nrefused → paused, not an Attempt (plan, build, review, security; never qa)",
-      refs: [ST + ":46-52", "GLOSSARY.md (Stage check writer)", RP + ":21-22", RP + ":95-122"],
+        "planning → plan, building → build, reviewing → review,\nchecking → qa (security runs beside it), resolving → resolve\nnever moves a label: the plan arrives as a comment; review, QA and\nsecurity results arrive as Stage checks written by a trusted step\nrefused → paused, not an Attempt (plan, build, review, security, resolve; never qa)",
+      refs: [ST + ":59-66", "GLOSSARY.md (Stage check writer)", RP + ":21-22", RP + ":96-123"],
     },
     "gate:mode": {
       title: "Gate mode",
       shape:
         "off | shadow | on\nagent-kit: shadow (decides and comments, never merges)\non acts as shadow while tripped, while the trip is unreadable,\nor until the shadow bar is met again since the trip",
-      refs: [GC + ":45", CFG + ":52", GT + ":9-10", GC + ":58-70"],
+      refs: [GC + ":49", CFG + ":52", GT + ":10-11", GC + ":62-74"],
     },
     "gate:phase": {
       title: "Config phase (page reading)",
       shape:
         "the Rollout phase the config values match; not a gate setting\nagent-kit: plan_approval low, merge.mode shadow → Phase 0 or 1 (the Kill switch decides)\nthe code defaults (high, off) match no phase",
-      refs: [RO + ":16-36", RO + ":54-65", CFG + ":4", CFG + ":52", ST + ":58", ST + ":60"],
+      refs: [RO + ":16-36", RO + ":54-65", CFG + ":4", CFG + ":52", ST + ":72", ST + ":74"],
     },
     "gate:tier": {
       title: "Risk tier",
       shape:
         "highest of: the plan's tier, the risk rules on the final diff, a risk:<tier> label\nGuarded path, or an unreadable plan, diff or size → high",
-      refs: [GC + ":94-124"],
+      refs: [GC + ":98-128"],
     },
     "gate:decision": {
       title: "Gate comment",
       shape:
         'decision: merge | update | hold | back-to-checking | merged\ncarries tier and reasons, and the mode it acted in\nshadow: "Would merge at <sha>."  tier only: "Held: tier <t> only (would merge at <sha>)."',
       refs: [
-        GC + ":8-18",
-        "cli/src/factory/gate/comment.mjs:52",
-        "cli/src/factory/gate/comment.mjs:63",
+        GC + ":8-22",
+        "cli/src/factory/gate/comment.mjs:55",
+        "cli/src/factory/gate/comment.mjs:66",
       ],
     },
   },
@@ -1172,18 +1172,19 @@ export const MANIFEST = {
     "building",
     "reviewing",
     "checking",
+    "resolving",
     "ready-to-merge",
     "merged",
     "needs-decision",
   ],
-  runningStates: ["planning", "building", "reviewing", "checking"],
-  heldStates: ["building", "reviewing", "checking", "ready-to-merge"],
+  runningStates: ["planning", "building", "reviewing", "checking", "resolving"],
+  heldStates: ["building", "reviewing", "checking", "resolving", "ready-to-merge"],
   pausedLabel: "factory:paused",
   readyLabel: "ready-for-agent",
   stageCheckContexts: ["factory/review", "factory/qa", "factory/security"],
   guardedPaths: [".github/factory/**", ".github/workflows/**", ".github/agent-factory/**"],
   mergeModes: ["off", "shadow", "on"],
-  gateDecisions: ["merge", "update", "hold", "back-to-checking", "merged"],
+  gateDecisions: ["merge", "update", "resolve", "hold", "back-to-checking", "merged"],
   codeDefaultPlanApproval: "high",
   invalidConfigPlanApproval: "low",
   agentKitConfigPlanApproval: "low",
@@ -1197,7 +1198,7 @@ export const MANIFEST = {
   claimGraceMinutes: 15,
   dispatcherCron: "*/15 * * * *",
   buildBranchPattern: "factory/<issue>/attempt-<n>",
-  refusableStages: ["plan", "build", "review", "security"],
+  refusableStages: ["plan", "build", "review", "security", "resolve"],
   refusalValues: ["credential:<secret>", "advisories-token", "threat-pack", "harness:<name>"],
   releaseOutcomes: [
     "done",

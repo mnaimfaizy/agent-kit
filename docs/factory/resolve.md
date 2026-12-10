@@ -1,0 +1,82 @@
+# The Factory's resolve Stage
+
+The resolve Stage runs one **Conflict resolution**: it merges the base into a task's pull request when GitHub says the two conflict, in `factory:resolving`, and the new head is judged again from `factory:checking`. It is on by default, with no setting to turn it on. The design is [spec #824](https://github.com/mnaimfaizy/agent-kit/issues/824); vocabulary is the Factory section of the [glossary](../../GLOSSARY.md). The resolving itself is the [`resolve-merge-conflicts`](../../skills/resolve-merge-conflicts/SKILL.md) skill, the same one a person runs.
+
+It runs on the Workflow engine. The Orchestrate engine does not run it yet: there a conflicted task is noted and held until a person merges the base in ([the Dispatcher](dispatcher.md#a-conflicted-pull-request-head)).
+
+## When it starts
+
+| The task is in           | and                                                                 | The sweep                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `factory:reviewing`      | GitHub says the head conflicts (`mergeable` is `false`)             | Releases any Stage still running on the head, writes a `resolve` Claim, moves to `factory:resolving` and starts `factory-resolve`. |
+| `factory:checking`       | the same, and no Stage check on the head has failed                 | The same. A failed check still sends the task back to building.                                                                    |
+| `factory:ready-to-merge` | [the merge gate](merge-gate.md#a-conflicted-head) decides `resolve` | The same. The gate does not when something else holds the head that a resolution cannot change.                                    |
+
+`mergeable: null` (GitHub is still working it out) starts nothing. A task that has already used `max_attempts` goes to `factory:needs-decision` with a Decision Request instead.
+
+A `resolve` Claim holds a [Slot](slots.md). It needs one free when the task comes from `factory:ready-to-merge`, which holds none; from the other two it keeps the Slot the task has. It is [reserved against the Daily cap](budget.md) like any Stage, and a cap that does not fit makes the task wait where it is. `factory:paused` and the [Kill switch](pause.md) start nothing, and a pause cancels a running resolve Stage.
+
+## The run
+
+The `factory-resolve` Caller wraps `factory-resolve-reusable.yml` (three jobs), then releases the Claim and writes the [Run Record](records.md).
+
+1. **`target`** first checks the harness, model, effort and model secret: a harness the Stage is not wired for is [refused](pause.md#a-stage-refused-before-it-starts) before anything else runs. It then finds the task's open pull request, the base branch's tip, and the **Allowed paths** of the issue's newest valid plan comment, and reads `limits.resolve`.
+2. **`resolve`** runs the agent through the Launcher (`agent-kit stage implement`) in a sandbox with no GitHub credential. It is given both sides of the merge, the skill's files and a brief that names the Allowed paths. It runs the skill unattended and runs the tests.
+3. **`publish`** reads what came out as git objects, never as a checkout, and refuses it unless:
+   - it is exactly one merge commit of the base into the pull request head;
+   - every change beyond what git merged by itself is in a conflicted file or listed in the skill's result;
+   - no change is outside the Allowed paths or in a [Guarded path](merge-gate.md);
+   - no conflict marker is left, and no symbolic link or submodule is added.
+
+   Only then does it mint the Factory App's token (Contents write, **no `workflows` permission**), and push the merge commit without force, so CI runs on it. A branch that moved in the meantime refuses the push. It notes the new head on the issue and comments the resolution on the pull request.
+
+## How it ends
+
+| What happened                                                     | The sweep                                                                                                      |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| The head was pushed and its CI passed                             | Moves to `factory:checking` and releases the Claim `done`.                                                     |
+| The head was pushed and its CI is still running                   | Waits in `factory:resolving`.                                                                                  |
+| The head was pushed and its CI failed                             | Releases the Claim `failed` and goes back to `factory:planned`: the next build is told which checks failed.    |
+| Nothing was pushed: no result, a refused result, or failing tests | The publish job leaves a failure note; the sweep releases the Claim `failed` and runs the resolve Stage again. |
+| The Claim expired                                                 | Cancels the run and releases the Claim `expired`. With the head already pushed, back to `factory:planned`.     |
+| The head merges cleanly again (a person fixed it)                 | Moves to `factory:reviewing`.                                                                                  |
+
+Every failure is **one failed [Attempt](attempts.md)**, counted with the task's other failures against `max_attempts`.
+
+**No Stage check is carried over a resolution.** A resolved head has code no one has judged, so from `factory:checking` the review, QA and security Stages all run on it again, and [the merge gate](merge-gate.md#update-and-carry-over) never copies a check onto it.
+
+## Settings
+
+| Setting       | Where                                                            | Default                                                            |
+| ------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Limits        | `limits.resolve` in the factory config on the default branch     | The `s` build's turns, minutes and token cap ([limits](limits.md)) |
+| Harness       | `AGENT_KIT_RESOLVE_HARNESS`, else `AGENT_KIT_HARNESS`            | `claude-code`. Also `codex`, `gemini` and `antigravity`.           |
+| Model         | `AGENT_KIT_RESOLVE_MODEL`, else `AGENT_KIT_MODEL`                | The harness's own                                                  |
+| Effort        | `AGENT_KIT_RESOLVE_EFFORT`, else `AGENT_KIT_EFFORT`              | The harness's own                                                  |
+| The skill     | the Caller's `skill_dir`                                         | `.agents/skills/resolve-merge-conflicts`                           |
+| The tests     | the Caller's `test_command`                                      | The resolver takes the repository's own                            |
+| The toolchain | the Caller's `setup_commands`, `setup_registries`, `setup_paths` | None                                                               |
+
+**The skill must be committed on your default branch** at `skill_dir`: install it in the repository (not with `-g`) with `npx skills add mnaimfaizy/agent-kit#<tag> --skill resolve-merge-conflicts` ([installing skills](../install-skills.md)) and commit it. Without it every run fails.
+
+The push uses the Factory's [GitHub App](setup.md), as the build's does. The Caller is `.github/workflows/factory-resolve.yml`, which `init --factory` writes and [`doctor`](doctor.md) expects.
+
+## Known limits
+
+- A resolution that needs a person's decision, or a change outside the Allowed paths, is a failed Attempt for now: nothing asks the question yet.
+- [`doctor`](doctor.md) and `factory setup`'s "still to set" list do not check this Stage's model secret. A missing one pauses the first task that needs it.
+- Resolutions are not capped on their own; only `max_attempts` stops a task whose resolutions keep failing.
+- A merge that brings in changes under `.github/workflows/` may be refused by GitHub, because the App's token has no `workflows` permission. That is a failed Attempt, and a person merges the base in.
+- The two sides travel into the sandbox as one file, so a repository too large for the Launcher's input limit (64 MiB) cannot be resolved there.
+- The Caller has not run on GitHub: its contract suite and the trusted steps' tests hold its shape.
+
+## Where it lives
+
+| Part                             | File                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| When it starts and how it ends   | `cli/src/factory/sweep/sweep-core.mjs`                                                                                                           |
+| The notes the publish job writes | `cli/src/factory/sweep/resolve-notes.mjs`                                                                                                        |
+| The trusted steps                | `cli/src/factory/build/resolve.mjs`                                                                                                              |
+| The reusable                     | `.github/workflows/factory-resolve-reusable.yml`                                                                                                 |
+| The Callers                      | `examples/factory/factory-resolve.yml`, `.github/workflows/factory-resolve.yml`                                                                  |
+| Tests                            | `scripts/factory-resolve-command.test.mjs`, `scripts/factory-resolve-workflow-contract.test.py`, `scripts/fixtures/factory/sweep/resolve-*.json` |

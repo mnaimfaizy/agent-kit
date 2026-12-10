@@ -1165,3 +1165,24 @@ test("a port that is taken ends in one line and exit 1, not an unhandled rejecti
     await first.close();
   }
 });
+
+test("a task in factory:resolving shows its resolve Claim as running", () => {
+  const resolving = {
+    number: 6,
+    title: "Resolving",
+    labels: ["factory:resolving"],
+    comments: [
+      comment(
+        1,
+        claimBody({ nonce: "n6", stage: "resolve", expires: "2026-12-02T12:00:00Z" }),
+        "2026-12-02T09:50:00Z",
+      ),
+    ],
+    pulls: [{ number: 60, state: "OPEN", branch: "factory/6/attempt-1", head: HEAD }],
+  };
+  const m = model(fakeTracker({ readState: () => ({ issues: [resolving] }) }));
+  assert.deepEqual(
+    running(m).claims.map((c) => [c.issue, c.stage]),
+    [[6, "resolve"]],
+  );
+});

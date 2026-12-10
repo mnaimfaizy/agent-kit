@@ -1700,7 +1700,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
           <p class="refs">Refs: <code>cli/src/factory/checks/qa.mjs:72-84</code>, <code>GLOSSARY.md (Stage check)</code></p>
           <ul>
             <li>A held report reads as <code>success</code>, <code>passed; held 1</code>: the task reaches the merge gate, which routes it to a human merge. <span class="refs">(<code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:15</code>)</span></li>
-            <li>A new Consumer starts with <code>qa.app_paths</code> <code>&quot;**&quot;</code>, so every report is held until its maintainers narrow it. <span class="refs">(<code>examples/factory/factory-config.json:16</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:30</code>)</span></li>
+            <li>A new Consumer starts with <code>qa.app_paths</code> <code>&quot;**&quot;</code>, so every report is held until its maintainers narrow it. <span class="refs">(<code>examples/factory/factory-config.json:17</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:30</code>)</span></li>
             <li>Agent-kit's own rule is narrowed to two orchestrate pages. <span class="refs">(<code>.github/factory/config.json:45</code>)</span></li>
           </ul>
         </div>
@@ -3890,7 +3890,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md",
    "start": "- Every task passes `checking` on QA, and a task whose plan or diff asks for QA is held for a person at the merge gate. Agent-kit's gate holds a merge for a person today anyway; the rule narrows what needs one once a Consumer sets `qa.app_paths`. A new Consumer starts with `[\"**\"]`, so every report is held until the maintainers narrow it."
   },
-  "examples/factory/factory-config.json:16": {
+  "examples/factory/factory-config.json:17": {
    "file": "examples/factory/factory-config.json",
    "start": "\"qa\": { \"app_paths\": [\"**\"] },"
   },

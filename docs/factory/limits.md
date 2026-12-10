@@ -4,7 +4,7 @@ Every Factory Stage runs its agent through the Launcher behind the model proxy (
 
 ## `limits.<stage>`
 
-The factory config (`.github/factory/config.json`, a Guarded path) holds `limits.<stage>` as `{turns, minutes, tokens}` for `plan`, `review`, `qa` and `security`, and `limits.build` keyed by Task size (`s`, `m`, `l`). The starting values are in [`examples/factory/factory-config.json`](../../examples/factory/factory-config.json).
+The factory config (`.github/factory/config.json`, a Guarded path) holds `limits.<stage>` as `{turns, minutes, tokens}` for `plan`, `review`, `qa`, `security` and [`resolve`](resolve.md), and `limits.build` keyed by Task size (`s`, `m`, `l`). With no `limits.resolve`, the resolve Stage has the `s` build's limits. The starting values are in [`examples/factory/factory-config.json`](../../examples/factory/factory-config.json).
 
 `stage-limits` (`node .github/agent-factory/sweep.mjs stage-limits --stage <s> --harness <h>`) reads the config **from the default branch**, never the pull request's, and prints the Launcher's own flags: `--max-turns`, `--max-tokens` and `--scan-minutes`. A config that is not JSON, or a limit that is not a whole number of 1 or more, refuses the run: a typo can cost a Stage, never loosen a limit. No config file means the starting values.
 
@@ -20,6 +20,7 @@ How each Caller gets the flags:
 
 - **Plan and build** read them in a step of the reusable, before the agent starts (`stage-limits`, behind the `factory` input).
 - **Review and security** read them in the Caller's trusted `target` job and pass them as the reusable's `factory_flags` input, which the Launcher step accepts only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>` with whole numbers. The plan and implement reusables check the flags they read themselves the same way, and refuse anything else before the Launcher starts. The security audit runs every harness through the Launcher, which enforces the limits, and refuses one below the [`tried` Support Level](../harnesses.md#support-levels) before the agent starts. So a Consumer's Factory security Stage runs on `claude-code`, the Caller's default, or `codex` (`AGENT_KIT_FACTORY_SECURITY_HARNESS`).
+- **Resolve** reads them in the reusable's `target` job (`stage-limits --stage resolve`), and its Launcher step accepts them only in the same form.
 - **QA** has no agent yet (below): its Caller reads and checks `limits.qa` and no more.
 
 `minutes` bounds the agent step. The sandbox's setup runs on its own clock before it (10 minutes for a plan, 20 for a build), and the Claim expires the Stage's `minutes` plus 15 minutes after it is written (for the build, the `minutes` of the row its [Task size](#task-size-and-the-builds-cap) names: `s`, `m` or `l`), so a Stage that uses its whole `minutes` and a long setup can outlast its Claim. The sweep then cancels the run and counts an expired Attempt. A build's job timeout is 150 minutes in a Factory run, so the largest `limits.build.minutes` (120, size `l`) is the Launcher's to end.
@@ -86,7 +87,7 @@ The format is a pure function, `cli/src/factory/claims/release.mjs`, with fixtur
 
 The usage file is the Launcher's `agent-kit stage --usage <file>`: `{"tokens": <n>, "stopped": "turns" | "tokens" | "minutes" | null}`, mode 0600, from the proxy and the Launcher's clocks, written even under the public-log rule. It holds no text the agent shaped. A harness the proxy cannot front writes none.
 
-Where it is written: each Caller has a `release` job that runs no agent, holds `contents: read` and `issues: write`, and reads the reusable's `stage_code` and `stage_usage` outputs. The build Caller also reads `factory_ending`: a build whose diff left its Allowed paths ran to the end but did not pass, so it is released `failed` (with no reason: the Launcher's code is not passed). A Caller passes `--exit-code 1 --launcher-code none` when the reusable gave no `stage_code`, and `--launcher-code <code>` beside the code otherwise. A Caller copied before this change keeps today's two-line comment, with the run link added and no reason, until its release step is updated; an older `sweep.mjs` ignores the new flags, so a new Caller is safe with it.
+Where it is written: each Caller has a `release` job that runs no agent, holds `contents: read` and `issues: write`, and reads the reusable's `stage_code` and `stage_usage` outputs. The resolve Caller also reads the reusable's `ending`, and releases `failed` a run that ended well but pushed nothing. The build Caller also reads `factory_ending`: a build whose diff left its Allowed paths ran to the end but did not pass, so it is released `failed` (with no reason: the Launcher's code is not passed). A Caller passes `--exit-code 1 --launcher-code none` when the reusable gave no `stage_code`, and `--launcher-code <code>` beside the code otherwise. A Caller copied before this change keeps today's two-line comment, with the run link added and no reason, until its release step is updated; an older `sweep.mjs` ignores the new flags, so a new Caller is safe with it.
 
 ## A harness the proxy cannot front
 

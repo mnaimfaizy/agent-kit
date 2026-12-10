@@ -469,7 +469,7 @@ ${mappingTable}
           ${refs([CQA + ":72-84", "GLOSSARY.md (Stage check)"])}
 ${list([
   `A held report reads as ${c("success")}, ${c("passed; held 1")}: the task reaches the merge gate, which routes it to a human merge. ${r([A48 + ":15"])}`,
-  `A new Consumer starts with ${c("qa.app_paths")} ${cs(M.newConsumerAppPaths.map((p) => JSON.stringify(p)))}, so every report is held until its maintainers narrow it. ${r([EXC + ":16", A48 + ":30"])}`,
+  `A new Consumer starts with ${c("qa.app_paths")} ${cs(M.newConsumerAppPaths.map((p) => JSON.stringify(p)))}, so every report is held until its maintainers narrow it. ${r([EXC + ":17", A48 + ":30"])}`,
   `Agent-kit's own rule is narrowed to two orchestrate pages. ${r([OWN + ":45"])}`,
 ])}`,
   ),
