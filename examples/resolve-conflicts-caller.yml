@@ -47,7 +47,9 @@ jobs:
       # runs: never build it from issue or PR text.
       verify_commands: |
         # The resolver runs this block as one `bash` script, in a sandbox with
-        # no network. Call the tools setup installed directly.
+        # no network, in a worktree holding the merge. setup's node_modules,
+        # .venv, venv and vendor folders are linked into it; build anything
+        # else here.
         echo "Provide Consumer verify commands here (lint/tests/typecheck)."
       # setup_commands installs your toolchain and dependencies before the
       # network is cut, reaching only the hosts setup_registries names; see

@@ -141,13 +141,15 @@ function hasWriteAccess(repo, login) {
   throw new Error(`could not read ${login}'s permission: ${(r.stderr ?? "").trim()}`);
 }
 
-function output(values) {
+/** Step outputs, or stdout when run by hand. */
+export function output(values) {
   const lines = Object.entries(values).map(([k, v]) => `${k}=${v}\n`);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
   else process.stdout.write(lines.join(""));
 }
 
-const BRANCH = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/;
+/** A branch name safe in a script; the Launcher's Stage holds the same rule. */
+export const BRANCH = /^(?!.*(?:\.\.|\/\/))[A-Za-z0-9_][A-Za-z0-9._/-]*(?<![./])$/;
 const SHA = /^[0-9a-f]{40}$/;
 
 function prepare({ pr, headRef, headSha, baseRef, baseSha, skill, out }) {
@@ -190,7 +192,7 @@ function prepare({ pr, headRef, headSha, baseRef, baseSha, skill, out }) {
   output({ state: "ready" });
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const [command, ...rest] = argv;
   const options = {};
   for (let i = 0; i < rest.length; i += 2) {

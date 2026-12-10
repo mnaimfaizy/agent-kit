@@ -33,14 +33,13 @@ import {
   isUnportablePath,
   parseProtectedPaths,
 } from "../agent-review-response/review-response.mjs";
-import { isForbidden, mergeOf } from "./resolve-conflicts.mjs";
+import { BRANCH, isForbidden, mergeOf, output, parseArgs } from "./resolve-conflicts.mjs";
 
 /** The most the result holds (cli/src/stage/resolve-conflicts.mjs holds the same). */
 export const MAX_RESULT_BYTES = 150_000;
 const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;
 
 const SHA = /^[0-9a-f]{40}$/;
-const BRANCH = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/;
 
 const IDENTITY = {
   name: "github-actions[bot]",
@@ -247,24 +246,6 @@ export async function commentFor({ result, skill, baseRef, label, factory }) {
   return `${body}\nThen add the \`${label}\` label to this pull request again.\n`;
 }
 
-function output(values) {
-  const lines = Object.entries(values).map(([k, v]) => `${k}=${v}\n`);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
-}
-
-function parseArgs(argv) {
-  const [command, ...rest] = argv;
-  const options = {};
-  for (let i = 0; i < rest.length; i += 2) {
-    const name = rest[i]?.replace(/^--/, "").replace(/-(\w)/g, (_, c) => c.toUpperCase());
-    if (!rest[i]?.startsWith("--") || rest[i + 1] === undefined) {
-      throw new Error("options come as --name value");
-    }
-    options[name] = rest[i + 1];
-  }
-  return { command, options };
-}
-
 async function main(argv) {
   const { command, options } = parseArgs(argv);
   if (command === "check") {
@@ -287,7 +268,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   main(process.argv.slice(2)).catch((e) => {
     // A Refused reason is the kit's own words; it goes on to the comment.
     console.error(e.message);
-    if (e instanceof Refused && process.env.GITHUB_OUTPUT) output({ refused: e.message });
+    if (e instanceof Refused) output({ refused: e.message });
     process.exit(1);
   });
 }

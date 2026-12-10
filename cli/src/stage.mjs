@@ -243,8 +243,7 @@ export async function runStage({
   if (sandboxGiven && !definition.TAKES_SANDBOX) {
     return usage(`stage ${stage} takes no ${sandboxGiven[0]}.`);
   }
-  // A Stage that merges has no verify run: its tests run inside the resolution.
-  if (verifyPath !== undefined && definition.mergeSeed) {
+  if (verifyPath !== undefined && definition.NO_VERIFY_RUN) {
     return usage(`stage ${stage} takes no --verify-commands.`);
   }
   if (verifyPath !== undefined) {

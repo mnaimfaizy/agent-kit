@@ -86,6 +86,8 @@ export const TAKES_INPUTS = true;
 export const WRITES_BUNDLE = true;
 /** A resolver that asks a person commits nothing, so there is no bundle. */
 export const BUNDLE_OPTIONAL = true;
+/** Its checks run inside the resolution, so there is no verify run. */
+export const NO_VERIFY_RUN = true;
 
 /** What the command calls the result in its lines. */
 export const RESULT_NAME = "resolve.json";
@@ -237,12 +239,17 @@ export function seedScript(commit, { shallow, task }) {
   ].join("\n");
 }
 
+/** The folders setup installs dependencies in. */
+const DEPENDENCY_FOLDERS = Object.freeze(["node_modules", ".venv", "venv", "vendor"]);
+
 /**
  * The script that starts the merge, before the agent. The merge's worktree is
  * the whole branch, so its harness config is then removed and its instruction
  * files replaced with the copy's, which are the trusted commit's (ADR 0025).
  * They are marked skip-worktree: the merge commit keeps the merge's own. A
- * conflicted one is left as it is, for the trusted job to refuse.
+ * conflicted one is left as it is, for the trusted job to refuse. The tests run
+ * in that worktree, so each dependency folder setup left in the copy is linked
+ * into it, and none of their files are taken for instruction files.
  * @param {{ checkoutConfig: readonly string[], instructionFiles: readonly string[] }} shape
  * @param {{ branch: string, base: string, paths: string[] }} task
  */
@@ -264,6 +271,11 @@ export function prepareScript({ checkoutConfig, instructionFiles }, task) {
   const matches = instructionFiles
     .flatMap((p) => [`-path ${shQuote(`./${p}`)}`, `-path ${shQuote(`*/${p}`)}`])
     .join(" -o ");
+  const pruned = [
+    "-path ./.git",
+    `-path ./${MERGE_DIR.slice(WORKSPACE.length + 1)}`,
+    ...DEPENDENCY_FOLDERS.map((name) => `-name ${shQuote(name)}`),
+  ].join(" -o ");
   const unmerged = `[ -n "$(git -C ${shQuote(WORKTREE)} ls-files -u -- ":(literal)$f")" ]`;
   const inner = [
     "set -e",
@@ -283,14 +295,26 @@ export function prepareScript({ checkoutConfig, instructionFiles }, task) {
     ...(matches
       ? [
           `cd ${WORKSPACE}`,
-          `find . \\( -path ./.git -o -path ./${MERGE_DIR.slice(WORKSPACE.length + 1)} \\) -prune -o \\( ${matches} \\) -prune -print0 | while IFS= read -r -d '' found; do`,
+          `find . \\( ${pruned} \\) -prune -o \\( ${matches} \\) -prune -print0 | while IFS= read -r -d '' found; do`,
           '  f="${found#./}"',
           `  if ${unmerged}; then continue; fi`,
           `  mkdir -p "$(dirname ${shQuote(`${WORKTREE}/`)}"$f")"`,
+          // `cp -R` onto a folder that is there would put the copy inside it.
+          `  rm -rf -- ${shQuote(`${WORKTREE}/`)}"$f"`,
           `  cp -R "$f" ${shQuote(`${WORKTREE}/`)}"$f"`,
           "done",
         ]
       : []),
+    `cd ${WORKSPACE}`,
+    "git ls-files -z -o -i --exclude-standard --directory | while IFS= read -r -d '' d; do",
+    '  d="${d%/}"',
+    `  case "\${d##*/}" in ${DEPENDENCY_FOLDERS.join(" | ")}) ;; *) continue ;; esac`,
+    `  to=${shQuote(`${WORKTREE}/`)}"$d"`,
+    '  if [ ! -d "$d" ] || [ -e "$to" ] || [ -L "$to" ] || [ ! -d "$(dirname "$to")" ]; then continue; fi',
+    `  ln -s ${shQuote(`${WORKSPACE}/`)}"$d" "$to"`,
+    // A link is not matched by a `name/` ignore rule, and must not be committed.
+    `  printf '/%s\\n' "$d" >> .git/info/exclude`,
+    "done",
   ].join("\n");
   return `bash -c ${shQuote(inner)}`;
 }
@@ -354,7 +378,11 @@ export function briefPreamble(
   ].join("\n");
 }
 
-const KINDS = { resolved: "files", "needs-decision": "questions", "wider-paths": "paths" };
+const REQUIRED_LIST_BY_RESULT = {
+  resolved: "files",
+  "needs-decision": "questions",
+  "wider-paths": "paths",
+};
 
 /**
  * Why `data` is no Stage result, or null when it is one: enough of the shape to
@@ -376,12 +404,12 @@ export function invalid(data) {
   const shaped =
     isObject(value) &&
     value.version === 1 &&
-    Object.hasOwn(KINDS, value.result) &&
+    Object.hasOwn(REQUIRED_LIST_BY_RESULT, value.result) &&
     [value.base_sha, value.from, value.head].every(
       (sha) => typeof sha === "string" && FULL_SHA.test(sha),
     ) &&
-    Array.isArray(value[KINDS[value.result]]) &&
-    value[KINDS[value.result]].length > 0;
+    Array.isArray(value[REQUIRED_LIST_BY_RESULT[value.result]]) &&
+    value[REQUIRED_LIST_BY_RESULT[value.result]].length > 0;
   return shaped
     ? null
     : "the file there does not match the Conflict resolution result's schema: version 1, a result (resolved, needs-decision or wider-paths), the three commit shas, and its files, questions or paths";

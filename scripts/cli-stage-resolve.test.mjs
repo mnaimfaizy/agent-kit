@@ -48,7 +48,7 @@ const commit = (dir, files, message) => {
  * A repository whose branch `feature/x` conflicts with `main` in src/price.js:
  * older history, a shared change, then one commit on each side.
  */
-function conflicted() {
+function conflicted(shared = {}) {
   const dir = mkdtempSync(join(tmpdir(), "resolve-stage-"));
   git(dir, "init", "-q", "-b", "main");
   git(dir, "config", "user.name", "t");
@@ -57,7 +57,7 @@ function conflicted() {
   const old = commit(dir, { "src/price.js": "price = 0\n", "old.txt": "old\n" }, "old");
   const fork = commit(
     dir,
-    { "src/price.js": "price = 1\n", "CLAUDE.md": "trusted words\n" },
+    { "src/price.js": "price = 1\n", "CLAUDE.md": "trusted words\n", ...shared },
     "fork point",
   );
   git(dir, "checkout", "-q", "-b", "feature/x");
@@ -221,6 +221,43 @@ describe("the merge the Launcher starts, and the bundle", () => {
     );
     // The instruction file the sandbox replaced is the merge's own, not the trusted text.
     assert.equal(git(repo.dir, "show", "refs/test/merged:CLAUDE.md"), "the branch's words");
+  });
+
+  const SKILL_FILE = ".claude/skills/x/SKILL.md";
+  const SHARED = { ".gitignore": "node_modules/\n.venv/\n", [SKILL_FILE]: "trusted skill\n" };
+
+  /** The merge started over a copy where setup installed dependencies. */
+  async function preparedWithSetup() {
+    const repo = conflicted(SHARED);
+    const box = await sandbox(repo);
+    const put = (path, text) => {
+      const at = join(box.root, "workspace", path);
+      mkdirSync(dirname(at), { recursive: true });
+      writeFileSync(at, text);
+    };
+    for (const [path, text] of Object.entries(SHARED)) put(path, text);
+    put("node_modules/pkg/index.js", "installed\n");
+    put("node_modules/pkg/CLAUDE.md", "a dependency's words\n");
+    put(".venv/bin/tool", "installed\n");
+    assert.equal(box.sh(stage.seedScript(repo.head, box.seed)).status, 0);
+    const shape = { ...SHAPE, instructionFiles: ["CLAUDE.md", ".claude/skills"] };
+    const prepared = box.sh(stage.prepareScript(shape, box.task));
+    assert.equal(prepared.status, 0, prepared.stderr);
+    return box.here(stage.WORKTREE);
+  }
+
+  it("replaces a folder of instruction files without nesting it", async () => {
+    const tree = await preparedWithSetup();
+    assert.equal(readFileSync(join(tree, SKILL_FILE), "utf8"), "trusted skill\n");
+    assert.ok(!existsSync(join(tree, ".claude/skills/skills")));
+    assert.equal(git(tree, "status", "--porcelain"), "A  base.txt\nUU src/price.js");
+  });
+
+  it("gives the tests setup's dependency folders, as they were installed", async () => {
+    const tree = await preparedWithSetup();
+    // The caller's checks run in the merge's worktree.
+    assert.equal(readFileSync(join(tree, "node_modules/pkg/index.js"), "utf8"), "installed\n");
+    assert.equal(readFileSync(join(tree, ".venv/bin/tool"), "utf8"), "installed\n");
   });
 
   it("fails when the merge has no conflict to resolve", async () => {
