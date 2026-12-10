@@ -16,6 +16,8 @@ The reusable job supports:
 - optional email notification
 - one status comment on a `pr` audit, with the finding count and no finding text
 - on a `pr` audit, each finding placed as Introduced by the pull request or not, and a [Fix pass](#the-fix-pass-on-a-pr-audit) that writes a patch for the Introduced ones, on a harness that has earned it
+- outside the Factory, [delivery of that patch](#delivering-the-patch): pushed to a same-repository pull request with `AGENT_KIT_SECURITY_FIX_TOKEN`, otherwise posted as review suggestions
+- a `pr` audit whose check [fails unless the head is clean](#holding-the-merge), so branch protection can hold the merge
 - advisory-token preflight before the agent runs
 - credentialed scripts staged outside the workspace and checked by digest
 - the agent in a gVisor sandbox with no network but the model proxy
@@ -50,7 +52,7 @@ The first step refuses a run it cannot make, and its message names the cause: th
 - **Limits.** Setup 10 minutes, the audit 30 minutes and 5,000,000 tokens, or 25,000,000 on a `full` audit; Claude Code also stops at its turn limit; Codex CLI has none. The token cap counts every token the model API reports, cache reads in full, and the whole conversation is sent again on each turn, so a walk of a whole repository counts far more than the files it reads. A `factory: true` run takes its limits from `factory_flags` instead, and `agent-kit stage audit` run by hand keeps 5,000,000 unless `--max-tokens` says otherwise. The job's timeout is 70 minutes, so a run that reaches its limits still has time to deliver. A run completes only when the harness exits cleanly and leaves a report that opens with `## Security audit report`. A run that does not, a limit included, files no report: the failed-run draft carries the transcript, the error output and any partial report.
 - **Transcript.** Copied raw into the draft advisory and never read: nothing of it reaches the log.
 - **Status comment.** On a `pr` audit a trusted step posts one comment (Stage, harness, run link) and edits it to the outcome, with the finding count. It carries no agent text. A `full` audit has no pull request to comment on. A comment that cannot be posted does not fail the run.
-- **Files to copy.** `.github/security-audit/status-comment.sh` must be on the trusted commit, with the rest of `.github/security-audit/` at the tag your Caller pins. A `pr` audit's [verdict](#the-fix-pass-on-a-pr-audit) also needs `.github/agent-runtime/security-fix.mjs`, `.github/agent-runtime/implement-publish.mjs` and `.github/agent-review-response/review-response.mjs` there.
+- **Files to copy.** `.github/security-audit/status-comment.sh` must be on the trusted commit, with the rest of `.github/security-audit/` at the tag your Caller pins. A `pr` audit's [verdict](#the-fix-pass-on-a-pr-audit) also needs `.github/agent-runtime/security-fix.mjs`, `.github/agent-runtime/implement-publish.mjs` and `.github/agent-review-response/review-response.mjs` there, and [delivering its patch](#delivering-the-patch) needs `.github/agent-runtime/security-push.mjs` too.
 
 On your own machine, from a checkout of the commit to audit, the same command runs with a brief you give it and an accepted [sandbox runtime](#sandbox-runtimes):
 
@@ -79,7 +81,37 @@ A `pr` audit places every finding: `Introduced: yes` means the pull request made
 
 Which paths are power paths is decided by `.github/agent-runtime/security-fix.mjs`, on top of the protected-path lists implement and Review response already use.
 
-On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day. **Nothing pushes it yet**, and nothing posts it as suggestions: both are for a later release.
+On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day.
+
+### Delivering the patch
+
+Outside the Factory a second job, `Security fix`, delivers the patch. No agent runs in it: it checks out the trusted commit, reads the pull request from GitHub, fetches the audited head as git objects, and checks the patch again before it acts. (The Factory delivers its own: [the Factory's security Stage](factory/security.md).)
+
+| The pull request                                 | `result`  | What happens                                                                                      |
+| ------------------------------------------------ | --------- | ------------------------------------------------------------------------------------------------- |
+| Its branch is in this repository                 | `fixed`   | The patch's commit is pushed to the branch, then the draft is [marked](#marking-a-finding-fixed). |
+| From a fork                                      | `fixed`   | A review with the patch as suggestions.                                                           |
+| Any                                              | `suggest` | A review with the patch as suggestions.                                                           |
+| Its branch is the default or the trusted branch  | `fixed`   | A review with the patch as suggestions: the kit never pushes to either.                           |
+| Closed, or its head is no longer the audited one | any       | Nothing. A newer head gets its own audit.                                                         |
+
+**The push** is made with `security_fix_token`, a fine-grained PAT with **Contents: write** on this repository, which the Callers pass from the `AGENT_KIT_SECURITY_FIX_TOKEN` secret. The job token will not do: a push it makes starts no workflow, so neither CI nor the next audit would run. Only the push step holds the token. The push goes through only onto the audited head: a branch that moved, in either direction, is left alone and the job fails. The commit's message is always `fix(security): apply the security audit Fix pass`.
+
+**The refusal.** Where the Fix pass is on and the pull request's branch is in this repository, a run without the token fails before the agent starts. A fork, a `full` audit and a harness whose Fix pass is off need no token.
+
+**The suggestions** are one review, posted with the job token, whose body is always the same text and whose comments are suggestion blocks and nothing else. GitHub takes a suggestion only on lines the pull request's diff shows, so a new, deleted or binary file, and a change elsewhere, are left out; the whole patch is in the artifact. Apply a suggestion only after reading it.
+
+**The next audit.** The pushed commit is a new head, so it needs its own audit. The [example Caller](../examples/security-audit-caller.yml) runs a `pr` audit when a pull request is opened or pushed to, which includes the kit's push. A Caller you only start by hand audits the new head only when you start it again. The token's owner starts that run, so their login must be in `allowlist_actors`.
+
+### Holding the merge
+
+A `pr` audit's `Security audit` job **fails unless the result is `clean`**: on a head with an Introduced or `unsure` finding, `fixed` and `suggest` included, whether or not the Fix pass is on. Pre-existing findings alone pass. A failing check holds nothing by itself: add a branch protection rule, or a ruleset, on your default branch that requires the status check `audit / Security audit` (`<your Caller's job id> / Security audit`). The pull request can then merge only from a head the audit found clean.
+
+- A required check has to run on every head, so keep the example Caller's `pull_request` trigger.
+- A run the Kill switch skips counts as passing, so turning the audit off stops the hold.
+- A pull request from a fork, or one from Dependabot, gets no repository secrets on `pull_request`, so its audit fails and the rule holds it. A maintainer reads it and merges with their own bypass, or moves the change to a branch in the repository. Do not switch the Caller to `pull_request_target`. To audit such a pull request anyway, and get its fix as suggestions, run the Caller by hand in `pr` mode with its head, base and number; that run's result is not a check on the pull request's head.
+
+In the Factory the job does not fail this way: the `factory/security` Stage check holds the merge.
 
 ### Marking a finding fixed
 
@@ -95,9 +127,9 @@ Once its push has succeeded, and only then, the push step:
 2. adds the line `- **Fixed:** before merge, by the Fix pass` under each `- **Introduced:** yes` line;
 3. writes the description back.
 
-A push that fails, or never happens, leaves the draft unmarked. A successful push still does not show that the patch covers every Introduced finding: `fixed` is a verdict on the patch's paths and shape, and the audit of the pushed head is what shows the findings are gone. No push step exists yet.
+A push that fails, or never happens, leaves the draft unmarked. A push that succeeds with the mark failing keeps the commit and fails the job: add the lines by hand. A successful push still does not show that the patch covers every Introduced finding: `fixed` is a verdict on the patch's paths and shape, and the audit of the pushed head is what shows the findings are gone. Outside the Factory the push step is `.github/agent-runtime/security-push.mjs`.
 
-Without the verdict's three files on the trusted commit (**Files to copy**, above), there is no Fix pass and no placing: any finding is `held`.
+Without the verdict's three files on the trusted commit (**Files to copy**, above), there is no Fix pass and no placing: any finding is `held`. Without `security-push.mjs` there is no Fix pass outside the Factory.
 
 ## Dependabot alert grounding (optional)
 
@@ -156,6 +188,7 @@ The Caller owns:
 - the harness, model and effort (`harness`, `model`, `effort`; see [the stage settings](getting-started.md#8-turn-the-flows-on-kill-switch-variables))
 - allowlist policy
 - advisories token secret
+- on a `pr` audit with the Fix pass on, the fix token secret (`security_fix_token`), and the [branch protection rule](#holding-the-merge) on the audit's check
 - optional scanner command (`full` mode only)
 - optional email secrets
 - optional Dependabot alerts token

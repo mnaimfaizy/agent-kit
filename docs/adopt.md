@@ -53,12 +53,13 @@ Don't install a Kit-owned skill with `npx skills` in a Consumer: [Install indivi
   - `guard-implementer-push.mjs`: PreToolUse hook that refuses any push except the expected one. Implement.
   - `plan-comment.mjs`: publishes the validated plan or questions and applies the [issue's triage outcome](plan-implement-review.md#plan-outcomes). It also writes the status comment on the Launcher route. Plan.
   - `review-response-publish.mjs`: the trusted push of the [Review response's Launcher path](review-response.md#the-responder-through-the-launcher): it checks the Stage result against the Work list, validates the bundle and pushes it. Review response.
-  - `implement-branch.mjs` and `implement-publish.mjs`: the trusted scripts of the [implementer's Launcher path](plan-implement-review.md#the-implementer-through-the-launcher), which name the branch, validate the bundle, push it and open the draft pull request through `.github/agent-factory/sweep.mjs`. The second imports the Review response script under `.github/agent-review-response/`. Implement.
+  - `implement-branch.mjs` and `implement-publish.mjs`: the trusted scripts of the [implementer's Launcher path](plan-implement-review.md#the-implementer-through-the-launcher), which name the branch, validate the bundle, push it and open the draft pull request through `.github/agent-factory/sweep.mjs`. The second imports the Review response script under `.github/agent-review-response/`. Implement, and the `pr` audit, whose verdict reads its protected paths.
+  - `security-fix.mjs` and `security-push.mjs`: the `pr` audit's trusted verdict on the [Fix pass](security-audit.md#the-fix-pass-on-a-pr-audit) patch, and the script that [pushes or suggests it](security-audit.md#delivering-the-patch). The first imports `implement-publish.mjs` and `.github/agent-review-response/review-response.mjs`. Audit.
   - `review-threads.mjs`: the review's trusted thread script: lists the reviewer's open threads with their Verdicts for its brief, checks that every Review report entry links a thread, and posts the reviewer's replies; on the review's Launcher path ([every harness but `claude-code`](harnesses.md#which-harness-runs-each-stage)) it posts the review and the Review report from the Stage result, the replies that change a Finding's severity, and the status comment. Review.
   - `check-git-config.mjs`: allowlist check of the checkout's git config and hooks, run before and after the agent. Implement.
 - `.github/security-audit/` (prompt, and the publish, email and status comment scripts the audit stages from a trusted commit)
 - `.github/agent-pipeline/` (planner and implementer contracts, and the draft-PR fallback script)
-- `.github/agent-review-response/` (the trusted script of the [Review response](review-response.md) flow, read from your default branch's tip rather than the tag your `uses:` pins, so merge it there before the first round)
+- `.github/agent-review-response/` (the trusted script of the [Review response](review-response.md) flow, read from your default branch's tip rather than the tag your `uses:` pins, so merge it there before the first round; the `pr` audit's verdict imports its `review-response.mjs`)
 - `.github/agent-factory/` (the Factory's sweep, bundled into one file that the `factory-dispatcher` workflow runs from your default branch's tip, see [the Dispatcher](factory/dispatcher.md); the implement stage's draft-PR fallback and its Launcher path's `draft-pr` job run the same file, so copy it for plan and implement too)
 
 The copied paths and workflow references should always move together on upgrade.
@@ -67,7 +68,8 @@ The copied paths and workflow references should always move together on upgrade.
 
 1. Copy the Caller pattern from `examples/security-audit-caller.yml`.
 2. Pin the reusable workflow reference to a release tag for stable adoption.
-3. Supply Consumer-owned Threat pack paths and secrets.
+3. Supply Consumer-owned Threat pack paths and secrets, `AGENT_KIT_SECURITY_FIX_TOKEN` among them for audits of pull requests.
+4. Require the status check `audit / Security audit` in a branch protection rule or ruleset, so a pull request [cannot merge](security-audit.md#holding-the-merge) with a finding it introduced.
 
 ## Deep-scan reusable job (opt-in)
 
@@ -84,6 +86,8 @@ It runs on the default branch only, from a schedule or `workflow_dispatch`, and 
 - Caller workflow triggers and allowlist policy
 - Kill switch (the examples read the `AGENT_KIT_SECURITY_AUDIT_ENABLED` repository variable)
 - advisory token for draft GHSA creation (`advisories_token`)
+- fix token that pushes a `pr` audit's Fix pass patch (`security_fix_token`, Contents write)
+- the branch protection rule that requires the audit's check
 - optional Dependabot alerts token (`dependabot_alerts_token`)
 - optional scanner command
 - optional email notification secrets
