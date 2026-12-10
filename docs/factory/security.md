@@ -9,7 +9,7 @@ The security Stage audits every new head of a task's pull request, and its resul
    - **`start`** writes `factory/security` as `pending` on that head.
    - **`security`** wraps today's audit, `security-audit-reusable.yml`, with `factory: true`, in `pr` mode on that pull request. The agent runs with no advisory token, as it always does, and a trusted step files the report as a **private draft advisory**.
    - **`check`** runs whatever `security` did. It writes the Stage check from two things only: the audit job's result, and the reusable's `result` output, one word, `clean` or `held`.
-   - **The harness** must be one the Launcher runs for this audit: with `factory: true` the reusable refuses a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) before the agent starts. Both engines read `AGENT_KIT_FACTORY_SECURITY_HARNESS` alone, and ignore `AGENT_KIT_SECURITY_AUDIT_HARNESS` and `AGENT_KIT_HARNESS`, including the `claude-code` value `init` may set. They default differently, on purpose. The Workflow engine's Caller defaults to `codex`, because its `claude-code` runs on claude-code-action, which cannot enforce the Launcher's limits. The Orchestrate engine defaults to `claude-code`, because it runs the audit through the Launcher whichever harness it is, and `claude-code` is at `tried` for the security audit. Set `AGENT_KIT_FACTORY_SECURITY_HARNESS` to change it: on the Orchestrate engine, set it in the environment of the machine running `factory run`. Only `claude-code` and `codex` run this audit; any other value is refused before the agent starts, and the message names `AGENT_KIT_FACTORY_SECURITY_HARNESS` ([which harness runs each Stage](../harnesses.md#which-harness-runs-each-stage)).
+   - **The harness** is `AGENT_KIT_FACTORY_SECURITY_HARNESS`, default `claude-code` on both engines. Both ignore `AGENT_KIT_SECURITY_AUDIT_HARNESS` and `AGENT_KIT_HARNESS`. The audit runs through the Launcher, which enforces its limits, on a harness at [Support Level](../harnesses.md#support-levels) `tried` or above for the static security audit: today `claude-code` and `codex`. Any other value is refused before the agent starts, and the message names `AGENT_KIT_FACTORY_SECURITY_HARNESS`. On the Orchestrate engine, set the variable in the environment of the machine running `factory run`.
 2. Every new head starts with no Stage check, because a status belongs to one commit. A fix push is audited again.
 
 The jobs that write the status hold `statuses: write` and run no agent. The reusable gains no permission.
@@ -29,12 +29,12 @@ There is no count, severity or link in the text, and no input to it reaches the 
 
 With `factory: true` the reusable also keeps findings out of everything else that is public:
 
-- It posts **no comment** with a count: neither the counts-only pull request comment nor the Launcher path's status comment.
+- It posts **no comment** with a count: the audit's status comment is off.
 - It prints **no report metadata** to the job log: not the finding count, the maximum severity, the final line the agent printed, nor the publisher script's own summary (its standard output goes to `/dev/null`; its outputs travel through `GITHUB_OUTPUT`).
 - Its `result` output is a bare verdict. It is `clean` only when the agent completed, the report was filed as a private draft advisory, the finding count is exactly `0` and the report's header matched its headings. Anything else, a count it could not read included, is `held`. The count itself is never an output.
 - An email notice, if the Consumer turns `notify_email` on, still goes by the audit's own rules, and the Caller leaves it off.
 
-Everything else about the audit is as it was: the same instructions, hook and read confinement, and the same private delivery.
+Everything else about the audit is as it is without the Factory: the same instructions, the same sandbox and the same private delivery.
 
 ## The trusted steps
 
