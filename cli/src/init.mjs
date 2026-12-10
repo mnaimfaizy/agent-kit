@@ -785,7 +785,12 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
       ]),
     );
   }
-  const advisories = audit ? [command("gh", "secret", "set", "AGENT_KIT_ADVISORIES_TOKEN")] : [];
+  // The audit's own two: private delivery, and pushing a pr audit's fix.
+  const advisories = audit
+    ? ["AGENT_KIT_ADVISORIES_TOKEN", "AGENT_KIT_SECURITY_FIX_TOKEN"].map((name) =>
+        command("gh", "secret", "set", name),
+      )
+    : [];
   if (harness) {
     step(
       "Secrets (gh asks for each value):",
