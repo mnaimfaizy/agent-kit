@@ -51,7 +51,7 @@ const REUSABLES = [
   "deep-scan-reusable.yml",
   "factory-dispatcher-reusable.yml",
 ];
-const CALLERS = ["dispatcher", "plan", "build", "review", "qa", "security", "merge"];
+const CALLERS = ["dispatcher", "plan", "build", "review", "qa", "security", "merge", "resolve"];
 
 /** The blueprint Caller `name`, as the repository ships it, with both pins moved to `tag`. */
 export function callerText(name, tag = TAG) {
