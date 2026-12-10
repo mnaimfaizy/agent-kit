@@ -65,6 +65,7 @@ import { firstLine } from "./exec.mjs";
 import { adapterFor } from "./harness/adapters.mjs";
 import { effortFor, harnessFacts } from "./harness/facts.mjs";
 import { loadHarness, resolveHarness } from "./harness/resolve.mjs";
+import { fixPassOn } from "./harness/support-levels.mjs";
 import * as audit from "./stage/audit.mjs";
 import * as build from "./stage/build.mjs";
 import { egressHosts, openEgressRoute, refuseHeldKey } from "./stage/egress-route.mjs";
@@ -361,7 +362,7 @@ export async function runStage({
   if (definition.WRITES_BUNDLE && bundlePath === undefined) {
     return usage(`stage ${stage} needs --bundle <file>, where its git bundle goes.`);
   }
-  if (!definition.WRITES_BUNDLE && bundlePath !== undefined) {
+  if (!definition.WRITES_BUNDLE && !definition.TAKES_FIX_PASS && bundlePath !== undefined) {
     return usage(`stage ${stage} takes no --bundle.`);
   }
   const inputs = readInputs(cwd, inputPaths);
@@ -373,7 +374,9 @@ export async function runStage({
   let privateDir = null;
   for (const [flag, given, name] of [
     ...(definition.FACTORY ? [] : [["--result", resultPath, definition.RESULT_NAME]]),
-    ...(definition.WRITES_BUNDLE ? [["--bundle", bundlePath, "branch.bundle"]] : []),
+    ...(definition.WRITES_BUNDLE || bundlePath !== undefined
+      ? [["--bundle", bundlePath, "branch.bundle"]]
+      : []),
     ["--transcript", transcriptPath, "transcript.log"],
     ["--error-log", errorLogPath, "errors.log"],
     // Only when asked for: the Factory's trusted step reads it (#515).
@@ -428,6 +431,18 @@ export async function runStage({
   if (unwritten !== null) err(`Could not write the run summary: ${unwritten}`);
   if (support.refused !== undefined) return refuse([support.refused], PROVING_DOCS_URL);
   if (support.warning !== undefined) err(`Warning: ${support.warning}`);
+  // The Fix pass (ADR 0055), asked for with --bundle. Its line is the same
+  // whatever the audit goes on to find.
+  const fixAsked = Boolean(definition.TAKES_FIX_PASS) && bundlePath !== undefined;
+  const fixPass = fixAsked && fixPassOn(facts.supportLevels[definition.STAGE], provingRun);
+  if (fixAsked) {
+    const line = fixPass
+      ? `Fix pass: on for ${harness}.`
+      : `Fix pass: off for ${harness}, which has no proving run cited for it: an Introduced finding holds the head.`;
+    out(line);
+    const unsaid = writeRunSummary(env, line);
+    if (unsaid !== null) err(`Could not write the run summary: ${unsaid}`);
+  }
 
   const stray = strayTokenRefusal(env);
   if (stray) return refuse(stray);
@@ -481,7 +496,8 @@ export async function runStage({
   try {
     workspace = await workspaceTar({ ...copy, untracked });
     // A writing Stage's agent commits, so its copy is made a git repository.
-    if (definition.WRITES_BUNDLE) seed = await seedPack(copy);
+    // So is the copy a Fix pass patches.
+    if (definition.WRITES_BUNDLE || fixPass) seed = await seedPack(copy);
   } catch (e) {
     if (!(e instanceof WorkspaceError)) throw e;
     return refuse([`Cannot copy the checkout: ${e.message}.`]);
@@ -541,6 +557,7 @@ export async function runStage({
         shape,
         workspace,
         seed,
+        fixPass,
         files,
         live: definition.FACTORY
           ? {
@@ -815,6 +832,7 @@ async function launch({
   shape,
   workspace,
   seed,
+  fixPass,
   files,
   live,
   publicLog,
@@ -829,7 +847,8 @@ async function launch({
     definition,
     commit,
     workspace,
-    seed,
+    // A Fix pass seeds its repository after the audit, not before it.
+    seed: definition.WRITES_BUNDLE ? seed : null,
     sandbox,
     resolvedImages,
     shape,
@@ -870,18 +889,20 @@ async function launch({
     ]),
     "copying the brief in",
   );
-  const plan = adapterFor(harness)({
-    stage: definition.STAGE,
-    proxyUrl: route.url,
-    briefPath: definition.PROMPT_PATH,
-    kitDir: KIT_DIR,
-    workspace: definition.WORKSPACE,
-    maxTurns: turnLimit ? limits.turns : undefined,
-    model,
-    effort,
-    credentialKind: kind,
-    callerKey,
-  });
+  const planFor = (briefPath) =>
+    adapterFor(harness)({
+      stage: definition.STAGE,
+      proxyUrl: route.url,
+      briefPath,
+      kitDir: KIT_DIR,
+      workspace: definition.WORKSPACE,
+      maxTurns: turnLimit ? limits.turns : undefined,
+      model,
+      effort,
+      credentialKind: kind,
+      callerKey,
+    });
+  const plan = planFor(definition.PROMPT_PATH);
   const { displayName, version } = plan.identity;
   const unasked = `${displayName}'s default`;
   out(
@@ -892,6 +913,8 @@ async function launch({
   /** @type {import("./exec.mjs").StartResult | null} null when a limit stopped it */
   let agent = null;
   let linked = false;
+  /** What the Fix pass left, when one is on. */
+  let fixed = null;
   // The factory-mode Stage's Snapshot goes in read-only before the agent starts, and is
   // re-copied, with the Outbox copied out, while it runs and once more after it.
   const link = live === null ? null : createLiveLink({ driver, out, ...live });
@@ -906,6 +929,20 @@ async function launch({
       agentScript({ plan, report: definition.RESULT_PATH, workspace: definition.WORKSPACE }),
       { env: plan.launch.env },
     );
+    // In the same sandbox, on the same clock and token cap.
+    if (fixPass && agent.status === 0 && !hitTurnLimit(agent, plan) && !clocks.stopped()) {
+      fixed = await runFixPass({
+        driver,
+        clocks,
+        definition,
+        commit,
+        workspace,
+        seed,
+        sandbox,
+        plan: planFor(definition.FIX_PROMPT_PATH),
+        turns: limits.turns,
+      });
+    }
   } catch (e) {
     if (!(e instanceof LimitReached)) throw e;
   } finally {
@@ -913,7 +950,7 @@ async function launch({
     if (linked) await link?.finish();
   }
   clocks.end();
-  if (agent && agent.stdout.toString("utf8").split(/\r?\n/).includes(turnsMarker(plan))) {
+  if (agent && !fixed?.ran && hitTurnLimit(agent, plan)) {
     clocks.stop(TURNS, `${displayName}'s ${limits.turns}-turn limit`);
   }
   // The Stage is over: no route out is left open while anything comes out.
@@ -929,6 +966,7 @@ async function launch({
     );
   }
 
+  if (fixed?.ran) await joinTranscripts(driver, plan);
   // The raw stream and the error output, to their private files, never read.
   await copyStream(driver, plan.transcript.path, files["--transcript"], "transcript", {
     publicLog,
@@ -941,7 +979,10 @@ async function launch({
     err,
   });
 
-  const stopped = clocks.stopped();
+  // The audit completed before a Fix pass began, so a limit hit during one
+  // stops the patch alone, never the report.
+  const stopped = fixed?.ran ? null : clocks.stopped();
+  if (fixPass) out("Fix pass: finished. Nothing was pushed.");
   // The run's usage, for the Factory's trusted step: two numbers from the kit's
   // own proxy and clocks, written before anything that can fail below. A
   // harness the proxy cannot front has no count, so it writes none.
@@ -979,9 +1020,12 @@ async function launch({
     if (stopped) return STOPPED_EXIT;
     return failed ? 1 : 0;
   }
-  const file = await driver.copyOut(definition.RESULT_PATH, {
-    maxBytes: definition.MAX_COPY_BYTES ?? definition.MAX_RESULT_BYTES,
-  });
+  // After a Fix pass the report is the one taken before it started.
+  const file = fixed?.report
+    ? { data: fixed.report }
+    : await driver.copyOut(definition.RESULT_PATH, {
+        maxBytes: definition.MAX_COPY_BYTES ?? definition.MAX_RESULT_BYTES,
+      });
   const why =
     "missing" in file
       ? `no file at ${definition.RESULT_PATH}`
@@ -1004,7 +1048,7 @@ async function launch({
   }
   const bundle = definition.WRITES_BUNDLE
     ? await copyBundle({ driver, definition, commit, publicLog })
-    : null;
+    : (fixed?.patch ?? null);
   if (hosts !== null) {
     // On the host, from the bytes that came out: the sandbox's git is not trusted.
     await refuseHeldKey({
@@ -1025,10 +1069,106 @@ async function launch({
   out(
     `Stage result: ${files["--result"]}${stopped ? `, ${definition.stoppedNote(stopped.limit)}` : ""}. Nothing was filed or posted.`,
   );
-  if (bundle) out(`Git bundle: ${files["--bundle"]}. Nothing was pushed.`);
-  else if (definition.WRITES_BUNDLE) out("The agent made no commit, so there is no bundle.");
+  // A Fix pass's patch is not announced: whether there is one says what was found.
+  if (bundle && definition.WRITES_BUNDLE) {
+    out(`Git bundle: ${files["--bundle"]}. Nothing was pushed.`);
+  } else if (definition.WRITES_BUNDLE && !bundle) {
+    out("The agent made no commit, so there is no bundle.");
+  }
   if (stopped) return STOPPED_EXIT;
   return failed ? 1 : 0;
+}
+
+/** Did the harness say it reached its turn limit? */
+const hitTurnLimit = (agent, plan) =>
+  agent.stdout.toString("utf8").split(/\r?\n/).includes(turnsMarker(plan));
+
+/**
+ * The Fix pass (ADR 0055), when the report places every finding and holds an
+ * Introduced one: the checkout is put back, made a git repository, and the
+ * harness runs a second time to patch it. Nothing here prints: whether it ran
+ * says what the audit found.
+ *
+ * `ran` says the second step started, and `report` is the audit's, taken
+ * before it, so nothing the Fix pass does can change it. `patch` is the git
+ * bundle of its one commit, or null: a limit, a failure or no change leaves
+ * none.
+ * @returns {Promise<{ ran: boolean, report: Buffer | null, patch: Buffer | null }>}
+ */
+async function runFixPass({
+  driver,
+  clocks,
+  definition,
+  commit,
+  workspace,
+  seed,
+  sandbox,
+  plan,
+  turns,
+}) {
+  const done = { ran: false, report: null, patch: null };
+  try {
+    const found = await driver.copyOut(definition.RESULT_PATH, {
+      maxBytes: definition.MAX_RESULT_BYTES,
+    });
+    if (!("data" in found) || definition.invalid(found.data) !== null) return done;
+    if (definition.placeFindings(found.data.toString("utf8")) !== "fix") return done;
+    done.report = found.data;
+    done.ran = true;
+    const logs = `${KIT_DIR}/logs`;
+    await driver.exec(
+      `cp -f ${plan.transcript.path} ${plan.transcript.path}.audit; cp -f ${logs}/agent.err ${logs}/agent.err.audit`,
+      { workdir: null },
+    );
+    // Nothing the audit left in the workspace goes into the patch.
+    const root = definition.WORKSPACE;
+    const cleared = await driver.exec(
+      `if [ -L ${root} ]; then rm -f ${root} && mkdir ${root}; fi; find ${root} -mindepth 1 -delete`,
+      { workdir: null },
+    );
+    if (cleared.status !== 0) return done;
+    await driver.copyIn(workspace.tar, "putting the checkout back for the Fix pass");
+    await seedRepository({ driver, definition, commit, seed, sandbox, out: () => {} });
+    await driver.copyIn(
+      tarOf([
+        { path: "agent-kit", dir: true },
+        { path: definition.IN_DIR.slice(1), dir: true },
+        { path: definition.FIX_REPORT_PATH.slice(1), data: found.data },
+        { path: definition.FIX_BRIEF_PATH.slice(1), data: Buffer.from(definition.FIX_BRIEF) },
+        { path: definition.FIX_PROMPT_PATH.slice(1), data: Buffer.from(definition.FIX_PROMPT) },
+      ]),
+      "copying the Fix pass brief in",
+    );
+    const agent = await driver.exec(
+      agentScript({ plan, report: definition.RESULT_PATH, workspace: definition.WORKSPACE }),
+      { env: plan.launch.env },
+    );
+    if (hitTurnLimit(agent, plan)) clocks.stop(TURNS, `the harness's ${turns}-turn limit`);
+    if (agent.status !== 0 || clocks.stopped()) return done;
+    const made = await driver.exec(definition.fixBundleScript(commit), { workdir: null });
+    if (made.status !== 0) return done;
+    const bundle = await driver.copyOut(definition.BUNDLE_PATH, {
+      maxBytes: definition.MAX_BUNDLE_BYTES,
+    });
+    if ("data" in bundle && definition.invalidBundle(bundle.data) === null) {
+      done.patch = bundle.data;
+    }
+    return done;
+  } catch (e) {
+    // The audit itself is complete: it is delivered, with no patch.
+    if (e instanceof LimitReached || e instanceof StepFailed) return done;
+    throw e;
+  }
+}
+
+/** The audit's stream and error output go before the Fix pass's, in the same files. */
+async function joinTranscripts(driver, plan) {
+  for (const path of [plan.transcript.path, `${KIT_DIR}/logs/agent.err`]) {
+    await driver.exec(
+      `cat ${path}.audit ${path} > ${path}.joined && mv -f ${path}.joined ${path}`,
+      { workdir: null },
+    );
+  }
 }
 
 /** Make the copy in the sandbox a git repository holding `commit` alone. */

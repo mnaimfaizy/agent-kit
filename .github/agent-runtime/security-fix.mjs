@@ -32,7 +32,7 @@ import { isRefusedInRound, isUnportablePath } from "../agent-review-response/rev
 import { isHarnessPath, LOCAL_ACTIONS } from "./implement-publish.mjs";
 
 /** The patch's commit message and author (cli/src/stage/audit.mjs holds the same). */
-export const FIX_COMMIT_MESSAGE = "fix(security): apply the security audit's Fix pass";
+export const FIX_COMMIT_MESSAGE = "fix(security): apply the security audit Fix pass";
 export const FIX_IDENTITY = Object.freeze({
   name: "github-actions[bot]",
   email: "41898282+github-actions[bot]@users.noreply.github.com",

@@ -199,6 +199,16 @@ export const SUPPORT_TABLE = Object.freeze(
 );
 
 /**
+ * Whether a `pr` security audit's Fix pass runs on a harness (ADR 0055): only
+ * where its `security-audit` cell cites, as `fixPass`, a recorded run that
+ * pushed a fix with every Guard probe passing, or on the Proving run that is
+ * to earn it. No cell cites one yet.
+ * @param {{ fixPass?: string } | undefined} cell
+ * @param {boolean} provingRun
+ */
+export const fixPassOn = (cell, provingRun) => provingRun || typeof cell?.fixPass === "string";
+
+/**
  * The harnesses at `tried` or above on `stage`, in table order: the ones a
  * security Stage runs on outside a Proving run.
  * @param {string} stage
