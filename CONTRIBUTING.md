@@ -210,7 +210,7 @@ The dogfood Review response refuses many of this repository's pull requests, by 
 - Files named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, `.claude.json` or `.gitmodules`, at any depth.
 - Anything under `.claude/`, `.agents/skills/` or `.husky/`, at any depth.
 - Anything under `.github/agent-runtime/`, from the repository root.
-- Every Kit-owned path, from the repository root: `.agents/skills/code-review/`, `.agents/skills/security-audit/`, `.agents/skills/security-finding-triage/`, `.agents/skills/security-response/`, `.agents/skills/explainer/`, `.agents/skills/instruction-drift-audit/`, `.agents/skills/qa-plan/`, `.agents/skills/manual-qa/`, `.agents/skills/plain-prose/`, `.agents/skills/orchestrate/`, `.agents/skills/address-pr-review/`, `.github/agent-runtime/`, `.github/agent-pipeline/`, `.github/security-audit/`, `.github/agent-review-response/` and `.github/agent-factory/`.
+- Every Kit-owned path, from the repository root: `.agents/skills/code-review/`, `.agents/skills/security-audit/`, `.agents/skills/security-finding-triage/`, `.agents/skills/security-response/`, `.agents/skills/explainer/`, `.agents/skills/instruction-drift-audit/`, `.agents/skills/qa-plan/`, `.agents/skills/manual-qa/`, `.agents/skills/plain-prose/`, `.agents/skills/orchestrate/`, `.agents/skills/address-pr-review/`, `.agents/skills/resolve-merge-conflicts/`, `.github/agent-runtime/`, `.github/agent-pipeline/`, `.github/security-audit/`, `.github/agent-review-response/` and `.github/agent-factory/`.
 
 <!-- /generated:review-response-protected-paths -->
 

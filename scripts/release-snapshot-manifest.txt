@@ -20,6 +20,7 @@ docs/repository-hardening.md
 docs/security-audit.md
 docs/plan-implement-review.md
 docs/review-response.md
+docs/resolve-merge-conflicts.md
 docs/qa.md
 docs/orchestrate.md
 docs/copilot-restore.md
@@ -59,6 +60,7 @@ skills/manual-qa/
 skills/plain-prose/
 skills/orchestrate/
 skills/address-pr-review/
+skills/resolve-merge-conflicts/
 
 examples/security-audit-caller.yml
 examples/deep-scan-caller.yml
