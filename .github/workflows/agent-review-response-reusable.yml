@@ -822,8 +822,16 @@ jobs:
             --result "$OUT/review-response.json" --bundle "$OUT/branch.bundle"
             --transcript "$PRIVATE/session.log" --error-log "$PRIVATE/cli.log")
           # Caller code, as files: never on a command line or in this script.
+          # The setup file opens, for every harness, with the settings that keep
+          # dependency install scripts off: `npm ci` becomes
+          # `npm ci --ignore-scripts`, pnpm reads the same setting, and Yarn 2+
+          # reads the second. Setup runs in a container of its own, which this
+          # step's env does not reach.
           if [ -n "${SETUP_COMMANDS//[[:space:]]/}" ]; then
-            printf '%s\n' "$SETUP_COMMANDS" > "$RUNNER_TEMP/setup-commands.sh"
+            {
+              echo "export npm_config_ignore_scripts=true YARN_ENABLE_SCRIPTS=false"
+              printf '%s\n' "$SETUP_COMMANDS"
+            } > "$RUNNER_TEMP/setup-commands.sh"
             args+=(--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES"
               --setup-paths "$SETUP_PATHS")
           fi

@@ -21,6 +21,7 @@ round never starts a review.
 The script itself is covered by review-response-contract.test.mjs.
 """
 
+import os
 import re
 import shutil
 import subprocess
@@ -644,6 +645,33 @@ def test_the_launcher_gets_the_pull_requests_head_and_the_trusted_instruction_fi
     artifact = next(s for s in jobs()["launch"]["steps"] if s.get("uses", "").startswith("actions/upload-artifact"))
     assert "session.log" not in artifact["with"]["path"] and "cli.log" not in artifact["with"]["path"]
     assert artifact["with"]["name"] == "agent-kit-review-response-stage"
+
+
+def test_the_launchers_setup_runs_with_install_scripts_off_for_every_harness() -> None:
+    # The Launcher runs setup in a container of its own, which the step's env
+    # does not reach: the setup file itself turns install scripts off, ahead
+    # of the Caller's commands. Run the step's own block, then the file it
+    # writes, as the Launcher runs it (`bash -eo pipefail`).
+    run = code(step(jobs()["launch"], LAUNCH_STEP)["run"])
+    found = re.search(r'^if \[ -n "\$\{SETUP_COMMANDS//\[\[:space:\]\]/\}" \]; then\n.*?^fi$', run, re.M | re.S)
+    assert found, "the launch step writes the setup file in one if block"
+    block = found.group(0)
+    # After the harness case, and keyed to no harness.
+    assert "HARNESS" not in block
+    assert run.index("esac") < found.start()
+    caller = 'echo "$npm_config_ignore_scripts $YARN_ENABLE_SCRIPTS" > seen'
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {"PATH": os.environ["PATH"], "RUNNER_TEMP": tmp, "SETUP_COMMANDS": caller, "SETUP_REGISTRIES": ""}
+        run_bash(f"set -euo pipefail\nargs=()\n{block}", env={**env, "SETUP_PATHS": ""}, check=True)
+        written = (Path(tmp) / "setup-commands.sh").read_text(encoding="utf-8")
+        assert written == f"export npm_config_ignore_scripts=true YARN_ENABLE_SCRIPTS=false\n{caller}\n"
+        subprocess.run(
+            [bash(), "--noprofile", "--norc", "-eo", "pipefail", "setup-commands.sh"],
+            env={"PATH": os.environ["PATH"]},
+            cwd=tmp,
+            check=True,
+        )
+        assert (Path(tmp) / "seen").read_text(encoding="utf-8").strip() == "true false"
 
 
 def test_the_publish_job_checks_the_result_and_the_bundle_before_it_pushes_or_posts() -> None:

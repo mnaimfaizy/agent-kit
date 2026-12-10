@@ -135,6 +135,7 @@ One-time setup:
 # Secrets (paste values when prompted)
 gh secret set CLAUDE_CODE_OAUTH_TOKEN              # from `claude setup-token`; or ANTHROPIC_API_KEY
 gh secret set AGENT_KIT_ADVISORIES_TOKEN           # fine-grained PAT: Repository security advisories RW
+gh secret set AGENT_KIT_SECURITY_FIX_TOKEN         # fine-grained PAT: Contents RW; the audit of a PR pushes its fix with it
 gh secret set AGENT_KIT_DEPENDABOT_ALERTS_TOKEN    # optional; fine-grained PAT: Dependabot alerts R
 gh secret set OPENAI_API_KEY                       # only for a security audit, a plan or a review on codex
 gh secret set GEMINI_API_KEY                       # only for a plan or a review on gemini
@@ -158,6 +159,8 @@ The dogfood audit also runs on a pull request when it gets `agent:audit`, a labe
 ```bash
 gh label create "agent:audit" --color B60205 --description "Agent-kit: security audit this PR"
 ```
+
+To have it audit every push to a pull request too, the one its own Fix pass makes included, set the repository variable `AGENT_KIT_SECURITY_AUDIT_ON_PUSH` to `true`.
 
 Then turn the flows on:
 

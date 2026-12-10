@@ -825,6 +825,9 @@ def test_the_factory_input_is_off_by_default_and_the_result_output_is_a_bare_ver
     # The two Launcher outputs carry only its exit code and its usage numbers, never agent text.
     assert job["outputs"] == {
         "result": "${{ steps.factory_result.outputs.result }}",
+        # A commit and the audited head, both from steps before the agent, for the security_fix job.
+        "trusted_sha": "${{ steps.restore.outputs.runtime_sha }}",
+        "head_sha": "${{ steps.delivery.outputs.head }}",
         "stage_code": "${{ steps.launch.outputs.code }}",
         "stage_usage": "${{ steps.launch.outputs.usage }}",
         # The early check steps' fixed word (#687), never agent text.
