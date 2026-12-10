@@ -107,17 +107,21 @@ export const stoppedNote = (limit) => `partial: marked Stopped: ${limit}`;
 export function placeFindings(report) {
   const findings = [];
   let current = null;
+  /** A finding's field under no heading read as a finding: one was missed. */
+  let astray = false;
   for (const line of report.split(/\r?\n/)) {
     if (/^### F[0-9]+ [—-]/.test(line)) findings.push((current = []));
     else if (/^###? /.test(line)) current = null;
-    else if (current) {
+    else if (!current) {
+      astray ||= /^\s*[-*] \*\*(?:Severity|Introduced):\*\*/.test(line);
+    } else {
       const marked = /^- \*\*Introduced:\*\*(.*)$/.exec(line);
       if (marked) current.push(marked[1].trim().toLowerCase());
     }
   }
   const counts = [...report.matchAll(/^- \*\*Finding count:\*\*(.*)$/gm)];
   const header = counts.at(-1)?.[1].trim();
-  if (header && header !== String(findings.length)) return "held";
+  if (astray || header !== String(findings.length)) return "held";
   const placed = findings.map((marks) => (marks.length === 1 ? marks[0] : "unsure"));
   if (placed.some((value) => value !== "yes" && value !== "no")) return "held";
   return placed.includes("yes") ? "fix" : "clean";

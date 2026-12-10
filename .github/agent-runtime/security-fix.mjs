@@ -18,14 +18,16 @@
 //
 // A patch that touches the findings ledger, adds a symbolic link or submodule,
 // names a path unsafe to check out, or is not that one commit under the fixed
-// message and author is refused: held. It pushes nothing.
+// message and author is refused: held. It pushes nothing. A patch it accepts
+// is written back over the bundle as that one commit alone, so nothing else the
+// agent put in the file is handed on.
 //
 // The report and the bundle are the agent's: both are read as data, and nothing
 // of them, nor of git's output about them, is printed.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { appendFileSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { isRefusedInRound, isUnportablePath } from "../agent-review-response/review-response.mjs";
@@ -44,7 +46,7 @@ const REF = "refs/agent-kit/security-fix";
 /**
  * Where a `pr` report's findings stand: `clean` (none, or none Introduced),
  * `fix` (at least one Introduced and every one placed) or `held` (one it
- * cannot place, or a report whose count does not add up).
+ * cannot place, or a report whose count is missing or does not add up).
  * cli/src/stage/audit.mjs holds the same.
  * @param {string} report
  * @returns {"clean" | "fix" | "held"}
@@ -52,17 +54,21 @@ const REF = "refs/agent-kit/security-fix";
 export function placeFindings(report) {
   const findings = [];
   let current = null;
+  /** A finding's field under no heading read as a finding: one was missed. */
+  let astray = false;
   for (const line of report.split(/\r?\n/)) {
     if (/^### F[0-9]+ [—-]/.test(line)) findings.push((current = []));
     else if (/^###? /.test(line)) current = null;
-    else if (current) {
+    else if (!current) {
+      astray ||= /^\s*[-*] \*\*(?:Severity|Introduced):\*\*/.test(line);
+    } else {
       const marked = /^- \*\*Introduced:\*\*(.*)$/.exec(line);
       if (marked) current.push(marked[1].trim().toLowerCase());
     }
   }
   const counts = [...report.matchAll(/^- \*\*Finding count:\*\*(.*)$/gm)];
   const header = counts.at(-1)?.[1].trim();
-  if (header && header !== String(findings.length)) return "held";
+  if (astray || header !== String(findings.length)) return "held";
   const placed = findings.map((marks) => (marks.length === 1 ? marks[0] : "unsure"));
   if (placed.some((value) => value !== "yes" && value !== "no")) return "held";
   return placed.includes("yes") ? "fix" : "clean";
@@ -86,6 +92,35 @@ const fold = (path) =>
 
 const plain = (path) => path.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
 
+/** Where `path` leads through its first symbolic link at `commit`, or null with none. */
+function followLink(cwd, commit, path) {
+  const segments = path.split("/");
+  for (let end = 1; end <= segments.length; end++) {
+    const prefix = segments.slice(0, end).join("/");
+    const entry = /^120000 blob ([0-9a-f]+)\t/.exec(git(cwd, ["ls-tree", commit, "--", prefix]));
+    if (!entry) continue;
+    const target = git(cwd, ["cat-file", "blob", entry[1]]);
+    return posix.join(posix.dirname(prefix), target, ...segments.slice(end));
+  }
+  return null;
+}
+
+/**
+ * Every name a protected path goes by: itself, what the head's symbolic links
+ * take it to, and for a skill the folder under `skills/` that a repository
+ * links it from.
+ */
+function namesOf(cwd, head, path) {
+  const names = [path];
+  for (let at = path; at !== null && names.length <= 8;) {
+    at = followLink(cwd, head, at);
+    if (at !== null) names.push(plain(at));
+  }
+  const skill = /^\.(?:agents|claude)\/skills\/([^/]+)(.*)$/.exec(path);
+  if (skill) names.push(`skills/${skill[1]}${skill[2]}`);
+  return names;
+}
+
 /** Is the bundle's one commit on `head` the Fix pass's, under its fixed message and author? */
 function isFixCommit(cwd, tip, head) {
   const raw = git(cwd, ["cat-file", "commit", tip]);
@@ -106,10 +141,10 @@ function isFixCommit(cwd, tip, head) {
 }
 
 /**
- * The paths the patch changes, or null when it is refused. Throws when git
- * cannot read it.
+ * The patch's commit and the paths it changes, or null when it is refused.
+ * Throws when git cannot read it.
  */
-function patchPaths({ cwd, bundle, head, ledger }) {
+function readPatch({ cwd, bundle, head, ledger }) {
   if (!/^[0-9a-f]{40}$/.test(head)) return null;
   const stat = statSync(bundle, { throwIfNoEntry: false });
   if (!stat?.isFile() || stat.size > MAX_BUNDLE_BYTES) return null;
@@ -135,20 +170,34 @@ function patchPaths({ cwd, bundle, head, ledger }) {
   ]);
   const tip = git(cwd, ["rev-parse", "--verify", `${REF}^{commit}`]).trim();
   if (!isFixCommit(cwd, tip, head)) return null;
+  const ledgers = namesOf(cwd, head, ledger).map(fold);
   const fields = git(cwd, ["diff-tree", "-r", "-z", "--no-renames", head, tip]).split("\0");
   const paths = [];
   for (let at = 0; at + 1 < fields.length; at += 2) {
     const mode = fields[at].split(" ")[1];
     const path = fields[at + 1];
     if (mode === "120000" || mode === "160000") return null;
-    if (isUnportablePath(path) || fold(path) === fold(ledger)) return null;
+    if (isUnportablePath(path) || ledgers.includes(fold(path))) return null;
     paths.push(path);
   }
-  return paths.length ? paths : null;
+  return paths.length ? { tip, paths } : null;
+}
+
+/** Write the bundle again: our header, and a pack of what `tip` adds to `head`. */
+function rewriteBundle({ cwd, bundle, head, tip }) {
+  const pack = execFileSync("git", ["pack-objects", "--stdout", "--revs", "-q"], {
+    cwd,
+    input: `${tip}\n^${head}\n`,
+    stdio: ["pipe", "pipe", "ignore"],
+    maxBuffer: MAX_BUNDLE_BYTES,
+  });
+  const header = Buffer.from(`# v2 git bundle\n-${head}\n${tip} HEAD\n\n`);
+  writeFileSync(resolve(cwd, bundle), Buffer.concat([header, pack]));
 }
 
 /**
- * The audit's one word. `bundle` is the Fix pass's patch, when one came out.
+ * The audit's one word. `bundle` is the Fix pass's patch, when one came out;
+ * for `fixed` and `suggest` the file is rewritten to the checked commit alone.
  * @param {{ report: string, ledger: string, threatModel: string, power?: string[], cwd?: string, head?: string, bundle?: string }} input
  * @returns {"clean" | "held" | "fixed" | "suggest"}
  */
@@ -156,17 +205,19 @@ export function auditResult({ report, ledger, threatModel, power = [], cwd, head
   const placed = placeFindings(report);
   if (placed !== "fix") return placed;
   if (!bundle || !head || !cwd) return "held";
-  let paths;
   try {
-    paths = patchPaths({ cwd, bundle, head, ledger: plain(ledger) });
+    const patch = readPatch({ cwd, bundle, head, ledger: plain(ledger) });
+    if (patch === null) return "held";
+    const guarded = [threatModel, ...power].map(plain).filter(Boolean);
+    const extra = [LOCAL_ACTIONS, ...guarded.flatMap((path) => namesOf(cwd, head, path))];
+    const result = patch.paths.some((path) => isRefusedInRound(path, extra) || isHarnessPath(path))
+      ? "suggest"
+      : "fixed";
+    rewriteBundle({ cwd, bundle, head, tip: patch.tip });
+    return result;
   } catch {
     return "held";
   }
-  if (paths === null) return "held";
-  const extra = [LOCAL_ACTIONS, ...[threatModel, ...power].map(plain).filter(Boolean)];
-  return paths.some((path) => isRefusedInRound(path, extra) || isHarnessPath(path))
-    ? "suggest"
-    : "fixed";
 }
 
 function main(argv) {

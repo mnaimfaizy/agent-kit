@@ -176,8 +176,8 @@ describe("the Fix pass is earned per harness (ADR 0055)", () => {
 
 describe("the log never says what the audit found", () => {
   const CI = { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY, GITHUB_ACTIONS: "true" };
-  const lines = async (report) => {
-    const res = await fix(report, { env: CI });
+  const lines = async (report, opts = {}) => {
+    const res = await fix(report, { env: CI, ...opts });
     assert.equal(res.code, 0, res.text);
     assert.doesNotMatch(res.text, /FINDING-TITLE-MARKER|FINDING-TEXT-MARKER/);
     // The run's own names differ between runs.
@@ -191,5 +191,16 @@ describe("the log never says what the audit found", () => {
   it("prints the same lines for a run with Introduced findings as for one with none", async () => {
     assert.equal(await lines("introduced-only"), await lines("no-findings"));
     assert.equal(await lines("mixed"), await lines("pre-existing-only"));
+  });
+
+  it("prints no line of its own when a limit is hit during the Fix pass", async () => {
+    const timers = fakeTimers();
+    const stopped = await lines("introduced-only", {
+      args: ["--scan-minutes", "7"],
+      extra: { "~fix-prompt.md": { hang: true } },
+      timers,
+      onSpawn: fireOn(timers, 7 * MINUTE, (cmd, args) => isFixStep(args)),
+    });
+    assert.equal(stopped, await lines("no-findings", { args: ["--scan-minutes", "7"] }));
   });
 });

@@ -520,6 +520,8 @@ export async function runStage({
   const publicLog = env.GITHUB_ACTIONS === "true";
   /** The images the Launcher has pulled, which the driver need not pull. */
   const resolvedImages = new Set();
+  /** Quiet while a Fix pass runs: a limit's line then would say there was something to fix. */
+  const limitLog = { quiet: false };
   return runInSandbox(
     {
       runner: withResolvedImages(runner, resolvedImages),
@@ -530,12 +532,15 @@ export async function runStage({
       signals,
       timers,
       out,
-      err,
+      err: (line) => {
+        if (!limitLog.quiet) err(line);
+      },
     },
     ({ driver, clocks }) =>
       launch({
         driver,
         clocks,
+        limitLog,
         runner,
         sandbox,
         resolvedImages,
@@ -811,6 +816,7 @@ async function requireNonRootHarness(driver) {
 async function launch({
   driver,
   clocks,
+  limitLog,
   runner,
   sandbox,
   resolvedImages,
@@ -931,6 +937,7 @@ async function launch({
     );
     // In the same sandbox, on the same clock and token cap.
     if (fixPass && agent.status === 0 && !hitTurnLimit(agent, plan) && !clocks.stopped()) {
+      limitLog.quiet = true;
       fixed = await runFixPass({
         driver,
         clocks,
@@ -950,6 +957,7 @@ async function launch({
     if (linked) await link?.finish();
   }
   clocks.end();
+  limitLog.quiet = false;
   if (agent && !fixed?.ran && hitTurnLimit(agent, plan)) {
     clocks.stop(TURNS, `${displayName}'s ${limits.turns}-turn limit`);
   }

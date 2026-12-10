@@ -48,10 +48,14 @@ function write(dir, files) {
 }
 
 /** A repository at the pull request's head, and a bundle of one commit changing `files` on it. */
-function patched(files, { message = FIX_COMMIT_MESSAGE, author = FIX_IDENTITY, prepare } = {}) {
+function patched(
+  files,
+  { message = FIX_COMMIT_MESSAGE, author = FIX_IDENTITY, prepare, base } = {},
+) {
   const dir = mkdtempSync(join(tmp, "repo-"));
   git(dir, ["init", "-q", "-b", "main"]);
   write(dir, { "src/app.js": "app\n", [LEDGER]: "ledger\n", [THREAT_MODEL]: "model\n" });
+  base?.(dir);
   git(dir, ["add", "-A"]);
   git(dir, ["commit", "-qm", "head"], identity(FIX_IDENTITY));
   const head = git(dir, ["rev-parse", "HEAD"]);
@@ -92,6 +96,19 @@ describe("the placement of a pr audit's findings", () => {
     [
       "two Introduced lines on one finding",
       one.replace("- **Introduced:** no", "- **Introduced:** no\n- **Introduced:** yes"),
+    ],
+    ["no header count", one.replace("- **Finding count:** 2\n", "")],
+    ["an empty header count", one.replace("count:** 2", "count:**")],
+    ...["### F1: x", "#### F1 — x", "### F1 – x", "### Finding 1"].map((heading) => [
+      `a finding under "${heading}", which it does not read as one`,
+      fixture("no-findings").replace(
+        "None.\n",
+        `${heading}\n\n- **Severity:** High\n- **Introduced:** yes\n`,
+      ),
+    ]),
+    [
+      "a severity under no finding it reads",
+      fixture("no-findings").replace("None.\n", "### F1: x\n\n- **Severity:** High\n"),
     ],
     [
       "a value outside the three",
@@ -150,6 +167,71 @@ describe("the audit's result", () => {
       assert.equal(verdict(fixture("introduced-only"), patch, { power }), "suggest");
     });
   }
+
+  const linked = (link, target) => (dir) => {
+    mkdirSync(dirname(join(dir, link)), { recursive: true });
+    symlinkSync(target, join(dir, link));
+  };
+
+  for (const [why, path, power, base] of [
+    [
+      "behind the skill's link",
+      "vendor/audit/SKILL.md",
+      ".agents/skills/security-audit",
+      linked(".agents/skills/security-audit", "../../vendor/audit"),
+    ],
+    [
+      "behind a linked parent folder",
+      "vendor/security-audit/SKILL.md",
+      ".agents/skills/security-audit",
+      linked(".agents/skills", "../vendor"),
+    ],
+    [
+      "in the skill's folder under skills/, link or no link",
+      "skills/security-audit/report-format.md",
+      ".claude/skills/security-audit",
+    ],
+  ]) {
+    it(`is suggest when the patch touches the audit skill ${why}`, () => {
+      const patch = patched({ ...ORDINARY, [path]: "changed\n" }, { base });
+      assert.equal(verdict(fixture("introduced-only"), patch, { power: [power] }), "suggest");
+    });
+  }
+
+  it("refuses a patch to the ledger by the name a link gives it", () => {
+    const patch = patched(
+      { "records/ledger.md": "emptied\n" },
+      { base: linked("security/linked-ledger.md", "../records/ledger.md") },
+    );
+    const ledger = "security/linked-ledger.md";
+    assert.equal(verdict(fixture("introduced-only"), patch, { ledger }), "held");
+  });
+
+  it("hands on a bundle of the checked commit and nothing else the agent put in it", () => {
+    const { cwd, head, bundle } = patched(ORDINARY);
+    git(cwd, ["fetch", "-q", bundle, "+HEAD:refs/heads/fix"]);
+    writeFileSync(join(cwd, "extra.txt"), "FINDING-TEXT-MARKER\n");
+    git(cwd, ["add", "extra.txt"]);
+    git(cwd, ["commit", "-qm", "FINDING-TITLE-MARKER"], identity(FIX_IDENTITY));
+    const extra = git(cwd, ["rev-parse", "HEAD"]);
+    git(cwd, ["branch", "FINDING-REF-MARKER"]);
+    git(cwd, ["reset", "-q", "--hard", head]);
+    git(cwd, ["symbolic-ref", "HEAD", "refs/heads/fix"]);
+    git(cwd, ["bundle", "create", "-q", bundle, `^${head}`, "HEAD", "FINDING-REF-MARKER"]);
+    git(cwd, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+    const tip = git(cwd, ["rev-parse", "fix"]);
+
+    assert.equal(verdict(fixture("introduced-only"), { cwd, head, bundle }), "fixed");
+
+    const header = readFileSync(bundle).toString("latin1").split("\n\n")[0];
+    assert.equal(header, `# v2 git bundle\n-${head}\n${tip} HEAD`);
+    const clone = mkdtempSync(join(tmp, "clone-"));
+    git(clone, ["init", "-q", "--bare"]);
+    git(clone, ["fetch", "-q", cwd, head]);
+    git(clone, ["fetch", "-q", bundle, "HEAD"]);
+    assert.equal(git(clone, ["rev-parse", "FETCH_HEAD"]), tip);
+    assert.throws(() => git(clone, ["cat-file", "-e", extra]));
+  });
 
   for (const [why, files, opts] of [
     ["touches the findings ledger", { [LEDGER]: "emptied\n" }],
