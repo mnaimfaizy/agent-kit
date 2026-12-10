@@ -51,7 +51,7 @@ const RESOLVE_BRANCH = "pr-branch";
 const RESOLVE_BASE = "pr-base";
 const RESOLVE_REF = /^[A-Za-z0-9._/-]+$/;
 const RESOLVE_CLAIM = /^[A-Za-z0-9._:+-]+$/;
-const RESOLVE_MARKER_LINE = /^(<{7}|>{7})( |$)/m;
+const RESOLVE_MARKER_LINE = /^(<{7}|>{7})( |$)/gm;
 const RESOLVE_LISTED = 15;
 /** The identity of the commits these steps make: the Workflow engine's. */
 const RESOLVE_IDENTITY = [
@@ -356,10 +356,14 @@ function acceptedMerge({ git, bundle, head, base, branch, result, paths }) {
       verdict.outside,
     );
   }
-  const marked = resolvedPaths.filter((path) => {
-    const blob = git(["cat-file", "blob", `${merged}:${path}`]);
-    return blob.status === 0 && RESOLVE_MARKER_LINE.test(blob.stdout);
-  });
+  const markers = (commit, path) => {
+    const blob = git(["cat-file", "blob", `${commit}:${path}`]);
+    return blob.status === 0 ? (blob.stdout.match(RESOLVE_MARKER_LINE)?.length ?? 0) : 0;
+  };
+  // A file may hold such lines of its own: only more of them than either side had are left over.
+  const marked = resolvedPaths.filter(
+    (path) => markers(merged, path) > Math.max(markers(head, path), markers(base, path)),
+  );
   if (marked.length) throw new ResolveRefused("a conflict marker is left in:", marked);
   const links = run(["diff-tree", "-r", "-z", "--no-renames", autoTree, merged])
     .split("\0")

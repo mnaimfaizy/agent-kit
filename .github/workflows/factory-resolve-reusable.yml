@@ -175,7 +175,7 @@ jobs:
               codex) model=gpt-6.2-sol ;;
               gemini) model=auto ;;
               antigravity) model=gemini-3.1-pro ;;
-              *) model="${MODEL:-claude-opus-5-5}" ;;
+              *) model=claude-opus-5-5 ;;
             esac
           fi
           model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'

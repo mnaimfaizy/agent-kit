@@ -66,19 +66,22 @@ const readFile = (path) => {
 const node = (args) => spawn(process.execPath, args, root);
 
 let n = 0;
-/** A checkout with a pull request head and a base that conflict in `src/a.txt`. */
-function conflictedRepo() {
+/**
+ * A checkout with a pull request head and a base that conflict in `src/a.txt`.
+ * `tail` is text every version of that file ends with.
+ */
+function conflictedRepo({ tail = "" } = {}) {
   const dir = join(root, `case-${++n}`);
   const repo = join(dir, "repo");
   init(repo);
-  put(repo, "src/a.txt", "one\n");
+  put(repo, "src/a.txt", `one\n${tail}`);
   put(repo, "docs/b.txt", "docs\n");
   commit(repo, "start");
   sh(repo, "checkout", "-q", "-b", "factory/7/attempt-1");
-  put(repo, "src/a.txt", "from the branch\n");
+  put(repo, "src/a.txt", `from the branch\n${tail}`);
   const head = commit(repo, "branch change");
   sh(repo, "checkout", "-q", "main");
-  put(repo, "src/a.txt", "from the base\n");
+  put(repo, "src/a.txt", `from the base\n${tail}`);
   const base = commit(repo, "base change");
   const paths = join(dir, "allowed-paths.txt");
   writeFileSync(paths, "src/**\n");
@@ -251,6 +254,14 @@ test("a conflict marker left in a file is refused", () => {
   const run = resolveInSandbox(c, prepare(c));
   forged(c, run, (box) => put(box, "src/a.txt", "<<<<<<< head\nx\n=======\ny\n>>>>>>> base\n"));
   refused(c, check(c, run), /conflict marker/);
+});
+
+test("a line that looks like a conflict marker and was there on a side is accepted", () => {
+  const tail = "\n\n\n\n\n\n\n\n>>>>>>> quoted in the docs\n";
+  const c = conflictedRepo({ tail });
+  const run = resolveInSandbox(c, prepare(c), { kept: `from both\n${tail}` });
+  const result = check(c, run);
+  assert.equal(result.code, 0, result.log);
 });
 
 test("a commit that is not a merge of the two sides is refused", () => {

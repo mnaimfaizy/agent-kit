@@ -41,6 +41,8 @@ The `factory-resolve` Caller wraps `factory-resolve-reusable.yml` (three jobs), 
 | The Claim expired                                                 | Cancels the run and releases the Claim `expired`. With the head already pushed, back to `factory:planned`.     |
 | The head merges cleanly again (a person fixed it)                 | Moves to `factory:reviewing`.                                                                                  |
 
+One Claim covers both the run and the CI on the pushed head. If your CI is slow, raise `limits.resolve.minutes`: a resolution whose CI has not answered when the Claim expires is built again.
+
 Every failure is **one failed [Attempt](attempts.md)**, counted with the task's other failures against `max_attempts`.
 
 **No Stage check is carried over a resolution.** A resolved head has code no one has judged, so from `factory:checking` the review, QA and security Stages all run on it again, and [the merge gate](merge-gate.md#update-and-carry-over) never copies a check onto it.

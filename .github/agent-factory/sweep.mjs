@@ -5517,7 +5517,7 @@ const RESOLVE_BRANCH = "pr-branch";
 const RESOLVE_BASE = "pr-base";
 const RESOLVE_REF = /^[A-Za-z0-9._/-]+$/;
 const RESOLVE_CLAIM = /^[A-Za-z0-9._:+-]+$/;
-const RESOLVE_MARKER_LINE = /^(<{7}|>{7})( |$)/m;
+const RESOLVE_MARKER_LINE = /^(<{7}|>{7})( |$)/gm;
 const RESOLVE_LISTED = 15;
 /** The identity of the commits these steps make: the Workflow engine's. */
 const RESOLVE_IDENTITY = [
@@ -5822,10 +5822,14 @@ function acceptedMerge({ git, bundle, head, base, branch, result, paths }) {
       verdict.outside,
     );
   }
-  const marked = resolvedPaths.filter((path) => {
-    const blob = git(["cat-file", "blob", `${merged}:${path}`]);
-    return blob.status === 0 && RESOLVE_MARKER_LINE.test(blob.stdout);
-  });
+  const markers = (commit, path) => {
+    const blob = git(["cat-file", "blob", `${commit}:${path}`]);
+    return blob.status === 0 ? (blob.stdout.match(RESOLVE_MARKER_LINE)?.length ?? 0) : 0;
+  };
+  // A file may hold such lines of its own: only more of them than either side had are left over.
+  const marked = resolvedPaths.filter(
+    (path) => markers(merged, path) > Math.max(markers(head, path), markers(base, path)),
+  );
   if (marked.length) throw new ResolveRefused("a conflict marker is left in:", marked);
   const links = run(["diff-tree", "-r", "-z", "--no-renames", autoTree, merged])
     .split("\0")
@@ -10740,11 +10744,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     };
     const failed = failedOf("plan");
     // The Attempts the work on a head has used: builds, reviews, resolutions and failed checks.
-    const failedWork = () =>
-      failedOf("build") +
-      failedOf("review") +
-      failedOf("resolve") +
-      failedCheckHeads(issue, isEngine, afterRequest).size;
+    const failedRuns = () => failedOf("build") + failedOf("review") + failedOf("resolve");
+    const failedWork = () => failedRuns() + failedCheckHeads(issue, isEngine, afterRequest).size;
 
     // `max_attempts` failed Attempts: one Decision Request through the shared
     // renderer, posted once (a sweep that ended after the comment finds it
@@ -11293,7 +11294,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       }
       if (check?.state === "failure") {
         // One failed Attempt, whoever the Claim was: back to building with the findings.
-        const failedAttempts = failedOf("build") + failedOf("review") + failedOf("resolve") + 1;
+        const failedAttempts = failedRuns() + 1;
         // Under the Daily cap a task that cannot start its next build waits as it is: nothing
         // is released or noted yet, so the Attempt is counted once, when the build starts.
         if (failedAttempts < cfg.max_attempts && !admit(issue, "build")) continue;
@@ -11553,7 +11554,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // The fix counts one Attempt, with the failed builds, reviews and checks.
       const noted = new Set([...failedCheckHeads(issue, isEngine, afterRequest), ...fixedHeads]);
       if (madeBy && fixedHeads.includes(madeBy.head)) {
-        const spent = failedOf("build") + failedOf("review") + failedOf("resolve") + noted.size;
+        const spent = failedRuns() + noted.size;
         if (spent >= cfg.max_attempts) {
           actions.push(
             ...askAfterAttempts(
@@ -11759,8 +11760,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // One failed Attempt: the earlier failed builds and reviews, the heads
       // noted failed or fixed before this one, and this head.
       const earlier = [...noted].filter((h) => h !== pull.head).length;
-      const failedAttempts =
-        failedOf("build") + failedOf("review") + failedOf("resolve") + earlier + 1;
+      const failedAttempts = failedRuns() + earlier + 1;
       if (failedAttempts >= cfg.max_attempts) {
         actions.push(
           ...askAfterAttempts(
@@ -11832,8 +11832,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         to,
         reason,
       });
-      // Whether the publish job's push is the pull request's head now.
-      const pushed = resolvedNotes(issue.comments, isEngine).some((r) => r.head === pull.head);
+      // Whether the newest resolve Claim's publish job pushed the head the pull request has
+      // now. An earlier resolution's note says nothing about this run: its head can conflict again.
+      const newest = claims.filter((c) => c.stage === "resolve").at(-1);
+      const pushed = resolvedNotes(issue.comments, isEngine).some(
+        (r) => r.claim === newest?.claim && r.head === pull.head,
+      );
       if (pushed && pull.ci === "SUCCESS") {
         // A verified resolved head. No Stage check is carried over: checking earns them all.
         actions.push(move("checking", "head-verified"));
