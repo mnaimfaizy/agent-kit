@@ -104,7 +104,7 @@ on:
         type: string
         default: ""
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. Every one runs on Agent-kit's Launcher, and one below Support Level `tried` for this Stage fails the run before the agent starts: `claude-code` and `codex` are at `tried`."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. Every one runs on Agent-kit's Launcher, and one below Support Level `tried` for this Stage fails the run before the agent starts: `claude-code` is at `verified` and `codex` at `tried`."
         required: false
         type: string
         default: "claude-code"
@@ -278,7 +278,7 @@ jobs:
             exit 1
           }
           case "$harness" in
-            claude-code) display="Claude Code" level=tried ;;
+            claude-code) display="Claude Code" level=verified ;;
             codex) display="Codex CLI" level=tried ;;
             gemini) display="Gemini CLI" level=documented ;;
             antigravity) display="Antigravity CLI" level=documented ;;
