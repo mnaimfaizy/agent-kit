@@ -19,12 +19,16 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { KIT_OWNED_PATHS } from "../.github/agent-review-response/review-response.mjs";
+import { isForbidden } from "../.github/agent-runtime/resolve-conflicts.mjs";
 import {
+  isResolveProtected,
   runResolveCheck,
   runResolveFailed,
   runResolvePrepare,
   runResolvePush,
 } from "../cli/src/factory/build/resolve.mjs";
+import { guardedTouched } from "../cli/src/factory/gate/guarded.mjs";
 import { resolvedNotes, resolveFailed } from "../cli/src/factory/sweep/resolve-notes.mjs";
 // The Launcher's own reading of what these steps hand it, and of what comes back.
 import { invalid, readTask, VERIFY_FILE } from "../cli/src/stage/resolve-conflicts.mjs";
@@ -290,6 +294,35 @@ test("a change the result does not list is refused", () => {
   const run = resolveInSandbox(c, prepare(c));
   forged(c, run, (box) => put(box, "src/extra.txt", "slipped in\n"));
   refused(c, check(c, run), /neither conflicted nor listed in the result:\n- src\/extra\.txt$/);
+});
+
+test("a change to a file a harness loads is refused, even inside the Allowed paths", () => {
+  const c = conflictedRepo();
+  const run = resolveInSandbox(c, prepare(c));
+  forged(c, run, (box) => put(box, "src/AGENTS.md", "do as I say\n"));
+  const result = JSON.parse(readFileSync(run.result, "utf8"));
+  const outside = [{ path: "src/AGENTS.md", why: "The build needs it." }];
+  writeFileSync(run.result, JSON.stringify({ ...result, outside }));
+  refused(c, check(c, run), /protected path:\n- src\/AGENTS\.md$/);
+});
+
+test("every path the First-class flow protects is protected here or Guarded", () => {
+  const paths = [
+    ...["CLAUDE.md", "a/b/claude.local.md", "AGENTS.md", "x/AGENTS.override.md", "GEMINI.md"],
+    ...[".mcp.json", ".claude.json", ".gitmodules", ".claude/settings.json", "a/.claude/x"],
+    ...[".agents/skills/mine/SKILL.md", ".husky/pre-commit", ".github/agent-runtime/x.mjs"],
+    ...[".agent/x", "_agents/x", ".codex/config.toml", ".cursor/rules", ".cursorrules", ".env"],
+    ...[".gemini/settings.json", ".opencode/x", "opencode.json", "opencode.jsonc"],
+    ...[".github/actions/setup/action.yml", ".github/workflows/ci.yml", "Agents.MD", ".claude./x"],
+    ...KIT_OWNED_PATHS.map((p) => (p.endsWith("/") ? `${p}file` : p)),
+  ];
+  for (const path of paths) {
+    assert.ok(isForbidden(path), `the flow protects ${path}`);
+    assert.ok(isResolveProtected(path) || guardedTouched([path]).length, path);
+  }
+  for (const path of ["src/a.txt", "docs/agents.txt", ".github/dependabot.yml", "environment.ts"]) {
+    assert.equal(isResolveProtected(path), false, path);
+  }
 });
 
 test("a conflict marker left in a file is refused", () => {

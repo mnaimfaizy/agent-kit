@@ -27,6 +27,7 @@ The `factory-resolve` Caller wraps `factory-resolve-reusable.yml` (three jobs), 
    - it is exactly one merge commit of the base into the pull request head;
    - every change beyond what git merged by itself is in a conflicted file or listed in the skill's result;
    - no change is outside the Allowed paths or in a [Guarded path](merge-gate.md);
+   - no file a harness loads (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.agents/` and the like), local action or Kit-owned folder under `.github/` conflicts or is changed, even inside the Allowed paths;
    - no conflict marker is left, and no symbolic link or submodule is added.
 
    Only then does it mint the Factory App's token (Contents write, **no `workflows` permission**), and push the merge commit without force, so CI runs on it. A branch that moved in the meantime refuses the push. It notes the new head on the issue and comments the resolution on the pull request.

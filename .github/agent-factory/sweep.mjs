@@ -5507,6 +5507,37 @@ const resolveFailed = (comments, isEngine, claim) =>
 
 /** The skill's files the Launcher's resolve Stage takes as inputs (cli/src/stage/resolve-conflicts.mjs). */
 const RESOLVE_SKILL_FILES = Object.freeze(["SKILL.md", "RESULT.md", "resolve.mjs", "result.mjs"]);
+/**
+ * What a harness loads from a checkout, at any depth, and the Kit's and the repository's
+ * own CI code: a resolution changes none of it, as the First-class flow does not. The
+ * workflows and the Factory's own files are Guarded paths.
+ */
+const RESOLVE_PROTECTED_NAMES = new Set(
+  [
+    "claude.md claude.local.md agents.md agents.override.md gemini.md",
+    ".claude .claude.json .mcp.json .gitmodules .husky .env",
+    ".agent .agents _agent _agents .codex .cursor .cursorrules",
+    ".gemini .opencode opencode.json opencode.jsonc",
+  ]
+    .join(" ")
+    .split(" "),
+);
+const RESOLVE_PROTECTED_DIRS = [
+  ".github/actions",
+  ".github/agent-pipeline",
+  ".github/agent-review-response",
+  ".github/agent-runtime",
+  ".github/security-audit",
+];
+
+/** Compared as a case-insensitive checkout sees the path, trailing dots and spaces dropped. */
+function isResolveProtected(path) {
+  const segments = path.split("/").map((part) => part.toLowerCase().replace(/[. ]+$/, ""));
+  if (segments.some((part) => RESOLVE_PROTECTED_NAMES.has(part))) return true;
+  const folded = `${segments.join("/")}/`;
+  return RESOLVE_PROTECTED_DIRS.some((dir) => folded.startsWith(`${dir}/`));
+}
+
 const RESOLVE_REF = /^[A-Za-z0-9._/-]+$/;
 const RESOLVE_CLAIM = /^[A-Za-z0-9._:+-]+$/;
 const RESOLVE_MARKER_LINE = /^(<{7}|>{7})( |$)/gm;
@@ -5750,8 +5781,14 @@ function acceptedMerge({ git, bundle, head, base, branch, result, paths }) {
       unlisted,
     );
   }
-  const guarded = guardedTouched(resolvedPaths);
+  // A conflicted file is the resolver's even when its tree keeps what git left there.
+  const touched = [...new Set([...conflicted, ...resolvedPaths])];
+  const guarded = guardedTouched(touched);
   if (guarded.length) throw new ResolveRefused("the resolution changes a Guarded path:", guarded);
+  const kept = touched.filter(isResolveProtected);
+  if (kept.length) {
+    throw new ResolveRefused("the merge conflicts in or changes a protected path:", kept);
+  }
   // The pull request's whole change after the merge, and each resolved path, stay allowed.
   const changed = [...new Set([...differs(tree(base)), ...resolvedPaths])];
   const verdict = checkAllowedPaths({ allowedPaths: paths, changedPaths: changed });
@@ -5766,7 +5803,7 @@ function acceptedMerge({ git, bundle, head, base, branch, result, paths }) {
     return blob.status === 0 ? (blob.stdout.match(RESOLVE_MARKER_LINE)?.length ?? 0) : 0;
   };
   // A file may hold such lines of its own: only more of them than either side had are left over.
-  const marked = resolvedPaths.filter(
+  const marked = touched.filter(
     (path) => markers(merged, path) > Math.max(markers(head, path), markers(base, path)),
   );
   if (marked.length) throw new ResolveRefused("a conflict marker is left in:", marked);
