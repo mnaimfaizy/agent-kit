@@ -1,0 +1,65 @@
+{
+  "note": "GitHub has not said whether the head merges: the task stays queued and is read again.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=conflict head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nnoted"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v7 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z released=question -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:decision-request v=1 kind=conflict claim=v7 -->\n<!-- factory:decision-context v=1 kinds=conflict base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n## Decision Request: how should this merge conflict be resolved?\n\nThe resolve Stage found changes on the branch and on the base that both change behaviour, and neither intent clearly wins. Nothing was committed or pushed. The task is resolved with your answers once you set it to queued.\n\n### Q1: Which retry limit stays?\n\n**Options:**\n\n1. Keep the branch's 5 retries\n2. Keep the base's 3 retries\n\n**Evidence:**\n\n> On the branch, src/retry.js:\n> const RETRIES = 5;\n> On the base, src/retry.js:\n> // Capped for the rate limit\n> const RETRIES = 3;\n\n**Recommendation:** 2, because the base's comment names a rate limit.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+          },
+          {
+            "id": 5,
+            "author": "maintainer",
+            "body": "A1: 2"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS",
+            "mergeable": null,
+            "baseTip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "writers": ["maintainer"]
+      }
+    ],
+    "statuses": {}
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "mergeable-unknown-hold",
+      "message": "GitHub has not said whether pull request #9 merges cleanly: no Stage starts, and it is read again next sweep."
+    }
+  ]
+}

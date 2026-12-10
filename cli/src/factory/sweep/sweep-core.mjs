@@ -119,6 +119,11 @@
 //                                 all judge the new head
 //   resolving + red CI on that head, or its Claim expired after the push
 //                              -> release, back to planned: one failed Attempt
+//   resolving + the publish job's `conflict` or Wider-paths Decision Request for the Claim
+//                              -> set-state needs-decision, release (question): no Attempt
+//   queued + an answered `conflict` request
+//                              -> claim resolve, set-state resolving, start-stage resolve
+//                                 (set-state reviewing if the head merges cleanly by then)
 //   resolving + a failure note, or a Claim that expired with nothing pushed
 //                              -> release, and the resolve Stage runs again: one failed Attempt
 //                                 (or needs-decision once Attempts run out)
@@ -214,7 +219,7 @@ import { applyVoid, editedByOther } from "../labels/voided.mjs";
 import { hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
-import { resolvedNotes, resolveFailed } from "./resolve-notes.mjs";
+import { resolveAsked, resolvedNotes, resolveFailed } from "./resolve-notes.mjs";
 import {
   CLAIM_GRACE_MINUTES,
   DEFAULT_CONFIG,
@@ -2370,6 +2375,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // Whether the newest resolve Claim's publish job pushed the head the pull request has
       // now. An earlier resolution's note says nothing about this run: its head can conflict again.
       const newest = claims.filter((c) => c.stage === "resolve").at(-1);
+      // The publish job asked a person instead of pushing: the choice is theirs, no Attempt.
+      const asked =
+        newest && isUnreleased(newest)
+          ? resolveAsked(issue.comments, isEngine, newest.claim)
+          : null;
+      if (asked) {
+        actions.push(move("needs-decision", asked));
+        actions.push(...resolveClaims.map((claim) => release(claim, "question")));
+        running -= 1;
+        continue;
+      }
       const pushed = resolvedNotes(issue.comments, isEngine).some(
         (r) => r.claim === newest?.claim && r.head === pull.head,
       );
@@ -2544,6 +2560,43 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // An answered `conflict` request goes back to the resolve Stage, not to planning,
+      // while nothing but that Stage's own Claim has been written since the question.
+      const since = claims.filter((c) => Number(c.commentId) > Number(lastRequest.commentId));
+      const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
+      const pull = (issue.pulls ?? []).find(
+        (p) =>
+          p.state === "OPEN" &&
+          lastBuild &&
+          p.branch === buildBranch(issue.number, lastBuild.attempt),
+      );
+      if (
+        canResolve &&
+        pull &&
+        answered.request?.kinds.includes("conflict") &&
+        Number(lastRequest.commentId) > restartFloor &&
+        since.every((c) => c.stage === "resolve" && [undefined, "expired"].includes(c.released))
+      ) {
+        for (const claim of expiredNow) {
+          actions.push(...cancelAndRelease(issue, claim));
+        }
+        if (pull.mergeable === false) {
+          actions.push(...conflictNoteActions(issue, pull, isEngine, canResolve));
+          toResolving("queued", () => []);
+        } else if (pull.mergeable !== true) {
+          actions.push(unknownMergeableNotice(issue, pull));
+        } else if (running < cfg.max_running) {
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "queued",
+            to: "reviewing",
+            reason: "conflict-gone",
+          });
+          running += 1;
+        }
+        continue;
+      }
       // Approval or drafted criteria, answered yes for the plan still on the issue:
       // that plan stands, so the task goes on to build without planning again.
       const plan = latestPlan(issue.comments, isEngine);
@@ -2555,6 +2608,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         // plan: the plan Stage runs again.
         !answered.request.kinds.includes("attempts") &&
         !answered.request.kinds.includes("security") &&
+        !answered.request.kinds.includes("conflict") &&
         plan !== null &&
         plan.n === answered.request.plan &&
         checkPlanHeader(plan.data, { trusted: true }).ok;

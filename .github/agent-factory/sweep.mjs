@@ -339,16 +339,23 @@ const VERSION_PATTERN = `(?: v=${MARKER_VERSION})?`;
 //   A1:
 //   ```                         the block a person copies, fills in and posts as a reply
 //
+// A `conflict` request (#828) is the same comment under two markers of its own: it
+// answers a resolve Claim, not a plan, and names the two commits that conflicted.
+//
+//   <!-- factory:decision-request v=1 kind=conflict claim=<nonce> -->
+//   <!-- factory:decision-context v=1 kinds=conflict base=<sha> head=<sha> -->
+//
 // The engine writes it as a new comment. A person never edits it: the answer is
 // the person's own reply, and only a write user's reply counts (answers.mjs).
 
-/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply. */
+/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply, or how to resolve a merge conflict. */
 const DECISION_KINDS = Object.freeze([
   "questions",
   "approval",
   "criteria",
   "attempts",
   "security", // ADR 0055
+  "conflict",
 ]);
 
 const REQUEST_MARKER = new RegExp(
@@ -356,6 +363,11 @@ const REQUEST_MARKER = new RegExp(
 );
 const CONTEXT_MARKER =
   /^<!-- factory:decision-context v=1 plan=([1-9][0-9]*) kinds=([a-z,]+) -->$/m;
+const CONFLICT_MARKER = new RegExp(
+  `^<!-- factory:decision-request${VERSION_PATTERN} kind=conflict claim=([A-Za-z0-9._:+-]+) -->`,
+);
+const CONFLICT_CONTEXT_MARKER =
+  /^<!-- factory:decision-context v=1 kinds=conflict base=([0-9a-f]{40,64}) head=([0-9a-f]{40,64}) -->$/m;
 const QUESTION_HEADING = /^### Q([1-9][0-9]*): (.*)$/gm;
 const OPTION_LIST = /^\*\*Options:\*\*\n\n((?:[1-9][0-9]*\. .*(?:\n|$))+)/m;
 
@@ -365,25 +377,47 @@ const MAX_QUESTIONS = 12;
 /** Free text on one line, defused: it cannot pose as a heading, a marker or an `A<n>:` line. */
 const line = (text, cap) => untrustedText(text, cap).replace(/\s+/g, " ");
 
+function planMarkers({ attempt, plan, kinds }) {
+  if (!Number.isInteger(attempt) || attempt < 1)
+    throw new Error("attempt must be a positive integer");
+  if (!Number.isInteger(plan) || plan < 1) throw new Error("plan must be a positive integer");
+  const asked = DECISION_KINDS.filter((k) => k !== "conflict");
+  if (!kinds?.length || !kinds.every((k) => asked.includes(k))) {
+    throw new Error(`kinds must be among ${asked.join(", ")}`);
+  }
+  return [
+    `<!-- factory:decision-request${VERSION_TOKEN} attempt=${attempt} -->`,
+    `<!-- factory:decision-context v=1 plan=${plan} kinds=${kinds.join(",")} -->`,
+  ];
+}
+
+function conflictMarkers({ claim, base, head }) {
+  const markers = [
+    `<!-- factory:decision-request${VERSION_TOKEN} kind=conflict claim=${claim} -->`,
+    `<!-- factory:decision-context v=1 kinds=conflict base=${base} head=${head} -->`,
+  ];
+  if (!CONFLICT_MARKER.test(markers[0]) || !CONFLICT_CONTEXT_MARKER.test(markers[1])) {
+    throw new Error("a conflict request needs a plain claim nonce and two full commit shas");
+  }
+  return markers;
+}
+
 /**
- * The comment a task asks a person in.
+ * The comment a task asks a person in. With `conflict`, the request answers that
+ * resolve Claim and takes no `attempt`, `plan` or `kinds`.
  * @param {{
- *   attempt: number,
- *   plan: number,
- *   kinds: string[],
+ *   conflict?: { claim: string, base: string, head: string },
+ *   attempt?: number,
+ *   plan?: number,
+ *   kinds?: string[],
  *   title: string,
  *   intro: string,
  *   questions: Array<{ question: string, options: string[], recommendation: string, evidence: string }>,
  * }} input
  * @returns {string}
  */
-function renderDecisionRequest({ attempt, plan, kinds, title, intro, questions }) {
-  if (!Number.isInteger(attempt) || attempt < 1)
-    throw new Error("attempt must be a positive integer");
-  if (!Number.isInteger(plan) || plan < 1) throw new Error("plan must be a positive integer");
-  if (!kinds?.length || !kinds.every((k) => DECISION_KINDS.includes(k))) {
-    throw new Error(`kinds must be among ${DECISION_KINDS.join(", ")}`);
-  }
+function renderDecisionRequest({ conflict, attempt, plan, kinds, title, intro, questions }) {
+  const markers = conflict ? conflictMarkers(conflict) : planMarkers({ attempt, plan, kinds });
   if (!questions?.length || questions.length > MAX_QUESTIONS) {
     throw new Error(`a request holds one to ${MAX_QUESTIONS} questions`);
   }
@@ -407,8 +441,7 @@ function renderDecisionRequest({ attempt, plan, kinds, title, intro, questions }
     ];
   });
   return [
-    `<!-- factory:decision-request${VERSION_TOKEN} attempt=${attempt} -->`,
-    `<!-- factory:decision-context v=1 plan=${plan} kinds=${kinds.join(",")} -->`,
+    ...markers,
     `## Decision Request: ${line(title, 200)}`,
     "",
     line(intro, 600),
@@ -428,14 +461,14 @@ function renderDecisionRequest({ attempt, plan, kinds, title, intro, questions }
 /**
  * What a request comment says, or null when the body is no request.
  * `options` are a question's numbered list in order, so option `<n>` is `options[n - 1]`.
- * @returns {{ attempt: number, plan: number | null, kinds: string[], questions: Array<{ n: number, question: string, options: string[] }> } | null}
+ * A `conflict` request has no `attempt` or `plan`, and carries its `claim`, `base` and `head`.
+ * @returns {{ attempt: number | null, plan: number | null, kinds: string[], claim?: string, base?: string, head?: string, questions: Array<{ n: number, question: string, options: string[] }> } | null}
  */
 function parseDecisionRequest(body) {
   const text = String(body ?? "").replace(/\r\n?/g, "\n");
   const marker = REQUEST_MARKER.exec(text);
-  if (!marker) return null;
-  const context = CONTEXT_MARKER.exec(text);
-  const kinds = context ? context[2].split(",").filter((k) => DECISION_KINDS.includes(k)) : [];
+  const conflict = marker ? null : CONFLICT_MARKER.exec(text);
+  if (!marker && !conflict) return null;
   const headings = [...text.matchAll(QUESTION_HEADING)];
   const questions = headings.map((m, i) => {
     const section = text.slice(m.index, headings[i + 1]?.index);
@@ -446,6 +479,20 @@ function parseDecisionRequest(body) {
       options: list.map((o) => o.replace(/^[0-9]+\. /, "")),
     };
   });
+  if (conflict) {
+    const commits = CONFLICT_CONTEXT_MARKER.exec(text);
+    return {
+      attempt: null,
+      plan: null,
+      kinds: ["conflict"],
+      claim: conflict[1],
+      base: commits?.[1],
+      head: commits?.[2],
+      questions,
+    };
+  }
+  const context = CONTEXT_MARKER.exec(text);
+  const kinds = context ? context[2].split(",").filter((k) => DECISION_KINDS.includes(k)) : [];
   return {
     attempt: Number(marker[1]),
     plan: context ? Number(context[1]) : null,
@@ -5421,13 +5468,16 @@ function postSuggestions({ gh, git, repo, pr, head, base, bundle }) {
 
 // ---- cli/src/factory/sweep/resolve-notes.mjs
 // What the resolve Stage's trusted publish job writes on the issue, and what the
-// sweep reads back (#832). Pure. Both comments are written as the engine and tied
-// to the Claim they answer by its nonce:
+// sweep reads back (#832). Pure. Each comment is written as the engine and tied
+// to the Claim it answers by its nonce:
 //
 //   <!-- factory:resolved v=1 claim=<nonce> from=<sha> head=<sha> base=<sha> -->
 //       the resolved head was pushed: `head` merges `base` into `from`
 //   <!-- factory:resolve-failed v=1 claim=<nonce> -->
 //       the run ended with nothing pushed: one failed Attempt
+//   <!-- factory:decision-request v=1 kind=conflict claim=<nonce> -->
+//   <!-- factory:decision-request v=1 kind=wider-paths claim=<nonce> -->
+//       the run asked a person, and pushed nothing (decision/conflict.mjs, build/notes.mjs)
 
 const RESOLVED_MARKER = new RegExp(
   `^<!-- factory:resolved${VERSION_PATTERN} claim=([A-Za-z0-9._:+-]+) from=([0-9a-f]{40}) head=([0-9a-f]{40}) base=([0-9a-f]{40}) -->`,
@@ -5473,6 +5523,15 @@ const resolveFailed = (comments, isEngine, claim) =>
   (comments ?? []).some(
     (c) => isEngine(c.author) && RESOLVE_FAILED_MARKER.exec(String(c.body ?? ""))?.[1] === claim,
   );
+
+/** What the engine asked for `claim`: the reason of the move to `needs-decision`, or null. */
+function resolveAsked(comments, isEngine, claim) {
+  const conflict = (comments ?? []).some(
+    (c) => isEngine(c.author) && parseDecisionRequest(c.body)?.claim === claim,
+  );
+  if (conflict) return "decision-request:conflict";
+  return widerPathsRequestFor(comments, isEngine, claim) ? "wider-paths" : null;
+}
 
 // ---- cli/src/factory/build/resolve.mjs
 // The resolve Stage's trusted steps (#832), as commands of the Kit-owned bundle
@@ -9633,6 +9692,11 @@ function applyVoid(issue, isEngine) {
 //                                 all judge the new head
 //   resolving + red CI on that head, or its Claim expired after the push
 //                              -> release, back to planned: one failed Attempt
+//   resolving + the publish job's `conflict` or Wider-paths Decision Request for the Claim
+//                              -> set-state needs-decision, release (question): no Attempt
+//   queued + an answered `conflict` request
+//                              -> claim resolve, set-state resolving, start-stage resolve
+//                                 (set-state reviewing if the head merges cleanly by then)
 //   resolving + a failure note, or a Claim that expired with nothing pushed
 //                              -> release, and the resolve Stage runs again: one failed Attempt
 //                                 (or needs-decision once Attempts run out)
@@ -11811,6 +11875,17 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // Whether the newest resolve Claim's publish job pushed the head the pull request has
       // now. An earlier resolution's note says nothing about this run: its head can conflict again.
       const newest = claims.filter((c) => c.stage === "resolve").at(-1);
+      // The publish job asked a person instead of pushing: the choice is theirs, no Attempt.
+      const asked =
+        newest && isUnreleased(newest)
+          ? resolveAsked(issue.comments, isEngine, newest.claim)
+          : null;
+      if (asked) {
+        actions.push(move("needs-decision", asked));
+        actions.push(...resolveClaims.map((claim) => release(claim, "question")));
+        running -= 1;
+        continue;
+      }
       const pushed = resolvedNotes(issue.comments, isEngine).some(
         (r) => r.claim === newest?.claim && r.head === pull.head,
       );
@@ -11985,6 +12060,43 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // An answered `conflict` request goes back to the resolve Stage, not to planning,
+      // while nothing but that Stage's own Claim has been written since the question.
+      const since = claims.filter((c) => Number(c.commentId) > Number(lastRequest.commentId));
+      const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
+      const pull = (issue.pulls ?? []).find(
+        (p) =>
+          p.state === "OPEN" &&
+          lastBuild &&
+          p.branch === buildBranch(issue.number, lastBuild.attempt),
+      );
+      if (
+        canResolve &&
+        pull &&
+        answered.request?.kinds.includes("conflict") &&
+        Number(lastRequest.commentId) > restartFloor &&
+        since.every((c) => c.stage === "resolve" && [undefined, "expired"].includes(c.released))
+      ) {
+        for (const claim of expiredNow) {
+          actions.push(...cancelAndRelease(issue, claim));
+        }
+        if (pull.mergeable === false) {
+          actions.push(...conflictNoteActions(issue, pull, isEngine, canResolve));
+          toResolving("queued", () => []);
+        } else if (pull.mergeable !== true) {
+          actions.push(unknownMergeableNotice(issue, pull));
+        } else if (running < cfg.max_running) {
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "queued",
+            to: "reviewing",
+            reason: "conflict-gone",
+          });
+          running += 1;
+        }
+        continue;
+      }
       // Approval or drafted criteria, answered yes for the plan still on the issue:
       // that plan stands, so the task goes on to build without planning again.
       const plan = latestPlan(issue.comments, isEngine);
@@ -11996,6 +12108,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         // plan: the plan Stage runs again.
         !answered.request.kinds.includes("attempts") &&
         !answered.request.kinds.includes("security") &&
+        !answered.request.kinds.includes("conflict") &&
         plan !== null &&
         plan.n === answered.request.plan &&
         checkPlanHeader(plan.data, { trusted: true }).ok;
