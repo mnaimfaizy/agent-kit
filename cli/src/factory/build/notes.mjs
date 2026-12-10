@@ -120,31 +120,12 @@ export function parseWiderPathsRequest(result) {
   };
 }
 
-/** What the Wider-paths request says of the Stage that stopped. */
-const WIDER_PATHS_STAGES = Object.freeze({
-  build: {
-    what: "build",
-    agent: "builder",
-    stopped: "could not finish inside the plan's Allowed paths and stopped",
-    keep: "close this task, or narrow the issue so the builder can finish inside them.",
-  },
-  resolve: {
-    what: "resolution",
-    agent: "resolver",
-    stopped: "could not resolve the conflicts inside the plan's Allowed paths and stopped",
-    keep: "merge the base into the branch yourself, or close this task.",
-  },
-});
-
 /**
- * The Decision Request the trusted step posts for a wider-paths ending of the
- * build or the resolve Stage. The paths and the reason are the agent's own
- * words, shown as untrusted text.
- */
+ * The Decision Request a trusted step posts for a wider-paths ending of the build (the default)
+ * or resolve `stage`. The paths and the reason are the agent's own words, shown as untrusted text. */
 export function renderWiderPathsRequest({ claim, attempt, currentPaths, request, stage }) {
   const list = (paths) => paths.map((p) => `  - \`${p}\``);
-  const name = stage ?? "build";
-  const { what, agent, stopped, keep } = WIDER_PATHS_STAGES[name];
+  const { name, what, agent, stopped, keep } = widerPathsWords(stage ?? "build");
   return [
     `<!-- factory:decision-request${VERSION_TOKEN} kind=wider-paths claim=${claim} -->`,
     `### Decision Request: widen the Allowed paths of this ${what}?`,
@@ -207,4 +188,25 @@ export function renderBuildQuestions({ claim, attempt, plan, questions }) {
   return [first, `<!-- factory:build-questions${VERSION_TOKEN} claim=${claim} -->`, ...rest].join(
     "\n",
   );
+}
+
+/** What the Wider-paths request says of the Stage that stopped. */
+const WIDER_PATHS_STAGES = Object.freeze({
+  build: {
+    what: "build",
+    agent: "builder",
+    stopped: "could not finish inside the plan's Allowed paths and stopped",
+    keep: "close this task, or narrow the issue so the builder can finish inside them.",
+  },
+  resolve: {
+    what: "resolution",
+    agent: "resolver",
+    stopped: "could not resolve the conflicts inside the plan's Allowed paths and stopped",
+    keep: "merge the base into the branch yourself, or close this task.",
+  },
+});
+
+/** The words of `stage`, with its name. A function, so it can sit below its caller. */
+function widerPathsWords(stage) {
+  return { name: stage, ...WIDER_PATHS_STAGES[stage] };
 }
