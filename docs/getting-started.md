@@ -99,7 +99,7 @@ Tags up to `v1.0.0-alpha.10` have no `kit-owned-paths.txt`; for those, copy the 
 | `.github/agent-pipeline/`        | plan, implement (prompts)                                                                                                                                                                                                                        |
 | `.github/security-audit/`        | audit (prompt, advisory publisher, status comment, email notifier)                                                                                                                                                                               |
 | `.github/agent-review-response/` | Review response (trusted script). Read from your default branch, so merge it there before the first round. The `pr` audit's verdict imports its `review-response.mjs`                                                                            |
-| `.github/agent-factory/`         | the Factory (`factory: true` implement runs): the sweep bundle and the planner and builder prompts; the bundle also opens implement's fallback draft PR and its Launcher path's draft PR. Read from your default branch                          |
+| `.github/agent-factory/`         | the Factory (`factory: true` implement runs): the sweep bundle and the planner and builder prompts; the bundle also opens implement's draft PR from its `draft-pr` job. Read from your default branch                                            |
 
 For Plan, make sure `.github/agent-runtime/plan-comment.mjs` from the pinned tag is on your default branch before the first run. Both publishing routes use it.
 
