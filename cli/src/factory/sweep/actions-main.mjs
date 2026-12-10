@@ -31,7 +31,15 @@ import { runPlanPublish } from "../plan/command.mjs";
 import { runOpenPr } from "../../pull-request/command.mjs";
 import { runQaCheck, runQaDeclare, runQaStart, runQaTarget } from "../qa/command.mjs";
 import { runReviewCheck, runReviewStart, runReviewTarget } from "../review/command.mjs";
-import { runSecurityCheck, runSecurityStart, runSecurityTarget } from "../security/command.mjs";
+import {
+  runSecurityCheck,
+  runSecurityFixCheck,
+  runSecurityFixMark,
+  runSecurityFixPush,
+  runSecurityStart,
+  runSecuritySuggest,
+  runSecurityTarget,
+} from "../security/command.mjs";
 import { runFromEnvironment } from "./run.mjs";
 
 const gh = (args, input) => {
@@ -43,8 +51,18 @@ const gh = (args, input) => {
   };
 };
 
-const git = (args) => {
-  const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+// With `push`, git holds APP_TOKEN in its environment alone, for that one command.
+const git = (args, { push = false } = {}) => {
+  const token = push ? process.env.APP_TOKEN : "";
+  const env = token
+    ? {
+        ...process.env,
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: `http.${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/.extraheader`,
+        GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+      }
+    : process.env;
+  const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env });
   return {
     status: result.status,
     stdout: result.stdout ?? "",
@@ -107,6 +125,14 @@ if (command === undefined) {
   process.exitCode = runSecurityStart({ ...io, args: rest });
 } else if (command === "security-check") {
   process.exitCode = runSecurityCheck({ ...io, args: rest, appendOutput });
+} else if (command === "security-fix-check") {
+  process.exitCode = runSecurityFixCheck({ ...io, args: rest, appendOutput });
+} else if (command === "security-fix-push") {
+  process.exitCode = runSecurityFixPush({ ...io, args: rest, git, appendOutput });
+} else if (command === "security-fix-mark") {
+  process.exitCode = runSecurityFixMark({ ...io, args: rest });
+} else if (command === "security-suggest") {
+  process.exitCode = runSecuritySuggest({ ...io, args: rest, git });
 } else if (command === "stage-limits") {
   process.exitCode = runStageLimits({ ...io, args: rest, appendOutput });
 } else if (command === "stage-release") {
@@ -117,7 +143,7 @@ if (command === undefined) {
   process.exitCode = runMergeRecord({ ...io, args: rest });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or open-pr, plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-declare, qa-check, security-target, security-start, security-check, stage-limits, stage-release, merge-run or merge-record`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or open-pr, plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-declare, qa-check, security-target, security-start, security-fix-check, security-fix-push, security-fix-mark, security-suggest, security-check, stage-limits, stage-release, merge-run or merge-record`,
   );
   process.exitCode = 2;
 }

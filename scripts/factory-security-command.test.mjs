@@ -57,6 +57,7 @@ test("security-target prints the newest build Attempt's pull request, head and b
     `head_sha=${HEAD}`,
     `base_sha=${BASE}`,
     "base_ref=main",
+    "branch=factory/7/attempt-2",
   ]);
 });
 

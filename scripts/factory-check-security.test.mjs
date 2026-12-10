@@ -1,16 +1,21 @@
 // The security Stage check (#511, ADR 0035): a pure function from the audit's
 // result to the `factory/security` commit status, driven through its public
-// input with one fixture per case. The description is exactly `passed` or
-// `held for a maintainer` on a result, and never carries a count, a severity
-// or a link: findings live only in the private draft advisory.
+// input with one fixture per case. The description is exactly `passed`,
+// `fixed on next head` or `held for a maintainer` on a result, and never carries
+// a count, a severity or a link: finding text lives only in the private draft
+// advisory.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  SECURITY_FIXED,
   SECURITY_HELD,
   SECURITY_PASSED,
+  securityNotes,
+  securityFixMarker,
   securityStageCheck,
+  securitySuggestMarker,
 } from "../cli/src/factory/checks/security.mjs";
 import { refusalDescription } from "../cli/src/factory/checks/refusal.mjs";
 import { validStageCheck } from "../cli/src/factory/checks/stage-check.mjs";
@@ -42,13 +47,17 @@ for (const fixture of fixtures) {
   });
 }
 
-test("a result's description is exactly `passed` or `held for a maintainer`, with no count, severity or link", () => {
+test("a result's description is one of three fixed texts, with no count, severity or link", () => {
   assert.equal(SECURITY_PASSED, "passed");
+  assert.equal(SECURITY_FIXED, "fixed on next head");
   assert.equal(SECURITY_HELD, "held for a maintainer");
   const results = fixtures.filter((f) => !f.input.started && !f.input.refused);
   assert.ok(results.length > 0);
   for (const fixture of results) {
-    assert.ok([SECURITY_PASSED, SECURITY_HELD].includes(fixture.expect.description), fixture.file);
+    assert.ok(
+      [SECURITY_PASSED, SECURITY_FIXED, SECURITY_HELD].includes(fixture.expect.description),
+      fixture.file,
+    );
     assert.doesNotMatch(fixture.expect.description, /[0-9]|https?:|critical|high|medium|low/i);
   }
 });
@@ -67,12 +76,41 @@ test("a refusal writes only a fixed description of the closed list, never a find
 
 test("an audit that cannot run writes the held text, whatever it was given", () => {
   for (const jobResult of ["failure", "cancelled", "skipped", "", undefined, "weird"]) {
-    for (const auditResult of ["clean", "held", "", undefined]) {
+    for (const auditResult of ["clean", "held", "fixed", "suggest", "", undefined]) {
       if (jobResult === "success" && auditResult === "clean") continue;
-      const check = securityStageCheck({ jobResult, auditResult });
+      const check = securityStageCheck({
+        jobResult,
+        auditResult,
+        fixPushed: jobResult !== "success",
+      });
       assert.equal(check.description, SECURITY_HELD, `${jobResult}/${auditResult}`);
       assert.equal(check.state, "failure");
     }
   }
   assert.equal(securityStageCheck().description, SECURITY_HELD);
+});
+
+test("only a `fixed` result whose patch was pushed says `fixed on next head`", () => {
+  for (const auditResult of ["clean", "held", "suggest", "", undefined]) {
+    const check = securityStageCheck({ jobResult: "success", auditResult, fixPushed: true });
+    assert.notEqual(check.description, SECURITY_FIXED, String(auditResult));
+  }
+});
+
+test("the publish step's notes are read from the engine's comments alone, at their first line", () => {
+  const [a, b] = ["a".repeat(40), "b".repeat(40)];
+  const comment = (id, author, body) => ({ id, author, body });
+  const notes = securityNotes(
+    [
+      comment(1, "engine", `${securityFixMarker(a, b)}\ntext`),
+      comment(2, "someone", securityFixMarker(b, a)),
+      comment(3, "engine", `quoted: ${securitySuggestMarker(a)}`),
+      comment(4, "engine", securitySuggestMarker(b)),
+    ],
+    (login) => login === "engine",
+  );
+  assert.deepEqual(notes, {
+    fixes: [{ commentId: 1, head: a, next: b }],
+    suggestions: [{ commentId: 4, head: b }],
+  });
 });

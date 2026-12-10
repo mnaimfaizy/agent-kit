@@ -1,0 +1,9 @@
+{
+  "note": "A `fixed` verdict whose patch never reached the branch holds the head.",
+  "input": { "jobResult": "success", "auditResult": "fixed", "fixPushed": false },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "held for a maintainer"
+  }
+}
