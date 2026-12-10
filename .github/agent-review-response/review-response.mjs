@@ -32,6 +32,10 @@
  *                          line or comma-separated, from the repository root
  *   RESPONSE_FILE          publish: the agent's review-response.json, the
  *                          file the job fetched from the Launcher's result
+ *   RESPONSE               publish: the same, as text, when RESPONSE_FILE is
+ *                          empty. Only a reusable workflow from a tag before
+ *                          v1.0.0-beta.20 sets it; this file is read from the
+ *                          default branch, whatever tag the Caller pins.
  *   ROUND_NOTES            publish: trusted notes for the summary, one per line
  */
 
@@ -1003,10 +1007,10 @@ function publish({ pr, startHead, roundFile, runUrl, notes }) {
 
   let response;
   try {
-    // The Launcher hands the result over as a file the job fetched.
+    // The Launcher hands the result over as a file the job fetched. A Caller
+    // pinned before v1.0.0-beta.20 may pass it as text in RESPONSE instead.
     const file = process.env.RESPONSE_FILE ?? "";
-    if (file === "") throw new Error("RESPONSE_FILE is not set");
-    const text = readFileSync(file, "utf8");
+    const text = file === "" ? (process.env.RESPONSE ?? "") : readFileSync(file, "utf8");
     if (text.trim() === "") throw new Error("the agent wrote no response file");
     response = parseResponse(text);
   } catch (error) {

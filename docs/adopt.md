@@ -55,7 +55,7 @@ Don't install a Kit-owned skill with `npx skills` in a Consumer: [Install indivi
 - `.github/security-audit/` (prompt, and the publish, email and status comment scripts the audit stages from a trusted commit)
 - `.github/agent-pipeline/` (planner and implementer contracts)
 - `.github/agent-review-response/` (the trusted script of the [Review response](review-response.md) flow, read from your default branch's tip rather than the tag your `uses:` pins, so merge it there before the first round; the `pr` audit's verdict imports its `review-response.mjs`)
-- `.github/agent-factory/` (the Factory's sweep, bundled into one file that the `factory-dispatcher` workflow runs from your default branch's tip, see [the Dispatcher](factory/dispatcher.md); the implement stage's draft-PR fallback and its Launcher path's `draft-pr` job run the same file, so copy it for plan and implement too)
+- `.github/agent-factory/` (the Factory's sweep, bundled into one file that the `factory-dispatcher` workflow runs from your default branch's tip, see [the Dispatcher](factory/dispatcher.md); the implement stage's `draft-pr` job runs the same file, so copy it for plan and implement too)
 
 The copied paths and workflow references should always move together on upgrade.
 

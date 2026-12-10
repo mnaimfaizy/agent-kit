@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { findKitPins, parseCaller } from "../cli/src/callers.mjs";
+import { implementNeedsClaudeApp } from "../cli/src/checks/stages.mjs";
 import { main } from "../cli/src/cli.mjs";
 import { RUNTIME_CLIS, runnerFor, systemRunner } from "../cli/src/exec.mjs";
 import { DEPENDABOT_BLOCK, manualSteps, parseAnswer } from "../cli/src/init.mjs";
@@ -1018,6 +1019,24 @@ describe("init: the pull request setup step follows the tag's implement", () => 
     assert.equal(res.code, 0, res.text);
     assert.match(res.text, APP);
     assert.doesNotMatch(res.text, ALLOW);
+  });
+
+  it("reads the App from the action step: only one without a github_token of its own uses it", () => {
+    const step = (extra) =>
+      [
+        "    steps:",
+        "      - uses: anthropics/claude-code-action@v1",
+        "        with:",
+        ...extra,
+        "",
+      ].join("\n");
+    assert.equal(implementNeedsClaudeApp(step(["          prompt: x"])), true);
+    assert.equal(
+      implementNeedsClaudeApp(step(["          github_token: ${{ github.token }}"])),
+      false,
+    );
+    assert.equal(implementNeedsClaudeApp(readRepo(IMPLEMENT_REUSABLE)), false);
+    assert.equal(implementNeedsClaudeApp(null), true);
   });
 
   it("prints neither for the audit or Review response alone", () => {
