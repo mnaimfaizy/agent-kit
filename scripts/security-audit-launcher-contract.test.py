@@ -1,8 +1,7 @@
-"""Contract for the static security audit's Launcher path (#464, ADRs 0024 to
-0026): `security-audit-reusable.yml` runs `agent-kit stage audit` for codex and
-keeps claude-code-action for claude-code; both paths hand the trusted steps the
-same brief and publish the same report; and the one status comment is the kit's
-own text.
+"""Contract for the static security audit's Launcher path (#464, #814, ADRs
+0024 to 0026): `security-audit-reusable.yml` runs `agent-kit stage audit` on
+every harness; the trusted steps get its report and transcript; and the one
+status comment is the kit's own text.
 
 Two seams: the workflow parsed as YAML, with its step scripts run under bash,
 and the status comment script against a fake `gh`.
@@ -20,17 +19,13 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "security-audit-reusable.yml"
-PUBLISH = ROOT / ".github" / "security-audit" / "publish-draft-advisory.sh"
 STATUS = ROOT / ".github" / "security-audit" / "status-comment.sh"
 AUDIT_STAGE = ROOT / "cli" / "src" / "stage" / "audit.mjs"
 DOCS = ROOT / "docs" / "security-audit.md"
 CLI_VERSION = json.loads((ROOT / "cli" / "package.json").read_text(encoding="utf-8"))["version"]
 
-ON_ACTION = "${{ steps.settings.outputs.launcher != 'true' }}"
-ON_LAUNCHER = "${{ steps.settings.outputs.launcher == 'true' }}"
 LAUNCH = "Run security audit (agent-kit stage audit)"
 CHECK = "Check the harness, model, effort and credential"
-ACTION = "Run security audit (Claude Code)"
 COMMENT = "Post the status comment"
 OUTCOME = "Edit the status comment to the outcome"
 
@@ -81,26 +76,7 @@ def executable(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
-# --- The two paths ----------------------------------------------------------
-
-
-def test_each_path_runs_only_its_own_steps() -> None:
-    for name in (
-        "Resolve tool allowlist",
-        "Stage read-confinement hook outside the workspace",
-        "Install Bun (pinned, checksum-verified)",
-        ACTION,
-        "Verify read-confinement hook unchanged",
-    ):
-        assert step(name)["if"] == ON_ACTION, name
-    for name in (
-        "Install gVisor (pinned, checksum-verified)",
-        "Set up Node",
-        "Install the agent-kit CLI (pinned)",
-        LAUNCH,
-    ):
-        assert step(name)["if"] == ON_LAUNCHER, name
-    assert "steps.settings.outputs.launcher == 'true'" in step(COMMENT)["if"]
+# --- The Launcher ----------------------------------------------------------
 
 
 def test_the_launcher_is_this_releases_cli_on_gvisor_installed_outside_the_checkout() -> None:
@@ -237,20 +213,12 @@ def test_the_docs_give_the_token_caps_the_code_holds() -> None:
 # --- Time ----------------------------------------------------------------------
 
 
-def test_the_launcher_paths_job_outlasts_its_limits_with_room_to_deliver() -> None:
+def test_the_job_outlasts_the_launchers_limits_with_room_to_deliver() -> None:
     job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["security_audit"]
-    when = r"\$\{\{ \(inputs\.harness == 'codex' \|\| github\.repository == 'mnaimfaizy/agent-kit'\)"
-    then = r" && (\d+) \|\| (\d+) \}\}"
-    found = re.fullmatch(
-        when + then,
-        job["timeout-minutes"],
-    )
-    assert found, job["timeout-minutes"]
-    launcher, action = map(int, found.groups())
-    assert action == 45, "the claude-code-action path keeps its time"
+    minutes = job["timeout-minutes"]
     limits = AUDIT_STAGE.read_text(encoding="utf-8")
     held = sum(int(re.search(rf"{name}: (\d+),", limits).group(1)) for name in ("setupMinutes", "scanMinutes"))
-    assert launcher >= held + 30, (launcher, held)
+    assert minutes >= held + 30, (minutes, held)
     # A run that is not the Factory's passes no clock of its own, so those defaults are the
     # run's. The Factory's flags (#515) sit in one block that only `factory` runs.
     run = step(LAUNCH)["run"]
@@ -272,35 +240,6 @@ def test_only_the_kits_own_repository_makes_a_proving_run(tmp_path: Path) -> Non
         (tmp_path / held).mkdir(exist_ok=True)
         _, args, _, _ = run_launch(tmp_path / held, KIT_REPOSITORY=held)
         assert ("--proving-run" in args) is expected, held
-
-
-def test_the_kits_own_repository_runs_claude_code_on_the_launcher(tmp_path: Path) -> None:
-    for held, harness, launcher in (
-        ("false", "claude-code", "false"),
-        ("true", "claude-code", "true"),
-        ("false", "codex", "true"),
-    ):
-        output = tmp_path / "output"
-        output.write_text("", encoding="utf-8")
-        result = run_script(
-            step(CHECK)["run"],
-            {
-                "KIT_REPOSITORY": held,
-                "HARNESS": harness,
-                "MODEL": "",
-                "EFFORT": "",
-                "EFFORT_INHERITED": "false",
-                "MODEL_INHERITED": "false",
-                "HAS_OAUTH_TOKEN": "true",
-                "HAS_API_KEY": "false",
-                "HAS_OPENAI_KEY": "true",
-                "GITHUB_OUTPUT": output.as_posix(),
-                "GITHUB_STEP_SUMMARY": (tmp_path / "summary").as_posix(),
-            },
-            tmp_path,
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert f"launcher={launcher}\n" in output.read_text(encoding="utf-8"), (held, harness)
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -342,27 +281,30 @@ def test_the_kits_own_audit_runs_the_trusted_commits_cli_never_the_heads(tmp_pat
     assert ran == "TRUSTED stage audit\n"
 
 
-# --- The report has the same shape on both paths -----------------------------
+# --- The brief and the report ----------------------------------------------------
 
 
-def brief_for(tmp: Path, launcher: bool) -> tuple[str, Path]:
-    ws = tmp / "ws"
+def constant(name: str) -> str:
+    return re.search(rf'export const {name} = "([^"]+)";', AUDIT_STAGE.read_text(encoding="utf-8")).group(1)
+
+
+def test_the_brief_names_the_sandboxs_paths_and_stays_outside_the_checkout(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
     (ws / "skill").mkdir(parents=True)
     for name in ("skill/SKILL.md", "skill/report-format.md", "prompt.md", "ledger.md", "threat.md"):
         (ws / name).write_text(f"{name}\n", encoding="utf-8")
     (ws / "security-audit-dependabot.json").write_text("[]\n", encoding="utf-8")
-    (tmp / "temp").mkdir()
-    output = tmp / "output"
+    (tmp_path / "temp").mkdir()
+    output = tmp_path / "output"
     output.write_text("", encoding="utf-8")
     result = run_script(
         step("Build audit brief")["run"],
         {
-            "LAUNCHER": str(launcher).lower(),
             "MODE": "full",
             "REPO": "owner/repo",
             "BASE_SHA": "",
             "GITHUB_WORKSPACE": ws.as_posix(),
-            "RUNNER_TEMP": (tmp / "temp").as_posix(),
+            "RUNNER_TEMP": (tmp_path / "temp").as_posix(),
             "GITHUB_OUTPUT": output.as_posix(),
             "REPORT_PATH": ".tmp/security-audit-report.md",
             "SKILL_DIR": "skill",
@@ -373,27 +315,12 @@ def brief_for(tmp: Path, launcher: bool) -> tuple[str, Path]:
         ws,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    path = Path(output.read_text(encoding="utf-8").removeprefix("path=").strip())
-    return path.read_text(encoding="utf-8"), ws
-
-
-def constant(name: str) -> str:
-    return re.search(rf'export const {name} = "([^"]+)";', AUDIT_STAGE.read_text(encoding="utf-8")).group(1)
-
-
-def test_both_paths_hand_the_agent_the_same_brief_but_for_its_paths(tmp_path: Path) -> None:
-    (tmp_path / "a").mkdir()
-    (tmp_path / "l").mkdir()
-    action, ws = brief_for(tmp_path / "a", launcher=False)
-    launched, other = brief_for(tmp_path / "l", launcher=True)
-    sandbox, result = constant("WORKSPACE"), constant("RESULT_PATH")
-    assert f"ONLY to this exact path): {result}" in launched
-    assert f"Working directory: {sandbox}\n" in launched
-    assert f"{sandbox}/security-audit-dependabot.json" in launched
-    expected = action.replace(f"{ws.as_posix()}/.tmp/security-audit-report.md", result).replace(ws.as_posix(), sandbox)
-    assert launched == expected
-    # The Launcher's brief stays outside the checkout the pull request controls.
-    assert not (other / "security-audit-brief.md").exists()
+    brief = Path(output.read_text(encoding="utf-8").removeprefix("path=").strip()).read_text(encoding="utf-8")
+    sandbox, report = constant("WORKSPACE"), constant("RESULT_PATH")
+    assert f"ONLY to this exact path): {report}" in brief
+    assert f"Working directory: {sandbox}\n" in brief
+    assert f"{sandbox}/security-audit-dependabot.json" in brief
+    assert not (ws / "security-audit-brief.md").exists()
 
 
 def collect(tmp: Path, report: str | None, code: str = "0", errors: str = "") -> tuple:
@@ -414,9 +341,7 @@ def collect(tmp: Path, report: str | None, code: str = "0", errors: str = "") ->
     result = run_script(
         step("Collect transcript")["run"],
         {
-            "LAUNCHER": "true",
             "STAGE_CODE": code,
-            "EXECUTION_FILE": "",
             "REPORT_PATH": paths["report"].as_posix(),
             "GITHUB_ENV": (tmp / "env").as_posix(),
             "GITHUB_OUTPUT": output.as_posix(),
@@ -433,7 +358,6 @@ def test_a_completed_launcher_run_delivers_its_report_and_raw_transcript(tmp_pat
     assert paths["session"].read_text(encoding="utf-8") == f"raw stream {AGENT_TEXT}\n"
     assert "empty_report" not in outputs
     assert AGENT_TEXT not in result.stdout + result.stderr
-    assert "Final line" not in result.stdout, "the Launcher's transcript is never parsed"
 
 
 def test_an_incomplete_launcher_run_files_no_report_and_keeps_what_it_left_private(tmp_path: Path) -> None:
@@ -445,49 +369,6 @@ def test_an_incomplete_launcher_run_files_no_report_and_keeps_what_it_left_priva
     assert session.startswith(f"raw stream {AGENT_TEXT}\n")
     assert "harness error" in session and "### F1" in session
     assert AGENT_TEXT not in result.stdout + result.stderr
-
-
-def publish(tmp: Path, report: Path, session: Path) -> dict:
-    bin_dir = tmp / "bin"
-    bin_dir.mkdir(exist_ok=True)
-    captured = tmp / "request.json"
-    executable(
-        bin_dir / "gh",
-        f'#!/usr/bin/env bash\ncat > "{captured.as_posix()}"\nprintf \'{{"ghsa_id":"GHSA-test-test-test"}}\'\n',
-    )
-    result = subprocess.run(
-        [bash(), str(PUBLISH), str(report), "", str(session)],
-        env={
-            **os.environ,
-            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-            "GITHUB_REPOSITORY": "owner/repo",
-            "RUNNER_TEMP": str(tmp),
-            "GITHUB_OUTPUT": str(tmp / "publish_output"),
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    return json.loads(captured.read_text(encoding="utf-8"))
-
-
-def test_the_trusted_steps_publish_the_same_report_from_either_path(tmp_path: Path) -> None:
-    _, _, launched = collect(tmp_path / "l", REPORT)
-    action = tmp_path / "a"
-    action.mkdir()
-    report = action / "report.md"
-    report.write_text(REPORT, encoding="utf-8")
-    session = action / "session.md"
-    session.write_text(f"raw stream {AGENT_TEXT}\n", encoding="utf-8")
-    (tmp_path / "l" / "pub").mkdir()
-    (action / "pub").mkdir()
-    one = publish(tmp_path / "l" / "pub", launched["report"], launched["session"])
-    two = publish(action / "pub", report, session)
-    for key in ("summary", "severity", "vulnerabilities"):
-        assert one[key] == two[key], key
-    body = lambda payload: re.sub(r"Captured at \(UTC\): \S+", "", payload["description"])  # noqa: E731
-    assert body(one) == body(two)
 
 
 # --- The status comment ------------------------------------------------------
@@ -581,42 +462,16 @@ def test_the_comment_steps_run_the_staged_script_with_the_job_token_alone() -> N
         assert "REPORT" not in yaml.safe_dump(s) and "SESSION" not in yaml.safe_dump(s), name
     assert step(OUTCOME)["if"] == "${{ always() && steps.status.outputs.comment_id != '' }}"
     assert names().index(COMMENT) < names().index(LAUNCH) < names().index(OUTCOME)
-    # The Launcher path comments once: the counts comment is the action path's.
-    assert "steps.settings.outputs.launcher != 'true'" in step("PR comment (counts only)")["if"]
+    # The audit comments once: the status comment carries the count.
+    assert "PR comment (counts only)" not in names()
 
 
-# --- The Factory needs the Launcher ----------------------------------------------
+# --- The Factory's Caller ----------------------------------------------------
 
-REFUSE = "Refuse a Factory audit off the Launcher"
-
-
-def test_a_factory_audit_on_claude_code_action_is_refused_before_the_agent_starts() -> None:
-    refuse = step(REFUSE)
-    # It runs only for the Factory, on a path that is not the Launcher.
-    assert "inputs.factory" in refuse["if"]
-    assert "steps.settings.outputs.launcher != 'true'" in refuse["if"]
-    assert "${{" not in refuse["run"]
-    r = subprocess.run(
-        [bash(), "-c", refuse["run"]],
-        env={**os.environ, "HARNESS": "claude-code"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert r.returncode == 1 and "Factory security needs the Launcher" in r.stdout
-    # After the harness is checked, before the gate, the brief and every agent step.
-    order = names()
-    assert order.index(CHECK) < order.index(REFUSE) < order.index("Gate")
-    assert order.index(REFUSE) < order.index(ACTION)
-    # The settings step is unchanged: it holds no Factory input.
-    assert "FACTORY" not in step(CHECK)["env"]
-
-
-FACTORY_HARNESS = "${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'codex' }}"
+FACTORY_HARNESS = "${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'claude-code' }}"
 
 
 def test_the_factory_security_caller_reads_only_its_own_harness_variable() -> None:
-    # `init` may set the shared variables to `claude-code`, which the refusal rejects.
     for caller in (
         ROOT / "examples" / "factory" / "factory-security.yml",
         ROOT / ".github" / "workflows" / "factory-security.yml",
@@ -626,20 +481,14 @@ def test_the_factory_security_caller_reads_only_its_own_harness_variable() -> No
         assert jobs["security"]["with"]["harness"] == FACTORY_HARNESS, caller
 
 
-def test_the_not_wired_advice_names_the_factory_variable_and_that_only_codex_runs_the_factory() -> None:
-    # The settings step's env is pinned (stage-settings-contract.test.py), so it cannot branch on
-    # `factory`: its one message covers both, naming the variable a Factory Caller reads.
-    r = subprocess.run(
-        [bash(), "-c", step(CHECK)["run"]],
-        env={**os.environ, "HARNESS": "gemini", "KIT_REPOSITORY": "false"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def test_the_refusal_advice_names_the_factory_variable(tmp_path: Path) -> None:
+    # The settings step holds no `factory` input, so its one message covers both,
+    # naming the variable a Factory Caller reads.
+    r = run_script(step(CHECK)["run"], {"HARNESS": "gemini", "KIT_REPOSITORY": "false"}, tmp_path)
     assert r.returncode == 1
-    assert "::error title=Harness not wired::" in r.stdout
-    assert "AGENT_KIT_FACTORY_SECURITY_HARNESS" in r.stdout and "codex" in r.stdout, r.stdout
-    assert "Factory" in r.stdout and "only codex" in r.stdout, r.stdout
+    assert "::error title=Support Level below tried::" in r.stdout
+    assert "AGENT_KIT_FACTORY_SECURITY_HARNESS" in r.stdout and "claude-code" in r.stdout, r.stdout
+    assert "FACTORY" not in step(CHECK)["env"]
 
 
 if __name__ == "__main__":

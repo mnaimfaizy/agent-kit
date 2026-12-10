@@ -136,6 +136,15 @@ test("the harness fix names each Stage's own variable on each engine (#687)", ()
   assert.match(comment, /AGENT_KIT_FACTORY_SECURITY_HARNESS/);
 });
 
+test("the security audit's harness fix names the Support Level, not wiring (#814)", () => {
+  for (const engine of ["workflow", "orchestrate"]) {
+    const fix = refusalFix("harness:gemini", engine, "security");
+    assert.match(fix, /`gemini` is not at Support Level tried or above for it\.$/, engine);
+    assert.doesNotMatch(fix, /wired/, engine);
+    assert.match(refusalFix("harness:opencode", engine, "review"), /is not wired for it\.$/);
+  }
+});
+
 test("the docs tables list every value and description of the closed list (#684)", () => {
   const root = new URL("../", import.meta.url);
   const pause = readFileSync(new URL("docs/factory/pause.md", root), "utf8");

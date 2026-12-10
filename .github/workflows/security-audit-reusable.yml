@@ -332,8 +332,7 @@ jobs:
             echo "::notice title=Effort dropped::AGENT_KIT_EFFORT $why, so this Stage runs without --effort."
           }
           case "$EFFORT" in
-            "") ;;
-            low | medium | high | xhigh | max) if [ "$harness" = gemini ]; then refuse_effort; fi ;;
+            "" | low | medium | high | xhigh | max) if [ "$harness" = gemini ] && [ -n "$EFFORT" ]; then refuse_effort; fi ;;
             ultra) if [ "$harness" != codex ]; then refuse_effort; fi ;;
             *) refuse_effort ;;
           esac

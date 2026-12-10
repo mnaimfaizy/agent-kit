@@ -6,7 +6,7 @@
 
 import { CREDENTIAL_VARS } from "../../deep-scan/credential.mjs";
 import { firstLine } from "../../exec.mjs";
-import { SUPPORT_LEVELS, SUPPORT_TABLE } from "../../harness/support-levels.mjs";
+import { provenHarnesses } from "../../harness/support-levels.mjs";
 import { CREDENTIALS, credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
 
 export const TOKEN_VAR = "AGENT_KIT_GITHUB_TOKEN";
@@ -83,23 +83,13 @@ export function resolveStageHarness(env, stage) {
 /** The harness `stage` runs on in `env`. */
 export const stageHarness = (env, stage) => resolveStageHarness(env, stage).harness;
 
-/** The harnesses at Support Level `tried` or above for `stage`, which a security Stage needs (ADR 0028). */
-const provenFor = (stage) =>
-  Object.keys(SUPPORT_TABLE).filter(
-    (harness) =>
-      SUPPORT_LEVELS.indexOf(SUPPORT_TABLE[harness][stage].level) >=
-      SUPPORT_LEVELS.indexOf("tried"),
-  );
-
 /**
- * The harnesses the engine runs each Stage on, where the Stage runs only some. The security audit's
- * are the Support Level table's: those at `tried` or above. The Stage's own
- * refusal (`harness:<name>`, pipelines.mjs, security/audit.mjs, review/brief.mjs) reads these same
- * lists, so start-up and the Stage cannot disagree. Plan and build name none: no list narrows them.
+ * The harnesses the engine runs each Stage on, where it runs only some. The Stage's own refusal
+ * (`harness:<name>`) reads these same lists, so start-up and the Stage cannot disagree.
  */
 export const STAGE_WIRED_HARNESSES = Object.freeze({
   review: Object.freeze(["claude-code", "codex", "gemini", "antigravity"]),
-  security: Object.freeze(provenFor("security-audit")),
+  security: provenHarnesses("security-audit"),
 });
 
 /**

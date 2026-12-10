@@ -194,8 +194,9 @@ def test_the_stage_harness_block_holds_each_wired_harness() -> None:
         rows["[Deep scan](security-audit.md#deep-mode)"],
         next(row for name, row in rows.items() if name.startswith("[static security audit]")),
     )
+    # Both security Stages run every harness of theirs on the Launcher.
     assert deep_scan[1:] == ["every one", "none"], deep_scan
-    assert audit[2] == "`claude-code`" and "`claude-code`" not in audit[1], audit
+    assert audit[1:] == ["every one", "none"], audit
 
 
 def test_a_harness_wired_without_regenerating_fails() -> None:

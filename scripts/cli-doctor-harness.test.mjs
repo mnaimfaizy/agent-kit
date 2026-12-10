@@ -569,15 +569,17 @@ describe("stage-support", () => {
     assert.match(about(r, "deep-scan"), /below tried/);
   });
 
-  // The static audit does not run the Launcher while its workflow still uses
-  // claude-code-action, so its run is not refused below tried until it moves.
+  // At an older tag the static audit still runs claude-code on
+  // claude-code-action, where its run is not refused below tried.
   const facts = JSON.parse(readRepo("scripts/fixtures/doctor/harnesses.json"));
   facts.harnesses["claude-code"].supportLevels["security-audit"].level = "documented";
   const belowTried = { "cli/harnesses.json": JSON.stringify(facts) };
   const audit = { callers: { "audit.yml": example("security-audit-caller.yml") } };
 
   it("notes a security audit below tried while the tag's workflow still runs it", () => {
-    const r = support({ ...audit, openTag: tagWith(belowTried) });
+    const path = ".github/workflows/security-audit-reusable.yml";
+    const older = `${readRepo(path)}\n      - uses: anthropics/claude-code-action@v1\n`;
+    const r = support({ ...audit, openTag: tagWith({ ...belowTried, [path]: older }) });
     assert.equal(r.status, "pass", JSON.stringify(r));
     assert.match(about(r, "audit"), /documented.*refused once the audit moves to the Launcher/);
   });
@@ -595,11 +597,7 @@ describe("stage-support", () => {
   });
 
   it("fails a security audit below tried once the tag's workflow has moved", () => {
-    const path = ".github/workflows/security-audit-reusable.yml";
-    const moved = readRepo(path)
-      .replace(/uses: anthropics\/claude-code-action@\S+/g, "run: agent-kit stage")
-      .replace(/^ *wired=claude-code$/m, "");
-    const r = support({ ...audit, openTag: tagWith({ ...belowTried, [path]: moved }) });
+    const r = support({ ...audit, openTag: tagWith(belowTried) });
     assert.equal(r.status, "fail", JSON.stringify(r));
     assert.match(about(r, "audit"), /below tried/);
   });
@@ -865,15 +863,18 @@ describe("stage-credential over the example Factory Callers", () => {
   /** The detail lines about a Caller file's jobs. */
   const aboutFile = (r, file) => r.details.filter((d) => d.includes(`/${file}:`));
 
-  it("with only CLAUDE_CODE_OAUTH_TOKEN and no harness variable: the defaults decide", () => {
+  it("with only CLAUDE_CODE_OAUTH_TOKEN and no harness variable: every Stage is satisfied", () => {
+    // Every example Caller defaults to claude-code, the security one included
+    // (it reads AGENT_KIT_FACTORY_SECURITY_HARNESS alone).
     const r = factory({ secrets: ["CLAUDE_CODE_OAUTH_TOKEN"] }).check("stage-credential");
-    // Plan, build and review default to claude-code, so the key satisfies them.
-    for (const file of ["factory-plan.yml", "factory-build.yml", "factory-review.yml"]) {
-      assert.deepEqual(aboutFile(r, file), [], file);
-    }
-    // The Workflow engine's security Caller defaults to codex (it reads
-    // AGENT_KIT_FACTORY_SECURITY_HARNESS alone), so it is the one Stage left
-    // without a credential: this is what the examples give, run, not inferred.
+    assert.equal(r.status, "pass", JSON.stringify(r));
+  });
+
+  it("with AGENT_KIT_FACTORY_SECURITY_HARNESS=codex the security Stage needs openai_api_key", () => {
+    const r = factory({
+      secrets: ["CLAUDE_CODE_OAUTH_TOKEN"],
+      variables: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex" },
+    }).check("stage-credential");
     assert.equal(r.status, "fail", JSON.stringify(r));
     assert.equal(aboutFile(r, "factory-security.yml").length, 1, lines(r));
     assert.match(
@@ -881,14 +882,6 @@ describe("stage-credential over the example Factory Callers", () => {
       /security-audit .*:security\): harness codex needs openai_api_key/,
     );
     assert.deepEqual(r.fix, ["gh secret set OPENAI_API_KEY --repo acme/app"]);
-  });
-
-  it("with AGENT_KIT_FACTORY_SECURITY_HARNESS=claude-code every Stage is satisfied", () => {
-    const r = factory({
-      secrets: ["CLAUDE_CODE_OAUTH_TOKEN"],
-      variables: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "claude-code" },
-    }).check("stage-credential");
-    assert.equal(r.status, "pass", JSON.stringify(r));
   });
 
   it("AGENT_KIT_REVIEW_HARNESS=codex reports the review Stage missing openai_api_key", () => {

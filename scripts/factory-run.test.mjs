@@ -933,23 +933,23 @@ test("the Stages and the start-up check resolve a harness through one function",
   assert.deepEqual(resolveStageHarness({}, "plan"), { harness: "claude-code", variable: null });
 });
 
-test("a Stage's harness it is not wired for is named as that, not as a missing key (security on gemini)", async () => {
+test("a harness the audit refuses is named as that, not as a missing key (security on gemini)", async () => {
   const env = { ANTHROPIC_API_KEY: "k", AGENT_KIT_FACTORY_SECURITY_HARNESS: "gemini" };
   const gaps = stageStartupGaps(env);
   assert.deepEqual(
     gaps.map(({ kind, stage, harness, refusal }) => ({ kind, stage, harness, refusal })),
     [{ kind: "harness", stage: "security", harness: "gemini", refusal: "harness:gemini" }],
   );
-  // Setting the Gemini key does not make it wired: start-up still refuses, and the Stage would too.
+  // Setting the Gemini key does not raise its level: start-up still refuses, and the Stage would too.
   assert.equal(stageStartupGaps({ ...env, GEMINI_API_KEY: "k" }).length, 1);
-  assert.match(resolveAuditSettings({ ...env, GEMINI_API_KEY: "k" }).refused, /not yet wired/);
+  assert.match(resolveAuditSettings({ ...env, GEMINI_API_KEY: "k" }).refused, /below tried/);
   const { code, err } = await runCli(["factory", "run", "--repo", "o/r"], {
     env: { ...GOOD_ENV, AGENT_KIT_FACTORY_SECURITY_HARNESS: "gemini" },
   });
   assert.equal(code, 2);
   assert.match(
     err,
-    /the security Stage runs on gemini \(AGENT_KIT_FACTORY_SECURITY_HARNESS is gemini\), which it is not wired for: it runs claude-code, codex/,
+    /the security Stage runs on gemini \(AGENT_KIT_FACTORY_SECURITY_HARNESS is gemini\), which is not at Support Level tried or above for the security audit: it runs claude-code, codex/,
   );
   assert.doesNotMatch(err, /GEMINI_API_KEY/);
   // The review Stage runs gemini, so there a missing key is what is named.

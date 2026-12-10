@@ -312,10 +312,10 @@ def test_actions_are_sha_pinned() -> None:
 
 
 def test_the_static_workflow_is_untouched_in_kind() -> None:
-    # Its tool list and its "no Bash" invariant are pinned by
-    # security-audit-contract.test.py; here, that it gains no deep mode.
+    # What it runs is pinned by security-audit-contract.test.py; here, that it
+    # gains no deep mode.
     static = STATIC.read_text(encoding="utf-8")
-    assert 'echo "allowed=Read,Glob,Grep,Write"' in static
+    assert "agent-kit deep-scan" not in static and "stage audit" in static
     assert "deep-scan" not in static
 
 
@@ -386,7 +386,9 @@ def test_the_check_takes_the_static_workflows_effort_check() -> None:
     (static_check,) = [s for s in static if s.get("name") == "Check the harness, model, effort and credential"]
     effort_case = static_check["run"][static_check["run"].index('case "$EFFORT" in') :]
     # The levels both take, as one case pattern; codex adds ultra beside it.
-    (levels,) = [line.strip() for line in effort_case.splitlines() if line.strip().startswith('"" |')]
+    (levels,) = [
+        line.strip().split(")")[0] + ")" for line in effort_case.splitlines() if line.strip().startswith('"" |')
+    ]
     assert levels in check, "the same levels as security-audit-reusable.yml"
 
 

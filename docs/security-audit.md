@@ -35,7 +35,11 @@ Only these two failure emails carry detail that may include findings; the routin
 
 ## The audit through the Launcher
 
-The workflow runs the audit on Agent-kit's **Launcher** on every harness, `claude-code` included ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md), [ADR 0028](adr/0028-a-security-stage-runs-only-on-a-harness-with-a-recorded-run.md)): it installs gVisor and this release's CLI, and calls `agent-kit stage audit`.
+The workflow runs the audit on Agent-kit's **Launcher** on every harness, `claude-code` included ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md), [ADR 0028](adr/0028-a-security-stage-runs-only-on-a-harness-with-a-recorded-run.md)): it installs gVisor and this release's CLI, and calls `agent-kit stage audit`. A `pr` and a `full` audit take the same steps.
+
+Before this, `claude-code` ran on `anthropics/claude-code-action`. A Caller needs no new input: `claude-code` is still the default harness, and it takes the same secrets.
+
+The first step refuses a run it cannot make, and its message names the cause: the harness, a missing credential, or a model or effort the harness cannot take.
 
 - **Support Level.** A harness runs this Stage when its pair is at [`tried`](harnesses.md#support-levels) or above: today `claude-code` and `codex`. Any other is refused in the first step, before any sandbox starts. No input makes a Proving run. Cursor CLI, opencode and a Custom harness are always refused here.
 - **Credential.** `claude-code`: `claude_code_oauth_token` or `anthropic_api_key`, the token winning when both are passed. `codex`: `openai_api_key`. The model proxy holds it outside the sandbox, and the agent holds a placeholder. A run without it fails in the first step.

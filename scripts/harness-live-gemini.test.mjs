@@ -26,6 +26,7 @@ describe("Gemini CLI in the live suite", () => {
       [
         "gemini read-only-stage (api-key)",
         "gemini deep-scan (api-key)",
+        "gemini audit-stage (api-key)",
         "gemini review-stage (api-key)",
         "gemini plan-stage (api-key)",
         "gemini implement-stage (api-key)",
