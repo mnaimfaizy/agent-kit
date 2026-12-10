@@ -39,7 +39,7 @@ CALLERS = ["plan", "build", "review", "security", "qa"]
 
 # The one limit a run without `factory` passes: the security audit's `full` token cap (#786).
 FULL_AUDIT_CAP = """if [ "$MODE" = full ] && [ "${FACTORY:-false}" != true ]; then
-  args+=(--max-tokens 25000000)
+  args+=(--max-tokens 40000000)
 fi
 """
 
