@@ -5,15 +5,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  appendFileSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -351,7 +343,13 @@ const VERSION_PATTERN = `(?: v=${MARKER_VERSION})?`;
 // the person's own reply, and only a write user's reply counts (answers.mjs).
 
 /** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply. */
-const DECISION_KINDS = Object.freeze(["questions", "approval", "criteria", "attempts", "security"]);
+const DECISION_KINDS = Object.freeze([
+  "questions",
+  "approval",
+  "criteria",
+  "attempts",
+  "security", // ADR 0055
+]);
 
 const REQUEST_MARKER = new RegExp(
   `^<!-- factory:decision-request${VERSION_PATTERN} attempt=([1-9][0-9]*) -->`,
@@ -5979,7 +5977,9 @@ function securityStageCheck({
 }
 
 /** Whether a Stage check the sweep read says a fix replaced that head. */
-const securityFixed = (check) => check?.state === "failure" && check.description === SECURITY_FIXED;
+function securityFixed(check) {
+  return check?.state === "failure" && check.description === SECURITY_FIXED;
+}
 
 /** The publish step's note that it pushed `next` on top of the audited `head`. */
 const securityFixMarker = (head, next) =>
@@ -12411,40 +12411,43 @@ const securityNumber = (value) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-function runSecurityFixCheck({ env, args, out, err, appendOutput, cwd = ".", trustedRoot = cwd }) {
+function runSecurityFixCheck({
+  node,
+  env,
+  args,
+  out,
+  err,
+  appendOutput,
+  cwd = ".",
+  trustedRoot = cwd,
+}) {
   const c = securityContext({ env, args, need: ["sha", "audit-result", "bundle"] });
   if (c.usage || !STAGE_SHA.test(c.option("sha"))) {
     err(`security-fix-check: ${c.usage ?? "--sha is not a commit sha"}`);
     return 2;
   }
-  const dir = mkdtempSync(join(tmpdir(), "security-fix-"));
-  let word = "held";
-  try {
-    const report = join(dir, "report.md");
-    writeFileSync(report, PATCH_ONLY_REPORT);
-    const run = spawnSync(
-      process.execPath,
-      [
-        resolve(trustedRoot, FIX_VERDICT_SCRIPT),
-        "--report",
-        report,
-        "--bundle",
-        resolve(c.option("bundle")),
-        "--head",
-        c.option("sha"),
-        "--ledger",
-        FIX_LEDGER,
-        "--threat-model",
-        FIX_THREAT_MODEL,
-        ...FIX_POWER_PATHS.flatMap((path) => ["--power", path]),
-      ],
-      // No GITHUB_OUTPUT: the script then prints its word, which this step judges.
-      { cwd, encoding: "utf8", env: { ...env, GITHUB_OUTPUT: "" } },
-    );
-    word = /^result=(fixed|suggest)$/m.exec(run.stdout ?? "")?.[1] ?? "held";
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  // Beside the bundle, in the job's temporary folder.
+  const report = `${resolve(c.option("bundle"))}.report.md`;
+  writeFileSync(report, PATCH_ONLY_REPORT);
+  const run = node(
+    [
+      resolve(trustedRoot, FIX_VERDICT_SCRIPT),
+      "--report",
+      report,
+      "--bundle",
+      resolve(c.option("bundle")),
+      "--head",
+      c.option("sha"),
+      "--ledger",
+      FIX_LEDGER,
+      "--threat-model",
+      FIX_THREAT_MODEL,
+      ...FIX_POWER_PATHS.flatMap((path) => ["--power", path]),
+    ],
+    // No GITHUB_OUTPUT: the script then prints its word, which this step judges.
+    { cwd, env: { ...env, GITHUB_OUTPUT: "" } },
+  );
+  const word = /^result=(fixed|suggest)$/m.exec(run.stdout ?? "")?.[1] ?? "held";
   // Never more than the audit said: its `suggest` is not pushed whatever this run reads.
   const verdict = word === "fixed" && c.option("audit-result") !== "fixed" ? "suggest" : word;
   if (verdict === "held") {
@@ -12605,6 +12608,15 @@ const git = (args, { push = false } = {}) => {
   };
 };
 
+const node = (args, { cwd, env }) => {
+  const result = spawnSync(process.execPath, args, { cwd, env, encoding: "utf8" });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? String(result.error ?? ""),
+  };
+};
+
 const readFile = (path) => {
   try {
     return statSync(path).isFile() ? readFileSync(path) : null;
@@ -12661,7 +12673,7 @@ if (command === undefined) {
 } else if (command === "security-check") {
   process.exitCode = runSecurityCheck({ ...io, args: rest, appendOutput });
 } else if (command === "security-fix-check") {
-  process.exitCode = runSecurityFixCheck({ ...io, args: rest, appendOutput });
+  process.exitCode = runSecurityFixCheck({ ...io, args: rest, node, appendOutput });
 } else if (command === "security-fix-push") {
   process.exitCode = runSecurityFixPush({ ...io, args: rest, git, appendOutput });
 } else if (command === "security-fix-mark") {

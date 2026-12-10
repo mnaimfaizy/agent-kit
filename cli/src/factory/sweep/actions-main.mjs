@@ -70,6 +70,15 @@ const git = (args, { push = false } = {}) => {
   };
 };
 
+const node = (args, { cwd, env }) => {
+  const result = spawnSync(process.execPath, args, { cwd, env, encoding: "utf8" });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? String(result.error ?? ""),
+  };
+};
+
 const readFile = (path) => {
   try {
     return statSync(path).isFile() ? readFileSync(path) : null;
@@ -126,7 +135,7 @@ if (command === undefined) {
 } else if (command === "security-check") {
   process.exitCode = runSecurityCheck({ ...io, args: rest, appendOutput });
 } else if (command === "security-fix-check") {
-  process.exitCode = runSecurityFixCheck({ ...io, args: rest, appendOutput });
+  process.exitCode = runSecurityFixCheck({ ...io, args: rest, node, appendOutput });
 } else if (command === "security-fix-push") {
   process.exitCode = runSecurityFixPush({ ...io, args: rest, git, appendOutput });
 } else if (command === "security-fix-mark") {

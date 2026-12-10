@@ -67,8 +67,9 @@ export function securityStageCheck({
 }
 
 /** Whether a Stage check the sweep read says a fix replaced that head. */
-export const securityFixed = (check) =>
-  check?.state === "failure" && check.description === SECURITY_FIXED;
+export function securityFixed(check) {
+  return check?.state === "failure" && check.description === SECURITY_FIXED;
+}
 
 /** The publish step's note that it pushed `next` on top of the audited `head`. */
 export const securityFixMarker = (head, next) =>

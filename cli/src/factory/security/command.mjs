@@ -46,10 +46,8 @@
 // Exit 2 is a usage error. The status is written with the job's GITHUB_TOKEN,
 // with `statuses: write`, so the creator is the Workflow engine's identity.
 
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { securityStageCheck } from "../checks/security.mjs";
 import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
@@ -208,6 +206,7 @@ const securityNumber = (value) => {
 };
 
 export function runSecurityFixCheck({
+  node,
   env,
   args,
   out,
@@ -221,34 +220,28 @@ export function runSecurityFixCheck({
     err(`security-fix-check: ${c.usage ?? "--sha is not a commit sha"}`);
     return 2;
   }
-  const dir = mkdtempSync(join(tmpdir(), "security-fix-"));
-  let word = "held";
-  try {
-    const report = join(dir, "report.md");
-    writeFileSync(report, PATCH_ONLY_REPORT);
-    const run = spawnSync(
-      process.execPath,
-      [
-        resolve(trustedRoot, FIX_VERDICT_SCRIPT),
-        "--report",
-        report,
-        "--bundle",
-        resolve(c.option("bundle")),
-        "--head",
-        c.option("sha"),
-        "--ledger",
-        FIX_LEDGER,
-        "--threat-model",
-        FIX_THREAT_MODEL,
-        ...FIX_POWER_PATHS.flatMap((path) => ["--power", path]),
-      ],
-      // No GITHUB_OUTPUT: the script then prints its word, which this step judges.
-      { cwd, encoding: "utf8", env: { ...env, GITHUB_OUTPUT: "" } },
-    );
-    word = /^result=(fixed|suggest)$/m.exec(run.stdout ?? "")?.[1] ?? "held";
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  // Beside the bundle, in the job's temporary folder.
+  const report = `${resolve(c.option("bundle"))}.report.md`;
+  writeFileSync(report, PATCH_ONLY_REPORT);
+  const run = node(
+    [
+      resolve(trustedRoot, FIX_VERDICT_SCRIPT),
+      "--report",
+      report,
+      "--bundle",
+      resolve(c.option("bundle")),
+      "--head",
+      c.option("sha"),
+      "--ledger",
+      FIX_LEDGER,
+      "--threat-model",
+      FIX_THREAT_MODEL,
+      ...FIX_POWER_PATHS.flatMap((path) => ["--power", path]),
+    ],
+    // No GITHUB_OUTPUT: the script then prints its word, which this step judges.
+    { cwd, env: { ...env, GITHUB_OUTPUT: "" } },
+  );
+  const word = /^result=(fixed|suggest)$/m.exec(run.stdout ?? "")?.[1] ?? "held";
   // Never more than the audit said: its `suggest` is not pushed whatever this run reads.
   const verdict = word === "fixed" && c.option("audit-result") !== "fixed" ? "suggest" : word;
   if (verdict === "held") {

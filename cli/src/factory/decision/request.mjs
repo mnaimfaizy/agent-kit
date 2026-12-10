@@ -24,7 +24,7 @@ export const DECISION_KINDS = Object.freeze([
   "approval",
   "criteria",
   "attempts",
-  "security",
+  "security", // ADR 0055
 ]);
 
 export const REQUEST_MARKER = new RegExp(

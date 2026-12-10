@@ -120,6 +120,7 @@ const check = (repo, auditResult) => {
   const run = io();
   const code = runSecurityFixCheck({
     ...run,
+    node: (args, options) => spawnSync(process.execPath, args, { ...options, encoding: "utf8" }),
     args: ["--sha", repo.head, "--audit-result", auditResult, "--bundle", repo.bundle],
     cwd: repo.dir,
     trustedRoot: ROOT,
