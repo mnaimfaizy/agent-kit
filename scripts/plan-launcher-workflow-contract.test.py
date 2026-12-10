@@ -1,14 +1,11 @@
 """Contract for the plan Stage on the Launcher in agent-plan-reusable.yml
-(#466, ADRs 0024 to 0028): `codex` and `gemini` run `agent-kit stage plan` in a
-sandbox, and so does `claude-code` in Agent-kit's own repository, as a Proving
-run; a Consumer on `claude-code` stays on claude-code-action; and the plan
-comment is posted by a trusted step from the Stage result, in a job where no
-agent ran.
+(#466, ADRs 0024 to 0028): every harness, `claude-code` included (#843), runs
+`agent-kit stage plan` in a sandbox, in every repository; and the plan comment
+is posted by a trusted step from the Stage result, in a job where no agent ran.
 
 Two seams: the workflow parsed as YAML, and a step's own script, run under bash.
 """
 
-import hashlib
 import os
 import shutil
 import subprocess
@@ -24,13 +21,6 @@ REVIEW = WORKFLOWS / "agent-review-reusable.yml"
 CALLER = ROOT / "examples" / "plan-implement-review-caller.yml"
 LAUNCH = "Run planner (agent-kit stage plan)"
 ON_LAUNCHER = "steps.path.outputs.launcher == 'true'"
-OFF_LAUNCHER = "steps.path.outputs.launcher != 'true'"
-ACTION_STEPS = (
-    "Stage read-confinement hook outside the workspace",
-    "Install Bun (pinned, checksum-verified)",
-    "Run planner (Claude Code)",
-    "Verify read-confinement hook unchanged",
-)
 LAUNCHER_STEPS = (
     "Post the status comment",
     "Install gVisor (pinned, checksum-verified)",
@@ -58,14 +48,12 @@ def bash() -> str:
     return path
 
 
-def test_each_path_runs_only_its_own_steps() -> None:
-    for name in ACTION_STEPS:
-        assert step(name)["if"] == OFF_LAUNCHER, name
+def test_the_launchers_steps_run_on_the_launcher() -> None:
     for name in LAUNCHER_STEPS:
         assert step(name)["if"] == ON_LAUNCHER, name
     names = [s.get("name") for s in steps()]
     assert names.index("Choose how the planner runs") < names.index("Post the status comment") < names.index(LAUNCH)
-    # The label is consumed on either path, however the run ends.
+    # The label is consumed however the run ends.
     assert step("Consume trigger label")["if"] == "always()"
 
 
@@ -89,9 +77,7 @@ def test_the_installs_are_the_reviews_own() -> None:
 def test_the_launcher_path_plans_on_the_default_branch() -> None:
     checkout = next(s for s in steps() if s.get("uses", "").startswith("actions/checkout@"))["with"]
     assert checkout["persist-credentials"] is False
-    assert checkout["ref"] == (
-        "${{ steps.settings.outputs.launcher == 'true' && github.event.repository.default_branch || '' }}"
-    )
+    assert checkout["ref"] == "${{ github.event.repository.default_branch }}"
 
 
 def test_the_launcher_step_runs_the_stage_on_the_prepared_brief() -> None:
@@ -145,17 +131,8 @@ def test_publish_runs_only_for_a_completed_plan_with_the_job_token() -> None:
     assert finish["env"]["STAGE_CODE"] == "${{ needs.plan.outputs.stage_code }}"
 
 
-def test_both_issue_publish_routes_use_the_same_triage_contract() -> None:
-    direct = step("Post trusted plan comment")
-    launcher = step("Publish the plan", "publish")
-    planner = step("Run planner (Claude Code)")
-    assert planner["id"] == "claude"
-    assert direct["if"] == "steps.path.outputs.launcher != 'true' && steps.claude.outputs.conclusion == 'success'"
-    assert "git " not in direct["run"]
-    names = [s.get("name") for s in steps()]
-    assert names.index("Choose how the planner runs") < names.index("Run planner (Claude Code)")
-    assert 'node "$PUBLISHER" publish' in direct["run"]
-    assert direct["env"]["PUBLISHER_SHA256"] == "${{ steps.path.outputs.publisher_sha256 }}"
+def test_the_publish_step_uses_the_triage_contract() -> None:
+    publish = step("Publish the plan", "publish")
     assert "## Agent plan: questions" in step("Build planner brief with fenced untrusted issue text")["run"]
     inputs = workflow()[True]["workflow_call"]["inputs"]
     dogfood = workflow(WORKFLOWS / "dogfood-agent-pipeline.yml")["jobs"]["plan"]["with"]
@@ -169,9 +146,8 @@ def test_both_issue_publish_routes_use_the_same_triage_contract() -> None:
         key = f"{env.lower()}_label"
         assert inputs[key]["default"] == flag
         assert key not in dogfood
-        for publish in (direct, launcher):
-            assert publish["env"][env] == f"${{{{ inputs.{key} }}}}"
-            assert f'"--{flag}=${env}"' in publish["run"]
+        assert publish["env"][env] == f"${{{{ inputs.{key} }}}}"
+        assert f'"--{flag}=${env}"' in publish["run"]
 
 
 def test_a_result_at_its_cap_crosses_in_parts_a_variable_can_hold() -> None:
@@ -196,18 +172,14 @@ def test_the_example_grants_what_the_jobs_request() -> None:
             assert granted[scope] in (level, "write"), scope
 
 
-def run_choice(
-    harness: str, launcher: str = "true", has_stage: bool = True, has_script: bool = True
-) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
+def run_choice(has_script: bool = True) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
     """Run the path step with the Git objects for the checkout stubbed out."""
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "step.sh"
         fakes = (
             "git() {\n"
             '  if [ "$1" = rev-parse ]; then echo ' + "c" * 40 + "; return 0; fi\n"
-            '  if [ "$1" = show ]; then echo "trusted publisher"; return 0; fi\n'
             '  case "$3" in\n'
-            f"    *cli/src/stage/plan.mjs) return {0 if has_stage else 1} ;;\n"
             f"    *plan-comment.mjs) return {0 if has_script else 1} ;;\n"
             "  esac\n"
             "  return 99\n"
@@ -218,122 +190,29 @@ def run_choice(
         output.write_text("", encoding="utf-8")
         env = {
             **os.environ,
-            "LAUNCHER": launcher,
-            "HARNESS": harness,
+            "LAUNCHER": "true",
             "GITHUB_OUTPUT": output.as_posix(),
-            "GITHUB_STEP_SUMMARY": (Path(tmp) / "summary").as_posix(),
             "RUNNER_TEMP": Path(tmp).as_posix(),
         }
         result = subprocess.run(
             [bash(), script.as_posix()], env=env, capture_output=True, text=True, encoding="utf-8", check=False
         )
-        publisher = Path(tmp) / "plan-comment.mjs"
-        result.publisher = publisher.read_text(encoding="utf-8") if publisher.exists() else None
-        if publisher.exists():
-            publisher.chmod(0o644)
-        summary = Path(tmp) / "summary"
-        result.summary = summary.read_text(encoding="utf-8") if summary.exists() else ""
         return result, dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
 
 
-def test_the_kits_claude_code_plan_waits_for_the_trusted_commit_to_hold_the_stage() -> None:
-    for has_stage in (True, False):
-        r, out = run_choice("claude-code", has_stage=has_stage)
-        assert r.returncode == 0, r.stdout + r.stderr
-        expected = {"launcher": str(has_stage).lower(), "trusted_sha": "c" * 40}
-        if not has_stage:
-            expected["publisher_sha256"] = hashlib.sha256(b"trusted publisher\n").hexdigest()
-        assert out == expected
-    # A Consumer on claude-code stays on the action, whatever the commit holds.
-    r, out = run_choice("claude-code", launcher="false")
-    assert r.returncode == 0 and out["launcher"] == "false", r.stdout
-    assert r.publisher == "trusted publisher\n"
-    launched, _ = run_choice("codex")
-    assert launched.publisher is None
-
-
-def test_the_fallback_to_the_action_warns_of_the_documented_level() -> None:
-    r, _ = run_choice("claude-code", has_stage=False)
-    warning = "claude-code is at Support Level documented for the plan Stage: no run of it has been recorded."
-    assert f"::warning title=Support Level documented::{warning}" in r.stdout
-    assert "Harness: `claude-code` · Support Level: `documented` · Proving run: no" in r.summary
-    assert f"> [!WARNING]\n> {warning}" in r.summary
-    r, _ = run_choice("claude-code")
-    assert "Support Level" not in r.stdout + r.summary
-
-
-def run_direct_publish(
-    publisher: str | None, expected_hash: str, *, publish_exit: int = 0, kind: str = ""
-) -> subprocess.CompletedProcess:
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        if publisher is not None:
-            (root / "plan-comment.mjs").write_text(publisher, encoding="utf-8", newline="\n")
-        (root / "agent-plan.md").write_text("## Agent plan\nExample plan.\n", encoding="utf-8")
-        output = root / "github_output"
-        output.touch()
-        script = root / "step.sh"
-        fakes = (
-            'node() { echo "publisher called"; '
-            'if [ -n "$PUBLISH_KIND" ]; then echo "kind=$PUBLISH_KIND" >> "$GITHUB_OUTPUT"; fi; '
-            'return "$PUBLISH_EXIT"; }\n'
-            'gh() { printf "gh called: %s\\n" "$*"; }\n'
-        )
-        publish = step("Post trusted plan comment")
-        script.write_text(fakes + publish["run"], encoding="utf-8", newline="\n")
-        env = {
-            **os.environ,
-            **dict.fromkeys(publish["env"], "test"),
-            "GITHUB_REPOSITORY": "o/r",
-            "GITHUB_OUTPUT": output.as_posix(),
-            "PUBLISHER_SHA256": expected_hash,
-            "PUBLISH_EXIT": str(publish_exit),
-            "PUBLISH_KIND": kind,
-            "RUNNER_TEMP": root.as_posix(),
-            "GITHUB_WORKSPACE": root.as_posix(),
-        }
-        return subprocess.run(
-            [bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False
-        )
-
-
-def test_direct_publish_checks_the_staged_publisher_before_writing() -> None:
-    good = hashlib.sha256(b"trusted publisher\n").hexdigest()
-    for contents, expected_hash, publishes in (
-        ("trusted publisher\n", good, True),
-        ("different bytes\n", good, False),
-        (None, good, False),
-        ("trusted publisher\n", "", False),
-    ):
-        result = run_direct_publish(contents, expected_hash)
-        assert result.returncode == (0 if publishes else 1), result.stdout + result.stderr
-        assert ("publisher called" in result.stdout) is publishes
-        assert "gh called" not in result.stdout
-        if not publishes:
-            assert "Plan publisher integrity check failed" in result.stdout
-
-
-def test_direct_publish_reports_failure_only_if_no_result_comment_was_posted() -> None:
-    publisher = "trusted publisher\n"
-    expected_hash = hashlib.sha256(publisher.encode()).hexdigest()
-    for kind in ("", "plan", "questions"):
-        result = run_direct_publish(publisher, expected_hash, publish_exit=1, kind=kind)
-        assert result.returncode == 1, result.stdout + result.stderr
-        if not kind:
-            assert "gh called: issue comment test --repo o/r" in result.stdout
-            assert "Planner failed: the result could not be published." in result.stdout
-        else:
-            assert "gh called" not in result.stdout
+def test_the_path_step_records_the_trusted_commit() -> None:
+    r, out = run_choice()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert out == {"launcher": "true", "trusted_sha": "c" * 40}
 
 
 def test_a_run_without_the_publish_script_fails_before_the_agent() -> None:
-    for harness, launcher in (("codex", "true"), ("claude-code", "false")):
-        r, out = run_choice(harness, launcher=launcher, has_script=False)
-        assert r.returncode == 1 and out == {}, r.stdout + r.stderr
-        assert "::error title=Plan comment script missing::" in r.stdout
+    r, out = run_choice(has_script=False)
+    assert r.returncode == 1 and out == {}, r.stdout + r.stderr
+    assert "::error title=Plan comment script missing::" in r.stdout
 
 
-def run_brief(launcher: str) -> str:
+def run_brief() -> str:
     """The brief the step builds, with `gh` answering for the issue."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -347,7 +226,6 @@ def run_brief(launcher: str) -> str:
         env = {
             **os.environ,
             "ISSUE": "7",
-            "LAUNCHER": launcher,
             "GITHUB_REPOSITORY": "o/r",
             "GITHUB_WORKSPACE": root.as_posix(),
         }
@@ -356,18 +234,15 @@ def run_brief(launcher: str) -> str:
         return (root / "planner-brief.md").read_text(encoding="utf-8")
 
 
-def test_the_brief_names_the_file_each_path_writes() -> None:
-    action = run_brief("false")
-    assert "Write your result to agent-plan.md in the repository root." in action
-    launcher = run_brief("true")
-    assert "Write your result to agent-plan.md" not in launcher
-    assert "write your result to the path the Launcher's part of this brief names" in launcher
-    for brief in (action, launcher):
-        assert "<untrusted_issue_context>" in brief and "ISSUE-TEXT" in brief
-        assert brief.count('start with "## Agent plan"') == 1
-        assert brief.count('start with "## Agent plan: questions"') == 1
-        assert "questions the plan can leave open" in brief
-        assert "starting with exactly" not in brief
+def test_the_brief_leaves_the_result_path_to_the_launcher() -> None:
+    brief = run_brief()
+    assert "Write your result to agent-plan.md" not in brief
+    assert "write your result to the path the Launcher's part of this brief names" in brief
+    assert "<untrusted_issue_context>" in brief and "ISSUE-TEXT" in brief
+    assert brief.count('start with "## Agent plan"') == 1
+    assert brief.count('start with "## Agent plan: questions"') == 1
+    assert "questions the plan can leave open" in brief
+    assert "starting with exactly" not in brief
 
 
 GOOD_FLAGS = "--max-turns 40 --max-tokens 2000000 --scan-minutes 30"

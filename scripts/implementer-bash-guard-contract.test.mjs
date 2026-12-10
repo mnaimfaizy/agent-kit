@@ -1,20 +1,16 @@
-// Contract for the implementer's Bash guard. claude-code-action grants the
-// implementer `git add`, `git commit`, and `git rm` by command prefix, so the
-// rule allows any arguments. Some read a file the agent names (`-F`,
-// `--template`, `--pathspec-from-file`), and shell expansion in an argument
-// (`"$VAR"`, `$(...)`, `<file`) puts a secret from the agent's environment or a
-// runner file into a commit message or an error the agent can copy out. The
-// staged Bash hook refuses those before the command runs.
+// Contract for the implementer's Bash guard, a Kit-owned hook that no kit
+// workflow loads since #843. It was written for an agent granted `git add`,
+// `git commit`, and `git rm` by command prefix, so the rule allows any
+// arguments. Some read a file the agent names (`-F`, `--template`,
+// `--pathspec-from-file`), and shell expansion in an argument (`"$VAR"`,
+// `$(...)`, `<file`) puts a secret from the agent's environment or a runner file
+// into a commit message or an error the agent can copy out. The hook refuses
+// those before the command runs.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { decideBash } from "../.github/agent-runtime/guard-implementer-push.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const readRepo = (...parts) => readFileSync(join(root, ...parts), "utf8").replace(/\r\n/g, "\n");
 const bash = (command) => ({ tool_name: "Bash", tool_input: { command } });
 
 describe("implementer Bash guard", () => {
@@ -155,33 +151,8 @@ describe("implementer Bash guard", () => {
     assert.equal(decideBash({}), null);
   });
 
-  it("is probed in staging before the agent starts", () => {
-    for (const workflow of [
-      ".github/workflows/agent-implement-reusable.yml",
-      ".github/workflows/agent-review-response-reusable.yml",
-    ]) {
-      const text = readRepo(workflow);
-      assert.ok(
-        text.includes("git commit -F /proc/self/environ"),
-        `${workflow}: staging must probe the Bash guard with a file-reading commit`,
-      );
-      assert.ok(
-        text.includes("The staged Bash guard did not refuse a commit that reads a file."),
-        workflow,
-      );
-      // The probe sends the JSON escape \\\n: a backslash, then a newline.
-      assert.ok(
-        text.includes(String.raw`git commit --fi\\\nle=/proc/self/environ`),
-        `${workflow}: staging must probe the Bash guard with a split option`,
-      );
-      assert.ok(
-        text.includes("The staged Bash guard did not refuse a line continuation."),
-        workflow,
-      );
-    }
-  });
-
-  it("refuses the split-option probe the workflows send", () => {
+  it("refuses a split option sent as a JSON escape", () => {
+    // The JSON escape \\\n is a backslash, then a newline.
     const probe = JSON.parse(
       String.raw`{"tool_name":"Bash","tool_input":{"command":"git commit --fi\\\nle=/proc/self/environ"}}`,
     );

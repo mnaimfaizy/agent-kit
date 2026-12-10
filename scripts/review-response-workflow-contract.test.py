@@ -5,10 +5,9 @@ three jobs kept whole:
 
 - `gate` reads the pull request live and refuses what a round must never run on.
   It runs no repository code at all.
-- `respond` builds pull request code, so it holds nothing worth taking: a
-  read-only job token and no OIDC grant. Everything trusted (the script, the
-  skill, the hooks) is read from the trusted commit's objects, and the Work list
-  and brief exist before any pull request code runs.
+- `launch` runs the harness in a sandbox on the pull request's code, so it
+  holds nothing worth taking: a read-only job token and no OIDC grant. The
+  trusted script and the skill are read from the trusted commit's objects.
 - `publish` runs on a fresh runner with only trusted code checked out, and is
   the only job that can write the repository or start a workflow run.
 
@@ -22,7 +21,6 @@ round never starts a review.
 The script itself is covered by review-response-contract.test.mjs.
 """
 
-import os
 import re
 import shutil
 import subprocess
@@ -36,40 +34,6 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 RESPONSE = WORKFLOWS / "agent-review-response-reusable.yml"
 REVIEW = WORKFLOWS / "agent-review-reusable.yml"
 SCRIPT = ".github/agent-review-response/review-response.mjs"
-STAGED_SCRIPT = "$RUNNER_TEMP/review-response/review-response.mjs"
-CLAUDE_ACTION_SHA = "8cf3482550831fb35a4fc3fbf7ca139cf8028b4c"
-AGENT_STEP = "Run review responder (Claude Code)"
-PUSH_STEP = "Validate and push the round's commits"
-
-# The responder's whole tool grant. Each entry was reviewed: no `gh`, nothing
-# that pushes, no git command whose options write a file (diff, log, show), and
-# the only build command is the Caller's verify commands, staged by the kit.
-REVIEWED_TOOLS = {
-    "Read",
-    "Glob",
-    "Grep",
-    "Edit",
-    "Write",
-    "MultiEdit",
-    "Bash(git status:*)",
-    "Bash(git add:*)",
-    "Bash(git commit:*)",
-    "Bash(git rev-parse HEAD)",
-}
-VERIFY_RULE = "Bash(bash $RUNNER_TEMP/review-response/verify.sh)"
-FORMAT_RULE = "Bash(bash $RUNNER_TEMP/review-response/format.sh)"
-MUST_DENY = {
-    "Read(./.git/**)",
-    "Edit(./.git/**)",
-    "Bash(git diff:*)",
-    "Bash(git log:*)",
-    "Bash(git show:*)",
-    "Bash(git push:*)",
-    "Bash(gh:*)",
-    "WebFetch",
-    "WebSearch",
-    "Agent",
-}
 
 
 def load(path: Path) -> dict:
@@ -171,23 +135,19 @@ def test_the_caller_contract() -> None:
 
 
 def test_three_jobs_each_naming_their_permissions() -> None:
-    assert list(jobs()) == ["gate", "respond", "launch", "publish"]
+    assert list(jobs()) == ["gate", "launch", "publish"]
     for name, job in jobs().items():
         assert isinstance(job.get("permissions"), dict), f"{name}: name the permissions the job holds"
         assert job.get("if", "").find("inputs.kill_switch") != -1, f"{name}: honour the Kill switch"
 
 
 def test_no_id_token_anywhere_in_the_flow() -> None:
-    # With an OIDC grant, any build script in `respond` could exchange it for a
-    # token that writes the repository.
+    # With an OIDC grant, any build script of the pull request's could exchange
+    # it for a token that writes the repository.
     data = workflow()
     for block in [data["permissions"]] + [job["permissions"] for job in data["jobs"].values()]:
         assert "id-token" not in block
     assert "id-token" not in code(RESPONSE.read_text(encoding="utf-8"))
-
-
-def test_respond_is_read_only() -> None:
-    assert jobs()["respond"]["permissions"] == {"contents": "read", "pull-requests": "read"}
 
 
 def test_write_permissions_only_in_publish() -> None:
@@ -234,249 +194,9 @@ def test_the_gate_refuses_before_it_proceeds() -> None:
     assert 'gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/$ENCODED_LABEL" || true' in consume["run"]
 
 
-def test_the_trusted_runtime_is_read_from_the_trusted_commit() -> None:
-    respond = jobs()["respond"]
-    stage = code(step(respond, "Stage the trusted runtime outside the workspace")["run"])
-    # From the commit object, never the checked-out pull request tree.
-    assert f'git cat-file blob "$TRUSTED_SHA:{SCRIPT}"' in stage
-    assert 'git cat-file blob "$TRUSTED_SHA:$SKILL_PATH"' in stage
-    staging = step(respond, "Stage the trusted runtime outside the workspace")
-    assert staging["env"]["SKILL_PATH"] == "${{ inputs.skill_path }}"
-    assert 'git cat-file blob "$TRUSTED_SHA:.github/agent-runtime/$FILE"' in stage
-    assert not re.search(r"\bcp\b", stage)
-    assert '"$(git rev-parse HEAD)" != "$HEAD_SHA"' in stage
-    # Never the pull request's own brief or response file.
-    assert 'rm -f "$GITHUB_WORKSPACE/review-response-brief.md" "$GITHUB_WORKSPACE/review-response.json"' in stage
-    extract = code(step(respond, "Extract the work list")["run"])
-    assert f'SCRIPT="{STAGED_SCRIPT}"' in extract
-    assert "node .github/" not in extract
-    # check-protected reads exactly `git diff --name-status -z` output.
-    assert 'git diff --name-status -z "$TRUSTED_SHA...HEAD" > "$DIFF"' in extract
-    assert 'node "$SCRIPT" check-protected < "$DIFF"' in extract
-    assert extract.index("check-protected") < extract.index('node "$SCRIPT" extract')
-    assert extract.index('node "$SCRIPT" extract') < extract.index('node "$SCRIPT" brief')
-
-
-def test_trusted_steps_run_before_any_pull_request_code() -> None:
-    respond = jobs()["respond"]
-    order = [
-        step_index(respond, name)
-        for name in (
-            "Stage the trusted runtime outside the workspace",
-            "Extract the work list",
-            "Stage read-confinement hook outside the workspace",
-            "Install the subprocess sandbox",
-            "Run caller-owned setup commands",
-            "Check git configuration after setup",
-            AGENT_STEP,
-            "Verify read-confinement hook unchanged",
-            "Collect the round",
-        )
-    ]
-    assert order == sorted(order), "trusted steps must come before the Caller's setup runs pull request code"
-    # The only steps before the Caller's setup are the checkout and kit steps.
-    first = step_index(respond, "Run caller-owned setup commands")
-    uses = [s["uses"].split("@")[0] for s in respond["steps"][:first] if "uses" in s]
-    assert uses == ["actions/checkout"]
-
-
-def test_the_sandbox_and_install_rules_are_fixed_by_the_kit() -> None:
-    respond = jobs()["respond"]
-    env = respond["env"]
-    assert env["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] == "1"
-    # npm ci, npm install and pnpm all read this: `npm ci` becomes
-    # `npm ci --ignore-scripts`, whatever the Caller's setup writes.
-    assert env["npm_config_ignore_scripts"] == "true"
-    assert env["YARN_ENABLE_SCRIPTS"] == "false"
-    sandbox = code(step(respond, "Install the subprocess sandbox")["run"])
-    assert "sudo apt-get install -y --no-install-recommends bubblewrap socat" in sandbox
-    assert "command -v bwrap" in sandbox
-    setup = step(respond, "Run caller-owned setup commands")
-    assert setup["env"] == {"SETUP": "${{ inputs.setup_commands }}"}
-    # The first failing command stops setup, as in the step shell itself.
-    assert setup["run"].strip() == 'bash --noprofile --norc -eo pipefail -c "$SETUP"'
-    # Setup ran pull request code: the git config and the staged hooks are
-    # checked again before the action runs git with the subscription token.
-    recheck = code(step(respond, "Check git configuration after setup")["run"])
-    # With the node resolved before setup could change PATH.
-    assert '"$NODE_BIN" "$STAGED/check-git-config.mjs" "$GITHUB_WORKSPACE/.git"' in recheck
-    assert (
-        step(respond, "Check git configuration after setup")["env"]["NODE_BIN"] == "${{ steps.confine.outputs.node }}"
-    )
-    # Setup can also steer later steps through $GITHUB_ENV and $GITHUB_PATH.
-    for needle in ("GIT_[A-Z0-9_]*", "LD_[A-Z0-9_]*", "NODE_OPTIONS", "BASH_ENV"):
-        assert needle in recheck, f"refuse {needle} left by setup"
-    assert '"$(command -v git)" != "$TRUSTED_GIT"' in recheck
-    assert '"$GITHUB_WORKSPACE" | "$GITHUB_WORKSPACE"/*' in recheck
-    agent_env = step(respond, AGENT_STEP)["env"]
-    assert agent_env["GIT_CONFIG_COUNT"] == "0"
-    assert agent_env["GIT_CONFIG_PARAMETERS"] == ""
-    assert agent_env["LD_PRELOAD"] == ""
-    assert '"$ACTUAL" != "$HOOK_SHA256"' in recheck
-    assert step_index(respond, "Check git configuration after setup") == step_index(respond, AGENT_STEP) - 3
-
-
-def test_the_steering_check_passes_on_its_own_environment() -> None:
-    # Run the check, not just read it: a variable the step itself is given
-    # (job or step env) must never look like steering left by setup. In
-    # v1.0.0-beta.7 the step's own GIT_BIN matched `GIT_[A-Z0-9_]*`, so every
-    # round stopped before the agent ran.
-    respond = jobs()["respond"]
-    recheck = step(respond, "Check git configuration after setup")
-    block = re.search(r"^STEERING=.*?^fi$", code(recheck["run"]), re.MULTILINE | re.DOTALL)
-    assert block, "the steering check is one STEERING=... if ... fi block"
-    given = {**respond.get("env", {}), **recheck.get("env", {})}
-    base = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/tmp")}
-
-    def run(extra: dict) -> subprocess.CompletedProcess:
-        env = {**base, **{name: "x" for name in given}, **extra}
-        return run_bash(
-            "set -euo pipefail\n" + block.group(0),
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-    clean = run({})
-    assert clean.returncode == 0, f"the step's own env trips its check: {clean.stdout.strip()}"
-    # And it still refuses what setup could leave behind.
-    for name in ("GIT_DIR", "LD_PRELOAD", "NODE_OPTIONS", "BASH_ENV"):
-        assert run({name: "x"}).returncode == 1, f"refuse {name} left by setup"
-
-
-def test_a_staged_script_ends_by_naming_what_failed() -> None:
-    # The agent sees a long check output cut short, so the staged verify.sh
-    # (and format.sh) must end with one line: the exit code and the last
-    # command that failed (which may not be the one that ended the script),
-    # or `exited 0`. Run the staging function itself.
-    stage = code(step(jobs()["respond"], "Stage the trusted runtime outside the workspace")["run"])
-    found = re.search(r"^stage_script\(\) \{\n.*?^\}$", stage, re.MULTILINE | re.DOTALL)
-    assert found, "staging defines stage_script() { ... }"
-    assert 'stage_script verify "$VERIFY"' in stage
-    assert 'stage_script format "$FORMAT"' in stage
-
-    def staged(name: str, body: str) -> subprocess.CompletedProcess:
-        with tempfile.TemporaryDirectory() as tmp:
-            run_bash(
-                f'set -euo pipefail\n{found.group(0)}\nstage_script {name} "$BODY"',
-                env={"PATH": os.environ["PATH"], "STAGED": tmp, "BODY": body},
-                check=True,
-            )
-            return subprocess.run([bash(), f"{tmp}/{name}.sh"], capture_output=True, text=True, check=False, cwd=tmp)
-
-    def last(result: subprocess.CompletedProcess) -> str:
-        return result.stdout.strip().splitlines()[-1]
-
-    failed = staged("verify", "set -e\ntrue\necho noise\nfalse\necho never")
-    assert failed.returncode == 1
-    assert "never" not in failed.stdout
-    assert last(failed) == "verify.sh: FAILED with exit 1; last failing command: false"
-    # A check that fails inside a Caller-defined function is still named.
-    inside = staged("verify", "set -e\nchecks() { true; false; }\nchecks")
-    assert last(inside) == "verify.sh: FAILED with exit 1; last failing command: false"
-    # An exit with no failing command says so, rather than naming one.
-    bare = staged("verify", "exit 3")
-    assert last(bare) == "verify.sh: FAILED with exit 3; last failing command: none"
-    # The Caller's own EXIT trap cannot replace the summary: bash keeps one
-    # handler per signal, so the body runs in a child shell.
-    trapped = staged("verify", "set -e\ntrap 'echo cleanup' EXIT\nfalse")
-    assert trapped.returncode == 1
-    assert "cleanup" in trapped.stdout
-    assert last(trapped) == "verify.sh: FAILED with exit 1; last failing command: false"
-    passed = staged("format", "set -e\necho formatted")
-    assert passed.returncode == 0
-    assert last(passed) == "format.sh: exited 0"
-
-
-def test_the_dogfood_formatter_skips_the_kits_own_files() -> None:
-    # The kit writes review-response-brief.md (and the agent writes
-    # review-response.json) in the workspace root, hidden from git only by
-    # .git/info/exclude, which prettier does not read. Unignored, `prettier
-    # --check .` fails on the brief whatever the agent changed, and `--write`
-    # rewrites it.
-    dogfood = (WORKFLOWS / "dogfood-review-response.yml").read_text(encoding="utf-8")
-    assert "prettier --check" in dogfood and "prettier --write" in dogfood
-    ignored = (ROOT / ".prettierignore").read_text(encoding="utf-8").splitlines()
-    for name in ("/review-response-brief.md", "/review-response.json"):
-        assert name in ignored, f".prettierignore must list {name}"
-
-
-def test_the_agent_holds_no_write_credential_and_no_gh() -> None:
-    respond = jobs()["respond"]
-    agent = step(respond, AGENT_STEP)
-    assert agent["uses"] == f"anthropics/claude-code-action@{CLAUDE_ACTION_SHA}"
-    params = agent["with"]
-    # The job token, which here can only read. Without it the action would
-    # exchange OIDC for the Claude App token.
-    assert params["github_token"] == "${{ github.token }}"
-    assert params["claude_code_oauth_token"] == "${{ secrets.claude_code_oauth_token }}"
-    assert "track_progress" not in params
-    assert params["settings"] == "${{ runner.temp }}/read-confinement/implementer.settings.json"
-    text = RESPONSE.read_text(encoding="utf-8")
-    # Its value goes to the agent step alone (the token, and the check that picks
-    # the API key only without it); the first step learns only whether it is set.
-    uses = re.findall(r"secrets\.claude_code_oauth_token(?: != ''| == '')?", text)
-    # The second plain use is the Launcher path's own step (the launch tests
-    # below hold it to one step), not a second claude-code-action input.
-    assert sorted(uses) == [
-        "secrets.claude_code_oauth_token",
-        "secrets.claude_code_oauth_token",
-        "secrets.claude_code_oauth_token != ''",
-        "secrets.claude_code_oauth_token == ''",
-    ]
-    args = params["claude_args"]
-    assert '--allowedTools "${{ steps.tools.outputs.allowed }}"' in args
-    denied = set(args.split('--disallowedTools "')[1].split('"')[0].split(","))
-    assert denied >= MUST_DENY, f"deny {sorted(MUST_DENY - denied)}"
-
-    tools = code(step(respond, "Resolve the agent's tools")["run"])
-    granted = re.search(r"^DEFAULT='([^']*)'$", tools, re.MULTILINE)
-    assert granted, "the default grant is one literal"
-    assert set(granted.group(1).split(",")) == REVIEWED_TOOLS
-    # The verify and format rules are added only when the Caller set those
-    # commands, and only as that exact command: the staged script, run whole.
-    assert f'"{VERIFY_RULE}"' in tools
-    assert f'"{FORMAT_RULE}"' in tools
-    assert tools.count("Bash(") == len([t for t in REVIEWED_TOOLS if t.startswith("Bash(")]) + 2
-
-
-def test_nothing_after_the_agent_talks_to_github() -> None:
-    respond = jobs()["respond"]
-    after = respond["steps"][step_index(respond, AGENT_STEP) + 1 :]
-    for s in after:
-        block = yaml.safe_dump(s)
-        assert not re.search(r"GH_TOKEN|GITHUB_TOKEN|secrets\.|github\.token", block), s["name"]
-        assert not re.search(r"\bgh\s", s.get("run", "")), s["name"]
-        assert "review-response.mjs" not in s.get("run", ""), s["name"]
-
-
-def test_the_round_leaves_as_size_capped_data() -> None:
-    respond = jobs()["respond"]
-    collect = step(respond, "Collect the round")
-    assert collect["if"] == "always() && steps.intact.outcome == 'success'"
-    run = code(collect["run"])
-    assert 'git bundle create "$BUNDLE" "$HEAD_SHA..HEAD"' in run
-    assert '[ "$(wc -c < "$BUNDLE")" -le 500000 ]' in run
-    # A bundle dropped for size is reported on the pull request, not only logged.
-    assert 'echo "bundle_status=too-large" >> "$GITHUB_OUTPUT"' in run
-    push = code(step(jobs()["publish"], PUSH_STEP)["run"])
-    assert push.index('"$BUNDLE_STATUS" = "too-large"') < push.index('[ -z "$BUNDLE" ]')
-    assert '[ -L "$FILE" ]' in run and '[ "$(wc -c < "$FILE")" -gt 150000 ]' in run
-    # git in the agent's checkout runs no hook or fsmonitor it may have set.
-    assert collect["env"]["GIT_CONFIG_KEY_0"] == "core.fsmonitor"
-    assert collect["env"]["GIT_CONFIG_KEY_1"] == "core.hooksPath"
-    assert respond["outputs"] == {
-        "state": "${{ steps.extract.outputs.state }}",
-        "bundle": "${{ steps.collect.outputs.bundle }}",
-        "bundle_status": "${{ steps.collect.outputs.bundle_status }}",
-        "response": "${{ steps.collect.outputs.response }}",
-    }
-
-
 def test_publish_runs_trusted_code_on_a_fresh_runner() -> None:
     publish = jobs()["publish"]
-    assert publish["needs"] == ["gate", "respond", "launch"]
+    assert publish["needs"] == ["gate", "launch"]
     assert [s["uses"].split("@")[0] for s in publish["steps"] if "uses" in s] == [
         "actions/checkout",
         "actions/download-artifact",
@@ -488,48 +208,20 @@ def test_publish_runs_trusted_code_on_a_fresh_runner() -> None:
     # No pull request commit is ever checked out here, and no build runs.
     assert not re.search(r"git (?:checkout|switch|merge|reset|am|apply)\b", body)
     assert not re.search(r"\b(?:npm|npx|bun|uv|pip) ", body)
-    assert f"node {SCRIPT} publish" in body or 'node "$SCRIPT" publish' in body
-    assert STAGED_SCRIPT not in body
-    # The agent's output arrives as data, in the environment.
-    assert step(publish, PUSH_STEP)["env"]["BUNDLE"] == "${{ needs.respond.outputs.bundle }}"
+    assert f"node {SCRIPT} publish" in body
+    # Only after the push step passed: a result or a bundle that failed its
+    # checks posts nothing.
     reply = step(publish, "Reply on findings and resolve the fixed ones")
-    assert reply["env"]["RESPONSE"] == "${{ needs.respond.outputs.response }}"
-    # On the Launcher path only after its push step passed: a result or a bundle
-    # that failed its checks posts nothing.
     assert reply["if"] == (
         "always() && steps.state.outputs.publish == 'true' && "
-        "(needs.gate.outputs.launcher != 'true' || steps.lpush.outcome == 'success' "
-        "|| steps.lcheck.outcome == 'success')"
+        "(steps.lpush.outcome == 'success' || steps.lcheck.outcome == 'success')"
     )
-
-
-def test_the_push_checks_then_pushes_once_without_force() -> None:
-    push = code(step(jobs()["publish"], PUSH_STEP)["run"])
-    order = [
-        push.find(needle)
-        for needle in (
-            '[ "${#BUNDLE}" -gt 700000 ]',
-            "grep -q '[^A-Za-z0-9+/=]'",
-            'with_token fetch --quiet --no-tags --depth=1 origin "refs/heads/$HEAD_REF"',
-            '"$(git rev-parse FETCH_HEAD)" != "$START_HEAD"',
-            'node "$SCRIPT" receive-round',
-            'with_token push --quiet origin "$TIP:refs/heads/$HEAD_REF"',
-            'echo "tip=$TIP"',
-        )
-    ]
-    assert -1 not in order and order == sorted(order), "size, unmoved branch and validation all come before the push"
-    assert f"SCRIPT={SCRIPT}" in push
-    assert push.count(" push ") == 1
-    assert not re.search(r"push[^\n]*(?:--force|\s-f\b|\s\+|\"\+)", push)
-    # The token reaches git through the environment of single commands only.
-    assert 'GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"' in push
-    assert not re.search(r"git config|remote set-url|x-access-token:[^%]*@", push)
 
 
 def test_ci_is_started_only_for_the_pushed_commit() -> None:
     publish = jobs()["publish"]
     ci = step(publish, "Start CI for the pushed commit")
-    assert ci["if"] == "steps.push.outputs.tip != '' || steps.lpush.outputs.tip != ''"
+    assert ci["if"] == "steps.lpush.outputs.tip != ''"
     assert ci["env"]["CI_WORKFLOW"] == "${{ inputs.ci_workflow }}"
     assert 'release-ci --sha "$TIP" --workflow "$CI_WORKFLOW"' in ci["run"]
     assert "/approve" not in RESPONSE.read_text(encoding="utf-8")
@@ -666,7 +358,6 @@ def test_actions_write_is_held_by_the_handoff_job_only() -> None:
 def test_handoff_runs_only_in_auto_mode_after_a_review_that_ran() -> None:
     review_jobs = review_workflow()["jobs"]
     handoff = review_jobs["handoff"]
-    # publish, the Launcher path's writes, is skipped on the action path.
     assert handoff["needs"] == ["review", "publish"]
     condition = handoff["if"]
     # Exactly `auto`: unset, `manual`, `Auto` or anything else stays manual.
@@ -676,8 +367,7 @@ def test_handoff_runs_only_in_auto_mode_after_a_review_that_ran() -> None:
     assert "needs.review.outputs.proceed == 'true'" in condition
     assert "always()" not in condition
     assert "needs.publish.result == 'success'" in condition
-    assert "(needs.publish.result == 'skipped' && needs.review.outputs.launcher != 'true')" in condition
-    assert "!failure()" in condition
+    assert "needs.publish.result == 'skipped'" not in condition
     assert review_jobs["review"]["outputs"]["proceed"] == "${{ steps.gate.outputs.proceed }}"
 
 
@@ -845,17 +535,9 @@ if __name__ == "__main__":
     test_the_caller_contract()
     test_three_jobs_each_naming_their_permissions()
     test_no_id_token_anywhere_in_the_flow()
-    test_respond_is_read_only()
     test_write_permissions_only_in_publish()
     test_the_gate_refuses_before_it_proceeds()
-    test_the_trusted_runtime_is_read_from_the_trusted_commit()
-    test_trusted_steps_run_before_any_pull_request_code()
-    test_the_sandbox_and_install_rules_are_fixed_by_the_kit()
-    test_the_agent_holds_no_write_credential_and_no_gh()
-    test_nothing_after_the_agent_talks_to_github()
-    test_the_round_leaves_as_size_capped_data()
     test_publish_runs_trusted_code_on_a_fresh_runner()
-    test_the_push_checks_then_pushes_once_without_force()
     test_ci_is_started_only_for_the_pushed_commit()
     test_no_expression_is_interpolated_into_a_run_block()
     test_checkouts_never_persist_credentials()
@@ -888,13 +570,12 @@ LPUSH_STEP = "Validate and push the round's commits (Launcher)"
 PUBLISH_SCRIPT = ".github/agent-runtime/review-response-publish.mjs"
 
 
-def test_the_two_paths_exclude_each_other() -> None:
-    assert "needs.gate.outputs.launcher != 'true'" in jobs()["respond"]["if"]
-    assert "needs.gate.outputs.launcher == 'true'" in jobs()["launch"]["if"]
-    assert jobs()["launch"]["needs"] == "gate"
-    for name in ("respond", "launch"):
-        assert "inputs.kill_switch" in jobs()[name]["if"]
-        assert "needs.gate.outputs.proceed == 'true'" in jobs()[name]["if"]
+def test_the_responders_job_runs_only_for_a_round_the_gate_passed() -> None:
+    launch = jobs()["launch"]
+    assert launch["needs"] == "gate"
+    assert "needs.gate.outputs.launcher == 'true'" in launch["if"]
+    assert "inputs.kill_switch" in launch["if"]
+    assert "needs.gate.outputs.proceed == 'true'" in launch["if"]
 
 
 def test_the_job_that_runs_the_responder_holds_no_write_credential() -> None:
@@ -977,9 +658,8 @@ def test_the_publish_job_checks_the_result_and_the_bundle_before_it_pushes_or_po
     assert f"node {PUBLISH_SCRIPT} push" in run
     assert '--work-list "$RUNNER_TEMP/review-response-trusted/work-list.json"' in run
     assert '--start "$START_HEAD"' in run
-    # The push alone takes the App's token; the claude-code-action path's push is not run.
+    # The push alone takes the App's token.
     assert lpush["env"]["GH_TOKEN"] == "${{ steps.app-token.outputs.token || github.token }}"
-    assert "needs.gate.outputs.launcher != 'true'" in step(publish, PUSH_STEP)["if"]
     assert names.index(LPUSH_STEP) < names.index("Start CI for the pushed commit")
     assert names.index(LPUSH_STEP) < names.index("Reply on findings and resolve the fixed ones")
     # A Launcher run that did not complete posts nothing but its own failure line.
@@ -988,7 +668,7 @@ def test_the_publish_job_checks_the_result_and_the_bundle_before_it_pushes_or_po
     assert publish["env"]["LAUNCH_RESULT"] == "${{ needs.launch.result }}"
     reply = step(publish, "Reply on findings and resolve the fixed ones")
     assert "review-response-stage/review-response.json" in reply["env"]["RESPONSE_FILE"]
-    assert reply["env"]["ROUND"] == "${{ steps.push.outputs.round || steps.lpush.outputs.round }}"
+    assert reply["env"]["ROUND"] == "${{ steps.lpush.outputs.round }}"
 
 
 def test_publish_rebuilds_the_work_list_itself_and_never_takes_the_launch_jobs_copy() -> None:
@@ -1055,7 +735,7 @@ def test_a_failed_rebuild_or_push_check_still_tells_the_pull_request() -> None:
 
 def test_ci_is_still_started_for_the_pushed_commit_and_the_app_path_ignores_it() -> None:
     ci = step(jobs()["publish"], "Start CI for the pushed commit")
-    assert ci["env"]["TIP"] == "${{ steps.push.outputs.tip || steps.lpush.outputs.tip }}"
+    assert ci["env"]["TIP"] == "${{ steps.lpush.outputs.tip }}"
     run = code(ci["run"])
     assert 'if [ -n "$APP_ID" ]' in run
     assert "ci_workflow is ignored: the GitHub App's token pushed, so CI starts on its own." in run
@@ -1071,10 +751,7 @@ def test_the_app_token_is_minted_only_when_there_is_a_bundle_to_push() -> None:
 
 def test_each_wired_cell_is_a_harness_the_gate_lets_through() -> None:
     gate = code(step(jobs()["gate"], "Check the harness, model, effort and credential")["run"])
-    assert "codex | gemini | antigravity) launcher=true" in gate
-    assert 'claude-code) launcher="${KIT_REPOSITORY:-false}"' in gate
-    path = code(step(jobs()["gate"], "Choose how the Review responder runs")["run"])
-    assert "cli/src/stage/review-response.mjs?ref=$GITHUB_SHA" in path
+    assert "claude-code | codex | gemini | antigravity) launcher=true" in gate
 
 
 def test_the_sandbox_inputs_default_to_the_kit_image_and_no_network() -> None:

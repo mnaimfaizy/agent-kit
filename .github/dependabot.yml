@@ -7,10 +7,6 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-    ignore:
-      # Pinned deliberately and asserted by the contract tests; bump by hand
-      # after reading the release notes (see CONTRIBUTING.md).
-      - dependency-name: anthropics/claude-code-action
 
   - package-ecosystem: npm
     directory: /

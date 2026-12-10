@@ -71,10 +71,8 @@ STAGE_LAUNCHER_DOCS = {
     "implement": "plan-implement-review.md#the-implementer-through-the-launcher",
     "review-response": "review-response.md#the-responder-through-the-launcher",
 }
-# A reusable workflow's check step: the harnesses it sends through the Launcher, and the one it runs on
-# claude-code-action outside the kit's own repository.
+# A reusable workflow's check step: the harnesses it sends through the Launcher.
 LAUNCHER_CASE = re.compile(r"^\s*([a-z0-9| -]+)\) launcher=true ;;$", re.MULTILINE)
-ACTION_CASE = re.compile(r'^\s*([a-z0-9-]+)\) launcher="\$\{KIT_REPOSITORY:-false\}" ;;$', re.MULTILINE)
 # The example Callers, whose jobs pass each Stage's settings as GitHub expressions.
 CALLERS = "examples/*-caller.yml"
 # The reusable workflows, whose check step fills an empty model with the harness's default.
@@ -470,12 +468,11 @@ def _harness_facts(sources: Sources) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _launcher_cases(sources: Sources, stage: str, wired: list[str]) -> tuple[list[str], list[str]]:
-    """The wired harnesses a Stage's reusable workflow sends through the Launcher, and those it does not.
+def _launcher_cases(sources: Sources, stage: str, wired: list[str]) -> list[str]:
+    """The wired harnesses a Stage's reusable workflow sends through the Launcher.
 
-    A workflow that decides per harness has a `case` with `<names>) launcher=true ;;` for the Launcher and
-    `<name>) launcher="${KIT_REPOSITORY:-false}" ;;` for `claude-code-action` (the Launcher only in the kit's
-    own repository). A workflow with no such lines runs every harness through the Launcher.
+    A workflow that decides per harness has a `case` with `<names>) launcher=true ;;`, which must name every
+    wired harness. A workflow with no such line runs every harness through the Launcher.
     """
     path = sources.root / ".github" / "workflows" / STAGE_WORKFLOWS[stage]
     label = path.relative_to(sources.root).as_posix()
@@ -483,15 +480,14 @@ def _launcher_cases(sources: Sources, stage: str, wired: list[str]) -> tuple[lis
         raise SystemExit(f"{label} is missing: the {stage} Stage's reusable workflow")
     text = path.read_text(encoding="utf-8")
     launcher = [name for names in LAUNCHER_CASE.findall(text) for name in re.split(r"\s*\|\s*", names.strip())]
-    action = ACTION_CASE.findall(text)
-    if not launcher and not action:
-        return wired, []
-    if sorted(launcher + action) != sorted(wired):
+    if not launcher:
+        return wired
+    if sorted(launcher) != sorted(wired):
         raise SystemExit(
-            f"{label}: its `launcher=` cases name {sorted(launcher + action)}, but {HARNESSES_FILE} wires"
+            f"{label}: its `launcher=true` case names {sorted(launcher)}, but {HARNESSES_FILE} wires"
             f" {sorted(wired)} for the {stage} Stage; make them agree"
         )
-    return [name for name in wired if name in launcher], [name for name in wired if name in action]
+    return [name for name in wired if name in launcher]
 
 
 def stage_harnesses(sources: Sources) -> str:
@@ -500,17 +496,16 @@ def stage_harnesses(sources: Sources) -> str:
     rows = []
     for stage in facts["stages"]:
         wired = [name for name, h in facts["harnesses"].items() if h["supportLevels"][stage]["wired"]]
-        launcher, action = _launcher_cases(sources, stage, wired)
+        launcher = _launcher_cases(sources, stage, wired)
         name = STAGE_LEVEL_NAMES.get(stage, stage)
         rows.append(
             [
                 f"[{name}]({STAGE_LAUNCHER_DOCS[stage]})",
                 _code(wired, "or"),
                 "every one" if launcher == wired else _code(launcher) if launcher else "none",
-                _code(action) if action else "none",
             ]
         )
-    return _table(["Stage", "Runs on", "Through the Launcher", "On `claude-code-action`"], rows)
+    return _table(["Stage", "Runs on", "Through the Launcher"], rows)
 
 
 # Each fact's name, as its markers spell it, and the function that writes its block.

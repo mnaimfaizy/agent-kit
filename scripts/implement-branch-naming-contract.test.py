@@ -14,7 +14,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 IMPLEMENT_WORKFLOW = ROOT / ".github" / "workflows" / "agent-implement-reusable.yml"
-AGENT_STEP = "Run implementer (Claude Code)"
 GUARD_STEP = "Check branch naming inputs"
 
 
@@ -23,10 +22,6 @@ def workflow() -> dict:
     # PyYAML reads the bare `on:` key as the boolean True.
     data["on"] = data.pop(True)
     return data
-
-
-def implement_steps() -> list[dict]:
-    return workflow()["jobs"]["implement"]["steps"]
 
 
 def implement_inputs() -> dict:
@@ -51,18 +46,14 @@ def test_caller_can_set_branch_name_template_defaulting_to_action_naming() -> No
     assert inputs["branch_name_template"]["default"] == ""
 
 
-def test_agent_step_takes_branch_naming_from_caller_inputs() -> None:
-    action_inputs = step(AGENT_STEP)["with"]
-    # The prefix as the guardrail filled in and checked it.
-    assert action_inputs["branch_prefix"] == "${{ needs.prepare.outputs.branch_prefix }}"
-    assert action_inputs["branch_name_template"] == "${{ inputs.branch_name_template }}"
+def test_the_branch_step_takes_the_template_from_the_caller() -> None:
+    assert step("Name the branch")["env"]["BRANCH_NAME_TEMPLATE"] == "${{ inputs.branch_name_template }}"
 
 
 def test_guardrail_runs_before_the_agent() -> None:
-    # In the prepare job, which both paths' agent jobs need.
+    # In the prepare job, which the agent's job needs.
     jobs = workflow()["jobs"]
     assert GUARD_STEP in [s.get("name") for s in jobs["prepare"]["steps"]]
-    assert jobs["implement"]["needs"] == "prepare"
     assert jobs["launch"]["needs"] == "prepare"
 
 
@@ -225,7 +216,7 @@ def test_guardrail_refuses_characters_the_action_rejects() -> None:
 if __name__ == "__main__":
     test_caller_can_set_branch_prefix_defaulting_to_the_harness()
     test_caller_can_set_branch_name_template_defaulting_to_action_naming()
-    test_agent_step_takes_branch_naming_from_caller_inputs()
+    test_the_branch_step_takes_the_template_from_the_caller()
     test_guardrail_runs_before_the_agent()
     test_guardrail_reads_inputs_only_through_env()
     test_guardrail_accepts_the_defaults()

@@ -26,40 +26,9 @@ const SETTINGS_PATH = ".github/agent-runtime/read-confinement.settings.json";
 // The hook runs from a read-only copy outside the workspace: a copy in the
 // workspace is one an agent holding Write could replace mid-session.
 const STAGED_DIR = "$RUNNER_TEMP/read-confinement";
-const STAGED_SETTINGS = "${{ runner.temp }}/read-confinement/read-confinement.settings.json";
-const STAGE_STEP = "Stage read-confinement hook outside the workspace";
-const VERIFY_STEP = "Verify read-confinement hook unchanged";
 // A hook that crashes is a non-blocking error, not a deny, so the settings run
 // it with `|| exit 2`: any failure to decide blocks the call.
 const FAIL_CLOSED = " || exit 2";
-
-// `publish` is the first later step that sends agent output anywhere or runs
-// agent-written code; the digest check must run before it. `denyRuntimeEdits`
-// marks agents that hold Write but have no reason to edit .github/agent-runtime;
-// the implementer may be asked to change it, and runs the staged copy anyway.
-const CONFINED_AGENT_STEPS = [
-  {
-    workflow: "agent-plan-reusable.yml",
-    step: "Run planner (Claude Code)",
-    publish: "Post trusted plan comment",
-    denyRuntimeEdits: true,
-  },
-  {
-    workflow: "agent-implement-reusable.yml",
-    step: "Run implementer (Claude Code)",
-    publish: "Run caller-owned verify commands",
-    denyRuntimeEdits: false,
-    // Also registers the pre-push guard; see implementer-push-guard-contract.
-    settings: "implementer.settings.json",
-  },
-  {
-    workflow: "agent-review-reusable.yml",
-    step: "Run code review (Claude Code)",
-    denyRuntimeEdits: false,
-  },
-  // The static security audit runs on the Launcher, whose sandbox is the
-  // boundary, so it has no hook to load (ADR 0055).
-];
 
 const RESTORE_STEPS = [
   {
@@ -410,65 +379,6 @@ describe("agent read-confinement hook contract", () => {
       const result = run({ tool_name: "Read", tool_input: { file_path: "README.md" } });
       assert.equal(result.status, 2, "a crashing hook must exit 2, which blocks the call");
     });
-  });
-
-  it("loads the staged hook into every confined agent step", () => {
-    for (const { workflow: name, step, settings } of CONFINED_AGENT_STEPS) {
-      const agent = namedStep(workflow(name), step);
-      const staged = settings
-        ? STAGED_SETTINGS.replace("read-confinement.settings.json", settings)
-        : STAGED_SETTINGS;
-      assert.ok(
-        agent.includes(`settings: ${staged}\n`),
-        `${step} must pass the staged read-confinement settings`,
-      );
-    }
-  });
-
-  it("stages the hook read-only outside the workspace and checks it after the agent", () => {
-    for (const { workflow: name, step, publish } of CONFINED_AGENT_STEPS) {
-      const yml = workflow(name);
-      const stage = namedStep(yml, STAGE_STEP);
-      assert.match(stage, /id: confine\n/);
-      assert.ok(stage.includes(`STAGED="${STAGED_DIR}"`), `${name}: stage to ${STAGED_DIR}`);
-      assert.ok(
-        stage.includes(`grep -qF '${STAGED_DIR}/confine-reads-to-workspace.mjs\\"${FAIL_CLOSED}'`),
-        `${name}: refuse settings that run the hook from the workspace or fail open`,
-      );
-      assert.ok(stage.includes('chmod 444 "$STAGED"/*'), `${name}: stage read-only`);
-      assert.match(stage, /hook_sha256=/);
-      // A copy that cannot run decides nothing: show the staged hook refuses an
-      // out-of-tree read before any agent relies on it.
-      const probe = stage.indexOf('| node "$STAGED/confine-reads-to-workspace.mjs"');
-      assert.ok(probe > stage.indexOf("chmod 444"), `${name}: probe the staged hook`);
-      assert.ok(stage.includes("/proc/self/environ"), `${name}: probe an out-of-tree read`);
-      assert.ok(stage.includes(`'"permissionDecision":"deny"'`), `${name}: require a deny`);
-
-      const verify = namedStep(yml, VERIFY_STEP);
-      assert.match(verify, /steps\.confine\.outputs\.hook_sha256/);
-      assert.match(verify, /exit 1/);
-
-      const at = (s) => yml.indexOf(`- name: ${s}\n`);
-      assert.ok(at(STAGE_STEP) < at(step), `${name}: stage before the agent`);
-      assert.ok(at(step) < at(VERIFY_STEP), `${name}: verify after the agent`);
-      if (publish) {
-        assert.ok(at(VERIFY_STEP) < at(publish), `${name}: verify before ${publish}`);
-      }
-    }
-  });
-
-  it("denies .git reads to every confined agent, and runtime edits where none is needed", () => {
-    for (const { workflow: name, step, denyRuntimeEdits } of CONFINED_AGENT_STEPS) {
-      const agent = namedStep(workflow(name), step);
-      const denied = agent.split('--disallowedTools "')[1].split('"')[0].split(",");
-      assert.ok(denied.includes("Read(./.git/**)"), `${name}: deny .git reads`);
-      if (denyRuntimeEdits) {
-        assert.ok(
-          denied.includes("Edit(./.github/agent-runtime/**)"),
-          `${name}: an agent holding Write must not edit .github/agent-runtime`,
-        );
-      }
-    }
   });
 
   it("restores the hook from the base before an untrusted-code agent runs", () => {

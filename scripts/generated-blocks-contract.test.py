@@ -179,7 +179,7 @@ def test_the_support_level_block_holds_every_pair() -> None:
 
 def test_the_stage_harness_block_holds_each_wired_harness() -> None:
     rows = {
-        line.split("|")[1].strip(): [cell.strip() for cell in line.split("|")[2:5]]
+        line.split("|")[1].strip(): [cell.strip() for cell in line.split("|")[2:4]]
         for line in block(STAGE_HARNESSES_BLOCK, "docs/harnesses.md").splitlines()
         if line.startswith("| [")
     }
@@ -195,8 +195,8 @@ def test_the_stage_harness_block_holds_each_wired_harness() -> None:
         next(row for name, row in rows.items() if name.startswith("[static security audit]")),
     )
     # Both security Stages run every harness of theirs on the Launcher.
-    assert deep_scan[1:] == ["every one", "none"], deep_scan
-    assert audit[1:] == ["every one", "none"], audit
+    assert deep_scan[1:] == ["every one"], deep_scan
+    assert audit[1:] == ["every one"], audit
 
 
 def test_a_harness_wired_without_regenerating_fails() -> None:
@@ -223,7 +223,7 @@ def test_a_workflow_launcher_case_that_disagrees_with_wired_fails_and_is_named()
         result = check(root)
 
     assert result.returncode == 1, f"--check passed on a workflow that disagrees with wired: {result.stdout}"
-    assert f"{PLAN_WORKFLOW.as_posix()}: its `launcher=` cases name" in result.stderr, result.stderr
+    assert f"{PLAN_WORKFLOW.as_posix()}: its `launcher=true` case names" in result.stderr, result.stderr
 
 
 def test_a_changed_init_label_without_regenerating_fails() -> None:

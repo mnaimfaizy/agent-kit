@@ -40,12 +40,9 @@ def uses(job: dict) -> list[str]:
     return [s["uses"].split("@")[0] for s in job["steps"] if "uses" in s]
 
 
-def test_the_two_paths_exclude_each_other() -> None:
-    assert f"{PATH} != 'true'" in jobs()["implement"]["if"]
+def test_the_agents_jobs_run_only_on_the_launcher() -> None:
     assert f"{PATH} == 'true'" in jobs()["launch"]["if"]
     assert f"{PATH} == 'true'" in jobs()["publish"]["if"]
-    for name in ("open-pr", "keep-draft"):
-        assert "needs.implement." in jobs()[name]["if"], name
 
 
 def test_the_job_that_runs_the_agent_holds_no_write_credential() -> None:
@@ -99,10 +96,10 @@ def test_the_publish_job_runs_trusted_code_alone_and_only_after_a_result() -> No
 def test_verify_runs_the_pushed_commit_with_no_write_credential() -> None:
     verify = jobs()["verify"]
     assert verify["permissions"] == {"contents": "read", "packages": "read"}
-    assert verify["needs"] == ["prepare", "implement", "publish"]
+    assert verify["needs"] == ["prepare", "publish"]
     assert "needs.publish.result == 'success'" in verify["if"]
     ref = verify["steps"][0]["with"]["ref"]
-    assert ref == "${{ needs.publish.outputs.sha || needs.implement.outputs.branch }}"
+    assert ref == "${{ needs.publish.outputs.sha }}"
 
 
 def test_the_verify_job_outlasts_the_limits_of_its_run() -> None:
@@ -189,10 +186,6 @@ def test_the_status_comment_carries_no_agent_text() -> None:
 def test_no_launcher_run_script_interpolates_an_expression() -> None:
     for name in ("prepare", "launch", "publish", "verify", "draft-pr", "report"):
         for s in jobs()[name]["steps"]:
-            # The claude-code-action path's setup step runs the Caller's block.
-            if s.get("run") == "${{ inputs.setup_commands }}":
-                assert "launcher != 'true'" in s["if"], name
-                continue
             assert "${{" not in s.get("run", ""), (name, s.get("name"))
 
 
@@ -226,7 +219,7 @@ def test_every_plan_extraction_undoes_the_publish_steps_escapes() -> None:
         for s in job["steps"]
         if s.get("name") == "Extract verified plan only from trusted marker + author"
     ]
-    assert len(extracts) == 2
+    assert len(extracts) == 1
     # The review reads the same comment for its Spec source.
     review = yaml.safe_load((WORKFLOW.parent / "agent-review-reusable.yml").read_text("utf-8"))
     extracts.append(step(review["jobs"]["review"], "Build review brief"))
@@ -249,7 +242,7 @@ def test_every_plan_extraction_undoes_the_publish_steps_escapes() -> None:
         assert out == f"{marker}\n{text}\n"
 
 
-def test_each_implement_route_requires_a_plan_newer_than_trusted_questions() -> None:
+def test_the_implementer_requires_a_plan_newer_than_trusted_questions() -> None:
     marker = "<!-- custom plan -->"
     questions = "<!-- agent-kit-plan-questions -->\n\n## Agent plan: questions\n\nWhich target?"
 
@@ -263,19 +256,18 @@ def test_each_implement_route_requires_a_plan_newer_than_trusted_questions() -> 
         ([old, comment(questions, "reporter")], old["body"] + "\n"),
         ([old, comment(questions), fresh], fresh["body"] + "\n"),
     ]
-    for name in ("implement", "launch"):
-        extract = step(jobs()[name], "Extract verified plan only from trusted marker + author")
-        program = re.search(r"""--arg marker "\$MARKER" '(.*?)'\)""", extract["run"], re.DOTALL)
-        assert program
-        for comments, expected in cases:
-            result = subprocess.run(
-                ["jq", "-s", "-r", "--arg", "author", "bot", "--arg", "marker", marker, program[1]],
-                input="\n".join(json.dumps([item]) for item in comments),
-                capture_output=True,
-                encoding="utf-8",
-                check=True,
-            )
-            assert result.stdout == expected
+    extract = step(jobs()["launch"], "Extract verified plan only from trusted marker + author")
+    program = re.search(r"""--arg marker "\$MARKER" '(.*?)'\)""", extract["run"], re.DOTALL)
+    assert program
+    for comments, expected in cases:
+        result = subprocess.run(
+            ["jq", "-s", "-r", "--arg", "author", "bot", "--arg", "marker", marker, program[1]],
+            input="\n".join(json.dumps([item]) for item in comments),
+            capture_output=True,
+            encoding="utf-8",
+            check=True,
+        )
+        assert result.stdout == expected
 
 
 def inputs() -> dict:
@@ -335,11 +327,10 @@ def test_verify_runs_in_the_sandbox_with_no_agent() -> None:
     assert "--verify-commands" in run["run"] and "--brief" not in run["run"]
     assert "secrets." not in str(verify)
     assert "anthropics/claude-code-action" not in uses(verify)
-    # On the Launcher's path nothing of the Caller's runs on the runner.
+    # Nothing of the Caller's runs on the runner.
     for s in verify["steps"]:
-        if s.get("name", "").startswith("Run caller-owned"):
-            assert "needs.prepare.outputs.launcher != 'true'" in s["if"], s["name"]
-        elif "uses" not in s or "setup-node" in s["uses"]:
+        assert s.get("name", "") != "Run caller-owned verify commands"
+        if "uses" not in s or "setup-node" in s["uses"]:
             assert "needs.prepare.outputs.launcher == 'true'" in s["if"], s["name"]
     # The same pinned runtime and CLI as the implementer's job.
     for name in (

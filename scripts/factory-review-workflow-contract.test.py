@@ -5,12 +5,11 @@
   jobs that hold `statuses: write` and run no agent, and the reusable's own
   jobs are granted no more than they ask for;
 - the reusable takes the Factory only behind an input that is off by default,
-  so a run without it keeps today's steps (its own contract suites,
+  so a run without it keeps the reusable's own steps (pinned by
   review-launcher-workflow-contract.test.py and
-  review-report-workflow-contract.test.py, pass unchanged);
-- with the input on, a harness on claude-code-action is refused before the agent
-  starts, the reviewer is told the merge gate reads its result, and the publish
-  job passes `--factory`, so the Review report says the merge gate decides. The
+  review-report-workflow-contract.test.py);
+- with the input on, the reviewer is told the merge gate reads its result, and
+  the publish job passes `--factory`, so the Review report says the merge gate decides. The
   severity rule is the Launcher's, in every review's brief (ADR 0054).
 
 Two seams: each workflow parsed as YAML, and a step's own script run under bash.
@@ -31,7 +30,6 @@ REUSABLE = WORKFLOWS / "agent-review-reusable.yml"
 BLUEPRINT = ROOT / "examples" / "factory" / "factory-review.yml"
 DOGFOOD = WORKFLOWS / "factory-review.yml"
 CLI_PACKAGE = ROOT / "cli" / "package.json"
-SETTINGS = "Check the harness, model, effort and credential"
 BRIEF = "Build review brief"
 PUBLISH = "Publish the review"
 WRITERS = {"start", "check"}
@@ -119,38 +117,6 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs_in_them(
             checkout = doc["jobs"][name]["steps"][0]
             assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
             assert checkout["with"]["persist-credentials"] is False
-
-
-REFUSE = "Refuse a Factory review off the Launcher"
-
-
-def test_a_factory_review_off_the_launcher_is_refused_before_the_agent_starts() -> None:
-    refuse = step(REFUSE)
-    # It runs only for the Factory, once the gate passed and the path is not the Launcher.
-    assert "inputs.factory" in refuse["if"]
-    assert "steps.path.outputs.launcher != 'true'" in refuse["if"]
-    assert "steps.gate.outputs.proceed == 'true'" in refuse["if"]
-    assert "${{" not in refuse["run"]
-    r = subprocess.run(
-        [bash(), "-c", refuse["run"]],
-        env={**os.environ, "HARNESS": "claude-code"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert r.returncode == 1 and "Factory review needs the Launcher" in r.stdout
-    # The one reachable case: the kit's own claude-code review while the trusted commit has no
-    # review Stage. The message says so and does not call claude-code itself refused.
-    assert "trusted commit has no review Stage" in r.stdout
-    assert "set AGENT_KIT_REVIEW_HARNESS to codex, gemini or antigravity" in r.stdout
-    assert "or cursor" not in r.stdout
-    # It comes after the path is chosen and before the brief, the threads and every agent step.
-    names = [s.get("name") for s in load(REUSABLE)["jobs"]["review"]["steps"]]
-    assert names.index("Choose how the reviewer runs") < names.index(REFUSE)
-    assert names.index(REFUSE) < names.index(BRIEF) < names.index("Run code review (Claude Code)")
-    # The settings step is the one stage-settings-contract.test.py pins.
-    # The one addition (#679): it reads whether this is the Factory's review, to pick the Launcher.
-    assert step(SETTINGS)["env"]["FACTORY"] == "${{ inputs.factory }}"
 
 
 def test_the_factory_review_caller_defaults_to_claude_code() -> None:

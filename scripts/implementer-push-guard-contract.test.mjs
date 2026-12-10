@@ -100,28 +100,6 @@ describe("implementer push guard contract", () => {
     }
   });
 
-  it("refuses the kit-owned .github/ paths in the edit denies, the prompt and the post-agent check too", () => {
-    const yml = readRepo(".github", "workflows", "agent-implement-reusable.yml");
-    const kitOwned = readRepo("kit-owned-paths.txt")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.startsWith(".github/") && line.endsWith("/"))
-      .map((line) => line.slice(".github/".length, -1));
-    assert.ok(kitOwned.includes("agent-factory"), "kit-owned-paths.txt lists agent-factory");
-    const denied = yml.split('--disallowedTools "')[1].split('"')[0].split(",");
-    const prompt = yml.split('--append-system-prompt "')[1].split('"')[0];
-    const grep = yml.match(/grep -qE '\^\\\.github\/\(([^)]*)\)\/'/)?.[1].split("|") ?? [];
-    for (const dir of ["workflows", "actions", ...kitOwned]) {
-      assert.ok(denied.includes(`Edit(./.github/${dir}/**)`), `deny edits under .github/${dir}`);
-      assert.match(
-        prompt,
-        new RegExp(`\\.github/${dir}(?![\\w-])`),
-        `the prompt names .github/${dir}`,
-      );
-      assert.ok(grep.includes(dir), `the post-agent check covers ${dir}`);
-    }
-  });
-
   it("allows a push that changes neither", () => {
     const files = [
       "src/a.ts",
@@ -140,7 +118,7 @@ describe("implementer push guard contract", () => {
     assert.match(reason ?? "", /could not list/);
   });
 
-  it("is registered for Bash beside the read-confinement hook, and staged", () => {
+  it("is registered for Bash beside the read-confinement hook", () => {
     const settings = JSON.parse(readRepo(".github/agent-runtime/implementer.settings.json"));
     const groups = settings.hooks?.PreToolUse ?? [];
     const byMatcher = Object.fromEntries(
@@ -159,40 +137,5 @@ describe("implementer push guard contract", () => {
     assert.deepEqual(byMatcher["Read|Grep|Glob"], [
       'node "$RUNNER_TEMP/read-confinement/confine-reads-to-workspace.mjs" || exit 2',
     ]);
-
-    const implement = readRepo(".github/workflows/agent-implement-reusable.yml");
-    assert.ok(
-      implement.includes(
-        "settings: ${{ runner.temp }}/read-confinement/implementer.settings.json\n",
-      ),
-      "the implementer must load the staged implementer settings",
-    );
-    for (const file of [
-      "guard-implementer-push.mjs",
-      "implementer.settings.json",
-      "push-guard-base",
-    ]) {
-      assert.ok(implement.includes(file), `staging must include ${file}`);
-    }
-    // The staged guard must be shown to refuse a chained push before the agent
-    // starts: a copy that cannot run guards nothing.
-    assert.ok(
-      implement.includes('| node "$STAGED/guard-implementer-push.mjs"'),
-      "staging must probe the staged push guard",
-    );
-    assert.ok(
-      implement.includes(
-        `grep -qF '$RUNNER_TEMP/read-confinement/guard-implementer-push.mjs\\" || exit 2'`,
-      ),
-      "staging must refuse settings that run the push guard fail-open",
-    );
-  });
-
-  it("denies the implementer file edits under workflows and local actions", () => {
-    const implement = readRepo(".github/workflows/agent-implement-reusable.yml");
-    const denied = implement.split('--disallowedTools "')[1].split('"')[0].split(",");
-    for (const rule of ["Edit(./.github/workflows/**)", "Edit(./.github/actions/**)"]) {
-      assert.ok(denied.includes(rule), `${rule} not denied`);
-    }
   });
 });

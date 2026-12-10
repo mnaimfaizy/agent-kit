@@ -140,23 +140,20 @@ def minting_jobs(workflow: dict) -> list[str]:
     ]
 
 
-# The jobs the reusable had before the Factory. A literal list, so the test reads no git history.
-JOBS_BEFORE_THE_FACTORY = [
+# The reusable's own jobs. A literal list, so the test reads no git history.
+JOBS_WITHOUT_THE_FACTORY = [
     "prepare",
-    "implement",
     "launch",
     "publish",
     "verify",
-    "open-pr",
     "draft-pr",
     "report",
-    "keep-draft",
     "consume-label",
 ]
 
 
 def test_the_factory_adds_steps_and_no_job() -> None:
-    assert list(jobs()) == JOBS_BEFORE_THE_FACTORY, "agent-pipeline-contract holds the job set"
+    assert list(jobs()) == JOBS_WITHOUT_THE_FACTORY, "agent-pipeline-contract holds the job set"
 
 
 def test_only_the_publish_job_holds_the_app_token_in_a_factory_run() -> None:
@@ -443,15 +440,6 @@ def test_the_factory_settings_are_checked_before_any_agent_starts() -> None:
         assert bad.returncode == 1 and said in bad.stdout, (extra, bad.stdout)
     missing = run_settings({}, bundle=False)
     assert missing.returncode == 1 and "sweep.mjs is missing" in missing.stdout
-
-
-def test_the_factory_keeps_a_consumer_on_claude_code_on_the_launcher() -> None:
-    # The settings step's env is held by stage-settings-contract: the Factory touches the next step.
-    assert "FACTORY" not in step("prepare", "Check the harness, model, effort and credential")["env"]
-    choose = step("prepare", "Choose how the implementer runs")
-    assert choose["env"]["FACTORY"] == "${{ inputs.factory }}"
-    assert 'if [ "${FACTORY:-false}" = true ]; then LAUNCHER=true; fi' in choose["run"]
-    assert '[ "${FACTORY:-false}" != true ]' in choose["run"], "never demoted to claude-code-action"
 
 
 def run_brief(factory: str) -> str:
