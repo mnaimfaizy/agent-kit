@@ -57,7 +57,7 @@ Every failure is **one failed [Attempt](attempts.md)**, counted with the task's 
 | The tests     | the Caller's `test_command`                                      | The resolver takes the repository's own                            |
 | The toolchain | the Caller's `setup_commands`, `setup_registries`, `setup_paths` | None                                                               |
 
-**The skill must be committed on your default branch** at `skill_dir`: install it in the repository (not with `-g`) with `npx skills add mnaimfaizy/agent-kit#<tag> --skill resolve-merge-conflicts` ([installing skills](../install-skills.md)) and commit it. Without it every run fails.
+**The skill must be committed on your default branch** at `skill_dir`. It is a Kit-owned path, so [`init --factory`](setup.md#agent-kit-init---factory) copies it there with the rest. Without it every run fails.
 
 The push uses the Factory's [GitHub App](setup.md), as the build's does. The Caller is `.github/workflows/factory-resolve.yml`, which `init --factory` writes and [`doctor`](doctor.md) expects.
 
