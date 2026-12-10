@@ -66,7 +66,7 @@ A `pr` audit places every finding: `Introduced: yes` means the pull request made
 
 **The Fix pass** runs after the audit, in the same sandbox and within the same wall clock and token cap (Claude Code's turn limit applies to it afresh), and only when every Introduced finding is a plain `yes` and no finding is `unsure`. It starts from a fresh copy of the head, fixes the `yes` findings alone and writes one commit with a fixed message. Only that patch leaves the sandbox. A Fix pass that fails, reaches a limit or changes nothing leaves no patch, and the audit's report is filed as usual.
 
-**It is off for a harness** until a recorded run of the Fix pass on it is cited in the [Support Level table](harnesses.md#support-levels). None is cited yet, so in a Consumer's repository an Introduced finding holds, and the run summary says `Fix pass: off`. A Proving run has it on.
+**It is off for a harness** until a recorded run of the Fix pass on it is cited: a `fixPass` field linking that run, on the harness's security audit cell of the [Support Level table](harnesses.md#support-levels). None is cited yet, so in a Consumer's repository an Introduced finding holds, and the run summary says `Fix pass: off`. A Proving run has it on.
 
 **The verdict** is a trusted script's, from the report and the patch, never the agent's word. It is the reusable's `result` output on a `pr` audit:
 
@@ -76,6 +76,8 @@ A `pr` audit places every finding: `Introduced: yes` means the pull request made
 | `fixed`   | The Fix pass left a patch for the Introduced findings, and it touches ordinary paths only. Nothing in this run proves the patch closes them.                                                                                                                   |
 | `suggest` | The patch touches a power path: workflows, local actions, the kit's runtime files, a harness's config or instruction files, the audit's skill (under the folder it is linked from too) and prompt, or the threat model. Such a patch is for a person to apply. |
 | `held`    | Anything else: an `unsure` finding, an Introduced finding with no patch, a patch that touches the findings ledger or is not the one commit asked for, a report whose finding count is missing or does not add up, or a run that did not complete.              |
+
+Which paths are power paths is decided by `.github/agent-runtime/security-fix.mjs`, on top of the protected-path lists implement and Review response already use.
 
 On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day. **Nothing pushes it yet**, and nothing posts it as suggestions: both are for a later release.
 
@@ -93,7 +95,7 @@ Once its push has succeeded, and only then, the push step:
 2. adds the line `- **Fixed:** before merge, by the Fix pass` under each `- **Introduced:** yes` line;
 3. writes the description back.
 
-A push that fails, or never happens, leaves the draft unmarked. No push step exists yet.
+A push that fails, or never happens, leaves the draft unmarked. A successful push still does not show that the patch covers every Introduced finding: `fixed` is a verdict on the patch's paths and shape, and the audit of the pushed head is what shows the findings are gone. No push step exists yet.
 
 Without the verdict's three files on the trusted commit (**Files to copy**, above), there is no Fix pass and no placing: any finding is `held`.
 
