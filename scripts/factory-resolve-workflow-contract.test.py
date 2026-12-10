@@ -34,7 +34,7 @@ CHECK = "Check the resolution"
 MINT = "Mint the GitHub App token"
 PUSH = "Push the resolved head"
 LAUNCH = "Run the resolver (agent-kit stage resolve)"
-FAILED = "Note the failed resolution"
+FAILED = "Note why nothing was pushed"
 
 
 def load(path: Path) -> dict:
@@ -144,6 +144,17 @@ def test_the_allowed_paths_are_handed_over_before_the_agent_starts() -> None:
     assert "Hand over the Allowed paths" in names("target")
     assert jobs()["resolve"]["needs"] == "target"
     assert "$RUNNER_TEMP/resolve-plan/allowed-paths.txt" in step("publish", CHECK)["run"]
+
+
+def test_the_answers_to_a_conflict_request_are_handed_over_with_the_allowed_paths() -> None:
+    handed = step("target", "Hand over the Allowed paths")["with"]["path"].split()
+    assert " ".join(handed) == ("${{ runner.temp }}/allowed-paths.txt ${{ runner.temp }}/resolve-answers.md")
+
+
+def test_a_run_that_asks_a_person_mints_no_token_and_posts_its_note() -> None:
+    # `ending=question` is not `ok`, so no token and no push; the note step posts what the check wrote.
+    assert step("publish", PUSH)["if"] == "steps.check.outputs.ending == 'ok'"
+    assert step("publish", FAILED)["env"]["NOTE"] == "${{ steps.check.outputs.note }}"
 
 
 def test_a_run_with_nothing_to_publish_notes_the_failed_attempt() -> None:

@@ -7,37 +7,50 @@
 //   resolve-target  --issue <n> --paths-out <file>
 //                   the task's open pull request, its base branch's tip and the
 //                   plan's Allowed paths. Prints `pr_number=`, `branch=`,
-//                   `head_sha=`, `base_ref=`, `base_sha=`.
+//                   `head_sha=`, `base_ref=`, `base_sha=`. Beside `--paths-out` it
+//                   writes `resolve-answers.md`: a person's answers to the task's
+//                   `conflict` Decision Request, or nothing.
 //   resolve-prepare --issue <n> --pr <n> --base <sha> --base-ref <b> --branch <b>
 //                   --paths <file> --skill-dir <dir> --out <dir> [--test-command <command>]
-//                   writes what `agent-kit stage resolve` is given: `brief.md`, and in
-//                   `inputs/` the merge to resolve (held to the Allowed paths), the
-//                   skill's files and the test command.
+//                   writes what `agent-kit stage resolve` is given: `brief.md` (with the
+//                   answers beside `--paths`, if there are any), and in `inputs/`
+//                   the merge to resolve (held to the Allowed paths), the skill's
+//                   files and the test command.
 //   resolve-check   --claim <nonce> --attempt <n> --head <sha> --base <sha>
 //                   --base-ref <b> --branch <b> --paths <file> --bundle <file>
 //                   --result <file> --skill-dir <dir> --comment-out <file>
 //                   accepts the agent's merge only as one commit of the two sides,
 //                   with every change conflicted or listed and inside the Allowed
 //                   paths, and makes the real merge commit. Prints `ending=ok` and
-//                   `commit=`, or `ending=failed` and `note=` (base64).
+//                   `commit=`, or `ending=failed` and `note=` (base64). A
+//                   `needs-decision` or `wider-paths` result is `ending=question`,
+//                   and its `note=` is the Decision Request: nothing is pushed.
 //   resolve-push    --issue <n> --pr <n> --claim <nonce> --attempt <n> --branch <b>
 //                   --head <sha> --base <sha> --commit <sha> --comment <file>
 //                   notes the new head on the issue, pushes it with the App's
 //                   token (APP_TOKEN, git alone), and comments on the pull request.
 //   resolve-failed  --issue <n> --claim <nonce> --attempt <n> [--note <base64>]
-//                   the note of a run that pushed nothing: one failed Attempt.
+//                   posts the note of a run that pushed nothing: the Decision Request
+//                   of one that asked, else one failed Attempt.
 // Exit 2 is a usage error.
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { STAGE_REPO, STAGE_SHA } from "../checks/stage-check.mjs";
+import { latestDecisionRequest, readAnswers } from "../decision/answers.mjs";
+import { renderConflictAnswers, renderConflictRequest } from "../decision/conflict.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { guardedTouched } from "../gate/guarded.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { newestBuildPull } from "../review/command.mjs";
 import { postNote } from "../security/publish.mjs";
-import { renderResolvedNote, renderResolveFailure } from "../sweep/resolve-notes.mjs";
+import {
+  renderResolvedNote,
+  renderResolveFailure,
+  resolvedNotes,
+} from "../sweep/resolve-notes.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
+import { MAX_REQUEST_PATHS, parseWiderPathsRequest, renderWiderPathsRequest } from "./notes.mjs";
 
 /** The skill's files the Launcher's resolve Stage takes as inputs (cli/src/stage/resolve-conflicts.mjs). */
 const RESOLVE_SKILL_FILES = Object.freeze(["SKILL.md", "RESULT.md", "resolve.mjs", "result.mjs"]);
@@ -76,6 +89,10 @@ const RESOLVE_REF = /^[A-Za-z0-9._/-]+$/;
 const RESOLVE_CLAIM = /^[A-Za-z0-9._:+-]+$/;
 const RESOLVE_MARKER_LINE = /^(<{7}|>{7})( |$)/gm;
 const RESOLVE_LISTED = 15;
+/** The results that ask a person, each of which committed nothing. */
+const RESOLVE_QUESTIONS = new Set(["needs-decision", "wider-paths"]);
+/** Where the answers sit: beside the Allowed paths, which are handed between the jobs. */
+const resolveAnswersFile = (paths) => paths.replace(/[^/]*$/, "resolve-answers.md");
 /** The identity of the commits these steps make: the Workflow engine's. */
 const RESOLVE_IDENTITY = [
   "-c",
@@ -120,6 +137,19 @@ const resolveLines = (data) =>
 
 const resolveError = (error) => String(error.message).replace(/\s+/g, " ");
 
+/**
+ * The answered block of the task's `conflict` request, or "" when there is none to carry: no
+ * such request, an answer missing, or a resolution pushed since it was asked.
+ */
+function resolveAnswers(tracker, comments, isEngine) {
+  const request = latestDecisionRequest(comments, isEngine);
+  if (!request?.kinds.includes("conflict")) return "";
+  if (resolvedNotes(comments.slice(request.index + 1), isEngine).length) return "";
+  const authors = [...new Set(comments.map((c) => c.author).filter((a) => a && !isEngine(a)))];
+  const answered = readAnswers(comments, { isEngine, writers: tracker.readWriters(authors) });
+  return answered.status === "answered" ? `${renderConflictAnswers(answered)}\n` : "";
+}
+
 export function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, err, tracker }) {
   const a = resolveArgs(args, { issue: /^[1-9][0-9]*$/, "paths-out": /./ });
   const repo = env.GITHUB_REPOSITORY ?? "";
@@ -154,13 +184,16 @@ export function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, 
         .replace(/\[bot\]$/, "")
         .toLowerCase();
     const read = tracker ?? createGithubTracker({ gh, repo });
-    const plan = latestPlan(read.readComments(issue), (login) => bare(login) === bare(identity));
+    const isEngine = (login) => bare(login) === bare(identity);
+    const comments = read.readComments(issue);
+    const plan = latestPlan(comments, isEngine);
     const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
     if (!checked?.ok) {
       err("::error title=No verified plan::The issue has no valid plan comment of the engine's.");
       return 1;
     }
     writeFile(a.values["paths-out"], `${checked.header.allowed_paths.join("\n")}\n`);
+    writeFile(resolveAnswersFile(a.values["paths-out"]), resolveAnswers(read, comments, isEngine));
     appendOutput(`pr_number=${Number(pull.number)}`);
     appendOutput(`branch=${branch}`);
     appendOutput(`head_sha=${pull.head.sha}`);
@@ -223,10 +256,9 @@ export function runResolvePrepare({ readFile, writeFile, makeDir, args, out, err
     writeFile(`${inputs}/resolve-task.json`, `${JSON.stringify(task)}\n`);
     const test = (a.option("test-command") ?? "").trim().replaceAll("\r\n", "\n");
     if (test) writeFile(`${inputs}/verify.sh`, `set -eo pipefail\n${test}\n`);
-    writeFile(
-      `${v.out}/brief.md`,
-      renderResolveBrief({ issue: v.issue, pull: v.pr, baseRef: v["base-ref"] }),
-    );
+    const brief = renderResolveBrief({ issue: v.issue, pull: v.pr, baseRef: v["base-ref"] });
+    const answers = String(readFile(resolveAnswersFile(v.paths)) ?? "");
+    writeFile(`${v.out}/brief.md`, answers ? `${brief}\n${answers}` : brief);
     out(`Prepared the Conflict resolution of pull request #${v.pr}.`);
     return 0;
   } catch (error) {
@@ -235,14 +267,32 @@ export function runResolvePrepare({ readFile, writeFile, makeDir, args, out, err
   }
 }
 
-/** The Stage result, when it is a resolved one. */
-function resolvedResult(data) {
+/** The Stage result as an object, or null when the file is not one. */
+function resolveResult(data) {
   try {
     const value = JSON.parse(Buffer.from(data).toString("utf8"));
-    return value?.result === "resolved" && Array.isArray(value.outside) ? value : null;
+    return value !== null && typeof value === "object" ? value : null;
   } catch {
     return null;
   }
+}
+
+/** The Wider-paths request of a `wider-paths` result, or `{ error }`. */
+function resolveWiderRequest({ claim, attempt, currentPaths, result }) {
+  const wanted = result.paths.slice(0, MAX_REQUEST_PATHS);
+  const block = JSON.stringify({
+    paths: wanted.map((p) => p.path),
+    reason: wanted.map(({ path, why }) => `${path}: ${why}`).join("\n"),
+  });
+  // Read as the builder's request is, so the same paths are refused.
+  const request = parseWiderPathsRequest({
+    title: "wider-paths:",
+    body: `\`\`\`agent-kit-wider-paths\n${block}\n\`\`\``,
+  });
+  if (request.error) return request;
+  return {
+    body: renderWiderPathsRequest({ stage: "resolve", claim, attempt, currentPaths, request }),
+  };
 }
 
 /** A refusal the kit words itself: nothing of the agent's is in it but cut paths. */
@@ -387,10 +437,14 @@ export function runResolveCheck({ git, node, readFile, writeFile, args, appendOu
   try {
     const paths = resolveLines(readFile(v.paths));
     if (paths.length === 0) return fail(["the plan's Allowed paths are missing"]);
-    if (!readFile(v.bundle)) return fail(["the resolve run left no bundle"]);
     const raw = readFile(v.result);
-    const result = raw ? resolvedResult(raw) : null;
-    if (!result) return fail(["the resolve run's result is missing or not a resolved result"]);
+    const result = raw ? resolveResult(raw) : null;
+    const asks = RESOLVE_QUESTIONS.has(result?.result);
+    // A resolver that asks a person commits nothing, so it leaves no bundle.
+    if (!asks && !readFile(v.bundle)) return fail(["the resolve run left no bundle"]);
+    if (!asks && !(result?.result === "resolved" && Array.isArray(result.outside))) {
+      return fail(["the resolve run's result is missing or not a resolved result"]);
+    }
     const asked = {
       branch: v.branch,
       base: `origin/${v["base-ref"]}`,
@@ -399,6 +453,31 @@ export function runResolveCheck({ git, node, readFile, writeFile, args, appendOu
     };
     const other = Object.keys(asked).find((key) => result[key] !== asked[key]);
     if (other) return fail([`the resolve run's result is not this run's: its ${other} differs`]);
+    const file = `${v["comment-out"]}.json`;
+    // The skill's own script from the trusted checkout holds a result to its schema.
+    const skill = (command, value, ...flags) => {
+      writeFile(file, JSON.stringify(value));
+      return node([`${v["skill-dir"]}/result.mjs`, command, file, ...flags], {});
+    };
+    const offSchema = () => fail(["the resolve run's result does not match its schema"]);
+    if (asks) {
+      if (skill("check", result).status !== 0) return offSchema();
+      const claim = v.claim;
+      const request =
+        result.result === "needs-decision"
+          ? { body: renderConflictRequest({ claim, result }) }
+          : resolveWiderRequest({
+              claim,
+              attempt: Number(v.attempt),
+              currentPaths: paths,
+              result,
+            });
+      if (request.error) return fail([request.error]);
+      appendOutput("ending=question");
+      appendOutput(`note=${Buffer.from(request.body, "utf8").toString("base64")}`);
+      out(`The resolver asks a person (${result.result}): nothing is pushed.`);
+      return 0;
+    }
     const commit = acceptedMerge({
       git,
       bundle: v.bundle,
@@ -408,14 +487,10 @@ export function runResolveCheck({ git, node, readFile, writeFile, args, appendOu
       result,
       paths,
     });
-    // The comment names the commit made here, not the sandbox's, and is rendered (and checked
-    // against its schema) by the skill's own script from the trusted checkout.
-    const file = `${v["comment-out"]}.json`;
-    writeFile(file, JSON.stringify({ ...result, base: v["base-ref"], head: commit }));
-    const rendered = node([`${v["skill-dir"]}/result.mjs`, "comment", file, "--factory"], {});
-    if (rendered.status !== 0) {
-      return fail(["the resolve run's result does not match its schema"]);
-    }
+    // The comment names the commit made here, not the sandbox's.
+    const comment = { ...result, base: v["base-ref"], head: commit };
+    const rendered = skill("comment", comment, "--factory");
+    if (rendered.status !== 0) return offSchema();
     writeFile(v["comment-out"], rendered.stdout);
     appendOutput("ending=ok");
     appendOutput(`commit=${commit}`);

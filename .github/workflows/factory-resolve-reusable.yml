@@ -12,8 +12,10 @@ name: factory-resolve-reusable
 #   publish  checks both as git objects, then, in this job alone, mints the
 #            Factory App's token right before a plain push of the merge commit,
 #            so CI runs on the new head. The token has no `workflows`
-#            permission. A run with nothing to publish leaves the note that
-#            counts it as one failed Attempt.
+#            permission. A resolver that asks a person instead gets its
+#            Decision Request posted on the issue, and nothing is pushed; any
+#            other run with nothing to publish leaves the note that counts it
+#            as one failed Attempt.
 
 on:
   workflow_call:
@@ -228,12 +230,15 @@ jobs:
           HARNESS: ${{ steps.settings.outputs.harness }}
         run: node .github/agent-factory/sweep.mjs stage-limits --stage resolve --harness "$HARNESS"
       # Handed over before the agent starts, so nothing it does can change what
-      # its merge is checked against.
+      # its merge is checked against. With them, a person's answers to the
+      # task's last `conflict` Decision Request (an empty file when there are none).
       - name: Hand over the Allowed paths
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-kit-resolve-plan
-          path: ${{ runner.temp }}/allowed-paths.txt
+          path: |
+            ${{ runner.temp }}/allowed-paths.txt
+            ${{ runner.temp }}/resolve-answers.md
           if-no-files-found: error
           overwrite: true
           retention-days: 3
@@ -434,8 +439,9 @@ jobs:
           overwrite: true
           retention-days: 3
 
-  # No agent runs here. Whatever the resolver did, this job ends in one of two
-  # ways: the resolved head pushed, or the note of a failed Attempt.
+  # No agent runs here. Whatever the resolver did, this job ends in one of three
+  # ways: the resolved head pushed, its Decision Request posted, or the note of a
+  # failed Attempt.
   publish:
     needs: [target, resolve]
     if: ${{ !cancelled() && !inputs.kill_switch && needs.target.result == 'success' }}
@@ -538,8 +544,9 @@ jobs:
             --claim "$CLAIM" --attempt "$ATTEMPT" --branch "$BRANCH" --head "$HEAD_SHA" \
             --base "$BASE_SHA" --commit "$COMMIT" --comment "$RUNNER_TEMP/resolve-comment.md"
 
-      # Nothing was pushed, and no push step ran to say so.
-      - name: Note the failed resolution
+      # Nothing was pushed, and no push step ran to say so. The note is the
+      # check's: the Decision Request, or why the run is a failed Attempt.
+      - name: Note why nothing was pushed
         if: ${{ always() && steps.push.outcome != 'success' && steps.push.outcome != 'failure' }}
         env:
           GH_TOKEN: ${{ github.token }}

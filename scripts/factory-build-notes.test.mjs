@@ -111,3 +111,54 @@ test("a questions request is the standard Decision Request, tied to its Claim", 
   assert.equal(buildQuestionsFor(comments, isEngine, "n2"), null);
   assert.equal(buildQuestionsFor([comments[0]], isEngine, "n1"), null);
 });
+
+test("the build's Wider-paths request reads byte for byte as before", () => {
+  const body = renderWiderPathsRequest({
+    claim: "n7",
+    attempt: 2,
+    currentPaths: ["docs/**"],
+    request: { paths: ["cli/src/**"], reason: "why" },
+  });
+  assert.equal(
+    body,
+    [
+      "<!-- factory:decision-request v=1 kind=wider-paths claim=n7 -->",
+      "### Decision Request: widen the Allowed paths of this build?",
+      "",
+      "**Task:** build Stage, attempt 2. The builder could not finish inside the plan's Allowed paths and stopped; nothing was pushed.",
+      "",
+      "**Q1.** Should the plan also allow these paths?",
+      "",
+      "  - `cli/src/**`",
+      "",
+      "The plan's Allowed paths now:",
+      "",
+      "  - `docs/**`",
+      "",
+      "**Options:**",
+      "",
+      "1. Widen: ask for a new plan that lists the paths, then set the task back to `factory:planned`.",
+      "2. Keep the paths: close this task, or narrow the issue so the builder can finish inside them.",
+      "",
+      "**Recommendation:** decide from the builder's reason below; the Factory does not judge it.",
+      "",
+      "_The builder's reason, as it wrote it (untrusted):_",
+      "",
+      "> why",
+    ].join("\n"),
+  );
+});
+
+test("the resolve Stage's Wider-paths request names the resolve Stage and the resolver", () => {
+  const body = renderWiderPathsRequest({
+    stage: "resolve",
+    claim: "v7",
+    attempt: 1,
+    currentPaths: ["docs/**"],
+    request: { paths: ["cli/src/**"], reason: "why" },
+  });
+  assert.match(body, /^<!-- factory:decision-request v=1 kind=wider-paths claim=v7 -->/);
+  assert.match(body, /widen the Allowed paths of this resolution\?/);
+  assert.match(body, /\*\*Task:\*\* resolve Stage, attempt 1\./);
+  assert.doesNotMatch(body, /build/i);
+});
