@@ -356,7 +356,14 @@ export const RECORD_SCHEMA = t.object({
 });
 
 /** The Stages that write a Run Record, the engines they run on, and the closed value sets of a Stage record. */
-export const STAGE_NAMES = /** @type {const} */ (["plan", "build", "review", "qa", "security"]);
+export const STAGE_NAMES = /** @type {const} */ ([
+  "plan",
+  "build",
+  "review",
+  "qa",
+  "security",
+  "resolve",
+]);
 export const STAGE_ENGINES = /** @type {const} */ (["workflow", "orchestrate"]);
 export const STAGE_CHECKS = /** @type {const} */ (["pending", "success", "failure", "error"]);
 /** How a Stage run ended, from the Launcher's exit and usage, never the transcript (ADR 0036). */
