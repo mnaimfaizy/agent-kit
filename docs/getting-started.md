@@ -195,6 +195,7 @@ Each Stage's **Kill switch** variables keep it off until every condition in its 
 | plan            | `AGENT_KIT_AGENT_FLOW_ENABLED` is `true` and `AGENT_KIT_PLAN_ENABLED` is not `false`      |
 | implement       | `AGENT_KIT_AGENT_FLOW_ENABLED` is `true` and `AGENT_KIT_IMPLEMENT_ENABLED` is not `false` |
 | review          | `AGENT_KIT_AGENT_FLOW_ENABLED` is `true` and `AGENT_KIT_REVIEW_ENABLED` is not `false`    |
+| resolve         | `AGENT_KIT_RESOLVE_ENABLED` is `true`                                                     |
 | Review response | `AGENT_KIT_REVIEW_RESPONSE_ENABLED` is `true`                                             |
 | security audit  | `AGENT_KIT_SECURITY_AUDIT_ENABLED` is `true`                                              |
 
@@ -226,6 +227,7 @@ Set a flow's switch to anything but `true` (or delete it) to stop it instantly w
 | plan            | `AGENT_KIT_PLAN_HARNESS`            | `AGENT_KIT_PLAN_MODEL`                                                                                                                                                                         | `AGENT_KIT_PLAN_EFFORT`            |
 | implement       | `AGENT_KIT_IMPLEMENT_HARNESS`       | `AGENT_KIT_IMPLEMENT_MODEL`                                                                                                                                                                    | `AGENT_KIT_IMPLEMENT_EFFORT`       |
 | review          | `AGENT_KIT_REVIEW_HARNESS`          | `AGENT_KIT_REVIEW_MODEL`                                                                                                                                                                       | `AGENT_KIT_REVIEW_EFFORT`          |
+| resolve         | `AGENT_KIT_RESOLVE_HARNESS`         | `AGENT_KIT_RESOLVE_MODEL`                                                                                                                                                                      | `AGENT_KIT_RESOLVE_EFFORT`         |
 | Review response | `AGENT_KIT_REVIEW_RESPONSE_HARNESS` | `AGENT_KIT_REVIEW_RESPONSE_MODEL`                                                                                                                                                              | `AGENT_KIT_REVIEW_RESPONSE_EFFORT` |
 | security audit  | `AGENT_KIT_SECURITY_AUDIT_HARNESS`  | `AGENT_KIT_SECURITY_AUDIT_MODEL`                                                                                                                                                               | `AGENT_KIT_SECURITY_AUDIT_EFFORT`  |
 | any Stage above | `AGENT_KIT_HARNESS`                 | `AGENT_KIT_MODEL`                                                                                                                                                                              | `AGENT_KIT_EFFORT`                 |

@@ -25,13 +25,15 @@ STAGES = {
     "agent-implement-reusable.yml": ("implement", "IMPLEMENT"),
     "agent-review-reusable.yml": ("review", "REVIEW"),
     "agent-review-response-reusable.yml": ("review-response", "REVIEW_RESPONSE"),
+    "agent-resolve-conflicts-reusable.yml": ("resolve", "RESOLVE"),
     "security-audit-reusable.yml": ("security-audit", "SECURITY_AUDIT"),
     "deep-scan-reusable.yml": ("deep-scan", "DEEP_SCAN"),
 }
 # The workflows whose own check step writes the run summary. The security
 # Stages' summaries are written by the CLI: `agent-kit deep-scan` and
-# `agent-kit stage audit` (cli-deep-scan-support.test.mjs).
-CLI_SUMMARY = ("deep-scan", "security-audit")
+# `agent-kit stage audit` (cli-deep-scan-support.test.mjs). So is the resolve
+# Stage's, which only ever runs through the Launcher.
+CLI_SUMMARY = ("deep-scan", "security-audit", "resolve")
 SUMMARY_STAGES = [name for name, (stage, _) in STAGES.items() if stage not in CLI_SUMMARY]
 AUDIT = "security-audit-reusable.yml"
 
@@ -193,6 +195,7 @@ OWN_REPOSITORY = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
 PROVING_WORKFLOWS = (
     "agent-implement-reusable.yml",
     "agent-plan-reusable.yml",
+    "agent-resolve-conflicts-reusable.yml",
     "agent-review-reusable.yml",
     "agent-review-response-reusable.yml",
     "security-audit-reusable.yml",
