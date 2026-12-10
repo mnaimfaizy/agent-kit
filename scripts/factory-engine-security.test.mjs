@@ -284,6 +284,25 @@ test("a harness below tried for the audit fails before the Launcher starts, and 
   }
 });
 
+test("a harness below tried is refused in the engine's own words, with no flag it cannot set (#814)", () => {
+  const refused = (harness) =>
+    resolveAuditSettings({ AGENT_KIT_FACTORY_SECURITY_HARNESS: harness }).refused;
+  const hint =
+    "Set AGENT_KIT_FACTORY_SECURITY_HARNESS to claude-code or codex, or unset it for claude-code.";
+  assert.equal(
+    refused("gemini"),
+    `Gemini CLI on the security-audit Stage is at Support Level documented, below tried, and the Factory's security Stage runs only at tried or above. ${hint}`,
+  );
+  // opencode is not wired for the audit at all, so a level is not the reason.
+  assert.equal(
+    refused("opencode"),
+    `opencode runs the Deep scan alone, so the security audit does not run it. ${hint}`,
+  );
+  for (const harness of ["gemini", "antigravity", "opencode", "cursor", "custom:mine"]) {
+    assert.doesNotMatch(refused(harness), /Proving run|--proving-run/, harness);
+  }
+});
+
 test("a refused audit's release carries the refusal as well as the check (#687)", async () => {
   const { go, calls } = run({ env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "opencode" } });
   await go();
@@ -419,10 +438,7 @@ test("a refused harness names AGENT_KIT_FACTORY_SECURITY_HARNESS, and only that 
       "antigravity",
       /Antigravity CLI on the security-audit Stage is at Support Level documented, below tried/,
     ],
-    [
-      "opencode",
-      /opencode on the security-audit Stage is at Support Level documented, below tried/,
-    ],
+    ["opencode", /opencode runs the Deep scan alone/],
     ["custom:mine", /engine runs no Custom harness/],
   ]) {
     const { refused } = resolveAuditSettings({ AGENT_KIT_FACTORY_SECURITY_HARNESS: harness });

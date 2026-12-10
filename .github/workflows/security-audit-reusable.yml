@@ -127,7 +127,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no counts-only or status comment, no report metadata in the job log), and the `result` output says only `clean` or `held`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
+        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no status comment, no report metadata in the job log), and the `result` output says only `clean` or `held`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
         required: false
         type: boolean
         default: false

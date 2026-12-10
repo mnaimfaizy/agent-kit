@@ -12,7 +12,7 @@
 // Nothing here prints a finding, a count or a severity: the Factory's security Stage says
 // only `clean` or `held` (docs/factory/security.md). The advisory is private until published.
 
-import { harnessFacts, supportFor } from "../../harness/facts.mjs";
+import { harnessFacts } from "../../harness/facts.mjs";
 import { RESULT_PATH, STAGE, WORKSPACE } from "../../stage/audit.mjs";
 import { STAGE_WIRED_HARNESSES, stageHarness } from "../run/secrets.mjs";
 import { PAT_PERMISSIONS } from "../setup/command.mjs";
@@ -38,6 +38,20 @@ const harnessHint = () =>
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const DIFF_LIMIT = 200_000;
 const DESCRIPTION_LIMIT = 65_000;
+
+/**
+ * Why the Stage does not run a known harness, in the engine's own words: the Launcher's refusal
+ * offers a Proving run, which the Factory never makes.
+ */
+function whyNotRun(harness) {
+  // The engine reads no Custom harness file, so it has no level to judge one by.
+  if (harness.startsWith("custom:")) return "The engine runs no Custom harness.";
+  const { displayName, supportLevels } = harnessFacts(harness);
+  const { level, wired } = supportLevels[STAGE];
+  if (!wired)
+    return `${displayName} runs the Deep scan alone, so the security audit does not run it.`;
+  return `${displayName} on the ${STAGE} Stage is at Support Level ${level}, below tried, and the Factory's security Stage runs only at tried or above.`;
+}
 
 /**
  * Where the harness came from, for a refusal of the Stage's own model or effort that the harness
@@ -81,11 +95,7 @@ export function resolveAuditSettings(env) {
     };
   }
   if (!STAGE_WIRED_HARNESSES.security.includes(harness)) {
-    // The engine reads no Custom harness file, so it has no level to judge one by.
-    const why = harness.startsWith("custom:")
-      ? "The engine runs no Custom harness."
-      : supportFor(harnessFacts(harness), { stage: STAGE }).refused;
-    return { refused: `${why} ${harnessHint()}` };
+    return { refused: `${whyNotRun(harness)} ${harnessHint()}` };
   }
   const facts = harnessFacts(harness);
   const notes = [];

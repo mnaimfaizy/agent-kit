@@ -135,10 +135,12 @@ export function describeStageGaps(gaps) {
   const lines = gaps.map(({ kind, stage, harness, variable, vars, wired }) => {
     const from = variable ? `${variable} is ${harness}` : `${harness} is its default`;
     if (kind === "harness") {
-      const why =
-        stage === "security"
-          ? "which is not at Support Level tried or above for the security audit"
-          : "which it is not wired for";
+      let why = "which it is not wired for";
+      if (stage === "security") {
+        why = harness.startsWith("custom:")
+          ? "and the Factory runs no Custom harness on the security audit"
+          : "which is not at Support Level tried or above for the security audit";
+      }
       return (
         `the ${stage} Stage runs on ${harness} (${from}), ${why}: ` +
         `it runs ${wired.join(", ")}. Set ${variable ?? STAGE_HARNESS_VARS[stage][0]} to one of them`

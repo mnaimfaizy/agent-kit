@@ -13,6 +13,7 @@ import {
   refusalFix,
   refusalOfDescription,
 } from "../cli/src/factory/checks/refusal.mjs";
+import { describeStageGaps, stageStartupGaps } from "../cli/src/factory/run/secrets.mjs";
 import { renderRefusalComment } from "../cli/src/factory/sweep/refusal-pause.mjs";
 import { validStageCheck } from "../cli/src/factory/checks/stage-check.mjs";
 
@@ -142,6 +143,39 @@ test("the security audit's harness fix names the Support Level, not wiring (#814
     assert.match(fix, /`gemini` is not at Support Level tried or above for it\.$/, engine);
     assert.doesNotMatch(fix, /wired/, engine);
     assert.match(refusalFix("harness:opencode", engine, "review"), /is not wired for it\.$/);
+  }
+});
+
+test("no engine suggests a Custom harness could run the security audit (#814)", () => {
+  for (const engine of ["workflow", "orchestrate"]) {
+    const fix = refusalFix("harness:custom", engine, "security");
+    assert.match(fix, /AGENT_KIT_FACTORY_SECURITY_HARNESS/, engine);
+    assert.match(fix, /the Factory runs no Custom harness on this Stage\.$/, engine);
+    assert.doesNotMatch(fix, /Support Level/, engine);
+    // Any other Stage keeps its own sentence.
+    assert.match(refusalFix("harness:custom", engine, "review"), /`custom` is not wired for it\.$/);
+  }
+  const start = describeStageGaps(
+    stageStartupGaps({
+      ANTHROPIC_API_KEY: "k",
+      AGENT_KIT_FACTORY_SECURITY_HARNESS: "custom:mine",
+    }),
+  );
+  assert.match(start, /the Factory runs no Custom harness on the security audit/);
+  assert.doesNotMatch(start, /Support Level/);
+});
+
+test("the docs say what `not wired` means on the security Stage's check (#814)", () => {
+  // The check's text is a marker the sweep parses, so it stays and the docs explain it.
+  assert.equal(refusalDescription("harness:gemini"), "harness gemini not wired");
+  for (const [file, start] of [
+    ["docs/factory/security.md", "| the audit was refused"],
+    ["docs/factory/pause.md", "| `harness:<name>`"],
+  ]) {
+    const row = readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
+      .split("\n")
+      .find((line) => line.startsWith(start));
+    assert.match(row, /on the security Stage, "not wired" (also )?means .*below .*`tried`/i, file);
   }
 });
 

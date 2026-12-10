@@ -2374,12 +2374,18 @@ function refusalFix(value, engine = WORKFLOW_ENGINE, stage) {
     return `Commit the Consumer's Threat pack (the threat model and the findings ledger the security Caller names) to ${branch}.`;
   }
   const names = harnessVariables(workflow, stage);
-  // The security audit refuses a harness by its Support Level, every other Stage by its wiring.
-  const why =
-    stage === "security" ? "is not at Support Level tried or above for it" : "is not wired for it";
-  return workflow
-    ? `Set a harness that runs this Stage in the Factory's harness variable (${names}): \`${refusal.name}\` ${why}.`
-    : `Set a harness that runs this Stage in the engine's environment (${names}): \`${refusal.name}\` ${why}.`;
+  const where = workflow ? "the Factory's harness variable" : "the engine's environment";
+  return `Set a harness that runs this Stage in ${where} (${names}): ${whyNotRun(refusal.name, stage)}.`;
+}
+
+/**
+ * Why a Stage does not run a harness. The security audit refuses one by its Support Level, and a
+ * Custom harness whatever it attests; every other Stage refuses by its wiring.
+ */
+function whyNotRun(name, stage) {
+  if (stage !== "security") return `\`${name}\` is not wired for it`;
+  if (name === "custom") return "the Factory runs no Custom harness on this Stage";
+  return `\`${name}\` is not at Support Level tried or above for it`;
 }
 
 /**

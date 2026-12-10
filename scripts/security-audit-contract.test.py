@@ -903,6 +903,12 @@ def test_the_factory_result_is_clean_only_for_a_completed_filed_audit_with_no_fi
         assert run_factory_result(tmp_path, **change) == "result=held", change
 
 
+def test_the_factory_input_names_only_comments_a_run_can_post() -> None:
+    description = workflow_call()["inputs"]["factory"]["description"]
+    assert "counts-only" not in description
+    assert "(no status comment, no report metadata in the job log)" in description
+
+
 if __name__ == "__main__":
     import inspect
 
