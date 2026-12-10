@@ -2,8 +2,11 @@
 // Factory's trusted step reads, and nothing else: `{ "tokens": <n>, "stopped":
 // "turns" | "tokens" | "minutes" | null }`, mode 0600, from the model proxy's
 // count and the Launcher's own clocks, never from the agent's output. It is
-// written even under the public-log rule (GITHUB_ACTIONS=true), which prints no
-// count, because two numbers hold nothing the agent shaped.
+// written even under the public-log rule (GITHUB_ACTIONS=true), because two
+// numbers hold nothing the agent wrote.
+//
+// The same count goes to the log of every run, public ones included, as one
+// `Tokens counted:` line: the total and its split by kind (#820).
 
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -73,7 +76,7 @@ describe("agent-kit stage --usage", () => {
     }
   });
 
-  it("is written under the public-log rule, which prints no count", async () => {
+  it("is written under the public-log rule", async () => {
     const file = usageFile();
     const res = await runStage(auditRepo(), ["--usage", file], {
       env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY, GITHUB_ACTIONS: "true" },
@@ -107,5 +110,60 @@ describe("agent-kit stage --usage", () => {
     );
     assert.equal(res.code, 2, res.text);
     assert.match(res.err, /takes no --usage/);
+  });
+});
+
+describe("agent-kit stage: the Tokens counted line (#820)", () => {
+  const CI = { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY, GITHUB_ACTIONS: "true" };
+  const USAGE = {
+    input_tokens: 3,
+    cache_creation_input_tokens: 7,
+    cache_read_input_tokens: 11,
+    output_tokens: 5,
+  };
+  const MODEL = "claude-canary-model";
+
+  /** A run whose agent asks the fake model API `requests` times. */
+  async function runCounting(requests, args, env) {
+    const api = await fakeModelApi({ model: MODEL, usage: USAGE });
+    try {
+      const host = stageHost({ extra: { "~set -eu": { model: requests } } });
+      return await runStage(auditRepo(), args, { host, modelApi: api.url, ...(env && { env }) });
+    } finally {
+      await api.close();
+    }
+  }
+
+  const counted = (res) => res.text.split(/\r?\n/).filter((l) => l.includes("Tokens counted:"));
+
+  /** The public log holds nothing else the proxy's summary would have said. */
+  const assertWithheld = (res) => {
+    assert.match(res.out, /^Model proxy: closed \(the Public-log rule/m);
+    assert.doesNotMatch(res.text, new RegExp(`${MODEL}|forwarded \\d+ request|answered with`));
+  };
+
+  it("is printed once under the public-log rule, with the total and its split", async () => {
+    const res = await runCounting(1, [], CI);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(counted(res), [
+      "Tokens counted: 26 of the 5000000-token cap (input 3, cache write 7, cache read 11, output 5).",
+    ]);
+    assertWithheld(res);
+  });
+
+  it("is printed on a run the cap stopped", async () => {
+    const res = await runCounting(3, ["--max-tokens", "1"], CI);
+    assert.equal(res.code, 3, res.text);
+    assert.match(res.err, /^Stopped: tokens/m);
+    assert.deepEqual(counted(res), [
+      "Tokens counted: 26 of the 1-token cap (input 3, cache write 7, cache read 11, output 5).",
+    ]);
+    assertWithheld(res);
+  });
+
+  it("is printed in a private log too", async () => {
+    const res = await runCounting(1, []);
+    assert.equal(res.code, 0, res.text);
+    assert.equal(counted(res).length, 1, res.text);
   });
 });

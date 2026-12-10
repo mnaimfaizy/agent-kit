@@ -977,3 +977,46 @@ describe("the advisories token of a Factory security Caller", () => {
     assert.match(lines(r), /the Factory's security Stage holds every audit without it/);
   });
 });
+
+describe("the security fix token of a security-audit Caller", () => {
+  const TOKEN = "AGENT_KIT_SECURITY_FIX_TOKEN";
+  const audit = (secrets) =>
+    doctor({
+      callers: { "security-audit-caller.yml": example("security-audit-caller.yml") },
+      secrets: ["CLAUDE_CODE_OAUTH_TOKEN", "AGENT_KIT_ADVISORIES_TOKEN", ...secrets],
+      openTag: tagWith({
+        "cli/harnesses.json": readRepo("cli/harnesses.json"),
+        ".github/workflows/security-audit-reusable.yml": readRepo(
+          ".github/workflows/security-audit-reusable.yml",
+        ),
+      }),
+    }).check("secrets");
+  const RULE = /require the check "audit \/ Security audit" in a branch protection rule/;
+
+  it("is listed when it is not set, with what it is for", () => {
+    const r = audit([]);
+    assert.equal(r.status, "warn", JSON.stringify(r));
+    const line = r.details.find((d) => d.startsWith(`optional, not set: ${TOKEN} (`));
+    assert.match(line, /pushes a Fix pass patch with it/);
+    assert.ok(r.fix.includes(`gh secret set ${TOKEN} --repo acme/app`), r.fix.join("\n"));
+    assert.match(lines(r), RULE);
+  });
+
+  it("recommends the branch protection rule once it is set too", () => {
+    assert.match(lines(audit([TOKEN])), RULE);
+  });
+
+  it("says with the rule that the check fails for a login outside allowlist_actors", () => {
+    const line = audit([TOKEN]).details.find((d) => RULE.test(d));
+    assert.match(line, /first list in allowlist_actors every login that .*pushes to/);
+  });
+
+  it("recommends no rule to a Factory Caller, whose merge gate holds the merge", () => {
+    const r = doctor({
+      callers: { "factory-security.yml": example("factory/factory-security.yml") },
+      variables: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "claude-code" },
+      secrets: ["CLAUDE_CODE_OAUTH_TOKEN", "AGENT_KIT_ADVISORIES_TOKEN"],
+    }).check("secrets");
+    assert.doesNotMatch(lines(r), /branch protection rule/);
+  });
+});

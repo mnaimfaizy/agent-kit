@@ -185,7 +185,7 @@ def token_flags(args: list[str]) -> list[str]:
 def test_a_full_audit_raises_the_launchers_token_cap_and_nothing_else_does(tmp_path: Path) -> None:
     # The Stage's 5,000,000 stopped a full audit of this repository mid-walk (#786).
     for mode, env, expected in (
-        ("full", {}, ["25000000"]),
+        ("full", {}, ["40000000"]),
         ("pr", {}, []),
         # The Factory's own cap is the only one on a Factory run.
         ("full", {"FACTORY": "true", "FACTORY_FLAGS": FACTORY_FLAGS}, ["9"]),

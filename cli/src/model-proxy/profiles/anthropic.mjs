@@ -191,24 +191,33 @@ function contentRefusal(value, depth) {
  * COUNTED_USAGE, from a JSON body or from a stream's `message_start` and
  * `message_delta` events. A stream's usage is cumulative, so each kind counts
  * its highest value once.
- * @returns {(answer: any) => number}  the tokens the body or event newly reports
+ * @returns {(answer: any) => Record<string, number>}  the tokens the body or event
+ *   newly reports, by kind
  */
 function usageReducer() {
   const seen = Object.fromEntries(COUNTED_USAGE.map((k) => [k, 0]));
   return (answer) => {
     const usage = answer?.usage ?? answer?.message?.usage;
-    if (!usage || typeof usage !== "object") return 0;
-    let added = 0;
+    if (!usage || typeof usage !== "object") return {};
+    const added = {};
     for (const key of COUNTED_USAGE) {
       const n = usage[key];
       if (typeof n === "number" && Number.isFinite(n) && n > seen[key]) {
-        added += n - seen[key];
+        added[key] = n - seen[key];
         seen[key] = n;
       }
     }
     return added;
   };
 }
+
+/** What the log calls each kind in COUNTED_USAGE. */
+const KIND_LABELS = Object.freeze({
+  input_tokens: "input",
+  cache_creation_input_tokens: "cache write",
+  cache_read_input_tokens: "cache read",
+  output_tokens: "output",
+});
 
 /** @type {Readonly<import("../core.mjs").ProviderProfile>} */
 export const anthropic = Object.freeze({
@@ -237,5 +246,8 @@ export const anthropic = Object.freeze({
   streamHint: /"(usage|model)"/,
   // A JSON body names its model, and so does a stream's `message_start`.
   answeringModel: (answer) => answer?.model ?? answer?.message?.model,
+  usageKinds: Object.freeze(
+    COUNTED_USAGE.map((key) => Object.freeze({ key, label: KIND_LABELS[key] })),
+  ),
   usageReducer,
 });

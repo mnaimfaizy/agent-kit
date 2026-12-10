@@ -67,24 +67,24 @@ const LEVELS = {
       run: "https://github.com/mnaimfaizy/agent-kit/issues/458#issuecomment-7249921732",
     },
     "security-audit": {
-      level: "tried",
-      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46854989738",
+      level: "verified",
+      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/48485584309",
     },
     review: {
-      level: "tried",
-      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46853470393",
+      level: "verified",
+      run: "https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997",
     },
     plan: {
-      level: "tried",
-      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46849892166",
+      level: "verified",
+      run: "https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997",
     },
     implement: {
-      level: "tried",
-      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46850644168",
+      level: "verified",
+      run: "https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997",
     },
     "review-response": {
-      level: "tried",
-      run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46853902574",
+      level: "verified",
+      run: "https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997",
     },
   },
   codex: {

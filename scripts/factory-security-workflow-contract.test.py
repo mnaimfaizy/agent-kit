@@ -1,11 +1,14 @@
 """Contract for the Factory's security Stage on the Workflow engine (#511, ADR 0035):
 
 - the `factory-security` Caller wraps the security audit reusable with
-  `factory: true` in four jobs (target, start, security, check): the Stage check
-  is written by jobs that hold `statuses: write` and run no agent, and the
-  reusable's job is granted no more than it asks for;
-- the Caller hands the check only the audit job's result and its bare verdict
-  output, never a count, a severity or a link;
+  `factory: true` in five jobs (target, start, security, publish, check): the
+  Stage check is written by jobs that hold `statuses: write` and run no agent,
+  and the reusable's job is granted no more than it asks for;
+- the `publish` job alone mints the App's token, with Contents write and nothing
+  else (so never Workflows), only after the patch was checked, and no agent and
+  no pull request code runs in it (ADR 0055);
+- the Caller hands the check only the audit job's result, its bare verdict
+  output and whether the fix was pushed, never a count, a severity or a link;
 - the reusable takes the Factory only behind an input that is off by default
   (its own contract suites, security-audit-contract.test.py and
   security-audit-launcher-contract.test.py, hold today's behavior);
@@ -43,7 +46,7 @@ def test_the_factory_input_is_off_by_default() -> None:
     assert inputs["factory"]["required"] is False
 
 
-def test_the_callers_wrap_the_audit_in_four_jobs_with_the_factory_input() -> None:
+def test_the_callers_wrap_the_audit_with_the_factory_input() -> None:
     version = json.loads(CLI_PACKAGE.read_text(encoding="utf-8"))["version"]
     expected = {
         BLUEPRINT: f"mnaimfaizy/agent-kit/.github/workflows/security-audit-reusable.yml@v{version}",
@@ -51,7 +54,8 @@ def test_the_callers_wrap_the_audit_in_four_jobs_with_the_factory_input() -> Non
     }
     for path, uses in expected.items():
         doc = load(path)
-        assert list(doc["jobs"]) == ["target", "start", "security", "check", "release", "record"], path.name
+        jobs = ["target", "start", "security", "publish", "check", "release", "record"]
+        assert list(doc["jobs"]) == jobs, path.name
         assert doc["permissions"] == {"contents": "read"}
         security = doc["jobs"]["security"]
         assert security["uses"] == uses, path.name
@@ -101,6 +105,68 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs_in_them(
             assert checkout["with"]["persist-credentials"] is False
 
 
+def mints(job: dict) -> list[dict]:
+    return [s for s in job.get("steps", []) if "create-github-app-token" in s.get("uses", "")]
+
+
+def test_the_app_token_is_the_publish_jobs_alone_with_contents_write_and_nothing_else() -> None:
+    for path in (BLUEPRINT, DOGFOOD):
+        doc = load(path)
+        assert [name for name, job in doc["jobs"].items() if mints(job)] == ["publish"], path.name
+        [mint] = mints(doc["jobs"]["publish"])
+        # Only the permission named is granted: no `workflows`, so GitHub refuses a workflow file.
+        assert mint["with"] == {
+            "client-id": "${{ vars.AGENT_KIT_APP_ID }}",
+            "private-key": "${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}",
+            "permission-contents": "write",
+        }
+        assert mint["if"] == "steps.patch.outputs.verdict == 'fixed'"
+        publish = doc["jobs"]["publish"]
+        assert publish["environment"] == "factory-publish"
+        assert publish["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "write"}
+
+
+def test_no_agent_and_no_pull_request_code_runs_in_the_job_that_holds_the_token() -> None:
+    for path in (BLUEPRINT, DOGFOOD):
+        publish = load(path)["jobs"]["publish"]
+        assert "uses" not in publish
+        actions = [s["uses"].split("@")[0] for s in publish["steps"] if "uses" in s]
+        assert actions == [
+            "actions/checkout",
+            "actions/download-artifact",
+            "actions/create-github-app-token",
+        ], path.name
+        checkout = publish["steps"][0]["with"]
+        assert checkout["ref"] == "${{ github.event.repository.default_branch }}"
+        assert checkout["persist-credentials"] is False
+        for step in publish["steps"]:
+            run = step.get("run", "")
+            assert "stage audit" not in run and "claude" not in run and "npm" not in run, run
+            # Every command is the Kit-owned bundle's, from the default branch.
+            if "node " in run:
+                assert run.startswith("node .github/agent-factory/sweep.mjs security-"), run
+        assert not any("CLAUDE" in k or "API_KEY" in k for s in publish["steps"] for k in s.get("env", {}))
+
+
+def test_the_patch_is_checked_before_a_token_exists_and_the_advisory_marked_only_after_the_push() -> None:
+    for path in (BLUEPRINT, DOGFOOD):
+        publish = load(path)["jobs"]["publish"]
+        assert publish["needs"] == ["target", "security"]
+        assert """contains(fromJSON('["fixed","suggest"]'), needs.security.outputs.result)""" in publish["if"]
+        assert "needs.security.result == 'success'" in publish["if"]
+        assert "AGENT_KIT_FACTORY_ENABLED == 'true'" in publish["if"]
+        steps = publish["steps"]
+        at = {key: i for i, s in enumerate(steps) for key in ("patch", "app-token", "push") if s.get("id") == key}
+        assert at["patch"] < at["app-token"] < at["push"], path.name
+        mark = next(i for i, s in enumerate(steps) if "security-fix-mark" in s.get("run", ""))
+        assert mark > at["push"]
+        assert steps[mark]["if"] == "steps.push.outputs.pushed == 'true'"
+        assert steps[mark]["env"]["GH_TOKEN"] == "${{ secrets.AGENT_KIT_ADVISORIES_TOKEN }}"
+        holders = [s for s in steps if "app-token.outputs.token" in str(s.get("env", {}))]
+        assert [s["id"] for s in holders] == ["push"]
+        assert publish["outputs"] == {"pushed": "${{ steps.push.outputs.pushed }}"}
+
+
 def test_both_callers_default_the_audits_harness_to_claude_code() -> None:
     expected = "${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'claude-code' }}"
     for path in (BLUEPRINT, DOGFOOD):
@@ -111,12 +177,14 @@ def test_both_callers_default_the_audits_harness_to_claude_code() -> None:
         assert "'codex'" not in path.read_text(encoding="utf-8"), path.name
 
 
-def test_the_check_job_learns_only_the_job_result_and_the_bare_verdict() -> None:
+def test_the_check_job_learns_only_the_job_result_the_bare_verdict_and_the_push() -> None:
     for path in (BLUEPRINT, DOGFOOD):
         env = load(path)["jobs"]["check"]["steps"][-1]["env"]
         assert env["AUDIT_JOB_RESULT"] == "${{ needs.security.result }}"
         assert env["AUDIT_RESULT"] == "${{ needs.security.outputs.result }}"
-        assert set(env) == {"GH_TOKEN", "HEAD_SHA", "AUDIT_JOB_RESULT", "AUDIT_RESULT", "REFUSED"}
+        assert env["FIX_PUSHED"] == "${{ needs.publish.outputs.pushed }}"
+        assert set(env) == {"GH_TOKEN", "HEAD_SHA", "AUDIT_JOB_RESULT", "AUDIT_RESULT", "FIX_PUSHED", "REFUSED"}
+        assert load(path)["jobs"]["check"]["needs"] == ["target", "security", "publish"]
 
 
 def test_untrusted_values_reach_the_shell_only_through_env() -> None:
