@@ -5981,7 +5981,7 @@ function securityFixed(check) {
   return check?.state === "failure" && check.description === SECURITY_FIXED;
 }
 
-/** The publish step's note that it pushed `next` on top of the audited `head`. */
+/** The publish step's note, written before its push, that `next` goes on top of the audited `head`. */
 const securityFixMarker = (head, next) =>
   `<!-- factory:security-fix${VERSION_TOKEN} head=${head} next=${next} -->`;
 
@@ -11997,7 +11997,7 @@ const SUGGESTION_REVIEW_BODY =
 
 const SUGGESTION_COMMENT_BODY = "Suggested by the security Stage.";
 
-/** The note on the task's issue after a push: the head replaced, and the new one. */
+/** The note on the task's issue before a push: the head being replaced, and the new one. */
 const fixNote = ({ pr, head, next }) =>
   `${securityFixMarker(head, next)}\nThe security Stage is pushing a fix to pull request #${pr} as a new head. Every check runs again on it.`;
 
@@ -12277,9 +12277,9 @@ function postSuggestions({ gh, git, repo, pr, head, base, bundle }) {
 //                    on the patch again, before any token exists, and prints
 //                    `verdict=`: `fixed` (push it), `suggest` (post it) or `held`.
 //   security-fix-push  --issue <n> --pr <n> --sha <head> --branch <name> --bundle <file>
-//                    with APP_TOKEN, pushes the patch to factory/<issue>/attempt-<n>,
-//                    prints `pushed=true`, then notes the new head on the issue
-//                    with GH_TOKEN.
+//                    with GH_TOKEN, notes the new head on the issue; then, with
+//                    APP_TOKEN, pushes the patch to factory/<issue>/attempt-<n> and
+//                    prints `pushed=true`. A note that cannot be written pushes nothing.
 //   security-fix-mark  --sha <head>
 //                    with GH_TOKEN the advisories token, marks the findings fixed in
 //                    the head's draft advisory. A failure is a warning: the push stands.

@@ -492,8 +492,8 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
 
 /**
  * What the Workflow Caller's `publish` job does (ADR 0055), in the engine's process with its
- * own token. `fixed`: the patch is pushed as an Outbox push is (read as git objects, then
- * pushed with AGENT_KIT_GITHUB_TOKEN), noted on the issue, and the advisory marked.
+ * own token. `fixed`: the patch is read as git objects and noted on the issue, then pushed
+ * as an Outbox push is (with AGENT_KIT_GITHUB_TOKEN), and the advisory marked.
  * `suggest`: noted and posted as review suggestions. Returns whether the patch was pushed.
  */
 function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {

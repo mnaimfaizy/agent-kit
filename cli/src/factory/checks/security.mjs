@@ -71,7 +71,7 @@ export function securityFixed(check) {
   return check?.state === "failure" && check.description === SECURITY_FIXED;
 }
 
-/** The publish step's note that it pushed `next` on top of the audited `head`. */
+/** The publish step's note, written before its push, that `next` goes on top of the audited `head`. */
 export const securityFixMarker = (head, next) =>
   `<!-- factory:security-fix${VERSION_TOKEN} head=${head} next=${next} -->`;
 

@@ -22,9 +22,9 @@
 //                    on the patch again, before any token exists, and prints
 //                    `verdict=`: `fixed` (push it), `suggest` (post it) or `held`.
 //   security-fix-push  --issue <n> --pr <n> --sha <head> --branch <name> --bundle <file>
-//                    with APP_TOKEN, pushes the patch to factory/<issue>/attempt-<n>,
-//                    prints `pushed=true`, then notes the new head on the issue
-//                    with GH_TOKEN.
+//                    with GH_TOKEN, notes the new head on the issue; then, with
+//                    APP_TOKEN, pushes the patch to factory/<issue>/attempt-<n> and
+//                    prints `pushed=true`. A note that cannot be written pushes nothing.
 //   security-fix-mark  --sha <head>
 //                    with GH_TOKEN the advisories token, marks the findings fixed in
 //                    the head's draft advisory. A failure is a warning: the push stands.

@@ -54,7 +54,7 @@ With `factory: true` the reusable also keeps findings out of everything else tha
 
 Everything else about the audit is as it is without the Factory: the same instructions, the same sandbox and the same private delivery.
 
-The Orchestrate engine gives the same verdict from the same script, read from the default branch, and acts on it the same way: it pushes the patch or posts the suggestions with its own `AGENT_KIT_GITHUB_TOKEN`, leaves the same notes and marks the advisory.
+The Orchestrate engine gives the same verdict from the same script, read from the default branch, and acts on it the same way: with its own `AGENT_KIT_GITHUB_TOKEN`, it leaves the same note and then pushes the patch and marks the advisory, or posts the suggestions.
 
 On both engines the draft advisory of a `fixed` run is filed marking nothing fixed. It carries a marker with the audited head, and the step that pushes the patch adds the mark after its push succeeds: [Marking a finding fixed](../security-audit.md#marking-a-finding-fixed).
 

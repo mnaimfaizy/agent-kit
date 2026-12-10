@@ -31,7 +31,7 @@ export const SUGGESTION_REVIEW_BODY =
 
 export const SUGGESTION_COMMENT_BODY = "Suggested by the security Stage.";
 
-/** The note on the task's issue after a push: the head replaced, and the new one. */
+/** The note on the task's issue before a push: the head being replaced, and the new one. */
 export const fixNote = ({ pr, head, next }) =>
   `${securityFixMarker(head, next)}\nThe security Stage is pushing a fix to pull request #${pr} as a new head. Every check runs again on it.`;
 
