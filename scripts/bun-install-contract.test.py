@@ -17,7 +17,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = [
     ROOT / ".github" / "workflows" / f"{name}-reusable.yml"
-    for name in ("agent-implement", "agent-plan", "agent-review", "agent-review-response", "security-audit")
+    for name in ("agent-implement", "agent-plan", "agent-review", "agent-review-response")
 ]
 ACTION = "anthropics/claude-code-action@"
 

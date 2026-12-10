@@ -49,7 +49,7 @@ PROVIDER_SECRETS = (
     "gemini_api_key",
     "cursor_api_key",
 )
-# The static security audit, whose check also wires codex, through the Launcher.
+# The static security audit, which runs every harness through the Launcher.
 AUDIT = "security-audit-reusable.yml"
 AUDIT_LAUNCH_STEP = "Run security audit (agent-kit stage audit)"
 # The plan, whose check also wires codex, gemini and antigravity, through the Launcher.
@@ -71,7 +71,7 @@ RESPONSE_LAUNCH_STEP = "Run the responder (agent-kit stage review-response)"
 LAUNCHED = (PLAN, REVIEW, IMPLEMENT, RESPONSE)
 # The Stages that also run cursor, in its weaker form (ADR 0025); the rest refuse it by name.
 CURSOR_RUNS = (PLAN, REVIEW, IMPLEMENT)
-# The harnesses of ADR 0022 that no Stage runs yet (the audit runs codex too).
+# The harnesses of ADR 0022 that no Stage runs on claude-code-action.
 UNWIRED = ("codex", "gemini", "antigravity", "opencode", "cursor", "custom:my-harness")
 # The variable token of each workflow's Stage, as in AGENT_KIT_<STAGE>_EFFORT.
 STAGE_TOKENS = {
@@ -154,6 +154,7 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
             )
         if name == AUDIT:
             expected["HAS_OPENAI_KEY"] = "${{ secrets.openai_api_key != '' }}"
+            expected["HAS_GEMINI_KEY"] = "${{ secrets.gemini_api_key != '' }}"
             expected["KIT_REPOSITORY"] = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
             # Whether it is the inherited AGENT_KIT_MODEL, dropped on another provider.
             expected["MODEL_INHERITED"] = (
@@ -177,6 +178,10 @@ def resolved_model(name: str) -> str:
     return f"${{{{ needs.{first_job}.outputs.model }}}}"
 
 
+# The Stages that still run claude-code on claude-code-action. The audit does not (ADR 0055).
+ON_ACTION = {name: jobs for name, jobs in REUSABLE.items() if name != AUDIT}
+
+
 def effort_flag(name: str) -> str:
     """The agent step's --effort line: the checked effort, only when there is one."""
     first_job, agent_job = REUSABLE[name]
@@ -185,7 +190,7 @@ def effort_flag(name: str) -> str:
 
 
 def test_agent_gets_the_resolved_model_and_effort_only_when_set() -> None:
-    for name, (_, agent_job) in REUSABLE.items():
+    for name, (_, agent_job) in ON_ACTION.items():
         args = agent_step(workflow(name)["jobs"][agent_job])["with"]["claude_args"].splitlines()
         assert f"--model {resolved_model(name)}" in args, name
         assert effort_flag(name) in args, name
@@ -195,7 +200,7 @@ def test_agent_gets_the_resolved_model_and_effort_only_when_set() -> None:
 def test_agent_step_takes_either_claude_code_credential() -> None:
     # The API key only when no subscription token was passed, so a repository
     # that holds both secrets keeps the token it has been running on.
-    for name, (_, agent_job) in REUSABLE.items():
+    for name, (_, agent_job) in ON_ACTION.items():
         params = agent_step(workflow(name)["jobs"][agent_job])["with"]
         assert params["claude_code_oauth_token"] == "${{ secrets.claude_code_oauth_token }}", name
         assert params["anthropic_api_key"] == (
@@ -225,8 +230,7 @@ def test_each_model_secret_value_reaches_the_agent_step_alone() -> None:
                     assert f"secrets.{secret}" not in yaml.safe_dump(step), (name, job_name, step.get("name"))
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
         for unused in ("openai_api_key", "gemini_api_key", "cursor_api_key"):
-            read = (name, unused) == (AUDIT, "openai_api_key")
-            read = read or (name in LAUNCHED and unused in REVIEW_SECRETS)
+            read = name in (AUDIT, *LAUNCHED) and unused in REVIEW_SECRETS
             read = read or (name in CURSOR_RUNS and unused == "cursor_api_key")
             if not read:
                 assert f"secrets.{unused}" not in text, (name, unused)
@@ -234,7 +238,7 @@ def test_each_model_secret_value_reaches_the_agent_step_alone() -> None:
 
 def test_the_audit_launcher_step_holds_the_model_secrets_it_reads() -> None:
     step = next(s for s in workflow(AUDIT)["jobs"]["security_audit"]["steps"] if s.get("name") == AUDIT_LAUNCH_STEP)
-    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"):
+    for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY"):
         assert step["env"][var] == "${{ secrets." + var.lower() + " }}", var
     assert not [k for k in step["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")], "no GitHub token (ADR 0026)"
 
@@ -333,9 +337,11 @@ def run_check(
 
 
 def outputs(name: str, model: str, effort: str, harness: str = "claude-code") -> str:
-    """What the check step writes to GITHUB_OUTPUT. A Stage with a Launcher path also names it."""
+    """What the check step writes to GITHUB_OUTPUT. A Stage that also has a Launcher path names the path it takes."""
     written = f"model={model}\neffort={effort}\n"
-    if name in (AUDIT, *LAUNCHED):
+    if name == AUDIT:
+        written += f"harness={harness}\n"
+    if name in LAUNCHED:
         written += f"harness={harness}\nlauncher={str(harness != 'claude-code').lower()}\n"
     return written
 
@@ -363,10 +369,12 @@ def test_check_reads_an_empty_harness_as_claude_code() -> None:
 
 
 def test_check_refuses_a_harness_not_yet_wired_for_the_stage() -> None:
+    # The audit refuses by Support Level instead (security-audit-contract.test.py).
     for name, stage in STAGE_NAMES.items():
+        if name == AUDIT:
+            continue
         for harness in UNWIRED:
-            launched = name in LAUNCHED and harness in ("codex", "gemini", "antigravity")
-            if (name, harness) == (AUDIT, "codex") or launched:
+            if name in LAUNCHED and harness in ("codex", "gemini", "antigravity"):
                 continue
             if harness == "cursor" and name in CURSOR_RUNS:
                 continue

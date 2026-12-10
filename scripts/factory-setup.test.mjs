@@ -1324,10 +1324,16 @@ describe("factory setup ends with a list of what each Stage still lacks (#681)",
   });
 
   it("says where a harness came from when it is the Caller's default", async () => {
-    // The Workflow engine's security Caller defaults to codex.
-    const fake = repository({ variables: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "" } });
+    // The security Caller defaults to claude-code, whose key is not set here.
+    const fake = repository({
+      secrets: ["OPENAI_API_KEY"],
+      variables: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "" },
+    });
     const r = await run(fake);
-    assert.match(r.list, /security: harness codex \(the Caller's default\) needs openai_api_key/);
+    assert.match(
+      r.list,
+      /security: harness claude-code \(the Caller's default\) needs claude_code_oauth_token/,
+    );
   });
 
   it("names the missing advisories token for the security Stage", async () => {

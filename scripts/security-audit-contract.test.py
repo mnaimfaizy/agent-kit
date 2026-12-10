@@ -33,8 +33,6 @@ def test_reusable_job_surface() -> None:
     assert "sha256sum -c" in data
     assert "STAGED_DIR" in data
     assert "./.github/security-audit/publish-draft-advisory.sh" not in data
-    assert "PR comment (counts only)" in data
-    assert "steps.finding_count.outputs.count != '0'" in data
     assert "inputs.mode == 'pr'" in data
 
 
@@ -71,9 +69,6 @@ def test_caller_contract_ownership_documented() -> None:
     assert "advisories token secret" in doc
 
 
-CLAUDE_ACTION_SHA = "8cf3482550831fb35a4fc3fbf7ca139cf8028b4c"
-
-
 def _step(data: str, name: str) -> str:
     marker = f"- name: {name}\n"
     start = data.index(marker)
@@ -82,35 +77,162 @@ def _step(data: str, name: str) -> str:
     return rest if next_step < 0 else rest[:next_step]
 
 
-def test_audit_agent_cannot_see_the_advisory_token_or_widen_tools() -> None:
+LAUNCH = "Run security audit (agent-kit stage audit)"
+CHECK = "Check the harness, model, effort and credential"
+HARNESSES = json.loads((ROOT / "cli" / "harnesses.json").read_text(encoding="utf-8"))["harnesses"]
+PROVEN = [
+    name for name, facts in HARNESSES.items() if facts["supportLevels"]["security-audit"]["level"] != "documented"
+]
+
+
+def test_the_audit_runs_on_the_launcher_alone() -> None:
     data = read(WORKFLOW)
-    agent_at = data.index("Run security audit (Claude Code)")
-    publish_at = data.index("Publish draft GHSA (required private delivery)")
-    assert agent_at < publish_at
-    agent = _step(data, "Run security audit (Claude Code)")
+    assert "anthropics/claude-code-action" not in data
+    assert "claude-code-action" not in data
+    assert "steps.settings.outputs.launcher" not in data
+    steps = yaml.safe_load(data)["jobs"]["security_audit"]["steps"]
+    launch = next(s for s in steps if s.get("name") == LAUNCH)
+    assert "if" not in launch, "every harness takes this step"
+    assert '"$AGENT_KIT" stage audit' in launch["run"]
+
+
+def test_audit_agent_cannot_see_the_advisory_token() -> None:
+    data = read(WORKFLOW)
+    assert data.index(f"- name: {LAUNCH}") < data.index("Publish draft GHSA (required private delivery)")
+    agent = _step(data, LAUNCH)
     assert "advisories_token" not in agent
-    assert "github_token:" in agent
-    assert '--allowedTools "${{ steps.tools.outputs.allowed }}"' in agent
-    assert agent.count("--allowedTools") == 1
-    assert "--max-turns 100" in agent
-    assert (
-        '--disallowedTools "Read(./.git/**),Edit(./.github/agent-runtime/**),Edit(./.claude/**),Edit(./.mcp.json),'
-        'Bash,Agent,ScheduleWakeup,CronCreate,RemoteTrigger,SendMessage,Workflow,Monitor,PushNotification"' in agent
-    )
-    # Claude Code auto-approves read-only Bash commands that are not on the
-    # allowlist; only a deny keeps the auditor off Bash entirely.
-    denied = agent.split('--disallowedTools "')[1].split('"')[0].split(",")
-    assert "Bash" in denied
-    assert "${{ runner.temp }}/read-confinement/security-audit.settings.json" in agent
+    assert "github.token" not in agent and "GH_TOKEN:" not in agent
     assert "--dangerously-skip-permissions" not in data
-    assert f"anthropics/claude-code-action@{CLAUDE_ACTION_SHA}" in data
     assert "id-token:" not in data
     assert "persist-credentials: false" in data
     assert re.search(r"actions/checkout@[0-9a-f]{40} # v7", data)
     assert "actions/checkout@v" not in data
-    assert 'echo "allowed=Read,Glob,Grep,Write"' in data
     assert "gh api user" in data
     assert "upload-artifact" not in data
+
+
+def run_check(tmp_path: Path, harness: str, kit: bool = False, **env: str) -> tuple[subprocess.CompletedProcess, str]:
+    output = tmp_path / "check_output"
+    output.write_text("", encoding="utf-8")
+    result = run_bash(
+        audit_step(CHECK)["run"],
+        env={
+            **os.environ,
+            "HARNESS": harness,
+            "MODEL": "",
+            "EFFORT": "",
+            "EFFORT_INHERITED": "false",
+            "MODEL_INHERITED": "false",
+            "HAS_OAUTH_TOKEN": "true",
+            "HAS_API_KEY": "true",
+            "HAS_OPENAI_KEY": "true",
+            "HAS_GEMINI_KEY": "true",
+            "KIT_REPOSITORY": str(kit).lower(),
+            "GITHUB_OUTPUT": output.as_posix(),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    return result, output.read_text(encoding="utf-8")
+
+
+def test_a_harness_at_tried_or_above_runs_in_any_repository(tmp_path: Path) -> None:
+    assert PROVEN == ["claude-code", "codex"]
+    for harness in PROVEN:
+        result, output = run_check(tmp_path, harness)
+        assert result.returncode == 0, (harness, result.stdout, result.stderr)
+        assert f"harness={harness}\n" in output
+        assert f"model={HARNESSES[harness]['defaultModel']}\n" in output
+
+
+def test_a_harness_below_tried_is_refused_with_the_support_level_message(tmp_path: Path) -> None:
+    for harness in ("gemini", "antigravity", "opencode"):
+        result, output = run_check(tmp_path, harness)
+        assert result.returncode == 1, harness
+        name = HARNESSES[harness]["displayName"]
+        assert f"{name} on the security-audit Stage is at Support Level documented, below tried" in result.stdout, (
+            result.stdout
+        )
+        assert "wired" not in result.stdout
+        assert output == f"refused=harness:{harness}\n"
+    result, output = run_check(tmp_path, "custom:mine")
+    assert result.returncode == 1 and output == "refused=harness:custom\n", result.stdout
+    assert "mine" not in result.stdout, "the value is never echoed"
+
+
+def test_agent_kits_own_repository_makes_a_proving_run_below_tried(tmp_path: Path) -> None:
+    for harness in ("gemini", "antigravity"):
+        result, output = run_check(tmp_path, harness, kit=True)
+        assert result.returncode == 0, (harness, result.stdout, result.stderr)
+        assert f"harness={harness}\n" in output
+        assert f"model={HARNESSES[harness]['defaultModel']}\n" in output
+        result, output = run_check(tmp_path, harness, kit=True, HAS_GEMINI_KEY="false")
+        assert result.returncode == 1 and output == "refused=credential:gemini_api_key\n", result.stdout
+    # opencode runs the Deep scan alone, and Cursor CLI no security Stage.
+    for harness in ("opencode", "cursor"):
+        result, output = run_check(tmp_path, harness, kit=True)
+        assert result.returncode == 1 and output == f"refused=harness:{harness}\n", result.stdout
+        # The run is a Proving run already, so the message cannot ask for one.
+        assert "only as a Proving run" not in result.stdout, result.stdout
+        if harness == "opencode":
+            assert "opencode runs the Deep scan alone" in result.stdout, result.stdout
+
+
+def test_a_claude_code_audit_has_the_delivery_and_limits_of_a_codex_one(tmp_path: Path) -> None:
+    """One launcher step and one delivery for both: only the harness, model and key differ."""
+    steps = yaml.safe_load(read(WORKFLOW))["jobs"]["security_audit"]["steps"]
+    for s in steps:
+        assert "harness" not in str(s.get("if", "")), s.get("name")
+    for mode in ("pr", "full"):
+        calls = {}
+        for harness in ("claude-code", "codex"):
+            tmp = tmp_path / f"{mode}-{harness}"
+            (tmp / ".tmp").mkdir(parents=True)
+            fake = tmp / "agent-kit"
+            fake.write_text(
+                "#!/usr/bin/env bash\n"
+                f'printf "%s\\n" "$@" > "{(tmp / "args").as_posix()}"\n'
+                f'env > "{(tmp / "env").as_posix()}"\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            fake.chmod(0o755)
+            result = run_bash(
+                audit_step(LAUNCH)["run"],
+                env={
+                    **os.environ,
+                    "AGENT_KIT": fake.as_posix(),
+                    "HARNESS": harness,
+                    "MODEL": "m",
+                    "EFFORT": "",
+                    "MODE": mode,
+                    "BRIEF": "brief.md",
+                    "TRUSTED_SHA": "a" * 40,
+                    "REPORT_PATH": ".tmp/security-audit-report.md",
+                    "KIT_REPOSITORY": "false",
+                    "FACTORY": "false",
+                    "ANTHROPIC_API_KEY": "anthropic-value",
+                    "CLAUDE_CODE_OAUTH_TOKEN": "oauth-value",
+                    "OPENAI_API_KEY": "openai-value",
+                    "GEMINI_API_KEY": "gemini-value",
+                    "GITHUB_OUTPUT": (tmp / "output").as_posix(),
+                },
+                capture_output=True,
+                text=True,
+                check=False,
+                cwd=tmp,
+            )
+            assert result.returncode == 0, result.stdout + result.stderr
+            calls[harness] = (tmp / "args").read_text(encoding="utf-8").splitlines()
+            values = (tmp / "env").read_text(encoding="utf-8")
+            kept = {v for v in ("anthropic-value", "oauth-value", "openai-value", "gemini-value") if v in values}
+            assert kept == ({"oauth-value"} if harness == "claude-code" else {"openai-value"})
+        claude, codex = calls["claude-code"], calls["codex"]
+        assert [a if a != "claude-code" else "codex" for a in claude] == codex, mode
+        assert ("--max-tokens" in codex) == (mode == "full")
 
 
 def test_audit_restores_runtime_and_stages_scripts_from_a_trusted_commit() -> None:
@@ -226,7 +348,7 @@ def test_nothing_creates_the_report_before_the_agent() -> None:
     # Claude Code's Write refuses to overwrite a file the session has not Read,
     # so a pre-created empty report can end a "successful" run with no report.
     data = read(WORKFLOW)
-    before_agent = data[: data.index("- name: Run security audit (Claude Code)")]
+    before_agent = data[: data.index(f"- name: {LAUNCH}")]
     assert not re.search(r':\s*>\s*"\$REPORT_PATH"', before_agent)
     assert not re.search(r"(touch|truncate)[^\n]*\$REPORT_PATH", before_agent)
     assert 'mkdir -p "$REPORT_DIR"' in audit_step("Build audit brief")["run"]
@@ -260,18 +382,8 @@ def run_bash(script: str, **kwargs) -> subprocess.CompletedProcess:
         return subprocess.run([bash(), path.as_posix()], **kwargs)
 
 
-def execution_file(tmp_path: Path, final: str) -> Path:
-    path = tmp_path / "execution.json"
-    messages = [
-        {"type": "assistant", "message": {"content": [{"type": "text", "text": SECRET}]}},
-        {"type": "result", "subtype": "success", "is_error": False, "result": final},
-    ]
-    path.write_text(json.dumps(messages), encoding="utf-8")
-    return path
-
-
 def run_collect(
-    tmp_path: Path, report: str | None, execution: Path | None, extra_env: dict | None = None
+    tmp_path: Path, report: str | None, extra_env: dict | None = None
 ) -> tuple[subprocess.CompletedProcess, str]:
     report_path = tmp_path / ".tmp" / "security-audit-report.md"
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -285,7 +397,7 @@ def run_collect(
     env = {
         **os.environ,
         "REPORT_PATH": str(report_path),
-        "EXECUTION_FILE": str(execution) if execution else "",
+        "STAGE_CODE": "0",
         "GITHUB_ENV": str(tmp_path / "github_env"),
         "GITHUB_OUTPUT": str(github_output),
         **(extra_env or {}),
@@ -305,7 +417,7 @@ REPORT = "- **Mode:** full\n- **Finding count:** 0\n\nNo findings.\n"
 
 
 def test_collect_fails_an_empty_report_and_flags_it_for_private_delivery(tmp_path: Path) -> None:
-    result, outputs = run_collect(tmp_path, None, execution_file(tmp_path, "audit complete: 0 findings"))
+    result, outputs = run_collect(tmp_path, None)
     assert result.returncode != 0
     assert "Empty report" in result.stdout
     assert "empty_report=true" in outputs
@@ -313,36 +425,21 @@ def test_collect_fails_an_empty_report_and_flags_it_for_private_delivery(tmp_pat
 
 
 def test_collect_does_not_flag_a_report_that_has_content(tmp_path: Path) -> None:
-    result, outputs = run_collect(tmp_path, REPORT, execution_file(tmp_path, "audit complete: 0 findings"))
+    result, outputs = run_collect(tmp_path, REPORT)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "empty_report=true" not in outputs
 
 
-def test_collect_logs_a_matching_final_line_with_its_count(tmp_path: Path) -> None:
-    for report in (REPORT, None):
-        result, _ = run_collect(tmp_path, report, execution_file(tmp_path, "audit complete: 3 findings"))
-        assert "Final line: matched (3 findings)" in result.stdout
-        if report is None:
-            # Logged before the empty-report exit, not only on success.
-            assert "Empty report" in result.stdout
-            assert result.returncode != 0
-
-
-def test_collect_never_logs_a_final_line_outside_the_closed_pattern(tmp_path: Path) -> None:
-    for final in (
-        f"audit complete: 3 findings {SECRET}",
-        f"audit complete: 3 findings\n{SECRET}",
-        SECRET,
-        "",
-    ):
-        result, _ = run_collect(tmp_path, None, execution_file(tmp_path, final))
-        assert "Final line: (unrecognized)" in result.stdout or "Final line: (absent)" in result.stdout
-        assert SECRET not in result.stdout + result.stderr
-
-
-def test_collect_reports_an_absent_final_line_without_an_execution_file(tmp_path: Path) -> None:
-    result, _ = run_collect(tmp_path, None, None)
-    assert "Final line: (absent)" in result.stdout
+def test_collect_sends_an_incomplete_runs_report_with_the_transcript(tmp_path: Path) -> None:
+    session = tmp_path / ".tmp" / "security-audit-session.md"
+    session.parent.mkdir(parents=True)
+    session.write_text("raw transcript\n", encoding="utf-8")
+    (session.parent / "security-audit-cli.log").write_text("harness error\n", encoding="utf-8")
+    result, outputs = run_collect(tmp_path, f"- **Finding count:** 0\n{SECRET}\n", {"STAGE_CODE": "3"})
+    assert result.returncode != 0 and "empty_report=true" in outputs
+    text = session.read_text(encoding="utf-8")
+    assert "raw transcript" in text and "harness error" in text and SECRET in text
+    assert SECRET not in result.stdout + result.stderr
 
 
 # A pull-request audit checks out the PR head, so every path the job writes is
@@ -350,7 +447,6 @@ def test_collect_reports_an_absent_final_line_without_an_execution_file(tmp_path
 # of the tree, so the job clears those paths, and refuses a report directory
 # reached through a link, before it writes anything.
 
-AUDIT_SETTINGS = ROOT / ".github" / "agent-runtime" / "security-audit.settings.json"
 ORIGINAL = "ORIGINAL-OUTSIDE-THE-TREE"
 
 
@@ -392,7 +488,9 @@ def brief_workspace(tmp_path: Path, report_path: str = ".tmp/security-audit-repo
         "AUDIT_PROMPT_PATH": "prompt.md",
         "FINDINGS_LEDGER_PATH": "ledger.md",
         "THREAT_MODEL_PATH": "threat.md",
+        "RUNNER_TEMP": (tmp_path / "runner").as_posix(),
     }
+    (tmp_path / "runner").mkdir(parents=True)
     return ws, env
 
 
@@ -409,10 +507,6 @@ def test_brief_clears_every_path_it_writes_before_writing() -> None:
     for path in ('"$REPORT_DIR/security-audit-session.md"', '"$REPORT_DIR/security-audit-cli.log"'):
         assert path in brief[cleared:made]
     assert brief.index('[ -L "$dir" ]') < cleared < made < brief.index('} > "$BRIEF"')
-    collect = audit_step("Collect transcript")["run"]
-    removed = collect.index('rm -f -- "$SESSION" "$CLI_LOG"')
-    assert removed < collect.index('cp "$EXECUTION_FILE" "$SESSION"')
-    assert removed < collect.index(': > "$CLI_LOG"')
 
 
 def test_brief_refuses_a_report_directory_reached_through_a_symlink(tmp_path: Path) -> None:
@@ -428,7 +522,7 @@ def test_brief_refuses_a_report_directory_reached_through_a_symlink(tmp_path: Pa
         result = run_brief(ws, env)
         assert result.returncode != 0, case
         assert "passes through a symlink" in result.stdout, case
-        assert not (ws / "security-audit-brief.md").exists(), case
+        assert not (Path(env["RUNNER_TEMP"]) / "security-audit-brief.md").exists(), case
         assert sorted(p.name for p in outside.rglob("*")) == ["reports"], case
 
 
@@ -437,8 +531,9 @@ def test_brief_removes_links_planted_at_the_paths_it_writes(tmp_path: Path) -> N
     (ws / ".tmp").mkdir()
     outside = tmp_path / "outside"
     outside.mkdir()
+    runner = Path(env["RUNNER_TEMP"])
     planted = {
-        "security-audit-brief.md": "brief",
+        str(runner / "security-audit-brief.md"): "brief",
         ".tmp/security-audit-report.md": "report",
         ".tmp/security-audit-session.md": "session",
         ".tmp/security-audit-cli.log": "cli-log",
@@ -451,54 +546,11 @@ def test_brief_removes_links_planted_at_the_paths_it_writes(tmp_path: Path) -> N
     assert result.returncode == 0, result.stdout + result.stderr
     for victim in planted.values():
         assert (outside / victim).read_text(encoding="utf-8") == ORIGINAL, victim
-    brief = ws / "security-audit-brief.md"
+    brief = runner / "security-audit-brief.md"
     assert brief.is_file() and not brief.is_symlink()
     assert "report-format.md" in brief.read_text(encoding="utf-8")
     for at in list(planted)[1:]:
         assert not (ws / at).exists() and not (ws / at).is_symlink(), at
-
-
-def test_collect_writes_the_transcript_and_cli_log_in_place_of_planted_links(tmp_path: Path) -> None:
-    report_dir = tmp_path / ".tmp"
-    report_dir.mkdir()
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    for name in ("security-audit-session.md", "security-audit-cli.log"):
-        (outside / name).write_text(ORIGINAL, encoding="utf-8")
-        if not symlink(report_dir / name, outside / name):
-            return
-    result, _ = run_collect(tmp_path, REPORT, execution_file(tmp_path, "audit complete: 0 findings"))
-    assert result.returncode == 0, result.stdout + result.stderr
-    for name in ("security-audit-session.md", "security-audit-cli.log"):
-        assert (outside / name).read_text(encoding="utf-8") == ORIGINAL, name
-        assert not (report_dir / name).is_symlink(), name
-    assert SECRET in (report_dir / "security-audit-session.md").read_text(encoding="utf-8")
-
-
-def test_audit_agent_runs_the_staged_write_hook() -> None:
-    hooks = json.loads(read(AUDIT_SETTINGS))["hooks"]["PreToolUse"]
-    commands = {entry["matcher"]: [h["command"] for h in entry["hooks"]] for entry in hooks}
-    assert commands["Read|Grep|Glob"] == [
-        'node "$RUNNER_TEMP/read-confinement/confine-reads-to-workspace.mjs" || exit 2'
-    ]
-    assert commands["Edit|Write|MultiEdit|NotebookEdit"] == [
-        'node "$RUNNER_TEMP/read-confinement/confine-writes-to-worktree.mjs" || exit 2'
-    ]
-    stage = audit_step("Stage read-confinement hook outside the workspace")["run"]
-    copy = stage[stage.index('cp "$SRC/') : stage.index('chmod 444 "$STAGED"/*')]
-    for name in ("confine-reads-to-workspace.mjs", "confine-writes-to-worktree.mjs", "security-audit.settings.json"):
-        assert f"$SRC/{name}" in copy, name
-    assert (
-        """grep -qF '$RUNNER_TEMP/read-confinement/confine-writes-to-worktree.mjs\\" || exit 2' """
-        '"$SRC/security-audit.settings.json"'
-    ) in stage
-    probe = stage.index('| node "$STAGED/confine-writes-to-worktree.mjs"')
-    assert stage.index('chmod 444 "$STAGED"/*') < probe < stage.index("hook_sha256=")
-    assert '"tool_name":"Write"' in stage
-    # The digest after the agent covers every staged file, the write hook included.
-    assert 'cat "$STAGED"/* | sha256sum' in stage
-    verify = audit_step("Verify read-confinement hook unchanged")["run"]
-    assert 'cat "$RUNNER_TEMP/read-confinement"/* | sha256sum' in verify
 
 
 def fake_gh(tmp_path: Path) -> tuple[dict, Path]:
@@ -776,18 +828,16 @@ def test_the_factory_input_is_off_by_default_and_the_result_output_is_a_bare_ver
         "stage_usage": "${{ steps.launch.outputs.usage }}",
         # The early check steps' fixed word (#687), never agent text.
         "refused": (
-            "${{ steps.settings.outputs.refused || steps.factory_launcher.outputs.refused"
-            " || steps.gate.outputs.refused || steps.pack.outputs.refused }}"
+            "${{ steps.settings.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused }}"
         ),
     }
     assert audit_step("Factory result (a bare verdict)")["if"] == "${{ always() && inputs.factory }}"
 
 
 def test_with_factory_no_comment_carries_the_count() -> None:
-    # The counts-only comment and the Launcher path's status comment are off. The
-    # outcome edit has no comment to edit, since it needs the status step's comment id.
-    for name in ("PR comment (counts only)", "Post the status comment"):
-        assert "!inputs.factory" in audit_step(name)["if"], name
+    # The status comment is off. The outcome edit has no comment to edit, since
+    # it needs the status step's comment id.
+    assert "!inputs.factory" in audit_step("Post the status comment")["if"]
     assert "steps.status.outputs.comment_id != ''" in audit_step("Edit the status comment to the outcome")["if"]
 
 
@@ -797,23 +847,20 @@ def test_with_factory_the_publisher_prints_nothing_to_the_log() -> None:
     assert '"$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null' in publish["run"]
 
 
-def test_with_factory_collect_logs_no_final_line_and_no_report_metadata(tmp_path: Path) -> None:
+def test_with_factory_collect_logs_no_report_metadata(tmp_path: Path) -> None:
     report = "- **Mode:** pr\n- **Max severity:** high\n- **Finding count:** 3\n\n### F1 — x\n"
-    result, outputs = run_collect(
-        tmp_path, report, execution_file(tmp_path, "audit complete: 3 findings"), {"FACTORY": "true"}
-    )
+    result, outputs = run_collect(tmp_path, report, {"FACTORY": "true"})
     assert result.returncode == 0, result.stdout + result.stderr
     log = result.stdout + result.stderr
-    for leak in ("Final line", "findings", "Max severity", "Finding count", "F-heading", "high"):
+    for leak in ("Max severity", "Finding count", "F-heading", "high"):
         assert leak not in log.replace("bytes", ""), leak
     # The empty-report flag still reaches the private delivery.
-    result, outputs = run_collect(tmp_path, None, None, {"FACTORY": "true"})
+    result, outputs = run_collect(tmp_path, None, {"FACTORY": "true"})
     assert result.returncode != 0 and "empty_report=true" in outputs
 
 
-def test_without_factory_collect_logs_what_it_always_did(tmp_path: Path) -> None:
-    result, _ = run_collect(tmp_path, REPORT, execution_file(tmp_path, "audit complete: 0 findings"))
-    assert "Final line: matched (0 findings)" in result.stdout
+def test_without_factory_collect_logs_the_validated_metadata(tmp_path: Path) -> None:
+    result, _ = run_collect(tmp_path, REPORT)
     assert "Finding count: 0" in result.stdout
 
 
@@ -821,9 +868,7 @@ def run_factory_result(tmp_path: Path, **env: str) -> str:
     out = tmp_path / "factory_output"
     out.write_text("", encoding="utf-8")
     base = {
-        "LAUNCHER": "true",
         "STAGE_CODE": "0",
-        "SCAN": "skipped",
         "EMPTY_REPORT": "",
         "PUBLISHED": "success",
         "MISMATCH": "false",
@@ -844,7 +889,6 @@ def run_factory_result(tmp_path: Path, **env: str) -> str:
 
 def test_the_factory_result_is_clean_only_for_a_completed_filed_audit_with_no_finding(tmp_path: Path) -> None:
     assert run_factory_result(tmp_path) == "result=clean"
-    assert run_factory_result(tmp_path, LAUNCHER="", SCAN="success", STAGE_CODE="") == "result=clean"
     for change in (
         {"COUNT": "2"},
         {"COUNT": ""},
@@ -855,58 +899,20 @@ def test_the_factory_result_is_clean_only_for_a_completed_filed_audit_with_no_fi
         {"EMPTY_REPORT": "true"},
         {"STAGE_CODE": "3"},
         {"STAGE_CODE": ""},
-        {"LAUNCHER": "", "SCAN": "failure", "STAGE_CODE": ""},
-        {"LAUNCHER": "", "SCAN": "skipped", "STAGE_CODE": ""},
     ):
         assert run_factory_result(tmp_path, **change) == "result=held", change
 
 
-if __name__ == "__main__":
-    import tempfile
+def test_the_factory_input_names_only_comments_a_run_can_post() -> None:
+    description = workflow_call()["inputs"]["factory"]["description"]
+    assert "counts-only" not in description
+    assert "(no status comment, no report metadata in the job log)" in description
 
-    test_reusable_job_surface()
-    test_public_log_rule_no_artifact_upload()
-    test_private_delivery_sink_present()
-    test_counts_only_comment()
-    test_private_org_docs_use_same_job()
-    test_caller_contract_ownership_documented()
-    test_audit_agent_cannot_see_the_advisory_token_or_widen_tools()
-    test_audit_restores_runtime_and_stages_scripts_from_a_trusted_commit()
-    test_pr_diff_in_the_brief_ignores_pr_attributes()
-    test_full_mode_never_checks_out_a_caller_named_head()
-    test_gate_proves_advisory_write_access_without_repository_state()
-    test_publish_retries_then_falls_back_to_emailing_the_report()
-    test_email_notifier_verifies_the_smtp_server_before_login()
-    test_credentialed_scripts_run_python_isolated_outside_the_workspace()
-    test_caller_example_invokes_reusable_job()
-    test_nothing_creates_the_report_before_the_agent()
-    test_collect_fails_an_empty_report_and_flags_it_for_private_delivery(Path(tempfile.mkdtemp()))
-    test_collect_does_not_flag_a_report_that_has_content(Path(tempfile.mkdtemp()))
-    test_collect_logs_a_matching_final_line_with_its_count(Path(tempfile.mkdtemp()))
-    test_collect_never_logs_a_final_line_outside_the_closed_pattern(Path(tempfile.mkdtemp()))
-    test_collect_reports_an_absent_final_line_without_an_execution_file(Path(tempfile.mkdtemp()))
-    test_brief_clears_every_path_it_writes_before_writing()
-    test_brief_refuses_a_report_directory_reached_through_a_symlink(Path(tempfile.mkdtemp()))
-    test_brief_removes_links_planted_at_the_paths_it_writes(Path(tempfile.mkdtemp()))
-    test_collect_writes_the_transcript_and_cli_log_in_place_of_planted_links(Path(tempfile.mkdtemp()))
-    test_audit_agent_runs_the_staged_write_hook()
-    test_publisher_files_a_failed_run_advisory_with_the_transcript(Path(tempfile.mkdtemp()))
-    test_publisher_still_requires_a_report_outside_the_failed_run_mode(Path(tempfile.mkdtemp()))
-    test_notifier_emails_the_transcript_after_an_empty_report(Path(tempfile.mkdtemp()))
-    test_notifier_routine_notice_stays_counts_only(Path(tempfile.mkdtemp()))
-    test_an_empty_report_files_a_failed_run_draft_through_the_staged_publisher()
-    test_an_empty_report_emails_the_transcript_only_when_email_is_on()
-    test_no_step_prints_the_transcript_to_the_log()
-    test_publisher_keeps_the_start_and_end_of_a_large_transcript(Path(tempfile.mkdtemp()))
-    test_notifier_sends_a_large_transcript_through_a_private_file(Path(tempfile.mkdtemp()))
-    test_notifier_says_when_an_empty_report_transcript_was_not_emailed(Path(tempfile.mkdtemp()))
-    test_security_audit_stops_first_without_a_threat_pack()
-    test_security_audit_says_who_files_the_draft_advisory()
-    test_security_response_requires_security_finding_triage()
-    test_the_factory_input_is_off_by_default_and_the_result_output_is_a_bare_verdict()
-    test_with_factory_no_comment_carries_the_count()
-    test_with_factory_the_publisher_prints_nothing_to_the_log()
-    test_with_factory_collect_logs_no_final_line_and_no_report_metadata(Path(tempfile.mkdtemp()))
-    test_without_factory_collect_logs_what_it_always_did(Path(tempfile.mkdtemp()))
-    test_the_factory_result_is_clean_only_for_a_completed_filed_audit_with_no_finding(Path(tempfile.mkdtemp()))
-    print("security-audit contract seam tests passed")
+
+if __name__ == "__main__":
+    import inspect
+
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn(*([Path(tempfile.mkdtemp())] if inspect.signature(fn).parameters else []))
+    print("security-audit-contract tests passed")

@@ -93,15 +93,10 @@ describe("Glob brace patterns", () => {
 });
 
 describe("project settings", () => {
-  it("denies plan and audit any edit to .claude/ or .mcp.json", () => {
-    for (const [file, step] of [
-      ["agent-plan-reusable.yml", "Run planner (Claude Code)"],
-      ["security-audit-reusable.yml", "Run security audit (Claude Code)"],
-    ]) {
-      const denied = deniedTools(file, step);
-      for (const rule of ["Edit(./.claude/**)", "Edit(./.mcp.json)"]) {
-        assert.ok(denied.includes(rule), `${file}: ${rule} not denied`);
-      }
+  it("denies plan any edit to .claude/ or .mcp.json", () => {
+    const denied = deniedTools("agent-plan-reusable.yml", "Run planner (Claude Code)");
+    for (const rule of ["Edit(./.claude/**)", "Edit(./.mcp.json)"]) {
+      assert.ok(denied.includes(rule), `plan: ${rule} not denied`);
     }
   });
 

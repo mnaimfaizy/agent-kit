@@ -1070,14 +1070,14 @@ describe("init: the harness", () => {
     const args = ALL.map((a) => (a === HARNESSES ? SHIPPED : a));
     const res = await withHarness("antigravity", args);
     assert.equal(res.code, 0, res.text);
-    // Only the static security audit, which the kit does not run on it, stays on Claude Code.
+    // Only the static security audit, below tried on it, stays on Claude Code.
     assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
       "gh variable set AGENT_KIT_HARNESS --body antigravity",
       "gh variable set AGENT_KIT_SECURITY_AUDIT_HARNESS --body claude-code",
     ]);
     assert.match(
       res.text,
-      /static security audit stays on Claude Code: .* does not run it on Antigravity CLI yet/,
+      /static security audit stays on Claude Code: Antigravity CLI is at Support Level documented on it, and a security Stage needs tried/,
     );
     assert.doesNotMatch(res.text, /Review response stays on Claude Code/);
     assert.equal(matching(res.text, SECRETS)[0], "gh secret set GEMINI_API_KEY");

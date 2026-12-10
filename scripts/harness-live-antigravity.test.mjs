@@ -24,6 +24,7 @@ describe("Antigravity CLI in the live suite", () => {
       [
         "antigravity read-only-stage (api-key)",
         "antigravity deep-scan (api-key)",
+        "antigravity audit-stage (api-key)",
         "antigravity review-stage (api-key)",
         "antigravity plan-stage (api-key)",
         "antigravity implement-stage (api-key)",

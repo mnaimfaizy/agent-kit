@@ -36,15 +36,17 @@ const documented = () => ({ level: "documented", run: null });
 
 /**
  * The Stages this kit runs on each harness: the ones whose reusable workflow's
- * check step does not refuse it as "not wired". A contract test holds the two
- * equal, so the pull request that wires a Stage adds it here.
+ * check step does not refuse it as "not wired". The static security audit's
+ * step refuses by Support Level instead, so a harness it runs only as a
+ * Proving run is wired there too. A contract test holds the two equal, so the
+ * pull request that wires a Stage adds it here.
  * @type {Readonly<Record<string, readonly string[]>>}
  */
 const WIRED = Object.freeze({
   "claude-code": STAGES,
   codex: ["deep-scan", "security-audit", "review", "plan", "implement", "review-response"],
-  gemini: ["deep-scan", "review", "plan", "implement", "review-response"],
-  antigravity: ["deep-scan", "review", "plan", "implement", "review-response"],
+  gemini: STAGES,
+  antigravity: STAGES,
   opencode: ["deep-scan"],
   cursor: ["plan", "implement", "review"],
 });
@@ -195,3 +197,18 @@ export const SUPPORT_TABLE = Object.freeze(
     ]),
   ),
 );
+
+/**
+ * The harnesses at `tried` or above on `stage`, in table order: the ones a
+ * security Stage runs on outside a Proving run.
+ * @param {string} stage
+ * @returns {readonly string[]}
+ */
+export const provenHarnesses = (stage) =>
+  Object.freeze(
+    Object.keys(SUPPORT_TABLE).filter(
+      (harness) =>
+        SUPPORT_LEVELS.indexOf(SUPPORT_TABLE[harness][stage].level) >=
+        SUPPORT_LEVELS.indexOf("tried"),
+    ),
+  );

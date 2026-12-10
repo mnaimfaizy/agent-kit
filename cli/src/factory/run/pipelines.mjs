@@ -305,7 +305,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     launcherCode,
     refused,
   });
-  // A harness the audit is not wired for, a model or an effort it refuses: before the Launcher starts.
+  // A harness, a model or an effort the audit refuses: before the Launcher starts.
   const settings = resolveAuditSettings(ctx.env);
   if (settings.refused) {
     say(settings.refused);

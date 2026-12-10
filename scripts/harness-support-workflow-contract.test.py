@@ -28,9 +28,12 @@ STAGES = {
     "security-audit-reusable.yml": ("security-audit", "SECURITY_AUDIT"),
     "deep-scan-reusable.yml": ("deep-scan", "DEEP_SCAN"),
 }
-# The workflows whose own check step writes the run summary. The Deep scan's
-# summary is written by `agent-kit deep-scan` (cli-deep-scan-support.test.mjs).
-SUMMARY_STAGES = [name for name, (stage, _) in STAGES.items() if stage != "deep-scan"]
+# The workflows whose own check step writes the run summary. The security
+# Stages' summaries are written by the CLI: `agent-kit deep-scan` and
+# `agent-kit stage audit` (cli-deep-scan-support.test.mjs).
+CLI_SUMMARY = ("deep-scan", "security-audit")
+SUMMARY_STAGES = [name for name, (stage, _) in STAGES.items() if stage not in CLI_SUMMARY]
+AUDIT = "security-audit-reusable.yml"
 
 
 def workflow(name: str) -> dict:
@@ -47,7 +50,7 @@ def check_step(name: str) -> dict:
 
 
 def run_check(
-    name: str, effort: str = "", inherited: bool = False, harness: str = "claude-code"
+    name: str, effort: str = "", inherited: bool = False, harness: str = "claude-code", own_repository: bool = False
 ) -> tuple[subprocess.CompletedProcess, dict[str, str], str]:
     """The check step's result, its outputs and the run summary it wrote."""
     bash = shutil.which("bash")
@@ -71,6 +74,7 @@ def run_check(
             "HAS_OAUTH_TOKEN": "false" if name == "deep-scan-reusable.yml" else "true",
             "HAS_API_KEY": "true",
             "IS_FORK": "false",
+            "KIT_REPOSITORY": str(own_repository).lower(),
             "SETUP_MINUTES": "20",
             "SCAN_MINUTES": "60",
             "MAX_TURNS": "200",
@@ -141,8 +145,6 @@ def test_the_agent_gets_the_checked_effort_never_the_raw_input() -> None:
 
 
 def test_stages_run_at_documented_with_a_warning_in_the_run_summary() -> None:
-    # The static security audit too, until it moves to the Launcher, where a
-    # security Stage below tried is refused.
     for name in SUMMARY_STAGES:
         stage, _ = STAGES[name]
         level = CLAUDE["supportLevels"][stage]["level"]
@@ -155,14 +157,28 @@ def test_stages_run_at_documented_with_a_warning_in_the_run_summary() -> None:
         assert f"level={level}\n" in check_step(name)["run"], name
 
 
+def test_the_audits_check_holds_the_levels_harnesses_json_does() -> None:
+    # It refuses below tried before the CLI is there to read the table (ADR 0028).
+    run = check_step(AUDIT)["run"]
+    for harness, facts in HARNESSES.items():
+        # The model proxy cannot front Cursor CLI, which is refused by name first.
+        if harness == "cursor":
+            continue
+        level = facts["supportLevels"]["security-audit"]["level"]
+        assert f'{harness}) display="{facts["displayName"]}" level={level} ;;' in run, harness
+
+
 def test_each_cells_wired_says_whether_the_stages_check_runs_the_harness() -> None:
     # `agent-kit init` pins a Stage by this field, so it follows the check step:
     # its `wired=` line, or the Deep scan's per-harness arms.
     for name, (stage, _) in STAGES.items():
         for harness, facts in HARNESSES.items():
             # The Deep scan refuses both of Claude Code's credentials together.
-            r, _, _ = run_check(name, harness=harness)
-            refused = any(f"::error title={t}::" in r.stdout for t in ("Harness not wired", "Cursor CLI refused"))
+            # The audit runs a harness below tried only as a Proving run, in
+            # Agent-kit's own repository, so there is where its wiring shows.
+            r, _, _ = run_check(name, harness=harness, own_repository=name == AUDIT)
+            titles = ("Harness not wired", "Cursor CLI refused", "Support Level below tried")
+            refused = any(f"::error title={t}::" in r.stdout for t in titles)
             wired = facts["supportLevels"][stage]["wired"]
             assert wired is not refused, (name, harness, wired, r.stdout)
             if wired:

@@ -6,6 +6,7 @@
 
 import { CREDENTIAL_VARS } from "../../deep-scan/credential.mjs";
 import { firstLine } from "../../exec.mjs";
+import { provenHarnesses } from "../../harness/support-levels.mjs";
 import { CREDENTIALS, credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
 
 export const TOKEN_VAR = "AGENT_KIT_GITHUB_TOKEN";
@@ -83,18 +84,17 @@ export function resolveStageHarness(env, stage) {
 export const stageHarness = (env, stage) => resolveStageHarness(env, stage).harness;
 
 /**
- * The harnesses the engine runs each Stage on, where the Stage runs only some. The Stage's own
- * refusal (`harness:<name>`, pipelines.mjs, security/audit.mjs, review/brief.mjs) reads these same
- * lists, so start-up and the Stage cannot disagree. Plan and build name none: no list narrows them.
+ * The harnesses the engine runs each Stage on, where it runs only some. The Stage's own refusal
+ * (`harness:<name>`) reads these same lists, so start-up and the Stage cannot disagree.
  */
 export const STAGE_WIRED_HARNESSES = Object.freeze({
   review: Object.freeze(["claude-code", "codex", "gemini", "antigravity"]),
-  security: Object.freeze(["claude-code", "codex"]),
+  security: provenHarnesses("security-audit"),
 });
 
 /**
  * What would stop a Stage at start-up, found before the first Claim (#681) so it is named then,
- * not when the Stage is reached: a known harness the Stage is not wired for (`kind: "harness"`),
+ * not when the Stage is reached: a known harness the Stage does not run (`kind: "harness"`),
  * or a wired one whose model key the engine does not hold (`kind: "credential"`). A harness the
  * Stage refuses as a typo (not a known name) is not judged here, nor is one with no entry in the
  * credential table (opencode, a custom harness) on a Stage with no list: the Stage refuses those
@@ -135,8 +135,14 @@ export function describeStageGaps(gaps) {
   const lines = gaps.map(({ kind, stage, harness, variable, vars, wired }) => {
     const from = variable ? `${variable} is ${harness}` : `${harness} is its default`;
     if (kind === "harness") {
+      let why = "which it is not wired for";
+      if (stage === "security") {
+        why = harness.startsWith("custom:")
+          ? "and the Factory runs no Custom harness on the security audit"
+          : "which is not at Support Level tried or above for the security audit";
+      }
       return (
-        `the ${stage} Stage runs on ${harness} (${from}), which it is not wired for: ` +
+        `the ${stage} Stage runs on ${harness} (${from}), ${why}: ` +
         `it runs ${wired.join(", ")}. Set ${variable ?? STAGE_HARNESS_VARS[stage][0]} to one of them`
       );
     }

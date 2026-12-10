@@ -802,7 +802,7 @@ say "Still to set: each Factory Stage (plan, build, review, security) runs the h
 say "that harness needs its own key; the security Stage also needs AGENT_KIT_ADVISORIES_TOKEN, or it holds every audit."
 say "The security Stage also needs the Threat pack (security/threat-model.md and security/findings-ledger.md) on the default branch,"
 say "or it is refused with 'needs threat pack' and the task pauses; stage 4 pushed starters (written by 'init --factory', or copied by the wizard at an older tag)."
-say "The Workflow engine's security Caller defaults to codex (OPENAI_API_KEY) unless AGENT_KIT_FACTORY_SECURITY_HARNESS is set."
+say "The security Caller defaults to claude-code (codex, with OPENAI_API_KEY, in a Caller from v1.0.0-beta.19 or earlier) unless AGENT_KIT_FACTORY_SECURITY_HARNESS is set."
 say "This list is the one 'factory setup' ended with, read again now (names only, never a key; read-only):"
 run_read "the still-to-set list for $SCRATCH_REPO" still_to_set "$SCRATCH_DIR" "$SCRATCH_REPO"
 say "Set each missing secret with the command it printed: 'gh secret set' asks you for the value itself."

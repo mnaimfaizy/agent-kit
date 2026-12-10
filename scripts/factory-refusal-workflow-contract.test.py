@@ -96,7 +96,7 @@ def test_each_reusable_exposes_refused_from_its_early_check_step() -> None:
         # No step but the early check ones writes `refused`.
         for step in doc["jobs"][job]["steps"]:
             if "refused=" in step.get("run", ""):
-                assert step.get("id") in {"settings", "factory_launcher", "gate", "pack"}, (stage, step.get("name"))
+                assert step.get("id") in {"settings", "gate", "pack"}, (stage, step.get("name"))
         # The step runs before pull request code is checked out.
         names = [s.get("name") for s in doc["jobs"][job]["steps"]]
         assert names.index(SETTINGS) == 0, stage
@@ -105,7 +105,7 @@ def test_each_reusable_exposes_refused_from_its_early_check_step() -> None:
 def test_the_security_audit_reads_refused_from_its_gate_only_before_the_checkout() -> None:
     steps = load(WORKFLOWS / "security-audit-reusable.yml")["jobs"]["security_audit"]["steps"]
     names = [s.get("name") for s in steps]
-    for early in ("settings", "factory_launcher", "gate", "pack"):
+    for early in ("settings", "gate", "pack"):
         step = next(s for s in steps if s.get("id") == early)
         assert names.index(step["name"]) < names.index("Checkout"), early
     checkout = next(i for i, s in enumerate(steps) if s.get("name") == "Checkout")

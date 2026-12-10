@@ -8,7 +8,7 @@ on:
         required: false
         default: "full"
       pr_number:
-        description: "PR number for pr mode counts-only comment"
+        description: "PR number for pr mode"
         required: false
         default: ""
       head_sha:
