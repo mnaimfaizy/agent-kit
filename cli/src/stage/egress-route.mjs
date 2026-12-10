@@ -180,7 +180,7 @@ export async function scanBundleForKey({ runner, bundle, root, commit, credentia
  * that holds the key (in any form keyForms names) fails the run, with nothing
  * written. The commits are scanned on the host from the bundle that came out
  * (`scanBundleForKey`), never in the sandbox. The message never repeats the key.
- * @param {{ runner: import("../exec.mjs").Runner, definition: { WRITES_BUNDLE: boolean }, root: string, commit: string, credential: string, result: Buffer, bundle: Buffer | null }} opts
+ * @param {{ runner: import("../exec.mjs").Runner, definition: { WRITES_BUNDLE: boolean, TAKES_FIX_PASS?: boolean }, root: string, commit: string, credential: string, result: Buffer, bundle: Buffer | null }} opts
  */
 export async function refuseHeldKey({
   runner,
@@ -196,7 +196,8 @@ export async function refuseHeldKey({
       `FAILED  the ${what} holds the model credential, which sat in the sandbox (the weaker form, ADR 0025). Nothing was taken.`,
     ]);
   if (holdsKey(result, credential)) throw refused("Stage result");
-  if (!definition.WRITES_BUNDLE || !bundle) return;
+  // The audit writes no commits of its own, but its Fix pass leaves one.
+  if (!bundle || !(definition.WRITES_BUNDLE || definition.TAKES_FIX_PASS)) return;
   const found = await scanBundleForKey({ runner, bundle, root, commit, credential });
   if (found === "key") throw refused("agent's commits");
   if (found === "replaced") {

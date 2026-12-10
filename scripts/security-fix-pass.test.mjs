@@ -7,14 +7,17 @@
 // log says what the audit found.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { FIX_COMMIT_MESSAGE, FIX_IDENTITY } from "../.github/agent-runtime/security-fix.mjs";
+import { systemRunner } from "../cli/src/exec.mjs";
 import { fixPassOn, SUPPORT_TABLE } from "../cli/src/harness/support-levels.mjs";
 import * as audit from "../cli/src/stage/audit.mjs";
+import { refuseHeldKey } from "../cli/src/stage/egress-route.mjs";
 import {
   copiedIn,
   fakeTimers,
@@ -137,6 +140,56 @@ describe("the Fix pass runs after the audit, in the same sandbox", () => {
     assert.equal(res.code, 3, res.text);
     assert.equal(res.bundle, null);
     assert.equal(agentSteps(res).length, 1);
+  });
+});
+
+describe("a Fix pass patch holding the model credential is refused (ADR 0025)", () => {
+  const KEY = "crsr_0123456789abcdef0123456789abcdef0123456789abcdef";
+
+  /** A Fix pass commit on a checkout's head, writing `text`, as the bundle that comes out. */
+  function fixCommit(text) {
+    const root = mkdtempSync(join(tmpdir(), "security-fix-key-"));
+    const git = (...args) =>
+      execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@b.c", ...args], {
+        cwd: root,
+        encoding: "utf8",
+      }).trim();
+    git("init", "-q");
+    writeFileSync(join(root, "app.js"), "app\n");
+    git("add", "-A");
+    git("commit", "-qm", "head");
+    const commit = git("rev-parse", "HEAD");
+    writeFileSync(join(root, "app.js"), text);
+    git("commit", "-qam", FIX_COMMIT_MESSAGE);
+    git("bundle", "create", "-q", join(root, "fix.bundle"), `^${commit}`, "HEAD");
+    return { root, commit, bundle: readFileSync(join(root, "fix.bundle")) };
+  }
+
+  // The scan's temporary repository goes in a folder of this test's own: the
+  // Cursor suite, running beside it, counts the ones in the shared folder.
+  async function check(patch) {
+    const had = process.env.TMPDIR;
+    process.env.TMPDIR = patch.root;
+    try {
+      await refuseHeldKey({
+        runner: systemRunner,
+        definition: audit,
+        credential: KEY,
+        result: Buffer.from(fixture("introduced-only")),
+        ...patch,
+      });
+    } finally {
+      if (had === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = had;
+    }
+  }
+
+  it("scans the audit's patch, though the audit is no writing Stage", async () => {
+    await assert.rejects(
+      check(fixCommit(`const k = "${KEY}";\n`)),
+      (e) => /holds the model credential/.test(e.lines.join()) && !e.lines.join().includes(KEY),
+    );
+    await check(fixCommit("fixed\n"));
   });
 });
 
