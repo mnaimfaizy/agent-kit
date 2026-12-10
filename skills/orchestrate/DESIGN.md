@@ -116,7 +116,7 @@ A Delegation that has stopped making progress looks the same as one doing slow w
 
 Two branches can each merge cleanly into the default branch and still conflict with each other. A merge order found only by merging would leave the human mid-sequence with a conflict to resolve. So the Chief of Staff test-merges the finished branches in the proposed order, without touching any checkout, and changes the order, or has one branch merge the default branch after the other lands, before it hands the order over. A merge, not a rebase: rebasing a pushed branch needs a force-push.
 
-The Delegation resolves that merge with `resolve-merge-conflicts`, the skill the Factory and the First-class flow use, rather than by rules of its own: where both sides changed behaviour and neither intent clearly wins, it asks instead of choosing, and in a run that question has a place to go, a Decision Request or a Ruling.
+The Delegation resolves that merge with `resolve-merge-conflicts`, the skill a person calls for the same job outside a run, rather than by rules of its own: where both sides changed behaviour and neither intent clearly wins, it asks instead of choosing, and in a run that question has a place to go, a Decision Request or a Ruling.
 
 ## QA on the head that merges
 

@@ -38,6 +38,7 @@ function line(text, start) {
 const step8 = section(SKILL, "### 8. Find conflicts between finished branches");
 const step10 = section(SKILL, "### 10. Close out");
 const merging = section(SKILL, "#### Merging the default branch in");
+const option2 = line(step10, "2. **The Delegation merges the default branch in**");
 
 describe("steps 8 and 10 send the merge to the skill", () => {
   test("step 8 has the Delegation follow it when it merges the default branch in", () => {
@@ -49,17 +50,14 @@ describe("steps 8 and 10 send the merge to the skill", () => {
 
   test("step 10's conflict and its option 2 both have the Delegation follow it", () => {
     assert.ok(line(step10, "2. **The merge:**").includes(`following ${NAME}`));
-    assert.ok(line(step10, "2. **The Delegation merges the default branch in**").includes(NAME));
+    assert.ok(option2.includes(NAME));
   });
 
   test("both link to the one section that says how", () => {
     const link = "(#merging-the-default-branch-in)";
     assert.ok(step8.split("#### ")[0].includes(link), "step 8 links it");
     assert.ok(line(step10, "2. **The merge:**").includes(link), "step 10's conflict links it");
-    assert.ok(
-      line(step10, "2. **The Delegation merges the default branch in**").includes(link),
-      "step 10's option 2 links it",
-    );
+    assert.ok(option2.includes(link), "step 10's option 2 links it");
   });
 
   test("the new head still goes back to step 7, and QA for the old head is void", () => {
@@ -68,7 +66,7 @@ describe("steps 8 and 10 send the merge to the skill", () => {
       /new head: the branch goes back to step 7, and any QA for its old head is `void`/,
     );
     assert.match(
-      line(step10, "2. **The Delegation merges the default branch in**"),
+      option2,
       /new head: the row goes back to step 7, and any QA for the old head is `void`/,
     );
     assert.match(merging, /goes back to step 7/);
@@ -105,6 +103,21 @@ describe("each way the skill ends has somewhere to go", () => {
 
   test("a merge with no conflict is still made, since the skill makes none", () => {
     assert.match(line(merging, "- **`clean`:**"), /`git merge/);
+  });
+
+  test("a branch that already holds the base has nothing to merge", () => {
+    assert.match(line(merging, "- **`up-to-date`:**"), /nothing to merge/);
+  });
+
+  test("a run that ends with no result is a Decision Request", () => {
+    assert.match(
+      line(merging, "When the skill cannot run or ends with no result"),
+      /Decision Request/,
+    );
+  });
+
+  test("the skill's one test command leaves out the known failures", () => {
+    assert.match(merging, /one test command, which has to exit 0.*`&&`.*known failure/);
   });
 
   const resolver = new URL("resolve-merge-conflicts/RESULT.md", SKILLS);
