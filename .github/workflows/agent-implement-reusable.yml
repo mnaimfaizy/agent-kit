@@ -354,7 +354,7 @@ jobs:
           # a warning. On the Launcher path the Launcher reads it and writes the
           # run summary. No workflow input takes a Proving run.
           if [ "$launcher" != true ]; then
-            level=tried
+            level=verified
             echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
             if [ "$level" = documented ]; then
               warning="$harness is at Support Level documented for the implement Stage: no run of it has been recorded."

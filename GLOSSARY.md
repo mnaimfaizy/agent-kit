@@ -436,7 +436,7 @@ The deterministic loop inside a Factory engine that claims, locks, retries and c
 _Avoid_: orchestrator, scheduler, Chief of Staff
 
 **Factory state**:
-The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` modifier may sit beside it, and is not a state), naming where the task stands: queued, planning, planned, building, reviewing, checking, ready to merge, merged, or needs decision.
+The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` modifier may sit beside it, and is not a state), naming where the task stands: queued, planning, planned, building, reviewing, checking, resolving, ready to merge, merged, or needs decision.
 _Avoid_: status, stage (a Stage is a run, not a state)
 
 **Human move**:
@@ -508,8 +508,16 @@ One of the `max_running` places for a Factory task's Stage to run at once; a tas
 _Avoid_: lane, worker, concurrency
 
 **Spec issue**:
-An issue that has sub-issues of its own and on which the Factory has written no **Claim**: the parent that lists the work, never a Factory task, so it holds no **Slot** and is never claimed or moved.
-_Avoid_: epic, parent task
+An issue that a person has marked as a spec, or that has sub-issues of its own and on which the Factory has written no **Claim**: the parent that lists the work, never built whole. It is never a Factory task once it has sub-issues, so it then holds no **Slot** and is never claimed or moved; before that, it holds a Slot only while its **Spec plan** runs. Its sub-issues are ordinary Factory tasks, one level deep only.
+_Avoid_: epic, parent task, spec ticket
+
+**Spec plan**:
+The plan Stage run on a **Spec issue** that has no sub-issues yet: it must end in a split, never a build, with acceptance criteria for every sub-issue, and a person approves the breakdown before any sub-issue is created.
+_Avoid_: breakdown run, ticketing run
+
+**Conflict resolution**:
+One run that merges the base branch into a pull request's branch and settles the conflicts, changing only what the conflicts and a passing build need; where both sides changed behaviour and neither intent clearly wins, it asks a person instead of choosing. Never a rebase or a force-push.
+_Avoid_: rebase, conflict fix, merge fix
 
 **Verified head**:
 The head commit of a build's pull request that the **Dispatcher** (or the **Orchestrate engine**, re-reading GitHub) has found on the task's attempt branch, open, with its checks and statuses all successful: the only end of a build that moves a task on to review.

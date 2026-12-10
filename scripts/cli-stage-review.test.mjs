@@ -60,10 +60,14 @@ describe("agent-kit stage review: completion", () => {
     ["gemini", GEMINI],
     ["antigravity", GEMINI],
   ]) {
-    // Codex CLI, Claude Code, Gemini CLI and Antigravity CLI are at tried (their recorded runs); the others warn at documented.
-    const level = ["codex", "claude-code", "gemini", "antigravity"].includes(harness)
-      ? "tried"
-      : "documented";
+    // Claude Code is at verified (#791); Codex CLI, Gemini CLI and Antigravity CLI are at tried (their
+    // recorded runs); the others warn at documented.
+    const level =
+      harness === "claude-code"
+        ? "verified"
+        : ["codex", "gemini", "antigravity"].includes(harness)
+          ? "tried"
+          : "documented";
     it(`runs on ${harness} at ${level} and writes the result`, async () => {
       const res = await review(["--harness", harness], { env });
       assert.equal(res.code, 0, res.text);
