@@ -13,8 +13,9 @@
 //             environment only, never in the sandbox), review-check, stage-release.
 //   security  security-target, security-start, stage-limits, the audit brief (built from Kit-owned
 //             and Threat pack files read from the default branch), the Launcher (stage `audit`),
-//             the draft advisory (published here, in this process, never in the sandbox),
-//             security-check, stage-release.
+//             the draft advisory (published here, in this process, never in the sandbox), the
+//             Fix pass's patch (pushed, or posted as suggestions, here too), security-check,
+//             stage-release.
 //   build     (only with a Launcher that runs a Chief of Staff) the factory-mode Stage of
 //             build/factory.mjs: a Snapshot, an Outbox, sibling sandboxes for Delegations.
 //
@@ -60,6 +61,14 @@ import {
 } from "../security/audit.mjs";
 import { runSecurityCheck, runSecurityStart, runSecurityTarget } from "../security/command.mjs";
 import { loadFixVerdict } from "../security/fix-verdict.mjs";
+import {
+  fixNote,
+  markAdvisoriesFixed,
+  patchTip,
+  postNote,
+  postSuggestions,
+  suggestNote,
+} from "../security/publish.mjs";
 
 /** The trusted steps by name; a test hands `createPipelines` others. */
 export const COMMANDS = Object.freeze({
@@ -285,8 +294,8 @@ const readText = (ctx, path) => {
  * security-check (the equivalents of the reusable's job result and `result` output), or
  * `{ cancelled: true }`. Anything that goes wrong holds: the verdict is `success` and `clean`
  * only for an audit the Launcher completed, whose report was filed as a draft advisory and
- * holds no finding the pull request introduced. `fixed` and `suggest` (ADR 0055) leave the
- * patch in the run's folder; nothing here pushes it.
+ * holds no finding the pull request introduced. `fixed` and `suggest` (ADR 0055) also give
+ * `patch`, the checked patch in the run's folder.
  */
 async function audit(ctx, commands, args) {
   const done = await onHead(ctx, args.sha, (co) => auditOn(ctx, commands, args, co));
@@ -475,19 +484,79 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   return {
     jobResult: completed ? "success" : "failure",
     result: completed && !filed.parsed.mismatch ? word : "held",
+    patch: patchPath,
     usagePath,
     launcherCode,
   };
 }
 
 /**
- * The security Stage: the pull request to audit, the pending check, the audit, then the check
- * from its outcome and the release comment (with the Launcher's usage).
+ * What the Workflow Caller's `publish` job does (ADR 0055), in the engine's process with its
+ * own token. `fixed`: the patch is read as git objects and noted on the issue, then pushed
+ * as an Outbox push is (with AGENT_KIT_GITHUB_TOKEN), and the advisory marked.
+ * `suggest`: noted and posted as review suggestions. Returns whether the patch was pushed.
+ */
+function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {
+  const say = (line) => ctx.log?.(`#${ctx.issue} security: ${line}`);
+  const note = (body) => postNote({ gh: ctx.gh, repo: ctx.repo, issue: ctx.issue, body });
+  try {
+    if (result === "suggest") {
+      // As the Workflow engine does: without the note the sweep would never learn of them.
+      if (!note(suggestNote({ pr, head: sha }))) {
+        say("the note on the issue could not be written: no suggestions posted");
+        return false;
+      }
+      const posted = postSuggestions({
+        gh: ctx.gh,
+        git: ctx.git,
+        repo: ctx.repo,
+        pr,
+        head: sha,
+        base,
+        bundle: patch,
+      });
+      if (!posted) say(`the review suggestions could not be posted; the patch is ${patch}`);
+      return false;
+    }
+    if (!new RegExp(`^factory/${ctx.issue}/attempt-[0-9]+$`).test(branch ?? "")) {
+      say("the pull request's branch is not a build Attempt's: the fix is not pushed");
+      return false;
+    }
+    const next = patchTip({ git: ctx.git, bundle: patch, head: sha });
+    // The note before the push, as the Workflow engine does: without it no sweep reviews the head.
+    if (!note(fixNote({ pr, head: sha, next }))) {
+      say("the note on the issue could not be written: the fix is not pushed");
+      return false;
+    }
+    if (!makeHost(ctx).push({ bundle: patch, base: sha, head: next, branch })) {
+      say("GitHub refused the push of the fix: held");
+      return false;
+    }
+    say(`pushed the fix to ${branch}`);
+  } catch {
+    // Why is not logged: git can quote the patch.
+    say("the patch could not be published: held");
+    return false;
+  }
+  // The push stands whatever happens to the advisory.
+  try {
+    const { found, marked } = markAdvisoriesFixed({ gh: ctx.gh, repo: ctx.repo, head: sha });
+    if (found === 0 || marked < found) say("the draft advisory could not be marked fixed");
+  } catch {
+    say("the draft advisory could not be marked fixed");
+  }
+  return true;
+}
+
+/**
+ * The security Stage: the pull request to audit, the pending check, the audit, the Fix pass's
+ * patch if there is one, then the check from the outcome and the release comment (with the
+ * Launcher's usage).
  */
 async function security(ctx, commands) {
   const found = step(commands.securityTarget, ctx, ["--issue", String(ctx.issue)]);
   if (found.code !== 0) return { outcome: "failed", code: found.code };
-  const { head_sha: sha, base_sha: base } = found.outputs;
+  const { head_sha: sha, base_sha: base, pr_number: pr, branch } = found.outputs;
   if (ctx.trace) ctx.trace.head = sha;
   step(commands.securityStart, ctx, ["--sha", sha]);
   if (ctx.signal.aborted) return { outcome: "cancelled" };
@@ -495,6 +564,17 @@ async function security(ctx, commands) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const done = await audit(ctx, commands, { sha, base, dir });
   if (done.cancelled) return { outcome: "cancelled" };
+  const pushed =
+    done.jobResult === "success" &&
+    ["fixed", "suggest"].includes(done.result) &&
+    publishFix(ctx, commands.makeHost, {
+      result: done.result,
+      patch: done.patch,
+      sha,
+      base,
+      pr: Number(pr),
+      branch,
+    });
   const checked = step(
     commands.securityCheck,
     ctx,
@@ -502,6 +582,7 @@ async function security(ctx, commands) {
     {
       AUDIT_JOB_RESULT: done.jobResult,
       AUDIT_RESULT: done.result,
+      FIX_PUSHED: String(pushed),
     },
   );
   const state = checked.outputs.state;
@@ -793,7 +874,7 @@ function engineRunArgs(args) {
  * issue, stage, attempt, claim, signal }`.
  */
 export function createPipelines(overrides = {}, { factory = false, pumpMs } = {}) {
-  const c = { ...COMMANDS, ...overrides };
+  const c = { ...COMMANDS, makeHost: createBuildHost, ...overrides };
   // Every release names this run: the engine's run id (the Run Record's), taken from the Claim.
   const releaseCommand = c.release;
   c.release = (opts) =>

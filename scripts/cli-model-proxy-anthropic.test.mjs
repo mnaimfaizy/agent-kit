@@ -360,6 +360,10 @@ describe("the anthropic profile's usage reducer counts each token once", () => {
       async ({ proxy, send }) => {
         await (await send()).text();
         assert.equal(proxy.tokens(), 100);
+        assert.deepEqual(proxy.usage(), {
+          total: 100,
+          kinds: { input: 10, "cache write": 20, "cache read": 30, output: 40, reserved: 0 },
+        });
         assert.deepEqual(proxy.models(), ["claude-test-1"]);
       },
     ));
@@ -383,6 +387,10 @@ describe("the anthropic profile's usage reducer counts each token once", () => {
       async ({ proxy, send }) => {
         await (await send()).text();
         assert.equal(proxy.tokens(), 7 + 3 + 25);
+        assert.deepEqual(proxy.usage(), {
+          total: 7 + 3 + 25,
+          kinds: { input: 7, "cache write": 0, "cache read": 3, output: 25, reserved: 0 },
+        });
         assert.deepEqual(proxy.models(), ["claude-test-2"]);
       },
     ));

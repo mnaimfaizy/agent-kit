@@ -339,6 +339,10 @@ describe("the openai profile's usage reducer counts each token once", () => {
       async ({ proxy, send }) => {
         await (await send()).text();
         assert.equal(proxy.tokens(), 140);
+        assert.deepEqual(proxy.usage(), {
+          total: 140,
+          kinds: { input: 100, output: 40, reserved: 0 },
+        });
         assert.deepEqual(proxy.models(), ["gpt-test-1"]);
       },
     ));
@@ -357,6 +361,7 @@ describe("the openai profile's usage reducer counts each token once", () => {
         async ({ proxy, send }) => {
           await (await send()).text();
           assert.equal(proxy.tokens(), 140);
+          assert.deepEqual(proxy.usage().kinds, { input: 100, output: 40, reserved: 0 });
           assert.deepEqual(proxy.models(), ["gpt-test-2"]);
         },
       ));
@@ -444,6 +449,7 @@ describe("the openai profile's usage reducer counts each token once", () => {
       await (await send()).text();
       assert.ok(proxy.tokens() > UNKNOWN_MODEL_OUTPUT, String(proxy.tokens()));
       assert.ok(proxy.tokens() < OUTPUT_CEILING, String(proxy.tokens()));
+      assert.deepEqual(proxy.usage().kinds, { input: 0, output: 0, reserved: proxy.tokens() });
     }));
 
   it("settles each request to its real usage, refusing once that reaches the cap", () =>

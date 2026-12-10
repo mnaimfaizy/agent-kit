@@ -35,12 +35,16 @@ const TOY = Object.freeze({
   errorBody: (kind, message) => ({ toy: kind, message }),
   streamHint: /"(spent|speaker)"/,
   answeringModel: (answer) => answer.speaker,
+  usageKinds: Object.freeze([
+    Object.freeze({ key: "heard", label: "ears" }),
+    Object.freeze({ key: "spent", label: "mouth" }),
+  ]),
   usageReducer: () => {
     let seen = 0;
     return (answer) => {
       const added = Math.max((answer.spent ?? 0) - seen, 0);
       seen += added;
-      return added;
+      return { spent: added, heard: answer.heard ?? 0 };
     };
   },
 });
@@ -286,6 +290,59 @@ describe("the model proxy core takes everything about a provider from its profil
       assert.equal(proxy.tokens(), 7);
       assert.match(proxy.summary(), /answered with toy-1/);
     }));
+});
+
+describe("the core tallies what it counts by the profile's kinds", () => {
+  it("reports each kind by its label, in the profile's order, adding up to the total", () =>
+    withProxy({ answer: { spent: 7, heard: 5 } }, async ({ proxy, send }) => {
+      assert.deepEqual(proxy.usage(), { total: 0, kinds: { ears: 0, mouth: 0, reserved: 0 } });
+      await (await send()).text();
+      await (await send()).text();
+      const { total, kinds } = proxy.usage();
+      assert.deepEqual(Object.entries(kinds), [
+        ["ears", 10],
+        ["mouth", 14],
+        ["reserved", 0],
+      ]);
+      assert.deepEqual([total, proxy.tokens()], [24, 24]);
+    }));
+
+  it("counts a successful answer that reported no usage as `reserved`", () =>
+    withProxy({ answer: {} }, async ({ proxy, send }) => {
+      await (await send({ say: { at_most: 30 } })).text();
+      assert.deepEqual(proxy.usage(), { total: 30, kinds: { ears: 0, mouth: 0, reserved: 30 } });
+      assert.equal(proxy.tokens(), 30);
+    }));
+
+  for (const [what, bad] of [
+    ["a bare number", 12],
+    ["nothing", undefined],
+    ["null", null],
+    ["a string count", { spent: "12" }],
+    ["a negative count", { spent: -12 }],
+    ["a fraction", { spent: 1.5 }],
+    ["a kind the profile does not list", { shouted: 12 }],
+  ]) {
+    it(`counts the reservation when the profile's reducer returns ${what}`, async () => {
+      const api = await upstreamOf({});
+      const proxy = await startProxy(
+        { ...TOY, usageReducer: () => () => bad },
+        { credential: REAL, kind: "token", bind: "127.0.0.1", upstream: api.url, maxTokens: 100 },
+      );
+      try {
+        const res = await fetch(`http://127.0.0.1:${proxy.port}/toy/say`, {
+          method: "PUT",
+          body: JSON.stringify({ at_most: 30 }),
+        });
+        await res.text();
+        assert.deepEqual(proxy.usage(), { total: 30, kinds: { ears: 0, mouth: 0, reserved: 30 } });
+        assert.equal(proxy.tokens(), 30);
+      } finally {
+        await proxy.close();
+        await api.close();
+      }
+    });
+  }
 });
 
 describe("the core's cap is counted in tokens: it reserves on arrival and settles to real usage", () => {

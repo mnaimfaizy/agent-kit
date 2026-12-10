@@ -8,6 +8,7 @@
 // read back as the winner fails the same way, so the issue is never moved.
 
 import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
+import { securityNotes } from "../checks/security.mjs";
 import { latestDecisionRequest } from "../decision/answers.mjs";
 import { attachGateFacts } from "../gate/reads.mjs";
 import { attachTrip } from "../gate/trip-reads.mjs";
@@ -50,6 +51,18 @@ export function withoutUnsupportedStages(actions, stages) {
     kept.push(action);
   }
   return kept;
+}
+
+/**
+ * The heads a security fix replaced on a task in `checking`, from the publish step's notes: the
+ * sweep reads `fixed on next head` there to count the Attempt (ADR 0055).
+ */
+function replacedHeads(issues, engine) {
+  const isEngine = (login) =>
+    lower(login).replace(/\[bot\]$/, "") === lower(engine.identity).replace(/\[bot\]$/, "");
+  return issues
+    .filter((i) => (i.labels ?? []).includes("factory:checking"))
+    .flatMap((i) => securityNotes(i.comments, isEngine).fixes.map((fix) => fix.head));
 }
 
 /**
@@ -110,6 +123,7 @@ export function runSweep({
           .filter((p) => p.state !== "CLOSED" && p.state !== "MERGED")
           .map((p) => p.head),
       )
+      .concat(replacedHeads(read.issues, engine))
       .filter(Boolean);
     if (heads.length) read.statuses = tracker.readHeadStatuses(heads);
   }

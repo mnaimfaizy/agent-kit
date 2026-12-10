@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { securityStageCheck } from "../cli/src/factory/checks/security.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -55,6 +55,9 @@ function run({
   checkout,
   target = HEAD,
   patch,
+  repoGit,
+  targetBase = BASE,
+  pushStatus = 0,
 } = {}) {
   const calls = [];
   const written = new Map();
@@ -63,6 +66,9 @@ function run({
   const advisories = [];
   const checks = [];
   const logs = [];
+  // What the publish of a Fix pass patch writes: pushes, the issue note, reviews, advisory edits.
+  const pushes = [];
+  const writes = [];
   const ctx = {
     repo: "o/r",
     identity: "dev",
@@ -73,6 +79,15 @@ function run({
     signal: controller.signal,
     env,
     gh: (args, input) => {
+      if (args.some((a) => a.includes("/security-advisories?state=draft"))) {
+        const drafts = advisories.map((a) => ({ ...a, ghsa_id: "GHSA-aaaa-bbbb-cccc" }));
+        return { status: 0, stdout: JSON.stringify([drafts]), stderr: "" };
+      }
+      const written = args.find((a) => /\/(comments|reviews)$|\/security-advisories\/GHSA/.test(a));
+      if (written) {
+        writes.push([written, JSON.parse(input)]);
+        return { status: 0, stdout: "{}", stderr: "" };
+      }
       if (args.some((a) => a.endsWith("/security-advisories")) && input === "{}") {
         calls.push(["probe"]);
         return { status: 1, stdout: "", stderr: probe };
@@ -85,7 +100,12 @@ function run({
       }
       return { status: 0, stdout: "{}", stderr: "" };
     },
-    git: (args) => {
+    git: (args, opts = {}) => {
+      if (opts.push) {
+        pushes.push(args);
+        return { status: pushStatus, stdout: "", stderr: "" };
+      }
+      if (repoGit) return repoGit(args);
       calls.push(["git", args.join(" ")]);
       if (args[0] === "rev-parse" && args[1] === "HEAD") return { status: 0, stdout: `${head}\n` };
       if (args[0] === "rev-parse") return { status: 0, stdout: `${TRUSTED}\n` };
@@ -121,7 +141,8 @@ function run({
     securityTarget: ({ appendOutput }) => (
       appendOutput("pr_number=12"),
       appendOutput(`head_sha=${target}`),
-      appendOutput(`base_sha=${BASE}`),
+      appendOutput(`base_sha=${targetBase}`),
+      appendOutput("branch=factory/7/attempt-1"),
       0
     ),
     securityStart: () => (calls.push(["start"]), 0),
@@ -135,6 +156,7 @@ function run({
       const check = securityStageCheck({
         jobResult: e.AUDIT_JOB_RESULT,
         auditResult: e.AUDIT_RESULT,
+        fixPushed: e.FIX_PUSHED === "true",
         refused: at === -1 ? "" : args[at + 1],
       });
       checks.push(check);
@@ -145,7 +167,7 @@ function run({
     release: ({ args }) => (calls.push(["release", args.join(" ")]), 0),
   };
   const go = () => createPipelines(commands).security(ctx);
-  return { go, calls, written, advisories, logs, controller, checks };
+  return { go, calls, written, advisories, logs, controller, checks, pushes, writes };
 }
 
 /** A fake worktree maker: at `head` (the pull request's head unless told), recording its make and removal. */
@@ -739,15 +761,24 @@ function fixedCheckout(path = "src/a.mjs") {
   };
   mkdirSync(join(dir, "repo"));
   git("init", "-q");
+  git("commit", "-qm", "base", "--allow-empty");
+  const targetBase = git("rev-parse", "HEAD");
   put("head\n");
   git("commit", "-qm", "head");
   const head = git("rev-parse", "HEAD");
   put("fixed\n");
   git("commit", "-qm", "fix(security): apply the security audit Fix pass");
+  const tip = git("rev-parse", "HEAD");
   git("bundle", "create", "-q", join(dir, "fix.bundle"), `^${head}`, "HEAD");
   git("reset", "-q", "--hard", head);
   return {
     target: head,
+    targetBase,
+    tip,
+    repoGit: (args) => {
+      const r = spawnSync("git", args, { cwd: join(dir, "repo"), encoding: "utf8" });
+      return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+    },
     patch: readFileSync(join(dir, "fix.bundle")),
     checkout: (sha, calls) => ({
       path: join(dir, "repo"),
@@ -790,27 +821,66 @@ test("the Launcher is asked for a patch only when the default branch holds the v
   assert.equal(without.calls.find((c) => c[0] === "launch")[1].bundlePath, undefined);
 });
 
-for (const [path, word] of [
-  ["src/a.mjs", "fixed"],
-  [".github/workflows/ci.yml", "suggest"],
-  [THREAT_MODEL, "suggest"],
-]) {
-  test(`a patch on ${path} is ${word}: the check holds until a trusted step acts on it`, async () => {
+test("a `fixed` patch is pushed to the task's branch, noted, and its findings marked fixed", async () => {
+  const checkout = fixedCheckout("src/a.mjs");
+  const { go, calls, advisories, logs, checks, pushes, writes } = run({
+    report: placed("introduced-only"),
+    files: VERDICT_FILES,
+    ...checkout,
+  });
+  assert.equal((await go()).outcome, "failed");
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "fixed"]);
+  assert.equal(checks[0].description, "fixed on next head");
+  assert.deepEqual(pushes, [
+    ["push", "https://github.com/o/r.git", `${checkout.tip}:refs/heads/factory/7/attempt-1`],
+  ]);
+  // The advisory is filed unmarked (dr8), and marked only after the push.
+  assert.doesNotMatch(advisories[0].description, /\*\*Fixed:\*\*/);
+  const [note, marked] = writes;
+  assert.equal(note[0], "repos/o/r/issues/7/comments");
+  assert.ok(
+    note[1].body.startsWith(
+      `<!-- factory:security-fix v=1 head=${checkout.target} next=${checkout.tip} -->`,
+    ),
+  );
+  assert.match(marked[0], /security-advisories\/GHSA/);
+  assert.match(marked[1].description, /\*\*Fixed:\*\* before merge, by the Fix pass/);
+  assert.doesNotMatch(logs.join("\n"), /FINDING-|High/);
+});
+
+test("a push GitHub refuses holds the head and marks nothing", async () => {
+  const { go, checks, writes } = run({
+    report: placed("introduced-only"),
+    files: VERDICT_FILES,
+    ...fixedCheckout("src/a.mjs"),
+    pushStatus: 1,
+  });
+  await go();
+  assert.equal(checks[0].description, "held for a maintainer");
+  // Only the note written ahead of the push: no advisory is marked.
+  assert.deepEqual(
+    writes.map(([path]) => path),
+    ["repos/o/r/issues/7/comments"],
+  );
+});
+
+for (const path of [".github/workflows/ci.yml", THREAT_MODEL]) {
+  test(`a patch on ${path} is suggested, never pushed, and the head is held`, async () => {
     const checkout = fixedCheckout(path);
-    const { go, calls, advisories, logs } = run({
+    const { go, calls, advisories, logs, checks, pushes, writes } = run({
       report: placed("introduced-only"),
       files: VERDICT_FILES,
       ...checkout,
     });
     assert.equal((await go()).outcome, "failed");
-    assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", word]);
-    // Nothing is pushed, so nothing is marked fixed. A `fixed` run leaves the
-    // marker the push step finds the draft by (dr8).
-    const { description } = advisories[0];
-    assert.doesNotMatch(description, /\*\*Fixed:\*\*/);
-    const marker = `<!-- agent-kit:security-fix-pending head=${checkout.target} -->`;
-    if (word === "fixed") assert.ok(description.startsWith(`${marker}\n## Security audit report`));
-    else assert.doesNotMatch(description, /agent-kit:security-fix-pending/);
+    assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "suggest"]);
+    assert.equal(checks[0].description, "held for a maintainer");
+    assert.deepEqual(pushes, []);
+    assert.deepEqual(
+      writes.map(([to]) => to),
+      ["repos/o/r/issues/7/comments", "repos/o/r/pulls/12/reviews"],
+    );
+    assert.doesNotMatch(advisories[0].description, /agent-kit:security-fix-pending|\*\*Fixed:/);
     assert.doesNotMatch(logs.join("\n"), /FINDING-|High/);
   });
 }

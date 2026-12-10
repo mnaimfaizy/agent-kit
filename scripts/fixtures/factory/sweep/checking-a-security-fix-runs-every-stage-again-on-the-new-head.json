@@ -1,0 +1,145 @@
+{
+  "note": "The security Stage pushed a fix: the old head's Claims are released (security done, the running QA cancelled), and review, QA and security start on the new head. The task stays in checking.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "read": {
+    "issues": [
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b6 stage=build attempt=1 run=900 expires=2026-12-02T10:30:00Z released=done -->",
+            "createdAt": "2026-12-02T09:50:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=b6 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s6 stage=security attempt=1 run=900 expires=2026-12-02T10:30:00Z -->",
+            "createdAt": "2026-12-02T09:50:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=q6 stage=qa attempt=1 run=900 expires=2026-12-02T10:30:00Z -->",
+            "createdAt": "2026-12-02T09:50:00Z"
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:security-fix v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa next=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nThe security Stage pushed a fix to pull request #60 as a new head. Every check runs again on it."
+          }
+        ],
+        "pulls": [
+          {
+            "number": 60,
+            "state": "OPEN",
+            "branch": "factory/6/attempt-1",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/security",
+          "state": "failure",
+          "description": "fixed on next head",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ],
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": []
+    }
+  },
+  "expect": [
+    {
+      "type": "release",
+      "issue": 6,
+      "commentId": 3,
+      "reason": "done"
+    },
+    {
+      "type": "cancel-stage",
+      "issue": 6,
+      "stage": "qa",
+      "claim": "q6"
+    },
+    {
+      "type": "release",
+      "issue": 6,
+      "commentId": 4,
+      "reason": "stopped"
+    },
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "review",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=review attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: review stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "review",
+      "attempt": 1,
+      "claim": "n6a1"
+    },
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "qa",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "qa",
+      "attempt": 1,
+      "claim": "n6a1"
+    },
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "security",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "security",
+      "attempt": 1,
+      "claim": "n6a1"
+    }
+  ]
+}
