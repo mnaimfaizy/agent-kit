@@ -17,11 +17,9 @@ name: factory-security
 #             could not run is held too. The Dispatcher moves the task on from
 #             that status and `factory/qa` alone.
 #
-# Only the Launcher path runs: with `factory: true` the audit refuses a harness
-# on claude-code-action (`claude-code` outside Agent-kit's own repository) before
-# the agent starts, so the harness is AGENT_KIT_FACTORY_SECURITY_HARNESS,
-# default `codex`. It does not read AGENT_KIT_SECURITY_AUDIT_HARNESS or
-# AGENT_KIT_HARNESS, which `init` may set to `claude-code`.
+# The harness is AGENT_KIT_FACTORY_SECURITY_HARNESS, default `claude-code`. It
+# does not read AGENT_KIT_SECURITY_AUDIT_HARNESS or AGENT_KIT_HARNESS. A harness
+# below Support Level `tried` for the audit is refused before the agent starts.
 #
 # The status is the Stage check (ADR 0035): the jobs that write it hold
 # `statuses: write` and no agent ever ran in them. See docs/factory/security.md.
@@ -83,7 +81,7 @@ jobs:
         id: limits
         env:
           GH_TOKEN: ${{ github.token }}
-          HARNESS: ${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'codex' }}
+          HARNESS: ${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'claude-code' }}
         run: node .github/agent-factory/sweep.mjs stage-limits --stage security --harness "$HARNESS"
 
   start:
@@ -121,7 +119,7 @@ jobs:
       factory_flags: ${{ needs.target.outputs.limit_flags }}
       # The Dispatcher moves the Factory state; there is no trigger label to consume.
       trigger_label: ""
-      harness: ${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'codex' }}
+      harness: ${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'claude-code' }}
       model: ${{ vars.AGENT_KIT_SECURITY_AUDIT_MODEL || vars.AGENT_KIT_MODEL || '' }}
       effort: ${{ vars.AGENT_KIT_SECURITY_AUDIT_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
       threat_model_path: "security/threat-model.md"

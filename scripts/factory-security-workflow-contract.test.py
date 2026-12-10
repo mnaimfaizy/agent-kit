@@ -101,6 +101,16 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs_in_them(
             assert checkout["with"]["persist-credentials"] is False
 
 
+def test_both_callers_default_the_audits_harness_to_claude_code() -> None:
+    expected = "${{ vars.AGENT_KIT_FACTORY_SECURITY_HARNESS || 'claude-code' }}"
+    for path in (BLUEPRINT, DOGFOOD):
+        jobs = load(path)["jobs"]
+        assert jobs["security"]["with"]["harness"] == expected, path.name
+        limits = next(s for s in jobs["target"]["steps"] if s.get("id") == "limits")
+        assert limits["env"]["HARNESS"] == expected, path.name
+        assert "'codex'" not in path.read_text(encoding="utf-8"), path.name
+
+
 def test_the_check_job_learns_only_the_job_result_and_the_bare_verdict() -> None:
     for path in (BLUEPRINT, DOGFOOD):
         env = load(path)["jobs"]["check"]["steps"][-1]["env"]

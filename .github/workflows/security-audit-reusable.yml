@@ -4,27 +4,26 @@ name: security-audit-reusable
 # allowlist, and any full-mode scanner command. Findings go to a draft GHSA and
 # never to the Actions log or an artifact.
 #
-# PR mode checks out the head the Caller names and restores instructions plus
-# the read-confinement hook from the base, so the PR cannot rewrite the audit
-# or disable confinement. A Factory run first checks, through the API, that the
-# Threat pack is on the trusted branch (`refused=threat-pack` if not). Credentialed scripts are copied out of the workspace
-# from that trusted commit and run only after a digest check. The advisory
-# token is preflighted before the agent runs and is not in the agent step's
-# environment.
+# PR mode checks out the head the Caller names and restores instructions from
+# the base, so the PR cannot rewrite the audit. A Factory run first checks,
+# through the API, that the Threat pack is on the trusted branch
+# (`refused=threat-pack` if not). Credentialed scripts are copied out of the
+# workspace from that trusted commit and run only after a digest check. The
+# advisory token is preflighted before the agent runs and is not in the agent
+# step's environment.
 #
-# Two paths run the agent. `claude-code` runs on claude-code-action, where it
-# gets Read/Glob/Grep/Write only — no Bash, because a git prefix rule admits
-# `--output=<path>` writes outside the workspace. `codex` runs on Agent-kit's
-# Launcher (`agent-kit stage audit`, ADR 0024): a gVisor sandbox with the
-# checkout copied in and no network but the model proxy, which holds the key
-# (ADR 0025). There a trusted step posts one kit-written status comment on a
-# pull-request audit and edits it to the outcome (ADR 0026). Both paths publish
-# the same report by the same scripts.
+# Every harness runs on Agent-kit's Launcher (`agent-kit stage audit`, ADR
+# 0024): a gVisor sandbox with the checkout copied in and no network but the
+# model proxy, which holds the key (ADR 0025). A trusted step posts one
+# kit-written status comment on a pull-request audit and edits it to the
+# outcome (ADR 0026). Which harness may run is the Support Level table's answer
+# (ADR 0028): one below `tried` for this Stage is refused before the agent
+# starts.
 #
-# In Agent-kit's own repository alone (its dogfood audit), claude-code runs the
-# Launcher too, as a Proving run (ADR 0028), with the CLI taken from the
-# trusted commit and never from a pull request's head. The guard is the
-# repository the run belongs to, which no Caller input, variable or fork sets.
+# In Agent-kit's own repository alone (its dogfood audit), the run is a Proving
+# run (ADR 0028), with the CLI taken from the trusted commit and never from a
+# pull request's head. The guard is the repository the run belongs to, which no
+# Caller input, variable or fork sets.
 
 on:
   workflow_call:
@@ -73,7 +72,7 @@ on:
         type: string
         default: ""
       pr_number:
-        description: "PR number for the audit's comment in pr mode: the counts-only comment, or on the Launcher path the status comment."
+        description: "PR number for the audit's status comment in pr mode."
         required: false
         type: string
         default: ""
@@ -98,17 +97,17 @@ on:
         type: string
         default: ""
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code` and `codex` run this Stage; any other value fails the run before the agent starts. With `factory`, only the Launcher path runs: `claude-code` outside Agent-kit's own repository is refused, so a Consumer's Factory runs `codex`. `codex` runs through the Launcher, which refuses it while its Support Level for this Stage is below `tried`."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. Every one runs on Agent-kit's Launcher, and one below Support Level `tried` for this Stage fails the run before the agent starts: `claude-code` and `codex` are at `tried`."
         required: false
         type: string
         default: "claude-code"
       model:
-        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`). A model that is another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL` (the Stage's own variable unset): that one is dropped for the default."
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`; `codex`: `gpt-6.2-sol`; `gemini`: `auto`; `antigravity`: `gemini-3.1-pro`). A model that is another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL` (the Stage's own variable unset): that one is dropped for the default."
         required: false
         type: string
         default: ""
       effort:
-        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`. On `codex` also `ultra`. Empty leaves `--effort` off, so the harness's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
+        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`. On `codex` also `ultra`; `gemini` has no effort setting. Empty leaves `--effort` off, so the harness's own default applies. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
         required: false
         type: string
         default: ""
@@ -128,7 +127,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no counts-only or status comment, no report metadata in the job log), and the `result` output says only `clean` or `held`. Findings still go to the private draft advisory. Only the Launcher path runs: a harness on claude-code-action (`claude-code` outside Agent-kit's own repository) fails the run before the agent starts, because only the Launcher enforces the Factory's limits. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
+        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no counts-only or status comment, no report metadata in the job log), and the `result` output says only `clean` or `held`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
         required: false
         type: boolean
         default: false
@@ -159,7 +158,7 @@ on:
         description: "OpenAI API key, for the `codex` harness."
         required: false
       gemini_api_key:
-        description: "Gemini API key. Optional: no harness that reads it runs this Stage yet."
+        description: "Gemini API key, for the `gemini` and `antigravity` harnesses, which are below Support Level `tried` for this Stage."
         required: false
       cursor_api_key:
         description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
@@ -196,17 +195,16 @@ jobs:
     name: Security audit
     if: ${{ !inputs.kill_switch }}
     runs-on: ubuntu-latest
-    # The Launcher path (codex, and the kit's own repository) gets more: its
-    # limits alone are 10 minutes of setup and 30 of audit, and the gVisor and
-    # CLI installs and the trusted Collect and delivery steps need room around
-    # them, or a job killed at its timeout would lose the transcript. The
-    # claude-code-action path keeps 45.
-    timeout-minutes: ${{ (inputs.harness == 'codex' || github.repository == 'mnaimfaizy/agent-kit') && 70 || 45 }}
+    # The Launcher's limits alone are 10 minutes of setup and 30 of audit, and
+    # the gVisor and CLI installs and the trusted Collect and delivery steps
+    # need room around them, or a job killed at its timeout would lose the
+    # transcript.
+    timeout-minutes: 70
     outputs:
       result: ${{ steps.factory_result.outputs.result }}
       stage_code: ${{ steps.launch.outputs.code }}
       stage_usage: ${{ steps.launch.outputs.usage }}
-      refused: ${{ steps.settings.outputs.refused || steps.factory_launcher.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused }}
+      refused: ${{ steps.settings.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused }}
     env:
       MODE: ${{ inputs.mode }}
       THREAT_MODEL_PATH: ${{ inputs.threat_model_path }}
@@ -221,9 +219,9 @@ jobs:
       REPO: ${{ github.repository }}
     steps:
       - name: Check the harness, model, effort and credential
-        # The model and effort are pasted into claude_args, so a space or a
-        # newline in either would add Claude Code flags. Refuse anything but a
-        # plain value before the agent starts. No refused value is echoed back.
+        # A space or a newline in the model or the effort could add flags to a
+        # command line. Refuse anything but a plain value before the agent
+        # starts. No refused value is echoed back.
         id: settings
         env:
           HARNESS: ${{ inputs.harness }}
@@ -238,13 +236,14 @@ jobs:
           HAS_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token != '' }}
           HAS_API_KEY: ${{ secrets.anthropic_api_key != '' }}
           HAS_OPENAI_KEY: ${{ secrets.openai_api_key != '' }}
+          HAS_GEMINI_KEY: ${{ secrets.gemini_api_key != '' }}
           # Whether this is Agent-kit's own repository: its dogfood audit.
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |
           set -euo pipefail
           # Which harness runs the Stage (ADR 0022). Checked first: a typo, or
-          # a harness not wired for this Stage yet, costs nothing.
+          # a harness below the Support Level this Stage needs, costs nothing.
           harness="${HARNESS:-claude-code}"
           unknown() {
             echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, antigravity, opencode, cursor, custom:<name>."
@@ -262,21 +261,32 @@ jobs:
             echo "::error title=Cursor CLI refused::The cursor harness does not run this Stage: the model proxy cannot front Cursor CLI, so the security audit cannot keep its key out of the sandbox or cap its spend (ADR 0023). Cursor CLI runs plan, implement and review."
             exit 1
           fi
-          # claude-code stays on claude-code-action, except in Agent-kit's own
-          # repository, whose runs earn its Support Level on the Launcher;
-          # codex runs the Launcher.
+          # The Stage's Support Level, as cli/harnesses.json at this tag holds
+          # it (ADR 0028). A security Stage runs only at tried or above, except
+          # as a Proving run, which Agent-kit's own repository alone makes. No
+          # workflow input takes one. The Launcher writes the run summary.
+          refused() {
+            echo "refused=harness:${harness%%:*}" >> "${GITHUB_OUTPUT:-/dev/null}"
+            echo "::error title=$1::$2 Set claude-code or codex (AGENT_KIT_SECURITY_AUDIT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code. The Factory's Caller reads AGENT_KIT_FACTORY_SECURITY_HARNESS alone, not those variables."
+            exit 1
+          }
           case "$harness" in
-            claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
-            codex) launcher=true ;;
-            *)
-              echo "refused=harness:${harness%%:*}" >> "${GITHUB_OUTPUT:-/dev/null}"
-              echo "::error title=Harness not wired::The $harness harness is not yet wired for the security audit Stage. claude-code and codex run it: set one of them (AGENT_KIT_SECURITY_AUDIT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code. In the Factory only codex runs it, and the Factory's Caller reads AGENT_KIT_FACTORY_SECURITY_HARNESS alone, not those variables."
-              exit 1
-              ;;
+            claude-code) display="Claude Code" level=tried ;;
+            codex) display="Codex CLI" level=tried ;;
+            gemini) display="Gemini CLI" level=documented ;;
+            antigravity) display="Antigravity CLI" level=documented ;;
+            opencode) display="opencode" level=documented ;;
+            *) refused "Custom harness refused" "This workflow runs no Custom harness." ;;
           esac
+          # opencode runs the Deep scan alone, so not even a Proving run.
+          if [ "$level" = documented ] && { [ "${KIT_REPOSITORY:-false}" != true ] || [ "$harness" = opencode ]; }; then
+            refused "Support Level below tried" "$display on the security-audit Stage is at Support Level documented, below tried, and a security Stage runs there only as a Proving run."
+          fi
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
+          if [ "$harness" = gemini ]; then model="${MODEL:-auto}"; fi
+          if [ "$harness" = antigravity ]; then model="${MODEL:-gemini-3.1-pro}"; fi
           model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'
           if ! [[ "$model" =~ $model_pattern ]]; then
             echo "::error title=Invalid model input::The model input is not a plain model id (letters, digits and . _ : @ / [ ] -)."
@@ -287,32 +297,43 @@ jobs:
           # Stage's own fails. Any other id passes: the kit keeps no table.
           case "$harness:$model" in
             codex:claude* | codex:anthropic.* | codex:opus* | codex:sonnet* | codex:haiku* | codex:fable* | claude-code:gpt-* | claude-code:o[0-9]* | claude-code:codex-* | \
-              codex:gemini-* | codex:auto | claude-code:gemini-* | claude-code:auto)
+              codex:gemini-* | codex:auto | claude-code:gemini-* | claude-code:auto | \
+              gemini:claude* | gemini:anthropic.* | gemini:opus* | gemini:sonnet* | gemini:haiku* | gemini:fable* | gemini:gpt-* | gemini:o[0-9]* | gemini:codex-* | \
+              antigravity:claude* | antigravity:anthropic.* | antigravity:opus* | antigravity:sonnet* | antigravity:haiku* | antigravity:fable* | antigravity:gpt-* | antigravity:o[0-9]* | antigravity:codex-* | antigravity:auto)
               if [ "${MODEL_INHERITED:-}" != true ]; then
                 echo "::error title=Invalid model input::The model input names another provider's model, which the $harness harness cannot use."
                 exit 1
               fi
               model=claude-opus-5-5
               if [ "$harness" = codex ]; then model=gpt-6.2-sol; fi
+              if [ "$harness" = gemini ]; then model=auto; fi
+              if [ "$harness" = antigravity ]; then model=gemini-3.1-pro; fi
               echo "::notice title=Model dropped::AGENT_KIT_MODEL is not a model $harness can use, so this Stage runs on its default, $model."
               ;;
           esac
           # The efforts cli/harnesses.json names for the harness (ADR 0027):
-          # codex takes ultra beside the rest. An inherited global that is none
-          # of them is dropped, not refused.
+          # codex takes ultra beside the rest, and gemini has no effort setting.
+          # An inherited global that is none of them is dropped, not refused.
           effort="$EFFORT"
           efforts="low, medium, high, xhigh, max"
           if [ "$harness" = codex ]; then efforts="$efforts, ultra"; fi
           refuse_effort() {
             if [ "$EFFORT_INHERITED" != true ]; then
-              echo "::error title=Invalid effort input::The effort input must be empty or one of $efforts."
+              if [ "$harness" = gemini ]; then
+                echo "::error title=Invalid effort input::The effort input must be empty: gemini has no effort setting."
+              else
+                echo "::error title=Invalid effort input::The effort input must be empty or one of $efforts."
+              fi
               exit 1
             fi
             effort=""
-            echo "::notice title=Effort dropped::AGENT_KIT_EFFORT is not an effort $harness accepts ($efforts), so this Stage runs without --effort."
+            why="is not an effort $harness accepts ($efforts)"
+            if [ "$harness" = gemini ]; then why="is dropped: gemini has no effort setting"; fi
+            echo "::notice title=Effort dropped::AGENT_KIT_EFFORT $why, so this Stage runs without --effort."
           }
           case "$EFFORT" in
-            "" | low | medium | high | xhigh | max) ;;
+            "") ;;
+            low | medium | high | xhigh | max) if [ "$harness" = gemini ]; then refuse_effort; fi ;;
             ultra) if [ "$harness" != codex ]; then refuse_effort; fi ;;
             *) refuse_effort ;;
           esac
@@ -322,45 +343,22 @@ jobs:
               echo "::error title=No model credential::The codex harness needs the openai_api_key secret, and the Caller did not pass it."
               exit 1
             fi
+          elif [ "$harness" = gemini ] || [ "$harness" = antigravity ]; then
+            if [ "${HAS_GEMINI_KEY:-false}" != true ]; then
+              echo "refused=credential:gemini_api_key" >> "${GITHUB_OUTPUT:-/dev/null}"
+              echo "::error title=No model credential::The $harness harness needs the gemini_api_key secret, and the Caller did not pass it."
+              exit 1
+            fi
           elif [ "$HAS_OAUTH_TOKEN" != true ] && [ "$HAS_API_KEY" != true ]; then
             echo "refused=credential:claude_code_oauth_token" >> "${GITHUB_OUTPUT:-/dev/null}"
             echo "::error title=No model credential::The claude-code harness needs the claude_code_oauth_token secret or the anthropic_api_key secret, and the Caller passed neither."
             exit 1
           fi
-          # The Stage's Support Level, as cli/harnesses.json at this tag holds it
-          # (ADR 0028). On the Launcher path the Launcher reads it, writes the
-          # run summary and refuses a level below tried. The claude-code-action
-          # path is not refused. No workflow input takes a Proving run.
-          if [ "$launcher" != true ]; then
-            level=tried
-            echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
-            if [ "$level" = documented ]; then
-              warning="$harness is at Support Level documented for the security audit Stage: no run of it has been recorded."
-              echo "::warning title=Support Level documented::$warning"
-              { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
-            fi
-          fi
           {
             echo "model=$model"
             echo "effort=$effort"
             echo "harness=$harness"
-            echo "launcher=$launcher"
           } >> "$GITHUB_OUTPUT"
-
-      - name: Refuse a Factory audit off the Launcher
-        id: factory_launcher
-        # The Factory's limits are enforced by the Launcher only, and its
-        # security verdict is trusted only when they were. A harness on
-        # claude-code-action cannot enforce them, and its run would resolve
-        # `clean` unbounded, so it is refused before the agent starts.
-        if: ${{ inputs.factory && steps.settings.outputs.launcher != 'true' }}
-        env:
-          HARNESS: ${{ steps.settings.outputs.harness }}
-        shell: bash
-        run: |
-          echo "refused=harness:${HARNESS%%:*}" >> "${GITHUB_OUTPUT:-/dev/null}"
-          echo "::error title=Factory security needs the Launcher::The Factory's security Stage runs on the Launcher only, which enforces its limits. The $HARNESS harness runs on claude-code-action here. Set the Caller's harness (the Factory's Caller reads AGENT_KIT_FACTORY_SECURITY_HARNESS) to codex."
-          exit 1
 
       - name: Gate
         id: gate
@@ -681,7 +679,6 @@ jobs:
           # back to github.sha, which on a pull_request event is the PR's merge.
           TRUSTED_SHA: ${{ inputs.mode == 'pr' && (steps.restore.outputs.runtime_sha || '0000000000000000000000000000000000000000') || github.sha }}
           BASE_BRANCH: ${{ inputs.base_ref }}
-          LAUNCHER: ${{ steps.settings.outputs.launcher }}
         shell: bash
         run: |
           set -euo pipefail
@@ -713,22 +710,20 @@ jobs:
           else
             echo "Email notifier absent at $TRUSTED_SHA; the email step will be refused."
           fi
-          # The Launcher path's status comment, run with the job token.
-          if [ "${LAUNCHER:-}" = true ]; then
-            if ! git cat-file -e "$TRUSTED_SHA:.github/security-audit/status-comment.sh" 2>/dev/null; then
-              echo "::error title=Status comment script missing::.github/security-audit/status-comment.sh is not on the trusted commit. Copy .github/security-audit/ from the same tag as the workflow pin."
-              exit 1
-            fi
-            git show "$TRUSTED_SHA:.github/security-audit/status-comment.sh" > "$STAGED/status-comment.sh"
-            chmod 700 "$STAGED/status-comment.sh"
-            echo "status_sha256=$(sha256sum "$STAGED/status-comment.sh" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          # The status comment's script, run with the job token.
+          if ! git cat-file -e "$TRUSTED_SHA:.github/security-audit/status-comment.sh" 2>/dev/null; then
+            echo "::error title=Status comment script missing::.github/security-audit/status-comment.sh is not on the trusted commit. Copy .github/security-audit/ from the same tag as the workflow pin."
+            exit 1
           fi
+          git show "$TRUSTED_SHA:.github/security-audit/status-comment.sh" > "$STAGED/status-comment.sh"
+          chmod 700 "$STAGED/status-comment.sh"
+          echo "status_sha256=$(sha256sum "$STAGED/status-comment.sh" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "Audit scripts staged from $TRUSTED_SHA"
 
-      # The Launcher path's status comment, posted as the run starts (ADR 0026).
+      # The status comment, posted as the run starts (ADR 0026).
       - name: Post the status comment
         id: status
-        if: ${{ steps.settings.outputs.launcher == 'true' && inputs.mode == 'pr' && inputs.pr_number != '' && !inputs.factory }}
+        if: ${{ inputs.mode == 'pr' && inputs.pr_number != '' && !inputs.factory }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
@@ -804,8 +799,6 @@ jobs:
 
       - name: Build audit brief
         id: brief
-        env:
-          LAUNCHER: ${{ steps.settings.outputs.launcher }}
         shell: bash
         run: |
           set -euo pipefail
@@ -823,24 +816,16 @@ jobs:
             fi
             dir="$(dirname "$dir")"
           done
-          # Where the agent finds the repository and writes the report, and
-          # where the brief goes. On the Launcher path the paths are the
-          # sandbox's, and the brief stays outside the checkout.
-          if [ "${LAUNCHER:-}" = true ]; then
-            WORKDIR=/workspace
-            REPORT_IN_BRIEF=/agent-kit/out/report.md
-            BRIEF="$RUNNER_TEMP/security-audit-brief.md"
-          else
-            WORKDIR="$GITHUB_WORKSPACE"
-            REPORT_IN_BRIEF="$GITHUB_WORKSPACE/$REPORT_PATH"
-            BRIEF="$GITHUB_WORKSPACE/security-audit-brief.md"
-          fi
+          # Where the agent finds the repository and writes the report: the
+          # sandbox's paths. The brief stays outside the checkout.
+          WORKDIR=/workspace
+          REPORT_IN_BRIEF=/agent-kit/out/report.md
+          BRIEF="$RUNNER_TEMP/security-audit-brief.md"
           echo "path=$BRIEF" >> "${GITHUB_OUTPUT:-/dev/null}"
           rm -rf -- "$BRIEF" "$REPORT_PATH" \
             "$REPORT_DIR/security-audit-session.md" "$REPORT_DIR/security-audit-cli.log"
-          # Create the directory only. Claude Code's Write refuses to overwrite
-          # a file the session has not Read, so an empty report file here can
-          # end a run that reports success with no report.
+          # Create the directory only: the report file is the Launcher's to
+          # write, from the one the agent left.
           mkdir -p "$REPORT_DIR"
           {
             echo "Mode: $MODE"
@@ -903,207 +888,8 @@ jobs:
           } > "$BRIEF"
           echo "Brief bytes: $(wc -c < "$BRIEF" | tr -d '[:space:]')"
 
-      - name: Resolve tool allowlist
-        id: tools
-        if: ${{ steps.settings.outputs.launcher != 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Read-only inspection in both modes, and the same tools in each: the
-          # agent reads workspace grounding files and nothing in the skill or
-          # prompt shells out, so Read / Glob / Grep cover the whole procedure.
-          #
-          # No Bash rule. A `Bash(git …:*)` rule is a command-prefix match, not a
-          # flag-checked one, so it admits `git log --output=<path>` / `git diff
-          # --output=<path>` — writes to an arbitrary file the runner user can
-          # reach, outside the workspace the built-in Write tool is confined to.
-          # A later step reads that file with a credential (the advisory token,
-          # the email secret), so the write is a real sink. Full mode audits the
-          # trusted default-branch tree, not a diff, so it needs no git; PR mode
-          # gets the diff pre-computed into the brief.
-          #
-          # Leaving Bash off this list does not withhold it: Claude Code
-          # auto-approves read-only commands. The agent step denies Bash outright.
-          echo "allowed=Read,Glob,Grep,Write" >> "$GITHUB_OUTPUT"
-
-      - name: Stage read-confinement hook outside the workspace
-        id: confine
-        if: ${{ steps.settings.outputs.launcher != 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The hook script runs from disk on every read, so a workspace copy is
-          # one an agent with Write could replace mid-session. Stage read-only
-          # copies outside the workspace and run those, and refuse a settings
-          # file that still points the hook into the workspace.
-          SRC=.github/agent-runtime
-          STAGED="$RUNNER_TEMP/read-confinement"
-          test -s "$SRC/confine-reads-to-workspace.mjs"
-          test -s "$SRC/confine-writes-to-worktree.mjs"
-          test -s "$SRC/security-audit.settings.json"
-          # The settings must end each command in `|| exit 2`: a hook that crashes
-          # is a non-blocking error, so without it a hook that cannot run allows.
-          # Single quotes on purpose: match the literal `$RUNNER_TEMP` in the file.
-          # shellcheck disable=SC2016
-          if ! grep -qF '$RUNNER_TEMP/read-confinement/confine-reads-to-workspace.mjs\" || exit 2' "$SRC/security-audit.settings.json" \
-            || ! grep -qF '$RUNNER_TEMP/read-confinement/confine-writes-to-worktree.mjs\" || exit 2' "$SRC/security-audit.settings.json"; then
-            echo "$SRC/security-audit.settings.json must run the hooks from \$RUNNER_TEMP/read-confinement/ and end in || exit 2."
-            echo "Copy .github/agent-runtime/ from the same tag as the workflow pin."
-            exit 1
-          fi
-          rm -rf "$STAGED"
-          mkdir "$STAGED"
-          cp "$SRC/confine-reads-to-workspace.mjs" "$SRC/confine-writes-to-worktree.mjs" \
-            "$SRC/security-audit.settings.json" "$STAGED/"
-          chmod 444 "$STAGED"/*
-          # A hook that cannot run decides nothing. Show each staged copy refuses
-          # what it exists to refuse before any agent relies on it.
-          PROBE='{"tool_name":"Read","tool_input":{"file_path":"/proc/self/environ"}}'
-          DECISION="$(printf '%s' "$PROBE" | node "$STAGED/confine-reads-to-workspace.mjs" || true)"
-          if ! printf '%s' "$DECISION" | grep -qF '"permissionDecision":"deny"'; then
-            echo "The staged read-confinement hook did not refuse an out-of-tree read."
-            exit 1
-          fi
-          # The agent writes its report into a tree the PR controls, so Write is
-          # judged on the resolved path: a link cannot carry it out of the tree.
-          PROBE='{"tool_name":"Write","tool_input":{"file_path":".claude/settings.json"}}'
-          DECISION="$(printf '%s' "$PROBE" | node "$STAGED/confine-writes-to-worktree.mjs" || true)"
-          if ! printf '%s' "$DECISION" | grep -qF '"permissionDecision":"deny"'; then
-            echo "The staged write-confinement hook did not refuse a write to project settings."
-            exit 1
-          fi
-          echo "hook_sha256=$(cat "$STAGED"/* | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Install Bun (pinned, checksum-verified)
-        # claude-code-action installs Bun from the GitHub release CDN with three
-        # attempts over about 30 seconds, and that CDN can return 5xx for an
-        # hour while everything else works (#86). Install the same Bun here
-        # from the npm registry, fall back to the release asset through
-        # api.github.com, verify either download against a pinned SHA-256, and
-        # hand the path to the action so it skips its own install.
-        # BUN_VERSION must equal `bun-version` in the pinned action's
-        # action.yml; scripts/bun-install-contract.test.py ties the two.
-        # The job token reaches curl on stdin, never on its command line.
-        id: bun
-        if: ${{ steps.settings.outputs.launcher != 'true' }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          BUN_VERSION="1.3.14"
-          NPM_URL="https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-${BUN_VERSION}.tgz"
-          NPM_SHA256="e3ee6722a9e2dbb691dd8877658e24012aab0b1a712028c1587d8e32ac726109"
-          RELEASE_ASSET_URL="https://api.github.com/repos/oven-sh/bun/releases/assets/418773972"
-          RELEASE_SHA256="951ee2aee855f08595aeec6225226a298d3fea83a3dcd6465c09cbccdf7e848f"
-          if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
-            echo "::error title=Bun install failed::The pinned Bun is linux-x64; this runner is $(uname -s)/$(uname -m)."
-            exit 1
-          fi
-          dest="$RUNNER_TEMP/agent-kit-bun"
-          work="$RUNNER_TEMP/agent-kit-bun-download"
-          rm -rf "$dest" "$work"
-          mkdir -p "$dest" "$work"
-          retry=(--fail --silent --show-error --location --retry 8 --retry-all-errors --retry-delay 10 --retry-max-time 120 --connect-timeout 20 --max-time 120)
-          verified() { echo "$1  $2" | sha256sum --check --strict -; }
-          from_npm() {
-            curl "${retry[@]}" --output "$work/bun.tgz" "$NPM_URL" &&
-              verified "$NPM_SHA256" "$work/bun.tgz" &&
-              tar -xzf "$work/bun.tgz" -C "$work" package/bin/bun &&
-              mv "$work/package/bin/bun" "$dest/bun"
-          }
-          from_release() {
-            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
-              curl "${retry[@]}" --config - \
-                --header "Accept: application/octet-stream" \
-                --header "X-GitHub-Api-Version: 2022-11-28" \
-                --output "$work/bun.zip" "$RELEASE_ASSET_URL" &&
-              verified "$RELEASE_SHA256" "$work/bun.zip" &&
-              unzip -q -j "$work/bun.zip" bun-linux-x64/bun -d "$dest"
-          }
-          if from_npm; then
-            echo "Installed Bun ${BUN_VERSION} from the npm registry."
-          elif from_release; then
-            echo "Installed Bun ${BUN_VERSION} from the GitHub release."
-          else
-            echo "::error title=Bun install failed::Could not download a verified Bun ${BUN_VERSION} from the npm registry or the GitHub release. The agent needs Bun to start; re-run the job."
-            exit 1
-          fi
-          rm -rf "$work"
-          chmod 755 "$dest/bun"
-          installed="$("$dest/bun" --version)"
-          if [[ "$installed" != "$BUN_VERSION" ]]; then
-            echo "::error title=Bun install failed::Expected Bun ${BUN_VERSION}, got ${installed}."
-            exit 1
-          fi
-          echo "path=$dest/bun" >> "$GITHUB_OUTPUT"
-
-      - name: Run security audit (Claude Code)
-        id: scan
-        if: ${{ steps.settings.outputs.launcher != 'true' }}
-        # Pinned to an immutable commit SHA. Bump deliberately; `@v1` is mutable.
-        uses: anthropics/claude-code-action@8cf3482550831fb35a4fc3fbf7ca139cf8028b4c # v1.0.233
-        env:
-          # No background subagents or commands (#92): a headless run that ends its
-          # turn waiting on one ends without its result. This removes the
-          # run_in_background parameter, so a subagent can only run in the foreground.
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          # Installed above; the action then skips its own Bun download.
-          path_to_bun_executable: ${{ steps.bun.outputs.path }}
-          claude_code_oauth_token: ${{ secrets.claude_code_oauth_token }}
-          # The API key only when no subscription token was passed, so a
-          # repository holding both secrets keeps running on the token.
-          anthropic_api_key: ${{ secrets.claude_code_oauth_token == '' && secrets.anthropic_api_key || '' }}
-          # PreToolUse hooks confine Read/Glob/Grep to the workspace, and
-          # Edit/Write to the working tree by resolved path — an allowlist entry
-          # only pre-approves and cannot revoke the action's base grants, so
-          # scoping must be a deny decision (see the hook scripts). On a PR run
-          # they are restored from the base before the agent runs.
-          settings: ${{ runner.temp }}/read-confinement/security-audit.settings.json
-          # The job token, scoped by the permissions block above. Without this
-          # input the action uses the Claude App token, which can write this
-          # repository; this job reads attacker-influenced text and never pushes.
-          github_token: ${{ github.token }}
-          prompt: |
-            Read the audit brief at security-audit-brief.md in the repository root and follow it exactly.
-
-            Write your complete report to the report path named in that brief.
-
-            Never print findings, file contents, diffs, or the report body to stdout.
-            Your final message must be exactly one line in the form:
-
-            audit complete: <N> findings
-
-            and nothing else.
-          # Edits to .claude/ and .mcp.json are denied: a running session can
-          # pick up a changed project permission rule.
-          claude_args: |
-            --model ${{ steps.settings.outputs.model }}
-            ${{ steps.settings.outputs.effort != '' && format('--effort {0}', steps.settings.outputs.effort) || '' }}
-            --max-turns 100
-            --allowedTools "${{ steps.tools.outputs.allowed }}"
-            --disallowedTools "Read(./.git/**),Edit(./.github/agent-runtime/**),Edit(./.claude/**),Edit(./.mcp.json),Bash,Agent,ScheduleWakeup,CronCreate,RemoteTrigger,SendMessage,Workflow,Monitor,PushNotification"
-
-      - name: Verify read-confinement hook unchanged
-        if: ${{ steps.settings.outputs.launcher != 'true' }}
-        env:
-          HOOK_SHA256: ${{ steps.confine.outputs.hook_sha256 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The staged hook is read-only and outside the agent's file tools. A
-          # changed digest means confinement did not hold for the session, so
-          # stop before anything the agent wrote is published.
-          ACTUAL="$(cat "$RUNNER_TEMP/read-confinement"/* | sha256sum | cut -d' ' -f1)"
-          if [ -z "$HOOK_SHA256" ] || [ "$ACTUAL" != "$HOOK_SHA256" ]; then
-            echo "The read-confinement hook changed during the agent run."
-            exit 1
-          fi
-
-      # --- The Launcher path (ADR 0024): codex. -----------------------------
+      # --- The Launcher (ADR 0024). -----------------------------------------
       - name: Install gVisor (pinned, checksum-verified)
-        if: ${{ steps.settings.outputs.launcher == 'true' }}
         # The runtime the launcher accepts on a Linux runner: runsc, registered
         # as a Docker runtime. A dated release, checked against its published
         # SHA-512 (pinned here) before anything in it runs.
@@ -1135,7 +921,6 @@ jobs:
           runsc --version | head -n 1
 
       - name: Set up Node
-        if: ${{ steps.settings.outputs.launcher == 'true' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
@@ -1145,7 +930,6 @@ jobs:
 
       - name: Install the agent-kit CLI (pinned)
         id: cli
-        if: ${{ steps.settings.outputs.launcher == 'true' }}
         env:
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
           # The commit the staged scripts come from: on a pull-request audit the
@@ -1181,7 +965,6 @@ jobs:
 
       - name: Run security audit (agent-kit stage audit)
         id: launch
-        if: ${{ steps.settings.outputs.launcher == 'true' }}
         env:
           # The model credential: this step alone. The Launcher keeps it in its
           # model proxy, removes it from every command it runs, and refuses to
@@ -1189,6 +972,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.anthropic_api_key }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token }}
           OPENAI_API_KEY: ${{ secrets.openai_api_key }}
+          GEMINI_API_KEY: ${{ secrets.gemini_api_key }}
           HARNESS: ${{ steps.settings.outputs.harness }}
           MODEL: ${{ steps.settings.outputs.model }}
           EFFORT: ${{ steps.settings.outputs.effort }}
@@ -1206,12 +990,14 @@ jobs:
           # GITHUB_ACTIONS=true puts the Launcher in its public-log mode: it
           # prints nothing the agent shaped. Only the harness's own credential
           # stays set; on claude-code a subscription token wins over an API key.
-          if [ "$HARNESS" = codex ]; then
-            unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
-          else
-            unset OPENAI_API_KEY
-            if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then unset ANTHROPIC_API_KEY; fi
-          fi
+          case "$HARNESS" in
+            codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY ;;
+            gemini | antigravity) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY ;;
+            *)
+              unset OPENAI_API_KEY GEMINI_API_KEY
+              if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then unset ANTHROPIC_API_KEY; fi
+              ;;
+          esac
           SESSION="$(dirname "$REPORT_PATH")/security-audit-session.md"
           CLI_LOG="$(dirname "$REPORT_PATH")/security-audit-cli.log"
           args=(--harness "$HARNESS" --model "$MODEL" --trusted-ref "$TRUSTED_SHA"
@@ -1257,8 +1043,6 @@ jobs:
       - name: Collect transcript
         id: collect
         env:
-          EXECUTION_FILE: ${{ steps.scan.outputs.execution_file }}
-          LAUNCHER: ${{ steps.settings.outputs.launcher }}
           STAGE_CODE: ${{ steps.launch.outputs.code }}
           # The Factory's security Stage logs no report metadata: a count or a
           # severity in this public log would leak what a status must not.
@@ -1272,49 +1056,16 @@ jobs:
           echo "session=$SESSION" >> "$GITHUB_ENV"
           echo "cli_log=$CLI_LOG" >> "$GITHUB_ENV"
 
-          if [ "${LAUNCHER:-}" = true ]; then
-            # The Launcher wrote the raw transcript and the error output here;
-            # neither is read. A run that did not complete files no report: what
-            # it left joins the private transcript instead.
-            [ -f "$SESSION" ] || echo "No transcript came out of the sandbox." > "$SESSION"
-            if [ -s "$CLI_LOG" ]; then
-              { printf '\n\n--- harness error output ---\n\n'; cat; } < "$CLI_LOG" >> "$SESSION"
-            fi
-            if [ "$STAGE_CODE" != 0 ] && [ -f "$REPORT" ]; then
-              { printf '\n\n--- the report the incomplete run left ---\n\n'; cat; } < "$REPORT" >> "$SESSION"
-              rm -f -- "$REPORT"
-            fi
-          else
-            # Remove first, so neither write below can follow a link into place.
-            rm -f -- "$SESSION" "$CLI_LOG"
-            # The execution file can contain finding detail, so it only ever
-            # travels to the private advisory / email — never to an artifact or the log.
-            if [ -n "${EXECUTION_FILE:-}" ] && [ -f "$EXECUTION_FILE" ]; then
-              cp "$EXECUTION_FILE" "$SESSION"
-            else
-              echo "No execution file returned by claude-code-action." > "$SESSION"
-            fi
-            : > "$CLI_LOG"
-
-            # Whether the agent believed it wrote a report. Its final message is
-            # agent-authored, so log only a whole-message match of the closed
-            # pattern the prompt asks for, and never the message itself. The
-            # Factory logs none of it: the matched line carries the count.
-            if [ "${FACTORY:-}" != true ]; then
-              FINAL=""
-              if [ -n "${EXECUTION_FILE:-}" ] && [ -f "$EXECUTION_FILE" ]; then
-                FINAL="$(jq -rs 'flatten | map(select(type == "object" and .type? == "result")) | last | .result // empty' \
-                  "$EXECUTION_FILE" 2>/dev/null || true)"
-              fi
-              FINAL="$(printf '%s' "$FINAL" | sed -e 's/[[:space:]]*$//')"
-              if [ -z "$FINAL" ]; then
-                echo "Final line: (absent)"
-              elif [[ "$FINAL" != *$'\n'* ]] && [[ "$FINAL" =~ ^audit\ complete:\ ([0-9]{1,6})\ findings$ ]]; then
-                echo "Final line: matched (${BASH_REMATCH[1]} findings)"
-              else
-                echo "Final line: (unrecognized)"
-              fi
-            fi
+          # The Launcher wrote the raw transcript and the error output here;
+          # neither is read. A run that did not complete files no report: what
+          # it left joins the private transcript instead.
+          [ -f "$SESSION" ] || echo "No transcript came out of the sandbox." > "$SESSION"
+          if [ -s "$CLI_LOG" ]; then
+            { printf '\n\n--- harness error output ---\n\n'; cat; } < "$CLI_LOG" >> "$SESSION"
+          fi
+          if [ "$STAGE_CODE" != 0 ] && [ -f "$REPORT" ]; then
+            { printf '\n\n--- the report the incomplete run left ---\n\n'; cat; } < "$REPORT" >> "$SESSION"
+            rm -f -- "$REPORT"
           fi
 
           if [ ! -s "$REPORT" ]; then
@@ -1517,20 +1268,6 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/$ENCODED_LABEL" || true
           fi
 
-      # The status comment carries the count on the Launcher path.
-      - name: PR comment (counts only)
-        if: ${{ success() && steps.settings.outputs.launcher != 'true' && inputs.mode == 'pr' && steps.finding_count.outputs.count != '0' && inputs.pr_number != '' && !inputs.factory }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
-          PR: ${{ inputs.pr_number }}
-          COUNT: ${{ steps.finding_count.outputs.count }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
-            --body "Security audit completed with ${COUNT} Medium+ finding(s). Full details are in the private draft advisory."
-
       - name: Edit the status comment to the outcome
         if: ${{ always() && steps.status.outputs.comment_id != '' }}
         env:
@@ -1561,9 +1298,7 @@ jobs:
         id: factory_result
         if: ${{ always() && inputs.factory }}
         env:
-          LAUNCHER: ${{ steps.settings.outputs.launcher }}
           STAGE_CODE: ${{ steps.launch.outputs.code }}
-          SCAN: ${{ steps.scan.outcome }}
           EMPTY_REPORT: ${{ steps.collect.outputs.empty_report }}
           PUBLISHED: ${{ steps.publish.outcome }}
           MISMATCH: ${{ steps.publish.outputs.format_mismatch }}
@@ -1572,12 +1307,8 @@ jobs:
         run: |
           set -euo pipefail
           result=held
-          if [ "$PUBLISHED" = success ] && [ "${COUNT:-}" = 0 ] && [ "${MISMATCH:-}" != true ] \
-            && [ "${EMPTY_REPORT:-}" != true ]; then
-            if [ "${LAUNCHER:-}" = true ]; then
-              [ "${STAGE_CODE:-}" = 0 ] && result=clean
-            else
-              [ "$SCAN" = success ] && result=clean
-            fi
+          if [ "${STAGE_CODE:-}" = 0 ] && [ "$PUBLISHED" = success ] && [ "${COUNT:-}" = 0 ] \
+            && [ "${MISMATCH:-}" != true ] && [ "${EMPTY_REPORT:-}" != true ]; then
+            result=clean
           fi
           echo "result=$result" >> "$GITHUB_OUTPUT"

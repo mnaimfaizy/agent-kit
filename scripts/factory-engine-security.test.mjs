@@ -19,6 +19,8 @@ import {
 } from "../cli/src/factory/security/threat-pack.mjs";
 import { PAT_PERMISSIONS } from "../cli/src/factory/setup/command.mjs";
 import { createPipelines, TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
+import { STAGE_WIRED_HARNESSES } from "../cli/src/factory/run/secrets.mjs";
+import { SUPPORT_TABLE } from "../cli/src/harness/support-levels.mjs";
 import {
   advisoryPayload,
   buildAuditBrief,
@@ -268,7 +270,7 @@ test("a cancelled run leaves no check verdict and no release", async () => {
   assert.deepEqual(advisories, []);
 });
 
-test("a harness the audit is not wired for fails before the Launcher starts, and holds", async () => {
+test("a harness below tried for the audit fails before the Launcher starts, and holds", async () => {
   for (const harness of ["gemini", "antigravity", "opencode", "cursor", "custom:mine"]) {
     const { go, calls, checks } = run({ env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: harness } });
     assert.equal((await go()).outcome, "failed", harness);
@@ -408,9 +410,24 @@ test("the audit's harness comes from AGENT_KIT_FACTORY_SECURITY_HARNESS alone, a
 });
 
 test("a refused harness names AGENT_KIT_FACTORY_SECURITY_HARNESS, and only that variable", () => {
-  for (const harness of ["gemini", "antigravity", "opencode", "custom:mine"]) {
+  for (const [harness, why] of [
+    [
+      "gemini",
+      /Gemini CLI on the security-audit Stage is at Support Level documented, below tried/,
+    ],
+    [
+      "antigravity",
+      /Antigravity CLI on the security-audit Stage is at Support Level documented, below tried/,
+    ],
+    [
+      "opencode",
+      /opencode on the security-audit Stage is at Support Level documented, below tried/,
+    ],
+    ["custom:mine", /engine runs no Custom harness/],
+  ]) {
     const { refused } = resolveAuditSettings({ AGENT_KIT_FACTORY_SECURITY_HARNESS: harness });
-    assert.match(refused, /not yet wired/, harness);
+    assert.match(refused, why, harness);
+    assert.doesNotMatch(refused, /wired/, harness);
     assert.match(refused, /AGENT_KIT_FACTORY_SECURITY_HARNESS/, harness);
     assert.doesNotMatch(refused, /AGENT_KIT_SECURITY_AUDIT_HARNESS|AGENT_KIT_HARNESS/, harness);
   }
@@ -421,6 +438,19 @@ test("a refused harness names AGENT_KIT_FACTORY_SECURITY_HARNESS, and only that 
     const { refused } = resolveAuditSettings({ AGENT_KIT_FACTORY_SECURITY_HARNESS: harness });
     assert.match(refused, pattern, harness);
     assert.match(refused, /AGENT_KIT_FACTORY_SECURITY_HARNESS/, harness);
+  }
+});
+
+test("the audit's harnesses are the ones the Support Level table puts at tried or above", () => {
+  const proven = Object.keys(SUPPORT_TABLE).filter((harness) =>
+    ["tried", "verified"].includes(SUPPORT_TABLE[harness]["security-audit"].level),
+  );
+  assert.deepEqual([...STAGE_WIRED_HARNESSES.security], proven);
+  for (const harness of proven) {
+    assert.equal(
+      resolveAuditSettings({ AGENT_KIT_FACTORY_SECURITY_HARNESS: harness }).harness,
+      harness,
+    );
   }
 });
 
