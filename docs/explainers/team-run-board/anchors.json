@@ -78,12 +78,12 @@
       "file": "skills/orchestrate/pages/teammates.mjs",
       "start": "<p class=\"small\">Logins found: ${logins.map(esc).join(\", \")}. Live state, including open runs, is on the Shared Board: ${code(`/orchestrate --status --spec ${spec}`)}. This page never reads the tracker.</p>"
     },
-    "skills/orchestrate/records.mjs:2536-2541": {
+    "skills/orchestrate/records.mjs:2543-2548": {
       "file": "skills/orchestrate/records.mjs",
       "start": "// The Shared Board is the spec issue's comments: the board links to it, never copies it.",
       "end": ": null;"
     },
-    "skills/orchestrate/records.mjs:523-531": {
+    "skills/orchestrate/records.mjs:530-538": {
       "file": "skills/orchestrate/records.mjs",
       "start": "if (s.cause === \"teammate-blocker\") {",
       "end": ");"
