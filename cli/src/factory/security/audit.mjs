@@ -10,13 +10,16 @@
 // publish step never run in the sandbox, and the sandbox holds no GitHub token.
 //
 // Nothing here prints a finding, a count or a severity: the Factory's security Stage says
-// only `clean`, `held`, `fixed` or `suggest` (docs/factory/security.md), and nothing here
-// pushes a patch. The advisory is private until published.
+// only `clean`, `held`, `fixed` or `suggest` (docs/factory/security.md). Pushing a patch,
+// or posting it as suggestions, is `publish.mjs`'s. The advisory is private until published.
 
 import { harnessFacts } from "../../harness/facts.mjs";
 import { RESULT_PATH, STAGE, WORKSPACE } from "../../stage/audit.mjs";
 import { STAGE_WIRED_HARNESSES, stageHarness } from "../run/secrets.mjs";
 import { PAT_PERMISSIONS } from "../setup/command.mjs";
+import { fixPassMarker } from "./publish.mjs";
+
+export { fixPassMarker };
 
 /** The Kit-owned files the audit brief reads from the default branch (all under Kit-owned paths). */
 export const AUDIT_SKILL = ".agents/skills/security-audit/SKILL.md";
@@ -240,13 +243,6 @@ export function parseReport(report) {
   }
   return { count, header, mismatch, max };
 }
-
-/**
- * The first line of the draft advisory of a `fixed` run, by which the step that pushes the patch
- * for `head` finds it (docs/security-audit.md). `publish-draft-advisory.sh` writes the same.
- * @param {string} head
- */
-export const fixPassMarker = (head) => `<!-- agent-kit:security-fix-pending head=${head} -->`;
 
 /** All of `text` when it fits `max` bytes, else its first `head` bytes and its tail, with a marker. */
 function headTail(text, max, head) {

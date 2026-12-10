@@ -12,7 +12,7 @@ The review Stage judges every new head of a task's pull request, and its result 
    - **`start`** writes `factory/review` as `pending` on that head.
    - **`review`** wraps today's review reusable, `agent-review-reusable.yml`, with `factory: true`. The reviewer runs in a Launcher sandbox with no GitHub token, and the publish job, where no agent ran, posts its findings as threads and the Review report.
    - **`check`** runs whatever `review` did. It reads the report this run posted, written by the engine's identity, and writes the Stage check from its strict header.
-3. Every new head starts with no Stage check, because a status belongs to one commit. A fix push is reviewed again, and so is a head that moved while a review ran: the sweep reads the status of the pull request's current head, which has none.
+3. Every new head starts with no Stage check, because a status belongs to one commit. A fix push is reviewed again, and so is a head that moved while a review ran: the sweep reads the status of the pull request's current head, which has none. A head the [security Stage pushed](security.md#when-the-audit-writes-a-fix), and any later head on top of it, is reviewed again too: the task stays in `factory:checking`, the review runs there beside QA and security, and a `failure` sends it back to `factory:building`.
 
 The jobs that write the status hold `statuses: write` and run no agent. The reusable gains no permission, so a Caller that does not use the Factory grants nothing new.
 

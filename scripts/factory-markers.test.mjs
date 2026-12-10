@@ -240,6 +240,8 @@ const MARKERS = {
   "factory:trip": "scripts/factory-gate-merge.test.mjs",
   "factory:budget-notice": "scripts/factory-budget.test.mjs",
   "factory:rulings": "scripts/factory-outbox-rulings.test.mjs",
+  "factory:security-fix": "scripts/factory-check-security.test.mjs",
+  "factory:security-suggest": "scripts/factory-check-security.test.mjs",
   // Not tracker markers of the Factory: a Stage's own report markers, read from a pull request.
   "agent-kit-review": "scripts/factory-check-review.test.mjs",
   "qa-report": "scripts/factory-check-qa.test.mjs",

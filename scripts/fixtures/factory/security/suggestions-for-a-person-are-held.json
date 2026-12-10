@@ -1,0 +1,9 @@
+{
+  "note": "A patch that touches a power path is never pushed; the head is held for a person.",
+  "input": { "jobResult": "success", "auditResult": "suggest", "fixPushed": false },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "held for a maintainer"
+  }
+}

@@ -1,6 +1,6 @@
 # The Factory's Decision Requests
 
-When the Factory needs a person, it asks in **one Decision Request** and resumes from the answer. This page covers the questions a plan asks, plan approval, drafted acceptance criteria, and what happens when a person answers. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md). The sweep is in [dispatcher.md](dispatcher.md) and the plan Stage in [plan.md](plan.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
+When the Factory needs a person, it asks in **one Decision Request** and resumes from the answer. This page covers the questions a plan asks, plan approval, drafted acceptance criteria, the security Stage's request, and what happens when a person answers. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md). The sweep is in [dispatcher.md](dispatcher.md) and the plan Stage in [plan.md](plan.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
 
 A Decision Request is a new comment by the engine (`github-actions[bot]` on the Workflow engine). It is never edited into, and the answer is never read from it.
 
@@ -22,7 +22,7 @@ Then the sweep posts the request, moves the task to `factory:needs-decision` and
 
 ````text
 <!-- factory:decision-request attempt=<n> -->
-<!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts,...> -->
+<!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security,...> -->
 ## Decision Request: <title>
 
 ### Q1: <question>
@@ -42,6 +42,10 @@ A2:
 The first line is the marker `<!-- factory:decision-request attempt=<n> -->`, where `n` is the plan Attempt that made the plan. The second is a context marker the sweep reads back: which plan the request is for and what it asks. The text is rendered by a pure function, `renderDecisionRequest` in `cli/src/factory/decision/request.mjs`, and each shape has a fixture in `scripts/fixtures/factory/decision/`. Every question, option, recommendation and evidence line is untrusted text: capped, control characters removed, a mention given a zero-width space, `<!--` defused, and joined to one line (evidence is quoted), so it cannot ping anyone or pose as a marker, a heading or an answer line.
 
 The wider-paths request the build Stage leaves ([build.md](build.md)) has its own marker (`kind=wider-paths claim=<nonce>`) and is not read here.
+
+## The security Stage's request
+
+When the security Stage has a change only a person may apply ([security](security.md#when-the-audit-writes-a-fix)), the sweep posts one request (kind `security`), moves the task to `factory:needs-decision` and counts no Attempt. Its text is fixed apart from the pull request's number, and names no finding. It asks "Should the Factory plan and build this task again?"; to apply the review suggestions yourself, do that on the pull request and merge it, without re-queueing. A re-queue plans again whatever the answer says: a yes never approves an earlier plan.
 
 ## How a person answers
 
@@ -74,7 +78,7 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 - **The drafted criteria stay in the Decision Request.** An accepted answer does not write them into the issue, so a later Stage that reads the issue's own checklist still finds none.
 - **A person who edits the engine's request** (an admin can) changes what the sweep reads of the questions. A comment last edited by anyone else is void ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the engine's request is read as not there, and an `A<n>:` reply edited by someone other than its author is not read ([labels](labels.md#evidence-that-someone-else-edited-is-void)).
 - **A split is not asked about.** A plan with a `split` and no questions or approval is turned into queued sub-issues ([a plan that splits](split.md)).
-- **Only the plan asks.** Attempts exhausted, a closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
+- **Only the plan, the security Stage and exhausted Attempts ask.** A closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
 - **The collaborators read** needs the job token to see a login's permission. The fake-`gh` suites test its shape only: try a re-queue once on a scratch repository before relying on it.
 
 - **Criteria are asked once.** After a request that asked for drafted criteria, later plans of the task do not ask again, whatever the answer was; the answer then reaches the planner's brief.

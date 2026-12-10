@@ -34,6 +34,14 @@
 //                                 (or needs-decision once Attempts run out)
 //   checking + the engine's `factory/qa` success and `factory/security` `passed`
 //     on the PR's head       -> set-state ready-to-merge
+//   checking + a security fix pushed a new head (the publish step's note, and the old
+//     head's `factory/security` `fixed on next head`)
+//                              -> release the old head's Claims, and run review, QA and
+//                                 security on the new head, still in checking. The fix is
+//                                 one failed Attempt (needs-decision once they run out)
+//   checking + the publish step's suggestions note on the head, and a security failure
+//                              -> post-decision-request (kind `security`), set-state
+//                                 needs-decision: no Attempt
 //   checking + either the engine's check a failure
 //                              -> comment (no findings), claim build,
 //                                 set-state building, start-stage build
@@ -130,7 +138,12 @@ import { buildFailureFor, buildQuestionsFor, widerPathsRequestFor } from "../bui
 import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
 import { QA_CONTEXT } from "../checks/qa.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
-import { SECURITY_CONTEXT, securityPassed } from "../checks/security.mjs";
+import {
+  SECURITY_CONTEXT,
+  securityFixed,
+  securityNotes,
+  securityPassed,
+} from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
 import { taskPathsOverlap } from "./overlap.mjs";
@@ -291,28 +304,63 @@ const ciFailedNote = (pull) => {
 
 /** The Stages that run from `checking`, each under its own Claim. */
 const CHECK_STAGES = ["qa", "security"];
-const CHECK_STAGE_NAMES = { qa: "QA", security: "security" };
+const CHECK_STAGE_NAMES = { review: "review", qa: "QA", security: "security" };
+/** A head the security Stage pushed has had no review, so it gets one beside the checks. */
+const FIX_HEAD_STAGES = ["review", ...CHECK_STAGES];
+const CHECK_STAGE_CONTEXTS = { review: REVIEW_CONTEXT, qa: QA_CONTEXT, security: SECURITY_CONTEXT };
+
+/** The security fix that made `head`, from the publish step's notes, or undefined. */
+const fixThatMade = (issue, isEngine, head) =>
+  securityNotes(issue.comments, isEngine).fixes.findLast((fix) => fix.next === head);
+
+/**
+ * The Stages of a task in `checking`. Once the security Stage has pushed a fix, a later
+ * head may be one `reviewing` never saw (the fix, or a push on top of it), so review runs here too.
+ */
+const stagesOf = (issue, isEngine) =>
+  securityNotes(issue.comments, isEngine).fixes.length > 0 ? FIX_HEAD_STAGES : CHECK_STAGES;
 
 /** The marker of the engine's note that a Stage check failed on a head. */
 const checkFailedMarker = (stage, head) =>
   `<!-- factory:check-failed${VERSION_TOKEN} stage=${stage} head=${head} -->`;
 
-/** The heads the engine has noted a failed QA or security check on. */
-const failedCheckHeads = (issue, isEngine) =>
+/** The heads the engine has noted a failed review, QA or security check on, in the comments that `counts`. */
+const failedCheckHeads = (issue, isEngine, counts) =>
   new Set(
     (issue.comments ?? [])
-      .filter((c) => isEngine(c.author))
+      .filter((c) => isEngine(c.author) && counts({ commentId: c.id }))
       .flatMap((c) =>
         [
           ...String(c.body).matchAll(
             new RegExp(
-              `<!-- factory:check-failed${VERSION_PATTERN} stage=(?:qa|security) head=([0-9a-f]{40}) -->`,
+              `<!-- factory:check-failed${VERSION_PATTERN} stage=(?:review|qa|security) head=([0-9a-f]{40}) -->`,
               "g",
             ),
           ),
         ].map((m) => m[1]),
       ),
   );
+
+/** The one Decision Request of a security suggestion (ADR 0055). It names no finding. */
+const securitySuggestionRequest = ({ attempt, plan, pull }) =>
+  renderDecisionRequest({
+    attempt,
+    plan,
+    kinds: ["security"],
+    title: "The security Stage has a change a person must apply",
+    intro: `The security Stage has a change for pull request #${pull} that the Factory does not push, because it touches a file only a person may change. The task is moved to ${stateLabel("needs-decision")}. No Attempt is counted.`,
+    questions: [
+      {
+        question: "Should the Factory plan and build this task again?",
+        options: [
+          "Yes: the task is queued again and the plan Stage runs again.",
+          "No: I will apply the change to the pull request and merge it myself, or withdraw the task.",
+        ],
+        recommendation: "2, after you have read the review suggestions on the pull request.",
+        evidence: `The review suggestions on pull request #${pull}.`,
+      },
+    ],
+  });
 
 /**
  * An expired Claim (or, with `reason` `paused`, a Claim on a task a person
@@ -650,11 +698,9 @@ export function budgetOf({ read, config, engine, now }) {
         : null;
     if (pull?.head) {
       const statuses = read.statuses?.[pull.head];
-      for (const [stage, context] of [
-        ["qa", QA_CONTEXT],
-        ["security", SECURITY_CONTEXT],
-      ]) {
-        const check = engineStageCheck(statuses, context, isEngine);
+      const stages = stagesOf(view, isEngine);
+      for (const stage of stages) {
+        const check = engineStageCheck(statuses, CHECK_STAGE_CONTEXTS[stage], isEngine);
         if (check && check.state !== "pending") continue;
         if (heldBy.get(raw.number)?.has(stage)) continue;
         const own = capFor(stage, raw.number);
@@ -729,7 +775,7 @@ export function budgetOf({ read, config, engine, now }) {
  * @typedef {object} PendingCheck
  * @property {number} issue the issue number
  * @property {string} title the issue title
- * @property {"qa" | "security"} stage the Stage whose engine check is `pending`
+ * @property {"review" | "qa" | "security"} stage the Stage whose engine check is `pending`
  * @property {string} head the pull request head the check is on
  * @property {string | null} pendingSince when the check was written, if the read says
  * @property {boolean} overdue pending longer than the Stage's `minutes`
@@ -766,10 +812,8 @@ export function liveClaimsOf({ read, config, engine, now }) {
     const pull =
       checking && !(view.labels ?? []).includes(PAUSED_LABEL) ? buildPullOf(view, all) : null;
     if (!pull?.head) continue;
-    for (const [stage, context] of [
-      ["qa", QA_CONTEXT],
-      ["security", SECURITY_CONTEXT],
-    ]) {
+    for (const stage of stagesOf(view, isEngine)) {
+      const context = CHECK_STAGE_CONTEXTS[stage];
       const check = engineStageCheck(read.statuses?.[pull.head], context, isEngine);
       if (check?.state !== "pending") continue;
       checks.push({
@@ -1010,17 +1054,19 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   };
 
   /**
-   * Whether the QA or security Stage may start for a task in `checking` under the Daily cap.
-   * Admitting one Stage replaces the task's reservation with its own cap, and what the other
-   * Stage holds (its live Claim's cap, or its check's while it has not answered: one cap, never
-   * two) is put back at once.
+   * Whether a Stage of `checking` may start under the Daily cap. Admitting one Stage replaces
+   * the task's reservation with its own cap, and what each other Stage holds (its live Claim's
+   * cap, or its check's while it has not answered: one cap, never two) is put back at once.
    */
   const admitCheckStage = (issue, stage) => {
     if (!budget) return true;
-    const other = stage === "qa" ? "security" : "qa";
-    const back = budget.heldBy.get(issue.number)?.get(other) ?? 0;
+    const others = FIX_HEAD_STAGES.filter((other) => other !== stage).map((other) => [
+      other,
+      budget.heldBy.get(issue.number)?.get(other) ?? 0,
+    ]);
     if (!admit(issue, stage)) return false;
-    if (back > 0) {
+    for (const [other, back] of others) {
+      if (back <= 0) continue;
       budget.heldBy.get(issue.number).set(other, back);
       budget.reservedBy.set(issue.number, (budget.reservedBy.get(issue.number) ?? 0) + back);
       budget.reservedTotal += back;
@@ -1458,7 +1504,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // A review that asked for changes is a failed Attempt too, and every
       // build Attempt has its own branch, so the next number follows the last.
       const failedBuilds =
-        failedOf("build") + failedOf("review") + failedCheckHeads(issue, isEngine).size;
+        failedOf("build") +
+        failedOf("review") +
+        failedCheckHeads(issue, isEngine, afterRequest).size;
       const lastBuild = lastAttempt(claims, "build");
       if (failedBuilds >= cfg.max_attempts) {
         actions.push(
@@ -1802,22 +1850,46 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       actions.push(...supersededClosures(issue, claims, isEngine, pull));
-      // Both Stage checks on the pull request's current head, read only when
-      // the engine wrote them. A new head has neither, so it is checked again.
+      // The Stage checks on the pull request's current head, read only when
+      // the engine wrote them. A new head has none, so it is checked again.
       const statuses = read.statuses?.[pull.head];
-      const qa = engineStageCheck(statuses, QA_CONTEXT, isEngine);
-      const security = engineStageCheck(statuses, SECURITY_CONTEXT, isEngine);
-      const failedStages = [
-        qa?.state === "failure" ? "qa" : null,
-        security?.state === "failure" ? "security" : null,
-      ].filter(Boolean);
-      // The QA and security Stages run under their own Claims, as the review Stage does. A
-      // check that answered (`success` or `failure`) ends its Stage; every other state (none,
-      // `pending`, `error`) means the Stage is running or ended without a result.
-      const checkOf = { qa, security };
+      // A head the security Stage pushed (ADR 0055) is a new head, not a build.
+      const notes = securityNotes(issue.comments, isEngine);
+      const madeBy = fixThatMade(issue, isEngine, pull.head);
+      const stages = stagesOf(issue, isEngine);
+      const checkOf = Object.fromEntries(
+        stages.map((stage) => [
+          stage,
+          engineStageCheck(statuses, CHECK_STAGE_CONTEXTS[stage], isEngine),
+        ]),
+      );
+      const { qa, security } = checkOf;
+      // `fixed on next head` is written only on a replaced head. Read on the current one,
+      // the pull request's new head has not reached this read yet: no result, and no failure.
+      if (securityFixed(security)) checkOf.security = null;
+      const failedStages = stages.filter((stage) => checkOf[stage]?.state === "failure");
+      // Each Stage runs under its own Claim, as the review Stage does. A check that answered
+      // (`success` or `failure`) ends its Stage; every other state (none, `pending`,
+      // `error`) means the Stage is running or ended without a result.
       const answered = (stage) =>
         checkOf[stage]?.state === "success" || checkOf[stage]?.state === "failure";
-      const stageClaims = (stage) => live.filter((c) => c.stage === stage);
+      // The heads a fix replaced: noted by the publish step, held as such by the engine.
+      const fixedHeads = notes.fixes
+        .filter(afterRequest)
+        .filter((fix) =>
+          securityFixed(engineStageCheck(read.statuses?.[fix.head], SECURITY_CONTEXT, isEngine)),
+        )
+        .map((fix) => fix.head);
+      // A Claim written before the fix's note ran on the replaced head: it holds nothing here.
+      const replaced = new Set(
+        madeBy
+          ? live.filter(
+              (c) => FIX_HEAD_STAGES.includes(c.stage) && Number(c.commentId) < madeBy.commentId,
+            )
+          : [],
+      );
+      const standing = live.filter((c) => !replaced.has(c));
+      const stageClaims = (stage) => standing.filter((c) => c.stage === stage);
       // Claims already released in this pass (an `error`, an expiry, or an answered Stage's Claim
       // released `done`): never released twice.
       const handled = new Set();
@@ -1825,7 +1897,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // answered: an answered Stage's Claim is always `done`; one still running is
       // cancelled by its nonce and released `stopped` (never an Attempt), or `expired`.
       const closeStageClaims = () =>
-        CHECK_STAGES.flatMap((stage) =>
+        stages.flatMap((stage) =>
           stageClaims(stage).flatMap((claim) => {
             if (handled.has(claim)) return [];
             // An answered Stage ran to a result (a `failure` is that result, counted through the
@@ -1847,8 +1919,78 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             );
           }),
         );
+      for (const claim of replaced) {
+        handled.add(claim);
+        // The security run is the one that pushed, and is ending on its own.
+        const ran =
+          claim.stage === "security" ||
+          ["success", "failure"].includes(
+            engineStageCheck(
+              read.statuses?.[madeBy.head],
+              CHECK_STAGE_CONTEXTS[claim.stage],
+              isEngine,
+            )?.state,
+          );
+        actions.push(
+          ...(ran
+            ? [{ type: "release", issue: issue.number, commentId: claim.commentId, reason: "done" }]
+            : cancelAndRelease(issue, claim, "stopped")),
+        );
+      }
+      // The fix counts one Attempt, with the failed builds, reviews and checks.
+      const noted = new Set([...failedCheckHeads(issue, isEngine, afterRequest), ...fixedHeads]);
+      if (madeBy && fixedHeads.includes(madeBy.head)) {
+        const spent = failedOf("build") + failedOf("review") + noted.size;
+        if (spent >= cfg.max_attempts) {
+          actions.push(
+            ...askAfterAttempts(
+              issue,
+              `The build, review and check Stages ran ${spent} times without passing every check`,
+              spent,
+            ),
+            ...closeStageClaims(),
+            {
+              type: "set-state",
+              issue: issue.number,
+              from: "checking",
+              to: "needs-decision",
+              reason: "attempts-exhausted",
+            },
+          );
+          running -= 1;
+          continue;
+        }
+      }
+      // A patch only a person may apply: ask them, and count no Attempt.
+      const suggestion = notes.suggestions.findLast((s) => s.head === pull.head);
+      if (suggestion && security?.state === "failure") {
+        if (!(lastRequest && Number(lastRequest.commentId) > suggestion.commentId)) {
+          actions.push({
+            type: "post-decision-request",
+            issue: issue.number,
+            body: securitySuggestionRequest({
+              attempt: lastAttempt(claims, "build") || 1,
+              plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
+              pull: pull.number,
+            }),
+          });
+        }
+        actions.push(...closeStageClaims(), {
+          type: "set-state",
+          issue: issue.number,
+          from: "checking",
+          to: "needs-decision",
+          reason: "security-suggestions",
+        });
+        running -= 1;
+        continue;
+      }
       if (failedStages.length === 0) {
-        if (qa?.state === "success" && securityPassed(security)) {
+        if (
+          qa?.state === "success" &&
+          securityPassed(security) &&
+          (!stages.includes("review") || checkOf.review?.state === "success")
+        ) {
           actions.push(...closeStageClaims(), {
             type: "set-state",
             issue: issue.number,
@@ -1866,7 +2008,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         const starts = [];
         let exhausted = false;
         let refused = false;
-        for (const stage of CHECK_STAGES) {
+        for (const stage of stages) {
           if (answered(stage)) {
             // A Claim an answered Stage left live (its own release not yet written).
             for (const claim of stageClaims(stage)) {
@@ -1880,9 +2022,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             }
             continue;
           }
-          const liveStage = unexpired.filter((c) => c.stage === stage).at(-1);
+          const liveStage = unexpired.filter((c) => c.stage === stage && !replaced.has(c)).at(-1);
           // A refusal before the Launcher started (#687): the same pause as the review Stage's.
-          const refusal = stage === "security" ? checkRefusal(checkOf[stage], liveStage) : null;
+          const refusal = stage === "qa" ? null : checkRefusal(checkOf[stage], liveStage);
           if (refusal) {
             actions.push(
               ...refusalPauseActions({ issue, claim: liveStage, value: refusal, isEngine }),
@@ -1904,11 +2046,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
               reason: "error",
             });
           }
-          for (const claim of expiredNow.filter((c) => c.stage === stage)) {
+          for (const claim of expiredNow.filter((c) => c.stage === stage && !replaced.has(c))) {
             handled.add(claim);
             actions.push(...cancelAndRelease(issue, claim));
           }
-          if (unexpired.some((c) => c.stage === stage && !erroredNow.has(c))) continue;
+          if (unexpired.some((c) => c.stage === stage && !erroredNow.has(c) && !replaced.has(c))) {
+            continue;
+          }
           const failedRuns = failedOf(stage);
           if (failedRuns >= cfg.max_attempts) {
             actions.push(
@@ -1957,10 +2101,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }
         continue;
       }
-      // Either check failing sends the task back to building. The note names
-      // the Stage and never what it found: a security hold's findings are in
-      // the private draft advisory only.
-      const notes = {
+      // A failed check sends the task back to building. The note names the Stage
+      // and never what it found: a security hold's findings are in the private
+      // draft advisory only.
+      const failureNotes = {
+        review: `The review Stage asked for changes on pull request #${pull.number}, on the head the security fix pushed. The findings are on the pull request.`,
         qa: `The QA Stage failed on pull request #${pull.number}.`,
         security: `The security Stage held pull request #${pull.number} for a maintainer. If it found anything, that is in the private draft advisory only.`,
       };
@@ -1975,15 +2120,20 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         ) {
           continue;
         }
+        const text = `${failureNotes[stage]} The next build Attempt works on a new head.`;
         actions.push({
           type: "comment",
           issue: issue.number,
-          body: `${marker}\n${notes[stage]} The next build Attempt works on a new head.`,
+          // A review's note opens as `reviewing` writes it, so the next build's brief carries it.
+          body:
+            stage === "review"
+              ? `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->\n${text}\n${marker}`
+              : `${marker}\n${text}`,
         });
       }
       // One failed Attempt: the earlier failed builds and reviews, the heads
-      // noted failed before this one, and this head.
-      const earlier = [...failedCheckHeads(issue, isEngine)].filter((h) => h !== pull.head).length;
+      // noted failed or fixed before this one, and this head.
+      const earlier = [...noted].filter((h) => h !== pull.head).length;
       const failedAttempts = failedOf("build") + failedOf("review") + earlier + 1;
       if (failedAttempts >= cfg.max_attempts) {
         actions.push(
@@ -2139,8 +2289,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         answered.affirmative &&
         answered.request.kinds.length > 0 &&
         !answered.request.kinds.includes("questions") &&
-        // A "try again" after failed Attempts approves no plan: the plan Stage runs again.
+        // A "try again" after failed Attempts, or after a security suggestion, approves no
+        // plan: the plan Stage runs again.
         !answered.request.kinds.includes("attempts") &&
+        !answered.request.kinds.includes("security") &&
         plan !== null &&
         plan.n === answered.request.plan &&
         checkPlanHeader(plan.data, { trusted: true }).ok;

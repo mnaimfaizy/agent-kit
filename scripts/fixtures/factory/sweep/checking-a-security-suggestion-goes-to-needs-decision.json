@@ -1,0 +1,96 @@
+{
+  "note": "A patch only a person may apply: one Decision Request naming no finding, needs-decision, no build and no Attempt.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "read": {
+    "issues": [
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b6 stage=build attempt=1 run=900 expires=2026-12-02T10:30:00Z released=done -->",
+            "createdAt": "2026-12-02T09:50:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=b6 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s6 stage=security attempt=1 run=900 expires=2026-12-02T10:30:00Z -->",
+            "createdAt": "2026-12-02T09:50:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=q6 stage=qa attempt=1 run=900 expires=2026-12-02T10:30:00Z -->",
+            "createdAt": "2026-12-02T09:50:00Z"
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:security-suggest v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nThe security Stage has a change for pull request #60 that a person has to apply."
+          }
+        ],
+        "pulls": [
+          {
+            "number": 60,
+            "state": "OPEN",
+            "branch": "factory/6/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/security",
+          "state": "failure",
+          "description": "held for a maintainer",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ]
+    }
+  },
+  "expect": [
+    {
+      "type": "post-decision-request",
+      "issue": 6,
+      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=security -->\n## Decision Request: The security Stage has a change a person must apply\n\nThe security Stage has a change for pull request #60 that the Factory does not push, because it touches a file only a person may change. The task is moved to factory:needs-decision. No Attempt is counted.\n\n### Q1: Should the Factory plan and build this task again?\n\n**Options:**\n\n1. Yes: the task is queued again and the plan Stage runs again.\n2. No: I will apply the change to the pull request and merge it myself, or withdraw the task.\n\n**Evidence:**\n\n> The review suggestions on pull request #60.\n\n**Recommendation:** 2, after you have read the review suggestions on the pull request.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "cancel-stage",
+      "issue": 6,
+      "stage": "qa",
+      "claim": "q6"
+    },
+    {
+      "type": "release",
+      "issue": 6,
+      "commentId": 4,
+      "reason": "stopped"
+    },
+    {
+      "type": "release",
+      "issue": 6,
+      "commentId": 3,
+      "reason": "done"
+    },
+    {
+      "type": "set-state",
+      "issue": 6,
+      "from": "checking",
+      "to": "needs-decision",
+      "reason": "security-suggestions"
+    }
+  ]
+}
