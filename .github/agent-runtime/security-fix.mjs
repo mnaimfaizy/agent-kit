@@ -18,7 +18,8 @@
 //
 // A patch that touches the findings ledger, adds a symbolic link or submodule,
 // names a path unsafe to check out, or is not that one commit under the fixed
-// message and author is refused: held. It pushes nothing. A patch it accepts
+// message and author is refused: held. It pushes nothing: security-push.mjs, in
+// a job of its own, does. A patch it accepts
 // is written back over the bundle as that one commit alone, so nothing else the
 // agent put in the file is handed on.
 //
@@ -196,28 +197,39 @@ function rewriteBundle({ cwd, bundle, head, tip }) {
 }
 
 /**
- * The audit's one word. `bundle` is the Fix pass's patch, when one came out;
- * for `fixed` and `suggest` the file is rewritten to the checked commit alone.
- * @param {{ report: string, ledger: string, threatModel: string, power?: string[], cwd?: string, head?: string, bundle?: string }} input
- * @returns {"clean" | "held" | "fixed" | "suggest"}
+ * The Fix pass's patch checked as git objects: `fixed` (ordinary paths alone),
+ * `suggest` (it touches a power path) or `held` (refused). A patch it accepts is
+ * written back over the bundle as that one commit alone, and `tip` is that
+ * commit. The push step checks it again with this before it pushes.
+ * @param {{ ledger: string, threatModel: string, power?: string[], cwd?: string, head?: string, bundle?: string }} input
+ * @returns {{ result: "held" | "fixed" | "suggest", tip?: string }}
  */
-export function auditResult({ report, ledger, threatModel, power = [], cwd, head, bundle }) {
-  const placed = placeFindings(report);
-  if (placed !== "fix") return placed;
-  if (!bundle || !head || !cwd) return "held";
+export function checkPatch({ ledger, threatModel, power = [], cwd, head, bundle }) {
+  if (!bundle || !head || !cwd) return { result: "held" };
   try {
     const patch = readPatch({ cwd, bundle, head, ledger: plain(ledger) });
-    if (patch === null) return "held";
+    if (patch === null) return { result: "held" };
     const guarded = [threatModel, ...power].map(plain).filter(Boolean);
     const extra = [LOCAL_ACTIONS, ...guarded.flatMap((path) => namesOf(cwd, head, path))];
     const result = patch.paths.some((path) => isRefusedInRound(path, extra) || isHarnessPath(path))
       ? "suggest"
       : "fixed";
     rewriteBundle({ cwd, bundle, head, tip: patch.tip });
-    return result;
+    return { result, tip: patch.tip };
   } catch {
-    return "held";
+    return { result: "held" };
   }
+}
+
+/**
+ * The audit's one word. `bundle` is the Fix pass's patch, when one came out;
+ * for `fixed` and `suggest` the file is rewritten to the checked commit alone.
+ * @param {{ report: string, ledger: string, threatModel: string, power?: string[], cwd?: string, head?: string, bundle?: string }} input
+ * @returns {"clean" | "held" | "fixed" | "suggest"}
+ */
+export function auditResult({ report, ...patch }) {
+  const placed = placeFindings(report);
+  return placed === "fix" ? checkPatch(patch).result : placed;
 }
 
 function main(argv) {
