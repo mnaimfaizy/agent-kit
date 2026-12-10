@@ -635,13 +635,11 @@ test("a reply from someone without write access reaches no brief", () => {
   assert.doesNotMatch(briefOf(c), /untrusted_decision_answers/);
 });
 
-test("once a resolution has been pushed, the old answers are not repeated", () => {
+test("once the head has moved, answers about the old head are not repeated", () => {
   const c = conflictedRepo();
-  const pushed = {
-    author: "github-actions[bot]",
-    body: `<!-- factory:resolved v=1 claim=v8 from=${c.head} head=${"e".repeat(40)} base=${c.base} -->`,
-  };
-  target(c, [askedComment(c), { author: "maintainer", body: "A1: 2" }, pushed]);
+  const asked = askedComment(c);
+  // A resolution, a person's own merge or a new build: the conflict asked about is gone.
+  target({ ...c, head: "e".repeat(40) }, [asked, { author: "maintainer", body: "A1: 2" }]);
   assert.doesNotMatch(briefOf(c), /untrusted_decision_answers/);
 });
 

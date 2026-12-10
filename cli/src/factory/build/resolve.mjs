@@ -44,11 +44,7 @@ import { guardedTouched } from "../gate/guarded.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { newestBuildPull } from "../review/command.mjs";
 import { postNote } from "../security/publish.mjs";
-import {
-  renderResolvedNote,
-  renderResolveFailure,
-  resolvedNotes,
-} from "../sweep/resolve-notes.mjs";
+import { renderResolvedNote, renderResolveFailure } from "../sweep/resolve-notes.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { MAX_REQUEST_PATHS, parseWiderPathsRequest, renderWiderPathsRequest } from "./notes.mjs";
 
@@ -139,12 +135,11 @@ const resolveError = (error) => String(error.message).replace(/\s+/g, " ");
 
 /**
  * The answered block of the task's `conflict` request, or "" when there is none to carry: no
- * such request, an answer missing, or a resolution pushed since it was asked.
+ * such request, an answer missing, or a pull request head that is no longer the one asked about.
  */
-function resolveAnswers(tracker, comments, isEngine) {
+function resolveAnswers(tracker, comments, isEngine, head) {
   const request = latestDecisionRequest(comments, isEngine);
-  if (!request?.kinds.includes("conflict")) return "";
-  if (resolvedNotes(comments.slice(request.index + 1), isEngine).length) return "";
+  if (!request?.kinds.includes("conflict") || request.head !== head) return "";
   const authors = [...new Set(comments.map((c) => c.author).filter((a) => a && !isEngine(a)))];
   const answered = readAnswers(comments, { isEngine, writers: tracker.readWriters(authors) });
   return answered.status === "answered" ? `${renderConflictAnswers(answered)}\n` : "";
@@ -193,7 +188,10 @@ export function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, 
       return 1;
     }
     writeFile(a.values["paths-out"], `${checked.header.allowed_paths.join("\n")}\n`);
-    writeFile(resolveAnswersFile(a.values["paths-out"]), resolveAnswers(read, comments, isEngine));
+    writeFile(
+      resolveAnswersFile(a.values["paths-out"]),
+      resolveAnswers(read, comments, isEngine, pull.head.sha),
+    );
     appendOutput(`pr_number=${Number(pull.number)}`);
     appendOutput(`branch=${branch}`);
     appendOutput(`head_sha=${pull.head.sha}`);

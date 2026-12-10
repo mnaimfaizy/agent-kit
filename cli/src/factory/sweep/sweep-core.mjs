@@ -2376,8 +2376,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // now. An earlier resolution's note says nothing about this run: its head can conflict again.
       const newest = claims.filter((c) => c.stage === "resolve").at(-1);
       // The publish job asked a person instead of pushing: the choice is theirs, no Attempt.
+      // A pause that landed before a sweep read the question does not discard it.
       const asked =
-        newest && isUnreleased(newest)
+        newest && [undefined, "paused"].includes(newest.released)
           ? resolveAsked(issue.comments, isEngine, newest.claim)
           : null;
       if (asked) {
@@ -2561,21 +2562,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       // An answered `conflict` request goes back to the resolve Stage, not to planning,
-      // while nothing but that Stage's own Claim has been written since the question.
+      // while the only Claims written since the question are that Stage's, with no result.
       const since = claims.filter((c) => Number(c.commentId) > Number(lastRequest.commentId));
-      const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
-      const pull = (issue.pulls ?? []).find(
-        (p) =>
-          p.state === "OPEN" &&
-          lastBuild &&
-          p.branch === buildBranch(issue.number, lastBuild.attempt),
-      );
+      const noResult = [undefined, "expired", "paused", "stopped"];
+      const pull = buildPullOf(issue, claims);
       if (
         canResolve &&
         pull &&
         answered.request?.kinds.includes("conflict") &&
         Number(lastRequest.commentId) > restartFloor &&
-        since.every((c) => c.stage === "resolve" && [undefined, "expired"].includes(c.released))
+        since.every((c) => c.stage === "resolve" && noResult.includes(c.released))
       ) {
         for (const claim of expiredNow) {
           actions.push(...cancelAndRelease(issue, claim));

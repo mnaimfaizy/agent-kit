@@ -967,7 +967,7 @@
       "start": "if (!admit(issue, \"build\", { keepHeld: true })) continue;",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2378-2388": {
+    "cli/src/factory/sweep/sweep-core.mjs:2378-2389": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The publish job asked a person instead of pushing: the choice is theirs, no Attempt.",
       "end": "}"
@@ -976,12 +976,12 @@
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// a build Claim that expired -> release (expired), back to planned"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2505-2521": {
+    "cli/src/factory/sweep/sweep-core.mjs:2506-2522": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!noted) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2540-2560": {
+    "cli/src/factory/sweep/sweep-core.mjs:2541-2561": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (answered.status === \"empty\") {",
       "end": "});"
@@ -991,26 +991,26 @@
       "start": "/** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */",
       "end": "};"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2651-2657": {
+    "cli/src/factory/sweep/sweep-core.mjs:2647-2653": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2688-2698": {
+    "cli/src/factory/sweep/sweep-core.mjs:2684-2694": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failed >= cfg.max_attempts) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2729-2732": {
+    "cli/src/factory/sweep/sweep-core.mjs:2725-2728": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const attempt = failed + 1;",
       "end": "actions.push({ type: \"claim\", issue: issue.number, claim, body: renderClaimComment(claim) });"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2733": {
+    "cli/src/factory/sweep/sweep-core.mjs:2729": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({ type: \"set-state\", issue: issue.number, from: \"queued\", to: \"planning\" });"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2734-2741": {
+    "cli/src/factory/sweep/sweep-core.mjs:2730-2737": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "running += 1;"

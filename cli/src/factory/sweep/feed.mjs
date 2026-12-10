@@ -14,7 +14,7 @@
 //   refused           a release comment with a `Refused:` line (`parseReleaseComment`)
 //   stopped           a release comment whose outcome is `stopped:<limit>` (`parseReleaseComment`)
 //   decision-request  the newest Decision Request on a task in `factory:needs-decision`
-//                     (`parseDecisionRequest`); the build Stage's wider-paths request is not listed
+//                     (`parseDecisionRequest`); a Stage's wider-paths request is not listed
 //   budget-notice     a Daily cap notice on the control issue (`parseBudgetNotice`)
 //   gate-trip         a gate trip on the control issue, while it says `tripped` (`parseTripComment`)
 //

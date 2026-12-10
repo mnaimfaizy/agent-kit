@@ -419,17 +419,17 @@ const back = table(
     [
       `✋ ${c("resolving")} → ${c("needs-decision")}`,
       "The resolver asked how to resolve a conflict, or for wider Allowed paths. Not an Attempt.",
-      c(SC + ":2378-2388"),
+      c(SC + ":2378-2389"),
     ],
     [
       `✋ ${c("queued")} / ${c("reviewing")} / ${c("checking")} → ${c("needs-decision")}`,
       `${c("max_attempts")} failed Attempts.`,
-      `${c(SC + ":2688-2698")}, ${c(SC + ":1857-1871")}, ${c(SC + ":2304-2319")}`,
+      `${c(SC + ":2684-2694")}, ${c(SC + ":1857-1871")}, ${c(SC + ":2304-2319")}`,
     ],
     [
       `✋ ${c("queued")} → ${c("needs-decision")}`,
       `No ${c("ready-for-agent")}, or an empty answer to a Decision Request.`,
-      `${c(SC + ":2505-2521")}, ${c(SC + ":2540-2560")}`,
+      `${c(SC + ":2506-2522")}, ${c(SC + ":2541-2561")}`,
     ],
   ],
 );
@@ -615,7 +615,7 @@ ${back}`,
     "why won't it retry forever?",
     `          <ul>
             <li>A failed Attempt is counted for a failed build, changes requested, a failed check, or an expired Claim. ${refs(["GLOSSARY.md (Attempt)"])}</li>
-            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":2688-2698", SC + ":1857-1871", SC + ":2304-2319"])}</li>
+            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":2684-2694", SC + ":1857-1871", SC + ":2304-2319"])}</li>
             <li>A person's answer starts the Attempt count again. ${refs([SC + ":58-60"])}</li>
             <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":1728-1740"])}</li>
             <li>A refused Stage is not an Attempt either: it is paused (see "When a Stage is refused"). ${refs([SC + ":1399-1411"])}</li>

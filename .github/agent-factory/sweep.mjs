@@ -5741,12 +5741,11 @@ const resolveError = (error) => String(error.message).replace(/\s+/g, " ");
 
 /**
  * The answered block of the task's `conflict` request, or "" when there is none to carry: no
- * such request, an answer missing, or a resolution pushed since it was asked.
+ * such request, an answer missing, or a pull request head that is no longer the one asked about.
  */
-function resolveAnswers(tracker, comments, isEngine) {
+function resolveAnswers(tracker, comments, isEngine, head) {
   const request = latestDecisionRequest(comments, isEngine);
-  if (!request?.kinds.includes("conflict")) return "";
-  if (resolvedNotes(comments.slice(request.index + 1), isEngine).length) return "";
+  if (!request?.kinds.includes("conflict") || request.head !== head) return "";
   const authors = [...new Set(comments.map((c) => c.author).filter((a) => a && !isEngine(a)))];
   const answered = readAnswers(comments, { isEngine, writers: tracker.readWriters(authors) });
   return answered.status === "answered" ? `${renderConflictAnswers(answered)}\n` : "";
@@ -5795,7 +5794,10 @@ function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, err, tr
       return 1;
     }
     writeFile(a.values["paths-out"], `${checked.header.allowed_paths.join("\n")}\n`);
-    writeFile(resolveAnswersFile(a.values["paths-out"]), resolveAnswers(read, comments, isEngine));
+    writeFile(
+      resolveAnswersFile(a.values["paths-out"]),
+      resolveAnswers(read, comments, isEngine, pull.head.sha),
+    );
     appendOutput(`pr_number=${Number(pull.number)}`);
     appendOutput(`branch=${branch}`);
     appendOutput(`head_sha=${pull.head.sha}`);
@@ -12028,8 +12030,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // now. An earlier resolution's note says nothing about this run: its head can conflict again.
       const newest = claims.filter((c) => c.stage === "resolve").at(-1);
       // The publish job asked a person instead of pushing: the choice is theirs, no Attempt.
+      // A pause that landed before a sweep read the question does not discard it.
       const asked =
-        newest && isUnreleased(newest)
+        newest && [undefined, "paused"].includes(newest.released)
           ? resolveAsked(issue.comments, isEngine, newest.claim)
           : null;
       if (asked) {
@@ -12213,21 +12216,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       // An answered `conflict` request goes back to the resolve Stage, not to planning,
-      // while nothing but that Stage's own Claim has been written since the question.
+      // while the only Claims written since the question are that Stage's, with no result.
       const since = claims.filter((c) => Number(c.commentId) > Number(lastRequest.commentId));
-      const lastBuild = claims.filter((c) => c.stage === "build").at(-1);
-      const pull = (issue.pulls ?? []).find(
-        (p) =>
-          p.state === "OPEN" &&
-          lastBuild &&
-          p.branch === buildBranch(issue.number, lastBuild.attempt),
-      );
+      const noResult = [undefined, "expired", "paused", "stopped"];
+      const pull = buildPullOf(issue, claims);
       if (
         canResolve &&
         pull &&
         answered.request?.kinds.includes("conflict") &&
         Number(lastRequest.commentId) > restartFloor &&
-        since.every((c) => c.stage === "resolve" && [undefined, "expired"].includes(c.released))
+        since.every((c) => c.stage === "resolve" && noResult.includes(c.released))
       ) {
         for (const claim of expiredNow) {
           actions.push(...cancelAndRelease(issue, claim));

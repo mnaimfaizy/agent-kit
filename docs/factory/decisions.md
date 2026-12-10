@@ -58,7 +58,7 @@ The [resolve Stage](resolve.md) asks instead of choosing. Its trusted publish jo
 <!-- factory:decision-context v=1 kinds=conflict base=<sha> head=<sha> -->
 ```
 
-Reply with the `A<n>:` block filled in, then swap `factory:needs-decision` for `factory:queued`. The task goes back to `factory:resolving`, not to planning, and the next resolve Stage's brief carries your answers in an `<untrusted_decision_answers>` block. An empty answer sends it back, as for every request. If the head merges cleanly by then, the task goes to `factory:reviewing`.
+Reply with the `A<n>:` block filled in, then swap `factory:needs-decision` for `factory:queued`. The task goes back to `factory:resolving`, not to planning, and the next resolve Stage's brief carries your answers in an `<untrusted_decision_answers>` block. They are carried only while the pull request's head is the one the question was about: after a push, the resolver asks again if it still has to. An empty answer sends it back, as for every request. If the head merges cleanly by then, the task goes to `factory:reviewing`.
 
 One request holds at most 12 questions of nine options each, and fewer when they are very long: it says how many it left out.
 
