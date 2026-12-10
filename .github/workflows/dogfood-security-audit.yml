@@ -9,13 +9,18 @@ name: Dogfood security audit
 # commit. Claude Code is the default; set the repository variable
 # AGENT_KIT_SECURITY_AUDIT_HARNESS to codex for a Codex run, which needs the
 # OPENAI_API_KEY secret and no Claude model in AGENT_KIT_SECURITY_AUDIT_MODEL.
+#
+# A pull request is audited when it gets the agent:audit label. With the
+# repository variable AGENT_KIT_SECURITY_AUDIT_ON_PUSH set to "true", also on
+# every push, the one a Fix pass makes included. A Proving run has the Fix pass
+# on, so a same-repository pull request needs AGENT_KIT_SECURITY_FIX_TOKEN.
 
 on:
   schedule:
     - cron: "23 5 * * 1"
   workflow_dispatch:
   pull_request:
-    types: [labeled]
+    types: [labeled, synchronize]
 
 permissions:
   contents: read
@@ -28,7 +33,7 @@ concurrency:
 
 jobs:
   audit:
-    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'agent:audit' }}
+    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'agent:audit' || (github.event.action == 'synchronize' && vars.AGENT_KIT_SECURITY_AUDIT_ON_PUSH == 'true') }}
     uses: ./.github/workflows/security-audit-reusable.yml
     with:
       mode: ${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
@@ -48,6 +53,7 @@ jobs:
       trigger_label: ${{ github.event_name == 'pull_request' && 'agent:audit' || '' }}
     secrets:
       advisories_token: ${{ secrets.AGENT_KIT_ADVISORIES_TOKEN }}
+      security_fix_token: ${{ secrets.AGENT_KIT_SECURITY_FIX_TOKEN }}
       claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
       openai_api_key: ${{ secrets.OPENAI_API_KEY }}

@@ -8,8 +8,17 @@ name: security-audit-reusable
 # proving run is cited, a Fix pass in the same sandbox patches the Introduced
 # ones, and a trusted script from the trusted commit checks that patch and says
 # the `result`: clean, held, fixed or suggest. The patch, never a finding, is
-# uploaded as the `security-fix-patch` artifact on `fixed` and `suggest`. This
-# job pushes nothing and posts no suggestion.
+# uploaded as the `security-fix-patch` artifact on `fixed` and `suggest`, and the
+# audit job pushes nothing itself. A pr audit whose result is not `clean` fails,
+# so branch protection can hold the merge.
+#
+# Outside the Factory the `security_fix` job, where no agent runs, then delivers
+# the patch from the trusted commit's script: a `fixed` one on a same-repository
+# pull request is pushed with `security_fix_token`, so the new head starts CI and
+# the next audit, and the head's draft advisory is marked fixed. A fork's, and
+# every `suggest`, is posted as a review of suggestion blocks. Where the Fix pass
+# is on, a same-repository pull request without that token is refused before
+# the agent starts. The Factory pushes its own (docs/factory/security.md).
 #
 # PR mode checks out the head the Caller names and restores instructions from
 # the base, so the PR cannot rewrite the audit. A Factory run first checks,
@@ -170,6 +179,9 @@ on:
       cursor_api_key:
         description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
         required: false
+      security_fix_token:
+        description: "Fine-grained PAT with Contents: write on this repository. Outside the Factory, a `pr` audit pushes its Fix pass patch to a same-repository pull request with it, so the push starts CI and the next audit. Where the Fix pass is on, such a pull request is refused without it. Only the push step holds it. The example Callers pass it from the `AGENT_KIT_SECURITY_FIX_TOKEN` secret. Require the audit's check (`<caller job> / Security audit`) in a branch protection rule, so a pull request cannot merge with a finding it introduced."
+        required: false
       dependabot_alerts_token:
         description: "Optional fine-grained PAT with Dependabot alerts: read. Full mode grounds on open alerts when set; the job token cannot read them. Not exposed to the agent."
         required: false
@@ -209,6 +221,10 @@ jobs:
     timeout-minutes: 70
     outputs:
       result: ${{ steps.factory_result.outputs.result }}
+      # For the security_fix job: the trusted commit its script runs from, and
+      # the audited head in full.
+      trusted_sha: ${{ steps.restore.outputs.runtime_sha }}
+      head_sha: ${{ steps.delivery.outputs.head }}
       stage_code: ${{ steps.launch.outputs.code }}
       stage_usage: ${{ steps.launch.outputs.usage }}
       refused: ${{ steps.settings.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused }}
@@ -753,6 +769,52 @@ jobs:
           fi
           echo "Audit scripts staged from $TRUSTED_SHA"
 
+      # Outside the Factory, before any model spend (ADR 0055): a Fix pass
+      # needs the script that delivers its patch, and on a same-repository pull
+      # request the token that pushes it. Only whether the token was passed is
+      # read here, never the token.
+      - name: Check the Fix pass patch can be delivered
+        id: delivery
+        if: ${{ inputs.mode == 'pr' && !inputs.factory && steps.stage.outputs.fix_sha256 != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
+          HARNESS: ${{ steps.settings.outputs.harness }}
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          TRUSTED_SHA: ${{ steps.restore.outputs.runtime_sha }}
+          HAS_FIX_TOKEN: ${{ secrets.security_fix_token != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "head=$(git rev-parse --verify "$HEAD_SHA^{commit}")" >> "$GITHUB_OUTPUT"
+          # The harnesses whose Fix pass cli/harnesses.json cites a run for, as
+          # `fixPass`. A Proving run has it on whatever this says.
+          fix_pass_harnesses=""
+          if [ "$KIT_REPOSITORY" != true ] && [[ " $fix_pass_harnesses " != *" $HARNESS "* ]]; then
+            exit 0
+          fi
+          # At most one fix per push of the author: a head whose last commit is
+          # the kit's own (its message and committer name, which
+          # security-push.mjs writes) gets no Fix pass. This does not prove who
+          # pushed it; a forged match only withholds the Fix pass.
+          if [ "$(git log -1 --format=%cn "$HEAD_SHA")" = "Agent-kit security fix" ] &&
+            [ "$(git log -1 --format=%B "$HEAD_SHA")" = "fix(security): apply the security audit Fix pass" ]; then
+            echo "::notice title=No Fix pass::The head is the kit's own fix commit, so this audit writes no further fix: an Introduced finding holds."
+            echo "fix_pass=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/security-push.mjs" 2>/dev/null; then
+            echo "::notice title=No Fix pass::.github/agent-runtime/security-push.mjs is not on the trusted commit, so this audit holds on an Introduced finding. Copy .github/agent-runtime/ from the same tag as the workflow pin."
+            echo "fix_pass=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          head_repo="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.repo.full_name // ""')"
+          same="$(printf '%s' "$head_repo" | tr '[:upper:]' '[:lower:]')"
+          if [ "$same" = "$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" ] && [ "$HAS_FIX_TOKEN" != true ]; then
+            echo "::error title=No security fix token::The Fix pass is on and this pull request's branch is in this repository, so its patch would be pushed: pass the security_fix_token secret (AGENT_KIT_SECURITY_FIX_TOKEN, a fine-grained PAT with Contents: write on this repository)."
+            exit 1
+          fi
+
       # The status comment, posted as the run starts (ADR 0026).
       - name: Post the status comment
         id: status
@@ -1018,7 +1080,7 @@ jobs:
           FACTORY: ${{ inputs.factory }}
           FACTORY_FLAGS: ${{ inputs.factory_flags }}
           # Whether the trusted verdict of a Fix pass's patch was staged.
-          FIX_PASS: ${{ steps.stage.outputs.fix_sha256 != '' }}
+          FIX_PASS: ${{ steps.stage.outputs.fix_sha256 != '' && steps.delivery.outputs.fix_pass != 'false' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1203,7 +1265,7 @@ jobs:
           STAGED_DIR: ${{ steps.stage.outputs.dir }}
           FACTORY: ${{ inputs.factory }}
           # The head of a `fixed` run: the draft carries a marker for the push step.
-          SECURITY_AUDIT_FIX_HEAD: ${{ steps.classify.outputs.result == 'fixed' && inputs.head_sha || '' }}
+          SECURITY_AUDIT_FIX_HEAD: ${{ steps.classify.outputs.result == 'fixed' && (steps.delivery.outputs.head || inputs.head_sha) || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1405,3 +1467,97 @@ jobs:
           path: ${{ runner.temp }}/security-fix/fix.bundle
           if-no-files-found: error
           retention-days: 1
+
+      # The check branch protection holds the merge on (ADR 0055): outside the
+      # Factory a pr audit fails unless its head is clean. In the Factory the
+      # `factory/security` Stage check does this.
+      - name: Hold the merge until the head is clean
+        if: ${{ !inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean' }}
+        shell: bash
+        run: |
+          echo "::error title=This head is not clean::The audit found something this pull request introduced, or could not place a finding. The details are in the private draft advisory."
+          exit 1
+
+  # Delivers the Fix pass patch (ADR 0055): a fresh runner where no agent ran,
+  # the trusted commit checked out, and the pull request's head fetched as git
+  # objects only.
+  security_fix:
+    name: Security fix
+    needs: security_audit
+    if: ${{ !cancelled() && !inputs.factory && inputs.mode == 'pr' && (needs.security_audit.outputs.result == 'fixed' || needs.security_audit.outputs.result == 'suggest') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PR_NUMBER: ${{ inputs.pr_number }}
+      HEAD_SHA: ${{ needs.security_audit.outputs.head_sha }}
+      RESULT: ${{ needs.security_audit.outputs.result }}
+      TRUSTED_BRANCH: ${{ inputs.trusted_branch || github.event.repository.default_branch }}
+      THREAT_MODEL_PATH: ${{ inputs.threat_model_path }}
+      FINDINGS_LEDGER_PATH: ${{ inputs.findings_ledger_path }}
+      AUDIT_PROMPT_PATH: ${{ inputs.audit_prompt_path }}
+      SKILL_DIR: ${{ inputs.skill_dir }}
+    steps:
+      - name: Checkout the trusted commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The null SHA, which no repository has, when the audit named none.
+          ref: ${{ needs.security_audit.outputs.trusted_sha || '0000000000000000000000000000000000000000' }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Download the Fix pass patch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: security-fix-patch
+          path: ${{ runner.temp }}/security-fix
+
+      - name: Read where the patch goes
+        id: route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-runtime/security-push.mjs route --pr "$PR_NUMBER" --head "$HEAD_SHA" \
+            --result "$RESULT" --trusted-branch "$TRUSTED_BRANCH"
+
+      - name: Push the fix and mark the advisory
+        if: ${{ steps.route.outputs.route == 'push' }}
+        env:
+          # The job token reads the pull request and fetches its head.
+          GH_TOKEN: ${{ github.token }}
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
+          AGENT_KIT_SECURITY_FIX_TOKEN: ${{ secrets.security_fix_token }}
+          ADVISORY_TOKEN: ${{ secrets.advisories_token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-runtime/security-push.mjs push --pr "$PR_NUMBER" --head "$HEAD_SHA" \
+            --result "$RESULT" --trusted-branch "$TRUSTED_BRANCH" \
+            --bundle "$RUNNER_TEMP/security-fix/fix.bundle" \
+            --ledger "$FINDINGS_LEDGER_PATH" --threat-model "$THREAT_MODEL_PATH" \
+            --power "$SKILL_DIR" --power "$AUDIT_PROMPT_PATH"
+
+      - name: Suggest the fix
+        if: ${{ steps.route.outputs.route == 'suggest' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-empty-config
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-runtime/security-push.mjs suggest --pr "$PR_NUMBER" --head "$HEAD_SHA" \
+            --result "$RESULT" --trusted-branch "$TRUSTED_BRANCH" \
+            --bundle "$RUNNER_TEMP/security-fix/fix.bundle" \
+            --ledger "$FINDINGS_LEDGER_PATH" --threat-model "$THREAT_MODEL_PATH" \
+            --power "$SKILL_DIR" --power "$AUDIT_PROMPT_PATH"

@@ -365,6 +365,7 @@ describe("init: both flows from flags", () => {
     for (const line of [
       "$ gh secret set CLAUDE_CODE_OAUTH_TOKEN",
       "$ gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+      "$ gh secret set AGENT_KIT_SECURITY_FIX_TOKEN",
       "$ gh label create agent:plan --color 1D76DB --description 'Agent-kit: plan this issue'",
       "$ gh api 'repos/{owner}/{repo}/rulesets'",
       "$ gh variable set AGENT_KIT_AGENT_FLOW_ENABLED --body true",
@@ -899,7 +900,7 @@ describe("init: the review-response flow", () => {
     assert.match(res.text, /blob\/v1\.0\.0-alpha\.13\/docs\/review-response\.md#auto-mode/);
     assert.doesNotMatch(
       res.text,
-      /agent:plan|AGENT_KIT_AGENT_FLOW_ENABLED|AGENT_KIT_ADVISORIES_TOKEN|apps\/claude/,
+      /agent:plan|AGENT_KIT_AGENT_FLOW_ENABLED|AGENT_KIT_(?:ADVISORIES|SECURITY_FIX)_TOKEN|apps\/claude/,
     );
   });
 
@@ -997,6 +998,7 @@ describe("init: the harness", () => {
     assert.deepEqual(matching(res.text, SECRETS), [
       "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
       "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+      "gh secret set AGENT_KIT_SECURITY_FIX_TOKEN",
     ]);
     has(res.text, `CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE[0].whereToGet}`);
     has(res.text, `or set ANTHROPIC_API_KEY instead: ${CLAUDE[1].whereToGet}`);
@@ -1034,6 +1036,7 @@ describe("init: the harness", () => {
       "gh secret set OPENAI_API_KEY",
       "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
       "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+      "gh secret set AGENT_KIT_SECURITY_FIX_TOKEN",
     ]);
     has(res.text, "OPENAI_API_KEY: Create an OpenAI API key.");
     has(res.text, `or set ANTHROPIC_API_KEY instead: ${CLAUDE[1].whereToGet}`);
@@ -1063,6 +1066,7 @@ describe("init: the harness", () => {
     assert.deepEqual(matching(res.text, SECRETS), [
       "gh secret set OPENAI_API_KEY",
       "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+      "gh secret set AGENT_KIT_SECURITY_FIX_TOKEN",
     ]);
   });
 
@@ -1089,9 +1093,10 @@ describe("init: the harness", () => {
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(matching(res.text, /AGENT_KIT_PLAN_HARNESS/), []);
     assert.equal(matching(res.text, HARNESS_COMMANDS).length, 1);
-    assert.deepEqual(matching(res.text, SECRETS).slice(0, 2), [
+    assert.deepEqual(matching(res.text, SECRETS).slice(0, 3), [
       "gh secret set OPENAI_API_KEY",
       "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+      "gh secret set AGENT_KIT_SECURITY_FIX_TOKEN",
     ]);
   });
 
@@ -1119,6 +1124,7 @@ describe("init: the harness", () => {
     assert.deepEqual(matching(res.text, SECRETS), [
       "gh secret set GEMINI_API_KEY",
       "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+      "gh secret set AGENT_KIT_SECURITY_FIX_TOKEN",
     ]);
   });
 
@@ -1148,6 +1154,7 @@ describe("init: the harness", () => {
     assert.deepEqual(matching(audit.text, SECRETS), [
       "gh secret set CLAUDE_CODE_OAUTH_TOKEN",
       "gh secret set AGENT_KIT_ADVISORIES_TOKEN",
+      "gh secret set AGENT_KIT_SECURITY_FIX_TOKEN",
     ]);
   });
 
@@ -1289,7 +1296,7 @@ describe("init: answers and flags", () => {
       serverUrl: "https://github.com",
     });
     assert.ok(lines.some((l) => l.includes("--description 'Agent-kit: review this PR'")));
-    assert.ok(!lines.some((l) => /AGENT_KIT_ADVISORIES_TOKEN|SECURITY_AUDIT/.test(l)));
+    assert.ok(!lines.some((l) => /AGENT_KIT_ADVISORIES_TOKEN|SECURITY_FIX|SECURITY_AUDIT/.test(l)));
   });
 
   it("prints your own GitHub App's steps as optional, where a Caller offers it", () => {

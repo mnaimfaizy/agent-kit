@@ -47,6 +47,32 @@ const holdsWithoutToken = (job, input) =>
   input.toLowerCase() === ADVISORIES_INPUT &&
   isFactoryJob(job);
 
+/** The security audit's fix token (ADR 0055), which a `pr` audit outside the Factory pushes with. */
+const FIX_TOKEN_INPUT = "security_fix_token";
+const FIX_TOKEN_WHY =
+  "a pr security audit pushes a Fix pass patch with it, and where the Fix pass is on refuses " +
+  "a same-repository pull request without it: see docs/security-audit.md";
+const isFixToken = ({ file, input }) =>
+  file === SECURITY_AUDIT_REUSABLE && input === FIX_TOKEN_INPUT;
+
+/**
+ * For each audit job that takes the fix token: the branch protection rule that
+ * turns its failing check into a held merge. Doctor cannot tell whether a rule
+ * already requires it, so this recommends and never warns.
+ */
+function holdRecommendations(secrets) {
+  const jobs = secrets.flatMap((x) => x.uses.filter(isFixToken).map(({ job }) => job));
+  return [...new Set(jobs)].map((where) => {
+    const job = where.slice(where.lastIndexOf(":") + 1);
+    return (
+      `recommended for ${where}: require the check "${job} / Security audit" in a branch ` +
+      "protection rule or ruleset, so a pull request cannot merge with a finding it introduced; " +
+      "first list in allowlist_actors every login that opens, reopens or pushes to pull requests, " +
+      "since the check fails for any other"
+    );
+  });
+}
+
 /** GitHub provides `secrets.GITHUB_TOKEN`; no `GITHUB_*` secret can be set by hand. */
 const isProvided = (name) => /^github_/i.test(name);
 
@@ -341,8 +367,12 @@ export function checkSecrets({
   const uncredentialed = perStageCredential ? [] : jobsWithoutCredential(claudeCode, isSet);
   const doubled = perStageCredential ? [] : jobsWithTwoCredentials(claudeCode, isSet);
   const unpassed = perStageCredential ? [] : noCredential;
-  const describe = (x) =>
-    `${x.names.join(" or ")} (${x.where.join(", ")})${x.holds ? `: ${FACTORY_ADVISORIES_WHY}` : ""}`;
+  const why = (x) => {
+    if (x.holds) return `: ${FACTORY_ADVISORIES_WHY}`;
+    return x.uses.some(isFixToken) ? `: ${FIX_TOKEN_WHY}` : "";
+  };
+  const describe = (x) => `${x.names.join(" or ")} (${x.where.join(", ")})${why(x)}`;
+  const recommended = holdRecommendations(requirements.secrets);
   // No --body: gh prompts for the value, so it never lands in shell history.
   const wanted = [...missingRequired, ...uncredentialed.map((x) => x.first), ...missingOptional];
   const { fix, notes } = splitFixes(
@@ -364,6 +394,7 @@ export function checkSecrets({
     ...unpassed,
     ...unsupported,
     ...notes,
+    ...recommended,
   ];
   if (listed.orgNote && wanted.length) {
     details.push(listed.orgNote);
@@ -398,7 +429,9 @@ export function checkSecrets({
       { details: unsupported },
     );
   }
-  return result(ID, TITLE, "pass", "Every secret the Callers need is set.");
+  return result(ID, TITLE, "pass", "Every secret the Callers need is set.", {
+    details: recommended,
+  });
 }
 
 /**
