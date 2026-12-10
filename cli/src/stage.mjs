@@ -968,6 +968,9 @@ async function launch({
       ? `Model proxy: ${proxy ? "closed" : "not started"} (${PUBLIC_LOG}).`
       : `Model proxy: ${proxy?.summary() ?? "not started"}.`,
   );
+  // Public-log safe: only numbers the kit's own proxy counted, nothing the agent
+  // wrote. A harness the proxy cannot front has no count.
+  if (hosts === null && proxy) out(tokensLine(proxy.usage(), limits.tokens));
   if (!publicLog && proxy?.credentialRefused()) {
     err(
       `The model API refused the credential from ${credentialFrom}: every answer was ${textFor(harness, model).refusedAs ?? "401 or 403"}. ${textFor(harness, model).keyRefused}.`,
@@ -1256,6 +1259,21 @@ async function copyStream(driver, path, file, what, { publicLog, out, err }) {
       ? found.error
       : firstLine(found.missing.stderr) || "there is none";
   err(`The ${what} did not come out (${why}).`);
+}
+
+/**
+ * The model proxy's count as one log line: the total, against the run's cap when
+ * it has one, and its split by kind. `reserved` is left out when there is none.
+ * @param {{ total: number, kinds: Record<string, number> }} usage
+ * @param {number | undefined} cap
+ */
+function tokensLine({ total, kinds }, cap) {
+  const split = Object.entries(kinds)
+    .filter(([kind, n]) => kind !== "reserved" || n > 0)
+    .map(([kind, n]) => `${kind} ${n}`)
+    .join(", ");
+  const of = cap === undefined ? "" : ` of the ${cap}-token cap`;
+  return `Tokens counted: ${total}${of} (${split}).`;
 }
 
 /**

@@ -123,9 +123,13 @@ const DROPPED = [
  * @property {RegExp} streamHint  what a stream's data line holds when it is worth reading
  * @property {(answer: any) => unknown} answeringModel  the model an answer, or one of a
  *   stream's events, names
- * @property {() => (answer: any) => number} usageReducer  for one answer, a function that
- *   takes its body, or each of a stream's events that `streamHint` matches, and returns
- *   the tokens newly counted, each once
+ * @property {ReadonlyArray<{ key: string, label: string }>} usageKinds  the kinds of
+ *   token the reducer counts, in the order `usage()` gives them, each with the name it
+ *   gives it. No label is `reserved`, which is the core's own
+ * @property {() => (answer: any) => Record<string, number>} usageReducer  for one answer,
+ *   a function that takes its body, or each of a stream's events that `streamHint`
+ *   matches, and returns the tokens newly counted, each once, by the `key` of its kind.
+ *   Only a positive whole number under a listed key is counted
  */
 
 /**
@@ -147,7 +151,10 @@ const DROPPED = [
  *   given, is the only value accepted as the caller's key, in one of the
  *   profile's key headers or as a bearer value; the launcher always gives one.
  *   `name` is what the proxy calls itself in what it answers.
- * @returns {Promise<{ port: number, refused: string[], tokens: () => number, models: () => string[], credentialRefused: () => boolean, summary: () => string, close: () => Promise<void> }>}
+ * @returns {Promise<{ port: number, refused: string[], tokens: () => number, usage: () => { total: number, kinds: Record<string, number> }, models: () => string[], credentialRefused: () => boolean, summary: () => string, close: () => Promise<void> }>}
+ *   `usage` is the counted total and its split, by each kind's label in the
+ *   profile's order, then `reserved`, the reservations counted for answers that
+ *   reported no usage. The kinds add up to the total, which is `tokens`.
  *   `models` is each distinct model id the answers named, in the order first
  *   seen, at most MAX_KEPT of them, and only plain ids of MAX_ENTRY or fewer.
  *   `credentialRefused` is true when at least one request was forwarded and
@@ -205,6 +212,20 @@ export async function startProxy(
   const statuses = new Map();
   let forwarded = 0;
   let tokens = 0;
+  const kinds = new Map(profile.usageKinds.map(({ key }) => [key, 0]));
+  let unreported = 0;
+  // Count what an answer newly reports, and give back how much that was. A
+  // value that is no positive whole number under a listed kind is not counted.
+  const countUsage = (delta) => {
+    let added = 0;
+    for (const [key, sum] of kinds) {
+      const n = tokenCount(delta?.[key]);
+      kinds.set(key, sum + n);
+      added += n;
+    }
+    tokens += added;
+    return added;
+  };
   /** @type {string[]} */
   const models = [];
   let moreModels = false;
@@ -359,7 +380,10 @@ export async function startProxy(
         reserved -= reservation;
         // A successful answer that reported nothing may have spent anything up
         // to what was held for it.
-        if (succeeded && used === 0) tokens += reservation;
+        if (succeeded && used === 0) {
+          unreported += reservation;
+          tokens += reservation;
+        }
       };
       const headers = requestHeaders(req.headers);
       headers[auth[0]] = auth[1];
@@ -392,9 +416,8 @@ export async function startProxy(
           meter(
             r,
             profile,
-            (n) => {
-              used += n;
-              tokens += n;
+            (delta) => {
+              used += countUsage(delta);
             },
             answeredBy,
             judge,
@@ -459,6 +482,13 @@ export async function startProxy(
     port: typeof address === "object" && address ? address.port : 0,
     refused,
     tokens: () => tokens,
+    usage: () => ({
+      total: tokens,
+      kinds: Object.fromEntries([
+        ...profile.usageKinds.map(({ key, label }) => [label, kinds.get(key)]),
+        ["reserved", unreported],
+      ]),
+    }),
     models: () => [...models],
     // Every forwarded request answered, and each answer a refusal of the credential.
     credentialRefused: () =>
@@ -544,7 +574,7 @@ function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** A declared token limit as a reservation counts it: a positive whole number, or nothing. */
+/** A declared limit or a reported usage as the cap counts it: a positive whole number, or nothing. */
 function tokenCount(value) {
   return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
@@ -578,7 +608,8 @@ function callerHolds(headers, keyHeaders, key) {
  * counting only. The model the answer names goes to `named`, unchecked.
  * @param {import("node:http").IncomingMessage} r
  * @param {ProviderProfile} profile
- * @param {(n: number) => void} add  called with each newly counted amount
+ * @param {(delta: unknown) => void} add  called with what the reducer says each
+ *   body or event newly reports
  * @param {(model: unknown) => void} named  called with each model an answer names
  * @param {(answer: unknown) => void} judge  called with each answer read
  * @param {() => void} done  called once, when the answer has ended and all it
@@ -594,8 +625,7 @@ function meter(r, profile, add, named, judge, done) {
     judge(answer);
     const model = profile.answeringModel(answer);
     if (model !== undefined) named(model);
-    const n = reduce(answer);
-    if (n > 0) add(n);
+    add(reduce(answer));
   };
   const parse = (text) => {
     try {
