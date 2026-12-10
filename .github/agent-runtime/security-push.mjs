@@ -8,9 +8,11 @@
 //   route    writes `route=push|suggest|none` to GITHUB_OUTPUT: push only a
 //            `fixed` patch, to a same-repository pull request's own branch,
 //            never the default or the trusted branch
-//   push     pushes the patch's one commit with AGENT_KIT_SECURITY_FIX_TOKEN,
-//            so the new head starts CI and the next audit, then marks the
-//            audited head's draft advisory fixed with ADVISORY_TOKEN
+//   push     commits the patch as the fix token's user, under the kit's fixed
+//            committer name and message, pushes it with
+//            AGENT_KIT_SECURITY_FIX_TOKEN, so the new head starts CI and the
+//            next audit, then marks the audited head's draft advisory fixed
+//            with ADVISORY_TOKEN
 //   suggest  posts the patch as a pull request review of suggestion blocks
 //            under a constant body, with GH_TOKEN
 //
@@ -21,15 +23,23 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { checkPatch } from "./security-fix.mjs";
+import { checkPatch, FIX_COMMIT_MESSAGE, FIX_IDENTITY } from "./security-fix.mjs";
+
+/**
+ * The committer of every commit the kit pushes. With the fixed message it is how
+ * the next audit knows its own fix and runs no second Fix pass on it (the
+ * security audit workflow matches the same two).
+ */
+export const FIX_COMMITTER_NAME = "Agent-kit security fix";
 
 /** The whole text of the review that carries the suggestions. */
 export const REVIEW_BODY = [
   "**Agent-kit security audit**: changes suggested by the Fix pass.",
   "",
   "The kit did not push them: read each one before you apply it. A new, deleted or binary file, " +
-    "and a change to lines this pull request does not show, cannot be suggested here. The whole " +
-    "patch is the `security-fix-patch` artifact of the audit run, kept for one day.",
+    "a change to lines this pull request does not show, and any change after the first fifty, " +
+    "are not suggested here. The whole patch is the `security-fix-patch` artifact of the audit " +
+    "run, kept for one day.",
 ].join("\n");
 
 const FIXED_LINE = "- **Fixed:** before merge, by the Fix pass";
@@ -188,6 +198,28 @@ const ghLines = (path, fields, token) =>
     .filter(Boolean)
     .map((line) => JSON.parse(line));
 
+/** The checked patch's tree on the audited head, committed by the kit for the token's user. */
+function fixCommit(head, tip, token) {
+  let user;
+  try {
+    user = JSON.parse(gh(["user"], token));
+  } catch {
+    throw new Refusal(
+      "GitHub did not say whose AGENT_KIT_SECURITY_FIX_TOKEN is: nothing is pushed.",
+    );
+  }
+  return git(
+    process.cwd(),
+    ["commit-tree", `${tip}^{tree}`, "-p", head, "-m", FIX_COMMIT_MESSAGE],
+    {
+      GIT_AUTHOR_NAME: FIX_IDENTITY.name,
+      GIT_AUTHOR_EMAIL: FIX_IDENTITY.email,
+      GIT_COMMITTER_NAME: FIX_COMMITTER_NAME,
+      GIT_COMMITTER_EMAIL: `${user.id}+${user.login}@users.noreply.github.com`,
+    },
+  ).trim();
+}
+
 /** git's authentication for one command, never in the URL or `.git/config`. */
 function auth(token) {
   const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
@@ -242,6 +274,7 @@ function push(values) {
   const { result, tip } = readChecked(values);
   if (result !== "fixed") throw new Refusal("The patch is not one the kit may push.");
   const ref = `refs/heads/${pull.head.ref}`;
+  const commit = fixCommit(values.head, tip, fixToken);
   try {
     // The lease: only onto the audited head, never a branch that moved.
     git(
@@ -251,7 +284,7 @@ function push(values) {
         "--quiet",
         `--force-with-lease=${ref}:${values.head}`,
         repositoryUrl(),
-        `${tip}:${ref}`,
+        `${commit}:${ref}`,
       ],
       auth(fixToken),
     );
@@ -270,6 +303,7 @@ function markAdvisories(head) {
   const base = `repos/${process.env.GITHUB_REPOSITORY}/security-advisories`;
   try {
     const drafts = ghLines(`${base}?state=draft&per_page=100`, "ghsa_id, description", token);
+    let marked = 0;
     for (const draft of drafts) {
       const description = markFixed(draft.description, head);
       if (description === null) continue;
@@ -277,6 +311,12 @@ function markAdvisories(head) {
         ["--method", "PATCH", `${base}/${draft.ghsa_id}`, "--input", "-"],
         token,
         JSON.stringify({ description }),
+      );
+      marked++;
+    }
+    if (marked === 0) {
+      console.log(
+        "::warning title=No advisory marked::The fix was pushed, but no draft advisory carries this head's marker.",
       );
     }
   } catch {
@@ -302,15 +342,21 @@ function suggest(values) {
       token,
       JSON.stringify({ commit_id: values.head, event: "COMMENT", body: REVIEW_BODY, ...review }),
     );
+  const refused = () => new Refusal("The review with the suggestions could not be posted.");
   try {
     post(comments.length ? { comments } : {});
   } catch {
     // GitHub refuses a whole review for one comment it cannot place.
+    if (!comments.length) throw refused();
     try {
       post({});
     } catch {
-      throw new Refusal("The review with the suggestions could not be posted.");
+      throw refused();
     }
+    console.log(
+      "::warning title=Suggestions not posted::GitHub refused the suggestions, so the review went up without them. The patch is in the security-fix-patch artifact.",
+    );
+    return;
   }
   console.log("Posted the Fix pass patch as a review.");
 }

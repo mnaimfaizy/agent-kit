@@ -97,6 +97,8 @@ Outside the Factory a second job, `Security fix`, delivers the patch. No agent r
 
 **The push** is made with `security_fix_token`, a fine-grained PAT with **Contents: write** on this repository, which the Callers pass from the `AGENT_KIT_SECURITY_FIX_TOKEN` secret. The job token will not do: a push it makes starts no workflow, so neither CI nor the next audit would run. Only the push step holds the token. The push goes through only onto the audited head: a branch that moved, in either direction, is left alone and the job fails. The commit's message is always `fix(security): apply the security audit Fix pass`.
 
+**One fix per push of yours.** The kit commits its fix with the committer name `Agent-kit security fix`, the fix token user's noreply email and its fixed message. A head whose last commit has that name and that message gets no Fix pass: what its audit finds is Introduced is `held`, advised and left to you, so a fix that is incomplete cannot loop. Your next push gets a Fix pass again. The match does not prove who pushed the commit; someone who forges both only withholds the Fix pass from their own pull request, and the head still fails.
+
 **The refusal.** Where the Fix pass is on and the pull request's branch is in this repository, a run without the token fails before the agent starts. A fork, a `full` audit and a harness whose Fix pass is off need no token.
 
 **The suggestions** are one review, posted with the job token, whose body is always the same text and whose comments are suggestion blocks and nothing else. GitHub takes a suggestion only on lines the pull request's diff shows, so a new, deleted or binary file, and a change elsewhere, are left out; the whole patch is in the artifact. Apply a suggestion only after reading it.

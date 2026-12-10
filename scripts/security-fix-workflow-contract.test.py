@@ -416,6 +416,43 @@ def test_without_the_push_script_there_is_no_fix_pass() -> None:
     assert "security-push.mjs" in result.stdout
 
 
+def fix_commit(message: str, committer: str) -> Path:
+    repo = delivery_repo()
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "a",
+        "GIT_AUTHOR_EMAIL": "a@example.com",
+        "GIT_COMMITTER_NAME": committer,
+        "GIT_COMMITTER_EMAIL": "42+octo@users.noreply.github.com",
+    }
+    subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", message], cwd=repo, env=env, check=True)
+    return repo
+
+
+MESSAGE = "fix(security): apply the security audit Fix pass"
+COMMITTER = "Agent-kit security fix"
+
+
+def test_the_kits_own_fix_commit_gets_no_second_fix_pass() -> None:
+    result, outputs = delivery(fix_commit(MESSAGE, COMMITTER), HAS_FIX_TOKEN="false")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert outputs["fix_pass"] == "false"
+
+
+def test_any_other_commit_keeps_its_fix_pass() -> None:
+    for message, committer in ((MESSAGE, "Someone"), ("a change", COMMITTER), (f"{MESSAGE}\n\nmore", COMMITTER)):
+        result, outputs = delivery(fix_commit(message, committer))
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "fix_pass" not in outputs, (message, committer)
+
+
+def test_the_check_matches_what_the_push_step_commits() -> None:
+    push = (ROOT / ".github" / "agent-runtime" / "security-push.mjs").read_text(encoding="utf-8")
+    assert f'FIX_COMMITTER_NAME = "{COMMITTER}"' in push
+    run = step(DELIVERY)["run"]
+    assert f'"{COMMITTER}"' in run and f'"{MESSAGE}"' in run
+
+
 def test_the_check_names_the_harnesses_whose_fix_pass_is_cited() -> None:
     facts = json.loads((ROOT / "cli" / "harnesses.json").read_text(encoding="utf-8"))
     cited = sorted(
@@ -500,7 +537,11 @@ def test_there_is_no_marker_without_a_fixed_runs_head() -> None:
 
 def test_the_publisher_is_given_the_head_only_on_a_fixed_verdict() -> None:
     env = step("Publish draft GHSA (required private delivery)")["env"]
-    assert env["SECURITY_AUDIT_FIX_HEAD"] == "${{ steps.classify.outputs.result == 'fixed' && inputs.head_sha || '' }}"
+    # The full head the push step uses, so its marker matches however the Caller
+    # spelled head_sha. The Factory has no delivery step and passes it in full.
+    assert env["SECURITY_AUDIT_FIX_HEAD"] == (
+        "${{ steps.classify.outputs.result == 'fixed' && (steps.delivery.outputs.head || inputs.head_sha) || '' }}"
+    )
 
 
 if __name__ == "__main__":

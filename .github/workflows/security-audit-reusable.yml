@@ -180,7 +180,7 @@ on:
         description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
         required: false
       security_fix_token:
-        description: "Fine-grained PAT with Contents: write on this repository. Outside the Factory, a `pr` audit pushes its Fix pass patch to a same-repository pull request with it, so the push starts CI and the next audit. Where the Fix pass is on, such a pull request is refused without it. Only the push step holds it."
+        description: "Fine-grained PAT with Contents: write on this repository. Outside the Factory, a `pr` audit pushes its Fix pass patch to a same-repository pull request with it, so the push starts CI and the next audit. Where the Fix pass is on, such a pull request is refused without it. Only the push step holds it. The example Callers pass it from the `AGENT_KIT_SECURITY_FIX_TOKEN` secret. Require the audit's check (`<caller job> / Security audit`) in a branch protection rule, so a pull request cannot merge with a finding it introduced."
         required: false
       dependabot_alerts_token:
         description: "Optional fine-grained PAT with Dependabot alerts: read. Full mode grounds on open alerts when set; the job token cannot read them. Not exposed to the agent."
@@ -793,6 +793,16 @@ jobs:
           if [ "$KIT_REPOSITORY" != true ] && [[ " $fix_pass_harnesses " != *" $HARNESS "* ]]; then
             exit 0
           fi
+          # At most one fix per push of the author: a head whose last commit is
+          # the kit's own (its message and committer name, which
+          # security-push.mjs writes) gets no Fix pass. This does not prove who
+          # pushed it; a forged match only withholds the Fix pass.
+          if [ "$(git log -1 --format=%cn "$HEAD_SHA")" = "Agent-kit security fix" ] &&
+            [ "$(git log -1 --format=%B "$HEAD_SHA")" = "fix(security): apply the security audit Fix pass" ]; then
+            echo "::notice title=No Fix pass::The head is the kit's own fix commit, so this audit writes no further fix: an Introduced finding holds."
+            echo "fix_pass=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/security-push.mjs" 2>/dev/null; then
             echo "::notice title=No Fix pass::.github/agent-runtime/security-push.mjs is not on the trusted commit, so this audit holds on an Introduced finding. Copy .github/agent-runtime/ from the same tag as the workflow pin."
             echo "fix_pass=false" >> "$GITHUB_OUTPUT"
@@ -1254,7 +1264,7 @@ jobs:
           STAGED_DIR: ${{ steps.stage.outputs.dir }}
           FACTORY: ${{ inputs.factory }}
           # The head of a `fixed` run: the draft carries a marker for the push step.
-          SECURITY_AUDIT_FIX_HEAD: ${{ steps.classify.outputs.result == 'fixed' && inputs.head_sha || '' }}
+          SECURITY_AUDIT_FIX_HEAD: ${{ steps.classify.outputs.result == 'fixed' && (steps.delivery.outputs.head || inputs.head_sha) || '' }}
         shell: bash
         run: |
           set -euo pipefail

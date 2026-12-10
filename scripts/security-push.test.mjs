@@ -22,6 +22,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FIX_COMMIT_MESSAGE, FIX_IDENTITY } from "../.github/agent-runtime/security-fix.mjs";
 import {
+  FIX_COMMITTER_NAME,
   markFixed,
   REVIEW_BODY,
   route,
@@ -117,7 +118,8 @@ fs.appendFileSync(${JSON.stringify(join(dir, "calls.jsonl"))},
 const answers = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, "answers.json"))}, "utf8"));
 const method = args.includes("--method") ? args[args.indexOf("--method") + 1] : "GET";
 const path = args.find((a) => a === "user" || a.startsWith("repos/"));
-const key = method + " " + path.split("?")[0];
+const bare = input && !JSON.parse(input).comments && ("POST-WITHOUT-COMMENTS " + path) in answers;
+const key = (bare ? "POST-WITHOUT-COMMENTS" : method) + " " + path.split("?")[0];
 if (!(key in answers) || answers[key] === null) { console.error("HTTP 422"); process.exit(1); }
 const answer = answers[key];
 if (args.includes("--jq")) for (const item of answer) console.log(JSON.stringify(item));
@@ -243,6 +245,7 @@ describe("marking an advisory fixed", () => {
 
 describe("the push", () => {
   const answers = (w, drafts) => ({
+    "GET user": { login: "octo", id: 42 },
     "GET repos/o/r/pulls/7": pull(w.head),
     "GET repos/o/r/security-advisories": drafts,
     "PATCH repos/o/r/security-advisories/GHSA-aaaa": {},
@@ -262,6 +265,12 @@ describe("the push", () => {
     assert.notEqual(pushed, w.head);
     assert.equal(git(w.bare, ["log", "-1", "--format=%P", pushed]), w.head);
     assert.equal(git(w.bare, ["log", "-1", "--format=%B", pushed]), FIX_COMMIT_MESSAGE);
+    // The next audit knows its own commit by these two (the one-fix limit).
+    assert.equal(FIX_COMMITTER_NAME, "Agent-kit security fix");
+    assert.equal(
+      git(w.bare, ["log", "-1", "--format=%cn <%ce>", pushed]),
+      `${FIX_COMMITTER_NAME} <42+octo@users.noreply.github.com>`,
+    );
 
     const patches = done.calls.filter((c) => c.args.includes("PATCH"));
     assert.equal(patches.length, 1);
@@ -269,10 +278,22 @@ describe("the push", () => {
     assert.ok(JSON.parse(patches[0].input).description.includes(FIXED_LINE));
     for (const call of done.calls) {
       const advisories = call.args.some((a) => a.includes("security-advisories"));
-      assert.equal(call.token, advisories ? ADVISORY_TOKEN : JOB_TOKEN, call.args.join(" "));
+      const expected = call.args.includes("user")
+        ? FIX_TOKEN
+        : advisories
+          ? ADVISORY_TOKEN
+          : JOB_TOKEN;
+      assert.equal(call.token, expected, call.args.join(" "));
     }
     // Nothing of a finding, an advisory or a token reaches the public log.
     assert.doesNotMatch(done.stdout + done.stderr, /SECRET-FINDING|GHSA-|token-value/);
+  });
+
+  it("warns when no draft carries this head's marker", () => {
+    const w = world();
+    const done = run("push", w, answers(w, []), { env: tokens });
+    assert.equal(done.status, 0, done.stdout + done.stderr);
+    assert.match(done.stdout, /::warning title=No advisory marked::/);
   });
 
   it("leaves the draft unmarked when GitHub rejects the push", () => {
@@ -315,6 +336,14 @@ describe("the push", () => {
     const w = world({ ".github/workflows/ci.yml": "on: push\n" });
     const done = run("push", w, answers(w, []), { env: tokens });
     assert.equal(done.status, 1);
+    assert.equal(remoteHead(w), w.head);
+  });
+
+  it("pushes nothing when the fix token's user cannot be read", () => {
+    const w = world();
+    const done = run("push", w, { ...answers(w, []), "GET user": null }, { env: tokens });
+    assert.equal(done.status, 1);
+    assert.match(done.stdout, /AGENT_KIT_SECURITY_FIX_TOKEN/);
     assert.equal(remoteHead(w), w.head);
   });
 
@@ -464,6 +493,17 @@ describe("the suggestions", () => {
     assert.equal(posts.length, 2);
     assert.equal(posts[1].body, REVIEW_BODY);
     assert.equal(posts[1].comments, undefined);
+  });
+
+  it("says so when the review goes up without its suggestions", () => {
+    const w = world();
+    const done = run("suggest", w, {
+      "GET repos/o/r/pulls/7": pull(w.head, { head: { repo: { full_name: "someone/r" } } }),
+      "GET repos/o/r/pulls/7/files": [{ filename: "src/app.js", patch: filePatch(1, 6) }],
+      "POST-WITHOUT-COMMENTS repos/o/r/pulls/7/reviews": {},
+    });
+    assert.equal(done.status, 0, done.stdout + done.stderr);
+    assert.match(done.stdout, /::warning title=Suggestions not posted::/);
   });
 
   it("is a constant that carries nothing of the run", () => {
