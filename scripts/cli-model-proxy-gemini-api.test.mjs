@@ -422,6 +422,7 @@ describe("the gemini-api profile's usage", () => {
     return withProxy({ type: SSE, text }, async ({ send, proxy }) => {
       await (await send()).text();
       assert.equal(proxy.tokens(), 170);
+      assert.deepEqual(proxy.usage(), { total: 170, kinds: { total: 170, reserved: 0 } });
       assert.deepEqual(proxy.models(), ["gemini-3.1-pro-preview-001"]);
     });
   });
@@ -445,6 +446,7 @@ describe("the gemini-api profile's usage", () => {
     return withProxy({ text }, async ({ send, proxy }) => {
       await (await send({ path: WHOLE })).text();
       assert.equal(proxy.tokens(), 20);
+      assert.deepEqual(proxy.usage().kinds, { total: 20, reserved: 0 });
     });
   });
 
@@ -474,6 +476,7 @@ describe("the gemini-api profile's usage", () => {
     withProxy({ type: SSE, text: "", maxTokens: 1_000_000 }, async ({ send, proxy }) => {
       await (await send()).text();
       assert.ok(proxy.tokens() >= OUTPUT_CEILING, String(proxy.tokens()));
+      assert.deepEqual(proxy.usage().kinds, { total: 0, reserved: proxy.tokens() });
       await (await send({ path: COUNT, request: { contents: [] } })).text();
       assert.ok(proxy.tokens() < 2 * OUTPUT_CEILING, "a token count spends nothing");
     }));

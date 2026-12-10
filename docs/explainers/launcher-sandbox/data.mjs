@@ -568,7 +568,7 @@ export const DATA = {
           same: CK,
           caption: "Check caller key, method, path, body filter; swap in the real key.",
           delta: [{ zone: "proxy", key: "tokens", value: "usage counted" }],
-          refs: [`${CO}:1-30`, `${CO}:569`],
+          refs: [`${CO}:1-30`, `${CO}:599`],
           detail: {
             shape:
               "judged on every request, in order:\n  1. a method and path the profile lists, a path that decodes plainly, the allowed query\n  2. carries the run's caller key (compared in constant time)\n  3. a JSON object the profile's filter passes, within its size bound\n  4. at most MAX_IN_FLIGHT (4) in flight, each reserving the tokens it may spend\nthen: drop every header that could carry the placeholder;\n      insert the real credential in the one header the profile writes",
@@ -640,7 +640,7 @@ export const DATA = {
           msg: "result file",
           caption: "Copy out the one result file, capped per Stage.",
           delta: [{ zone: "launcher", key: "out", value: "result" }],
-          refs: [`${S}:1032-1036`, `${DD}:399-405`],
+          refs: [`${S}:1035-1039`, `${DD}:399-405`],
           detail: {
             shape:
               "docker exec --user 0:0 … sh -c <copy-out script>\n  in the sandbox: a regular file, not a link, at most the Stage's cap\n  on the host: exactly one regular file, at most the cap",
@@ -654,7 +654,7 @@ export const DATA = {
           msg: "branch.bundle",
           caption: "Writing Stages: copy out a git bundle of the agent's commits.",
           delta: [{ zone: "launcher", key: "out", value: "result + bundle" }],
-          refs: [`${S}:1057-1059`, `${S}:1210-1232`],
+          refs: [`${S}:1060-1062`, `${S}:1213-1235`],
           detail: {
             shape:
               "git bundle of the agent's commits, made in the sandbox,\ncopied out the same way, at most the Stage's bundle cap",
@@ -666,11 +666,11 @@ export const DATA = {
           in: "launcher",
           caption: "Write result and bundle to files; nothing filed, posted or pushed.",
           delta: [{ zone: "launcher", key: "out", value: "files on the host" }],
-          refs: [`${S}:1072-1082`],
+          refs: [`${S}:1075-1085`],
           detail: {
             shape:
               "Stage result: <file>. Nothing was filed or posted.\nGit bundle: <file>. Nothing was pushed.",
-            note: "A stopped writing Stage yields nothing: nothing is taken from it (cli/src/stage.mjs:1045-1049).",
+            note: "A stopped writing Stage yields nothing: nothing is taken from it (cli/src/stage.mjs:1048-1052).",
           },
         },
         {
@@ -817,7 +817,7 @@ export const DATA = {
       title: "What comes out",
       shape:
         "one result file (capped per Stage)\nwriting Stages: one git bundle\ntranscript and error output: private files, never read\nnothing filed, posted or pushed",
-      refs: [`${S}:1032-1036`, `${S}:1057-1059`, `${S}:1072-1082`],
+      refs: [`${S}:1035-1039`, `${S}:1060-1062`, `${S}:1075-1085`],
     },
     "setup:status": {
       title: "Setup container",
@@ -870,7 +870,7 @@ export const DATA = {
       title: "/agent-kit/out",
       shape:
         "the Stage's result file (for example /agent-kit/out/implement.json)\ncopied out as data after the proxy closes",
-      refs: [`${S}:1032-1036`],
+      refs: [`${S}:1035-1039`],
     },
     "relay:status": {
       title: "Relay",
@@ -898,7 +898,7 @@ export const DATA = {
       title: "The caller key it expects",
       shape:
         "‹placeholder›-‹hex›, compared in constant time\na process in the sandbox that never read it cannot spend the real key",
-      refs: [`${CO}:20-23`, `${CO}:569`],
+      refs: [`${CO}:20-23`, `${CO}:599`],
     },
     "proxy:tokens": {
       title: "Token count and cap",
