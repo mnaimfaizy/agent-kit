@@ -574,7 +574,7 @@
       "start": "sweep: { number: num(sweep.number), at: str(sweep.at, 40) },",
       "end": "},"
     },
-    "cli/src/stage.mjs:928-930": {
+    "cli/src/stage.mjs:953-955": {
       "file": "cli/src/stage.mjs",
       "start": "// The Snapshot is read-only only to a user that is not root: check the harness's user",
       "end": "if (link) await requireNonRootHarness(driver);"

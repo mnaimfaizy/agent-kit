@@ -1,0 +1,839 @@
+name: agent-resolve-conflicts-reusable
+
+# Conflict resolution, label path: `agent:resolve-conflicts` on a pull request
+# that conflicts with its base starts one run. The resolver (the agent) runs the
+# `resolve-merge-conflicts` skill: it merges the base into the branch, settles
+# the conflicts and runs the Caller's checks, or asks a person to choose when it
+# cannot. It never rebases and never force-pushes. Guide:
+# docs/resolve-conflicts.md.
+#
+# The harness runs through the Launcher (`agent-kit stage resolve`, ADRs 0024
+# to 0026): in a sandbox, in `sandbox_image`, with `setup_commands` run before
+# the network cut and egress to `setup_registries` alone. The merge commit and
+# the result leave as a git bundle and a result file, both data.
+#
+# Jobs, each holding only what it needs:
+#   gate     reads the pull request live and refuses what no run may touch. No
+#            checkout, no repository code, no model credential;
+#            pull-requests: write only, to consume the Trigger label and say why
+#            it refused.
+#   launch   finds out whether there is a conflict, writes the brief and runs
+#            the resolver in the sandbox. A read-only job token, no GitHub
+#            credential in the sandbox, and the model credential in one step.
+#   publish  a fresh runner, trusted code only. It checks the result and the
+#            bundle against its own merge of the two commits, and only then
+#            mints the Consumer's GitHub App token (contents: write, never
+#            workflows: write) for the one push (ADR 0026). Comments are posted
+#            with the job token, from the checked result.
+#
+# "Trusted" means the default branch's tip, read live by the gate: the Caller
+# copies `.github/agent-runtime/`, `.github/agent-review-response/` and the
+# `resolve-merge-conflicts` skill there. Fork pull requests and Dependabot's are
+# refused.
+#
+# GitHub starts no `pull_request` run for a pull request that has merge
+# conflicts, so the Caller listens on `pull_request_target`. Nothing of the
+# pull request runs outside the sandbox.
+
+on:
+  workflow_call:
+    inputs:
+      kill_switch:
+        description: "If true, skip this run. Callers pass `vars.AGENT_KIT_RESOLVE_ENABLED != 'true'`."
+        required: false
+        type: boolean
+        default: false
+      allowlist_actors:
+        description: "JSON array of logins allowed to start a run. Empty means nobody."
+        required: false
+        type: string
+        default: "[]"
+      trigger_label:
+        description: "Label that started this run; consumed by the gate."
+        required: false
+        type: string
+        default: "agent:resolve-conflicts"
+      pr_number:
+        description: "Pull request to resolve. Read live from the API; nothing else is taken from the event."
+        required: true
+        type: string
+      verify_commands:
+        description: "Caller-owned checks (multi-line shell) that must pass on the merged tree before the resolution counts. The resolver runs them as one bash script, in the sandbox with no network. Code the job runs: never build it from issue or PR text."
+        required: true
+        type: string
+      extra_protected_paths:
+        description: "Paths from the repository root added to the kit-fixed protected list, one per line or comma-separated. A pull request with a conflict in one is left to a person, and a resolution may not change one. No globs, `!`, `.` or `..`; nothing can be removed from the list."
+        required: false
+        type: string
+        default: ""
+      skill_path:
+        description: "Path to the resolve-merge-conflicts skill's `SKILL.md`, relative to the repository root, read from the default branch's tip. It and the files beside it must be regular files there, not reached through a symlink."
+        required: false
+        type: string
+        default: ".agents/skills/resolve-merge-conflicts/SKILL.md"
+      setup_commands:
+        description: "Caller-owned setup (toolchain, dependencies), as for the implementer; see examples/setup-presets/. npm, pnpm and Yarn 2+ install scripts are always off. It runs in `sandbox_image`, in a setup container of its own, before the network cut, with egress to `setup_registries` alone. Code the job runs: never build it from issue or PR text."
+        required: false
+        type: string
+        default: ""
+      sandbox_image:
+        description: "One image reference for the sandbox, such as `node:22-bookworm`: glibc Linux with git, bash and Node.js 22 or later. A digest is recommended; a tag is resolved once and the digest logged. A private image is pulled from GHCR only, with the job token and `packages: read`. Empty means the kit's Harness image."
+        required: false
+        type: string
+        default: ""
+      setup_registries:
+        description: "Host names, one per line, that setup_commands may reach, such as `registry.npmjs.org`. Empty means setup has no network."
+        required: false
+        type: string
+        default: ""
+      setup_paths:
+        description: "Absolute paths outside the workspace, one per line, that setup_commands may change and the resolver's sandbox takes (ADR 0047). Empty means only the workspace crosses."
+        required: false
+        type: string
+        default: ""
+      harness:
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini` and `antigravity` run this Stage, through `agent-kit stage resolve` (the Launcher); any other value fails the run before the agent starts."
+        required: false
+        type: string
+        default: "claude-code"
+      model:
+        description: "Model id in the harness's own words, such as claude-opus-5-5. A plain id only: letters, digits and `. _ : @ / [ ] -`; anything else fails the run before the agent starts. Empty takes the harness's default (`claude-code`: `claude-opus-5-5`, `codex`: `gpt-6.2-sol`, `gemini`: `auto`, `antigravity`: `gemini-3.1-pro`). An id that is plainly another provider's fails the run, unless it is inherited from `AGENT_KIT_MODEL`: that one is dropped, with a log line."
+        required: false
+        type: string
+        default: ""
+      effort:
+        description: "Effort level: `low`, `medium`, `high`, `xhigh` or `max`, and `ultra` on `codex`; `gemini` takes none, and on `antigravity` each model takes only some of them. Empty leaves `--effort` off. Any other value fails the run before the agent starts, unless it is inherited from `AGENT_KIT_EFFORT` (the Stage's own variable unset): that one is dropped, with a log line."
+        required: false
+        type: string
+        default: ""
+      app_id:
+        description: "Your own GitHub App's id. Callers pass `vars.AGENT_KIT_APP_ID`, with the app_private_key secret. Required: its token pushes the merge commit, so your CI starts on it."
+        required: false
+        type: string
+        default: ""
+    secrets:
+      claude_code_oauth_token:
+        description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
+        required: false
+      anthropic_api_key:
+        description: "Anthropic API key, for the `claude-code` harness. Used only when claude_code_oauth_token is not passed."
+        required: false
+      openai_api_key:
+        description: "OpenAI API key, for the `codex` harness."
+        required: false
+      gemini_api_key:
+        description: "Gemini API key, for the `gemini` or `antigravity` harness."
+        required: false
+      cursor_api_key:
+        description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
+        required: false
+      app_private_key:
+        description: "Private key of the GitHub App in app_id. Callers pass their AGENT_KIT_APP_PRIVATE_KEY secret."
+        required: false
+
+# What a Caller must grant. No job runs with this block: each names its own,
+# and no job's token can write the repository. packages: read pulls a private
+# sandbox_image from GHCR.
+permissions:
+  contents: read
+  pull-requests: write
+  packages: read
+
+# One group per pull request, shared with the review and the Review response, so
+# none of them runs on the same pull request at once.
+concurrency:
+  group: agent-kit-pr-${{ inputs.pr_number }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    if: ${{ !inputs.kill_switch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Reading the default branch's and the base's tips.
+      contents: read
+      pull-requests: write
+      # A private sandbox_image on GHCR.
+      packages: read
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+      pr: ${{ steps.check.outputs.pr }}
+      head_ref: ${{ steps.check.outputs.head_ref }}
+      head_sha: ${{ steps.check.outputs.head_sha }}
+      base_ref: ${{ steps.check.outputs.base_ref }}
+      base_sha: ${{ steps.check.outputs.base_sha }}
+      trusted_sha: ${{ steps.check.outputs.trusted_sha }}
+      harness: ${{ steps.settings.outputs.harness }}
+      model: ${{ steps.settings.outputs.model }}
+      effort: ${{ steps.settings.outputs.effort }}
+      sandbox_image: ${{ steps.image.outputs.image }}
+    steps:
+      # Who asked, and whether the pull request may be touched, come first: a
+      # fork or a stranger is answered before anything about the settings or the
+      # credentials is looked at.
+      - name: Gate
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr_number }}
+          ALLOWLIST: ${{ inputs.allowlist_actors }}
+          ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          stop() {
+            echo "$1"
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          refuse() {
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Conflict resolution skipped: $1"
+            stop "$1"
+          }
+
+          case "$PR" in
+            "" | *[!0-9]*) stop "pr_number is not a pull request number." ;;
+          esac
+          if ! printf '%s' "${ALLOWLIST:-[]}" | jq -e 'type == "array" and all(.[]; type == "string")' >/dev/null; then
+            echo "allowlist_actors must be a JSON array of logins."
+            exit 1
+          fi
+          # An empty Allowlist is nobody, never everybody.
+          if ! printf '%s' "${ALLOWLIST:-[]}" | jq -e --arg actor "$ACTOR" 'index($actor) != null' >/dev/null; then
+            refuse "\`$ACTOR\` is not on the Allowlist."
+          fi
+
+          # Read the repository and the pull request as they are now, not from
+          # the event payload.
+          DEFAULT_BRANCH="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
+          INFO="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")"
+          field() { printf '%s' "$INFO" | jq -r "$1"; }
+
+          if [ "$(field .state)" != "open" ]; then
+            stop "PR #$PR is not open."
+          fi
+          # A fork's branch is not this repository's to push to, and its code
+          # runs beside no credential of this repository's.
+          if [ "$(field .head.repo.full_name)" != "$GITHUB_REPOSITORY" ]; then
+            refuse "it does not run on pull requests from forks."
+          fi
+          # A resolution builds the pull request: for a dependency update, that
+          # runs a package version no maintainer has read.
+          case "$(field .user.login)|$(field .head.ref)" in
+            "dependabot[bot]|"* | *"|dependabot/"*)
+              refuse "it does not run on Dependabot pull requests."
+              ;;
+          esac
+          HEAD_REF="$(field .head.ref)"
+          HEAD_SHA="$(field .head.sha)"
+          BASE_REF="$(field .base.ref)"
+          for ref in "$HEAD_REF" "$BASE_REF"; do
+            if ! [[ "$ref" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ ]] || ! git check-ref-format "refs/heads/$ref"; then
+              refuse "a branch name has characters it does not handle."
+            fi
+          done
+          if [ -z "$DEFAULT_BRANCH" ] || [ "$HEAD_REF" = "$DEFAULT_BRANCH" ]; then
+            refuse "it never pushes to the default branch."
+          fi
+          # Where trusted code is read from, and what gets merged in: both tips, now.
+          TRUSTED_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)"
+          BASE_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BASE_REF" --jq .object.sha)"
+          for sha in "$HEAD_SHA" "$BASE_SHA" "$TRUSTED_SHA"; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "GitHub returned an unexpected sha."; exit 1; }
+          done
+
+          {
+            echo "pr=$PR"
+            echo "head_ref=$HEAD_REF"
+            echo "head_sha=$HEAD_SHA"
+            echo "base_ref=$BASE_REF"
+            echo "base_sha=$BASE_SHA"
+            echo "trusted_sha=$TRUSTED_SHA"
+            echo "proceed=true"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Consume trigger label
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr_number }}
+          LABEL: ${{ inputs.trigger_label }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Removing a label raises `unlabeled`, not `labeled`, so this cannot
+          # loop. Apply the label again for the next run.
+          case "$PR" in
+            "" | *[!0-9]*) exit 0 ;;
+          esac
+          if [ -n "$LABEL" ]; then
+            ENCODED_LABEL="$(jq -rn --arg label "$LABEL" '$label | @uri')"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/$ENCODED_LABEL" || true
+          fi
+
+      - name: Check the harness, model, effort and credential
+        # Refuse anything but a plain value before the agent starts. No refused
+        # value is echoed back.
+        id: settings
+        if: steps.check.outputs.proceed == 'true'
+        env:
+          HARNESS: ${{ inputs.harness }}
+          MODEL: ${{ inputs.model }}
+          EFFORT: ${{ inputs.effort }}
+          # Whether it is AGENT_KIT_EFFORT, with no effort of the Stage's own:
+          # the Caller resolves both into the one input.
+          EFFORT_INHERITED: ${{ vars.AGENT_KIT_RESOLVE_EFFORT == '' && inputs.effort == vars.AGENT_KIT_EFFORT }}
+          # Whether it is AGENT_KIT_MODEL, with no model of the Stage's own.
+          MODEL_INHERITED: ${{ vars.AGENT_KIT_RESOLVE_MODEL == '' && inputs.model != '' && inputs.model == vars.AGENT_KIT_MODEL }}
+          # Whether each model secret was passed, never its value.
+          HAS_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token != '' }}
+          HAS_API_KEY: ${{ secrets.anthropic_api_key != '' }}
+          HAS_OPENAI_KEY: ${{ secrets.openai_api_key != '' }}
+          HAS_GEMINI_KEY: ${{ secrets.gemini_api_key != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Which harness runs the Stage (ADR 0022). Checked first: a typo, or
+          # a harness not wired for this Stage, costs nothing.
+          harness="${HARNESS:-claude-code}"
+          unknown() {
+            echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, antigravity, opencode, cursor, custom:<name>."
+            exit 1
+          }
+          case "$harness" in
+            claude-code | codex | gemini | antigravity | opencode | cursor) ;;
+            custom:*)
+              [[ "$harness" =~ ^custom:[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || unknown
+              ;;
+            *) unknown ;;
+          esac
+          if [ "$harness" = cursor ]; then
+            echo "::error title=Cursor CLI refused::The cursor harness does not run this Stage: a Conflict resolution runs pull request code beside the key, and the cursor harness keeps its key in the sandbox (ADR 0025)."
+            exit 1
+          fi
+          case "$harness" in
+            claude-code | codex | gemini | antigravity) ;;
+            *)
+              echo "::error title=Harness not wired::The $harness harness is not yet wired for the resolve Stage. claude-code, codex, gemini and antigravity run it: set one of them (AGENT_KIT_RESOLVE_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
+              exit 1
+              ;;
+          esac
+          # An empty model takes the harness's default.
+          model="${MODEL:-claude-opus-5-5}"
+          if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
+          if [ "$harness" = gemini ]; then model="${MODEL:-auto}"; fi
+          if [ "$harness" = antigravity ]; then model="${MODEL:-gemini-3.1-pro}"; fi
+          model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'
+          if ! [[ "$model" =~ $model_pattern ]]; then
+            echo "::error title=Invalid model input::The model input is not a plain model id (letters, digits and . _ : @ / [ ] -)."
+            exit 1
+          fi
+          # A model that is plainly another provider's, which this harness's
+          # model API would only refuse. An inherited one is dropped, the
+          # Stage's own fails. Any other id passes: the kit keeps no table.
+          case "$harness:$model" in
+            codex:claude* | codex:anthropic.* | codex:opus* | codex:sonnet* | codex:haiku* | codex:fable* | claude-code:gpt-* | claude-code:o[0-9]* | claude-code:codex-* | \
+              codex:gemini-* | codex:auto | claude-code:gemini-* | claude-code:auto | \
+              gemini:claude* | gemini:anthropic.* | gemini:opus* | gemini:sonnet* | gemini:haiku* | gemini:fable* | gemini:gpt-* | gemini:o[0-9]* | gemini:codex-* | \
+              antigravity:claude* | antigravity:anthropic.* | antigravity:opus* | antigravity:sonnet* | antigravity:haiku* | antigravity:fable* | antigravity:gpt-* | antigravity:o[0-9]* | antigravity:codex-* | antigravity:auto)
+              if [ "${MODEL_INHERITED:-}" != true ]; then
+                echo "::error title=Invalid model input::The model input names another provider's model, which the $harness harness cannot use."
+                exit 1
+              fi
+              model=claude-opus-5-5
+              if [ "$harness" = codex ]; then model=gpt-6.2-sol; fi
+              if [ "$harness" = gemini ]; then model=auto; fi
+              if [ "$harness" = antigravity ]; then model=gemini-3.1-pro; fi
+              echo "::notice title=Model dropped::AGENT_KIT_MODEL is not a model $harness can use, so this Stage runs on its default, $model."
+              ;;
+          esac
+          # The efforts cli/harnesses.json names for the harness (ADR 0027):
+          # codex takes ultra beside the rest, and gemini has no effort
+          # setting. An inherited global that is none of them is dropped, not
+          # refused.
+          effort="$EFFORT"
+          efforts="low, medium, high, xhigh, max"
+          if [ "$harness" = codex ]; then efforts="$efforts, ultra"; fi
+          refuse_effort() {
+            if [ "$EFFORT_INHERITED" != true ]; then
+              if [ "$harness" = gemini ]; then
+                echo "::error title=Invalid effort input::The effort input must be empty: gemini has no effort setting."
+              else
+                echo "::error title=Invalid effort input::The effort input must be empty or one of $efforts."
+              fi
+              exit 1
+            fi
+            effort=""
+            why="is not an effort $harness accepts ($efforts)"
+            if [ "$harness" = gemini ]; then why="is dropped: gemini has no effort setting"; fi
+            echo "::notice title=Effort dropped::AGENT_KIT_EFFORT $why, so this Stage runs without --effort."
+          }
+          if [ "$harness" = gemini ] && [ -n "$EFFORT" ]; then
+            refuse_effort
+          else
+            case "$EFFORT" in
+              "" | low | medium | high | xhigh | max) ;;
+              ultra) if [ "$harness" != codex ]; then refuse_effort; fi ;;
+              *) refuse_effort ;;
+            esac
+          fi
+          if [ "$harness" = codex ]; then
+            if [ "$HAS_OPENAI_KEY" != true ]; then
+              echo "::error title=No model credential::The codex harness needs the openai_api_key secret, and the Caller did not pass it."
+              exit 1
+            fi
+          elif [ "$harness" = gemini ] || [ "$harness" = antigravity ]; then
+            if [ "$HAS_GEMINI_KEY" != true ]; then
+              echo "::error title=No model credential::The $harness harness needs the gemini_api_key secret, and the Caller did not pass it."
+              exit 1
+            fi
+          elif [ "$HAS_OAUTH_TOKEN" != true ] && [ "$HAS_API_KEY" != true ]; then
+            echo "::error title=No model credential::The claude-code harness needs the claude_code_oauth_token secret or the anthropic_api_key secret, and the Caller passed neither."
+            exit 1
+          fi
+          # The Launcher reads the Stage's Support Level and writes it to the
+          # run summary.
+          {
+            echo "model=$model"
+            echo "effort=$effort"
+            echo "harness=$harness"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check the GitHub App settings
+        # This flow cannot push without it: a push with the job token starts no CI.
+        if: steps.check.outputs.proceed == 'true'
+        env:
+          APP_ID: ${{ inputs.app_id }}
+          # Whether the secret was passed, never its value.
+          HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing() {
+            echo "::error title=GitHub App not set::$1 is missing: a Conflict resolution is pushed with your own GitHub App's token. Set AGENT_KIT_APP_ID and AGENT_KIT_APP_PRIVATE_KEY and pass both."
+            exit 1
+          }
+          if [ -z "$APP_ID" ]; then missing AGENT_KIT_APP_ID; fi
+          if [ "$HAS_APP_KEY" != true ]; then missing AGENT_KIT_APP_PRIVATE_KEY; fi
+
+      # One digest for the whole run, even if the tag moves meanwhile. This step
+      # alone, and the pull step, hand the job token to Docker (ADR 0029).
+      - name: Resolve the Sandbox image
+        id: image
+        if: ${{ steps.check.outputs.proceed == 'true' && inputs.sandbox_image != '' }}
+        env:
+          IMAGE: ${{ inputs.sandbox_image }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$IMAGE" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]]; then
+            echo "::error title=Bad sandbox_image::sandbox_image must be one image reference, such as node:22-bookworm."
+            exit 1
+          fi
+          if [[ "$IMAGE" == ghcr.io/* ]]; then
+            DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
+            export DOCKER_CONFIG
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
+          fi
+          resolved="$IMAGE"
+          if [[ "$IMAGE" != *@sha256:* ]]; then
+            digest="$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' | jq -r .digest)"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error title=Sandbox image not resolved::No digest came back for $IMAGE."
+              exit 1
+            fi
+            # The name without its tag; a registry's port is not one.
+            name="$IMAGE"
+            if [[ "${name##*/}" == *:* ]]; then name="${name%:*}"; fi
+            resolved="$name@$digest"
+          fi
+          echo "Sandbox image: $IMAGE resolved to $resolved."
+          echo "image=$resolved" >> "$GITHUB_OUTPUT"
+
+  launch:
+    needs: gate
+    if: ${{ !inputs.kill_switch && needs.gate.outputs.proceed == 'true' }}
+    runs-on: ubuntu-latest
+    # Setup and a long session, each within the Launcher's own limits.
+    timeout-minutes: 90
+    # Read-only, and no id-token: this job runs pull request code in its
+    # sandbox, so it is given nothing that can change the repository.
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+    outputs:
+      state: ${{ steps.prepare.outputs.state }}
+      paths: ${{ steps.prepare.outputs.paths }}
+    env:
+      PR: ${{ needs.gate.outputs.pr }}
+      HEAD_REF: ${{ needs.gate.outputs.head_ref }}
+      HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
+      BASE_REF: ${{ needs.gate.outputs.base_ref }}
+      BASE_SHA: ${{ needs.gate.outputs.base_sha }}
+      TRUSTED_SHA: ${{ needs.gate.outputs.trusted_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.head_ref }}
+          # The merge needs both sides back to where they parted.
+          fetch-depth: 0
+          # Leaving the default (true) writes the job token into .git/config.
+          persist-credentials: false
+
+      # Up to the sandbox, nothing runs pull request code: checkout executes
+      # nothing, and every step before it is the kit's.
+      - name: Find the conflicts and build the brief
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SKILL_PATH: ${{ inputs.skill_path }}
+          VERIFY_COMMANDS: ${{ inputs.verify_commands }}
+          EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The gate read this sha; a push since then is not what was asked about.
+          if [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
+            echo "Branch $HEAD_REF moved since the run was requested." >&2
+            exit 1
+          fi
+          git cat-file -e "$TRUSTED_SHA^{commit}"
+          git cat-file -e "$BASE_SHA^{commit}"
+          case "$SKILL_PATH" in
+            */SKILL.md) ;;
+            *)
+              echo "skill_path must name the skill's SKILL.md: $SKILL_PATH" >&2
+              exit 1
+              ;;
+          esac
+          case "$SKILL_PATH" in
+            /* | *..* | *' '* | *:*)
+              echo "skill_path must be a plain path from the repository root: $SKILL_PATH" >&2
+              exit 1
+              ;;
+          esac
+
+          # From the commit object, never the working tree: the checkout is
+          # pull request code.
+          STAGED="$RUNNER_TEMP/resolve-trusted"
+          IN="$RUNNER_TEMP/resolve-in"
+          rm -rf "$STAGED" "$IN"
+          mkdir -p "$STAGED/skill" "$IN"
+          git archive "$TRUSTED_SHA" -- .github/agent-runtime .github/agent-review-response | tar -x -C "$STAGED"
+          for name in SKILL.md RESULT.md resolve.mjs result.mjs; do
+            git cat-file blob "$TRUSTED_SHA:${SKILL_PATH%/SKILL.md}/$name" > "$STAGED/skill/$name"
+            test -s "$STAGED/skill/$name"
+          done
+          node "$STAGED/.github/agent-runtime/resolve-conflicts.mjs" prepare \
+            --pr "$PR" --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" \
+            --base-ref "$BASE_REF" --base-sha "$BASE_SHA" \
+            --skill "$STAGED/skill" --out "$IN"
+
+      - name: Install gVisor (pinned, checksum-verified)
+        if: steps.prepare.outputs.state == 'ready'
+        # The runtime the launcher accepts on a Linux runner: runsc, registered
+        # as a Docker runtime. A dated release, checked against its published
+        # SHA-512 (pinned here) before anything in it runs.
+        shell: bash
+        run: |
+          set -euo pipefail
+          GVISOR_RELEASE="20261102"
+          GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
+          if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
+            echo "::error title=gVisor install failed::The pinned gVisor is x86_64 Linux; this runner is $(uname -s)/$(uname -m)."
+            exit 1
+          fi
+          work="$RUNNER_TEMP/gvisor-download"
+          rm -rf "$work"
+          mkdir -p "$work"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 10 \
+            --connect-timeout 20 --max-time 300 --output "$work/gvisor.tar.bz2" \
+            "https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $work/gvisor.tar.bz2" | sha512sum --check --strict -
+          tar -xjf "$work/gvisor.tar.bz2" -C "$work" runsc
+          sudo install -m 755 "$work/runsc" /usr/local/bin/runsc
+          rm -rf "$work"
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          if ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+            echo "::error title=gVisor install failed::Docker does not list runsc as a runtime."
+            exit 1
+          fi
+          runsc --version | head -n 1
+
+      - name: Set up Node
+        if: steps.prepare.outputs.state == 'ready'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          # No cache: setup-node turns one on by itself when package.json
+          # names a packageManager, and a cache outlives the job.
+          package-manager-cache: false
+
+      - name: Install the agent-kit CLI (pinned)
+        id: cli
+        if: steps.prepare.outputs.state == 'ready'
+        env:
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This tag's CLI, installed without the model secret in reach, with
+          # install scripts off, and from outside the checkout, so no .npmrc of
+          # the checkout's is read.
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then
+            # Agent-kit's own repository runs the CLI it is proving: the
+            # trusted commit's cli/, read from git and unpacked outside the
+            # checkout. The CLI has no dependencies to install.
+            mkdir -p "$prefix/src" "$prefix/bin"
+            git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix/src"
+            printf '#!/usr/bin/env bash\nexec node %q "$@"\n' "$prefix/src/cli/bin/agent-kit.mjs" > "$prefix/bin/agent-kit"
+            chmod 755 "$prefix/bin/agent-kit"
+            echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+            "$prefix/bin/agent-kit" --version
+            exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+            "@mnaimfaizy/agent-kit@1.0.0-beta.19"
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version
+
+      - name: Pull the Sandbox image
+        if: ${{ steps.prepare.outputs.state == 'ready' && needs.gate.outputs.sandbox_image != '' }}
+        env:
+          IMAGE: ${{ needs.gate.outputs.sandbox_image }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The login lives in a folder of this step's own, gone when it ends:
+          # the Launcher holds no GitHub token (ADR 0029).
+          if [[ "$IMAGE" == ghcr.io/* ]]; then
+            DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
+            export DOCKER_CONFIG
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
+          fi
+          docker pull --quiet "$IMAGE"
+
+      - name: Run the resolver (agent-kit stage resolve)
+        if: steps.prepare.outputs.state == 'ready'
+        env:
+          # The model credential: this step alone. The Launcher keeps it in its
+          # model proxy, removes it from every command it runs, and refuses to
+          # start if GH_TOKEN or GITHUB_TOKEN is set.
+          ANTHROPIC_API_KEY: ${{ secrets.anthropic_api_key }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token }}
+          OPENAI_API_KEY: ${{ secrets.openai_api_key }}
+          GEMINI_API_KEY: ${{ secrets.gemini_api_key }}
+          HARNESS: ${{ needs.gate.outputs.harness }}
+          MODEL: ${{ needs.gate.outputs.model }}
+          EFFORT: ${{ needs.gate.outputs.effort }}
+          AGENT_KIT: ${{ steps.cli.outputs.bin }}
+          SETUP_COMMANDS: ${{ inputs.setup_commands }}
+          SETUP_REGISTRIES: ${{ inputs.setup_registries }}
+          SETUP_PATHS: ${{ inputs.setup_paths }}
+          SANDBOX_IMAGE: ${{ needs.gate.outputs.sandbox_image }}
+          # Agent-kit's own repository alone makes a Proving run (ADR 0028).
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$HARNESS" in
+            codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY ;;
+            gemini | antigravity) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY ;;
+            *)
+              unset OPENAI_API_KEY GEMINI_API_KEY
+              if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then unset ANTHROPIC_API_KEY; fi
+              ;;
+          esac
+          # The raw transcript and the error output stay here on the runner:
+          # nothing reads them, and nothing uploads them.
+          OUT="$RUNNER_TEMP/resolve-stage"
+          PRIVATE="$RUNNER_TEMP/resolve-logs"
+          rm -rf "$OUT" "$PRIVATE"
+          mkdir -m 700 "$OUT" "$PRIVATE"
+          IN="$RUNNER_TEMP/resolve-in"
+          # The sandbox gets the pull request's head, which is checked out, and
+          # the base. The harness's instruction files come from the trusted commit.
+          args=(--harness "$HARNESS" --model "$MODEL" --trusted-ref "$TRUSTED_SHA"
+            --brief "$IN/brief.md"
+            --result "$OUT/resolve.json" --bundle "$OUT/branch.bundle"
+            --transcript "$PRIVATE/session.log" --error-log "$PRIVATE/cli.log")
+          # The task, the skill's files and the Caller's checks.
+          for file in "$IN"/inputs/*; do args+=(--input "$file"); done
+          # Caller code, as files: never on a command line or in this script.
+          # The setup file opens with the settings that keep dependency install
+          # scripts off.
+          if [ -n "${SETUP_COMMANDS//[[:space:]]/}" ]; then
+            {
+              echo "export npm_config_ignore_scripts=true YARN_ENABLE_SCRIPTS=false"
+              printf '%s\n' "$SETUP_COMMANDS"
+            } > "$RUNNER_TEMP/setup-commands.sh"
+            args+=(--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES"
+              --setup-paths "$SETUP_PATHS")
+          fi
+          if [ -n "$SANDBOX_IMAGE" ]; then args+=(--sandbox-image "$SANDBOX_IMAGE"); fi
+          # An empty effort leaves --effort off, so the harness's default applies.
+          if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          "$AGENT_KIT" stage resolve "${args[@]}"
+
+      - name: Hand over the Stage result and the bundle
+        if: steps.prepare.outputs.state == 'ready'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-kit-resolve-stage
+          path: |
+            ${{ runner.temp }}/resolve-stage/resolve.json
+            ${{ runner.temp }}/resolve-stage/branch.bundle
+          # A resolver that asks a person leaves no bundle.
+          if-no-files-found: error
+          # A re-run of this job replaces the earlier attempt's files.
+          overwrite: true
+          retention-days: 3
+
+  publish:
+    needs: [gate, launch]
+    # Runs after a failed resolver too, to say so on the pull request.
+    if: ${{ always() && !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && needs.launch.result != 'skipped' && needs.launch.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # The checkout. The push takes the App's token, not this one.
+      contents: read
+      # Commenting on the pull request.
+      pull-requests: write
+    env:
+      PR: ${{ needs.gate.outputs.pr }}
+      STATE: ${{ needs.launch.outputs.state }}
+      LAUNCH_RESULT: ${{ needs.launch.result }}
+      HEAD_REF: ${{ needs.gate.outputs.head_ref }}
+      HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
+      BASE_REF: ${{ needs.gate.outputs.base_ref }}
+      BASE_SHA: ${{ needs.gate.outputs.base_sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Trusted code only. No pull request file is ever checked out on this
+          # runner: the merge arrives as objects and stays objects.
+          ref: ${{ needs.gate.outputs.trusted_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Stop here unless there is a result to publish
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATHS: ${{ needs.launch.outputs.paths }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          say() { gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$1"; }
+          case "$STATE" in
+            clean)
+              say "Conflict resolution: nothing to resolve, \`$HEAD_REF\` merges cleanly with \`$BASE_REF\`. Nothing was pushed."
+              ;;
+            protected)
+              say "Conflict resolution skipped: a protected path conflicts (${PATHS:-names not shown}). Resolve this merge by hand. [Run]($RUN_URL)"
+              ;;
+            ready)
+              if [ "$LAUNCH_RESULT" != success ]; then
+                say "Conflict resolution failed: the resolver did not complete, so nothing was pushed. [Run]($RUN_URL)"
+                exit 1
+              fi
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              say "Conflict resolution failed before it started. [Run]($RUN_URL)"
+              exit 1
+              ;;
+          esac
+
+      - name: Fetch the Stage result and the bundle
+        id: fetch
+        if: steps.state.outputs.publish == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-kit-resolve-stage
+          path: ${{ runner.temp }}/resolve-stage
+
+      - name: Check the result
+        id: result
+        if: steps.state.outputs.publish == 'true'
+        env:
+          SKILL_PATH: ${{ inputs.skill_path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SKILL="$RUNNER_TEMP/resolve-skill"
+          mkdir -p "$SKILL"
+          # The skill's own schema and comment format, from the trusted commit.
+          # result.mjs reads its schema from the RESULT.md beside it.
+          cp "${SKILL_PATH%/SKILL.md}/result.mjs" "${SKILL_PATH%/SKILL.md}/RESULT.md" "$SKILL/"
+          node .github/agent-runtime/resolve-conflicts-publish.mjs check \
+            --result "$RUNNER_TEMP/resolve-stage/resolve.json" --skill "$SKILL" \
+            --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --base-sha "$BASE_SHA"
+
+      # Right before the push, and only when there is a commit to push. Lasts an
+      # hour, covers this repository alone, and can push contents: never a
+      # workflow file.
+      - name: Mint the GitHub App token
+        id: app-token
+        if: steps.result.outputs.result == 'resolved'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.app_private_key }}
+          permission-contents: write
+
+      - name: Validate the merge and push it
+        id: push
+        if: steps.result.outputs.result == 'resolved'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-runtime/resolve-conflicts-publish.mjs push \
+            --result "$RUNNER_TEMP/resolve-stage/resolve.json" --skill "$RUNNER_TEMP/resolve-skill" \
+            --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --base-sha "$BASE_SHA" \
+            --bundle "$RUNNER_TEMP/resolve-stage/branch.bundle" --out "$RUNNER_TEMP/resolve-pushed.json"
+
+      - name: Comment the result
+        if: steps.state.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ inputs.trigger_label }}
+          KIND: ${{ steps.result.outputs.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/resolve-stage/resolve.json"
+          if [ "$KIND" = resolved ]; then result="$RUNNER_TEMP/resolve-pushed.json"; fi
+          node .github/agent-runtime/resolve-conflicts-publish.mjs comment \
+            --result "$result" --skill "$RUNNER_TEMP/resolve-skill" --base-ref "$BASE_REF" --label "$LABEL" \
+            > "$RUNNER_TEMP/resolve-comment.md"
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/resolve-comment.md"
+
+      - name: Say why nothing was pushed
+        if: failure() && steps.state.outputs.publish == 'true' && steps.push.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The kit's own words, never the resolver's.
+          REFUSED: ${{ steps.result.outputs.refused || steps.push.outputs.refused }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "Conflict resolution failed, so nothing was pushed: ${REFUSED:-the publish job did not finish}. [Run]($RUN_URL)"

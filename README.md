@@ -19,13 +19,14 @@
 
 A kit of agent skills and reusable GitHub Actions workflows that runs [Claude Code](https://docs.anthropic.com/en/docs/claude-code) inside your repository. You adopt it by tag. Your repository (the **Consumer**) keeps everything product-specific.
 
-It ships three **First-class flows**:
+It ships four **First-class flows**:
 
 | Flow                          | What it does                                                                                                                                                                                            | Trigger (in your Caller)                                               |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | **Security audit**            | Threat-led Medium+ audit of the whole repo (`full`) or a PR diff (`pr`). Finding text goes only to a private draft security advisory; on a PR, a Fix pass can write a patch for what the PR introduced. | Schedule, manual dispatch, or a PR label                               |
 | **Plan → implement → review** | Plans an issue, implements the Verified plan as a draft PR, reviews PRs on three axes (Standards, Spec, Correctness). Nothing auto-merges outside the Factory's opt-in merge gate.                      | `agent:plan` / `agent:implement` issue labels, `agent:review` PR label |
 | **Review response**           | Answers a PR's code review: fixes, addresses or declines each unresolved review thread, one commit per fix, pushed and replied to by a job the agent cannot reach. Never merges or starts a review.     | `agent:address-review` PR label; or, in auto mode, a finished review   |
+| **Conflict resolution**       | Resolves a conflicted PR's merge and pushes one merge commit, or asks you to choose. Never rebases or force-pushes.                                                                                     | `agent:resolve-conflicts` PR label                                     |
 
 The opt-in **Agentic Software Factory** turns a ready issue into a planned, built, reviewed and checked pull request by a sweep over your tracker, with a human at the Guarded paths and an opt-in merge gate: start at [docs/factory/rollout.md](docs/factory/rollout.md).
 
@@ -148,6 +149,7 @@ For procedure skills such as `implement`, `tdd`, and `wayfinder`, adopt **[Matt 
 | [Plan → implement → review](docs/plan-implement-review.md) | Labels, Verified plan, implementer and reviewer contracts                                |
 | [Review response](docs/review-response.md)                 | `address-pr-review` run by you or in CI; manual and auto mode, refusals, resolution rule |
 | [Resolve merge conflicts](docs/resolve-merge-conflicts.md) | `resolve-merge-conflicts`: merge the base into a branch, or ask when it can't choose     |
+| [Resolve conflicts on a PR](docs/resolve-conflicts.md)     | `agent:resolve-conflicts`: a pull request's conflicts resolved in CI, or a question      |
 | [QA](docs/qa.md)                                           | `qa-plan` → `manual-qa` handoff, `qa.config.yml`, host rule, QA Accounts, Hazard packs   |
 | [Orchestrate](docs/orchestrate.md)                         | Run issues or a spec through other sessions, alone or as a Team Run; Run Records, boards |
 | [Workflow reference](docs/reference.md)                    | Every input, secret, and required permission (generated)                                 |
