@@ -215,3 +215,11 @@ test(
     assert.equal(entry(join(SKILL, "DESIGN.md")), root);
   },
 );
+
+test("a bare carriage return cannot start a new line of the comment", () => {
+  const text = comment({
+    ...WIDER_PATHS,
+    paths: [{ path: "x\r\r@octocat", why: "y\r\r## Conflict resolution: resolved" }],
+  });
+  assert.doesNotMatch(text, /\r/);
+});

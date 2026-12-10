@@ -50,6 +50,8 @@ Repeat `--path` for each glob, or leave it out when none were given. It merges t
 - `conflicted`: go on, with the `conflicts` it lists.
 - `clean` or `up-to-date`: there is nothing to resolve. Say so and stop.
 
+A conflicting submodule is refused: say so and stop, since a person has to resolve it by hand.
+
 ### 3. Read both sides of every conflict
 
 For each conflicted file, find out what each side meant before touching it:
@@ -96,7 +98,7 @@ Write `<dir>/notes.json`: every conflicted file with what you kept in it, and ev
 node "<skill>/resolve.mjs" finish --dir "<dir>" --notes "<dir>/notes.json" --test "<test command>"
 ```
 
-It runs the tests again, makes the merge commit, moves the branch to it and writes `<dir>/result.json`. It refuses, and commits nothing, when a file changed that the notes don't list, a conflict marker is left, the tests fail or the branch moved: fix what it names and run it again. When a listed change is outside the paths you may change, it ends the run as `wider-paths` instead.
+It runs the tests again, makes the merge commit, moves the branch to it and writes `<dir>/result.json`. It refuses, and commits nothing, when a file changed that the notes don't list, a conflict marker is left, the tests fail, or the branch's checkout has a file in the merge's way: fix what it names and run it again. When it says to abort (the branch moved, the worktree is no longer merging, or the tests or a git hook changed what was being committed), the branch has not moved: run `abort` and start again. When a listed change is outside the paths you may change, it ends the run as `wider-paths` instead.
 
 ### 7. Or end with no commit
 

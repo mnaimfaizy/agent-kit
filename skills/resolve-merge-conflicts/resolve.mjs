@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -106,8 +107,8 @@ function glob(pattern) {
   return new RegExp(`^${source}$`, "s");
 }
 
-/** Whether the resolver may change `path`. With no paths given, it may change any. */
-const mayChange = (paths, path) => !paths.length || paths.some((p) => glob(p).test(path));
+/** Whether the resolver may change `path`. With no globs given, it may change any. */
+const mayChange = (allowed, path) => !allowed.length || allowed.some((p) => glob(p).test(path));
 
 const isAncestor = (cwd, older, newer) =>
   run(cwd, ["merge-base", "--is-ancestor", older, newer]).status === 0;
@@ -125,7 +126,13 @@ function workingFolder(root, dir) {
   return work;
 }
 
-function start({ branch, base, dir, path: paths = [] }) {
+/** A submodule is a commit id, not hunks: there is nothing here to settle or to test. */
+function submoduleConflicts(worktree) {
+  const entries = nulList(git(worktree, "ls-files", "-u", "-z"));
+  return [...new Set(entries.filter((e) => e.startsWith("160000 ")).map((e) => e.split("\t")[1]))];
+}
+
+function start({ branch, base, dir, path: allowed = [] }) {
   const root = git(process.cwd(), "rev-parse", "--show-toplevel");
   const from = commitOf(root, `refs/heads/${branch}`);
   const baseSha = commitOf(root, base);
@@ -138,26 +145,35 @@ function start({ branch, base, dir, path: paths = [] }) {
   const worktree = join(work, "worktree");
   rmSync(join(work, "result.json"), { force: true });
   git(root, "worktree", "add", "-q", "--detach", worktree, from);
-  // A recorded resolution (rerere) would settle hunks nobody looked at.
-  const merge = run(worktree, [
-    "-c",
-    "rerere.enabled=false",
-    "merge",
-    "--no-ff",
-    "--no-commit",
-    baseSha,
-  ]);
-  const conflicts = unmerged(worktree);
-  if (!conflicts.length) {
+  try {
+    // A recorded resolution (rerere) would settle hunks nobody looked at.
+    const merge = run(worktree, [
+      "-c",
+      "rerere.enabled=false",
+      "merge",
+      "--no-ff",
+      "--no-commit",
+      baseSha,
+    ]);
+    const conflicts = unmerged(worktree);
+    if (!conflicts.length) {
+      if (merge.status !== 0) throw new Refusal(`git merge failed: ${merge.stderr.trim()}`);
+      remove({ root, worktree });
+      return { status: "clean", from, base_sha: baseSha };
+    }
+    const submodules = submoduleConflicts(worktree);
+    if (submodules.length)
+      throw new Refusal(`a submodule conflicts (${submodules.join(", ")}): resolve it by hand`);
+    // What the merge alone gives: anything that differs from it later is the resolver's.
+    const merged = snapshot(worktree, work);
+    const state = { root, branch, base, base_sha: baseSha, from, allowed, conflicts, merged };
+    writeFileSync(join(work, "state.json"), `${JSON.stringify(state, null, 2)}\n`);
+    return { status: "conflicted", worktree, from, base_sha: baseSha, conflicts };
+  } catch (error) {
+    // Nothing can resume a half-started run, so don't leave its worktree behind.
     remove({ root, worktree });
-    if (merge.status !== 0) throw new Refusal(`git merge failed: ${merge.stderr.trim()}`);
-    return { status: "clean", from, base_sha: baseSha };
+    throw error;
   }
-  // What the merge alone gives: anything that differs from it later is the resolver's.
-  const merged = snapshot(worktree, work);
-  const state = { root, branch, base, base_sha: baseSha, from, paths, conflicts, merged };
-  writeFileSync(join(work, "state.json"), `${JSON.stringify(state, null, 2)}\n`);
-  return { status: "conflicted", worktree, from, base_sha: baseSha, conflicts };
 }
 
 function session(dir) {
@@ -218,7 +234,7 @@ function runTests(worktree, command) {
     cwd: worktree,
     shell: true,
     encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
+    maxBuffer: MAX_BUFFER,
   });
   const output = `${test.stdout ?? ""}${test.stderr ?? ""}`.trim().slice(-2000);
   return { command, exit_code: test.status ?? 1, output };
@@ -227,10 +243,13 @@ function runTests(worktree, command) {
 const MARKERS = /^(?:<{7}|>{7})(?: |$)/gm;
 const markersIn = (text) => text.match(MARKERS)?.length ?? 0;
 
+/** The entry at `path` itself, a symlink not followed, or undefined. */
+const entryAt = (path) => lstatSync(path, { throwIfNoEntry: false });
+
 /** Whether a conflicted file holds more marker lines than either side had on its own. */
 function hasMarkers({ worktree, from, base_sha }, path) {
   const file = join(worktree, path);
-  if (!existsSync(file)) return false;
+  if (!entryAt(file)?.isFile()) return false;
   const sides = [from, base_sha].map((sha) =>
     markersIn(run(worktree, ["show", `${sha}:${path}`]).stdout),
   );
@@ -288,38 +307,86 @@ function readNotes(file) {
   return notes;
 }
 
+/**
+ * Why the branch's checkout, if it has one, could not follow the merge of
+ * `tree`. Asked before the commit, so that it can be put right and run again.
+ */
+function checkoutProblems({ root, worktree, branch, from }, tree) {
+  const checkout = checkoutOf(root, branch);
+  if (!checkout) return [];
+  if (git(checkout, "status", "--porcelain", "--untracked-files=no"))
+    return [`${checkout} has uncommitted changes on ${branch}: set them aside, then finish again`];
+  const added = nulList(
+    git(
+      worktree,
+      "diff-tree",
+      "-r",
+      "-z",
+      "--no-renames",
+      "--name-only",
+      "--diff-filter=A",
+      from,
+      tree,
+    ),
+  );
+  return added
+    .filter((path) => entryAt(join(checkout, path))?.isDirectory() === false)
+    .map((path) => `${path} is untracked in ${checkout} and in the way of the merge: move it`);
+}
+
+/** Commit the merge, and refuse a commit that is not exactly the two parents and the checked tree. */
+function commitMerge({ worktree, branch, base, from, base_sha }, tree) {
+  git(worktree, "commit", "-q", "-m", `Merge ${base} into ${branch}`);
+  const [head, ...parents] = git(worktree, "rev-list", "--parents", "-n", "1", "HEAD").split(" ");
+  if (
+    parents.join(" ") !== `${from} ${base_sha}` ||
+    git(worktree, "rev-parse", "HEAD^{tree}") !== tree
+  )
+    throw new Refusal(
+      "the commit is not what was checked: the test command or a git hook changed what was staged. " +
+        `${branch} was not moved: abort, and start again`,
+    );
+  return head;
+}
+
 function finish({ dir, notes, test }) {
   const current = session(dir);
-  const { worktree, branch, base, conflicts, paths } = current;
+  const { worktree, branch, conflicts, allowed, base_sha } = current;
   const { files, outside } = readNotes(notes);
   if (commitOf(current.root, `refs/heads/${branch}`) !== current.from)
     throw new Refusal(`${branch} moved since \`start\`: abort, and start again from its new head`);
   if (commitOf(worktree, "HEAD") !== current.from)
     throw new Refusal("something committed in the worktree: abort, and start again");
+  if (run(worktree, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]).stdout.trim() !== base_sha)
+    throw new Refusal(`the worktree is no longer merging ${base_sha}: abort, and start again`);
   const problems = disagreements(current, files, outside);
   if (problems.length) throw new Refusal(problems.join("\n"));
 
   const kept = new Map(files.map((file) => [file.path, file.kept]));
+  const reasons = outside.map(({ path, why }) => ({ path, why }));
   const wider = [
     ...conflicts.map((c) => ({ path: c.path, why: kept.get(c.path) })),
-    ...outside.map(({ path, why }) => ({ path, why })),
-  ].filter((change) => !mayChange(paths, change.path));
+    ...reasons,
+  ].filter((change) => !mayChange(allowed, change.path));
   if (wider.length)
     return end(current, checked({ ...common(current, "wider-paths", current.from), paths: wider }));
 
   git(worktree, "add", "-A");
+  const tree = git(worktree, "write-tree");
+  const blocked = checkoutProblems(current, tree);
+  if (blocked.length) throw new Refusal(blocked.join("\n"));
+
   const tests = runTests(worktree, test);
   if (tests.exit_code !== 0)
     throw new Refusal(
       `the tests failed (exit ${tests.exit_code}), so nothing was committed:\n${tests.output}`,
     );
 
-  git(worktree, "commit", "-q", "-m", `Merge ${base} into ${branch}`);
-  const head = git(worktree, "rev-parse", "HEAD");
+  const head = commitMerge(current, tree);
   const result = checked({
     ...common(current, "resolved", head),
     files: conflicts.map((c) => ({ ...c, kept: kept.get(c.path) })),
-    outside: outside.map(({ path, why }) => ({ path, why })),
+    outside: reasons,
     tests,
   });
   advance(current, head);
@@ -332,10 +399,10 @@ function stop({ dir, report }) {
   const { result: kind, ...body } = JSON.parse(readFileSync(report, "utf8"));
   if (kind === "resolved") throw new Refusal("only `finish` ends a resolution as resolved");
   const result = checked({ ...body, ...common(current, kind, current.from) });
-  const allowed = (result.paths ?? []).filter(({ path }) => mayChange(current.paths, path));
-  if (allowed.length)
+  const inside = (result.paths ?? []).filter(({ path }) => mayChange(current.allowed, path));
+  if (inside.length)
     throw new Refusal(
-      allowed.map(({ path }) => `${path} is already inside the paths you may change`).join("\n"),
+      inside.map(({ path }) => `${path} is already inside the paths you may change`).join("\n"),
     );
   return end(current, result);
 }

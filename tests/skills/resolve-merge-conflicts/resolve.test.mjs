@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -445,3 +445,75 @@ for (const [kind, [scenario, end]] of Object.entries(ENDINGS))
     // The branch only ever moves forward: the old head is still in its history.
     repo.git("merge-base", "--is-ancestor", repo.from, "refs/heads/feature");
   });
+
+// ── The commit is the one that was checked ──────────────────────────────────
+
+const textualNotes = (repo) =>
+  input(repo, "notes.json", { files: [{ path: "greetings.mjs", kept: KEPT }], outside: [] });
+
+test("a worktree that is no longer merging the base is refused", (t) => {
+  const repo = makeRepo(t, "textual");
+  start(repo);
+  repo.apply("greetings.mjs");
+  repo.git("-C", join(repo.work, "worktree"), "reset", "-q");
+
+  assertRefused(repo, finish(repo, textualNotes(repo)), /no longer merging/);
+});
+
+test("a hook that adds to the commit leaves the branch where it was", (t) => {
+  const repo = makeRepo(t, "textual");
+  const hook = join(repo.repo, ".git", "hooks", "pre-commit");
+  writeFileSync(hook, "#!/bin/sh\necho x > sneaky\ngit add sneaky\n", { mode: 0o755 });
+  start(repo);
+  repo.apply("greetings.mjs");
+
+  assertRefused(repo, finish(repo, textualNotes(repo)), /not what was checked/);
+});
+
+test("a test command that stages a file leaves the branch where it was", (t) => {
+  const repo = makeRepo(t, "textual");
+  start(repo);
+  repo.apply("greetings.mjs");
+
+  const run = finish(repo, textualNotes(repo), "echo x > sneaky && git add sneaky");
+
+  assertRefused(repo, run, /not what was checked/);
+});
+
+test("an untracked file in the merge's way is named before anything is committed", (t) => {
+  const repo = makeRepo(t, "incoming");
+  start(repo);
+  repo.apply("greetings.mjs");
+  const mine = join(repo.repo, "added-on-base.txt");
+  writeFileSync(mine, "mine, never committed\n");
+
+  assertRefused(repo, finish(repo, textualNotes(repo)), /added-on-base\.txt.*in the way/);
+  assert.equal(readFileSync(mine, "utf8"), "mine, never committed\n");
+
+  rmSync(mine);
+  assert.equal(ok(finish(repo, textualNotes(repo))).result, "resolved");
+});
+
+test("a start that fails part-way leaves no worktree behind", (t) => {
+  const repo = makeRepo(t, "textual");
+  // A submodule conflict, which the skill cannot resolve. The empty folder is
+  // how a checkout holds a submodule nobody initialised.
+  const link = (sha) => repo.git("update-index", "--add", "--cacheinfo", `160000,${sha},sub`);
+  for (const [branch, sha] of [
+    ["main", repo.from],
+    ["feature", repo.baseSha],
+  ]) {
+    repo.git("switch", "-q", branch);
+    link(sha);
+    mkdirSync(join(repo.repo, "sub"), { recursive: true });
+    repo.git("commit", "-qm", "submodule");
+  }
+  const before = repo.git("rev-parse", "HEAD");
+
+  const run = startRun(repo);
+
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(run.stderr, /submodule/);
+  assert.equal(existsSync(join(repo.work, "worktree")), false);
+  assert.equal(repo.git("rev-parse", "HEAD"), before);
+});

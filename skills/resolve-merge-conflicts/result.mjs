@@ -139,11 +139,11 @@ const noMarker = (value) => value.replaceAll("<!--", "<!\u200b--");
 /** Free text, on one line. */
 const prose = (value) =>
   value
-    .replace(/\s*\n\s*/g, " ")
+    .replace(/\s*[\r\n]\s*/g, " ")
     .replaceAll("<", "&lt;")
     .replace(/@(?=[A-Za-z0-9])/g, "@\u200b");
 
-const code = (value) => `\`${noMarker(value.replace(/[`\n]/g, " "))}\``;
+const code = (value) => `\`${noMarker(value.replace(/[`\r\n]/g, " "))}\``;
 
 /** A fenced block, with a fence longer than any the text holds. */
 function fenced(value) {
@@ -153,6 +153,10 @@ function fenced(value) {
 }
 
 const reasons = (list) => list.map(({ path, why }) => `- ${code(path)}: ${prose(why)}`).join("\n");
+
+/** Where a run that committed nothing stopped. */
+const stopped = (r, needs) =>
+  `Merging ${code(r.base)} at \`${r.base_sha}\` into this branch (at \`${r.from}\`) needs ${needs}. Nothing was committed or pushed.`;
 
 const BODIES = {
   resolved: (r, { factory }) => [
@@ -174,7 +178,7 @@ const BODIES = {
   ],
   "needs-decision": (r) => [
     "## Conflict resolution: needs a decision",
-    `Merging ${code(r.base)} at \`${r.base_sha}\` into this branch (at \`${r.from}\`) needs a choice between what the two sides do. Nothing was committed or pushed.`,
+    stopped(r, "a choice between what the two sides do"),
     ...r.questions.flatMap((q, i) => [
       `**Q${i + 1}:** ${prose(q.question)}`,
       `**Options:**\n\n${q.options.map((option, n) => `${n + 1}. ${prose(option)}`).join("\n")}`,
@@ -191,7 +195,7 @@ const BODIES = {
   ],
   "wider-paths": (r) => [
     "## Conflict resolution: needs wider paths",
-    `Merging ${code(r.base)} at \`${r.base_sha}\` into this branch (at \`${r.from}\`) needs changes outside the paths the resolver may change. Nothing was committed or pushed.`,
+    stopped(r, "changes outside the paths the resolver may change"),
     reasons(r.paths),
   ],
 };
