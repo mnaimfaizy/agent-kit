@@ -242,24 +242,27 @@ function withLimit(body, { path, route }) {
  * holds the prompt (the cached tokens among it), the tool-use prompt, the
  * thoughts and the answer; else those four parts. A stream's events repeat a
  * running total, so only its highest value counts.
- * @returns {(answer: any) => number}  the tokens the body or event newly reports
+ * It is all one kind, since a total cannot be split into parts that are sure to
+ * add up to it.
+ * @returns {(answer: any) => Record<string, number>}  the tokens the body or event
+ *   newly reports
  */
 function usageReducer() {
   let seen = 0;
   const count = (n) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0);
   return (answer) => {
     const usage = answer?.usageMetadata;
-    if (!usage || typeof usage !== "object") return 0;
+    if (!usage || typeof usage !== "object") return {};
     const total =
       count(usage.totalTokenCount) ||
       count(usage.promptTokenCount) +
         count(usage.toolUsePromptTokenCount) +
         count(usage.thoughtsTokenCount) +
         count(usage.candidatesTokenCount);
-    if (total <= seen) return 0;
+    if (total <= seen) return {};
     const added = total - seen;
     seen = total;
-    return added;
+    return { total: added };
   };
 }
 
@@ -307,5 +310,6 @@ export const geminiApi = Object.freeze({
   },
   streamHint: /"(usageMetadata|modelVersion)"/,
   answeringModel: (answer) => answer?.modelVersion,
+  usageKinds: Object.freeze([Object.freeze({ key: "total", label: "total" })]),
   usageReducer,
 });

@@ -1043,10 +1043,11 @@ jobs:
           # fetch wrote into the checkout.
           if [ "$MODE" = full ]; then args+=(--untracked); fi
           # A full audit walks the whole repository in one context, which is sent
-          # again on every turn, so it outgrows the Stage's token cap (#786). A
-          # pr audit keeps that cap, and a Factory run takes its own, below.
+          # again on every turn, so it outgrows the Stage's token cap (#786, #820);
+          # each run's log says what it spent. A pr audit keeps the Stage's cap,
+          # and a Factory run takes its own, below.
           if [ "$MODE" = full ] && [ "${FACTORY:-false}" != true ]; then
-            args+=(--max-tokens 25000000)
+            args+=(--max-tokens 40000000)
           fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
           # Ask for the Fix pass's patch (ADR 0055). The Launcher runs one only

@@ -271,18 +271,19 @@ export function requestRefusal(body) {
  * tokens, from a JSON body or from a stream's closing event. The cached and
  * the reasoning tokens are parts of those two, and so is the total. A figure
  * repeated counts its highest value once.
- * @returns {(answer: any) => number}  the tokens the body or event newly reports
+ * @returns {(answer: any) => Record<string, number>}  the tokens the body or event
+ *   newly reports, by kind
  */
 function usageReducer() {
   const seen = { input_tokens: 0, output_tokens: 0 };
   return (answer) => {
     const usage = answer?.usage ?? answer?.response?.usage;
-    if (!usage || typeof usage !== "object") return 0;
-    let added = 0;
+    if (!usage || typeof usage !== "object") return {};
+    const added = {};
     for (const key of Object.keys(seen)) {
       const n = usage[key];
       if (typeof n === "number" && Number.isFinite(n) && n > seen[key]) {
-        added += n - seen[key];
+        added[key] = n - seen[key];
         seen[key] = n;
       }
     }
@@ -323,5 +324,9 @@ export const openai = Object.freeze({
   streamHint: /"(usage|model)"/,
   // A JSON body names its model, and so does each of a stream's `response` events.
   answeringModel: (answer) => answer?.model ?? answer?.response?.model,
+  usageKinds: Object.freeze([
+    Object.freeze({ key: "input_tokens", label: "input" }),
+    Object.freeze({ key: "output_tokens", label: "output" }),
+  ]),
   usageReducer,
 });
