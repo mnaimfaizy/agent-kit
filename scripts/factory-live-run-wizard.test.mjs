@@ -652,6 +652,26 @@ describe("the wizard's still-to-set list", () => {
     assert.deepEqual(readdirSync(box.work), []);
   });
 
+  it("names the Threat pack where the wizard checks init's files, and where it lists what is still to set (#804)", () => {
+    const stage3 = src.slice(
+      src.indexOf('stage "Scratch repository: clone it'),
+      src.indexOf("# ── Stage 4"),
+    );
+    assert.match(
+      stage3,
+      /Check after it[\s\S]*security\/threat-model\.md and security\/findings-ledger\.md/,
+    );
+    const stage7 = src.slice(
+      src.indexOf('stage "Scratch repository: a model key'),
+      src.indexOf("# ── Stage 8"),
+    );
+    assert.match(
+      stage7,
+      /Threat pack \(security\/threat-model\.md and security\/findings-ledger\.md\)/,
+    );
+    assert.match(stage7, /needs threat pack/);
+  });
+
   it("is the CLI's own entry file run in that folder, not a second implementation", () => {
     assert.ok(fn, "still_to_set is in the wizard");
     const dir = mkdtempSync(join(tmpdir(), "wizard-still-"));

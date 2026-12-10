@@ -36,6 +36,17 @@ import { openKitTag } from "../cli/src/kit-tag.mjs";
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readRepo = (p) => readFileSync(join(repoRoot, p), "utf8");
 const TAG = "v1.0.0-beta.30";
+// Tags of the same kit: one before it shipped `examples/threat-pack/`, one whose security Caller
+// names other paths than the ones the Factory reads.
+const NO_PACK_TAG = "v1.0.0-beta.29";
+const DRIFT_TAG = "v1.0.0-beta.31";
+const PACK = ["security/threat-model.md", "security/findings-ledger.md"];
+const STARTERS = Object.fromEntries(
+  ["threat-model", "findings-ledger"].map((f) => [
+    `security/${f}.md`,
+    readRepo(`examples/threat-pack/${f}.md`),
+  ]),
+);
 const OLD_PIN = /@v1\.0\.0-beta\.14/;
 const GIT_ID = [
   "-c",
@@ -98,7 +109,27 @@ before(() => {
   writeTree(kit, { "README.md": "kit\n", ...factoryExamples, ...KIT_FILES });
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "factory");
+  git(kit, "tag", "-a", NO_PACK_TAG, "-m", NO_PACK_TAG);
+  writeTree(
+    kit,
+    Object.fromEntries(
+      ["threat-model", "findings-ledger"].map((f) => [
+        `examples/threat-pack/${f}.md`,
+        readRepo(`examples/threat-pack/${f}.md`),
+      ]),
+    ),
+  );
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "threat pack");
   git(kit, "tag", "-a", TAG, "-m", TAG);
+  writeTree(kit, {
+    "examples/factory/factory-security.yml": factoryExamples[
+      "examples/factory/factory-security.yml"
+    ].replaceAll("security/threat-model.md", ".security/threat-model.md"),
+  });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "drift");
+  git(kit, "tag", "-a", DRIFT_TAG, "-m", DRIFT_TAG);
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -166,8 +197,25 @@ describe("init --factory on the Workflow engine", () => {
         ".github/factory/config.json",
         ".github/factory/risk-rules.json",
         ".github/factory/ruleset.json",
+        ...PACK,
       ].sort(),
     );
+  });
+
+  it("writes the starter Threat pack at the paths the security Caller names, byte for byte", () => {
+    const caller = read(dir, ".github/workflows/factory-security.yml");
+    for (const path of PACK) {
+      assert.ok(caller.includes(`"${path}"`), `${path} is what the Caller names`);
+      assert.equal(read(dir, path), STARTERS[path], path);
+    }
+  });
+
+  it("says to fill in the threat model, and that it is a skeleton", () => {
+    assert.match(
+      res.text,
+      /^Fill in security\/threat-model\.md before the first audit; it is a skeleton\.$/m,
+    );
+    assert.doesNotMatch(res.text, /Kept the existing Threat pack/);
   });
 
   it("pins every Caller to the tag", () => {
@@ -245,6 +293,81 @@ describe("init --factory on the Workflow engine", () => {
   });
 });
 
+describe("init --factory and the Threat pack (#804)", () => {
+  const mine = { "security/threat-model.md": "# mine\n", "security/findings-ledger.md": "# F-1\n" };
+
+  it("keeps a Threat pack the Consumer has: the run still succeeds, and says so", async () => {
+    const dir = makeConsumer(mine);
+    const res = await init(dir);
+    assert.equal(res.code, 0, res.text);
+    for (const [path, text] of Object.entries(mine)) assert.equal(read(dir, path), text, path);
+    assert.match(
+      res.text,
+      /Kept the existing Threat pack file\(s\), which are yours: security\/threat-model\.md, security\/findings-ledger\.md\./,
+    );
+    assert.doesNotMatch(res.text, /Fill in security/);
+    assert.doesNotMatch(res.text, /path\(s\) init --factory would write already exist/);
+  });
+
+  it("keeps them even with --force, which replaces everything else", async () => {
+    const dir = makeConsumer(mine);
+    assert.equal((await init(dir)).code, 0);
+    const forced = await init(dir, [...ARGS, "--force"]);
+    assert.equal(forced.code, 0, forced.text);
+    for (const [path, text] of Object.entries(mine)) assert.equal(read(dir, path), text, path);
+    assert.doesNotMatch(forced.text, /overwriting[^\n]*\n(?:\s+[^\n]*\n)*\s+security\//);
+  });
+
+  it("writes the one that is missing and keeps the other", async () => {
+    const dir = makeConsumer({ "security/findings-ledger.md": "# F-1\n" });
+    const res = await init(dir);
+    assert.equal(res.code, 0, res.text);
+    assert.equal(read(dir, "security/findings-ledger.md"), "# F-1\n");
+    assert.equal(read(dir, "security/threat-model.md"), STARTERS["security/threat-model.md"]);
+    assert.match(res.text, /which are yours: security\/findings-ledger\.md\./);
+    assert.match(res.text, /Fill in security\/threat-model\.md/);
+  });
+
+  it("refuses a folder where a Threat pack file belongs, and writes nothing", async () => {
+    const dir = makeConsumer({ "security/threat-model.md/x": "" });
+    const res = await init(dir);
+    assert.equal(res.code, 1, res.text);
+    assert.match(res.text, /security\/threat-model\.md exists and is not a file/);
+    assert.deepEqual(walk(dir).sort(), ["README.md", "security/threat-model.md/x"]);
+  });
+
+  it("notes a tag with no examples/threat-pack/ and writes the rest, without refusing", async () => {
+    const dir = makeConsumer();
+    const res = await init(dir, [
+      "--factory",
+      ...ARGS.slice(1).map((a) => (a === TAG ? NO_PACK_TAG : a)),
+    ]);
+    assert.equal(res.code, 0, res.text);
+    assert.match(
+      res.text,
+      new RegExp(`${NO_PACK_TAG} has no examples/threat-pack/, so no Threat pack was written`),
+    );
+    assert.ok(!walk(dir).some((f) => f.startsWith("security/")));
+    assert.doesNotMatch(res.text, /Fill in security/);
+  });
+
+  it("refuses a tag whose security Caller names other paths than the Factory reads", async () => {
+    const dir = makeConsumer();
+    const res = await init(
+      dir,
+      ARGS.map((a) => (a === TAG ? DRIFT_TAG : a)),
+    );
+    assert.equal(res.code, 1, res.text);
+    assert.match(res.text, /names \.security\/threat-model\.md and security\/findings-ledger\.md/);
+    assert.deepEqual(walk(dir), ["README.md"]);
+  });
+
+  it("does not make security/ a Kit-owned path", () => {
+    const owned = parseKitOwnedPaths(readRepo("kit-owned-paths.txt"));
+    assert.ok(!owned.some((o) => PACK.some((p) => p.startsWith(o) || o.startsWith("security"))));
+  });
+});
+
 describe("init --factory keeps what the Consumer has", () => {
   it("adds to an existing CODEOWNERS without changing a line, and not for a path already owned", async () => {
     const dir = makeConsumer({ ".github/CODEOWNERS": "* @bob\n/.github/factory/ @carol\n" });
@@ -291,6 +414,8 @@ describe("init --factory on the Orchestrate engine", () => {
       assert.ok(files.includes(f), f);
     }
     assert.match(res.text, /factory setup --engine orchestrate/);
+    // The Threat pack too: the engine refuses the security Stage without it (#804).
+    for (const path of PACK) assert.equal(read(dir, path), STARTERS[path], path);
   });
 
   it("writes exactly the Workflow engine's files less the Callers", async () => {

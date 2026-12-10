@@ -14,6 +14,9 @@
 //   factory-required-context  no required status check named `factory/*`
 //   factory-kill-switch       reports the Kill switch; never fails
 //   factory-cap-override      reports the owner's Daily cap override; never fails
+//   factory-threat-pack      the Threat pack (`security/threat-model.md`, `security/findings-ledger.md`)
+//                             is on the trusted branch, read through the API; without it the security
+//                             Stage is refused (`needs threat pack`) and the task pauses
 //   factory-sink              reports the optional Run Record sink and its token; a warning at worst,
 //                             and it says so when the token's secret could not be read
 
@@ -29,6 +32,7 @@ import { APP_PERMISSIONS } from "../setup/app.mjs";
 import { isSinkRepo, SINK_DOCS, SINK_TOKEN, SINK_VARIABLE } from "../setup/sink.mjs";
 import { BRANCH_POLICIES_JQ, listsBranch } from "../setup/reads.mjs";
 import { SETUP_LABELS } from "../setup/labels.mjs";
+import { threatPackFix, threatPackStatus } from "../security/threat-pack.mjs";
 import { orchestrateLocalChecks } from "./orchestrate.mjs";
 import {
   APP_SECRET,
@@ -48,6 +52,7 @@ export const FACTORY_LOCAL_CHECKS = Object.freeze([
   ["factory-required-context", "No ruleset requires a factory/* check"],
   ["factory-kill-switch", "Kill switch (reported, never failed)"],
   ["factory-cap-override", "Daily cap override (reported, never failed)"],
+  ["factory-threat-pack", "Threat pack is on the trusted branch"],
   ["factory-sink", "Run Record sink and token (reported, never failed)"],
 ]);
 const TITLE = Object.fromEntries(FACTORY_LOCAL_CHECKS);
@@ -447,6 +452,37 @@ function checkRequiredContext({ github, repo, rulesets, defaultBranch }) {
   );
 }
 
+function checkThreatPack({ github, repo, defaultBranch, engine, callers }) {
+  const status = threatPackStatus({ github, repo, defaultBranch, engine, callers });
+  if (!status.applies) {
+    return make(
+      "factory-threat-pack",
+      "skip",
+      "No Caller job runs the security Stage with factory: true, so no Threat pack is needed.",
+    );
+  }
+  if ("unknown" in status) {
+    return make(
+      "factory-threat-pack",
+      "skip",
+      `Could not read the Threat pack on ${status.branch}, so it was not checked (${status.unknown}).`,
+    );
+  }
+  if (status.missing.length) {
+    return make(
+      "factory-threat-pack",
+      "fail",
+      `The Threat pack is not on ${status.branch}: the security Stage is refused ("needs threat pack") and the task pauses.`,
+      { details: [...status.missing, threatPackFix(status.branch)] },
+    );
+  }
+  return make(
+    "factory-threat-pack",
+    "pass",
+    `${status.paths.join(" and ")} are on ${status.branch}.`,
+  );
+}
+
 function reportKillSwitch({ github, repo, ownerType }) {
   const value = readMode(github, repo, ownerType, KILL_SWITCH);
   if (value === null) {
@@ -585,7 +621,7 @@ function reportSink({ github, repo, ownerType, engine }) {
 
 /**
  * The Factory's local checks. `guard(id, run, title)` turns a throw into a failed check.
- * @param {{ github: object, runner: Function, cwd: string, info: { repo: string, owner: string, ownerType: string, host?: string|null, defaultBranch: string }, engine: "workflow"|"orchestrate", guard: Function, now?: () => number, env?: Record<string, string|undefined> }} input
+ * @param {{ github: object, runner: Function, cwd: string, info: { repo: string, owner: string, ownerType: string, host?: string|null, defaultBranch: string }, engine: "workflow"|"orchestrate", guard: Function, now?: () => number, env?: Record<string, string|undefined>, callers?: any[] }} input
  */
 export function factoryLocalChecks({
   github,
@@ -596,10 +632,23 @@ export function factoryLocalChecks({
   guard,
   now = Date.now,
   env = process.env,
+  callers = [],
 }) {
   const { repo, owner, ownerType, defaultBranch } = info;
   const host = info.host ?? null;
-  const base = { github, runner, cwd, repo, owner, ownerType, host, engine, now, defaultBranch };
+  const base = {
+    github,
+    runner,
+    cwd,
+    repo,
+    owner,
+    ownerType,
+    host,
+    engine,
+    now,
+    defaultBranch,
+    callers,
+  };
   let rulesets = null;
   let rulesetError = null;
   try {
@@ -623,6 +672,7 @@ export function factoryLocalChecks({
       : skip("factory-required-context", rulesetError),
     g("factory-kill-switch", () => reportKillSwitch(base)),
     g("factory-cap-override", () => reportCapOverride(base)),
+    g("factory-threat-pack", () => checkThreatPack(base)),
     g("factory-sink", () => reportSink(base)),
     ...(engine === "orchestrate" ? orchestrateLocalChecks({ runner, cwd, info, guard, env }) : []),
   ];

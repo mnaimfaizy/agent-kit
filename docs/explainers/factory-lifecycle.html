@@ -1598,7 +1598,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
             <li>That config is Phase 0 or 1; the Kill switch, which this page cannot read, decides which. <p class="refs">Refs: <code>cli/src/factory/report/rollout.mjs:16-18</code>, <code>cli/src/factory/report/rollout.mjs:54-64</code>, <code>.github/factory/config.json:4</code>, <code>.github/factory/config.json:52</code></p></li>
             <li>A config with neither key (the code defaults <code>high</code> and <code>off</code>) matches no phase, because no phase has <code>merge.mode</code> <code>off</code>. <p class="refs">Refs: <code>cli/src/factory/report/rollout.mjs:16-36</code>, <code>cli/src/factory/sweep/states.mjs:58</code>, <code>cli/src/factory/sweep/states.mjs:60</code></p></li>
             <li>The Dispatcher's cron is <code>*/15 * * * *</code> in agent-kit's workflow and in the example. <p class="refs">Refs: <code>.github/workflows/factory-dispatcher.yml:20-21</code>, <code>examples/factory/factory-dispatcher.yml:19-20</code></p></li>
-            <li><code>agent-kit doctor</code> checks the Factory's files and setup, and <code>factory setup</code> ends with a read-only "Still to set" list of missing Stage credentials. <p class="refs">Refs: <code>cli/src/factory/setup/still-to-set.mjs:27</code>, <code>cli/src/factory/setup/still-to-set.mjs:1-10</code></p></li>
+            <li><code>agent-kit doctor</code> checks the Factory's files and setup, and <code>factory setup</code> ends with a read-only "Still to set" list of missing Stage credentials. <p class="refs">Refs: <code>cli/src/factory/setup/still-to-set.mjs:28</code>, <code>cli/src/factory/setup/still-to-set.mjs:1-10</code></p></li>
           </ul>
         </div>
       </section>
@@ -4282,7 +4282,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "// The \"still to set\" list (#681): for each Factory Stage, the model credential its resolved harness",
    "end": "// handles a key's value. A login that cannot list secrets is said so, never guessed at."
   },
-  "cli/src/factory/setup/still-to-set.mjs:27": {
+  "cli/src/factory/setup/still-to-set.mjs:28": {
    "file": "cli/src/factory/setup/still-to-set.mjs",
    "start": "const HEADING = \"Still to set\";"
   },

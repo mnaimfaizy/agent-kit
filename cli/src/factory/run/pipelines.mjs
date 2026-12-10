@@ -337,13 +337,14 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
       return held();
     }
     const trusted = (path) => ctx.readTrusted(path);
-    // The Threat pack is the Consumer's own, so `init` never writes it: a miss names it, not init.
+    // The Threat pack is the Consumer's data: `init --factory` writes starters once and never overwrites
+    // them, and doctor's `factory-threat-pack` check reads them, so a miss names the files.
     const pack = (path) => {
       try {
         return trusted(path);
       } catch {
         const missing = new Error(
-          `the Threat pack is not on the default branch: ${THREAT_MODEL} and ${FINDINGS_LEDGER} are the repository's own files; set them up as the security audit's setup describes (docs/factory/security.md)`,
+          `the Threat pack is not on the default branch: ${THREAT_MODEL} and ${FINDINGS_LEDGER} are the repository's own files; \`agent-kit init --factory\` writes starters, so commit them to the default branch (agent-kit doctor's factory-threat-pack check reads them; docs/factory/security.md)`,
         );
         // Only this miss is a refusal (#684); every other brief failure stays a plain hold.
         missing.threatPack = true;

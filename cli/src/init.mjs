@@ -32,6 +32,7 @@ import {
   uncommittedChanges,
 } from "./local-writes.mjs";
 import { runFactoryInit } from "./factory/init/index.mjs";
+import { fillInLine, keptLine } from "./factory/security/threat-pack.mjs";
 import { caseCollisions, checkSafePath, fileDirConflicts } from "./safe-paths.mjs";
 import { defaultSkillsFor, parseSkillsFor } from "./skill-links.mjs";
 import { CLI_VERSION, isReleaseTag } from "./tags.mjs";
@@ -706,7 +707,7 @@ export function planInit({ runner, root, snap, answers, force }) {
     throw new Refusal(`${fileDir[0][0]} would be both a file and a folder (${fileDir[0][1]}).`);
   }
   if (kept.length) {
-    notes.push(`Kept the existing Threat pack file(s), which are yours: ${kept.join(", ")}.`);
+    notes.push(keptLine(kept));
   }
   if (unchanged.length) {
     notes.push(`Left as they are (they already match ${tag}): ${unchanged.join(", ")}.`);
@@ -1021,9 +1022,7 @@ export async function runInit({
     }
     if (plan.writes.some((w) => w.path === `${answers.threatPackDir}/threat-model.md`)) {
       out("");
-      out(
-        `Fill in ${answers.threatPackDir}/threat-model.md before the first audit; it is a skeleton.`,
-      );
+      out(fillInLine(`${answers.threatPackDir}/threat-model.md`));
     }
 
     out("");

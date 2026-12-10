@@ -19,11 +19,13 @@ import { command, sanitizeLine } from "../../checks/result.mjs";
 import { askYesNo } from "../../prompt.mjs";
 import { CONTROL_MARKER, RULESET_PATH } from "../init/blueprint.mjs";
 import { openKitTag } from "../../kit-tag.mjs";
+import { firstLine } from "../../exec.mjs";
+import { createGitHub } from "../../github.mjs";
 import { installUrl, runManifestFlow } from "./app.mjs";
 import { SETUP_LABELS } from "./labels.mjs";
 import * as read from "./reads.mjs";
 import { secretPrompt } from "./secret-prompt.mjs";
-import { ORCHESTRATE_STILL_TO_SET, stillToSet } from "./still-to-set.mjs";
+import { ORCHESTRATE_STILL_TO_SET, stillToSet, threatPackLines } from "./still-to-set.mjs";
 import {
   isSinkRepo,
   isTokenShaped,
@@ -595,8 +597,26 @@ export async function runFactorySetup({
   function stillToSetStep() {
     out("");
     let lines;
-    if (engine === "orchestrate") lines = ORCHESTRATE_STILL_TO_SET;
-    else {
+    if (engine === "orchestrate") {
+      lines = ORCHESTRATE_STILL_TO_SET;
+      try {
+        lines = [
+          ...lines,
+          ...threatPackLines({
+            github: createGitHub(runner, { cwd, hostname: info.host ?? null }),
+            repo: info.repo,
+            defaultBranch: info.defaultBranch,
+            engine,
+            callers: [],
+          }),
+        ];
+      } catch (e) {
+        lines = [
+          ...lines,
+          `  security: not checked: the Threat pack was not read (${firstLine(e.message)})`,
+        ];
+      }
+    } else {
       try {
         lines = stillToSet({ runner, cwd, info, env, openTag });
       } catch (e) {

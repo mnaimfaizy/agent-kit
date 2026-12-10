@@ -24,8 +24,7 @@ export const AUDIT_PROMPT = ".github/security-audit/prompt.md";
 export const AUDIT_TRUSTED_READS = Object.freeze([AUDIT_SKILL, AUDIT_REPORT_FORMAT, AUDIT_PROMPT]);
 
 /** The Consumer's Threat pack, read from the default branch too (the Factory Caller's paths). */
-export const THREAT_MODEL = "security/threat-model.md";
-export const FINDINGS_LEDGER = "security/findings-ledger.md";
+export { FINDINGS_LEDGER, THREAT_MODEL } from "./threat-pack.mjs";
 
 const MODEL_PATTERN = /^[A-Za-z0-9][\]A-Za-z0-9._:@/[-]*$/;
 const OTHER_PROVIDER = {

@@ -251,6 +251,90 @@ const rulesetWith = (edit) => {
   return JSON.stringify(base);
 };
 
+const PACK = (name, ref = "main") => `repos/acme/app/contents/security/${name}.md?ref=${ref}`;
+
+describe("the Threat pack check (#804)", () => {
+  it("fails and names both files when neither is on the trusted branch, with the way out", async () => {
+    const dir = makeConsumer(tmp);
+    const routes = {
+      ...goodRoutes(),
+      [PACK("threat-model")]: { http: 404 },
+      [PACK("findings-ledger")]: { http: 404 },
+    };
+    const r = await check("factory-threat-pack", { routes }, dir);
+    assert.equal(r.status, "FAIL", r.text);
+    assert.equal(r.code, 1);
+    assert.match(r.text, /security\/threat-model\.md/);
+    assert.match(r.text, /security\/findings-ledger\.md/);
+    assert.match(r.text, /needs threat pack/);
+    assert.match(r.text, /agent-kit init --factory writes starters/);
+  });
+
+  it("fails when only the findings ledger is missing, and names only it", async () => {
+    const dir = makeConsumer(tmp);
+    const routes = { ...goodRoutes(), [PACK("findings-ledger")]: { http: 404 } };
+    const r = await check("factory-threat-pack", { routes }, dir);
+    assert.equal(r.status, "FAIL", r.text);
+    assert.match(r.text, /findings-ledger\.md/);
+    assert.doesNotMatch(r.text.replace(/.*Threat pack is on.*/g, ""), /threat-model\.md\n/);
+  });
+
+  it("fails on a folder where a file should be", async () => {
+    const dir = makeConsumer(tmp);
+    const routes = { ...goodRoutes(), [PACK("threat-model")]: JSON.stringify([{ type: "file" }]) };
+    const r = await check("factory-threat-pack", { routes }, dir);
+    assert.equal(r.status, "FAIL", r.text);
+  });
+
+  it("skips, and does not fail, when the read is refused (a 403 is not 'missing')", async () => {
+    const dir = makeConsumer(tmp);
+    const routes = { ...goodRoutes(), [PACK("threat-model")]: { http: 403 } };
+    const r = await check("factory-threat-pack", { routes }, dir);
+    assert.equal(r.status, "SKIP", r.text);
+    assert.match(r.text, /Could not read the Threat pack on main/);
+  });
+
+  it("is not needed when no Caller job runs the security Stage with factory: true", async () => {
+    const dir = makeConsumer(tmp, {
+      files: {
+        ".github/workflows/factory-security.yml": callerText("security").replace(
+          /^(\s+)factory: true/m,
+          "$1factory: false",
+        ),
+      },
+    });
+    const r = await doctor(dir, {
+      routes: { ...goodRoutes(), [PACK("threat-model")]: { http: 404 } },
+    });
+    assert.equal(statusOf(r.text, titleOf("factory-threat-pack")), "SKIP", r.text);
+  });
+
+  it("reads the Caller's trusted_branch, not the default branch", async () => {
+    const dir = makeConsumer(tmp, {
+      files: {
+        ".github/workflows/factory-security.yml": callerText("security").replace(
+          /(\n\s*)findings_ledger_path:([^\n]*)/,
+          "$1findings_ledger_path:$2$1trusted_branch: release",
+        ),
+      },
+    });
+    // On main both are there; on release the ledger is not.
+    const routes = {
+      ...goodRoutes(),
+      [PACK("threat-model", "release")]: JSON.stringify({ type: "file" }),
+    };
+    const r = await check("factory-threat-pack", { routes }, dir);
+    assert.equal(r.status, "FAIL", r.text);
+    assert.match(r.text, /not on release/);
+  });
+
+  it("is listed as skipped in CI mode, with the other local checks", async () => {
+    const dir = makeConsumer(tmp);
+    const { text } = await doctor(dir, { ci: true });
+    assert.equal(statusOf(text, titleOf("factory-threat-pack")), "SKIP");
+  });
+});
+
 describe("local checks (an admin gh login)", () => {
   const cases = {
     "factory-labels": {
@@ -295,6 +379,10 @@ describe("local checks (an admin gh login)", () => {
         ),
       },
       failText: /requires factory\/qa/,
+    },
+    "factory-threat-pack": {
+      fail: { "repos/acme/app/contents/security/threat-model.md?ref=main": { http: 404 } },
+      failText: /Threat pack is not on main[^\n]*\n[^\n]*security\/threat-model\.md/,
     },
   };
   for (const [id, c] of Object.entries(cases)) {
@@ -784,6 +872,11 @@ describe("the Orchestrate engine's own checks", () => {
     });
     return { text: out.join("\n"), code, asToken, calls: base.calls };
   }
+
+  it("checks the Threat pack on the Orchestrate engine, which has no security Caller (#804)", async () => {
+    const { text } = await orchestrate();
+    assert.equal(statusOf(text, titleOf("factory-threat-pack")), "PASS", text);
+  });
 
   it("passes a fine-grained token that reaches this repository only and reads what the engine reads", async () => {
     const { text, asToken } = await orchestrate();

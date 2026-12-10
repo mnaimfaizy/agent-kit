@@ -630,7 +630,7 @@
       "start": "// The \"still to set\" list (#681): for each Factory Stage, the model credential its resolved harness",
       "end": "// handles a key's value. A login that cannot list secrets is said so, never guessed at."
     },
-    "cli/src/factory/setup/still-to-set.mjs:27": {
+    "cli/src/factory/setup/still-to-set.mjs:28": {
       "file": "cli/src/factory/setup/still-to-set.mjs",
       "start": "const HEADING = \"Still to set\";"
     },
