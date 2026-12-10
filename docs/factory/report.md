@@ -81,7 +81,7 @@ The tracker does not say when Phase 1 began, so the window `--since` stands in f
 
 ## The `--json` shape
 
-`schema` is `factory-report/1`. A field is added only with a new schema version; a reader of `/1` can rely on every key below, in this order. A rate with nothing under it is `null`, never `0`. Times are ISO 8601 UTC; durations are whole seconds.
+`schema` is `factory-report/1`. A key may be added within `/1`; a key is removed or changes meaning only with a new schema version. A reader of `/1` can rely on every key below. A rate with nothing under it is `null`, never `0`. Times are ISO 8601 UTC; durations are whole seconds.
 
 ```json
 {
