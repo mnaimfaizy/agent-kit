@@ -321,3 +321,10 @@ def test_nothing_is_marked_fixed_otherwise() -> None:
 def test_the_publisher_is_told_only_a_fixed_verdict() -> None:
     env = step("Publish draft GHSA (required private delivery)")["env"]
     assert env["SECURITY_AUDIT_FIXED"] == "${{ steps.classify.outputs.result == 'fixed' }}"
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    print("security-fix-workflow-contract tests passed")
