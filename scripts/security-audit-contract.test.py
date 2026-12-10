@@ -175,6 +175,10 @@ def test_agent_kits_own_repository_makes_a_proving_run_below_tried(tmp_path: Pat
     for harness in ("opencode", "cursor"):
         result, output = run_check(tmp_path, harness, kit=True)
         assert result.returncode == 1 and output == f"refused=harness:{harness}\n", result.stdout
+        # The run is a Proving run already, so the message cannot ask for one.
+        assert "only as a Proving run" not in result.stdout, result.stdout
+        if harness == "opencode":
+            assert "opencode runs the Deep scan alone" in result.stdout, result.stdout
 
 
 def test_a_claude_code_audit_has_the_delivery_and_limits_of_a_codex_one(tmp_path: Path) -> None:

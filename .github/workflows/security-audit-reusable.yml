@@ -278,9 +278,12 @@ jobs:
             opencode) display="opencode" level=documented ;;
             *) refused "Custom harness refused" "This workflow runs no Custom harness." ;;
           esac
-          # opencode runs the Deep scan alone, so not even a Proving run.
-          if [ "$level" = documented ] && { [ "${KIT_REPOSITORY:-false}" != true ] || [ "$harness" = opencode ]; }; then
+          if [ "$level" = documented ] && [ "${KIT_REPOSITORY:-false}" != true ]; then
             refused "Support Level below tried" "$display on the security-audit Stage is at Support Level documented, below tried, and a security Stage runs there only as a Proving run."
+          fi
+          # Not even a Proving run.
+          if [ "$harness" = opencode ]; then
+            refused "Support Level below tried" "opencode runs the Deep scan alone, so the security audit does not run it."
           fi
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"

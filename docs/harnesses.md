@@ -6,7 +6,7 @@ For `agent-kit stage` workspaces, the Launcher excludes the branch's `.agents/sk
 
 ## Which harness runs each Stage
 
-A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`cli/harnesses.json`](#harnessesjson)); its workflow refuses any other. Every harness but `claude-code` runs through Agent-kit's Launcher ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)); `claude-code` runs on `claude-code-action`, except on the Deep scan, the static security audit, in the kit's own repository and in the Factory's review Stage, where it runs through the Launcher too. Each Stage links to its Launcher path; [Cursor CLI](#cursor-cli) runs there in a weaker form of the Guards.
+A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`cli/harnesses.json`](#harnessesjson)); its workflow refuses any other. A security Stage also refuses a wired harness below [`tried`](#support-levels), except in a Proving run. Every harness but `claude-code` runs through Agent-kit's Launcher ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)); `claude-code` runs on `claude-code-action`, except on the Deep scan, the static security audit, in the kit's own repository and in the Factory's review Stage, where it runs through the Launcher too. Each Stage links to its Launcher path; [Cursor CLI](#cursor-cli) runs there in a weaker form of the Guards.
 
 <!-- generated:stage-harnesses -->
 
