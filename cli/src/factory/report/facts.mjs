@@ -20,7 +20,7 @@ import { parseReleaseComment } from "../claims/release.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { parseGateComment } from "../gate/comment.mjs";
 import { latestPlan } from "../plan/comment.mjs";
-import { parseClaim } from "../sweep/markers.mjs";
+import { parseClaim, parseConflictNote } from "../sweep/markers.mjs";
 
 export const TIERS = Object.freeze(["low", "medium", "high"]);
 /** A task that never had a valid plan has no Risk tier. */
@@ -150,6 +150,15 @@ function runsOf(issue, ctx, size) {
   };
 }
 
+/** How many heads of a task conflicted: the engine's unedited conflict notes, once per head. */
+function conflictsOf(issue, ctx) {
+  const heads = (issue.comments ?? [])
+    .filter((c) => ctx.isEngine(c.author) && !c.editedAt)
+    .map((c) => parseConflictNote(c.body)?.head)
+    .filter(Boolean);
+  return new Set(heads).size;
+}
+
 /**
  * The facts of one terminal task.
  * @param {object} issue
@@ -206,6 +215,7 @@ export function taskFacts(issue, ctx) {
     stageRuns: runs.runs,
     tokensMissing: runs.missing,
     tokensEdited: runs.edited,
+    conflicts: conflictsOf(issue, ctx),
   };
 }
 

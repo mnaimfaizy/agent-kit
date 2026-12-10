@@ -6593,6 +6593,15 @@ function runsOf(issue, ctx, size) {
   };
 }
 
+/** How many heads of a task conflicted: the engine's unedited conflict notes, once per head. */
+function conflictsOf(issue, ctx) {
+  const heads = (issue.comments ?? [])
+    .filter((c) => ctx.isEngine(c.author) && !c.editedAt)
+    .map((c) => parseConflictNote(c.body)?.head)
+    .filter(Boolean);
+  return new Set(heads).size;
+}
+
 /**
  * The facts of one terminal task.
  * @param {object} issue
@@ -6649,6 +6658,7 @@ function taskFacts(issue, ctx) {
     stageRuns: runs.runs,
     tokensMissing: runs.missing,
     tokensEdited: runs.edited,
+    conflicts: conflictsOf(issue, ctx),
   };
 }
 

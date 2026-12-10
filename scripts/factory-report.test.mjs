@@ -193,6 +193,7 @@ test("--json has a stable shape", () => {
     "tiers",
     "merge_paths",
     "token_totals",
+    "conflicts",
     "rollout",
     "gate",
     "warnings",
@@ -772,4 +773,58 @@ test("an Orchestrate-engine task's Stage runs count: one build is first pass, it
     { repo: "o/r", identity: BOT, now: Date.parse(fx.now), days: 30 },
   );
   assert.equal(untrusted.token_totals.stage_runs, 0);
+});
+
+/** The metrics fixture with conflict notes added: `[issue, head letter, extra comment fields]`. */
+const withConflicts = (notes) => {
+  const fx = structuredClone(load("metrics-by-tier-and-path"));
+  notes.forEach(([number, head, extra = {}], i) => {
+    fx.read.issues
+      .find((issue) => issue.number === number)
+      .comments.push({
+        id: 9000 + i,
+        author: BOT,
+        body: `<!-- factory:note v=1 reason=conflict head=${head.repeat(40)} base=${"f".repeat(40)} -->\ntext`,
+        createdAt: "2026-11-20T00:00:00Z",
+        editedAt: null,
+        ...extra,
+      });
+  });
+  return fx;
+};
+
+test("conflicts are counted from the tracker's notes, once per head, overall and per Risk tier (#827)", () => {
+  const r = report(
+    withConflicts([
+      [1, "a"],
+      [1, "b"],
+      // The same head noted twice (two sweeps at once) is one conflict.
+      [1, "b"],
+      [4, "c"],
+      // Closed outside the window: not counted.
+      [5, "d"],
+    ]),
+  );
+  assert.deepEqual(r.conflicts, {
+    total: 3,
+    tasks: 2,
+    tiers: {
+      low: { total: 2, tasks: 1 },
+      medium: { total: 0, tasks: 0 },
+      high: { total: 1, tasks: 1 },
+      unplanned: { total: 0, tasks: 0 },
+    },
+  });
+  assert.match(renderText(r), /^Conflicts: 3, on 2 of 5 terminal tasks \(low 2, high 1\)\.$/m);
+});
+
+test("a conflict note that someone else wrote or edited is not counted (#827)", () => {
+  const r = report(
+    withConflicts([
+      [1, "a", { author: "mallory" }],
+      [2, "b", { editedAt: "2026-11-21T00:00:00Z" }],
+    ]),
+  );
+  assert.equal(r.conflicts.total, 0);
+  assert.match(renderText(r), /^Conflicts: 0, on 0 of 5 terminal tasks\.$/m);
 });

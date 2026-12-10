@@ -74,6 +74,15 @@ export function renderText(report) {
     "",
   );
 
+  const c = report.conflicts;
+  const byTier = Object.entries(c.tiers)
+    .filter(([, n]) => n.total)
+    .map(([tier, n]) => `${tier} ${n.total}`);
+  out.push(
+    `Conflicts: ${c.total}, on ${c.tasks} of ${report.overall.terminal} terminal tasks${byTier.length ? ` (${byTier.join(", ")})` : ""}.`,
+    "",
+  );
+
   const r = report.rollout;
   if (r.problems?.length) {
     out.push(`Rollout phase: unknown (${r.problems.join("; ")}).`);

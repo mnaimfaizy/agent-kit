@@ -59,6 +59,12 @@ To leave the trip, a person with write access edits that comment and changes `st
 
 A clearing by the engine, by someone without write access, or one the gate could not check leaves the trip standing. A newer revert or regression than the marker's `at` trips the gate again, whatever the old marker says. Any read the gate cannot make (the control issue, the evidence, who has write access) leaves it acting as `shadow`: it fails closed.
 
+## A conflicted head
+
+The sweep reads `mergeable` before the gate too: it starts no review, QA or security Stage on a head that conflicts, or whose mergeability GitHub has not worked out yet ([the Dispatcher](dispatcher.md#a-conflicted-pull-request-head)). So the gate meets a conflict only when it appears after those Stages passed, usually because another pull request merged first.
+
+At the gate a behind branch that conflicts holds as `behind with a conflict`, as before, and the sweep also notes it on the issue, once per head: `<!-- factory:note v=1 reason=conflict head=<sha> base=<sha> -->`. The gate comment is edited over by a later sweep; the note stays, and [`factory report`](report.md#conflicts) counts it. A branch that is behind with no conflict is [updated](#update-and-carry-over) and nothing is noted.
+
 ## The comment
 
 One comment per pull request, found by `<!-- factory:gate v=1 head=<sha> ... -->` among the engine's own comments, edited in place, and not written again when its text is unchanged.

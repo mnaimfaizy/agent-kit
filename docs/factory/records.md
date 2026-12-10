@@ -39,6 +39,26 @@ Every Factory Stage run on the Workflow engine leaves one `run-record/2` in the 
 
 The safe-field check (`checkRecord` in `skills/orchestrate/records.mjs`) takes exactly these fields and refuses any other: a cost, a tool-call count, a transcript or any text. A `run-record/2` record is checked against the Stage schema; every other record against `run-record/1`, as before.
 
+## The `conflict` Run Event
+
+A **Run Event** is one timestamped, structured entry for one step of a run, written as it happens by whoever did it ([glossary](../../GLOSSARY.md)). The sweep writes one kind: `conflict`, when it posts the [conflict note](dispatcher.md#a-conflicted-pull-request-head) for a pull request head. Both engines write it, to the sweep's output, as `run-event:` followed by the event:
+
+```text
+run-event: {"at":"2026-12-10T10:00:00Z","kind":"conflict","actor":"factory","task":7,"pr":9,"head":"<40-hex sha>","base":"<40-hex sha>"}
+```
+
+| Field   | Holds                                                |
+| ------- | ---------------------------------------------------- |
+| `at`    | when the note was posted, ISO 8601 UTC               |
+| `kind`  | `conflict`                                           |
+| `actor` | `factory`                                            |
+| `task`  | the issue number                                     |
+| `pr`    | the pull request number                              |
+| `head`  | the pull request head that conflicts                 |
+| `base`  | the base branch's tip when the conflict was detected |
+
+It holds only these, never text from the tracker, and `checkRunEvent` (`cli/src/factory/records/event.mjs`) refuses anything else. A note that could not be posted writes no event. It is not sent to the Sink and is no part of a Run Record: it lasts as long as the Actions log or the engine's output. The record that lasts is the note on the issue, which [`factory report`](report.md#conflicts) counts ([ADR 0044](../adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)).
+
 ## The record job
 
 Each Stage Caller (`factory-{plan,build,review,qa,security}.yml`, and its copy in `examples/factory/`) ends with a `record` job:
@@ -70,11 +90,12 @@ The Orchestrate engine writes the same record itself at every Stage run's teardo
 
 ## Where it lives
 
-| Part                                           | File                                                                                                                                                                                |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The record, its path and its check, pure       | `cli/src/factory/records/record.mjs`                                                                                                                                                |
-| The create-only Sink write                     | `cli/src/factory/records/sink.mjs`                                                                                                                                                  |
-| The job's command and summary                  | `cli/src/factory/records/main.mjs`                                                                                                                                                  |
-| The safe-field check and `run-record/2` schema | `skills/orchestrate/records.mjs`                                                                                                                                                    |
-| The Stage runs panel                           | `skills/orchestrate/pages/dashboard.mjs`                                                                                                                                            |
-| Tests                                          | `scripts/factory-record.test.mjs`, `scripts/factory-record-workflow-contract.test.py`, `tests/skills/orchestrate/records.test.mjs`, fixtures in `scripts/fixtures/factory/records/` |
+| Part                                           | File                                                                                                                                                                                                                         |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The record, its path and its check, pure       | `cli/src/factory/records/record.mjs`                                                                                                                                                                                         |
+| The `conflict` Run Event and its check, pure   | `cli/src/factory/records/event.mjs`                                                                                                                                                                                          |
+| The create-only Sink write                     | `cli/src/factory/records/sink.mjs`                                                                                                                                                                                           |
+| The job's command and summary                  | `cli/src/factory/records/main.mjs`                                                                                                                                                                                           |
+| The safe-field check and `run-record/2` schema | `skills/orchestrate/records.mjs`                                                                                                                                                                                             |
+| The Stage runs panel                           | `skills/orchestrate/pages/dashboard.mjs`                                                                                                                                                                                     |
+| Tests                                          | `scripts/factory-record.test.mjs`, `scripts/factory-record-event.test.mjs`, `scripts/factory-record-workflow-contract.test.py`, `tests/skills/orchestrate/records.test.mjs`, fixtures in `scripts/fixtures/factory/records/` |
