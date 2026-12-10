@@ -306,6 +306,11 @@ min, scan 30 min, 100 turns, 5000000 tokens):
                           from the default branch).
   --untracked             Copy untracked files in too, such as a
                           scanner's output.
+  --bundle <file>         Ask for the Fix pass of a pr audit, and write
+                          its patch, a git bundle, to this new file. It
+                          runs only on a harness with a recorded Fix pass,
+                          or as a Proving run, and only when a finding is
+                          Introduced and every finding is placed.
 Exit codes: 0 the harness exited cleanly and left a valid result, 1
 refused or failed, 2 usage error, 3 a limit stopped the run.
 

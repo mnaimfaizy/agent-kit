@@ -71,7 +71,7 @@ export const stoppedNote = () => "so nothing of it is to be published";
 export const PROMPT = `Read the implement brief at ${BRIEF_PATH} and follow it exactly. Commit your work with git in ${WORKSPACE} and write the pull request's title and body as JSON to the result path the brief names.\n`;
 
 /** The commit identity the sandbox's repository is set to. */
-const IDENTITY = Object.freeze({
+export const IDENTITY = Object.freeze({
   name: "github-actions[bot]",
   email: "41898282+github-actions[bot]@users.noreply.github.com",
 });

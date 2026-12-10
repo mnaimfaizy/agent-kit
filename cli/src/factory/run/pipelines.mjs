@@ -19,8 +19,8 @@
 //             build/factory.mjs: a Snapshot, an Outbox, sibling sandboxes for Delegations.
 //
 
-import { mkdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { join, posix } from "node:path";
 
 import { STAGE_WIRED_HARNESSES, stageHarness } from "./secrets.mjs";
 import { createBuildHost } from "../build/host.mjs";
@@ -59,6 +59,7 @@ import {
   resolveAuditSettings,
 } from "../security/audit.mjs";
 import { runSecurityCheck, runSecurityStart, runSecurityTarget } from "../security/command.mjs";
+import { loadFixVerdict } from "../security/fix-verdict.mjs";
 
 /** The trusted steps by name; a test hands `createPipelines` others. */
 export const COMMANDS = Object.freeze({
@@ -284,7 +285,8 @@ const readText = (ctx, path) => {
  * security-check (the equivalents of the reusable's job result and `result` output), or
  * `{ cancelled: true }`. Anything that goes wrong holds: the verdict is `success` and `clean`
  * only for an audit the Launcher completed, whose report was filed as a draft advisory and
- * holds no finding.
+ * holds no finding the pull request introduced. `fixed` and `suggest` (ADR 0055) leave the
+ * patch in the run's folder; nothing here pushes it.
  */
 async function audit(ctx, commands, args) {
   const done = await onHead(ctx, args.sha, (co) => auditOn(ctx, commands, args, co));
@@ -328,6 +330,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const sessionPath = join(dir, "security-audit-session.md");
   const logPath = join(dir, "security-audit-cli.log");
   const usagePath = join(dir, "usage.json");
+  const patchPath = join(dir, "security-fix.bundle");
   let trustedRef;
   try {
     // The Launcher copies the checkout's commit in: it is the audit only when it is the pull request's head.
@@ -399,6 +402,11 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     );
   }
 
+  // The verdict on a Fix pass's patch (ADR 0055). With it the Launcher is asked for one,
+  // which it runs only on a harness whose proving run is cited.
+  const verdict = await loadFixVerdict((path) => ctx.readTrusted(path), dir);
+  // The Launcher writes new files only, and an earlier try's patch is never this one's.
+  rmSync(patchPath, { force: true });
   const code = await ctx.launch({
     stage: "audit",
     cwd: co.cwd,
@@ -410,6 +418,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     transcriptPath: sessionPath,
     errorLogPath: logPath,
     usagePath,
+    ...(verdict ? { bundlePath: patchPath } : {}),
     trustedRef,
     limitFlags: limitFlagsOf(limits.outputs.flags),
     signal: ctx.signal,
@@ -431,11 +440,24 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const report = code === 0 ? left : null;
   if (code !== 0 && left) session += `\n\n--- the report the incomplete run left ---\n\n${left}`;
 
+  const judged =
+    verdict && report !== null
+      ? verdict({
+          report,
+          ledger: FINDINGS_LEDGER,
+          threatModel: THREAT_MODEL,
+          power: [posix.dirname(AUDIT_SKILL), AUDIT_PROMPT],
+          cwd: co.cwd,
+          head: sha,
+          bundle: patchPath,
+        })
+      : null;
   const filed = advisoryPayload({
     repo: ctx.repo,
     report: report ?? "",
     transcript: session,
     emptyReport: report === null,
+    fixHead: judged === "fixed" ? sha : undefined,
     now: new Date((ctx.now ?? Date.now)()),
   });
   const published = await publishAdvisory({
@@ -447,15 +469,12 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   });
   if (ctx.signal.aborted) return { cancelled: true };
   if (!published.ok) say(`the draft advisory could not be filed; the report stays in ${dir}`);
-  const clean =
-    published.ok &&
-    report !== null &&
-    code === 0 &&
-    filed.parsed.count === 0 &&
-    !filed.parsed.mismatch;
+  const completed = published.ok && report !== null && code === 0;
+  // Without the verdict, as before it: clean for no finding, held for any.
+  const word = judged ?? (filed.parsed.count === 0 ? "clean" : "held");
   return {
-    jobResult: published.ok && report !== null && code === 0 ? "success" : "failure",
-    result: clean ? "clean" : "held",
+    jobResult: completed ? "success" : "failure",
+    result: completed && !filed.parsed.mismatch ? word : "held",
     usagePath,
     launcherCode,
   };

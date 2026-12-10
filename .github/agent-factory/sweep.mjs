@@ -11748,11 +11748,11 @@ function holdStaleReport({ tracker, pr, sha, isEngine }) {
 // (`node .github/agent-factory/sweep.mjs <command>`), run by the
 // `factory-security` Caller (examples/factory/factory-security.yml). No agent
 // runs in these jobs. The audit itself runs in the Caller's `security` job, the
-// security-audit reusable with `factory: true`; its findings go to the private
-// draft advisory only. All these steps ever learn of it is the job's result and
-// one bare word, `clean` or `held`, and the status they write is the Stage
-// check (ADR 0035), whose description is exactly `passed` or
-// `held for a maintainer`.
+// security-audit reusable with `factory: true`; its finding text goes to the
+// private draft advisory only. All these steps ever learn of it is the job's
+// result and one bare word, `clean`, `held`, `fixed` or `suggest`, and the
+// status they write is the Stage check (ADR 0035), whose description is exactly
+// `passed` (on `clean` alone) or `held for a maintainer`.
 //
 //   security-target  --issue <n>
 //                    finds the open pull request of the task's newest build

@@ -1,6 +1,6 @@
 # The Factory's security Stage
 
-The security Stage audits every new head of a task's pull request, and its result becomes the `factory/security` commit status, the third **Stage check**. It runs on every tier. The audit's findings go only to a private draft advisory: the status says one of two things, and nothing public says more. Once `factory/qa` and `factory/security` both pass on the head, the Dispatcher moves `factory:checking` to `factory:ready-to-merge`, or back to `factory:building` when either fails. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0026](../adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md), [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md). The review Stage, whose pattern this follows, is in [review.md](review.md), QA in [qa.md](qa.md); the audit itself is in [security-audit.md](../security-audit.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
+The security Stage audits every new head of a task's pull request, and its result becomes the `factory/security` commit status, the third **Stage check**. It runs on every tier. The audit's finding text goes only to a private draft advisory: the status says one of two things, and nothing public says more. Once `factory/qa` and `factory/security` both pass on the head, the Dispatcher moves `factory:checking` to `factory:ready-to-merge`, or back to `factory:building` when either fails. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0026](../adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md), [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md). The review Stage, whose pattern this follows, is in [review.md](review.md), QA in [qa.md](qa.md); the audit itself is in [security-audit.md](../security-audit.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
 
 ## How a head is audited
 
@@ -8,7 +8,7 @@ The security Stage audits every new head of a task's pull request, and its resul
    - **`target`** finds the open pull request of the task's newest build Attempt (`factory/<issue>/attempt-<n>`, from this repository) and its head and base.
    - **`start`** writes `factory/security` as `pending` on that head.
    - **`security`** wraps today's audit, `security-audit-reusable.yml`, with `factory: true`, in `pr` mode on that pull request. The agent runs with no advisory token, as it always does, and a trusted step files the report as a **private draft advisory**.
-   - **`check`** runs whatever `security` did. It writes the Stage check from two things only: the audit job's result, and the reusable's `result` output, one word, `clean` or `held`.
+   - **`check`** runs whatever `security` did. It writes the Stage check from two things only: the audit job's result, and the reusable's `result` output, one word: `clean`, `held`, `fixed` or `suggest` ([what each means](../security-audit.md#the-fix-pass-on-a-pr-audit)). Only `clean` passes. `fixed` and `suggest` hold, since nothing pushes or posts a Fix pass patch yet.
    - **The harness** is `AGENT_KIT_FACTORY_SECURITY_HARNESS`, default `claude-code` on both engines. Both ignore `AGENT_KIT_SECURITY_AUDIT_HARNESS` and `AGENT_KIT_HARNESS`. The audit runs through the Launcher, which enforces its limits, on a harness at [Support Level](../harnesses.md#support-levels) `tried` or above for the static security audit: today `claude-code` and `codex`. Any other value is refused before the agent starts, and the message names `AGENT_KIT_FACTORY_SECURITY_HARNESS`. On the Orchestrate engine, set the variable in the environment of the machine running `factory run`.
 2. Every new head starts with no Stage check, because a status belongs to one commit. A fix push is audited again.
 
@@ -31,10 +31,14 @@ With `factory: true` the reusable also keeps findings out of everything else tha
 
 - It posts **no comment** with a count: the audit's status comment is off.
 - It prints **no report metadata** to the job log: not the finding count, the maximum severity, the final line the agent printed, nor the publisher script's own summary (its standard output goes to `/dev/null`; its outputs travel through `GITHUB_OUTPUT`).
-- Its `result` output is a bare verdict. It is `clean` only when the agent completed, the report was filed as a private draft advisory, the finding count is exactly `0` and the report's header matched its headings. Anything else, a count it could not read included, is `held`. The count itself is never an output.
+- Its `result` output is a bare verdict. It is `clean` only when the agent completed, the report was filed as a private draft advisory, the report's header matched its headings, and no finding is `Introduced: yes` or `unsure`: findings that were exploitable before the pull request do not hold it. With a [Fix pass](../security-audit.md#the-fix-pass-on-a-pr-audit) patch it is `fixed` or `suggest`. Anything else, a report it could not read included, is `held`. Where the verdict's files are not on the trusted commit, `clean` needs a finding count of exactly `0`. The count itself is never an output.
 - An email notice, if the Consumer turns `notify_email` on, still goes by the audit's own rules, and the Caller leaves it off.
 
 Everything else about the audit is as it is without the Factory: the same instructions, the same sandbox and the same private delivery.
+
+The Orchestrate engine gives the same verdict from the same script, read from the default branch. It does not push the patch either.
+
+On both engines the draft advisory of a `fixed` run marks nothing fixed. It carries a marker with the audited head, and the step that pushes the patch adds the mark after its push succeeds: [Marking a finding fixed](../security-audit.md#marking-a-finding-fixed).
 
 ## The trusted steps
 

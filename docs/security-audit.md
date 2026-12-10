@@ -15,6 +15,7 @@ The reusable job supports:
 - required private delivery to draft GHSA
 - optional email notification
 - one status comment on a `pr` audit, with the finding count and no finding text
+- on a `pr` audit, each finding placed as Introduced by the pull request or not, and a [Fix pass](#the-fix-pass-on-a-pr-audit) that writes a patch for the Introduced ones, on a harness that has earned it
 - advisory-token preflight before the agent runs
 - credentialed scripts staged outside the workspace and checked by digest
 - the agent in a gVisor sandbox with no network but the model proxy
@@ -44,12 +45,12 @@ The first step refuses a run it cannot make, and its message names the cause: th
 - **Support Level.** A harness runs this Stage when its pair is at [`tried`](harnesses.md#support-levels) or above: today `claude-code` and `codex`. Any other is refused in the first step, before any sandbox starts. No input makes a Proving run. Cursor CLI, opencode and a Custom harness are always refused here.
 - **Credential.** `claude-code`: `claude_code_oauth_token` or `anthropic_api_key`, the token winning when both are passed. `codex`: `openai_api_key`. The model proxy holds it outside the sandbox, and the agent holds a placeholder. A run without it fails in the first step.
 - **Model and effort.** An empty `model` is `claude-opus-5-5` on `claude-code` and `gpt-6.2-sol` on `codex`; `effort` also takes `ultra` on `codex`. Another provider's model of the Stage's own fails the run, and one inherited from `AGENT_KIT_MODEL` is dropped for the default.
-- **Sandbox.** The harness runs under gVisor with the network cut to the model proxy, checked from the host. It has a shell and may write, in a disposable copy: nothing it changes is kept, and only the report, the raw transcript and the error output come out.
+- **Sandbox.** The harness runs under gVisor with the network cut to the model proxy, checked from the host. It has a shell and may write, in a disposable copy: nothing it changes is kept, and only the report, the raw transcript, the error output and, from a [Fix pass](#the-fix-pass-on-a-pr-audit), its patch come out.
 - **What it sees.** The checked-out commit, read from git's objects, so no `.gitattributes` hides a file; a `full` audit adds the untracked files (a scanner's output, the Dependabot grounding). The harness's executable config (such as `.claude/settings.json`, or `.codex`) is left out at any depth, and its instruction files (`CLAUDE.md`, `AGENTS.md`) come from the trusted commit alone. A submodule is not copied.
 - **Limits.** Setup 10 minutes, the audit 30 minutes and 5,000,000 tokens, or 25,000,000 on a `full` audit; Claude Code also stops at its turn limit; Codex CLI has none. The token cap counts every token the model API reports, cache reads in full, and the whole conversation is sent again on each turn, so a walk of a whole repository counts far more than the files it reads. A `factory: true` run takes its limits from `factory_flags` instead, and `agent-kit stage audit` run by hand keeps 5,000,000 unless `--max-tokens` says otherwise. The job's timeout is 70 minutes, so a run that reaches its limits still has time to deliver. A run completes only when the harness exits cleanly and leaves a report that opens with `## Security audit report`. A run that does not, a limit included, files no report: the failed-run draft carries the transcript, the error output and any partial report.
 - **Transcript.** Copied raw into the draft advisory and never read: nothing of it reaches the log.
 - **Status comment.** On a `pr` audit a trusted step posts one comment (Stage, harness, run link) and edits it to the outcome, with the finding count. It carries no agent text. A `full` audit has no pull request to comment on. A comment that cannot be posted does not fail the run.
-- **Files to copy.** `.github/security-audit/status-comment.sh` must be on the trusted commit, with the rest of `.github/security-audit/` at the tag your Caller pins.
+- **Files to copy.** `.github/security-audit/status-comment.sh` must be on the trusted commit, with the rest of `.github/security-audit/` at the tag your Caller pins. A `pr` audit's [verdict](#the-fix-pass-on-a-pr-audit) also needs `.github/agent-runtime/security-fix.mjs`, `.github/agent-runtime/implement-publish.mjs` and `.github/agent-review-response/review-response.mjs` there.
 
 On your own machine, from a checkout of the commit to audit, the same command runs with a brief you give it and an accepted [sandbox runtime](#sandbox-runtimes):
 
@@ -57,7 +58,46 @@ On your own machine, from a checkout of the commit to audit, the same command ru
 npx @mnaimfaizy/agent-kit stage audit --harness claude-code --brief brief.md --result report.md
 ```
 
-It reads the credential from the environment (or `--credential-from`), refuses a GitHub token there, and writes nothing to GitHub. `--help` lists its options.
+It reads the credential from the environment (or `--credential-from`), refuses a GitHub token there, and writes nothing to GitHub. `--bundle <file>` asks for the [Fix pass](#the-fix-pass-on-a-pr-audit) and says where its patch goes. `--help` lists its options.
+
+## The Fix pass on a `pr` audit
+
+A `pr` audit places every finding: `Introduced: yes` means the pull request made it exploitable (on the head and not on the base, code it makes reachable included), `no` means it was exploitable before, and `unsure` means the agent could not tell ([ADR 0055](adr/0055-pr-mode-security-findings-are-fixed-in-the-pull-request-not-advised.md)). A finding with no such line, or two, counts as `unsure`.
+
+**The Fix pass** runs after the audit, in the same sandbox and within the same wall clock and token cap (Claude Code's turn limit applies to it afresh), and only when every Introduced finding is a plain `yes` and no finding is `unsure`. It starts from a fresh copy of the head, fixes the `yes` findings alone and writes one commit with a fixed message. Only that patch leaves the sandbox. A Fix pass that fails, reaches a limit or changes nothing leaves no patch, and the audit's report is filed as usual.
+
+**It is off for a harness** until a recorded run of the Fix pass on it is cited: a `fixPass` field linking that run, on the harness's security audit cell of the [Support Level table](harnesses.md#support-levels). None is cited yet, so in a Consumer's repository an Introduced finding holds, and the run summary says `Fix pass: off`. A Proving run has it on.
+
+**The verdict** is a trusted script's, from the report and the patch, never the agent's word. It is the reusable's `result` output on a `pr` audit:
+
+| `result`  | When                                                                                                                                                                                                                                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clean`   | The audit completed and filed its advisory, and no finding is `Introduced: yes` or `unsure`. Pre-existing findings alone are `clean`.                                                                                                                          |
+| `fixed`   | The Fix pass left a patch for the Introduced findings, and it touches ordinary paths only. Nothing in this run proves the patch closes them.                                                                                                                   |
+| `suggest` | The patch touches a power path: workflows, local actions, the kit's runtime files, a harness's config or instruction files, the audit's skill (under the folder it is linked from too) and prompt, or the threat model. Such a patch is for a person to apply. |
+| `held`    | Anything else: an `unsure` finding, an Introduced finding with no patch, a patch that touches the findings ledger or is not the one commit asked for, a report whose finding count is missing or does not add up, or a run that did not complete.              |
+
+Which paths are power paths is decided by `.github/agent-runtime/security-fix.mjs`, on top of the protected-path lists implement and Review response already use.
+
+On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day. **Nothing pushes it yet**, and nothing posts it as suggestions: both are for a later release.
+
+### Marking a finding fixed
+
+The advisory is filed before anything is pushed, so it marks no finding fixed, whatever the `result`. The mark belongs to the step that pushes the patch. On `fixed` the trusted publisher leaves that step what it needs: the draft's description opens with
+
+```
+<!-- agent-kit:security-fix-pending head=<the audited head, 40 hex> -->
+```
+
+Once its push has succeeded, and only then, the push step:
+
+1. lists the draft advisories (`GET /repos/{owner}/{repo}/security-advisories?state=draft`, with the advisories token) and takes each one whose description **starts** with that line for the head it fixed. The same text further down is the agent's report and counts for nothing;
+2. adds the line `- **Fixed:** before merge, by the Fix pass` under each `- **Introduced:** yes` line;
+3. writes the description back.
+
+A push that fails, or never happens, leaves the draft unmarked. A successful push still does not show that the patch covers every Introduced finding: `fixed` is a verdict on the patch's paths and shape, and the audit of the pushed head is what shows the findings are gone. No push step exists yet.
+
+Without the verdict's three files on the trusted commit (**Files to copy**, above), there is no Fix pass and no placing: any finding is `held`.
 
 ## Dependabot alert grounding (optional)
 
@@ -92,14 +132,14 @@ A **Verification run** re-attempts the Reproduction of known findings on your fi
 
 ## Private delivery and public-log rule
 
-- Every successful run must create a draft GHSA with full report details.
+- Every successful run must create a draft GHSA with full report details, every finding in it, Introduced or not, fixed or not.
 - The public status comment on a pull request includes counts only.
-- Logs and artifacts must not include finding bodies.
+- Logs and artifacts must not include finding bodies. The rule covers finding text: a [Fix pass](#the-fix-pass-on-a-pr-audit) patch is code, and is uploaded with a fixed commit message that names no finding.
 - The same job applies to public, private, and org repositories.
 
 ### The Factory's security Stage
 
-The reusable takes one more input, `factory`, off by default: a run without it is exactly what is described above. With `factory: true` (the [Factory's security Stage](factory/security.md) sets it) nothing public carries a finding or its count: no status comment, no report metadata (finding count, maximum severity) in the job log, and the publisher script's standard output is dropped. Findings still go to the private draft advisory. The reusable then exposes a `result` output, `clean` or `held` and never a count, which the Caller's own trusted job turns into the `factory/security` commit status. The Factory's Caller reads `AGENT_KIT_FACTORY_SECURITY_HARNESS` (default `claude-code`) and not the shared harness variables. With `factory` on it also takes `factory_flags` (the Launcher's limit flags, only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>`) and exposes `stage_code` and `stage_usage` outputs, two numbers and never a count of findings: [docs/factory/limits.md](factory/limits.md).
+The reusable takes one more input, `factory`, off by default: a run without it is exactly what is described above. With `factory: true` (the [Factory's security Stage](factory/security.md) sets it) nothing public carries a finding or its count: no status comment, no report metadata (finding count, maximum severity) in the job log, and the publisher script's standard output is dropped. Findings still go to the private draft advisory. The reusable's `result` output, a bare word and never a count, is then set in both modes (`clean` or `held` on a `full` audit; on a `pr` audit also `fixed` or `suggest`, [above](#the-fix-pass-on-a-pr-audit)), and the Caller's own trusted job turns it into the `factory/security` commit status. The Factory's Caller reads `AGENT_KIT_FACTORY_SECURITY_HARNESS` (default `claude-code`) and not the shared harness variables. With `factory` on it also takes `factory_flags` (the Launcher's limit flags, only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>`) and exposes `stage_code` and `stage_usage` outputs, two numbers and never a count of findings: [docs/factory/limits.md](factory/limits.md).
 
 ## Private/org repositories
 

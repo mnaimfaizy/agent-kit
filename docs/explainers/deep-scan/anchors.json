@@ -298,7 +298,7 @@
       "start": "/**",
       "end": "}"
     },
-    "docs/security-audit.md:250": {
+    "docs/security-audit.md:290": {
       "file": "docs/security-audit.md",
       "start": "6. **Open the model route.** A second relay, on the network the sandbox has been on since it started, forwards to the **key-injecting model proxy**, which `deep-scan` runs on your machine. It is the scan's only route to the internet that `deep-scan` opens, and the route is checked again before the agent step. The proxy forwards only `POST` to the Messages API's own paths (`/v1/messages` and `/v1/messages/count_tokens`), and only to `api.anthropic.com`; it refuses any other host, a `CONNECT` tunnel, any other path and any other method. It forwards only a request that carries the run's caller key, a random value `deep-scan` makes for each run and gives the sandboxed Claude Code in place of a real key, so another process in the sandbox that never read it cannot spend your key. It reads each request body whole (at most 32 MiB) before sending any of it, and refuses one that would make the model API act outside the sandbox: a server-side tool (any `tools` entry but a client tool with an `input_schema`), `mcp_servers`, a `container`, or content that names a URL or a file for the API to fetch. It also refuses a body field that raises the price per token, which the token cap would not bound: any `speed` (fast mode), an `inference_geo` other than `\"global\"` (US-only inference bills at 1.1x), and a `service_tier` other than `auto` or `standard_only`. It passes on only the request headers the Messages API calls of Claude Code and opencode need (`accept`, `content-type`, `anthropic-beta`, `anthropic-version`, `user-agent`, `x-app` and `x-claude-code-session-id`) and drops any other, the SDK's `x-stainless-*` telemetry and `anthropic-dangerous-direct-browser-access` among them; this `anthropic` profile is the same for every harness that calls it. It strips the `x-api-key` and `Authorization` headers the sandbox sends and inserts your real key, which lives only in `deep-scan`'s memory (on the [subscription path](#the-subscription-path-opt-in), your token, as the `Authorization: Bearer` value). Before the agent step, `docker network inspect` must still show the network isolated, and a probe must reach the model relay and nothing else; if not, the run ends before the agent step."
     },
@@ -428,47 +428,47 @@
       "start": "Optional closing section:",
       "end": "```"
     },
-    "skills/security-audit/report-format.md:59": {
+    "skills/security-audit/report-format.md:73": {
       "file": "skills/security-audit/report-format.md",
       "start": "Severity and the Medium floor are unchanged: reproduction is confidence, not severity. A reproduced Low is still dropped, and an unreproduced Medium+ finding is still reported."
     },
-    "skills/security-audit/report-format.md:61-65": {
+    "skills/security-audit/report-format.md:75-79": {
       "file": "skills/security-audit/report-format.md",
       "start": "In the header, after **Finding count**, only when a limit ended the run:",
       "end": "```"
     },
-    "skills/security-audit/report-format.md:69-75": {
+    "skills/security-audit/report-format.md:83-89": {
       "file": "skills/security-audit/report-format.md",
       "start": "Each finding gains, after **Concept id**:",
       "end": "```"
     },
-    "skills/security-audit/report-format.md:71-79": {
+    "skills/security-audit/report-format.md:85-93": {
       "file": "skills/security-audit/report-format.md",
       "start": "```markdown",
       "end": "- `not attempted`: no Observation. Put why not on the same line, for example `not attempted: no recipe entry point reaches it`."
     },
-    "skills/security-audit/report-format.md:74": {
+    "skills/security-audit/report-format.md:88": {
       "file": "skills/security-audit/report-format.md",
       "start": "- **Ledger:** reopens `rejected` | reopens `accepted-risk` | regression (only when the concept id matches such a ledger row)"
     },
-    "skills/security-audit/report-format.md:77": {
+    "skills/security-audit/report-format.md:91": {
       "file": "skills/security-audit/report-format.md",
       "start": "- `yes`: the Observation follows. It names the location, the attacker's position, the kind of input in words and the effect seen. It never holds payload values, encoded strings, exact requests, command sequences or timing tricks: a maintainer can understand the finding and check a fix from it, but cannot paste it into anything."
     },
-    "skills/security-audit/report-format.md:83-89": {
+    "skills/security-audit/report-format.md:97-103": {
       "file": "skills/security-audit/report-format.md",
       "start": "After the findings, always (write `None.` when empty):",
       "end": "```"
     },
-    "skills/security-audit/SKILL.md:31": {
+    "skills/security-audit/SKILL.md:33": {
       "file": "skills/security-audit/SKILL.md",
       "start": "- Severity floor is Medium."
     },
-    "skills/security-audit/SKILL.md:34": {
+    "skills/security-audit/SKILL.md:36": {
       "file": "skills/security-audit/SKILL.md",
       "start": "- Deliver full findings privately, as a draft security advisory (GHSA), which the kit contract requires. In CI the reusable workflow files the draft advisory from this report. By hand, nothing files it for you: file the draft advisory yourself, and keep the report out of anywhere public."
     },
-    "skills/security-audit/SKILL.md:47": {
+    "skills/security-audit/SKILL.md:49": {
       "file": "skills/security-audit/SKILL.md",
       "start": "4. Walk threat-led attack paths and keep only reachable Medium+ findings."
     },

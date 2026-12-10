@@ -12,6 +12,8 @@ Security finding bodies must never appear in:
 
 The required sink for successful security-audit runs is a draft GitHub Security Advisory (GHSA). Optional email notifications are additive. A local Deep scan (`agent-kit deep-scan`) files nothing: its only sink is a report file in a new private folder on your machine ([security-audit.md](security-audit.md#what-goes-into-and-out-of-the-sandbox)).
 
+Private delivery covers finding text. A `pr` audit's [Fix pass](security-audit.md#the-fix-pass-on-a-pr-audit) patch is code, not finding text: it is uploaded as an artifact under a fixed commit message, and someone reading it may infer the bug. It fixes only what the pull request introduced, which has never shipped ([ADR 0055](adr/0055-pr-mode-security-findings-are-fixed-in-the-pull-request-not-advised.md)).
+
 ## Consumer ownership
 
 Consumers own their threat pack paths, allowlists, kill switch controls, advisory token, optional scanner wiring, and the Scan recipe a Deep scan reads from their default branch.

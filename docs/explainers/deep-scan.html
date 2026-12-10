@@ -1221,7 +1221,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               <div class="detail">
 
                 <p>Example A (an example, not a real finding): an endpoint loads a record by id without checking the caller owns it.</p>
-                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:25</code>, <code>skills/security-audit/SKILL.md:47</code>, <code>examples/threat-pack/threat-model.md:31</code></p>
+                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:25</code>, <code>skills/security-audit/SKILL.md:49</code>, <code>examples/threat-pack/threat-model.md:31</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="walk-3">
@@ -1229,7 +1229,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>skills/security-audit/SKILL.md:31</code>, <code>skills/security-audit/DEEP.md:25</code></p>
+                <p class="refs">Refs: <code>skills/security-audit/SKILL.md:33</code>, <code>skills/security-audit/DEEP.md:25</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="walk-4">
@@ -1272,7 +1272,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
   ✕ no             a one-line reason
   ⊘ not attempted  why not</pre>
 
-                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:26</code>, <code>skills/security-audit/report-format.md:71-79</code></p>
+                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:26</code>, <code>skills/security-audit/report-format.md:85-93</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="reproduce-3">
@@ -1281,7 +1281,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
                 <pre>never in it: payload values, encoded strings, exact requests,
   command sequences, timing tricks</pre>
                 <p>A maintainer can understand the finding and check a fix from it, but cannot paste it into anything.</p>
-                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:10</code>, <code>skills/security-audit/report-format.md:77</code></p>
+                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:10</code>, <code>skills/security-audit/report-format.md:91</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="reproduce-4">
@@ -1324,7 +1324,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:36</code>, <code>skills/security-audit/report-format.md:74</code></p>
+                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:36</code>, <code>skills/security-audit/report-format.md:88</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="ledger-3">
@@ -1340,7 +1340,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               <div class="detail">
 
                 <p>And an unreproduced Medium+ finding is still reported.</p>
-                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:13</code>, <code>skills/security-audit/report-format.md:59</code></p>
+                <p class="refs">Refs: <code>skills/security-audit/DEEP.md:13</code>, <code>skills/security-audit/report-format.md:73</code></p>
               </div>
             </li>
           </ol>
@@ -1397,7 +1397,7 @@ a stopped run exits 3</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:540-544</code>, <code>skills/security-audit/SKILL.md:34</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:540-544</code>, <code>skills/security-audit/SKILL.md:36</code></p>
               </div>
             </li>
           </ol>
@@ -1621,7 +1621,7 @@ past 5,000,000 tokens it refuses, and the run stops: Stopped: tokens</pre><p cla
             <dd><strong>Refused requests</strong> <span class="muted">(refused)</span><pre class="shape">requests the proxy does not forward are counted in its summary
 a public log gets none of it</pre><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:155-204</code>, <code>cli/src/deep-scan/lifecycle.mjs:432-438</code></p></dd>
             <dt>Model API <span class="muted">(outside)</span></dt>
-            <dd><p class="refs">Refs: <code>docs/security-audit.md:250</code></p></dd>
+            <dd><p class="refs">Refs: <code>docs/security-audit.md:290</code></p></dd>
 
             <dt>Security Response Run <span class="muted">(private)</span></dt>
             <dd><p class="refs">Refs: <code>skills/security-response/RUN.md:5</code>, <code>skills/security-finding-triage/SKILL.md:21</code></p></dd>
@@ -1636,7 +1636,7 @@ only a Security Response Run's close applies it</pre><p class="refs">Refs: <code
             <dt>GitHub <span class="muted">(private)</span></dt>
             <dd><p class="refs">Refs: <code>.github/workflows/deep-scan-reusable.yml:602-626</code></p></dd>
             <dd><strong>Draft security advisory</strong> <span class="muted">(advisory)</span><pre class="shape">a private draft GHSA, filed from the report by the workflow's delivery step
-never a workflow artifact; nothing in the public log</pre><p class="refs">Refs: <code>.github/workflows/deep-scan-reusable.yml:602-626</code>, <code>skills/security-audit/SKILL.md:34</code>, <code>GLOSSARY.md (Private delivery)</code></p></dd>
+never a workflow artifact; nothing in the public log</pre><p class="refs">Refs: <code>.github/workflows/deep-scan-reusable.yml:602-626</code>, <code>skills/security-audit/SKILL.md:36</code>, <code>GLOSSARY.md (Private delivery)</code></p></dd>
             <dt>Sandbox <span class="muted">(sealed)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:52-55</code>, <code>cli/src/deep-scan/lifecycle.mjs:240-352</code></p></dd>
             <dd><strong>Sandbox status</strong> <span class="muted">(status)</span><pre class="shape">started with no mount, no host environment, no Docker socket
@@ -1674,12 +1674,12 @@ its whole world: the brief, the repository copy and the grounding</pre><p class=
 - **Concept id:** `example-owner-check`
 - **Reproduced:** yes
 - **Observation:** signed in as one fixture user, asking the record entry point for a
-  record another fixture user owns returned that record. (No request shown.)</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:29-41</code>, <code>skills/security-audit/report-format.md:69-75</code>, <code>examples/threat-pack/threat-model.md:31</code></p></dd>
+  record another fixture user owns returned that record. (No request shown.)</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:29-41</code>, <code>skills/security-audit/report-format.md:83-89</code>, <code>examples/threat-pack/threat-model.md:31</code></p></dd>
             <dd><strong>Example finding B (an example, not a real finding)</strong> <span class="muted">(example B)</span><pre class="shape">Reproduced: no, with a one-line reason
 its concept id matches a ledger row with Status rejected
-→ skipped: the human decision stands</pre><p class="refs">Refs: <code>skills/security-audit/DEEP.md:36</code>, <code>skills/security-audit/report-format.md:74</code></p></dd>
+→ skipped: the human decision stands</pre><p class="refs">Refs: <code>skills/security-audit/DEEP.md:36</code>, <code>skills/security-audit/report-format.md:88</code></p></dd>
             <dd><strong>Below the Medium floor</strong> <span class="muted">(below floor)</span><pre class="shape">a Low candidate is dropped, reproduced or not
-severity floor: Medium</pre><p class="refs">Refs: <code>skills/security-audit/SKILL.md:31</code>, <code>skills/security-audit/DEEP.md:13</code></p></dd>
+severity floor: Medium</pre><p class="refs">Refs: <code>skills/security-audit/SKILL.md:33</code>, <code>skills/security-audit/DEEP.md:13</code></p></dd>
             <dd><strong>Report file</strong> <span class="muted">(report)</span><pre class="shape">/agent-kit/out/report.md
 ## Security audit report
 - **Mode:** deep
@@ -1688,7 +1688,7 @@ severity floor: Medium</pre><p class="refs">Refs: <code>skills/security-audit/SK
 - **Max severity:** …
 - **Finding count:** …
 - **Stopped:** wall clock | turns | tokens   (only when a limit fired; the launcher adds it)
-then the findings, then ### Open questions, then ### Notes</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:11-17</code>, <code>skills/security-audit/report-format.md:61-65</code>, <code>skills/security-audit/report-format.md:45-53</code>, <code>skills/security-audit/report-format.md:83-89</code></p></dd>
+then the findings, then ### Open questions, then ### Notes</pre><p class="refs">Refs: <code>skills/security-audit/report-format.md:11-17</code>, <code>skills/security-audit/report-format.md:75-79</code>, <code>skills/security-audit/report-format.md:45-53</code>, <code>skills/security-audit/report-format.md:97-103</code></p></dd>
           </dl>
         </div>
       </section>
@@ -1743,7 +1743,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "label": "Model API",
    "role": "outside",
    "refs": [
-    "docs/security-audit.md:250"
+    "docs/security-audit.md:290"
    ]
   },
   {
@@ -2431,7 +2431,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "skills/security-audit/DEEP.md:25",
-      "skills/security-audit/SKILL.md:47"
+      "skills/security-audit/SKILL.md:49"
      ],
      "detail": {
       "note": "Example A (an example, not a real finding): an endpoint loads a record by id without checking the caller owns it.",
@@ -2453,7 +2453,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "skills/security-audit/SKILL.md:31",
+      "skills/security-audit/SKILL.md:33",
       "skills/security-audit/DEEP.md:25"
      ]
     },
@@ -2544,7 +2544,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "skills/security-audit/DEEP.md:26",
-      "skills/security-audit/report-format.md:71-79"
+      "skills/security-audit/report-format.md:85-93"
      ],
      "detail": {
       "shape": "Reproduced: yes | no | not attempted\n  ✓ yes            an Observation follows\n  ✕ no             a one-line reason\n  ⊘ not attempted  why not"
@@ -2564,7 +2564,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "skills/security-audit/DEEP.md:10",
-      "skills/security-audit/report-format.md:77"
+      "skills/security-audit/report-format.md:91"
      ],
      "detail": {
       "shape": "never in it: payload values, encoded strings, exact requests,\n  command sequences, timing tricks",
@@ -2659,7 +2659,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "skills/security-audit/DEEP.md:36",
-      "skills/security-audit/report-format.md:74"
+      "skills/security-audit/report-format.md:88"
      ]
     },
     {
@@ -2680,7 +2680,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      "delta": [],
      "refs": [
       "skills/security-audit/DEEP.md:13",
-      "skills/security-audit/report-format.md:59"
+      "skills/security-audit/report-format.md:73"
      ],
      "detail": {
       "note": "And an unreproduced Medium+ finding is still reported."
@@ -2828,7 +2828,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      "delta": [],
      "refs": [
       "cli/src/deep-scan/lifecycle.mjs:540-544",
-      "skills/security-audit/SKILL.md:34"
+      "skills/security-audit/SKILL.md:36"
      ]
     }
    ]
@@ -3131,7 +3131,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "a private draft GHSA, filed from the report by the workflow's delivery step\nnever a workflow artifact; nothing in the public log",
    "refs": [
     ".github/workflows/deep-scan-reusable.yml:602-626",
-    "skills/security-audit/SKILL.md:34",
+    "skills/security-audit/SKILL.md:36",
     "GLOSSARY.md (Private delivery)"
    ]
   },
@@ -3208,7 +3208,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "### F1 — the record endpoint skips the owner check (example)\n\n- **Severity:** High (example)\n- **Evidence class:** code-path\n- **Asset:** user records (example)\n- **Location:** `\u003cpath>:\u003cline>` (example)\n- **Attack path:** a signed-in user → asks for another user's record by id → reads it\n- **Evidence:** the handler loads the record by id and never checks the caller owns it\n- **Preconditions:** an account on the app\n- **Fix direction:** check ownership before returning the record\n- **Concept id:** `example-owner-check`\n- **Reproduced:** yes\n- **Observation:** signed in as one fixture user, asking the record entry point for a\n  record another fixture user owns returned that record. (No request shown.)",
    "refs": [
     "skills/security-audit/report-format.md:29-41",
-    "skills/security-audit/report-format.md:69-75",
+    "skills/security-audit/report-format.md:83-89",
     "examples/threat-pack/threat-model.md:31"
    ]
   },
@@ -3217,14 +3217,14 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "Reproduced: no, with a one-line reason\nits concept id matches a ledger row with Status rejected\n→ skipped: the human decision stands",
    "refs": [
     "skills/security-audit/DEEP.md:36",
-    "skills/security-audit/report-format.md:74"
+    "skills/security-audit/report-format.md:88"
    ]
   },
   "sandbox:low": {
    "title": "Below the Medium floor",
    "shape": "a Low candidate is dropped, reproduced or not\nseverity floor: Medium",
    "refs": [
-    "skills/security-audit/SKILL.md:31",
+    "skills/security-audit/SKILL.md:33",
     "skills/security-audit/DEEP.md:13"
    ]
   },
@@ -3233,9 +3233,9 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "/agent-kit/out/report.md\n## Security audit report\n- **Mode:** deep\n- **Scope:** …\n- **Date:** …\n- **Max severity:** …\n- **Finding count:** …\n- **Stopped:** wall clock | turns | tokens   (only when a limit fired; the launcher adds it)\nthen the findings, then ### Open questions, then ### Notes",
    "refs": [
     "skills/security-audit/report-format.md:11-17",
-    "skills/security-audit/report-format.md:61-65",
+    "skills/security-audit/report-format.md:75-79",
     "skills/security-audit/report-format.md:45-53",
-    "skills/security-audit/report-format.md:83-89"
+    "skills/security-audit/report-format.md:97-103"
    ]
   }
  }
@@ -3623,7 +3623,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "start": "/**",
    "end": "}"
   },
-  "docs/security-audit.md:250": {
+  "docs/security-audit.md:290": {
    "file": "docs/security-audit.md",
    "start": "6. **Open the model route.** A second relay, on the network the sandbox has been on since it started, forwards to the **key-injecting model proxy**, which `deep-scan` runs on your machine. It is the scan's only route to the internet that `deep-scan` opens, and the route is checked again before the agent step. The proxy forwards only `POST` to the Messages API's own paths (`/v1/messages` and `/v1/messages/count_tokens`), and only to `api.anthropic.com`; it refuses any other host, a `CONNECT` tunnel, any other path and any other method. It forwards only a request that carries the run's caller key, a random value `deep-scan` makes for each run and gives the sandboxed Claude Code in place of a real key, so another process in the sandbox that never read it cannot spend your key. It reads each request body whole (at most 32 MiB) before sending any of it, and refuses one that would make the model API act outside the sandbox: a server-side tool (any `tools` entry but a client tool with an `input_schema`), `mcp_servers`, a `container`, or content that names a URL or a file for the API to fetch. It also refuses a body field that raises the price per token, which the token cap would not bound: any `speed` (fast mode), an `inference_geo` other than `\"global\"` (US-only inference bills at 1.1x), and a `service_tier` other than `auto` or `standard_only`. It passes on only the request headers the Messages API calls of Claude Code and opencode need (`accept`, `content-type`, `anthropic-beta`, `anthropic-version`, `user-agent`, `x-app` and `x-claude-code-session-id`) and drops any other, the SDK's `x-stainless-*` telemetry and `anthropic-dangerous-direct-browser-access` among them; this `anthropic` profile is the same for every harness that calls it. It strips the `x-api-key` and `Authorization` headers the sandbox sends and inserts your real key, which lives only in `deep-scan`'s memory (on the [subscription path](#the-subscription-path-opt-in), your token, as the `Authorization: Bearer` value). Before the agent step, `docker network inspect` must still show the network isolated, and a probe must reach the model relay and nothing else; if not, the run ends before the agent step."
   },
@@ -3753,47 +3753,47 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "start": "Optional closing section:",
    "end": "```"
   },
-  "skills/security-audit/report-format.md:59": {
+  "skills/security-audit/report-format.md:73": {
    "file": "skills/security-audit/report-format.md",
    "start": "Severity and the Medium floor are unchanged: reproduction is confidence, not severity. A reproduced Low is still dropped, and an unreproduced Medium+ finding is still reported."
   },
-  "skills/security-audit/report-format.md:61-65": {
+  "skills/security-audit/report-format.md:75-79": {
    "file": "skills/security-audit/report-format.md",
    "start": "In the header, after **Finding count**, only when a limit ended the run:",
    "end": "```"
   },
-  "skills/security-audit/report-format.md:69-75": {
+  "skills/security-audit/report-format.md:83-89": {
    "file": "skills/security-audit/report-format.md",
    "start": "Each finding gains, after **Concept id**:",
    "end": "```"
   },
-  "skills/security-audit/report-format.md:71-79": {
+  "skills/security-audit/report-format.md:85-93": {
    "file": "skills/security-audit/report-format.md",
    "start": "```markdown",
    "end": "- `not attempted`: no Observation. Put why not on the same line, for example `not attempted: no recipe entry point reaches it`."
   },
-  "skills/security-audit/report-format.md:74": {
+  "skills/security-audit/report-format.md:88": {
    "file": "skills/security-audit/report-format.md",
    "start": "- **Ledger:** reopens `rejected` | reopens `accepted-risk` | regression (only when the concept id matches such a ledger row)"
   },
-  "skills/security-audit/report-format.md:77": {
+  "skills/security-audit/report-format.md:91": {
    "file": "skills/security-audit/report-format.md",
    "start": "- `yes`: the Observation follows. It names the location, the attacker's position, the kind of input in words and the effect seen. It never holds payload values, encoded strings, exact requests, command sequences or timing tricks: a maintainer can understand the finding and check a fix from it, but cannot paste it into anything."
   },
-  "skills/security-audit/report-format.md:83-89": {
+  "skills/security-audit/report-format.md:97-103": {
    "file": "skills/security-audit/report-format.md",
    "start": "After the findings, always (write `None.` when empty):",
    "end": "```"
   },
-  "skills/security-audit/SKILL.md:31": {
+  "skills/security-audit/SKILL.md:33": {
    "file": "skills/security-audit/SKILL.md",
    "start": "- Severity floor is Medium."
   },
-  "skills/security-audit/SKILL.md:34": {
+  "skills/security-audit/SKILL.md:36": {
    "file": "skills/security-audit/SKILL.md",
    "start": "- Deliver full findings privately, as a draft security advisory (GHSA), which the kit contract requires. In CI the reusable workflow files the draft advisory from this report. By hand, nothing files it for you: file the draft advisory yourself, and keep the report out of anywhere public."
   },
-  "skills/security-audit/SKILL.md:47": {
+  "skills/security-audit/SKILL.md:49": {
    "file": "skills/security-audit/SKILL.md",
    "start": "4. Walk threat-led attack paths and keep only reachable Medium+ findings."
   },

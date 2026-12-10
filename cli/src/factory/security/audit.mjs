@@ -10,7 +10,8 @@
 // publish step never run in the sandbox, and the sandbox holds no GitHub token.
 //
 // Nothing here prints a finding, a count or a severity: the Factory's security Stage says
-// only `clean` or `held` (docs/factory/security.md). The advisory is private until published.
+// only `clean`, `held`, `fixed` or `suggest` (docs/factory/security.md), and nothing here
+// pushes a patch. The advisory is private until published.
 
 import { harnessFacts } from "../../harness/facts.mjs";
 import { RESULT_PATH, STAGE, WORKSPACE } from "../../stage/audit.mjs";
@@ -240,6 +241,13 @@ export function parseReport(report) {
   return { count, header, mismatch, max };
 }
 
+/**
+ * The first line of the draft advisory of a `fixed` run, by which the step that pushes the patch
+ * for `head` finds it (docs/security-audit.md). `publish-draft-advisory.sh` writes the same.
+ * @param {string} head
+ */
+export const fixPassMarker = (head) => `<!-- agent-kit:security-fix-pending head=${head} -->`;
+
 /** All of `text` when it fits `max` bytes, else its first `head` bytes and its tail, with a marker. */
 function headTail(text, max, head) {
   const buf = Buffer.from(text);
@@ -251,11 +259,20 @@ function headTail(text, max, head) {
 
 /**
  * The draft advisory's payload, from the report (or, with `emptyReport`, the failed run's
- * transcript), as `publish-draft-advisory.sh` writes it.
- * @param {{ repo: string, report?: string, transcript?: string, emptyReport?: boolean, now: Date }} input
+ * transcript), as `publish-draft-advisory.sh` writes it. With `fixHead`, the audited head of a
+ * run whose verdict is `fixed`, the draft opens with the marker for the push step. No finding is
+ * marked fixed here: nothing has been pushed.
+ * @param {{ repo: string, report?: string, transcript?: string, emptyReport?: boolean, fixHead?: string, now: Date }} input
  * @returns {{ payload: object, parsed: ReturnType<typeof parseReport> }}
  */
-export function advisoryPayload({ repo, report = "", transcript = "", emptyReport = false, now }) {
+export function advisoryPayload({
+  repo,
+  report = "",
+  transcript = "",
+  emptyReport = false,
+  fixHead,
+  now,
+}) {
   const date = now.toISOString().slice(0, 10);
   const stamp = now.toISOString().replace(/\.\d{3}Z$/, "Z");
   const parsed = emptyReport
@@ -291,6 +308,7 @@ export function advisoryPayload({ repo, report = "", transcript = "", emptyRepor
       summary = `[Security audit] ${date} — FORMAT MISMATCH (header=${parsed.header || "unparseable"}, headings=0)`;
     }
     body = [
+      ...(fixHead ? [fixPassMarker(fixHead)] : []),
       report.trimEnd(),
       "",
       "---",

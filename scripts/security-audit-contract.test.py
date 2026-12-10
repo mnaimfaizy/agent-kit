@@ -37,8 +37,10 @@ def test_reusable_job_surface() -> None:
 
 
 def test_public_log_rule_no_artifact_upload() -> None:
+    # The Fix pass's patch is the one artifact (ADR 0055; security-fix-workflow-contract.test.py).
     data = read(WORKFLOW)
-    assert "upload-artifact" not in data
+    assert data.count("uses: actions/upload-artifact@") == 1
+    assert "path: ${{ runner.temp }}/security-fix/fix.bundle" in data
     assert 'cat "$REPORT_PATH"' not in data
 
 
@@ -108,7 +110,6 @@ def test_audit_agent_cannot_see_the_advisory_token() -> None:
     assert re.search(r"actions/checkout@[0-9a-f]{40} # v7", data)
     assert "actions/checkout@v" not in data
     assert "gh api user" in data
-    assert "upload-artifact" not in data
 
 
 def run_check(tmp_path: Path, harness: str, kit: bool = False, **env: str) -> tuple[subprocess.CompletedProcess, str]:
@@ -831,7 +832,9 @@ def test_the_factory_input_is_off_by_default_and_the_result_output_is_a_bare_ver
             "${{ steps.settings.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused }}"
         ),
     }
-    assert audit_step("Factory result (a bare verdict)")["if"] == "${{ always() && inputs.factory }}"
+    assert audit_step("Factory result (a bare verdict)")["if"] == (
+        "${{ always() && (inputs.factory || inputs.mode == 'pr') }}"
+    )
 
 
 def test_with_factory_no_comment_carries_the_count() -> None:
