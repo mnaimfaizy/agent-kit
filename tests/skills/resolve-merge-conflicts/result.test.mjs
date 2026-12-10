@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -199,19 +199,19 @@ test("the command checks a file, prints its comment, and refuses a bad one", (t)
   }
 });
 
-test("DESIGN.md carries Conflict resolution word for word as the root glossary has it", () => {
-  const entry = (file, pattern) => {
-    const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-    return pattern.exec(text)?.[1].trim();
-  };
-  const root = entry(
-    join(SKILL, "..", "..", "GLOSSARY.md"),
-    /^\*\*Conflict resolution\*\*:\n([^\n]+\n_Avoid_: [^\n]+)$/m,
-  );
-  assert.ok(root, "the root glossary defines Conflict resolution");
-  const design = entry(
-    join(SKILL, "DESIGN.md"),
-    /^\*\*Conflict resolution\*\*:\n([^\n]+\n_Avoid_: [^\n]+)$/m,
-  );
-  assert.equal(design, root);
-});
+// Only the repository the skill ships from has the root glossary: a copy skips this.
+const ROOT_GLOSSARY = join(SKILL, "..", "..", "GLOSSARY.md");
+
+test(
+  "DESIGN.md carries Conflict resolution word for word as the root glossary has it",
+  { skip: !existsSync(ROOT_GLOSSARY) && "no root glossary beside this copy" },
+  () => {
+    const entry = (file) =>
+      /^\*\*Conflict resolution\*\*:\n([^\n]+\n_Avoid_: [^\n]+)$/m.exec(
+        readFileSync(file, "utf8").replace(/\r\n/g, "\n"),
+      )?.[1];
+    const root = entry(ROOT_GLOSSARY);
+    assert.ok(root, "the root glossary defines Conflict resolution");
+    assert.equal(entry(join(SKILL, "DESIGN.md")), root);
+  },
+);
