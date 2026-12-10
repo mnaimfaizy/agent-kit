@@ -9,7 +9,7 @@
 // clock, the tokens by the model proxy's cap. A fired limit exits 3 and the
 // usage file says which; the run counts as one Attempt.
 
-export const LIMIT_STAGES = Object.freeze(["plan", "build", "review", "qa", "security"]);
+export const LIMIT_STAGES = Object.freeze(["plan", "build", "review", "qa", "security", "resolve"]);
 export const TASK_SIZES = Object.freeze(["s", "m", "l"]);
 
 const limitsRow = (turns, minutes, tokens) => Object.freeze({ turns, minutes, tokens });
@@ -25,7 +25,20 @@ export const DEFAULT_STAGE_LIMITS = Object.freeze({
   review: limitsRow(40, 45, 1_000_000),
   qa: limitsRow(60, 45, 2_000_000),
   security: limitsRow(60, 45, 2_000_000),
+  // The `s` build row, whatever the Task size: a resolution that needs more is not one.
+  resolve: limitsRow(80, 60, 2_000_000),
 });
+
+/**
+ * A config's `limits` laid over the defaults. With no `limits.resolve` of its own, the
+ * resolve Stage runs under the config's `s` build row.
+ */
+export function mergedLimits(limits) {
+  const given = limits !== null && typeof limits === "object" ? limits : {};
+  const merged = { ...DEFAULT_STAGE_LIMITS, ...given };
+  if (given.resolve === undefined && given.build?.s !== undefined) merged.resolve = given.build.s;
+  return merged;
+}
 
 /**
  * Whether a Stage spends tokens, so whether the Daily cap reserves and counts a cap for it. QA
@@ -77,7 +90,7 @@ export function stageLimits({ configText, stage, size }) {
     if (limits !== undefined && (limits === null || typeof limits !== "object")) {
       return { error: "limits is not an object" };
     }
-    configured = { ...DEFAULT_STAGE_LIMITS, ...(limits ?? {}) };
+    configured = mergedLimits(limits);
   }
   const value = configured[stage];
   if (stage !== "build") return checkLimitsRow(value, `limits.${stage}`);

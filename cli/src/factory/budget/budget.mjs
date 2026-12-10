@@ -15,7 +15,7 @@
 // A value that cannot be read never loosens the cap: an invalid override, an
 // invalid `budget` or `limits` value and an unreadable spend all stop new Claims.
 
-import { DEFAULT_STAGE_LIMITS, TASK_SIZES } from "../limits/limits.mjs";
+import { mergedLimits, TASK_SIZES } from "../limits/limits.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 
 /** The two thresholds that post a notice on the Factory control issue, in percent. */
@@ -119,7 +119,7 @@ const wholeTokens = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null);
  * size's cap. Null when the value cannot be read as a whole number.
  */
 export function budgetStageCap({ limits, stage, size }) {
-  const merged = { ...DEFAULT_STAGE_LIMITS, ...(budgetIsObject(limits) ? limits : {}) };
+  const merged = mergedLimits(budgetIsObject(limits) ? limits : {});
   const row = merged[stage];
   if (stage !== "build") return budgetIsObject(row) ? wholeTokens(row.tokens) : null;
   if (!budgetIsObject(row)) return null;

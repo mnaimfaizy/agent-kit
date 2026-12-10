@@ -2,6 +2,7 @@
   "note": "A head that becomes conflicted under a running review is noted; the run is not cancelled.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
+  "engineStages": ["plan", "build", "review", "qa", "security"],
   "config": {},
   "read": {
     "issues": [

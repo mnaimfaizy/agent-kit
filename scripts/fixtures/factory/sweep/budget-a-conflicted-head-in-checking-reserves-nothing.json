@@ -2,6 +2,7 @@
   "note": "#6 is in checking on a conflicted head, so no Stage of it can start and it reserves nothing: the build #3 (2000000) and the plan #9 (1000000) fit the 3000000 cap.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
+  "engineStages": ["plan", "build", "review", "qa", "security"],
   "config": {
     "budget": {
       "daily_tokens": 3000000,

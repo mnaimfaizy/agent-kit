@@ -1,0 +1,11 @@
+{
+  "note": "a conflicted head is resolved in off mode: who merges does not change the conflict",
+  "facts": {
+    "behind": true,
+    "conflict": true,
+    "mode": "off"
+  },
+  "expect": {
+    "decision": "resolve"
+  }
+}

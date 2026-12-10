@@ -10,12 +10,18 @@ import { conflictNoteMarker, parseConflictNote } from "./markers.mjs";
 /** Whether no Stage may start on this head: it conflicts, or GitHub has not said. */
 export const mergeHeld = (pull) => pull.mergeable === false || pull.mergeable === null;
 
+/** Whether the engine runs the resolve Stage: an engine with no Stage list runs every Stage. */
+export function runsResolve(engine) {
+  return !Array.isArray(engine.stages) || engine.stages.includes("resolve");
+}
+
 /**
  * The engine's note of this head's conflict, as an action, unless one is already on the issue:
  * one per head, whatever the base did since. No note without the base tip it names; the next
- * sweep reads it again.
+ * sweep reads it again. `resolves` says whether the engine runs the resolve Stage, which
+ * decides what the note tells a person to expect.
  */
-export function conflictNoteActions(issue, pull, isEngine) {
+export function conflictNoteActions(issue, pull, isEngine, resolves) {
   if (!STAGE_SHA.test(String(pull.head)) || !STAGE_SHA.test(String(pull.baseTip))) return [];
   const noted = (issue.comments ?? []).some(
     (c) => isEngine(c.author) && parseConflictNote(c.body)?.head === pull.head,
@@ -32,7 +38,9 @@ export function conflictNoteActions(issue, pull, isEngine) {
         `${conflictNoteMarker(pull.head, pull.baseTip)}\n` +
         `Pull request #${pull.number} conflicts with its base at \`${pull.head.slice(0, 7)}\`. ` +
         "The Factory starts no review, QA or security Stage on this head and does not merge it. " +
-        "To go on, merge the base into the branch (no rebase) and push.",
+        (resolves
+          ? "The resolve Stage merges the base into the branch (no rebase)."
+          : "To go on, merge the base into the branch (no rebase) and push."),
     },
   ];
 }

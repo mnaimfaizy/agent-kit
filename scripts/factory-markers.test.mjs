@@ -249,6 +249,8 @@ const MARKERS = {
   "factory:trigger-refused": "this file",
   "factory:plan-failed": "this file",
   "factory:build-failed": "this file",
+  "factory:resolved": "scripts/factory-sweep-core.test.mjs",
+  "factory:resolve-failed": "scripts/factory-sweep-core.test.mjs",
   "factory:build-questions": "this file",
   "factory:check-failed": "scripts/factory-sweep-core.test.mjs",
   "factory:review-findings": "scripts/factory-sweep-core.test.mjs",

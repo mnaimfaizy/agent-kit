@@ -41,6 +41,7 @@ export const FACTORY_CALLERS = Object.freeze([
   "factory-review",
   "factory-qa",
   "factory-security",
+  "factory-resolve",
   "factory-merge",
 ]);
 const WORKFLOWS_DIR = ".github/workflows";

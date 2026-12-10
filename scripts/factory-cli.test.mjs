@@ -30,6 +30,7 @@ function fakeRunner({ issues = [], variable = "true" } = {}) {
         "building",
         "reviewing",
         "checking",
+        "resolving",
         "ready-to-merge",
         "merged",
         "needs-decision",

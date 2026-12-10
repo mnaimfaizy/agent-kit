@@ -1,0 +1,30 @@
+{
+  "note": "a conflicted head with a failed review and red CI is resolved: the new head is judged again",
+  "facts": {
+    "behind": true,
+    "conflict": true,
+    "statuses": [
+      {
+        "context": "factory/qa",
+        "state": "success",
+        "description": "passed",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/security",
+        "state": "success",
+        "description": "passed",
+        "creator": "github-actions[bot]"
+      }
+    ],
+    "headChecks": [
+      {
+        "name": "ci",
+        "state": "failure"
+      }
+    ]
+  },
+  "expect": {
+    "decision": "resolve"
+  }
+}

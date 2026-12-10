@@ -2,6 +2,7 @@
   "note": "GitHub finished working it out between the two reads: the gate's own read of the same head says it conflicts, so it is noted.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
+  "engineStages": ["plan", "build", "review", "qa", "security"],
   "config": {
     "merge": {
       "mode": "shadow"
@@ -108,7 +109,7 @@
       "issue": 7,
       "pull": 9,
       "commentId": null,
-      "body": "<!-- factory:gate v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n**Merge gate** (shadow) for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nRisk tier: low.\nHeld: behind with a conflict.\n"
+      "body": "<!-- factory:gate v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n**Merge gate** (shadow) for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nRisk tier: low.\nHeld: conflicts with the base.\n"
     }
   ]
 }

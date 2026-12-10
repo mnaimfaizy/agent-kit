@@ -1,0 +1,16 @@
+{
+  "note": "a conflicted head that touches a Guarded path holds",
+  "facts": {
+    "behind": true,
+    "conflict": true,
+    "files": ["src/a.mjs", ".github/workflows/ci.yml"],
+    "plan": {
+      "risk": "low",
+      "allowed_paths": ["src/**", ".github/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "decision": "hold"
+  }
+}

@@ -78,7 +78,10 @@ function fakeGhDir() {
   const log = join(dir, "calls.log");
   const script = join(dir, "gh");
   const repository = Object.fromEntries(
-    Array.from({ length: 9 }, (_, i) => [`s${i}`, { pageInfo: { hasNextPage: false }, nodes: [] }]),
+    Array.from({ length: 10 }, (_, i) => [
+      `s${i}`,
+      { pageInfo: { hasNextPage: false }, nodes: [] },
+    ]),
   );
   writeFileSync(
     script,

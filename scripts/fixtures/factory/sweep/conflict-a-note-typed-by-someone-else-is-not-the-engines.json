@@ -2,6 +2,7 @@
   "note": "Anyone can type a marker: only the engine's note stops the engine's.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
+  "engineStages": ["plan", "build", "review", "qa", "security"],
   "config": {},
   "read": {
     "issues": [

@@ -38,6 +38,7 @@ function fakeGh(repoState) {
         "building",
         "reviewing",
         "checking",
+        "resolving",
         "ready-to-merge",
         "merged",
         "needs-decision",
@@ -196,7 +197,7 @@ test("a sweep with no repository is refused with exit 2", () => {
 
 test("the read is one query with a field per state, and it reads comments, labels and linked pull requests", () => {
   const query = buildReadQuery();
-  assert.equal((query.match(/issues\(first/g) ?? []).length, 9);
+  assert.equal((query.match(/issues\(first/g) ?? []).length, 10);
   for (const label of ["factory:queued", "factory:needs-decision", "factory:ready-to-merge"])
     assert.ok(query.includes(label));
   for (const field of [
@@ -218,7 +219,7 @@ test("an issue that carries two state labels is returned once, with both", () =>
     closedByPullRequestsReferences: { nodes: [] },
   };
   const empty = { pageInfo: { hasNextPage: false }, nodes: [] };
-  const repository = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`s${i}`, empty]));
+  const repository = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, empty]));
   repository.s0 = { ...empty, nodes: [node] };
   repository.s3 = { pageInfo: { hasNextPage: true }, nodes: [node] };
   const read = parseReadResponse({ data: { repository } });
@@ -482,7 +483,7 @@ test("the plan Stage's operations read the issue, post and edit with the body on
 
 test("a linked pull request is read with its branch, head and the head's check state", () => {
   const empty = { pageInfo: { hasNextPage: false }, nodes: [] };
-  const repository = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`s${i}`, empty]));
+  const repository = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, empty]));
   repository.s3 = {
     ...empty,
     nodes: [
@@ -685,7 +686,7 @@ test("the read carries each issue's body", () => {
   const data = {
     data: {
       repository: Object.fromEntries(
-        [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => [
           `s${i}`,
           {
             pageInfo: { hasNextPage: false },
@@ -807,7 +808,7 @@ test("the read carries each pull request's mergeability and base tip: true, fals
     baseRef: { target: { oid: "b".repeat(40) } },
   });
   const repository = {};
-  for (let i = 0; i < 9; i += 1) repository[`s${i}`] = { pageInfo: {}, nodes: [] };
+  for (let i = 0; i < 10; i += 1) repository[`s${i}`] = { pageInfo: {}, nodes: [] };
   repository.s0.nodes = [
     {
       number: 7,

@@ -190,11 +190,11 @@ test("updateBranch names the head it read, and writeStageCheck goes through the 
 test("the read also asks for closed ready-to-merge issues and closed pull requests, and carries each issue's state", () => {
   const q = buildReadQuery();
   assert.match(q, /states: \[OPEN, CLOSED\][^)]*"factory:ready-to-merge"/);
-  assert.equal((q.match(/states: OPEN/g) ?? []).length, 8);
+  assert.equal((q.match(/states: OPEN/g) ?? []).length, 9);
   assert.match(q, /includeClosedPrs: true/);
   const field = { pageInfo: { hasNextPage: false }, nodes: [] };
-  const repository = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`s${i}`, field]));
-  repository.s6 = {
+  const repository = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, field]));
+  repository.s7 = {
     ...field,
     nodes: [{ number: 3, state: "CLOSED", labels: { nodes: [] }, comments: { nodes: [] } }],
   };

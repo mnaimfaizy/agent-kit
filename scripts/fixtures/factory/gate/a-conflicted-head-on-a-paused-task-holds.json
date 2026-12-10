@@ -1,0 +1,12 @@
+{
+  "note": "a conflicted head on a paused task holds",
+  "facts": {
+    "behind": true,
+    "conflict": true,
+    "paused": true
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["paused", "conflicts with the base"]
+  }
+}

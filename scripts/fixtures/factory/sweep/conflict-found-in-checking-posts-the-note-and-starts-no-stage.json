@@ -2,6 +2,7 @@
   "note": "A conflicted head in checking: noted once, and neither QA nor security starts.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
+  "engineStages": ["plan", "build", "review", "qa", "security"],
   "config": {},
   "read": {
     "issues": [

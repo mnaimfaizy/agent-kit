@@ -2,6 +2,7 @@
   "note": "The note is once per head: an earlier head's note does not cover this one.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
+  "engineStages": ["plan", "build", "review", "qa", "security"],
   "config": {},
   "read": {
     "issues": [

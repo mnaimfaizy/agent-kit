@@ -999,7 +999,7 @@ const sweepLogged = (tracker, engine, lines) =>
     log: (line) => lines.push(line),
   });
 
-test("a conflicted head is noted once, with one conflict Run Event, and no Stage starts however often it is swept (#827)", () => {
+test("a conflicted head is noted once, with one conflict Run Event, and only the resolve Stage starts however often it is swept (#827, #832)", () => {
   const tracker = fakeTracker(conflictedTask());
   const engine = fakeEngine();
   const lines = [];
@@ -1012,7 +1012,10 @@ test("a conflicted head is noted once, with one conflict Run Event, and no Stage
       `<!-- factory:note v=1 reason=conflict head=${CONFLICT_HEAD} base=${BASE_TIP} -->`,
     ),
   );
-  assert.deepEqual(engine.started, []);
+  assert.deepEqual(
+    engine.started.map((s) => s.stage),
+    ["resolve"],
+  );
   assert.deepEqual(
     lines.filter((l) => l.startsWith("run-event: ")),
     [

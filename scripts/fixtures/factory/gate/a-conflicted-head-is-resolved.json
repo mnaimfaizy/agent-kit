@@ -1,0 +1,11 @@
+{
+  "note": "a conflicted head is resolved",
+  "facts": {
+    "behind": true,
+    "conflict": true
+  },
+  "expect": {
+    "decision": "resolve",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
