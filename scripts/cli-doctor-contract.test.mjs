@@ -972,6 +972,7 @@ describe("the CLI stays dependency-free and shell-free", () => {
         join("factory", "tracker", "github.mjs"),
         join("factory", "engine", "workflow-engine.mjs"),
         join("factory", "setup", "writes.mjs"),
+        join("factory", "security", "publish.mjs"),
         join("pull-request", "runner.mjs"),
       ].some((suffix) => f.endsWith(suffix));
       if (!writesIssues) {

@@ -1,0 +1,9 @@
+{
+  "note": "The publish step pushed the Fix pass patch, so this head is replaced (ADR 0055).",
+  "input": { "jobResult": "success", "auditResult": "fixed", "fixPushed": true },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "fixed on next head"
+  }
+}

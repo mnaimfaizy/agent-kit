@@ -1,0 +1,154 @@
+{
+  "note": "Two fixes, then a person answered an attempts request and the task was built again: only the fix after it counts, so the task stays in checking.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "read": {
+    "issues": [
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b6 stage=build attempt=1 run=900 expires=2026-12-02T10:30:00Z released=done -->",
+            "createdAt": "2026-12-02T09:50:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=b6 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:security-fix v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa next=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nThe security Stage pushed a fix to pull request #60 as a new head. Every check runs again on it."
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:security-fix v=1 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb next=cccccccccccccccccccccccccccccccccccccccc -->\nThe security Stage pushed a fix to pull request #60 as a new head. Every check runs again on it."
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:decision-request v=1 attempt=3 -->\n<!-- factory:decision-context v=1 plan=1 kinds=attempts -->\n## Decision Request: stopped"
+          },
+          {
+            "id": 6,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=2 run=900 expires=2026-12-02T10:30:00Z released=done -->",
+            "createdAt": "2026-12-02T09:50:00Z"
+          },
+          {
+            "id": 7,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:security-fix v=1 head=cccccccccccccccccccccccccccccccccccccccc next=dddddddddddddddddddddddddddddddddddddddd -->\nThe security Stage pushed a fix to pull request #60 as a new head. Every check runs again on it."
+          }
+        ],
+        "pulls": [
+          {
+            "number": 60,
+            "state": "OPEN",
+            "branch": "factory/6/attempt-2",
+            "head": "dddddddddddddddddddddddddddddddddddddddd",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/security",
+          "state": "failure",
+          "description": "fixed on next head",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ],
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": [
+        {
+          "context": "factory/security",
+          "state": "failure",
+          "description": "fixed on next head",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ],
+      "cccccccccccccccccccccccccccccccccccccccc": [
+        {
+          "context": "factory/security",
+          "state": "failure",
+          "description": "fixed on next head",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ],
+      "dddddddddddddddddddddddddddddddddddddddd": []
+    }
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "review",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=review attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: review stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "review",
+      "attempt": 1,
+      "claim": "n6a1"
+    },
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "qa",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=qa attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: qa stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "qa",
+      "attempt": 1,
+      "claim": "n6a1"
+    },
+    {
+      "type": "claim",
+      "issue": 6,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n6a1",
+        "stage": "security",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:00:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n6a1 stage=security attempt=1 run=1001 expires=2026-12-02T11:00:00Z -->\nFactory claim: security stage, attempt 1, run 1001. Expires 2026-12-02T11:00:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 6,
+      "stage": "security",
+      "attempt": 1,
+      "claim": "n6a1"
+    }
+  ]
+}
