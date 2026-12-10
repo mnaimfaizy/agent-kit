@@ -148,6 +148,7 @@ For procedure skills such as `implement`, `tdd`, and `wayfinder`, adopt **[Matt 
 | [Plan → implement → review](docs/plan-implement-review.md) | Labels, Verified plan, implementer and reviewer contracts                                |
 | [Review response](docs/review-response.md)                 | `address-pr-review` run by you or in CI; manual and auto mode, refusals, resolution rule |
 | [Resolve merge conflicts](docs/resolve-merge-conflicts.md) | `resolve-merge-conflicts`: merge the base into a branch, or ask when it can't choose     |
+| [Resolve conflicts on a PR](docs/resolve-conflicts.md)     | `agent:resolve-conflicts`: a pull request's conflicts resolved in CI, or a question      |
 | [QA](docs/qa.md)                                           | `qa-plan` → `manual-qa` handoff, `qa.config.yml`, host rule, QA Accounts, Hazard packs   |
 | [Orchestrate](docs/orchestrate.md)                         | Run issues or a spec through other sessions, alone or as a Team Run; Run Records, boards |
 | [Workflow reference](docs/reference.md)                    | Every input, secret, and required permission (generated)                                 |

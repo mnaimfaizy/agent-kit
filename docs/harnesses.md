@@ -18,6 +18,7 @@ A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`c
 | [plan](plan-implement-review.md#the-plan-through-the-launcher)             | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
 | [implement](plan-implement-review.md#the-implementer-through-the-launcher) | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
 | [Review response](review-response.md#the-responder-through-the-launcher)   | `claude-code`, `codex`, `gemini` or `antigravity`             | `codex`, `gemini` and `antigravity`           | `claude-code`           |
+| [resolve](resolve-conflicts.md#the-resolver-through-the-launcher)          | `claude-code`, `codex`, `gemini` or `antigravity`             | every one                                     | none                    |
 
 <!-- /generated:stage-harnesses -->
 
@@ -43,6 +44,7 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 | plan                  | [`verified`](https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46826363622) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47022825316) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47068109902) | `documented` | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47244849657) |
 | implement             | [`verified`](https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47023347347) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47068557808) | `documented` | `documented`                                                                |
 | Review response       | [`verified`](https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47027665621) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47070131711) | `documented` | `documented`                                                                |
+| resolve               | `documented`                                                                             | `documented`                                                                | `documented`                                                                | `documented`                                                                | `documented` | `documented`                                                                |
 
 <!-- /generated:support-levels -->
 

@@ -24,6 +24,7 @@ export const STAGES = Object.freeze([
   "plan",
   "implement",
   "review-response",
+  "resolve",
 ]);
 
 /** The Stages refused on a pair below `tried`, outside a Proving run. */
@@ -44,7 +45,15 @@ const documented = () => ({ level: "documented", run: null });
  */
 const WIRED = Object.freeze({
   "claude-code": STAGES,
-  codex: ["deep-scan", "security-audit", "review", "plan", "implement", "review-response"],
+  codex: [
+    "deep-scan",
+    "security-audit",
+    "review",
+    "plan",
+    "implement",
+    "review-response",
+    "resolve",
+  ],
   gemini: STAGES,
   antigravity: STAGES,
   opencode: ["deep-scan"],
@@ -86,6 +95,7 @@ const LEVELS = {
       level: "verified",
       run: "https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997",
     },
+    resolve: documented(),
   },
   codex: {
     "deep-scan": documented(),
@@ -109,6 +119,7 @@ const LEVELS = {
       level: "tried",
       run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839",
     },
+    resolve: documented(),
   },
   gemini: {
     "deep-scan": documented(),
@@ -129,6 +140,7 @@ const LEVELS = {
       level: "tried",
       run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47027665621",
     },
+    resolve: documented(),
   },
   antigravity: {
     "deep-scan": documented(),
@@ -149,6 +161,7 @@ const LEVELS = {
       level: "tried",
       run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47070131711",
     },
+    resolve: documented(),
   },
   opencode: {
     "deep-scan": documented(),
@@ -157,6 +170,7 @@ const LEVELS = {
     plan: documented(),
     implement: documented(),
     "review-response": documented(),
+    resolve: documented(),
   },
   cursor: {
     "deep-scan": documented(),
@@ -168,6 +182,7 @@ const LEVELS = {
     },
     implement: documented(),
     "review-response": documented(),
+    resolve: documented(),
   },
 };
 
