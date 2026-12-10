@@ -40,9 +40,11 @@ import {
 } from "../cli/src/factory/plan/comment.mjs";
 import { MARKER_VERSION, VERSION_TOKEN } from "../cli/src/factory/sweep/marker-version.mjs";
 import {
+  conflictNoteMarker,
   hasNote,
   noteMarker,
   parseClaim,
+  parseConflictNote,
   renderClaimMarker,
 } from "../cli/src/factory/sweep/markers.mjs";
 
@@ -208,6 +210,24 @@ test("the note marker: versioned, the previous form read, a later version not", 
   assert.ok(hasNote("<!-- factory:note reason=not-ready -->\nx", "not-ready"));
   assert.ok(!hasNote(`${later(marker)}\nx`, "not-ready"));
   assert.ok(!hasNote(`${marker}\nx`, "empty-answer"));
+});
+
+test("the conflict note: versioned, with its head and base tip, a later version not (#827)", () => {
+  const head = "a".repeat(40);
+  const base = "b".repeat(40);
+  const marker = conflictNoteMarker(head, base);
+  assert.equal(marker, `<!-- factory:note v=1 reason=conflict head=${head} base=${base} -->`);
+  assert.deepEqual(parseConflictNote(`${marker}\ntext`), { head, base });
+  assert.deepEqual(parseConflictNote(previous(marker)), { head, base });
+  assert.equal(parseConflictNote(later(marker)), null);
+  // Quoted further down a comment, or with a value that is not a sha: not a note.
+  assert.equal(parseConflictNote(`> ${marker}`), null);
+  assert.equal(parseConflictNote(conflictNoteMarker("abc", base)), null);
+});
+
+test("docs/factory/markers.md gives the conflict note's fields", () => {
+  const doc = readFileSync(join(SRC, "..", "..", "docs", "factory", "markers.md"), "utf8");
+  assert.ok(doc.includes("<!-- factory:note v=1 reason=conflict head=<sha> base=<sha> -->"));
 });
 
 test("the control issue marker: versioned, the previous form read, a later version not", () => {

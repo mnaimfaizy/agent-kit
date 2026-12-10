@@ -149,6 +149,8 @@ function describe(action) {
     case "gate-update":
     case "gate-comment":
       return ` pull #${action.pull}`;
+    case "conflict-note":
+      return ` pull #${action.pull} at ${action.head.slice(0, 7)}`;
     case "merge":
       return ` pull #${action.pull} at ${action.head.slice(0, 7)} (${action.method})`;
     case "trip-marker":

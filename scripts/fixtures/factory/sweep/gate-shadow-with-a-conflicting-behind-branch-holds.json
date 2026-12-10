@@ -88,6 +88,12 @@
   },
   "expect": [
     {
+      "type": "notice",
+      "issue": 7,
+      "code": "conflict-hold",
+      "message": "Pull request #9 conflicts with its base: no review, QA or security Stage starts on this head."
+    },
+    {
       "type": "gate-comment",
       "issue": 7,
       "pull": 9,

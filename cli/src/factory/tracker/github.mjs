@@ -46,7 +46,7 @@ fragment F on Issue {
   subIssues(first: 1) { totalCount }
   comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
   timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
-  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }
+  closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } mergeable baseRef { target { oid } } } }
 }`;
 }
 
@@ -116,6 +116,12 @@ export function parseReadResponse(data) {
           // The head commit's checks and statuses together: SUCCESS, FAILURE,
           // ERROR, PENDING or EXPECTED; null when it has none yet.
           ci: p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
+          // Whether GitHub can merge it cleanly: null while it still works it out, which
+          // holds every Stage until a later sweep reads it (#827).
+          mergeable:
+            p.mergeable === "MERGEABLE" ? true : p.mergeable === "CONFLICTING" ? false : null,
+          // The tip of the base branch, for the conflict note.
+          ...(p.baseRef?.target?.oid ? { baseTip: p.baseRef.target.oid } : {}),
           // Its address: a `ci-failed` note links its checks (#707).
           ...(typeof p.url === "string" && p.url ? { url: p.url } : {}),
         })),

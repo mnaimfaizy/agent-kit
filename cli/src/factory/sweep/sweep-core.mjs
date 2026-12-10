@@ -129,7 +129,13 @@
 //   spent >= 80%, >= 100%  -> budget-notice on the control issue, once per threshold per day
 //   no readable cap or spend -> no new Claim; running Stages and merges go on
 //
-// Actions: claim, release, set-state, add-label, remove-label, comment, post-decision-request, start-stage,
+// A pull request head GitHub says conflicts (`mergeable`, sweep/conflict.mjs, #827):
+//
+//   in reviewing, checking or ready-to-merge -> conflict-note on the issue, once per head
+//   a review, QA or security Stage to start  -> not started while the head conflicts, or while
+//                                 `mergeable` is null: a notice, and the next sweep reads it again
+//
+// Actions: conflict-note, claim, release, set-state, add-label, remove-label, comment, post-decision-request, start-stage,
 // cancel-stage, split, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
 // budget-notice, notice.
 
@@ -146,6 +152,7 @@ import {
 } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
+import { conflictHoldNotice, conflictNoteActions, unknownMergeableNotice } from "./conflict.mjs";
 import { taskPathsOverlap } from "./overlap.mjs";
 import { checkRefusal, refusalPauseActions, releaseRefusal } from "./refusal-pause.mjs";
 import {
@@ -1000,6 +1007,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         ];
   };
 
+  /** A conflicted head in review or checks: noted once, and said each sweep (#827). */
+  const recordConflict = (issue, pull) => {
+    if (pull.mergeable !== false) return;
+    actions.push(...conflictNoteActions(issue, pull, isEngine), conflictHoldNotice(issue, pull));
+  };
+  /** Whether no Stage may start on this head: it conflicts, or GitHub has not said (#827). */
+  const headHeld = (issue, pull) => {
+    if (pull.mergeable === null) actions.push(unknownMergeableNotice(issue, pull));
+    return pull.mergeable === false || pull.mergeable === null;
+  };
+
   // The Allowed paths of every task that holds a build (#507): `building` through
   // `ready-to-merge`, a merged one aside. `paths` is null when the plan cannot be read,
   // which blocks, because nothing is known about what that task touches.
@@ -1677,6 +1695,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       // A close that failed after the move is retried here, while the task is still in review.
       actions.push(...supersededClosures(issue, claims, isEngine, pull));
+      recordConflict(issue, pull);
       const reviewClaims = live.filter((c) => c.stage === "review");
       const releaseReviews = (reason) =>
         reviewClaims.map((claim) => ({
@@ -1823,6 +1842,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
+      if (headHeld(issue, pull)) continue;
       if (!admit(issue, "review")) continue;
       const attempt = failedReviews + 1;
       const claim = newClaim("review", issue.number, attempt);
@@ -1850,6 +1870,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       actions.push(...supersededClosures(issue, claims, isEngine, pull));
+      recordConflict(issue, pull);
       // The Stage checks on the pull request's current head, read only when
       // the engine wrote them. A new head has none, so it is checked again.
       const statuses = read.statuses?.[pull.head];
@@ -2081,6 +2102,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           running -= 1;
           continue;
         }
+        if (starts.length && headHeld(issue, pull)) continue;
         // The Daily cap: a Stage's own cap is reserved with the other Stage's cap still held.
         for (const { stage, attempt } of starts) {
           if (!admitCheckStage(issue, stage)) continue;
@@ -2189,6 +2211,12 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
       );
       const pull = onBranch.find((p) => p.state === "OPEN") ?? onBranch[0];
+      if (!mergedPull && pull?.state === "OPEN" && issue.state !== "CLOSED") {
+        // The gate reads the pull request again; a conflict it saw on this head counts too.
+        const facts = read.gate?.byIssue?.[issue.number];
+        const atGate = facts?.conflict === true && facts.pull?.head === pull.head;
+        recordConflict(issue, atGate ? { ...pull, mergeable: false } : pull);
+      }
       const gate = gateActions({
         issue,
         pull,

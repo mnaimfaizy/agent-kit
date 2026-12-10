@@ -523,6 +523,8 @@ test("a linked pull request is read with its branch, head and the head's check s
       head: "a".repeat(40),
       fork: false,
       ci: "SUCCESS",
+      // Not asked of this fixture, so not yet known (#827).
+      mergeable: null,
       // Its address, for the link to its checks in a `ci-failed` note (#707); none when unread.
       url: "https://github.com/o/r/pull/9",
     },
@@ -534,6 +536,8 @@ test("a linked pull request is read with its branch, head and the head's check s
       head: "b".repeat(40),
       fork: true,
       ci: null,
+      // Not asked of this fixture, so not yet known (#827).
+      mergeable: null,
     },
   ]);
 });
@@ -786,4 +790,47 @@ test("a re-read that fails reopens the pull request (#685)", () => {
   }));
   assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 502/);
   assert.ok(reopened(calls));
+});
+
+test("the read carries each pull request's mergeability and base tip: true, false, or null while GitHub works it out (#827)", () => {
+  assert.match(
+    buildReadQuery(),
+    /closedByPullRequestsReferences[^\n]* mergeable baseRef \{ target \{ oid \} \}/,
+  );
+  const pull = (number, mergeable) => ({
+    number,
+    state: "OPEN",
+    isCrossRepository: false,
+    headRefName: "factory/7/attempt-1",
+    headRefOid: "a".repeat(40),
+    ...(mergeable ? { mergeable } : {}),
+    baseRef: { target: { oid: "b".repeat(40) } },
+  });
+  const repository = {};
+  for (let i = 0; i < 9; i += 1) repository[`s${i}`] = { pageInfo: {}, nodes: [] };
+  repository.s0.nodes = [
+    {
+      number: 7,
+      closedByPullRequestsReferences: {
+        nodes: [
+          pull(1, "MERGEABLE"),
+          pull(2, "CONFLICTING"),
+          pull(3, "UNKNOWN"),
+          pull(4),
+          { ...pull(5, "CONFLICTING"), baseRef: null },
+        ],
+      },
+    },
+  ];
+  const [issue] = parseReadResponse({ data: { repository } }).issues;
+  assert.deepEqual(
+    issue.pulls.map((p) => [p.mergeable, p.baseTip]),
+    [
+      [true, "b".repeat(40)],
+      [false, "b".repeat(40)],
+      [null, "b".repeat(40)],
+      [null, "b".repeat(40)],
+      [false, undefined],
+    ],
+  );
 });
