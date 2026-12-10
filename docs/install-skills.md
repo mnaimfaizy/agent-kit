@@ -21,6 +21,7 @@ Each skill declares where it works, in its `SKILL.md` frontmatter (`metadata.age
 | [`orchestrate`](../skills/orchestrate/SKILL.md)                         | `user`            | Node 22 or later, `git` and `gh`; a harness that can start other sessions or headless runs (or a person to start them); an `orchestrate.config.yml` in the repository, or answers in chat; `glab` for a `gitlab` sink, and `ORCHESTRATE_S3_ACCESS_KEY_ID` and `ORCHESTRATE_S3_SECRET_ACCESS_KEY` for an `s3` sink. |
 | [`plain-prose`](../skills/plain-prose/SKILL.md)                         | `user`            | Nothing; it reads the repository's glossary when one exists.                                                                                                                                                                                                                                                       |
 | [`qa-plan`](../skills/qa-plan/SKILL.md)                                 | `user`            | Node 22 or later, `git`, and an open pull request; `gh` to read it and to deliver beyond the working copy.                                                                                                                                                                                                         |
+| [`resolve-merge-conflicts`](../skills/resolve-merge-conflicts/SKILL.md) | `user`            | Node 22 or later and `git`; a branch that conflicts with its base, and a command that tests it.                                                                                                                                                                                                                    |
 | [`security-audit`](../skills/security-audit/SKILL.md)                   | `repo`            | A Threat pack (threat model and findings ledger) in the repository. Without one it stops before any work.                                                                                                                                                                                                          |
 | [`security-finding-triage`](../skills/security-finding-triage/SKILL.md) | `user`            | Nothing.                                                                                                                                                                                                                                                                                                           |
 | [`security-response`](../skills/security-response/SKILL.md)             | `user`            | `security-finding-triage`, installed with it: its `triage` mode runs that skill. `gh` with advisory access; a gitignored `tmp/security-response/` (it offers the line).                                                                                                                                            |
@@ -88,6 +89,14 @@ npx skills add mnaimfaizy/agent-kit#<tag> --skill address-pr-review -g
 ```
 
 Run it from the root of the repository the pull request belongs to. It reads `address-pr-review.config.yml` there when one exists ([`ADAPTER.md`](../skills/address-pr-review/ADAPTER.md)); with none, it answers the threads `github-actions` started and works under `tmp/address-pr-review/`, which must be gitignored.
+
+`resolve-merge-conflicts`:
+
+```bash
+npx skills add mnaimfaizy/agent-kit#<tag> --skill resolve-merge-conflicts -g
+```
+
+Run it from the root of the repository whose branch conflicts. It needs no config. Guide: [Resolve merge conflicts](resolve-merge-conflicts.md).
 
 `security-audit`, from the root of the repository it audits, with no `-g`:
 
