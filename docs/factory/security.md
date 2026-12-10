@@ -38,6 +38,8 @@ Everything else about the audit is as it is without the Factory: the same instru
 
 The Orchestrate engine gives the same verdict from the same script, read from the default branch. It does not push the patch either.
 
+On both engines the draft advisory of a `fixed` run marks nothing fixed. It carries a marker with the audited head, and the step that pushes the patch adds the mark after its push succeeds: [Marking a finding fixed](../security-audit.md#marking-a-finding-fixed).
+
 ## The trusted steps
 
 `cli/src/factory/security/command.mjs`, bundled into `.github/agent-factory/sweep.mjs`, holds the Caller's three trusted steps: `security-target`, `security-start` and `security-check`. They write through the shared writer in `cli/src/factory/checks/stage-check.mjs`, which refuses anything but a valid check, with the job's `GITHUB_TOKEN`, so the creator is the Workflow engine's identity (`github-actions[bot]`). `security-check` reads its inputs from the environment (`AUDIT_JOB_RESULT`, `AUDIT_RESULT`, and the reusable's `refused` output as `--refused`) and prints only `state=`.

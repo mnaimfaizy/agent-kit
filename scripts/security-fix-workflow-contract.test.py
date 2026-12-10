@@ -272,7 +272,7 @@ def test_the_job_pushes_nothing_and_posts_no_suggestion() -> None:
     assert "/reviews" not in text
 
 
-def publish(report: str, fixed: str) -> str:
+def publish(report: str, fix_head: str) -> str:
     """The advisory body the publisher builds, taken from a fake gh."""
     work = Path(tempfile.mkdtemp())
     (work / "report.md").write_text(report, encoding="utf-8")
@@ -289,7 +289,7 @@ def publish(report: str, fixed: str) -> str:
             "RUNNER_TEMP": work.as_posix(),
             "PAYLOAD_FILE": (work / "payload.json").as_posix(),
             "SECURITY_AUDIT_MODE": "pr",
-            "SECURITY_AUDIT_FIXED": fixed,
+            "SECURITY_AUDIT_FIX_HEAD": fix_head,
             "GITHUB_OUTPUT": "",
         },
         capture_output=True,
@@ -303,24 +303,28 @@ def publish(report: str, fixed: str) -> str:
     return json.loads((work / "payload.json").read_text(encoding="utf-8"))["description"]
 
 
-MARK = "- **Fixed:** before merge, by the Fix pass"
+HEAD = "a" * 40
+MARKER = f"<!-- agent-kit:security-fix-pending head={HEAD} -->"
 
 
-def test_the_advisory_marks_each_introduced_finding_fixed_before_merge() -> None:
-    body = publish(fixture("mixed"), "true")
-    assert body.count(MARK) == 1
-    assert f"- **Introduced:** yes\n{MARK}\n" in body
-    assert publish(fixture("introduced-only"), "true").count(MARK) == 2
+def test_a_fixed_run_files_the_report_unmarked_behind_the_push_steps_marker() -> None:
+    report = fixture("mixed")
+    body = publish(report, HEAD)
+    # Nothing has been pushed, so nothing is marked fixed (dr8).
+    assert "**Fixed:**" not in body
+    assert body.startswith(f"{MARKER}\n{report}")
 
 
-def test_nothing_is_marked_fixed_otherwise() -> None:
-    assert MARK not in publish(fixture("mixed"), "false")
-    assert MARK not in publish(fixture("mixed"), "")
+def test_there_is_no_marker_without_a_fixed_runs_head() -> None:
+    for fix_head in ("", "false", "not-a-sha", f"{HEAD} -->"):
+        body = publish(fixture("mixed"), fix_head)
+        assert body.startswith("## Security audit report"), fix_head
+        assert "security-fix-pending" not in body
 
 
-def test_the_publisher_is_told_only_a_fixed_verdict() -> None:
+def test_the_publisher_is_given_the_head_only_on_a_fixed_verdict() -> None:
     env = step("Publish draft GHSA (required private delivery)")["env"]
-    assert env["SECURITY_AUDIT_FIXED"] == "${{ steps.classify.outputs.result == 'fixed' }}"
+    assert env["SECURITY_AUDIT_FIX_HEAD"] == "${{ steps.classify.outputs.result == 'fixed' && inputs.head_sha || '' }}"
 
 
 if __name__ == "__main__":

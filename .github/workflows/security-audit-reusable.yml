@@ -1201,8 +1201,8 @@ jobs:
           SCRIPT_SHA256: ${{ steps.stage.outputs.publisher_sha256 }}
           STAGED_DIR: ${{ steps.stage.outputs.dir }}
           FACTORY: ${{ inputs.factory }}
-          # Marks each Introduced finding fixed before merge in the advisory.
-          SECURITY_AUDIT_FIXED: ${{ steps.classify.outputs.result == 'fixed' }}
+          # The head of a `fixed` run: the draft carries a marker for the push step.
+          SECURITY_AUDIT_FIX_HEAD: ${{ steps.classify.outputs.result == 'fixed' && inputs.head_sha || '' }}
         shell: bash
         run: |
           set -euo pipefail

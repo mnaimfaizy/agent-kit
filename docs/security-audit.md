@@ -77,7 +77,23 @@ A `pr` audit places every finding: `Introduced: yes` means the pull request made
 | `suggest` | The patch touches a power path: workflows, local actions, the kit's runtime files, a harness's config or instruction files, the audit's skill (under the folder it is linked from too) and prompt, or the threat model. Such a patch is for a person to apply. |
 | `held`    | Anything else: an `unsure` finding, an Introduced finding with no patch, a patch that touches the findings ledger or is not the one commit asked for, a report whose finding count is missing or does not add up, or a run that did not complete.              |
 
-On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day. **Nothing pushes it yet**, and nothing posts it as suggestions: both are for a later release. The advisory marks each fixed finding `Fixed: before merge` only on `fixed`.
+On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day. **Nothing pushes it yet**, and nothing posts it as suggestions: both are for a later release.
+
+### Marking a finding fixed
+
+The advisory is filed before anything is pushed, so it marks no finding fixed, whatever the `result`. The mark belongs to the step that pushes the patch. On `fixed` the trusted publisher leaves that step what it needs: the draft's description opens with
+
+```
+<!-- agent-kit:security-fix-pending head=<the audited head, 40 hex> -->
+```
+
+Once its push has succeeded, and only then, the push step:
+
+1. lists the draft advisories (`GET /repos/{owner}/{repo}/security-advisories?state=draft`, with the advisories token) and takes each one whose description **starts** with that line for the head it fixed. The same text further down is the agent's report and counts for nothing;
+2. adds the line `- **Fixed:** before merge, by the Fix pass` under each `- **Introduced:** yes` line;
+3. writes the description back.
+
+A push that fails, or never happens, leaves the draft unmarked. No push step exists yet.
 
 Without the verdict's three files on the trusted commit (**Files to copy**, above), there is no Fix pass and no placing: any finding is `held`.
 

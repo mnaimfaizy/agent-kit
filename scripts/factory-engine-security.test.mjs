@@ -796,15 +796,21 @@ for (const [path, word] of [
   [THREAT_MODEL, "suggest"],
 ]) {
   test(`a patch on ${path} is ${word}: the check holds until a trusted step acts on it`, async () => {
+    const checkout = fixedCheckout(path);
     const { go, calls, advisories, logs } = run({
       report: placed("introduced-only"),
       files: VERDICT_FILES,
-      ...fixedCheckout(path),
+      ...checkout,
     });
     assert.equal((await go()).outcome, "failed");
     assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", word]);
-    const marks = advisories[0].description.match(/^- \*\*Fixed:\*\* before merge/gm) ?? [];
-    assert.equal(marks.length, word === "fixed" ? 2 : 0);
+    // Nothing is pushed, so nothing is marked fixed. A `fixed` run leaves the
+    // marker the push step finds the draft by (dr8).
+    const { description } = advisories[0];
+    assert.doesNotMatch(description, /\*\*Fixed:\*\*/);
+    const marker = `<!-- agent-kit:security-fix-pending head=${checkout.target} -->`;
+    if (word === "fixed") assert.ok(description.startsWith(`${marker}\n## Security audit report`));
+    else assert.doesNotMatch(description, /agent-kit:security-fix-pending/);
     assert.doesNotMatch(logs.join("\n"), /FINDING-|High/);
   });
 }

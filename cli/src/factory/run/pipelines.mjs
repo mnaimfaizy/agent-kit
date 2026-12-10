@@ -457,7 +457,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     report: report ?? "",
     transcript: session,
     emptyReport: report === null,
-    fixed: judged === "fixed",
+    fixHead: judged === "fixed" ? sha : undefined,
     now: new Date((ctx.now ?? Date.now)()),
   });
   const published = await publishAdvisory({

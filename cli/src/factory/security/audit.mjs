@@ -241,11 +241,12 @@ export function parseReport(report) {
   return { count, header, mismatch, max };
 }
 
-const markFixed = (report) =>
-  report.replace(
-    /^- \*\*Introduced:\*\*[ \t]*yes[ \t]*\r?$/gim,
-    "$&\n- **Fixed:** before merge, by the Fix pass",
-  );
+/**
+ * The first line of the draft advisory of a `fixed` run, by which the step that pushes the patch
+ * for `head` finds it (docs/security-audit.md). `publish-draft-advisory.sh` writes the same.
+ * @param {string} head
+ */
+export const fixPassMarker = (head) => `<!-- agent-kit:security-fix-pending head=${head} -->`;
 
 /** All of `text` when it fits `max` bytes, else its first `head` bytes and its tail, with a marker. */
 function headTail(text, max, head) {
@@ -258,9 +259,10 @@ function headTail(text, max, head) {
 
 /**
  * The draft advisory's payload, from the report (or, with `emptyReport`, the failed run's
- * transcript), as `publish-draft-advisory.sh` writes it. With `fixed`, the verdict of a Fix
- * pass whose patch holds every Introduced finding, each of those is marked fixed before merge.
- * @param {{ repo: string, report?: string, transcript?: string, emptyReport?: boolean, fixed?: boolean, now: Date }} input
+ * transcript), as `publish-draft-advisory.sh` writes it. With `fixHead`, the audited head of a
+ * run whose verdict is `fixed`, the draft opens with the marker for the push step. No finding is
+ * marked fixed here: nothing has been pushed.
+ * @param {{ repo: string, report?: string, transcript?: string, emptyReport?: boolean, fixHead?: string, now: Date }} input
  * @returns {{ payload: object, parsed: ReturnType<typeof parseReport> }}
  */
 export function advisoryPayload({
@@ -268,7 +270,7 @@ export function advisoryPayload({
   report = "",
   transcript = "",
   emptyReport = false,
-  fixed = false,
+  fixHead,
   now,
 }) {
   const date = now.toISOString().slice(0, 10);
@@ -306,7 +308,8 @@ export function advisoryPayload({
       summary = `[Security audit] ${date} — FORMAT MISMATCH (header=${parsed.header || "unparseable"}, headings=0)`;
     }
     body = [
-      (fixed ? markFixed(report) : report).trimEnd(),
+      ...(fixHead ? [fixPassMarker(fixHead)] : []),
+      report.trimEnd(),
       "",
       "---",
       "",
