@@ -4,9 +4,11 @@
 // security on a head, and at the merge gate. A read that does not carry the field at all (an
 // adapter with no mergeability) holds nothing.
 
+import { STAGE_SHA } from "../checks/stage-check.mjs";
 import { conflictNoteMarker, parseConflictNote } from "./markers.mjs";
 
-const CONFLICT_SHA = /^[0-9a-f]{40}$/;
+/** Whether no Stage may start on this head: it conflicts, or GitHub has not said. */
+export const mergeHeld = (pull) => pull.mergeable === false || pull.mergeable === null;
 
 /**
  * The engine's note of this head's conflict, as an action, unless one is already on the issue:
@@ -14,7 +16,7 @@ const CONFLICT_SHA = /^[0-9a-f]{40}$/;
  * sweep reads it again.
  */
 export function conflictNoteActions(issue, pull, isEngine) {
-  if (!CONFLICT_SHA.test(String(pull.head)) || !CONFLICT_SHA.test(String(pull.baseTip))) return [];
+  if (!STAGE_SHA.test(String(pull.head)) || !STAGE_SHA.test(String(pull.baseTip))) return [];
   const noted = (issue.comments ?? []).some(
     (c) => isEngine(c.author) && parseConflictNote(c.body)?.head === pull.head,
   );

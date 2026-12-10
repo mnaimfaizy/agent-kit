@@ -152,7 +152,12 @@ import {
 } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
-import { conflictHoldNotice, conflictNoteActions, unknownMergeableNotice } from "./conflict.mjs";
+import {
+  conflictHoldNotice,
+  conflictNoteActions,
+  mergeHeld,
+  unknownMergeableNotice,
+} from "./conflict.mjs";
 import { taskPathsOverlap } from "./overlap.mjs";
 import { checkRefusal, refusalPauseActions, releaseRefusal } from "./refusal-pause.mjs";
 import {
@@ -697,13 +702,13 @@ export function budgetOf({ read, config, engine, now }) {
       }
     }
     // A task in `checking` has its QA and security Stages running until their checks answer.
-    // The Claim loop above already holds a Stage with a live Claim; with no pull request head
-    // nothing starts, so nothing is held.
+    // The Claim loop above already holds a Stage with a live Claim; with no pull request head,
+    // or one that conflicts or may (#827), nothing starts, so nothing is held.
     const pull =
       stateOfLabel(stateLabels(view)[0] ?? "") === "checking" && !paused
         ? buildPullOf(view, claimsHere)
         : null;
-    if (pull?.head) {
+    if (pull?.head && !mergeHeld(pull)) {
       const statuses = read.statuses?.[pull.head];
       const stages = stagesOf(view, isEngine);
       for (const stage of stages) {
@@ -1015,7 +1020,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   /** Whether no Stage may start on this head: it conflicts, or GitHub has not said (#827). */
   const headHeld = (issue, pull) => {
     if (pull.mergeable === null) actions.push(unknownMergeableNotice(issue, pull));
-    return pull.mergeable === false || pull.mergeable === null;
+    return mergeHeld(pull);
   };
 
   // The Allowed paths of every task that holds a build (#507): `building` through

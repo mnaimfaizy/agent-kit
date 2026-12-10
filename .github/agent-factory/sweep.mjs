@@ -7222,10 +7222,9 @@ function readTracker({ gh, repo, since, env, identity, log }) {
 // it to its own output as `run-event: <JSON>`; `factory report` does not read it, and counts
 // conflicts from the note on the issue (ADR 0044). docs/factory/records.md.
 
-const EVENT_SHA = /^[0-9a-f]{40}$/;
 const EVENT_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
-const commit = (value) => EVENT_SHA.test(String(value));
+const commit = (value) => STAGE_SHA.test(String(value));
 
 const CONFLICT_FIELDS = Object.freeze({
   at: (value) => EVENT_TIME.test(String(value)),
@@ -7556,7 +7555,8 @@ function splitTooDeepRequest({ issue, plan, count, attempt, parent }) {
 // security on a head, and at the merge gate. A read that does not carry the field at all (an
 // adapter with no mergeability) holds nothing.
 
-const CONFLICT_SHA = /^[0-9a-f]{40}$/;
+/** Whether no Stage may start on this head: it conflicts, or GitHub has not said. */
+const mergeHeld = (pull) => pull.mergeable === false || pull.mergeable === null;
 
 /**
  * The engine's note of this head's conflict, as an action, unless one is already on the issue:
@@ -7564,7 +7564,7 @@ const CONFLICT_SHA = /^[0-9a-f]{40}$/;
  * sweep reads it again.
  */
 function conflictNoteActions(issue, pull, isEngine) {
-  if (!CONFLICT_SHA.test(String(pull.head)) || !CONFLICT_SHA.test(String(pull.baseTip))) return [];
+  if (!STAGE_SHA.test(String(pull.head)) || !STAGE_SHA.test(String(pull.baseTip))) return [];
   const noted = (issue.comments ?? []).some(
     (c) => isEngine(c.author) && parseConflictNote(c.body)?.head === pull.head,
   );
@@ -9205,13 +9205,13 @@ function budgetOf({ read, config, engine, now }) {
       }
     }
     // A task in `checking` has its QA and security Stages running until their checks answer.
-    // The Claim loop above already holds a Stage with a live Claim; with no pull request head
-    // nothing starts, so nothing is held.
+    // The Claim loop above already holds a Stage with a live Claim; with no pull request head,
+    // or one that conflicts or may (#827), nothing starts, so nothing is held.
     const pull =
       stateOfLabel(stateLabels(view)[0] ?? "") === "checking" && !paused
         ? buildPullOf(view, claimsHere)
         : null;
-    if (pull?.head) {
+    if (pull?.head && !mergeHeld(pull)) {
       const statuses = read.statuses?.[pull.head];
       const stages = stagesOf(view, isEngine);
       for (const stage of stages) {
@@ -9523,7 +9523,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   /** Whether no Stage may start on this head: it conflicts, or GitHub has not said (#827). */
   const headHeld = (issue, pull) => {
     if (pull.mergeable === null) actions.push(unknownMergeableNotice(issue, pull));
-    return pull.mergeable === false || pull.mergeable === null;
+    return mergeHeld(pull);
   };
 
   // The Allowed paths of every task that holds a build (#507): `building` through

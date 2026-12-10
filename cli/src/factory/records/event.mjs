@@ -5,10 +5,11 @@
 // it to its own output as `run-event: <JSON>`; `factory report` does not read it, and counts
 // conflicts from the note on the issue (ADR 0044). docs/factory/records.md.
 
-const EVENT_SHA = /^[0-9a-f]{40}$/;
+import { STAGE_SHA } from "../checks/stage-check.mjs";
+
 const EVENT_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
-const commit = (value) => EVENT_SHA.test(String(value));
+const commit = (value) => STAGE_SHA.test(String(value));
 
 const CONFLICT_FIELDS = Object.freeze({
   at: (value) => EVENT_TIME.test(String(value)),
