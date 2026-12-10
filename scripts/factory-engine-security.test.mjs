@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { securityStageCheck } from "../cli/src/factory/checks/security.mjs";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -51,6 +53,8 @@ function run({
   probe = "HTTP 422",
   sleep,
   checkout,
+  target = HEAD,
+  patch,
 } = {}) {
   const calls = [];
   const written = new Map();
@@ -108,6 +112,7 @@ function run({
       if (cancelAt === "launch") controller.abort();
       if (session !== null) disk.set(opts.transcriptPath, session);
       if (report !== null) disk.set(opts.resultPath, report);
+      if (patch && opts.bundlePath) writeFileSync(opts.bundlePath, patch);
       disk.set(opts.usagePath, "{}");
       return code;
     },
@@ -115,7 +120,7 @@ function run({
   const commands = {
     securityTarget: ({ appendOutput }) => (
       appendOutput("pr_number=12"),
-      appendOutput(`head_sha=${HEAD}`),
+      appendOutput(`head_sha=${target}`),
       appendOutput(`base_sha=${BASE}`),
       0
     ),
@@ -196,6 +201,11 @@ test("the brief is built from the default branch's files and the fenced diff, an
   assert.deepEqual(
     [...read].sort(),
     [
+      // The trusted verdict of a Fix pass (ADR 0055): the first of its files that is
+      // no module ends the load.
+      ".github/agent-runtime/security-fix.mjs",
+      ".github/agent-runtime/implement-publish.mjs",
+      ".github/agent-review-response/review-response.mjs",
       ".agents/skills/security-audit/SKILL.md",
       ".agents/skills/security-audit/report-format.md",
       ".github/security-audit/prompt.md",
@@ -695,3 +705,106 @@ test("a Stage's own model or effort the harness cannot use is refused with the h
     /AGENT_KIT_FACTORY_SECURITY_HARNESS/,
   );
 });
+
+// The Fix pass's verdict on this engine (ADR 0055): the same trusted script, from
+// the default branch.
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const VERDICT_FILES = Object.fromEntries(
+  [
+    ".github/agent-runtime/security-fix.mjs",
+    ".github/agent-runtime/implement-publish.mjs",
+    ".github/agent-review-response/review-response.mjs",
+  ].map((path) => [path, readFileSync(join(REPO_ROOT, path), "utf8")]),
+);
+const placed = (name) =>
+  readFileSync(join(REPO_ROOT, "scripts/fixtures/security-fix", `${name}.md`), "utf8");
+
+/** A real checkout at a head, and the bundle of a Fix pass commit changing `path` on it. */
+function fixedCheckout(path = "src/a.mjs") {
+  const dir = mkdtempSync(join(tmpdir(), "engine-security-fix-"));
+  const bot = ["github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"];
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: bot[0],
+    GIT_AUTHOR_EMAIL: bot[1],
+    GIT_COMMITTER_NAME: bot[0],
+    GIT_COMMITTER_EMAIL: bot[1],
+  };
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: join(dir, "repo"), env, encoding: "utf8" }).trim();
+  const put = (text) => {
+    mkdirSync(dirname(join(dir, "repo", path)), { recursive: true });
+    writeFileSync(join(dir, "repo", path), text);
+    git("add", "-A");
+  };
+  mkdirSync(join(dir, "repo"));
+  git("init", "-q");
+  put("head\n");
+  git("commit", "-qm", "head");
+  const head = git("rev-parse", "HEAD");
+  put("fixed\n");
+  git("commit", "-qm", "fix(security): apply the security audit Fix pass");
+  git("bundle", "create", "-q", join(dir, "fix.bundle"), `^${head}`, "HEAD");
+  git("reset", "-q", "--hard", head);
+  return {
+    target: head,
+    patch: readFileSync(join(dir, "fix.bundle")),
+    checkout: (sha, calls) => ({
+      path: join(dir, "repo"),
+      cwd: join(dir, "repo"),
+      git: (args) => {
+        calls.push(["wt-git", args.join(" ")]);
+        if (args[0] === "rev-parse") return { status: 0, stdout: `${head}\n` };
+        return { status: 0, stdout: "src/a.mjs\n" };
+      },
+      remove: () => {},
+    }),
+  };
+}
+
+test("Pre-existing findings alone are clean, filed all the same (ADR 0055)", async () => {
+  const { go, calls, advisories } = run({
+    report: placed("pre-existing-only"),
+    files: VERDICT_FILES,
+  });
+  assert.deepEqual(await go(), { outcome: "done", state: "success" });
+  assert.deepEqual(checkOf(calls).slice(1), ["success", "success", "clean"]);
+  assert.match(advisories[0].summary, /2 finding\(s\)/);
+});
+
+test("an Introduced finding with no patch, or an unplaced one, holds", async () => {
+  for (const name of ["introduced-only", "mixed", "unsure", "unmarked"]) {
+    const { go, calls, advisories } = run({ report: placed(name), files: VERDICT_FILES });
+    assert.equal((await go()).outcome, "failed", name);
+    assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "held"], name);
+    assert.doesNotMatch(advisories[0].description, /\*\*Fixed:\*\*/, name);
+  }
+});
+
+test("the Launcher is asked for a patch only when the default branch holds the verdict", async () => {
+  const asked = run({ files: VERDICT_FILES });
+  await asked.go();
+  assert.match(asked.calls.find((c) => c[0] === "launch")[1].bundlePath, /security-fix\.bundle$/);
+  const without = run({ files: { ".github/agent-review-response/review-response.mjs": null } });
+  await without.go();
+  assert.equal(without.calls.find((c) => c[0] === "launch")[1].bundlePath, undefined);
+});
+
+for (const [path, word] of [
+  ["src/a.mjs", "fixed"],
+  [".github/workflows/ci.yml", "suggest"],
+  [THREAT_MODEL, "suggest"],
+]) {
+  test(`a patch on ${path} is ${word}: the check holds until a trusted step acts on it`, async () => {
+    const { go, calls, advisories, logs } = run({
+      report: placed("introduced-only"),
+      files: VERDICT_FILES,
+      ...fixedCheckout(path),
+    });
+    assert.equal((await go()).outcome, "failed");
+    assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", word]);
+    const marks = advisories[0].description.match(/^- \*\*Fixed:\*\* before merge/gm) ?? [];
+    assert.equal(marks.length, word === "fixed" ? 2 : 0);
+    assert.doesNotMatch(logs.join("\n"), /FINDING-|High/);
+  });
+}

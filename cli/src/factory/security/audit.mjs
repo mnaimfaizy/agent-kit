@@ -10,7 +10,8 @@
 // publish step never run in the sandbox, and the sandbox holds no GitHub token.
 //
 // Nothing here prints a finding, a count or a severity: the Factory's security Stage says
-// only `clean` or `held` (docs/factory/security.md). The advisory is private until published.
+// only `clean`, `held`, `fixed` or `suggest` (docs/factory/security.md), and nothing here
+// pushes a patch. The advisory is private until published.
 
 import { harnessFacts } from "../../harness/facts.mjs";
 import { RESULT_PATH, STAGE, WORKSPACE } from "../../stage/audit.mjs";
@@ -240,6 +241,12 @@ export function parseReport(report) {
   return { count, header, mismatch, max };
 }
 
+const markFixed = (report) =>
+  report.replace(
+    /^- \*\*Introduced:\*\*[ \t]*yes[ \t]*\r?$/gim,
+    "$&\n- **Fixed:** before merge, by the Fix pass",
+  );
+
 /** All of `text` when it fits `max` bytes, else its first `head` bytes and its tail, with a marker. */
 function headTail(text, max, head) {
   const buf = Buffer.from(text);
@@ -251,11 +258,19 @@ function headTail(text, max, head) {
 
 /**
  * The draft advisory's payload, from the report (or, with `emptyReport`, the failed run's
- * transcript), as `publish-draft-advisory.sh` writes it.
- * @param {{ repo: string, report?: string, transcript?: string, emptyReport?: boolean, now: Date }} input
+ * transcript), as `publish-draft-advisory.sh` writes it. With `fixed`, the verdict of a Fix
+ * pass whose patch holds every Introduced finding, each of those is marked fixed before merge.
+ * @param {{ repo: string, report?: string, transcript?: string, emptyReport?: boolean, fixed?: boolean, now: Date }} input
  * @returns {{ payload: object, parsed: ReturnType<typeof parseReport> }}
  */
-export function advisoryPayload({ repo, report = "", transcript = "", emptyReport = false, now }) {
+export function advisoryPayload({
+  repo,
+  report = "",
+  transcript = "",
+  emptyReport = false,
+  fixed = false,
+  now,
+}) {
   const date = now.toISOString().slice(0, 10);
   const stamp = now.toISOString().replace(/\.\d{3}Z$/, "Z");
   const parsed = emptyReport
@@ -291,7 +306,7 @@ export function advisoryPayload({ repo, report = "", transcript = "", emptyRepor
       summary = `[Security audit] ${date} — FORMAT MISMATCH (header=${parsed.header || "unparseable"}, headings=0)`;
     }
     body = [
-      report.trimEnd(),
+      (fixed ? markFixed(report) : report).trimEnd(),
       "",
       "---",
       "",
