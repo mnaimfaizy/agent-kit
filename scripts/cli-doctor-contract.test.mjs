@@ -104,12 +104,24 @@ function writeTree(dir, files) {
 }
 
 const KIT_OWNED = "# test manifest\n.claude/skills/code-review/\n.github/agent-runtime/\n";
+// A tag released before v1.0.0-beta.20 (#843): each agent Stage had a
+// claude-code-action step, and only the implement Stage's took the Claude GitHub
+// App's token.
+const withActionStep = (file, text) => {
+  if (!file.startsWith("agent-")) return text;
+  const input = file.startsWith("agent-implement") ? "prompt: x" : "github_token: x";
+  const job = ["  action:", "    runs-on: ubuntu-latest", "    steps:"];
+  job.push("      - uses: anthropics/claude-code-action@v1", "        with:", `          ${input}`);
+  return `${text.trimEnd()}\n\n${job.join("\n")}\n`;
+};
+
 const KIT_FILES = {
   ".claude/skills/code-review/SKILL.md": "# code review\n",
   ".claude/skills/code-review/notes/a.md": "nested\n",
   ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
-  ".github/workflows/agent-implement-reusable.yml": readRepo(
-    ".github/workflows/agent-implement-reusable.yml",
+  ".github/workflows/agent-implement-reusable.yml": withActionStep(
+    "agent-implement-reusable.yml",
+    readRepo(".github/workflows/agent-implement-reusable.yml"),
   ),
   ".github/workflows/agent-plan-reusable.yml": readRepo(
     ".github/workflows/agent-plan-reusable.yml",

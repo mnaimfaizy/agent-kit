@@ -27,17 +27,7 @@ import { GIT_HARDENING } from "../.github/agent-runtime/guard-implementer-push.m
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readRepo = (...parts) => readFileSync(join(root, ...parts), "utf8").replace(/\r\n/g, "\n");
-const IMPLEMENT = ".github/workflows/agent-implement-reusable.yml";
 const WRITE_HOOK = 'node "$RUNNER_TEMP/read-confinement/confine-writes-to-worktree.mjs" || exit 2';
-
-function namedStep(yml, name) {
-  const start = yml.indexOf(`- name: ${name}\n`);
-  assert.ok(start >= 0, `step "${name}" not found`);
-  const next = yml.indexOf("\n      - name: ", start + 1);
-  const jobEnd = yml.indexOf("\n  verify:\n", start);
-  const ends = [next, jobEnd].filter((i) => i > start);
-  return yml.slice(start, ends.length ? Math.min(...ends) : undefined);
-}
 
 const write = (file_path) => ({ tool_name: "Write", tool_input: { file_path } });
 
@@ -256,14 +246,7 @@ describe("git configuration allowlist", () => {
   });
 });
 
-describe("implement workflow wiring", () => {
-  const implement = readRepo(IMPLEMENT);
-
-  it("denies the implementer edits inside .git", () => {
-    const denied = implement.split('--disallowedTools "')[1].split('"')[0].split(",");
-    assert.ok(denied.includes("Edit(./.git/**)"), "Edit(./.git/**) not denied");
-  });
-
+describe("implementer hook wiring", () => {
   it("registers the write hook for every file-writing tool, failing closed", () => {
     const settings = JSON.parse(readRepo(".github/agent-runtime/implementer.settings.json"));
     const group = (settings.hooks?.PreToolUse ?? []).find((g) =>
@@ -276,81 +259,6 @@ describe("implement workflow wiring", () => {
       "NotebookEdit",
       "Write",
     ]);
-  });
-
-  it("stages the write hook and the git config check, and probes both before the agent", () => {
-    const stage = namedStep(implement, "Stage read-confinement hook outside the workspace");
-    for (const file of ["confine-writes-to-worktree.mjs", "check-git-config.mjs"]) {
-      assert.ok(stage.includes(`"$SRC/${file}"`), `staging must copy ${file}`);
-    }
-    assert.ok(
-      stage.includes(
-        `grep -qF '$RUNNER_TEMP/read-confinement/confine-writes-to-worktree.mjs\\" || exit 2'`,
-      ),
-      "staging must refuse settings that run the write hook fail-open",
-    );
-    assert.ok(
-      stage.includes('| node "$STAGED/confine-writes-to-worktree.mjs"'),
-      "staging must probe the staged write hook",
-    );
-    assert.ok(
-      stage.includes('node "$STAGED/check-git-config.mjs" "$GITHUB_WORKSPACE/.git"'),
-      "staging must check the checkout's git config before the agent",
-    );
-  });
-
-  it("checks git config after the agent, before any other git call", () => {
-    const at = (name) => implement.indexOf(`- name: ${name}\n`);
-    const check = namedStep(implement, "Check git configuration after the agent");
-    assert.ok(
-      check.includes(
-        'node "$RUNNER_TEMP/read-confinement/check-git-config.mjs" "$GITHUB_WORKSPACE/.git"',
-      ),
-    );
-    assert.ok(at("Run implementer (Claude Code)") < at("Check git configuration after the agent"));
-    assert.match(check, /id: gitconfig\n/);
-    // #83: run after a failed agent, but not when the job failed before the
-    // hooks were staged (a failed setup_commands, say). Then the agent never
-    // ran, the staged checker does not exist, and a failure here would blame
-    // the agent for the earlier step.
-    assert.match(check, /if: always\(\) && steps\.confine\.outcome == 'success'\n/);
-    // Fail closed: if the agent ran, staging succeeded, so the check runs. The
-    // agent step and every step between staging and it run only on success.
-    const stagingAt = at("Stage read-confinement hook outside the workspace");
-    const agentAt = at("Run implementer (Claude Code)");
-    assert.ok(stagingAt >= 0 && stagingAt < agentAt);
-    const steps = implement.slice(stagingAt, agentAt).split("\n      - name: ");
-    assert.ok(steps.length >= 2, "expected steps between staging and the agent");
-    for (const step of steps) {
-      const condition = /^ {8}if: (.*)$/m.exec(step);
-      assert.ok(
-        !condition || !/always\(\)|failure\(\)|cancelled\(\)/.test(condition[1]),
-        `${step.split("\n")[0]} must run only when staging succeeded`,
-      );
-    }
-    assert.doesNotMatch(namedStep(implement, "Run implementer (Claude Code)"), /\n {8}if: /);
-    // continue-on-error would let a failed staging leave the job in success():
-    // the agent would run, steps.confine.outcome would be failure, and the
-    // check would be skipped.
-    assert.doesNotMatch(implement.slice(stagingAt, agentAt), /\n {8}continue-on-error:/);
-    // A missing checker is reported as removed after staging, not as bad git config.
-    assert.match(check, /test -s "\$RUNNER_TEMP\/read-confinement\/check-git-config\.mjs"/);
-    // The cleanup step runs after a failed agent step, but not past a failed check.
-    assert.match(
-      namedStep(implement, "Remove extracted plan from tracked state"),
-      /if: always\(\) && steps\.gitconfig\.outcome == 'success'\n/,
-    );
-    for (const later of [
-      "Prevent workflow edits by implementer",
-      "Remove extracted plan from tracked state",
-      "Record the agent's branch",
-    ]) {
-      assert.ok(at("Check git configuration after the agent") < at(later), later);
-      const step = namedStep(implement, later);
-      assert.match(step, /GIT_CONFIG_COUNT: "2"/, `${later}: pin git config overrides`);
-      assert.match(step, /GIT_CONFIG_KEY_0: core\.fsmonitor/, later);
-      assert.match(step, /GIT_CONFIG_KEY_1: core\.hooksPath/, later);
-    }
   });
 
   it("runs the push guard's git with config overrides and the config check", () => {

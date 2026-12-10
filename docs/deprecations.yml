@@ -226,3 +226,10 @@
     - cli/src/checks/secrets-and-variables.mjs
     - scripts/cli-doctor-contract.test.mjs
     - scripts/cli-init-contract.test.mjs
+
+# ADR 0028: claude-code-action leaves plan, implement, review and Review response (#843).
+- kind: input
+  old: extra_allowed_tools
+  replacement: null
+  release: 1.0.0-beta.20
+  allowed_paths: []

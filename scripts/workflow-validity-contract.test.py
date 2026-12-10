@@ -263,7 +263,8 @@ def test_no_workflow_or_caller_names_a_setting_under_its_old_name() -> None:
 
 # The reusable workflows' inputs and secrets as released in v1.0.0-beta.13: an
 # old Caller keeps working against a new tag only while each stays declared, with
-# the same type and no stricter requirement (`?` marks an optional one).
+# the same type and no stricter requirement (`?` marks an optional one). One
+# implement input is gone since (#843, docs/deprecations.yml), so it is left out.
 RELEASED_INPUTS = {
     "agent-plan-reusable.yml": (
         "kill_switch:boolean? allowlist_actors:string? trigger_label:string? issue_number:string "
@@ -273,7 +274,7 @@ RELEASED_INPUTS = {
         "kill_switch:boolean? allowlist_actors:string? trigger_label:string? issue_number:string "
         "planner_marker:string? trusted_plan_author:string? base_branch:string? branch_prefix:string? "
         "branch_name_template:string? verify_commands:string? setup_commands:string? "
-        "extra_allowed_tools:string? model:string? effort:string?"
+        "model:string? effort:string?"
     ),
     "agent-review-reusable.yml": (
         "kill_switch:boolean? allowlist_actors:string? trigger_label:string? pr_number:string head_sha:string "

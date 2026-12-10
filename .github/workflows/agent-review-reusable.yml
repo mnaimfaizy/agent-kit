@@ -6,26 +6,20 @@ name: agent-review-reusable
 # withholds secrets, and this job must not be switched to
 # `pull_request_target`.
 #
-# Two paths run the reviewer. `claude-code` runs on claude-code-action, where
-# it checks out untrusted PR code, so it gets no Edit/Write and no
-# package-manager Bash. It authenticates GitHub with the job token, refuses
-# reads of `.git`, and confines Read/Grep/Glob to the workspace; it posts its
-# own threads and writes the Review report, which a trusted step then checks.
-# `codex`, `gemini`, `antigravity` and `cursor` run on Agent-kit's Launcher, and so does
-# `claude-code` in Agent-kit's own repository and in the Factory (`factory: true`, any
-# repository) (`agent-kit stage review`,
+# Every harness runs on Agent-kit's Launcher (`agent-kit stage review`,
 # ADR 0024): a gVisor sandbox with the checkout copied in and no network but
 # the model proxy, which holds the key (ADR 0025); `cursor` is the exception,
 # in the weaker form: the key sits in the sandbox, which reaches Cursor's hosts
-# alone through the allowlist proxy (docs/harnesses.md#cursor-cli). The reviewer holds no GitHub
-# credential: it hands back a Stage result, and the `publish` job, where no
-# agent runs, posts every new finding as one pull request review, writes the
-# Review report from the threads it posted, and posts the replies (ADR 0026).
+# alone through the allowlist proxy (docs/harnesses.md#cursor-cli). The reviewer
+# holds no GitHub credential: it hands back a Stage result, and the `publish`
+# job, where no agent runs, posts every new finding as one pull request review,
+# writes the Review report from the threads it posted, and posts the replies
+# (ADR 0026).
 #
-# In Agent-kit's own repository alone (its dogfood review), claude-code runs
-# the Launcher too, as a Proving run (ADR 0028), with the CLI taken from the
-# trusted commit and never from a pull request's head. The guard is the
-# repository the run belongs to, which no Caller input, variable or fork sets.
+# In Agent-kit's own repository alone (its dogfood review), the run is a Proving
+# run (ADR 0028), with the CLI taken from the trusted commit and never from a
+# pull request's head. The guard is the repository the run belongs to, which no
+# Caller input, variable or fork sets.
 
 on:
   workflow_call:
@@ -97,7 +91,7 @@ on:
         type: string
         default: ".agents/skills/code-review/SKILL.md"
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini`, `antigravity` and `cursor` run through the Launcher, and so does `claude-code` with `factory: true` (and in Agent-kit's own repository); `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. Each runs through the Launcher; `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
         required: false
         type: string
         default: "claude-code"
@@ -189,15 +183,12 @@ jobs:
   review:
     if: ${{ !inputs.kill_switch }}
     runs-on: ubuntu-latest
-    # The Launcher path (codex, gemini, antigravity, cursor, the kit's own repository, and the
-    # Factory's review, which runs claude-code there too) gets
-    # more: its limits alone are 10 minutes of setup and 30 of review, and the
-    # gVisor and CLI installs need room around them. The claude-code-action
-    # path keeps 40.
-    timeout-minutes: ${{ (inputs.factory || inputs.harness == 'codex' || inputs.harness == 'gemini' || inputs.harness == 'antigravity' || inputs.harness == 'cursor' || github.repository == 'mnaimfaizy/agent-kit') && 70 || 40 }}
+    # The Launcher's limits alone are 10 minutes of setup and 30 of review, and
+    # the gVisor and CLI installs need room around them.
+    timeout-minutes: 70
     # The reviewer reads pull request code: it can comment, never start a run.
-    # On the Launcher path the reviewer holds no token, and the job's own only
-    # posts the status comment here.
+    # The reviewer holds no token, and the job's own only posts the status
+    # comment here.
     permissions:
       contents: read
       issues: read
@@ -220,9 +211,9 @@ jobs:
       listed: ${{ steps.launch.outputs.listed }}
     steps:
       - name: Check the harness, model, effort and credential
-        # The model and effort are pasted into claude_args, so a space or a
-        # newline in either would add Claude Code flags. Refuse anything but a
-        # plain value before the agent starts. No refused value is echoed back.
+        # The model and effort reach the harness's command line, so refuse
+        # anything but a plain value before the agent starts. No refused value
+        # is echoed back.
         id: settings
         env:
           HARNESS: ${{ inputs.harness }}
@@ -240,10 +231,6 @@ jobs:
           HAS_GEMINI_KEY: ${{ secrets.gemini_api_key != '' }}
           HAS_CURSOR_KEY: ${{ secrets.cursor_api_key != '' }}
           IS_FORK: ${{ inputs.is_fork }}
-          # Whether this is Agent-kit's own repository: its dogfood review.
-          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
-          # Whether this is the Factory's review Stage, which runs claude-code on the Launcher.
-          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -261,23 +248,15 @@ jobs:
               ;;
             *) unknown ;;
           esac
-          # claude-code stays on claude-code-action, except in Agent-kit's own
-          # repository, whose runs earn its Support Level on the Launcher, and
-          # in the Factory's review (any repository);
-          # codex, gemini, antigravity and cursor run the Launcher.
+          # Every harness wired for the Stage runs on the Launcher (ADR 0024).
           case "$harness" in
-            claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
-            codex | gemini | antigravity | cursor) launcher=true ;;
+            claude-code | codex | gemini | antigravity | cursor) launcher=true ;;
             *)
               echo "refused=harness:${harness%%:*}" >> "${GITHUB_OUTPUT:-/dev/null}"
               echo "::error title=Harness not wired::The $harness harness is not yet wired for the review Stage. claude-code, codex, gemini, antigravity and cursor run it: set one of them (AGENT_KIT_REVIEW_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
               exit 1
               ;;
           esac
-          # The Factory's review runs claude-code on the Launcher in any
-          # repository (#679, ADR 0024): the agent writes no Review report and
-          # holds no token, and the publish job writes the strict header.
-          if [ "${FACTORY:-false}" = true ] && [ "$harness" = claude-code ]; then launcher=true; fi
           # An empty model takes the harness's default.
           model="${MODEL:-claude-opus-5-5}"
           if [ "$harness" = codex ]; then model="${MODEL:-gpt-6.2-sol}"; fi
@@ -363,19 +342,6 @@ jobs:
               echo "refused=credential:claude_code_oauth_token" >> "${GITHUB_OUTPUT:-/dev/null}"
               echo "::error title=No model credential::The claude-code harness needs the claude_code_oauth_token secret or the anthropic_api_key secret, and the Caller passed neither."
               exit 1
-            fi
-          fi
-          # The Stage's Support Level, as cli/harnesses.json at this tag holds it
-          # (ADR 0028). A Stage at documented runs with
-          # a warning. On the Launcher path the Launcher reads it and writes the
-          # run summary. No workflow input takes a Proving run.
-          if [ "$launcher" != true ]; then
-            level=verified
-            echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
-            if [ "$level" = documented ]; then
-              warning="$harness is at Support Level documented for the review Stage: no run of it has been recorded."
-              echo "::warning title=Support Level documented::$warning"
-              { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
           {
@@ -591,47 +557,16 @@ jobs:
         if: steps.gate.outputs.proceed == 'true'
         env:
           LAUNCHER: ${{ steps.settings.outputs.launcher }}
-          HARNESS: ${{ steps.settings.outputs.harness }}
-          RUNTIME_SHA: ${{ steps.restore.outputs.runtime_sha }}
-          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |
           set -euo pipefail
-          # Agent-kit's own repository runs the CLI of the trusted commit. Until
-          # that commit has the review Stage, its claude-code review stays on
-          # claude-code-action. A Consumer runs the CLI this tag publishes, so
-          # its own tree has no stage file to wait for.
-          if [ "$LAUNCHER" = true ] && [ "$HARNESS" = claude-code ] && [ "${KIT_REPOSITORY:-false}" = true ] \
-            && ! git cat-file -e "$RUNTIME_SHA:cli/src/stage/review.mjs" 2>/dev/null; then
-            LAUNCHER=false
-            echo "::notice title=Review on claude-code-action::The trusted commit has no review Stage on the Launcher yet."
-            echo "Harness: \`$HARNESS\` · Support Level: \`documented\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
-          fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
-
-      - name: Refuse a Factory review off the Launcher
-        # The Factory's review Stage writes a trusted header and Stage check, so
-        # a reviewer on claude-code-action, whose Review report the agent writes,
-        # is refused before it starts. After the path is chosen, the one way here
-        # is Agent-kit's own repository on claude-code while the trusted commit
-        # has no review Stage on the Launcher yet: any other claude-code review
-        # in a Factory takes the Launcher, and the other harnesses are on it
-        # already (cursor is refused earlier, by the Caller's stage-limits step).
-        if: ${{ inputs.factory && steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true' }}
-        env:
-          HARNESS: ${{ steps.settings.outputs.harness }}
-        shell: bash
-        run: |
-          echo "::error title=Factory review needs the Launcher::The Factory's review Stage runs on the Launcher only. The trusted commit has no review Stage on the Launcher yet, so the $HARNESS harness would run on claude-code-action, where the agent writes the Review report. Merge the review Stage into the trusted branch, or set AGENT_KIT_REVIEW_HARNESS to codex, gemini or antigravity."
-          exit 1
 
       - name: List the reviewer's open threads
         # ADR 0011: the reviewer's brief carries its open threads with their
         # latest Verdict, so a re-review neither repeats a finding nor argues
         # with an answer it accepts. The script is the PR base's, restored
-        # above, and runs from a read-only copy outside the workspace, which
-        # the report check and the replies after the agent run too.
-        id: threads
+        # above, and runs from a read-only copy outside the workspace.
         if: steps.gate.outputs.proceed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -650,8 +585,8 @@ jobs:
           mkdir "$STAGED"
           cp "$SRC" "$STAGED/review-threads.mjs"
           chmod 444 "$STAGED/review-threads.mjs"
-          # On the Launcher path the publish job takes the open threads' urls,
-          # the only ones a result may name.
+          # The publish job takes the open threads' urls, the only ones a
+          # result may name.
           list=()
           if [ "${LAUNCHER:-}" = true ]; then list=(--list "$STAGED/listed.json"); fi
           node "$STAGED/review-threads.mjs" open-threads --pr "$PR" "${list[@]}" > "$STAGED/open-threads.md"
@@ -661,7 +596,6 @@ jobs:
           fi
           # A count only: the threads' text stays out of the public log.
           echo "Open review threads: $(grep -c '"url": ' "$STAGED/open-threads.md" || true)"
-          echo "script_sha256=$(sha256sum "$STAGED/review-threads.mjs" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       # The Launcher path's status comment, posted as the run starts (ADR 0026).
       - name: Post the status comment
@@ -690,7 +624,6 @@ jobs:
           TRUSTED_SPEC_AUTHORS: ${{ inputs.trusted_spec_authors }}
           SKILL_PATH: ${{ inputs.skill_path }}
           OPEN_THREADS: ${{ runner.temp }}/review-threads/open-threads.md
-          LAUNCHER: ${{ steps.path.outputs.launcher }}
           FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
@@ -704,10 +637,8 @@ jobs:
             exit 1
           fi
           BRIEF="$GITHUB_WORKSPACE/review-brief.md"
-          # The agent gets no git grant: a `Bash(git …:*)` rule is a prefix match,
-          # not a flag-checked one, and git's diff options can write a file
-          # anywhere the runner user can. Precompute what the skill would ask git
-          # for, into files the agent reads inside the workspace.
+          # The sandbox has no git history. Precompute what the skill would ask
+          # git for, into files the Launcher hands the agent.
           # These paths are in the PR checkout: remove whatever the PR put there,
           # so a redirect cannot follow a planted symlink out of the tree.
           rm -f -- "$BRIEF" "$GITHUB_WORKSPACE/review-diff.patch" "$GITHUB_WORKSPACE/review-log.txt"
@@ -760,97 +691,8 @@ jobs:
           # The source only, never its content: the log is public.
           echo "Spec source: $SPEC_SOURCE"
 
-          # On the Launcher path the reviewer has no GitHub access, so the pull
-          # request's own text goes in the brief, as data.
-          action_brief() {
-            echo "You are running the repository's code-review skill unattended in CI."
-            echo "The skill definition follows. Follow it exactly."
-            echo
-            echo "Fixed point (base): $BASE_SHA"
-            echo "Head under review:   $HEAD_SHA"
-            echo "Diff:                review-diff.patch (git diff $BASE_SHA...$HEAD_SHA)"
-            echo "Commits:             review-log.txt (git log --oneline $BASE_SHA..$HEAD_SHA)"
-            echo "Pull request:        #$PR"
-            echo
-            echo "Nobody is available to answer questions — never stop to ask. The fixed"
-            echo "point above is supplied, so step 1 needs no input from anyone."
-            echo
-            echo "git is not available in this session. Where the skill says to run"
-            echo "git rev-parse, git diff, or git log, use the fixed point and head above"
-            echo "and read review-diff.patch and review-log.txt in the repository root."
-            echo
-            echo "This is a one-shot CI run: ending your turn ends the run, and the job still"
-            echo "goes green. Agent subagents run in the foreground only; wait for their"
-            echo "results. Do not stop until the tracking comment contains"
-            echo "## Standards, ## Spec, and ## Correctness."
-            echo
-            cat <<'RULES'
-          Every finding is an inline review thread (ADR 0011). That covers all
-          three axes, nits included. A finding never goes in a top-level comment
-          or only in the report: the Review responder answers threads, and
-          nothing else.
-
-          - Post each finding with mcp__github_inline_comment__create_inline_comment,
-            passing confirmed: true on every call, so it is posted at once and the
-            result gives you its html_url. Post them from this session once the
-            axis reviews have returned, one thread per finding.
-          - Anchor a finding on the changed line that causes it. If its real
-            subject is outside the diff (an unchanged line, a missing file),
-            anchor it on the changed line that causes it, and make the first
-            sentence name the real location (path and line). If no line fits,
-            anchor it on the first changed line of the most relevant changed
-            file. Only lines in review-diff.patch can take a comment.
-
-          Your tracking comment is the Review report: an index of the threads,
-          holding no finding of its own. Under each of ## Standards, ## Spec and
-          ## Correctness, write one top-level list item per thread that stands
-          on that axis, and nothing else as a list item:
-
-          - [path:line](<the thread's html_url>) — one-line summary
-
-          An axis with no findings says so in a sentence, not a list item.
-          Earlier findings the head has fixed go under their axis, below a
-          ### Fixed line, as a list or in prose. What you checked or confirmed
-          goes last under its axis, below a ### Checked line, as a list or in
-          prose. Every other list item under those headings is a thread entry,
-          so a list of fixes or confirmations anywhere else fails the check.
-          Keep the three axes separate and do not rerank across them. A
-          trusted check after you finish fails the review when an entry does
-          not link a thread you started on this pull request.
-
-          Re-review. The threads below are yours, from earlier reviews:
-          1. Never post a new thread for a finding one of them already holds,
-             resolved or not.
-          2. A thread with verdict null has not been answered yet: leave it
-             alone, with no reply. List it in the report if the head still
-             has its finding. If the head fixed it, it is not an entry: say
-             so below its axis's ### Fixed line, never as a list item anywhere
-             else.
-          3. A thread whose verdict you agree with: stay silent. No reply, and
-             leave it out of the report.
-          4. A thread whose verdict you disagree with: say why in the report's
-             Replies section (below), and list it in the report. The reply puts
-             it back on the Review responder's next Work list.
-          5. A thread with replied_after_verdict true already has your
-             disagreement, not yet answered: leave it alone, and list it in the
-             report.
-          A thread with resolved true is settled: ignore it. No reply, and
-          leave it out of the report.
-
-          The inline-comment tool cannot reply on a thread, so a reply is posted
-          for you, after the check, from a section that follows the three axes:
-
-          ## Replies
-
-          ```json
-          [{ "thread": "<the thread's url from the list below>", "reply": "<why you disagree with its verdict>" }]
-          ```
-
-          Leave the section out when you have no reply. Nothing else belongs in
-          it, and a reply goes only on a listed open thread with a verdict.
-          RULES
-          }
-
+          # The reviewer has no GitHub access, so the pull request's own text
+          # goes in the brief, as data.
           launcher_brief() {
             echo "You are running the repository's code-review skill unattended in CI."
             echo "The skill definition follows. Follow it exactly, except where this brief"
@@ -930,12 +772,9 @@ jobs:
             echo "</untrusted_pull_request>"
           }
 
-          PR_TITLE=""
-          if [ "${LAUNCHER:-}" = true ]; then
-            PR_TITLE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title --jq '.title // ""')
-          fi
+          PR_TITLE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title --jq '.title // ""')
           {
-            if [ "${LAUNCHER:-}" = true ]; then launcher_brief; else action_brief; fi
+            launcher_brief
             echo
             cat "$OPEN_THREADS"
             echo
@@ -968,239 +807,6 @@ jobs:
             cat "$SKILL_PATH"
           } > "$BRIEF"
           echo "Brief bytes: $(wc -c < "$BRIEF" | tr -d '[:space:]')"
-
-      - name: Stage read-confinement hook outside the workspace
-        id: confine
-        if: steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The hook script runs from disk on every read, so a workspace copy is
-          # one an agent with Write could replace mid-session. Stage read-only
-          # copies outside the workspace and run those, and refuse a settings
-          # file that still points the hook into the workspace.
-          SRC=.github/agent-runtime
-          STAGED="$RUNNER_TEMP/read-confinement"
-          test -s "$SRC/confine-reads-to-workspace.mjs"
-          test -s "$SRC/read-confinement.settings.json"
-          # The settings must end each command in `|| exit 2`: a hook that crashes
-          # is a non-blocking error, so without it a hook that cannot run allows.
-          # Single quotes on purpose: match the literal `$RUNNER_TEMP` in the file.
-          # shellcheck disable=SC2016
-          if ! grep -qF '$RUNNER_TEMP/read-confinement/confine-reads-to-workspace.mjs\" || exit 2' "$SRC/read-confinement.settings.json"; then
-            echo "$SRC/read-confinement.settings.json must run the hook from \$RUNNER_TEMP/read-confinement/ and end in || exit 2."
-            echo "Copy .github/agent-runtime/ from the same tag as the workflow pin."
-            exit 1
-          fi
-          rm -rf "$STAGED"
-          mkdir "$STAGED"
-          cp "$SRC/confine-reads-to-workspace.mjs" "$SRC/read-confinement.settings.json" "$STAGED/"
-          chmod 444 "$STAGED"/*
-          # A hook that cannot run decides nothing. Show the staged copy refuses
-          # an out-of-tree read before any agent relies on it.
-          PROBE='{"tool_name":"Read","tool_input":{"file_path":"/proc/self/environ"}}'
-          DECISION="$(printf '%s' "$PROBE" | node "$STAGED/confine-reads-to-workspace.mjs" || true)"
-          if ! printf '%s' "$DECISION" | grep -qF '"permissionDecision":"deny"'; then
-            echo "The staged read-confinement hook did not refuse an out-of-tree read."
-            exit 1
-          fi
-          echo "hook_sha256=$(cat "$STAGED"/* | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Install Bun (pinned, checksum-verified)
-        # claude-code-action installs Bun from the GitHub release CDN with three
-        # attempts over about 30 seconds, and that CDN can return 5xx for an
-        # hour while everything else works (#86). Install the same Bun here
-        # from the npm registry, fall back to the release asset through
-        # api.github.com, verify either download against a pinned SHA-256, and
-        # hand the path to the action so it skips its own install.
-        # BUN_VERSION must equal `bun-version` in the pinned action's
-        # action.yml; scripts/bun-install-contract.test.py ties the two.
-        # The job token reaches curl on stdin, never on its command line.
-        id: bun
-        if: steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          BUN_VERSION="1.3.14"
-          NPM_URL="https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-${BUN_VERSION}.tgz"
-          NPM_SHA256="e3ee6722a9e2dbb691dd8877658e24012aab0b1a712028c1587d8e32ac726109"
-          RELEASE_ASSET_URL="https://api.github.com/repos/oven-sh/bun/releases/assets/418773972"
-          RELEASE_SHA256="951ee2aee855f08595aeec6225226a298d3fea83a3dcd6465c09cbccdf7e848f"
-          if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
-            echo "::error title=Bun install failed::The pinned Bun is linux-x64; this runner is $(uname -s)/$(uname -m)."
-            exit 1
-          fi
-          dest="$RUNNER_TEMP/agent-kit-bun"
-          work="$RUNNER_TEMP/agent-kit-bun-download"
-          rm -rf "$dest" "$work"
-          mkdir -p "$dest" "$work"
-          retry=(--fail --silent --show-error --location --retry 8 --retry-all-errors --retry-delay 10 --retry-max-time 120 --connect-timeout 20 --max-time 120)
-          verified() { echo "$1  $2" | sha256sum --check --strict -; }
-          from_npm() {
-            curl "${retry[@]}" --output "$work/bun.tgz" "$NPM_URL" &&
-              verified "$NPM_SHA256" "$work/bun.tgz" &&
-              tar -xzf "$work/bun.tgz" -C "$work" package/bin/bun &&
-              mv "$work/package/bin/bun" "$dest/bun"
-          }
-          from_release() {
-            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
-              curl "${retry[@]}" --config - \
-                --header "Accept: application/octet-stream" \
-                --header "X-GitHub-Api-Version: 2022-11-28" \
-                --output "$work/bun.zip" "$RELEASE_ASSET_URL" &&
-              verified "$RELEASE_SHA256" "$work/bun.zip" &&
-              unzip -q -j "$work/bun.zip" bun-linux-x64/bun -d "$dest"
-          }
-          if from_npm; then
-            echo "Installed Bun ${BUN_VERSION} from the npm registry."
-          elif from_release; then
-            echo "Installed Bun ${BUN_VERSION} from the GitHub release."
-          else
-            echo "::error title=Bun install failed::Could not download a verified Bun ${BUN_VERSION} from the npm registry or the GitHub release. The agent needs Bun to start; re-run the job."
-            exit 1
-          fi
-          rm -rf "$work"
-          chmod 755 "$dest/bun"
-          installed="$("$dest/bun" --version)"
-          if [[ "$installed" != "$BUN_VERSION" ]]; then
-            echo "::error title=Bun install failed::Expected Bun ${BUN_VERSION}, got ${installed}."
-            exit 1
-          fi
-          echo "path=$dest/bun" >> "$GITHUB_OUTPUT"
-
-      - name: Run code review (Claude Code)
-        if: steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true'
-        # Pinned to an immutable commit SHA. Bump deliberately; `@v1` is mutable.
-        uses: anthropics/claude-code-action@8cf3482550831fb35a4fc3fbf7ca139cf8028b4c # v1.0.233
-        env:
-          # No background subagents or commands (#92): a headless run that ends its
-          # turn waiting on one ends without its result. This removes the
-          # run_in_background parameter, so the three axes run as foreground subagents.
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          # Installed above; the action then skips its own Bun download.
-          path_to_bun_executable: ${{ steps.bun.outputs.path }}
-          claude_code_oauth_token: ${{ secrets.claude_code_oauth_token }}
-          # The API key only when no subscription token was passed, so a
-          # repository holding both secrets keeps running on the token.
-          anthropic_api_key: ${{ secrets.claude_code_oauth_token == '' && secrets.anthropic_api_key || '' }}
-          # A PreToolUse hook confines Read/Glob/Grep to the workspace — an
-          # allowlist entry only pre-approves and cannot revoke the action's base
-          # read grant, so scoping must be a deny decision (see the hook script).
-          # Restored from the PR base before the agent runs.
-          settings: ${{ runner.temp }}/read-confinement/read-confinement.settings.json
-          # The job token, which can only read contents and comment. Without this
-          # input the action uses the Claude App token, which can write this
-          # repository; this job reads untrusted PR text and never pushes.
-          github_token: ${{ github.token }}
-          track_progress: true
-          prompt: |
-            Read the review brief at review-brief.md in the repository root and follow it exactly.
-            It contains the fixed point, the spec source, and the full code-review skill.
-          # Read and comment only. No Edit/Write and no npm/cargo/build: this job
-          # checks out untrusted PR code and holds a public comment channel. The
-          # gh Bash rules are reviewed one by one, and the contract reviews every
-          # entry, not only the Bash family. No `gh pr comment`: its --body-file
-          # reads any file the runner user can into a public comment, and the
-          # report goes through the tracking comment and the inline-comment tool
-          # anyway. No git rule: the diff and log are
-          # precomputed into the brief's files, and the git subcommands whose
-          # diff options write files are denied outright. --disallowedTools also
-          # refuses `.git` to Read (Grep and Glob only best-effort; the hook
-          # refuses it for all three). An --allowedTools entry only pre-approves,
-          # so it cannot by itself confine these tools to the tree.
-          claude_args: |
-            --model ${{ steps.settings.outputs.model }}
-            ${{ steps.settings.outputs.effort != '' && format('--effort {0}', steps.settings.outputs.effort) || '' }}
-            --max-turns 120
-            --allowedTools "Read,Glob,Grep,Task,Agent,Bash(gh pr diff:*),Bash(gh pr view:*),mcp__github_inline_comment__create_inline_comment"
-            --disallowedTools "Read(./.git/**),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr comment:*),ScheduleWakeup,CronCreate,RemoteTrigger,SendMessage,Workflow,Monitor,PushNotification"
-            --append-system-prompt "This is a non-interactive CI session: ending your turn terminates the run. Agent subagents run in the foreground only (several in one message still run in parallel). Never end your turn until the tracking comment has the aggregated report. If Agent is denied, run the axes sequentially in this session instead."
-
-      - name: Verify read-confinement hook unchanged
-        if: steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true'
-        env:
-          HOOK_SHA256: ${{ steps.confine.outputs.hook_sha256 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The staged hook is read-only and outside the agent's file tools. A
-          # changed digest means confinement did not hold for the session, so
-          # stop before anything the agent wrote is published.
-          ACTUAL="$(cat "$RUNNER_TEMP/read-confinement"/* | sha256sum | cut -d' ' -f1)"
-          if [ -z "$HOOK_SHA256" ] || [ "$ACTUAL" != "$HOOK_SHA256" ]; then
-            echo "The read-confinement hook changed during the agent run."
-            exit 1
-          fi
-
-      - name: Fail if the review report was not posted
-        if: ${{ always() && steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ inputs.pr_number }}
-          SCRIPT_SHA256: ${{ steps.threads.outputs.script_sha256 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The action reports success when the SDK session ends, even if Claude
-          # backgrounded the three axis agents and never posted the report.
-          # The action comments with the job token, as github-actions[bot].
-          # Its tracking comment links this run; the closing `)` ends that
-          # markdown link so run 123 never matches 1234. A re-run keeps the run
-          # id, so take the newest match, not every match.
-          RUN_LINK="actions/runs/${GITHUB_RUN_ID})"
-          BODY=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" --paginate \
-            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("'"$RUN_LINK"'")) | .body | @json' \
-            | tail -n 1 | jq -r '. // empty')
-
-          if [ -z "$BODY" ]; then
-            echo "No tracking comment for this run on PR #${PR} — review did not post."
-            exit 1
-          fi
-
-          if printf '%s' "$BODY" | grep -qi 'sub-agents are running'; then
-            echo "Tracking comment is still the in-progress checklist; background agents were likely killed."
-            exit 1
-          fi
-
-          missing=0
-          for heading in '## Standards' '## Spec' '## Correctness'; do
-            if ! printf '%s' "$BODY" | grep -Fq "$heading"; then
-              echo "Tracking comment is missing '${heading}' — aggregated report was not posted."
-              missing=1
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then
-            exit 1
-          fi
-          echo "Aggregated three-axis report is present on PR #${PR}."
-
-          # ADR 0011: every entry of the Review report links a thread the
-          # reviewer started on this pull request, judged from the API. A
-          # failure here fails the job, so the Handoff does not start.
-          STAGED="$RUNNER_TEMP/review-threads"
-          if [ -z "$SCRIPT_SHA256" ] || [ "$(sha256sum "$STAGED/review-threads.mjs" | cut -d' ' -f1)" != "$SCRIPT_SHA256" ]; then
-            echo "The staged review thread script changed during the agent run."
-            exit 1
-          fi
-          printf '%s\n' "$BODY" > "$STAGED/review-report.md"
-          node "$STAGED/review-threads.mjs" check-report --pr "$PR" --report "$STAGED/review-report.md"
-
-      - name: Post the reviewer's replies
-        # A reply on a thread whose Verdict the reviewer disagrees with, from
-        # the report's Replies section. Posted only on an open thread of the
-        # reviewer's that has a Verdict, and unable to carry a verdict marker.
-        if: steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ inputs.pr_number }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          STAGED="$RUNNER_TEMP/review-threads"
-          node "$STAGED/review-threads.mjs" post-replies --pr "$PR" --report "$STAGED/review-report.md"
 
       - name: Install gVisor (pinned, checksum-verified)
         if: steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher == 'true'
@@ -1304,7 +910,7 @@ jobs:
         run: |
           set -euo pipefail
           # The per-Stage tool lists retire on this path (ADR 0027).
-          echo "No tool list applies on the Launcher path (extra_allowed_tools included): the sandbox bounds what the reviewer can do."
+          echo "No tool list applies on the Launcher path: the sandbox bounds what the reviewer can do."
           # GITHUB_ACTIONS=true puts the Launcher in its public-log mode: it
           # prints nothing the agent shaped. Only the harness's own credential
           # stays set; on claude-code a subscription token wins over an API key.
@@ -1459,9 +1065,8 @@ jobs:
   # before its gate. The comment posted below says so and how to start it.
   handoff:
     needs: [review, publish]
-    # publish is skipped on the claude-code-action path, and has to succeed on
-    # the Launcher's.
-    if: ${{ !failure() && !cancelled() && !inputs.kill_switch && inputs.response_mode == 'auto' && needs.review.result == 'success' && needs.review.outputs.proceed == 'true' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.review.outputs.launcher != 'true')) }}
+    # The review is on the pull request only once publish succeeded.
+    if: ${{ !failure() && !cancelled() && !inputs.kill_switch && inputs.response_mode == 'auto' && needs.review.result == 'success' && needs.review.outputs.proceed == 'true' && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

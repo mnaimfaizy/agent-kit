@@ -5,35 +5,23 @@
 // absolute, climbing, or .git alternative from a segment-by-segment check.
 //
 // Claude Code reads permission rules from the checkout's project settings, and
-// an agent that holds Write could change them mid-session. So no agent that
-// holds Write may edit them: plan and audit are denied .claude/ and .mcp.json
-// outright, and the implementer (which may edit .claude/skills) is denied the
-// settings files and .mcp.json, by rule and by its write hook on the resolved
-// path.
+// an agent that holds Write could change them mid-session. So the implementer's
+// write hook refuses the settings files and .mcp.json on the resolved path,
+// while .claude/skills stays editable.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { decide } from "../.github/agent-runtime/confine-reads-to-workspace.mjs";
 import { decideWrite } from "../.github/agent-runtime/confine-writes-to-worktree.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const readRepo = (...parts) => readFileSync(join(root, ...parts), "utf8").replace(/\r\n/g, "\n");
 const glob = (pattern, path) => ({
   tool_name: "Glob",
   tool_input: path === undefined ? { pattern } : { pattern, path },
 });
 const write = (file_path) => ({ tool_name: "Write", tool_input: { file_path } });
-
-function deniedTools(workflowFile, stepName) {
-  const yml = readRepo(".github/workflows", workflowFile);
-  const start = yml.indexOf(`- name: ${stepName}\n`);
-  assert.ok(start >= 0, `${workflowFile}: step "${stepName}" not found`);
-  return yml.slice(start).split('--disallowedTools "')[1].split('"')[0].split(",");
-}
 
 describe("Glob brace patterns", () => {
   let ws;
@@ -93,26 +81,6 @@ describe("Glob brace patterns", () => {
 });
 
 describe("project settings", () => {
-  it("denies plan any edit to .claude/ or .mcp.json", () => {
-    const denied = deniedTools("agent-plan-reusable.yml", "Run planner (Claude Code)");
-    for (const rule of ["Edit(./.claude/**)", "Edit(./.mcp.json)"]) {
-      assert.ok(denied.includes(rule), `plan: ${rule} not denied`);
-    }
-  });
-
-  it("denies the implementer edits to the project settings files and .mcp.json", () => {
-    const denied = deniedTools("agent-implement-reusable.yml", "Run implementer (Claude Code)");
-    for (const rule of [
-      "Edit(./.claude/settings.json)",
-      "Edit(./.claude/settings.local.json)",
-      "Edit(./.mcp.json)",
-    ]) {
-      assert.ok(denied.includes(rule), `implementer: ${rule} not denied`);
-    }
-    // The implementer may be asked to change skills, so .claude/ stays editable.
-    assert.ok(!denied.includes("Edit(./.claude/**)"));
-  });
-
   describe("the implementer's write hook", () => {
     let ws;
     let linked = true;

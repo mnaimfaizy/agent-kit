@@ -107,11 +107,10 @@ jobs:
       # it all runs in: glibc Linux with git and bash, a digest recommended,
       # private ones from GHCR alone; empty is the kit's image, with Node.js
       # and Python 3. A service goes into that image: the sandbox has
-      # no Docker. On the claude-code-action path setup_commands runs on the
-      # runner and the others are not used. It is one plain bash step, so
-      # actions such as actions/setup-python can't run in it. Copy a preset
-      # from examples/setup-presets/ (python.sh, node.sh, mixed.sh) into the
-      # block and edit it:
+      # no Docker. setup_commands is one plain bash step, so actions such as
+      # actions/setup-python can't run in it. Copy a preset from
+      # examples/setup-presets/ (python.sh, node.sh, mixed.sh) into the block
+      # and edit it:
       # sandbox_image: "node:22-bookworm"
       # setup_registries: |
       #   registry.npmjs.org
@@ -120,17 +119,16 @@ jobs:
       # setup_commands: |
       #   set -euo pipefail
       #   ...
-      # On the Launcher's path the draft pull request is opened
-      # with the job token, and GitHub holds its CI runs for approval. Name the
-      # one workflow, with a pull_request trigger, whose held run for the pushed
-      # commit this flow may start; unset, approve it from the pull request.
+      # The draft pull request is opened with the job token, and GitHub holds
+      # its CI runs for approval. Name the one workflow, with a pull_request
+      # trigger, whose held run for the pushed commit this flow may start;
+      # unset, approve it from the pull request, or use your GitHub App below.
       # ci_workflow: .github/workflows/ci.yml
       # Optional: your own GitHub App pushes (and opens the pull request), so CI
       # starts on its own and ci_workflow is ignored. Set the variable
       # AGENT_KIT_APP_ID and the secret AGENT_KIT_APP_PRIVATE_KEY, then uncomment
       # this line and app_private_key under secrets: one without the other fails.
       # app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}
-      # extra_allowed_tools appends reviewed Bash rules, for example Bash(npm:*).
       # Branch naming defaults to <harness>/issue-<N>-<timestamp> (claude/ on
       # claude-code, codex/ on codex, ...). To match a branch
       # policy, set a prefix and/or a template that keeps {{entityNumber}}:

@@ -20,9 +20,9 @@ CHECK_STEP = "Check the harness, model, effort and credential"
 # The job whose first step is the check, and the job that runs the agent.
 REUSABLE = {
     "agent-plan-reusable.yml": ("plan", "plan"),
-    "agent-implement-reusable.yml": ("prepare", "implement"),
+    "agent-implement-reusable.yml": ("prepare", "launch"),
     "agent-review-reusable.yml": ("review", "review"),
-    "agent-review-response-reusable.yml": ("gate", "respond"),
+    "agent-review-response-reusable.yml": ("gate", "launch"),
     "security-audit-reusable.yml": ("security_audit", "security_audit"),
 }
 
@@ -71,7 +71,7 @@ RESPONSE_LAUNCH_STEP = "Run the responder (agent-kit stage review-response)"
 LAUNCHED = (PLAN, REVIEW, IMPLEMENT, RESPONSE)
 # The Stages that also run cursor, in its weaker form (ADR 0025); the rest refuse it by name.
 CURSOR_RUNS = (PLAN, REVIEW, IMPLEMENT)
-# The harnesses of ADR 0022 that no Stage runs on claude-code-action.
+# The harnesses of ADR 0022 beside claude-code: a Stage refuses those it has not wired.
 UNWIRED = ("codex", "gemini", "antigravity", "opencode", "cursor", "custom:my-harness")
 # The variable token of each workflow's Stage, as in AGENT_KIT_<STAGE>_EFFORT.
 STAGE_TOKENS = {
@@ -88,10 +88,6 @@ def workflow(name: str) -> dict:
     # PyYAML reads the bare `on:` key as the boolean True.
     data["on"] = data.pop(True)
     return data
-
-
-def agent_step(job: dict) -> dict:
-    return next(s for s in job["steps"] if "claude-code-action" in str(s.get("uses", "")))
 
 
 def check_step(name: str) -> dict:
@@ -139,15 +135,12 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
         }
         if name == REVIEW:
             expected["IS_FORK"] = "${{ inputs.is_fork }}"
-            # The Factory's review runs claude-code on the Launcher in any repository (#679).
-            expected["FACTORY"] = "${{ inputs.factory }}"
         if name in LAUNCHED:
             token = STAGE_TOKENS[name]
             if name in CURSOR_RUNS:
                 expected["HAS_CURSOR_KEY"] = "${{ secrets.cursor_api_key != '' }}"
             expected["HAS_OPENAI_KEY"] = "${{ secrets.openai_api_key != '' }}"
             expected["HAS_GEMINI_KEY"] = "${{ secrets.gemini_api_key != '' }}"
-            expected["KIT_REPOSITORY"] = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
             expected["MODEL_INHERITED"] = (
                 f"${{{{ vars.AGENT_KIT_{token}_MODEL == '' && inputs.model != '' "
                 "&& inputs.model == vars.AGENT_KIT_MODEL }}"
@@ -171,50 +164,11 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
             assert jobs[first_job]["outputs"]["effort"] == "${{ steps.settings.outputs.effort }}", name
 
 
-def resolved_model(name: str) -> str:
-    first_job, agent_job = REUSABLE[name]
-    if first_job == agent_job:
-        return "${{ steps.settings.outputs.model }}"
-    return f"${{{{ needs.{first_job}.outputs.model }}}}"
-
-
-# The Stages that still run claude-code on claude-code-action. The audit does not (ADR 0055).
-ON_ACTION = {name: jobs for name, jobs in REUSABLE.items() if name != AUDIT}
-
-
-def effort_flag(name: str) -> str:
-    """The agent step's --effort line: the checked effort, only when there is one."""
-    first_job, agent_job = REUSABLE[name]
-    source = "steps.settings.outputs.effort" if first_job == agent_job else f"needs.{first_job}.outputs.effort"
-    return f"${{{{ {source} != '' && format('--effort {{0}}', {source}) || '' }}}}"
-
-
-def test_agent_gets_the_resolved_model_and_effort_only_when_set() -> None:
-    for name, (_, agent_job) in ON_ACTION.items():
-        args = agent_step(workflow(name)["jobs"][agent_job])["with"]["claude_args"].splitlines()
-        assert f"--model {resolved_model(name)}" in args, name
-        assert effort_flag(name) in args, name
-        assert sum("effort" in a for a in args) == 1, name
-
-
-def test_agent_step_takes_either_claude_code_credential() -> None:
-    # The API key only when no subscription token was passed, so a repository
-    # that holds both secrets keeps the token it has been running on.
-    for name, (_, agent_job) in ON_ACTION.items():
-        params = agent_step(workflow(name)["jobs"][agent_job])["with"]
-        assert params["claude_code_oauth_token"] == "${{ secrets.claude_code_oauth_token }}", name
-        assert params["anthropic_api_key"] == (
-            "${{ secrets.claude_code_oauth_token == '' && secrets.anthropic_api_key || '' }}"
-        ), name
-
-
 def test_each_model_secret_value_reaches_the_agent_step_alone() -> None:
-    for name, (_, agent_job) in REUSABLE.items():
+    for name in REUSABLE:
         for job_name, job in workflow(name)["jobs"].items():
             for step in job["steps"]:
                 if step.get("name") == CHECK_STEP:
-                    continue
-                if job_name == agent_job and "claude-code-action" in str(step.get("uses", "")):
                     continue
                 if name == AUDIT and step.get("name") == AUDIT_LAUNCH_STEP:
                     continue
@@ -329,7 +283,7 @@ def run_check(
             "HAS_CURSOR_KEY": "true",
             "IS_FORK": str(fork).lower(),
             "GITHUB_OUTPUT": output.as_posix(),
-            # The check step writes the Stage's Support Level to the run summary.
+            # The audit's check step writes the Stage's Support Level to the run summary.
             "GITHUB_STEP_SUMMARY": (Path(tmp) / "github_step_summary").as_posix(),
         }
         result = run_bash(check_step(name)["run"], env=env, capture_output=True, text=True, check=False)
@@ -337,12 +291,12 @@ def run_check(
 
 
 def outputs(name: str, model: str, effort: str, harness: str = "claude-code") -> str:
-    """What the check step writes to GITHUB_OUTPUT. A Stage that also has a Launcher path names the path it takes."""
+    """What the check step writes to GITHUB_OUTPUT."""
     written = f"model={model}\neffort={effort}\n"
     if name == AUDIT:
         written += f"harness={harness}\n"
     if name in LAUNCHED:
-        written += f"harness={harness}\nlauncher={str(harness != 'claude-code').lower()}\n"
+        written += f"harness={harness}\nlauncher=true\n"
     return written
 
 

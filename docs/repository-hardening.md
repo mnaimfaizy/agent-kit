@@ -1,8 +1,8 @@
 # Repository hardening
 
-The implementer acts with the Claude GitHub App token, and an `extra_allowed_tools` entry that runs repository code hands that token to code the agent can change (see [security-model.md](security-model.md#workflow-controls)). The workflows cannot stop that code from pushing with the token. Your repository settings can: protect the default branch, release branches and release tags with rulesets that the App is not on the bypass list of. Your own GitHub App ([optional](plan-implement-review.md#your-own-github-app-optional)), if you set one up, belongs off those lists too.
+Nothing in the kit merges. A GitHub App with write access can still merge its own pull request, or push to your default branch, unless your repository settings stop it. Protect the default branch, release branches and release tags with rulesets that no App is on the bypass list of: [your own GitHub App](plan-implement-review.md#your-own-github-app-optional) if you set one up, and the Claude GitHub App if it is still installed for a kit tag before `v1.0.0-beta.20`.
 
-Set these up in the Consumer before you grant an `extra_allowed_tools` entry that runs repository code. Each command below is ready to run from a clone of the Consumer with an admin `gh` login: `gh api` fills in `{owner}` and `{repo}` from the current repository. Agent-kit never changes these settings for you.
+Set these up in the Consumer before you enable the flows. Each command below is ready to run from a clone of the Consumer with an admin `gh` login: `gh api` fills in `{owner}` and `{repo}` from the current repository. Agent-kit never changes these settings for you.
 
 ## Before you start
 
