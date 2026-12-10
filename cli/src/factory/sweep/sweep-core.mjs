@@ -313,15 +313,22 @@ const CHECK_STAGE_CONTEXTS = { review: REVIEW_CONTEXT, qa: QA_CONTEXT, security:
 const fixThatMade = (issue, isEngine, head) =>
   securityNotes(issue.comments, isEngine).fixes.findLast((fix) => fix.next === head);
 
+/**
+ * The Stages of a task in `checking`. Once the security Stage has pushed a fix, a later
+ * head may be one `reviewing` never saw (the fix, or a push on top of it), so review runs here too.
+ */
+const stagesOf = (issue, isEngine) =>
+  securityNotes(issue.comments, isEngine).fixes.length > 0 ? FIX_HEAD_STAGES : CHECK_STAGES;
+
 /** The marker of the engine's note that a Stage check failed on a head. */
 const checkFailedMarker = (stage, head) =>
   `<!-- factory:check-failed${VERSION_TOKEN} stage=${stage} head=${head} -->`;
 
-/** The heads the engine has noted a failed review, QA or security check on. */
-const failedCheckHeads = (issue, isEngine) =>
+/** The heads the engine has noted a failed review, QA or security check on, in the comments that `counts`. */
+const failedCheckHeads = (issue, isEngine, counts) =>
   new Set(
     (issue.comments ?? [])
-      .filter((c) => isEngine(c.author))
+      .filter((c) => isEngine(c.author) && counts({ commentId: c.id }))
       .flatMap((c) =>
         [
           ...String(c.body).matchAll(
@@ -691,7 +698,7 @@ export function budgetOf({ read, config, engine, now }) {
         : null;
     if (pull?.head) {
       const statuses = read.statuses?.[pull.head];
-      const stages = fixThatMade(view, isEngine, pull.head) ? FIX_HEAD_STAGES : CHECK_STAGES;
+      const stages = stagesOf(view, isEngine);
       for (const stage of stages) {
         const check = engineStageCheck(statuses, CHECK_STAGE_CONTEXTS[stage], isEngine);
         if (check && check.state !== "pending") continue;
@@ -805,7 +812,7 @@ export function liveClaimsOf({ read, config, engine, now }) {
     const pull =
       checking && !(view.labels ?? []).includes(PAUSED_LABEL) ? buildPullOf(view, all) : null;
     if (!pull?.head) continue;
-    for (const stage of fixThatMade(view, isEngine, pull.head) ? FIX_HEAD_STAGES : CHECK_STAGES) {
+    for (const stage of stagesOf(view, isEngine)) {
       const context = CHECK_STAGE_CONTEXTS[stage];
       const check = engineStageCheck(read.statuses?.[pull.head], context, isEngine);
       if (check?.state !== "pending") continue;
@@ -1497,7 +1504,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // A review that asked for changes is a failed Attempt too, and every
       // build Attempt has its own branch, so the next number follows the last.
       const failedBuilds =
-        failedOf("build") + failedOf("review") + failedCheckHeads(issue, isEngine).size;
+        failedOf("build") +
+        failedOf("review") +
+        failedCheckHeads(issue, isEngine, afterRequest).size;
       const lastBuild = lastAttempt(claims, "build");
       if (failedBuilds >= cfg.max_attempts) {
         actions.push(
@@ -1847,7 +1856,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // A head the security Stage pushed (ADR 0055) is a new head, not a build.
       const notes = securityNotes(issue.comments, isEngine);
       const madeBy = fixThatMade(issue, isEngine, pull.head);
-      const stages = madeBy ? FIX_HEAD_STAGES : CHECK_STAGES;
+      const stages = stagesOf(issue, isEngine);
       const checkOf = Object.fromEntries(
         stages.map((stage) => [
           stage,
@@ -1866,6 +1875,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         checkOf[stage]?.state === "success" || checkOf[stage]?.state === "failure";
       // The heads a fix replaced: noted by the publish step, held as such by the engine.
       const fixedHeads = notes.fixes
+        .filter(afterRequest)
         .filter((fix) =>
           securityFixed(engineStageCheck(read.statuses?.[fix.head], SECURITY_CONTEXT, isEngine)),
         )
@@ -1928,7 +1938,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         );
       }
       // The fix counts one Attempt, with the failed builds, reviews and checks.
-      const noted = new Set([...failedCheckHeads(issue, isEngine), ...fixedHeads]);
+      const noted = new Set([...failedCheckHeads(issue, isEngine, afterRequest), ...fixedHeads]);
       if (madeBy && fixedHeads.includes(madeBy.head)) {
         const spent = failedOf("build") + failedOf("review") + noted.size;
         if (spent >= cfg.max_attempts) {
@@ -1979,7 +1989,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         if (
           qa?.state === "success" &&
           securityPassed(security) &&
-          (!madeBy || checkOf.review?.state === "success")
+          (!stages.includes("review") || checkOf.review?.state === "success")
         ) {
           actions.push(...closeStageClaims(), {
             type: "set-state",
@@ -2110,10 +2120,15 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         ) {
           continue;
         }
+        const text = `${failureNotes[stage]} The next build Attempt works on a new head.`;
         actions.push({
           type: "comment",
           issue: issue.number,
-          body: `${marker}\n${failureNotes[stage]} The next build Attempt works on a new head.`,
+          // A review's note opens as `reviewing` writes it, so the next build's brief carries it.
+          body:
+            stage === "review"
+              ? `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->\n${text}\n${marker}`
+              : `${marker}\n${text}`,
         });
       }
       // One failed Attempt: the earlier failed builds and reviews, the heads

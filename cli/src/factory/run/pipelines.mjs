@@ -501,7 +501,11 @@ function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {
   const note = (body) => postNote({ gh: ctx.gh, repo: ctx.repo, issue: ctx.issue, body });
   try {
     if (result === "suggest") {
-      if (!note(suggestNote({ pr, head: sha }))) say("the note on the issue could not be written");
+      // As the Workflow engine does: without the note the sweep would never learn of them.
+      if (!note(suggestNote({ pr, head: sha }))) {
+        say("the note on the issue could not be written: no suggestions posted");
+        return false;
+      }
       const posted = postSuggestions({
         gh: ctx.gh,
         git: ctx.git,
@@ -519,12 +523,16 @@ function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {
       return false;
     }
     const next = patchTip({ git: ctx.git, bundle: patch, head: sha });
+    // The note before the push, as the Workflow engine does: without it no sweep reviews the head.
+    if (!note(fixNote({ pr, head: sha, next }))) {
+      say("the note on the issue could not be written: the fix is not pushed");
+      return false;
+    }
     if (!makeHost(ctx).push({ bundle: patch, base: sha, head: next, branch })) {
       say("GitHub refused the push of the fix: held");
       return false;
     }
     say(`pushed the fix to ${branch}`);
-    if (!note(fixNote({ pr, head: sha, next }))) say("the note on the issue could not be written");
   } catch {
     // Why is not logged: git can quote the patch.
     say("the patch could not be published: held");

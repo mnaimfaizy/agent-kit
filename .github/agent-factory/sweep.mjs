@@ -8682,15 +8682,22 @@ const CHECK_STAGE_CONTEXTS = { review: REVIEW_CONTEXT, qa: QA_CONTEXT, security:
 const fixThatMade = (issue, isEngine, head) =>
   securityNotes(issue.comments, isEngine).fixes.findLast((fix) => fix.next === head);
 
+/**
+ * The Stages of a task in `checking`. Once the security Stage has pushed a fix, a later
+ * head may be one `reviewing` never saw (the fix, or a push on top of it), so review runs here too.
+ */
+const stagesOf = (issue, isEngine) =>
+  securityNotes(issue.comments, isEngine).fixes.length > 0 ? FIX_HEAD_STAGES : CHECK_STAGES;
+
 /** The marker of the engine's note that a Stage check failed on a head. */
 const checkFailedMarker = (stage, head) =>
   `<!-- factory:check-failed${VERSION_TOKEN} stage=${stage} head=${head} -->`;
 
-/** The heads the engine has noted a failed review, QA or security check on. */
-const failedCheckHeads = (issue, isEngine) =>
+/** The heads the engine has noted a failed review, QA or security check on, in the comments that `counts`. */
+const failedCheckHeads = (issue, isEngine, counts) =>
   new Set(
     (issue.comments ?? [])
-      .filter((c) => isEngine(c.author))
+      .filter((c) => isEngine(c.author) && counts({ commentId: c.id }))
       .flatMap((c) =>
         [
           ...String(c.body).matchAll(
@@ -9060,7 +9067,7 @@ function budgetOf({ read, config, engine, now }) {
         : null;
     if (pull?.head) {
       const statuses = read.statuses?.[pull.head];
-      const stages = fixThatMade(view, isEngine, pull.head) ? FIX_HEAD_STAGES : CHECK_STAGES;
+      const stages = stagesOf(view, isEngine);
       for (const stage of stages) {
         const check = engineStageCheck(statuses, CHECK_STAGE_CONTEXTS[stage], isEngine);
         if (check && check.state !== "pending") continue;
@@ -9174,7 +9181,7 @@ function liveClaimsOf({ read, config, engine, now }) {
     const pull =
       checking && !(view.labels ?? []).includes(PAUSED_LABEL) ? buildPullOf(view, all) : null;
     if (!pull?.head) continue;
-    for (const stage of fixThatMade(view, isEngine, pull.head) ? FIX_HEAD_STAGES : CHECK_STAGES) {
+    for (const stage of stagesOf(view, isEngine)) {
       const context = CHECK_STAGE_CONTEXTS[stage];
       const check = engineStageCheck(read.statuses?.[pull.head], context, isEngine);
       if (check?.state !== "pending") continue;
@@ -9866,7 +9873,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // A review that asked for changes is a failed Attempt too, and every
       // build Attempt has its own branch, so the next number follows the last.
       const failedBuilds =
-        failedOf("build") + failedOf("review") + failedCheckHeads(issue, isEngine).size;
+        failedOf("build") +
+        failedOf("review") +
+        failedCheckHeads(issue, isEngine, afterRequest).size;
       const lastBuild = lastAttempt(claims, "build");
       if (failedBuilds >= cfg.max_attempts) {
         actions.push(
@@ -10216,7 +10225,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // A head the security Stage pushed (ADR 0055) is a new head, not a build.
       const notes = securityNotes(issue.comments, isEngine);
       const madeBy = fixThatMade(issue, isEngine, pull.head);
-      const stages = madeBy ? FIX_HEAD_STAGES : CHECK_STAGES;
+      const stages = stagesOf(issue, isEngine);
       const checkOf = Object.fromEntries(
         stages.map((stage) => [
           stage,
@@ -10235,6 +10244,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         checkOf[stage]?.state === "success" || checkOf[stage]?.state === "failure";
       // The heads a fix replaced: noted by the publish step, held as such by the engine.
       const fixedHeads = notes.fixes
+        .filter(afterRequest)
         .filter((fix) =>
           securityFixed(engineStageCheck(read.statuses?.[fix.head], SECURITY_CONTEXT, isEngine)),
         )
@@ -10297,7 +10307,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         );
       }
       // The fix counts one Attempt, with the failed builds, reviews and checks.
-      const noted = new Set([...failedCheckHeads(issue, isEngine), ...fixedHeads]);
+      const noted = new Set([...failedCheckHeads(issue, isEngine, afterRequest), ...fixedHeads]);
       if (madeBy && fixedHeads.includes(madeBy.head)) {
         const spent = failedOf("build") + failedOf("review") + noted.size;
         if (spent >= cfg.max_attempts) {
@@ -10348,7 +10358,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         if (
           qa?.state === "success" &&
           securityPassed(security) &&
-          (!madeBy || checkOf.review?.state === "success")
+          (!stages.includes("review") || checkOf.review?.state === "success")
         ) {
           actions.push(...closeStageClaims(), {
             type: "set-state",
@@ -10479,10 +10489,15 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         ) {
           continue;
         }
+        const text = `${failureNotes[stage]} The next build Attempt works on a new head.`;
         actions.push({
           type: "comment",
           issue: issue.number,
-          body: `${marker}\n${failureNotes[stage]} The next build Attempt works on a new head.`,
+          // A review's note opens as `reviewing` writes it, so the next build's brief carries it.
+          body:
+            stage === "review"
+              ? `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->\n${text}\n${marker}`
+              : `${marker}\n${text}`,
         });
       }
       // One failed Attempt: the earlier failed builds and reviews, the heads
@@ -11984,7 +11999,7 @@ const SUGGESTION_COMMENT_BODY = "Suggested by the security Stage.";
 
 /** The note on the task's issue after a push: the head replaced, and the new one. */
 const fixNote = ({ pr, head, next }) =>
-  `${securityFixMarker(head, next)}\nThe security Stage pushed a fix to pull request #${pr} as a new head. Every check runs again on it.`;
+  `${securityFixMarker(head, next)}\nThe security Stage is pushing a fix to pull request #${pr} as a new head. Every check runs again on it.`;
 
 /** The note on the task's issue beside review suggestions. */
 const suggestNote = ({ pr, head }) =>
@@ -12006,8 +12021,12 @@ function patchTip({ git, bundle, head }) {
  * branch that moved on refuses it. `git(args, { push })` holds the token only when `push` is set.
  * @returns {string} the new head
  */
-function pushFix({ git, repo, branch, head, bundle }) {
+function pushFix({ git, repo, branch, head, bundle, announce }) {
   const tip = patchTip({ git, bundle, head });
+  // The note before the push: the sweep knows a fix head from it alone, so a head
+  // pushed without one would get no review and cost no Attempt. A note whose push
+  // then fails names a commit no pull request has, and counts for nothing.
+  if (!announce(tip)) throw new Error("the patch is not pushed: its note could not be written");
   const pushed = git(["push", `https://github.com/${repo}.git`, `${tip}:refs/heads/${branch}`], {
     push: true,
   });
@@ -12478,9 +12497,15 @@ function runSecurityFixPush({ gh, git, env, args, out, err, appendOutput }) {
     err("security-fix-push: --branch is not a build Attempt's branch of this task");
     return 2;
   }
-  let next;
   try {
-    next = pushFix({ git, repo: c.repo, branch, head, bundle: c.option("bundle") });
+    pushFix({
+      git,
+      repo: c.repo,
+      branch,
+      head,
+      bundle: c.option("bundle"),
+      announce: (next) => postNote({ gh, repo: c.repo, issue, body: fixNote({ pr, head, next }) }),
+    });
   } catch (error) {
     // git's own words can quote the patch.
     const own = /^(the patch|GitHub refused)/.test(error.message);
@@ -12491,11 +12516,6 @@ function runSecurityFixPush({ gh, git, env, args, out, err, appendOutput }) {
   }
   appendOutput("pushed=true");
   out(`Pushed the fix to ${branch}.`);
-  if (!postNote({ gh, repo: c.repo, issue, body: fixNote({ pr, head, next }) })) {
-    err(
-      "::warning title=Note not posted::The fix is pushed, but its note on the issue could not be written.",
-    );
-  }
   return 0;
 }
 

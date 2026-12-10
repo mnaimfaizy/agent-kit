@@ -857,7 +857,11 @@ test("a push GitHub refuses holds the head and marks nothing", async () => {
   });
   await go();
   assert.equal(checks[0].description, "held for a maintainer");
-  assert.deepEqual(writes, []);
+  // Only the note written ahead of the push: no advisory is marked.
+  assert.deepEqual(
+    writes.map(([path]) => path),
+    ["repos/o/r/issues/7/comments"],
+  );
 });
 
 for (const path of [".github/workflows/ci.yml", THREAT_MODEL]) {

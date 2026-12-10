@@ -33,7 +33,7 @@ export const SUGGESTION_COMMENT_BODY = "Suggested by the security Stage.";
 
 /** The note on the task's issue after a push: the head replaced, and the new one. */
 export const fixNote = ({ pr, head, next }) =>
-  `${securityFixMarker(head, next)}\nThe security Stage pushed a fix to pull request #${pr} as a new head. Every check runs again on it.`;
+  `${securityFixMarker(head, next)}\nThe security Stage is pushing a fix to pull request #${pr} as a new head. Every check runs again on it.`;
 
 /** The note on the task's issue beside review suggestions. */
 export const suggestNote = ({ pr, head }) =>
@@ -55,8 +55,12 @@ export function patchTip({ git, bundle, head }) {
  * branch that moved on refuses it. `git(args, { push })` holds the token only when `push` is set.
  * @returns {string} the new head
  */
-export function pushFix({ git, repo, branch, head, bundle }) {
+export function pushFix({ git, repo, branch, head, bundle, announce }) {
   const tip = patchTip({ git, bundle, head });
+  // The note before the push: the sweep knows a fix head from it alone, so a head
+  // pushed without one would get no review and cost no Attempt. A note whose push
+  // then fails names a commit no pull request has, and counts for nothing.
+  if (!announce(tip)) throw new Error("the patch is not pushed: its note could not be written");
   const pushed = git(["push", `https://github.com/${repo}.git`, `${tip}:refs/heads/${branch}`], {
     push: true,
   });

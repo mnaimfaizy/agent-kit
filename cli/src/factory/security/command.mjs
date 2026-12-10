@@ -272,9 +272,15 @@ export function runSecurityFixPush({ gh, git, env, args, out, err, appendOutput 
     err("security-fix-push: --branch is not a build Attempt's branch of this task");
     return 2;
   }
-  let next;
   try {
-    next = pushFix({ git, repo: c.repo, branch, head, bundle: c.option("bundle") });
+    pushFix({
+      git,
+      repo: c.repo,
+      branch,
+      head,
+      bundle: c.option("bundle"),
+      announce: (next) => postNote({ gh, repo: c.repo, issue, body: fixNote({ pr, head, next }) }),
+    });
   } catch (error) {
     // git's own words can quote the patch.
     const own = /^(the patch|GitHub refused)/.test(error.message);
@@ -285,11 +291,6 @@ export function runSecurityFixPush({ gh, git, env, args, out, err, appendOutput 
   }
   appendOutput("pushed=true");
   out(`Pushed the fix to ${branch}.`);
-  if (!postNote({ gh, repo: c.repo, issue, body: fixNote({ pr, head, next }) })) {
-    err(
-      "::warning title=Note not posted::The fix is pushed, but its note on the issue could not be written.",
-    );
-  }
   return 0;
 }
 

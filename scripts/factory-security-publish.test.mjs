@@ -153,7 +153,7 @@ const pushArgs = (repo, branch = "factory/7/attempt-2") =>
     ["--bundle", repo.bundle],
   ].flat();
 
-test("the fix is pushed to the task's branch as a child of the audited head, then noted for the sweep", () => {
+test("the fix is pushed to the task's branch as a child of the audited head, noted for the sweep before the push", () => {
   const repo = repository();
   const { gh, calls } = fakeGh();
   const run = io();
@@ -168,13 +168,16 @@ test("the fix is pushed to the task's branch as a child of the audited head, the
   assert.deepEqual(notes.fixes, [{ commentId: 1, head: repo.head, next: repo.tip }]);
 });
 
-test("a push GitHub refuses, another task's branch or another head pushes and notes nothing", () => {
+test("a push GitHub refuses reports no push; another task's branch or another head writes nothing", () => {
   const repo = repository();
   const refused = io();
   const { gh, calls } = fakeGh();
   const git = (args, opts = {}) => (opts.push ? { status: 1, stdout: "" } : repo.git(args, opts));
   assert.equal(runSecurityFixPush({ ...refused, gh, git, args: pushArgs(repo) }), 1);
   assert.deepEqual(refused.outputs, []);
+  // The note is written before the push; it names a commit no pull request has.
+  assert.equal(calls.length, 1);
+  calls.length = 0;
   for (const branch of ["main", "factory/8/attempt-1", "factory/7/attempt-2:main"]) {
     assert.equal(
       runSecurityFixPush({ ...io(), gh, git: repo.git, args: pushArgs(repo, branch) }),
@@ -186,6 +189,16 @@ test("a push GitHub refuses, another task's branch or another head pushes and no
   assert.equal(runSecurityFixPush({ ...io(), gh, git: repo.git, args: pushArgs(elsewhere) }), 1);
   assert.deepEqual(repo.pushes, []);
   assert.deepEqual(calls, []);
+});
+
+test("a fix whose note cannot be written is not pushed: no sweep would review that head", () => {
+  const repo = repository();
+  const { gh, calls } = fakeGh(() => ({ status: 1 }));
+  const run = io();
+  assert.equal(runSecurityFixPush({ ...run, gh, git: repo.git, args: pushArgs(repo) }), 1);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(repo.pushes, []);
+  assert.deepEqual(run.outputs, []);
 });
 
 const REPORT = [
