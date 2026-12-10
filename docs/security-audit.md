@@ -81,7 +81,7 @@ A `pr` audit places every finding: `Introduced: yes` means the pull request made
 
 Which paths are power paths is decided by `.github/agent-runtime/security-fix.mjs`, on top of the protected-path lists implement and Review response already use.
 
-On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day. In the [Factory](factory/security.md), on both engines, a trusted step that runs no agent pushes a `fixed` patch to the pull request's branch as a new head, and posts a `suggest` patch as review suggestions under a constant body, pushing nothing. Outside the Factory the workflow's own `Security fix` job pushes or suggests it, as below.
+On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day. In the [Factory](factory/security.md#when-the-audit-writes-a-fix), on both engines, a trusted step that runs no agent pushes a `fixed` patch to the pull request's branch as a new head, and posts a `suggest` patch as review suggestions under a constant body, pushing nothing. Outside the Factory the workflow's own `Security fix` job pushes or suggests it, as below.
 
 ### Delivering the patch
 
