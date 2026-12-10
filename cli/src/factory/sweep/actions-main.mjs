@@ -157,7 +157,6 @@ if (command === undefined) {
   process.exitCode = runResolvePrepare({
     ...io,
     args: rest,
-    git,
     readFile,
     writeFile: writeFileSync,
     makeDir,

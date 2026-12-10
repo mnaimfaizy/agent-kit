@@ -33,7 +33,7 @@ SETTINGS = "Check the harness, model, effort and credential"
 CHECK = "Check the resolution"
 MINT = "Mint the GitHub App token"
 PUSH = "Push the resolved head"
-LAUNCH = "Run the resolver (agent-kit stage implement)"
+LAUNCH = "Run the resolver (agent-kit stage resolve)"
 FAILED = "Note the failed resolution"
 
 
@@ -156,7 +156,26 @@ def test_a_run_with_nothing_to_publish_notes_the_failed_attempt() -> None:
 def test_the_limits_are_the_resolve_stage_s_and_the_launcher_gets_them() -> None:
     assert "stage-limits --stage resolve" in step("target", "Read the Factory's limits")["run"]
     assert step("resolve", LAUNCH)["env"]["FACTORY_FLAGS"] == "${{ needs.target.outputs.limit_flags }}"
-    assert "stage implement" in step("resolve", LAUNCH)["run"]
+    assert '"$AGENT_KIT" stage resolve ' in step("resolve", LAUNCH)["run"]
+
+
+def test_the_launcher_gets_the_pull_request_s_head_and_the_prepared_inputs() -> None:
+    run = step("resolve", LAUNCH)["run"]
+    assert 'git checkout --quiet --detach "$HEAD_SHA"' in run
+    assert 'for file in "$IN"/inputs/*; do args+=(--input "$file"); done' in run
+    assert step("resolve", LAUNCH)["env"]["HEAD_SHA"] == "${{ needs.target.outputs.head_sha }}"
+    # The checkout is the pull request's code by then: no step runs it on the runner.
+    assert names("resolve").index(LAUNCH) > names("resolve").index("Prepare the resolver's files")
+
+
+def test_setup_runs_with_dependency_install_scripts_off() -> None:
+    assert "export npm_config_ignore_scripts=true YARN_ENABLE_SCRIPTS=false" in step("resolve", LAUNCH)["run"]
+
+
+def test_the_result_and_the_bundle_the_launcher_writes_are_the_ones_publish_checks() -> None:
+    handed = step("resolve", "Hand over the resolution")["with"]["path"]
+    assert "resolve-stage/resolve.json" in handed and "resolve-stage/branch.bundle" in handed
+    assert '--result "$IN/resolve.json"' in step("publish", CHECK)["run"]
 
 
 @pytest.mark.parametrize("path", [BLUEPRINT, DOGFOOD])

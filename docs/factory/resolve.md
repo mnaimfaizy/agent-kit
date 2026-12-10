@@ -21,8 +21,9 @@ A `resolve` Claim holds a [Slot](slots.md). It needs one free when the task come
 The `factory-resolve` Caller wraps `factory-resolve-reusable.yml` (three jobs), then releases the Claim and writes the [Run Record](records.md).
 
 1. **`target`** first checks the harness, model, effort and model secret: a harness the Stage is not wired for is [refused](pause.md#a-stage-refused-before-it-starts) before anything else runs. It then finds the task's open pull request, the base branch's tip, and the **Allowed paths** of the issue's newest valid plan comment, and reads `limits.resolve`.
-2. **`resolve`** runs the agent through the Launcher (`agent-kit stage implement`) in a sandbox with no GitHub credential. It is given both sides of the merge, the skill's files and a brief that names the Allowed paths. It runs the skill unattended and runs the tests.
+2. **`resolve`** runs the agent through [the Launcher's resolve Stage](../resolve-conflicts.md#the-resolver-through-the-launcher) (`agent-kit stage resolve`) in a sandbox with no GitHub credential. The sandbox holds both sides back to where they parted, and the merge is started, held to the Allowed paths, before the agent runs. The agent settles the conflicts and runs the tests.
 3. **`publish`** reads what came out as git objects, never as a checkout, and refuses it unless:
+   - its result is for this branch, head and base;
    - it is exactly one merge commit of the base into the pull request head;
    - every change beyond what git merged by itself is in a conflicted file or listed in the skill's result;
    - no change is outside the Allowed paths or in a [Guarded path](merge-gate.md);
@@ -59,6 +60,8 @@ Every failure is **one failed [Attempt](attempts.md)**, counted with the task's 
 | The tests     | the Caller's `test_command`                                      | The resolver takes the repository's own                            |
 | The toolchain | the Caller's `setup_commands`, `setup_registries`, `setup_paths` | None                                                               |
 
+`setup_commands` install for the pull request's head, so they run with dependency install scripts off.
+
 **The skill must be committed on your default branch** at `skill_dir`. It is a Kit-owned path, so [`init --factory`](setup.md#agent-kit-init---factory) copies it there with the rest. Without it every run fails.
 
 The push uses the Factory's [GitHub App](setup.md), as the build's does. The Caller is `.github/workflows/factory-resolve.yml`, which `init --factory` writes and [`doctor`](doctor.md) expects.
@@ -69,7 +72,6 @@ The push uses the Factory's [GitHub App](setup.md), as the build's does. The Cal
 - [`doctor`](doctor.md) and `factory setup`'s "still to set" list do not check this Stage's model secret. A missing one pauses the first task that needs it.
 - Resolutions are not capped on their own; only `max_attempts` stops a task whose resolutions keep failing.
 - A merge that brings in changes under `.github/workflows/` may be refused by GitHub, because the App's token has no `workflows` permission. That is a failed Attempt, and a person merges the base in.
-- The two sides travel into the sandbox as one file, so a repository too large for the Launcher's input limit (64 MiB) cannot be resolved there.
 - The Caller has not run on GitHub: its contract suite and the trusted steps' tests hold its shape.
 
 ## Where it lives

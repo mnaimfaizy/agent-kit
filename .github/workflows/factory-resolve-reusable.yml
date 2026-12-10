@@ -262,19 +262,21 @@ jobs:
           name: agent-kit-resolve-plan
           path: ${{ runner.temp }}/resolve-plan
 
-      # The two sides of the merge, the skill and the brief, written by trusted
-      # code before the agent starts.
+      # The merge to resolve, the skill and the brief, written by trusted code
+      # before the agent starts.
       - name: Prepare the resolver's files
         env:
           ISSUE: ${{ inputs.issue }}
           PR: ${{ needs.target.outputs.pr_number }}
-          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+          BRANCH: ${{ needs.target.outputs.branch }}
+          BASE_REF: ${{ needs.target.outputs.base_ref }}
           BASE_SHA: ${{ needs.target.outputs.base_sha }}
           SKILL_DIR: ${{ inputs.skill_dir }}
           TEST_COMMAND: ${{ inputs.test_command }}
         run: |
           node .github/agent-factory/sweep.mjs resolve-prepare --issue "$ISSUE" --pr "$PR" \
-            --head "$HEAD_SHA" --base "$BASE_SHA" --paths "$RUNNER_TEMP/resolve-plan/allowed-paths.txt" \
+            --branch "$BRANCH" --base-ref "$BASE_REF" --base "$BASE_SHA" \
+            --paths "$RUNNER_TEMP/resolve-plan/allowed-paths.txt" \
             --skill-dir "$SKILL_DIR" --test-command "$TEST_COMMAND" --out "$RUNNER_TEMP/resolve-in"
 
       - name: Install gVisor (pinned, checksum-verified)
@@ -330,7 +332,7 @@ jobs:
           # the checkout's is read.
           prefix="$RUNNER_TEMP/agent-kit-cli"
           if [ "${KIT_REPOSITORY:-false}" = true ]; then
-            # Agent-kit's own dogfood implement runs the CLI it is proving: the
+            # Agent-kit's own dogfood resolve runs the CLI it is proving: the
             # trusted commit's cli/, read from git and unpacked outside the
             # checkout. Never the working tree: only committed, trusted code runs
             # beside the model key. The CLI has no
@@ -349,7 +351,7 @@ jobs:
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 
-      - name: Run the resolver (agent-kit stage implement)
+      - name: Run the resolver (agent-kit stage resolve)
         id: launch
         env:
           # The model credential: this step alone. The Launcher keeps it in its
@@ -363,7 +365,7 @@ jobs:
           MODEL: ${{ needs.target.outputs.model }}
           EFFORT: ${{ needs.target.outputs.effort }}
           AGENT_KIT: ${{ steps.cli.outputs.bin }}
-          BASE_SHA: ${{ needs.target.outputs.base_sha }}
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
           SETUP_COMMANDS: ${{ inputs.setup_commands }}
           SETUP_REGISTRIES: ${{ inputs.setup_registries }}
           SETUP_PATHS: ${{ inputs.setup_paths }}
@@ -390,23 +392,30 @@ jobs:
           PRIVATE="$RUNNER_TEMP/resolve-logs"
           rm -rf "$OUT" "$PRIVATE"
           mkdir -m 700 "$OUT" "$PRIVATE"
-          # The sandbox's workspace is the base commit; both sides arrive as files.
-          git checkout --quiet --detach "$BASE_SHA"
+          # The sandbox gets the pull request's head, which is checked out, and
+          # the base. Checkout runs nothing of it. The harness's instruction
+          # files come from the trusted commit.
+          git checkout --quiet --detach "$HEAD_SHA"
           args=(--harness "$HARNESS" --model "$MODEL" --trusted-ref "$GITHUB_SHA"
             --brief "$IN/brief.md"
-            --input "$IN/conflict.bundle" --input "$IN/SKILL.md" --input "$IN/RESULT.md"
-            --input "$IN/DESIGN.md" --input "$IN/resolve.mjs" --input "$IN/result.mjs"
-            --result "$OUT/implement.json" --bundle "$OUT/branch.bundle"
+            --result "$OUT/resolve.json" --bundle "$OUT/branch.bundle"
             --transcript "$PRIVATE/session.log" --error-log "$PRIVATE/cli.log"
             "${limit_flags[@]}" --usage "$OUT/usage.json")
+          # The merge to resolve, the skill's files and the test command.
+          for file in "$IN"/inputs/*; do args+=(--input "$file"); done
+          # Caller code, as a file. It opens with the settings that keep
+          # dependency install scripts off: it installs for the pull request's head.
           if [ -n "${SETUP_COMMANDS//[[:space:]]/}" ]; then
-            printf '%s\n' "$SETUP_COMMANDS" > "$RUNNER_TEMP/setup-commands.sh"
+            {
+              echo "export npm_config_ignore_scripts=true YARN_ENABLE_SCRIPTS=false"
+              printf '%s\n' "$SETUP_COMMANDS"
+            } > "$RUNNER_TEMP/setup-commands.sh"
             args+=(--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES"
               --setup-paths "$SETUP_PATHS")
           fi
           if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
           set +e
-          "$AGENT_KIT" stage implement "${args[@]}"
+          "$AGENT_KIT" stage resolve "${args[@]}"
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -418,8 +427,9 @@ jobs:
         with:
           name: agent-kit-resolve-stage
           path: |
-            ${{ runner.temp }}/resolve-stage/implement.json
+            ${{ runner.temp }}/resolve-stage/resolve.json
             ${{ runner.temp }}/resolve-stage/branch.bundle
+          # A resolver that asks a person leaves no bundle.
           if-no-files-found: error
           overwrite: true
           retention-days: 3
@@ -481,7 +491,7 @@ jobs:
           node .github/agent-factory/sweep.mjs resolve-check --claim "$CLAIM" --attempt "$ATTEMPT" \
             --head "$HEAD_SHA" --base "$BASE_SHA" --base-ref "$BASE_REF" --branch "$BRANCH" \
             --paths "$RUNNER_TEMP/resolve-plan/allowed-paths.txt" \
-            --bundle "$IN/branch.bundle" --result "$IN/implement.json" \
+            --bundle "$IN/branch.bundle" --result "$IN/resolve.json" \
             --skill-dir "$SKILL_DIR" --comment-out "$RUNNER_TEMP/resolve-comment.md"
 
       - name: Check the App is set up

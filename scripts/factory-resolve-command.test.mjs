@@ -4,8 +4,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -24,6 +26,8 @@ import {
   runResolvePush,
 } from "../cli/src/factory/build/resolve.mjs";
 import { resolvedNotes, resolveFailed } from "../cli/src/factory/sweep/resolve-notes.mjs";
+// The Launcher's own reading of what these steps hand it, and of what comes back.
+import { invalid, readTask, VERIFY_FILE } from "../cli/src/stage/resolve-conflicts.mjs";
 
 const SKILL = fileURLToPath(new URL("../skills/resolve-merge-conflicts", import.meta.url));
 // The real path: the skill runs only when invoked by it, and macOS links /var to /private/var.
@@ -64,6 +68,7 @@ const readFile = (path) => {
   }
 };
 const node = (args) => spawn(process.execPath, args, root);
+const BRANCH = "factory/7/attempt-1";
 
 let n = 0;
 /**
@@ -88,17 +93,17 @@ function conflictedRepo({ tail = "" } = {}) {
   return { dir, repo, head, base, paths };
 }
 
-function prepare(c) {
+function prepare(c, { testCommand = "true" } = {}) {
   const out = join(c.dir, "in");
   const lines = [];
   const code = runResolvePrepare({
-    git: gitIn(c.repo),
     readFile,
     writeFile: writeFileSync,
     makeDir: (path) => mkdirSync(path, { recursive: true }),
     args: [
-      ...["--issue", "7", "--pr", "9", "--head", c.head, "--base", c.base],
-      ...["--paths", c.paths, "--skill-dir", SKILL, "--test-command", "true", "--out", out],
+      ...["--issue", "7", "--pr", "9", "--base", c.base, "--base-ref", "main"],
+      ...["--branch", BRANCH, "--paths", c.paths, "--skill-dir", SKILL],
+      ...["--test-command", testCommand, "--out", out],
     ],
     out: (l) => lines.push(l),
     err: (l) => lines.push(l),
@@ -107,35 +112,54 @@ function prepare(c) {
   return out;
 }
 
-/** What the agent does in the sandbox. `edit` changes the merge worktree before `finish`. */
-function resolveInSandbox(c, input, { kept = "from both\n", edit, outside = [] } = {}) {
+/** The `--input` files, as the Launcher is given them. */
+const inputsOf = (input) =>
+  readdirSync(join(input, "inputs")).map((name) => ({
+    name,
+    data: readFileSync(join(input, "inputs", name)),
+  }));
+
+/**
+ * What the Launcher and the agent do: a repository with the branch and its base,
+ * the merge started by the skill's script, the conflict settled, and the merge
+ * commit bundled.
+ */
+function resolveInSandbox(c, input, { kept = "from both\n" } = {}) {
+  const { task } = readTask(inputsOf(input));
   const box = join(c.dir, "sandbox");
-  init(box);
-  put(box, "seed.txt", "seed\n");
-  const seed = commit(box, "seed");
-  sh(box, "fetch", "-q", join(input, "conflict.bundle"), "refs/agent-factory/*:refs/heads/*");
+  sh(c.dir, "clone", "-q", c.repo, box);
+  sh(box, "config", "user.name", "t");
+  sh(box, "config", "user.email", "t@example.test");
+  sh(box, "config", "commit.gpgsign", "false");
+  sh(box, "checkout", "-q", "--detach", c.head);
+  sh(box, "update-ref", `refs/heads/${task.branch}`, c.head);
+  sh(box, "update-ref", `refs/remotes/origin/${task.base}`, task.base_sha);
   const work = join(c.dir, "work");
   const skill = (...args) => {
-    const r = spawn(process.execPath, [join(input, "resolve.mjs"), ...args], box);
+    const r = spawn(process.execPath, [join(input, "inputs", "resolve.mjs"), ...args], box);
     assert.equal(r.status, 0, r.stderr);
     return r;
   };
-  const started = skill("start", "--branch", "pr-branch", "--base", "pr-base", "--dir", work);
+  const started = skill(
+    ...["start", "--branch", task.branch, "--base", `origin/${task.base}`, "--dir", work],
+    ...task.paths.flatMap((path) => ["--path", path]),
+  );
   assert.match(started.stdout, /conflicted/, started.stdout);
   writeFileSync(join(work, "worktree", "src/a.txt"), kept);
-  edit?.(join(work, "worktree"));
   writeFileSync(
     join(c.dir, "notes.json"),
-    JSON.stringify({ files: [{ path: "src/a.txt", kept: "Both." }], outside }),
+    JSON.stringify({ files: [{ path: "src/a.txt", kept: "Both." }], outside: [] }),
   );
   skill("finish", "--dir", work, "--notes", join(c.dir, "notes.json"), "--test", "true");
-  sh(box, "symbolic-ref", "HEAD", "refs/heads/pr-branch");
   const bundle = join(c.dir, "branch.bundle");
-  sh(box, "bundle", "create", "-q", bundle, `^${seed}`, "HEAD");
-  const result = join(c.dir, "implement.json");
-  const body = readFileSync(join(work, "result.json"), "utf8");
-  writeFileSync(result, JSON.stringify({ title: "resolved", body }));
-  return { box, bundle, result, seed };
+  const pack = () => {
+    sh(box, "update-ref", "--no-deref", "HEAD", sh(box, "rev-parse", `refs/heads/${task.branch}`));
+    sh(box, "bundle", "create", "-q", bundle, "HEAD", `^${c.head}`, `^${c.base}`);
+  };
+  pack();
+  const result = join(c.dir, "resolve.json");
+  copyFileSync(join(work, "result.json"), result);
+  return { box, bundle, result, branch: task.branch };
 }
 
 function check(c, { bundle, result }) {
@@ -153,7 +177,7 @@ function check(c, { bundle, result }) {
     },
     args: [
       ...["--claim", "v7", "--attempt", "1", "--head", c.head, "--base", c.base],
-      ...["--base-ref", "main", "--branch", "factory/7/attempt-1", "--paths", c.paths],
+      ...["--base-ref", "main", "--branch", BRANCH, "--paths", c.paths],
       ...["--bundle", bundle, "--result", result, "--skill-dir", SKILL, "--comment-out", comment],
     ],
     out: (l) => log.push(l),
@@ -193,15 +217,28 @@ test("the comment names the real shas and says the task goes back to checking", 
   assert.match(body, /\*\*Factory:\*\* back to checking/);
 });
 
-test("the brief names the Allowed paths and the skill, and the sandbox gets both sides", () => {
+test("the Launcher is given the merge to resolve, held to the Allowed paths, and the skill", () => {
   const c = conflictedRepo();
-  const input = prepare(c);
-  const brief = readFileSync(join(input, "brief.md"), "utf8");
-  assert.match(brief, /--path 'src\/\*\*'/);
-  assert.match(brief, /\/agent-kit\/in\/SKILL\.md/);
-  for (const file of ["conflict.bundle", "SKILL.md", "RESULT.md", "resolve.mjs", "result.mjs"]) {
-    assert.ok(readFile(join(input, file)), file);
-  }
+  const input = prepare(c, { testCommand: "npm test" });
+  assert.deepEqual(readTask(inputsOf(input)), {
+    task: { branch: BRANCH, base: "main", base_sha: c.base, paths: ["src/**"] },
+  });
+  assert.equal(
+    readFileSync(join(input, "inputs", VERIFY_FILE), "utf8"),
+    "set -eo pipefail\nnpm test\n",
+  );
+  assert.match(readFileSync(join(input, "brief.md"), "utf8"), /pull request #9.*issue #7/s);
+});
+
+test("with no test command the Launcher is given no checks of the Caller's", () => {
+  const c = conflictedRepo();
+  assert.equal(readFile(join(prepare(c, { testCommand: "" }), "inputs", VERIFY_FILE)), null);
+});
+
+test("the skill's result is one the Launcher takes", () => {
+  const c = conflictedRepo();
+  const run = resolveInSandbox(c, prepare(c));
+  assert.equal(invalid(readFileSync(run.result)), null);
 });
 
 const refused = (c, got, reason) => {
@@ -212,35 +249,41 @@ const refused = (c, got, reason) => {
   assert.match(got.note, reason);
 };
 
-test("a listed change outside the plan's Allowed paths is refused", () => {
-  const c = conflictedRepo();
-  const run = resolveInSandbox(c, prepare(c), {
-    edit: (tree) => writeFileSync(join(tree, "docs/b.txt"), "changed\n"),
-    outside: [{ path: "docs/b.txt", why: "The build needs it." }],
-  });
-  refused(c, check(c, run), /outside the plan's Allowed paths/);
-});
+/** The sandbox's files and index at the merge commit: the run only moved the branch there. */
+function checkoutMerge(run) {
+  sh(run.box, "checkout", "-q", "--force", "--detach", run.branch);
+  sh(run.box, "clean", "-q", "-fd");
+}
 
-/** The sandbox's files and index at the merge commit: the run only pointed HEAD there. */
-function checkoutMerge(box) {
-  sh(box, "checkout", "-q", "--detach");
-  sh(box, "reset", "-q", "--hard");
-  sh(box, "clean", "-q", "-fd");
+/** A new bundle of whatever the sandbox's HEAD is now. */
+function rebundle(c, run) {
+  rmSync(run.bundle);
+  sh(run.box, "bundle", "create", "-q", run.bundle, "HEAD", `^${c.head}`, `^${c.base}`);
 }
 
 /** A bundle whose merge commit the agent made by hand, whatever the skill would have said. */
 function forged(c, run, change) {
-  checkoutMerge(run.box);
+  checkoutMerge(run);
   const parents = sh(run.box, "rev-list", "--parents", "-n", "1", "HEAD").split(" ").slice(1);
   change(run.box);
   sh(run.box, "add", "-A");
   const tree = sh(run.box, "write-tree");
   const merge = sh(run.box, "commit-tree", tree, ...parents.flatMap((p) => ["-p", p]), "-m", "x");
   sh(run.box, "update-ref", "--no-deref", "HEAD", merge);
-  rmSync(run.bundle);
-  sh(run.box, "bundle", "create", "-q", run.bundle, `^${run.seed}`, "HEAD");
+  rebundle(c, run);
   return run;
 }
+
+test("a listed change outside the plan's Allowed paths is refused", () => {
+  const c = conflictedRepo();
+  const run = resolveInSandbox(c, prepare(c));
+  // The skill's script would end `wider-paths`; a forged commit and result must not pass either.
+  forged(c, run, (box) => put(box, "docs/b.txt", "changed\n"));
+  const result = JSON.parse(readFileSync(run.result, "utf8"));
+  const outside = [{ path: "docs/b.txt", why: "The build needs it." }];
+  writeFileSync(run.result, JSON.stringify({ ...result, outside }));
+  refused(c, check(c, run), /outside the plan's Allowed paths/);
+});
 
 test("a change the result does not list is refused", () => {
   const c = conflictedRepo();
@@ -267,11 +310,10 @@ test("a line that looks like a conflict marker and was there on a side is accept
 test("a commit that is not a merge of the two sides is refused", () => {
   const c = conflictedRepo();
   const run = resolveInSandbox(c, prepare(c));
-  checkoutMerge(run.box);
+  checkoutMerge(run);
   put(run.box, "src/a.txt", "again\n");
   commit(run.box, "one parent");
-  rmSync(run.bundle);
-  sh(run.box, "bundle", "create", "-q", run.bundle, `^${run.seed}`, "HEAD");
+  rebundle(c, run);
   refused(c, check(c, run), /not one merge commit/);
 });
 
@@ -279,8 +321,16 @@ test("a run that left no bundle, and a result that is not resolved, are refused"
   const c = conflictedRepo();
   const run = resolveInSandbox(c, prepare(c));
   refused(c, check(c, { bundle: join(c.dir, "missing"), result: run.result }), /no bundle/);
-  writeFileSync(run.result, JSON.stringify({ title: "t", body: "{}" }));
+  writeFileSync(run.result, "{}");
   refused(c, check(c, run), /not a resolved result/);
+});
+
+test("a result for another merge than this run's is refused", () => {
+  const c = conflictedRepo();
+  const run = resolveInSandbox(c, prepare(c));
+  const result = JSON.parse(readFileSync(run.result, "utf8"));
+  writeFileSync(run.result, JSON.stringify({ ...result, from: "d".repeat(40) }));
+  refused(c, check(c, run), /not this run's/);
 });
 
 /** A `gh` that records what is posted. */
