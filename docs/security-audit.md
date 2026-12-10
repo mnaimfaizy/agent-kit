@@ -112,6 +112,7 @@ A `pr` audit's `Security audit` job **fails unless the result is `clean`**: on a
 - A required check has to run on every head, so keep the example Caller's `pull_request` trigger.
 - A run the Kill switch skips counts as passing, so turning the audit off stops the hold.
 - A pull request from a fork, or one from Dependabot, gets no repository secrets on `pull_request`, so its audit fails and the rule holds it. A maintainer reads it and merges with their own bypass, or moves the change to a branch in the repository. Do not switch the Caller to `pull_request_target`. To audit such a pull request anyway, and get its fix as suggestions, run the Caller by hand in `pr` mode with its head, base and number; that run's result is not a check on the pull request's head.
+- A pull request opened, reopened or pushed to by a login that is not in `allowlist_actors` fails the check too, however clean its change: the audit's gate refuses that login before anything is audited. **Before you require the check, list in `allowlist_actors` every login that opens, reopens or pushes to pull requests**, the fix token's owner included. Each login on the list can start an audit, which spends model budget.
 
 In the Factory the job does not fail this way: the `factory/security` Stage check holds the merge.
 

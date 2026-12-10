@@ -1006,6 +1006,11 @@ describe("the security fix token of a security-audit Caller", () => {
     assert.match(lines(audit([TOKEN])), RULE);
   });
 
+  it("says with the rule that the check fails for a login outside allowlist_actors", () => {
+    const line = audit([TOKEN]).details.find((d) => RULE.test(d));
+    assert.match(line, /first list in allowlist_actors every login that .*pushes to/);
+  });
+
   it("recommends no rule to a Factory Caller, whose merge gate holds the merge", () => {
     const r = doctor({
       callers: { "factory-security.yml": example("factory/factory-security.yml") },

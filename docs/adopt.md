@@ -69,7 +69,7 @@ The copied paths and workflow references should always move together on upgrade.
 1. Copy the Caller pattern from `examples/security-audit-caller.yml`.
 2. Pin the reusable workflow reference to a release tag for stable adoption.
 3. Supply Consumer-owned Threat pack paths and secrets, `AGENT_KIT_SECURITY_FIX_TOKEN` among them for audits of pull requests.
-4. Require the status check `audit / Security audit` in a branch protection rule or ruleset, so a pull request [cannot merge](security-audit.md#holding-the-merge) with a finding it introduced.
+4. Require the status check `audit / Security audit` in a branch protection rule or ruleset, so a pull request [cannot merge](security-audit.md#holding-the-merge) with a finding it introduced. First list in `allowlist_actors` every login that opens, reopens or pushes to pull requests: the check fails for any other, however clean the change.
 
 ## Deep-scan reusable job (opt-in)
 

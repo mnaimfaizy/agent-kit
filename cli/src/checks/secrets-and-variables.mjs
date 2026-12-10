@@ -66,7 +66,9 @@ function holdRecommendations(secrets) {
     const job = where.slice(where.lastIndexOf(":") + 1);
     return (
       `recommended for ${where}: require the check "${job} / Security audit" in a branch ` +
-      "protection rule or ruleset, so a pull request cannot merge with a finding it introduced"
+      "protection rule or ruleset, so a pull request cannot merge with a finding it introduced; " +
+      "first list in allowlist_actors every login that opens, reopens or pushes to pull requests, " +
+      "since the check fails for any other"
     );
   });
 }
