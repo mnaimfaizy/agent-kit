@@ -99,7 +99,7 @@ export const DATA = {
       id: "model",
       label: "Model API",
       role: "outside",
-      refs: [SA + ":250"],
+      refs: [SA + ":272"],
     },
     {
       id: "response",
@@ -457,7 +457,7 @@ export const DATA = {
             { zone: "sandbox", key: "candA", value: "candidate · Authorization path" },
             { zone: "sandbox", key: "candB", value: "candidate · another path" },
           ],
-          refs: [DEEP + ":25", SK + ":47"],
+          refs: [DEEP + ":25", SK + ":49"],
           detail: {
             note: "Example A (an example, not a real finding): an endpoint loads a record by id without checking the caller owns it.",
             refs: [TM + ":31"],
@@ -469,7 +469,7 @@ export const DATA = {
           actor: "agent",
           caption: "Keeps reachable Medium+ only; a Deep scan never sees less than `full`.",
           delta: [{ zone: "sandbox", key: "low", value: "✕ Low: dropped (below floor)" }],
-          refs: [SK + ":31", DEEP + ":25"],
+          refs: [SK + ":33", DEEP + ":25"],
         },
         {
           id: "walk-4",
@@ -526,7 +526,7 @@ export const DATA = {
             { zone: "sandbox", key: "candA", value: "✓ Reproduced: yes" },
             { zone: "sandbox", key: "candB", value: "✕ Reproduced: no" },
           ],
-          refs: [DEEP + ":26", RF + ":71-79"],
+          refs: [DEEP + ":26", RF + ":85-93"],
           detail: {
             shape: `Reproduced: ${M.reproducedValues.join(" | ")}\n  ✓ yes            an Observation follows\n  ✕ no             a one-line reason\n  ⊘ not attempted  why not`,
           },
@@ -537,7 +537,7 @@ export const DATA = {
           actor: "agent",
           caption: "The Observation is prose: location, position, kind of input, effect seen.",
           delta: [{ zone: "sandbox", key: "candA", value: "✓ yes · Observation ✓ · payload ✕" }],
-          refs: [DEEP + ":10", RF + ":77"],
+          refs: [DEEP + ":10", RF + ":91"],
           detail: {
             shape:
               "never in it: payload values, encoded strings, exact requests,\n  command sequences, timing tricks",
@@ -598,7 +598,7 @@ export const DATA = {
           actor: "agent",
           caption: "Rejected or accepted-risk returns only if reproduced, as reopening.",
           delta: [{ zone: "sandbox", key: "candB", value: "skipped: rejected, not reproduced" }],
-          refs: [DEEP + ":36", RF + ":74"],
+          refs: [DEEP + ":36", RF + ":88"],
         },
         {
           id: "ledger-3",
@@ -614,7 +614,7 @@ export const DATA = {
           actor: "agent",
           caption: "Reproduction is confidence, not severity: a reproduced Low is still dropped.",
           delta: [],
-          refs: [DEEP + ":13", RF + ":59"],
+          refs: [DEEP + ":13", RF + ":73"],
           detail: {
             note: "And an unreproduced Medium+ finding is still reported.",
           },
@@ -706,7 +706,7 @@ export const DATA = {
           actor: "launcher",
           caption: "Locally: nothing is filed or posted; you file the draft yourself.",
           delta: [],
-          refs: [LC + ":540-544", SK + ":34"],
+          refs: [LC + ":540-544", SK + ":36"],
         },
       ],
     },
@@ -914,7 +914,7 @@ export const DATA = {
       title: "Draft security advisory",
       shape:
         "a private draft GHSA, filed from the report by the workflow's delivery step\nnever a workflow artifact; nothing in the public log",
-      refs: [WF + ":602-626", SK + ":34", "GLOSSARY.md (Private delivery)"],
+      refs: [WF + ":602-626", SK + ":36", "GLOSSARY.md (Private delivery)"],
     },
     "sandbox:status": {
       title: "Sandbox status",
@@ -962,23 +962,23 @@ export const DATA = {
     "sandbox:candA": {
       title: "Example finding A (an example, not a real finding)",
       shape: `### F1 — the record endpoint skips the owner check (example)\n\n- **Severity:** High (example)\n- **Evidence class:** code-path\n- **Asset:** user records (example)\n- **Location:** \`<path>:<line>\` (example)\n- **Attack path:** a signed-in user → asks for another user's record by id → reads it\n- **Evidence:** the handler loads the record by id and never checks the caller owns it\n- **Preconditions:** an account on the app\n- **Fix direction:** check ownership before returning the record\n- **Concept id:** \`${EX_ID}\`\n- **Reproduced:** yes\n- **Observation:** signed in as one fixture user, asking the record entry point for a\n  record another fixture user owns returned that record. (No request shown.)`,
-      refs: [RF + ":29-41", RF + ":69-75", TM + ":31"],
+      refs: [RF + ":29-41", RF + ":83-89", TM + ":31"],
     },
     "sandbox:candB": {
       title: "Example finding B (an example, not a real finding)",
       shape:
         "Reproduced: no, with a one-line reason\nits concept id matches a ledger row with Status rejected\n→ skipped: the human decision stands",
-      refs: [DEEP + ":36", RF + ":74"],
+      refs: [DEEP + ":36", RF + ":88"],
     },
     "sandbox:low": {
       title: "Below the Medium floor",
       shape: "a Low candidate is dropped, reproduced or not\nseverity floor: Medium",
-      refs: [SK + ":31", DEEP + ":13"],
+      refs: [SK + ":33", DEEP + ":13"],
     },
     "sandbox:report": {
       title: "Report file",
       shape: `${SB.report}\n## Security audit report\n- **Mode:** deep\n- **Scope:** …\n- **Date:** …\n- **Max severity:** …\n- **Finding count:** …\n- **Stopped:** ${M.deepScanStoppedValues.join(" | ")}   (only when a limit fired; the launcher adds it)\nthen the findings, then ### Open questions, then ### Notes`,
-      refs: [RF + ":11-17", RF + ":61-65", RF + ":45-53", RF + ":83-89"],
+      refs: [RF + ":11-17", RF + ":75-79", RF + ":45-53", RF + ":97-103"],
     },
   },
 };

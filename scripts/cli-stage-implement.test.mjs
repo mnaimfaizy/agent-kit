@@ -84,7 +84,7 @@ describe("agent-kit stage implement: completion", () => {
 
   it("refuses --bundle on a Stage that writes none", async () => {
     const res = await runStage(auditRepo(), [], {
-      command: ["stage", "audit"],
+      command: ["stage", "plan"],
       bundle: true,
     });
     assert.equal(res.code, 2, res.text);
