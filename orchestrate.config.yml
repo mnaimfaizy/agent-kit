@@ -57,6 +57,8 @@ regate:
       reason: scripts/deep-scan-workflow-contract.test.py; fails on main under macOS bash 3.2 (unbound empty array)
     - test: checks the report in the sandbox with a real sh, then tars that one file
       reason: scripts/cli-deep-scan-relay.test.mjs; fails on main under macOS, where the archive holds two files
+    - test: names the missing folder when the runner is not there
+      reason: scripts/implement-publish.test.mjs:472; fails on main (2a10d5fd) under macOS (0 !== 1), passes in CI
 
 # CI on a pull request's head stands in for the Chief of Staff's own re-gate;
 # each Delegation still re-gates its branch. CI runs the tests, ruff, prettier,

@@ -371,10 +371,11 @@ describe("orchestrate.config.yml: this repository's allowed failures", () => {
     assert.deepEqual(own.problems, []);
   });
 
-  it("names the ten tests that fail on the default branch under macOS, each with a reason", () => {
+  it("names the eleven tests that fail on the default branch under macOS, each with a reason", () => {
     const allowed = config.effectiveConfig(own.config).regate_allowed_failures;
     assert.deepEqual(allowed.map((a) => a.test).sort(), [
       "checks the report in the sandbox with a real sh, then tars that one file",
+      "names the missing folder when the runner is not there",
       "test_the_check_refuses_a_bad_model_or_limit_and_a_sum_past_the_timeout",
       "test_the_checked_harness_decides_the_run_whatever_the_runner_has_set",
       "test_the_launcher_keeps_the_api_key_path_from_the_key",
