@@ -165,7 +165,7 @@ _Avoid_: deep scan config, sandbox config
 Security finding bodies never appear in Actions logs, artifacts, or public issue/PR text.
 
 **Private delivery**:
-Handing security findings only to a draft GitHub Security Advisory (plus optional email).
+Handing security finding text only to a draft GitHub Security Advisory (plus optional email). A Fix pass patch is not finding text.
 _Avoid_: report upload, publishing findings
 
 **Deep scan**:
@@ -186,6 +186,18 @@ _Avoid_: F-number, finding id
 
 **Medium floor**:
 The severity below which a confirmed security finding gets hardening rather than an advisory.
+
+**Introduced finding**:
+A security finding that is exploitable on a pull request's head but not on its base, including code the pull request makes reachable. It is fixed in that pull request by a Fix pass, not advised.
+_Avoid_: regression, new finding, PR finding
+
+**Pre-existing finding**:
+A security finding already exploitable on a pull request's base. It goes to Private delivery and does not hold the pull request.
+_Avoid_: old finding, base finding
+
+**Fix pass**:
+The security Stage's second pass on a pull request, which turns its own Introduced findings into a patch for that same pull request; only the patch leaves the sandbox.
+_Avoid_: auto-fix, remediation, security fix Stage
 
 **Security Response Run**:
 One pass of a maintainer's response to every open draft security advisory, tracked in a private local board with one row per concept id, and closed by writing the findings ledger once every row and every advisory is final.
