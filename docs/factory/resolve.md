@@ -34,14 +34,16 @@ The `factory-resolve` Caller wraps `factory-resolve-reusable.yml` (three jobs), 
 
 ## How it ends
 
-| What happened                                                     | The sweep                                                                                                      |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| The head was pushed and its CI passed                             | Moves to `factory:checking` and releases the Claim `done`.                                                     |
-| The head was pushed and its CI is still running                   | Waits in `factory:resolving`.                                                                                  |
-| The head was pushed and its CI failed                             | Releases the Claim `failed` and goes back to `factory:planned`: the next build is told which checks failed.    |
-| Nothing was pushed: no result, a refused result, or failing tests | The publish job leaves a failure note; the sweep releases the Claim `failed` and runs the resolve Stage again. |
-| The Claim expired                                                 | Cancels the run and releases the Claim `expired`. With the head already pushed, back to `factory:planned`.     |
-| The head merges cleanly again (a person fixed it)                 | Moves to `factory:reviewing`.                                                                                  |
+| What happened                                                              | The sweep                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The head was pushed and its CI passed                                      | Moves to `factory:checking` and releases the Claim `done`.                                                                                                                                                                  |
+| The head was pushed and its CI is still running                            | Waits in `factory:resolving`.                                                                                                                                                                                               |
+| The head was pushed and its CI failed                                      | Releases the Claim `failed` and goes back to `factory:planned`: the next build is told which checks failed.                                                                                                                 |
+| The resolver could not choose between the two sides (`needs-decision`)     | The publish job posts a [`conflict` Decision Request](decisions.md#the-resolve-stages-requests) on the issue and pushes nothing. The sweep moves to `factory:needs-decision` and releases the Claim `question`: no Attempt. |
+| The resolution needs a path outside the Allowed paths (`wider-paths`)      | The same, with the [Wider-paths Decision Request](decisions.md#the-resolve-stages-requests).                                                                                                                                |
+| Nothing was pushed or asked: no result, a refused result, or failing tests | The publish job leaves a failure note; the sweep releases the Claim `failed` and runs the resolve Stage again.                                                                                                              |
+| The Claim expired                                                          | Cancels the run and releases the Claim `expired`. With the head already pushed, back to `factory:planned`.                                                                                                                  |
+| The head merges cleanly again (a person fixed it)                          | Moves to `factory:reviewing`.                                                                                                                                                                                               |
 
 One Claim covers both the run and the CI on the pushed head. If your CI is slow, raise `limits.resolve.minutes`: a resolution whose CI has not answered when the Claim expires is built again.
 
@@ -69,7 +71,7 @@ The push uses the Factory's [GitHub App](setup.md), as the build's does. The Cal
 
 ## Known limits
 
-- A resolution that needs a person's decision, or a change outside the Allowed paths, is a failed Attempt for now: nothing asks the question yet.
+- The Claim's release comment of a run that asked a person gives the outcome of a run that pushed nothing. The sweep counts no Attempt for it.
 - [`doctor`](doctor.md) and `factory setup`'s "still to set" list do not check this Stage's model secret. A missing one pauses the first task that needs it.
 - Resolutions are not capped on their own; only `max_attempts` stops a task whose resolutions keep failing.
 - A merge that brings in changes under `.github/workflows/` may be refused by GitHub, because the App's token has no `workflows` permission. That is a failed Attempt, and a person merges the base in.
