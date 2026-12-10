@@ -240,8 +240,20 @@ SUMMARY="$(printf '%s' "$SUMMARY" | head -c 1024)"
 BODY_FILE="$(umask 077 && mktemp "${RUNNER_TEMP:-/tmp}/security-audit-advisory-body.XXXXXX")"
 trap 'rm -f "$BODY_FILE" "$BODY_FILE.description"' EXIT
 
+# The report, with each finding the Fix pass patched marked fixed (ADR 0055).
+# SECURITY_AUDIT_FIXED is the trusted verdict's `fixed`: every finding the
+# report marks Introduced is in the patch.
+report_body() {
+  if [ "${SECURITY_AUDIT_FIXED:-}" != true ]; then
+    cat "$REPORT"
+    return
+  fi
+  awk '{ print }
+    tolower($0) ~ /^- [*][*]introduced:[*][*][ \t]*yes[ \t\r]*$/ { print "- **Fixed:** before merge, by the Fix pass" }' "$REPORT"
+}
+
 {
-  cat "$REPORT"
+  report_body
   echo
   echo "---"
   echo

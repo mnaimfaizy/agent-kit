@@ -1,8 +1,15 @@
 name: security-audit-reusable
 
 # full or pr audit. The Caller owns the trigger, threat-pack paths, kill switch,
-# allowlist, and any full-mode scanner command. Findings go to a draft GHSA and
-# never to the Actions log or an artifact.
+# allowlist, and any full-mode scanner command. Finding text goes to a draft GHSA
+# and never to the Actions log or an artifact.
+#
+# A pr audit marks each finding Introduced or not (ADR 0055). Where the harness's
+# proving run is cited, a Fix pass in the same sandbox patches the Introduced
+# ones, and a trusted script from the trusted commit checks that patch and says
+# the `result`: clean, held, fixed or suggest. The patch, never a finding, is
+# uploaded as the `security-fix-patch` artifact on `fixed` and `suggest`. This
+# job pushes nothing and posts no suggestion.
 #
 # PR mode checks out the head the Caller names and restores instructions from
 # the base, so the PR cannot rewrite the audit. A Factory run first checks,
@@ -127,7 +134,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no status comment, no report metadata in the job log), and the `result` output says only `clean` or `held`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
+        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no status comment, no report metadata in the job log), and the `result` output says only `clean`, `held`, `fixed` or `suggest`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
         required: false
         type: boolean
         default: false
@@ -142,7 +149,7 @@ on:
         description: "The reason only a maintainer can fix when the security audit Stage was refused before the Launcher started, set only by the early check step (Kit code, before any pull request code is checked out) and only to a value of a closed list: `credential:<secret input name>`, `advisories-token`, `threat-pack` (a Threat pack file missing from the trusted branch on a Factory run, read through the API), `harness:<name>`. Empty for every other outcome, including every failure after the Launcher starts. Never text from the agent, the pull request or a log."
         value: ${{ jobs.security_audit.outputs.refused }}
       result:
-        description: "With `factory`: `clean` when the audit completed, its draft advisory was filed and it reported no finding; `held` otherwise. Empty without `factory` or when the audit did not run. Never a count or a severity."
+        description: "On a `pr` audit, and with `factory`. `clean`: the audit completed, its draft advisory was filed, and it found nothing the pull request introduced. `fixed`: it did, and a Fix pass patch on ordinary paths is in the `security-fix-patch` artifact. `suggest`: the same, but the patch touches a workflow, a local action, the kit's runtime, a harness's config or instructions, or the threat model, so it is for a person to apply. `held`: everything else, a finding it could not place included. Empty on a `full` audit without `factory`, or when the job did not run. Never a count or a severity."
         value: ${{ jobs.security_audit.outputs.result }}
     secrets:
       advisories_token:
@@ -720,6 +727,30 @@ jobs:
           git show "$TRUSTED_SHA:.github/security-audit/status-comment.sh" > "$STAGED/status-comment.sh"
           chmod 700 "$STAGED/status-comment.sh"
           echo "status_sha256=$(sha256sum "$STAGED/status-comment.sh" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          # The trusted verdict of a pr audit (ADR 0055), with implement's
+          # protected-path list it imports. A repository that does not have all
+          # three audits as before: no Fix pass, and any finding holds.
+          if [ "$MODE" = pr ]; then
+            files=(
+              .github/agent-runtime/security-fix.mjs
+              .github/agent-runtime/implement-publish.mjs
+              .github/agent-review-response/review-response.mjs
+            )
+            missing=""
+            for file in "${files[@]}"; do
+              git cat-file -e "$TRUSTED_SHA:$file" 2>/dev/null || missing="$file"
+            done
+            if [ -n "$missing" ]; then
+              echo "::notice title=No Fix pass::$missing is not on the trusted commit, so this audit holds on any finding. Copy .github/agent-runtime/ and .github/agent-review-response/ from the same tag as the workflow pin."
+            else
+              for file in "${files[@]}"; do
+                mkdir -p "$STAGED/fix/$(dirname "$file")"
+                git show "$TRUSTED_SHA:$file" > "$STAGED/fix/$file"
+              done
+              (cd "$STAGED/fix" && sha256sum "${files[@]}") > "$STAGED/fix.sha256"
+              echo "fix_sha256=$(sha256sum "$STAGED/fix.sha256" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+            fi
+          fi
           echo "Audit scripts staged from $TRUSTED_SHA"
 
       # The status comment, posted as the run starts (ADR 0026).
@@ -986,6 +1017,8 @@ jobs:
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
           FACTORY: ${{ inputs.factory }}
           FACTORY_FLAGS: ${{ inputs.factory_flags }}
+          # Whether the trusted verdict of a Fix pass's patch was staged.
+          FIX_PASS: ${{ steps.stage.outputs.fix_sha256 != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1016,6 +1049,13 @@ jobs:
             args+=(--max-tokens 25000000)
           fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          # Ask for the Fix pass's patch (ADR 0055). The Launcher runs one only
+          # where the harness's proving run is cited, or on a Proving run.
+          if [ "${FIX_PASS:-false}" = true ]; then
+            rm -rf -- "$RUNNER_TEMP/security-fix"
+            mkdir -m 700 "$RUNNER_TEMP/security-fix"
+            args+=(--bundle "$RUNNER_TEMP/security-fix/fix.bundle")
+          fi
           # The Factory's limits, from the Caller's trusted step, only as the three
           # flags with whole numbers: nothing else reaches the Launcher.
           if [ "${FACTORY:-false}" = true ]; then
@@ -1119,7 +1159,34 @@ jobs:
           FCOUNT="$(grep -cE '^### F[0-9]+ [—-]' "$REPORT" || true)"
           echo "F-heading count: $(printf '%s' "$FCOUNT" | tr -d '[:space:]')"
 
-      # Do not upload a workflow artifact — artifacts are world-readable on a public repo.
+      # The verdict (ADR 0055): which findings the pull request introduced, and
+      # whether the Fix pass's patch is one the kit may push. It reads the
+      # report and the patch as data and prints nothing. A failure leaves no
+      # verdict, which is held, and never stops the delivery below.
+      - name: Classify the findings and the patch
+        id: classify
+        if: ${{ inputs.mode == 'pr' && steps.stage.outputs.fix_sha256 != '' }}
+        continue-on-error: true
+        env:
+          STAGE_CODE: ${{ steps.launch.outputs.code }}
+          FIX_SHA256: ${{ steps.stage.outputs.fix_sha256 }}
+          STAGED_DIR: ${{ steps.stage.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ "${STAGE_CODE:-}" = 0 ] || exit 0
+          printf '%s  %s\n' "$FIX_SHA256" "$STAGED_DIR/fix.sha256" | sha256sum -c --quiet -
+          (cd "$STAGED_DIR/fix" && sha256sum -c --quiet "$STAGED_DIR/fix.sha256")
+          node "$STAGED_DIR/fix/.github/agent-runtime/security-fix.mjs" \
+            --report "$REPORT_PATH" \
+            --bundle "$RUNNER_TEMP/security-fix/fix.bundle" \
+            --head "$(git rev-parse --verify "$HEAD_SHA^{commit}")" \
+            --ledger "$FINDINGS_LEDGER_PATH" \
+            --threat-model "$THREAT_MODEL_PATH" \
+            --power "$SKILL_DIR" \
+            --power "$AUDIT_PROMPT_PATH"
+
+      # Never upload the report or the transcript — artifacts are world-readable on a public repo.
       - name: Publish draft GHSA (required private delivery)
         id: publish
         env:
@@ -1134,6 +1201,8 @@ jobs:
           SCRIPT_SHA256: ${{ steps.stage.outputs.publisher_sha256 }}
           STAGED_DIR: ${{ steps.stage.outputs.dir }}
           FACTORY: ${{ inputs.factory }}
+          # Marks each Introduced finding fixed before merge in the advisory.
+          SECURITY_AUDIT_FIXED: ${{ steps.classify.outputs.result == 'fixed' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1291,26 +1360,47 @@ jobs:
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
           "$SCRIPT" finish "$COMMENT_ID"
 
-      # The Factory's security Stage reads one bare word from this audit: clean
-      # or held. Clean needs the agent to have completed, its report to have been
-      # filed as a private draft advisory, and no finding in it. Anything else
-      # (a failed or skipped step, a format mismatch, a missing count) is held.
-      # The word never carries a count or a severity.
+      # The Factory, and a pr audit's Caller, read one bare word from this
+      # audit. Anything but a completed run whose report was filed as a private
+      # draft advisory is held (a failed or skipped step, a format mismatch).
+      # Where the trusted verdict was staged, the word is its own: clean, held,
+      # fixed or suggest, and held when it gave none. Otherwise it is clean for
+      # no finding and held for any. The word never carries a count or a
+      # severity.
       - name: Factory result (a bare verdict)
         id: factory_result
-        if: ${{ always() && inputs.factory }}
+        if: ${{ always() && (inputs.factory || inputs.mode == 'pr') }}
         env:
           STAGE_CODE: ${{ steps.launch.outputs.code }}
           EMPTY_REPORT: ${{ steps.collect.outputs.empty_report }}
           PUBLISHED: ${{ steps.publish.outcome }}
           MISMATCH: ${{ steps.publish.outputs.format_mismatch }}
           COUNT: ${{ steps.finding_count.outputs.count }}
+          CLASSIFIES: ${{ steps.stage.outputs.fix_sha256 != '' }}
+          CLASSIFIED: ${{ steps.classify.outputs.result }}
         shell: bash
         run: |
           set -euo pipefail
           result=held
-          if [ "${STAGE_CODE:-}" = 0 ] && [ "$PUBLISHED" = success ] && [ "${COUNT:-}" = 0 ] \
+          if [ "${STAGE_CODE:-}" = 0 ] && [ "$PUBLISHED" = success ] \
             && [ "${MISMATCH:-}" != true ] && [ "${EMPTY_REPORT:-}" != true ]; then
-            result=clean
+            if [ "${CLASSIFIES:-}" = true ]; then
+              case "${CLASSIFIED:-}" in
+                clean | fixed | suggest) result="$CLASSIFIED" ;;
+              esac
+            elif [ "${COUNT:-}" = 0 ]; then
+              result=clean
+            fi
           fi
           echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      # The one thing this job hands on: the Fix pass's patch, which is no
+      # finding text, for a trusted job to push or to suggest (ADR 0055).
+      - name: Hand on the Fix pass patch
+        if: ${{ always() && (steps.factory_result.outputs.result == 'fixed' || steps.factory_result.outputs.result == 'suggest') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-fix-patch
+          path: ${{ runner.temp }}/security-fix/fix.bundle
+          if-no-files-found: error
+          retention-days: 1
