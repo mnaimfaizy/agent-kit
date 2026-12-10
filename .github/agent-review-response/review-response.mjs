@@ -30,8 +30,8 @@
  *                          (default github-actions; a trailing [bot] allowed)
  *   EXTRA_PROTECTED_PATHS  paths the Caller adds to the protected list, one per
  *                          line or comma-separated, from the repository root
- *   RESPONSE               publish: the agent's review-response.json, as text
- *   RESPONSE_FILE          publish: the same, as a file (the Launcher path)
+ *   RESPONSE_FILE          publish: the agent's review-response.json, the
+ *                          file the job fetched from the Launcher's result
  *   ROUND_NOTES            publish: trusted notes for the summary, one per line
  */
 
@@ -1003,10 +1003,10 @@ function publish({ pr, startHead, roundFile, runUrl, notes }) {
 
   let response;
   try {
-    // The Launcher path hands the result over as a file the job fetched; the
-    // claude-code-action path, as a job output.
+    // The Launcher hands the result over as a file the job fetched.
     const file = process.env.RESPONSE_FILE ?? "";
-    const text = file === "" ? (process.env.RESPONSE ?? "") : readFileSync(file, "utf8");
+    if (file === "") throw new Error("RESPONSE_FILE is not set");
+    const text = readFileSync(file, "utf8");
     if (text.trim() === "") throw new Error("the agent wrote no response file");
     response = parseResponse(text);
   } catch (error) {

@@ -8,14 +8,6 @@
  *                  each with its latest Verdict, as a data block for its brief,
  *                  and with `--list`, the unresolved ones' urls as a file
  *
- * On `claude-code-action`, where the reviewer posts its own threads and writes
- * the report in its tracking comment:
- *
- *   check-report   after the reviewer: every Review report entry links a
- *                  review thread the reviewer started on this pull request
- *   post-replies   after the check: the reviewer's disagreements with a
- *                  Verdict, posted as replies on those threads
- *
  * On the Launcher (ADR 0026), where the reviewer holds no GitHub credential and
  * hands back a Stage result:
  *
@@ -33,6 +25,11 @@
  *                  hold (ADR 0040), and says the merge gate decides
  *   status         the run's one status comment: `status start`, and
  *                  `status finish` with the outcome
+ *
+ * `checkReport` and `parseReplies` hold a Review report to its rules: every
+ * entry links a review thread the reviewer started on this pull request, and
+ * any replies sit in one `## Replies` block. No command runs them; the tests
+ * hold the report `publish` writes to them.
  *
  * Whatever posts uses the job token, so its author is the Bot
  * `github-actions` (GraphQL) or `github-actions[bot]` (REST). The Review
@@ -299,7 +296,7 @@ export function checkReport(body, reviewComments, { serverUrl, repository, pr })
  * The report's `## Replies` section, if it has one: a single ```json fence
  * holding `[{ "thread": "<thread url>", "reply": "<why>" }]`. The inline
  * comment tool cannot reply on a thread, so this is how the reviewer says it
- * disagrees with a Verdict; post-replies posts each one.
+ * disagrees with a Verdict.
  */
 export function parseReplies(body, { serverUrl, repository, pr }) {
   const here = `${serverUrl}/${repository}`.toLowerCase();
@@ -1397,29 +1394,6 @@ function main([command, ...args]) {
     }
     case "status": {
       status(args);
-      break;
-    }
-    case "check-report": {
-      const pr = prNumber(args);
-      const body = readFileSync(option(args, "report"), "utf8");
-      const result = checkReport(body, fetchReviewComments(pr), where(pr));
-      for (const problem of result.problems) console.log(`::error title=Review report::${problem}`);
-      if (result.problems.length > 0) {
-        console.log(
-          `The Review report has ${result.problems.length} problem(s): every finding must be an inline thread the report links. The Handoff does not start.`,
-        );
-        process.exitCode = 1;
-      } else {
-        console.log(`Review report: ${result.entries} entries, each linking its thread.`);
-      }
-      break;
-    }
-    case "post-replies": {
-      const pr = prNumber(args);
-      const body = readFileSync(option(args, "report"), "utf8");
-      const { list: replies, problem } = parseReplies(body, where(pr));
-      if (problem) throw new Error(`Replies: ${problem}`);
-      postReplies(pr, replies);
       break;
     }
     default:
