@@ -184,6 +184,7 @@ STAGE = {
     "agent-implement-reusable.yml": "IMPLEMENT",
     "agent-review-reusable.yml": "REVIEW",
     "agent-review-response-reusable.yml": "REVIEW_RESPONSE",
+    "agent-resolve-conflicts-reusable.yml": "RESOLVE",
     "security-audit-reusable.yml": "SECURITY_AUDIT",
     "deep-scan-reusable.yml": "DEEP_SCAN",
 }

@@ -18,6 +18,7 @@ A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`c
 | [plan](plan-implement-review.md#the-plan-through-the-launcher)             | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
 | [implement](plan-implement-review.md#the-implementer-through-the-launcher) | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
 | [Review response](review-response.md#the-responder-through-the-launcher)   | `claude-code`, `codex`, `gemini` or `antigravity`             | `codex`, `gemini` and `antigravity`           | `claude-code`           |
+| [resolve](resolve-conflicts.md#the-resolver-through-the-launcher)          | `claude-code`, `codex`, `gemini` or `antigravity`             | every one                                     | none                    |
 
 <!-- /generated:stage-harnesses -->
 
@@ -43,6 +44,7 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 | plan                  | [`verified`](https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46826363622) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47022825316) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47068109902) | `documented` | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47244849657) |
 | implement             | [`verified`](https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47023347347) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47068557808) | `documented` | `documented`                                                                |
 | Review response       | [`verified`](https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47027665621) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47070131711) | `documented` | `documented`                                                                |
+| resolve               | `documented`                                                                             | `documented`                                                                | `documented`                                                                | `documented`                                                                | `documented` | `documented`                                                                |
 
 <!-- /generated:support-levels -->
 
@@ -52,7 +54,7 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 
 - **The Deep scan** is refused on a pair below `tried`, before anything runs, unless the run is a Proving run. Every run prints the harness, its Support Level and whether it is a Proving run, and in GitHub Actions writes that line to the run summary. The [Deep scan workflow](security-audit.md#deep-scan-in-ci) never makes a Proving run, so while its pair is below `tried` its scan is refused.
 - **The static security audit** is a security Stage too. On the [Launcher](security-audit.md#the-audit-through-the-launcher), which every harness runs it through, it is refused on a pair below `tried`, before any sandbox starts, unless the run is a Proving run.
-- **Plan, implement, review and Review response** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher ([which harness runs each Stage](#which-harness-runs-each-stage)). On `cursor` they run in [a weaker form of the key and network Guards](#cursor-cli).
+- **Plan, implement, review, Review response and resolve** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher ([which harness runs each Stage](#which-harness-runs-each-stage)). On `cursor` they run in [a weaker form of the key and network Guards](#cursor-cli).
 
 ### Proving runs
 

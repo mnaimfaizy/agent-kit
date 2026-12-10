@@ -62,6 +62,7 @@ STAGE_WORKFLOWS = {
     "plan": "agent-plan-reusable.yml",
     "implement": "agent-implement-reusable.yml",
     "review-response": "agent-review-response-reusable.yml",
+    "resolve": "agent-resolve-conflicts-reusable.yml",
 }
 STAGE_LAUNCHER_DOCS = {
     "deep-scan": "security-audit.md#deep-mode",
@@ -70,6 +71,7 @@ STAGE_LAUNCHER_DOCS = {
     "plan": "plan-implement-review.md#the-plan-through-the-launcher",
     "implement": "plan-implement-review.md#the-implementer-through-the-launcher",
     "review-response": "review-response.md#the-responder-through-the-launcher",
+    "resolve": "resolve-conflicts.md#the-resolver-through-the-launcher",
 }
 # A reusable workflow's check step: the harnesses it sends through the Launcher, and the one it runs on
 # claude-code-action outside the kit's own repository.
