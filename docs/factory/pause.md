@@ -26,13 +26,13 @@ A late result from the cancelled run is ignored: its nonce no longer matches a l
 
 **Resume.** Removing the label resumes the task from its evidence:
 
-| State            | After the label comes off                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------- |
-| `planning`       | back to `factory:queued` (reason `resumed`); the plan Stage runs again                      |
-| `building`       | back to `factory:planned` (reason `resumed`); the build Stage runs again, on a fresh branch |
-| `reviewing`      | no Claim is live, so the review Stage is claimed again                                      |
-| `checking`       | no Claim is live, so the QA and security Stages are claimed again                           |
-| `ready-to-merge` | no Stage Claim was held; the [merge gate](merge-gate.md) goes on as before                  |
+| State            | After the label comes off                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planning`       | back to `factory:queued` (reason `resumed`); the plan Stage runs again                                                                                                          |
+| `building`       | back to `factory:planned` (reason `resumed`); the build Stage runs again, on a fresh branch                                                                                     |
+| `reviewing`      | no Claim is live, so the review Stage is claimed again                                                                                                                          |
+| `checking`       | no Claim is live, so the QA and security Stages are claimed again, and review too on a head the [security Stage pushed](security.md#when-the-audit-writes-a-fix) or a later one |
+| `ready-to-merge` | no Stage Claim was held; the [merge gate](merge-gate.md) goes on as before                                                                                                      |
 
 The move back is the engine's own, not a person's: a plan Claim released `paused` supports `factory:queued` as evidence, so [label ownership](labels.md) does not revert it.
 
