@@ -126,7 +126,7 @@ on:
         type: string
         default: ""
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini` and `antigravity` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini` and `antigravity` run through `agent-kit stage review-response` (the Launcher)."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini` and `antigravity` run this Stage; any other value fails the run before the agent starts. Each runs through `agent-kit stage review-response` (the Launcher)."
         required: false
         type: string
         default: "claude-code"
