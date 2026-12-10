@@ -81,11 +81,11 @@ A `pr` audit places every finding: `Introduced: yes` means the pull request made
 
 Which paths are power paths is decided by `.github/agent-runtime/security-fix.mjs`, on top of the protected-path lists implement and Review response already use.
 
-On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day.
+On `fixed` or `suggest` the run uploads the patch, a git bundle on the audited head that the trusted step rewrites to hold the one checked commit and nothing else, as the artifact `security-fix-patch`, kept for one day. In the [Factory](factory/security.md), on both engines, a trusted step that runs no agent pushes a `fixed` patch to the pull request's branch as a new head, and posts a `suggest` patch as review suggestions under a constant body, pushing nothing. Outside the Factory the workflow's own `Security fix` job pushes or suggests it, as below.
 
 ### Delivering the patch
 
-Outside the Factory a second job, `Security fix`, delivers the patch. No agent runs in it: it checks out the trusted commit, reads the pull request from GitHub, fetches the audited head as git objects, and checks the patch again before it acts. (The Factory delivers its own: [the Factory's security Stage](factory/security.md).)
+Outside the Factory a second job, `Security fix`, delivers the patch. No agent runs in it: it checks out the trusted commit, reads the pull request from GitHub, fetches the audited head as git objects, and checks the patch again before it acts.
 
 | The pull request                                 | `result`  | What happens                                                                                      |
 | ------------------------------------------------ | --------- | ------------------------------------------------------------------------------------------------- |
@@ -129,7 +129,7 @@ Once its push has succeeded, and only then, the push step:
 2. adds the line `- **Fixed:** before merge, by the Fix pass` under each `- **Introduced:** yes` line;
 3. writes the description back.
 
-A push that fails, or never happens, leaves the draft unmarked. A push that succeeds with the mark failing keeps the commit and fails the job: add the lines by hand. A successful push still does not show that the patch covers every Introduced finding: `fixed` is a verdict on the patch's paths and shape, and the audit of the pushed head is what shows the findings are gone. Outside the Factory the push step is `.github/agent-runtime/security-push.mjs`.
+A push that fails, or never happens, leaves the draft unmarked. A push that succeeds with the mark failing keeps the commit; outside the Factory it also fails the job: add the lines by hand. A successful push still does not show that the patch covers every Introduced finding: `fixed` is a verdict on the patch's paths and shape, and the audit of the pushed head is what shows the findings are gone. Outside the Factory the push step is `.github/agent-runtime/security-push.mjs`, which does this with the advisories token. The Factory's push step does this, with `AGENT_KIT_ADVISORIES_TOKEN` on the Workflow engine and `AGENT_KIT_GITHUB_TOKEN` on the Orchestrate engine; a mark that fails is a warning, and the pushed fix stays.
 
 Without the verdict's three files on the trusted commit (**Files to copy**, above), there is no Fix pass and no placing: any finding is `held`. Without `security-push.mjs` there is no Fix pass outside the Factory.
 
