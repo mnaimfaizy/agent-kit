@@ -68,7 +68,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's plan Stage (spec #500). Off by default. On, the plan always runs on the Launcher, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
+        description: "The Factory's plan Stage (spec #500). Off by default. On, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
         required: false
         type: boolean
         default: false

@@ -126,7 +126,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's build Stage (spec #500). Off by default, and a non-factory run behaves exactly as before. On, the implementer always runs on the Launcher, needs app_id and no verify_commands (CI is the Factory's check), builds from the latest plan and its Allowed paths, and its diff is checked against them before the push; the publish job pushes and opens the pull request with the App's token, and the Dispatcher moves the task. Needs `.github/agent-factory/` from the same tag as the workflow pin."
+        description: "The Factory's build Stage (spec #500). Off by default, and a non-factory run behaves exactly as before. On, the implementer needs app_id and no verify_commands (CI is the Factory's check), builds from the latest plan and its Allowed paths, and its diff is checked against them before the push; the publish job pushes and opens the pull request with the App's token, and the Dispatcher moves the task. Needs `.github/agent-factory/` from the same tag as the workflow pin."
         required: false
         type: boolean
         default: false
