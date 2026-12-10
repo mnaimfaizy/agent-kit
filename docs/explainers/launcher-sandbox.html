@@ -1365,7 +1365,7 @@ then: drop every header that could carry the placeholder;
       insert the real credential in the one header the profile writes</pre>
 <p>Anything in the sandbox can reach the proxy, so every request is judged.</p>
 <p class="note">State: <code>Model proxy tokens: usage counted</code></p>
-<p class="refs">Refs: <code>cli/src/model-proxy/core.mjs:1-30</code>, <code>cli/src/model-proxy/core.mjs:569</code></p></div>
+<p class="refs">Refs: <code>cli/src/model-proxy/core.mjs:1-30</code>, <code>cli/src/model-proxy/core.mjs:599</code></p></div>
 </li>
 <li class="log-beat" data-beat="agent-6">
 <a class="log-go" href="#story" data-go-beat="agent-6"><span class="n">5.6</span> <span class="route">Model proxy → Model API</span> <code>POST · real key</code> <span class="cap">Forward to the profile's upstream alone.</span></a>
@@ -1409,7 +1409,7 @@ await driver.close();   // closes the model proxy</pre>
   on the host: exactly one regular file, at most the cap</pre>
 <p>The cap is each Stage's MAX_RESULT_BYTES. The transcript and error output come out the same way to private files that are never read.</p>
 <p class="note">State: <code>Launcher out files: result</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:1032-1036</code>, <code>cli/src/deep-scan/docker-driver.mjs:399-405</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:1035-1039</code>, <code>cli/src/deep-scan/docker-driver.mjs:399-405</code></p></div>
 </li>
 <li class="log-beat" data-beat="copy-out-3">
 <a class="log-go" href="#story" data-go-beat="copy-out-3"><span class="n">6.3</span> <span class="route">Agent's container → Launcher</span> <code>branch.bundle</code> <span class="cap">Writing Stages: copy out a git bundle of the agent's commits.</span></a>
@@ -1418,16 +1418,16 @@ await driver.close();   // closes the model proxy</pre>
 copied out the same way, at most the Stage's bundle cap</pre>
 <p>It is data: the trusted step that pushes it validates those commits.</p>
 <p class="note">State: <code>Launcher out files: result + bundle</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:1057-1059</code>, <code>cli/src/stage.mjs:1210-1232</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:1060-1062</code>, <code>cli/src/stage.mjs:1213-1235</code></p></div>
 </li>
 <li class="log-beat" data-beat="copy-out-4">
 <a class="log-go" href="#story" data-go-beat="copy-out-4"><span class="n">6.4</span> <span class="route">in Launcher</span> <span class="cap">Write result and bundle to files; nothing filed, posted or pushed.</span></a>
 <div class="detail">
 <pre>Stage result: &lt;file&gt;. Nothing was filed or posted.
 Git bundle: &lt;file&gt;. Nothing was pushed.</pre>
-<p>A stopped writing Stage yields nothing: nothing is taken from it (cli/src/stage.mjs:1045-1049).</p>
+<p>A stopped writing Stage yields nothing: nothing is taken from it (cli/src/stage.mjs:1048-1052).</p>
 <p class="note">State: <code>Launcher out files: files on the host</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:1072-1082</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:1075-1085</code></p></div>
 </li>
 <li class="log-beat" data-beat="copy-out-5">
 <a class="log-go" href="#story" data-go-beat="copy-out-5"><span class="n">6.5</span> <span class="route">in Launcher</span> <span class="cap">Tear down every container, relay and network, on every exit path.</span></a>
@@ -1763,7 +1763,7 @@ publish job (needs: launch) downloads them</pre>
               </div>
               <p class="refs">
                 Refs: <code>cli/src/deep-scan/docker-driver.mjs:14-17</code>,
-                <code>cli/src/stage.mjs:1183-1206</code>, <code>cli/src/stage.mjs:1241-1263</code>,
+                <code>cli/src/stage.mjs:1186-1209</code>, <code>cli/src/stage.mjs:1244-1266</code>,
                 <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code>
               </p>
             </div>
@@ -1825,7 +1825,7 @@ publish job (needs: launch) downloads them</pre>
               </ul>
               <p class="refs">
                 Refs: <code>cli/src/stage.mjs:514-517</code>,
-                <code>cli/src/stage.mjs:864-882</code>, <code>cli/src/stage.mjs:1060-1070</code>,
+                <code>cli/src/stage.mjs:864-882</code>, <code>cli/src/stage.mjs:1063-1073</code>,
                 <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code>
               </p>
             </div>
@@ -1859,7 +1859,7 @@ publish job (needs: launch) downloads them</pre>
               <p class="refs">
                 Refs: <code>cli/src/deep-scan/limits.mjs:1-8</code>,
                 <code>cli/src/stage.mjs:848</code>, <code>cli/src/stage.mjs:918</code>,
-                <code>cli/src/stage.mjs:1045-1049</code>
+                <code>cli/src/stage.mjs:1048-1052</code>
               </p>
             </div>
           </section>
@@ -1957,7 +1957,7 @@ made once per run; worth nothing outside this run's proxy</pre>Refs: <code>cli/s
 <dd><strong>What comes out</strong> <span class="muted">(out files)</span><pre>one result file (capped per Stage)
 writing Stages: one git bundle
 transcript and error output: private files, never read
-nothing filed, posted or pushed</pre>Refs: <code>cli/src/stage.mjs:1032-1036</code>, <code>cli/src/stage.mjs:1057-1059</code>, <code>cli/src/stage.mjs:1072-1082</code></dd>
+nothing filed, posted or pushed</pre>Refs: <code>cli/src/stage.mjs:1035-1039</code>, <code>cli/src/stage.mjs:1060-1062</code>, <code>cli/src/stage.mjs:1075-1085</code></dd>
 <dt>Setup container <span class="muted">(temporary)</span></dt>
 <dd>Refs: <code>cli/src/stage.mjs:773-786</code>, <code>docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md</code></dd>
 <dd><strong>Setup container</strong> <span class="muted">(status)</span><pre>only when setup_commands is set (implement, Review response)
@@ -1989,7 +1989,7 @@ with setup: the carried workspace, its checkout restored,
 the caller key ‹placeholder›-‹hex›, the proxy URL, what the adapter names
 no GitHub token, no real model key, nothing from the runner</pre>Refs: <code>cli/src/stage.mjs:934-937</code>, <code>cli/src/deep-scan/docker-driver.mjs:107-119</code>, <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code></dd>
 <dd><strong>/agent-kit/out</strong> <span class="muted">(/agent-kit/out)</span><pre>the Stage's result file (for example /agent-kit/out/implement.json)
-copied out as data after the proxy closes</pre>Refs: <code>cli/src/stage.mjs:1032-1036</code></dd>
+copied out as data after the proxy closes</pre>Refs: <code>cli/src/stage.mjs:1035-1039</code></dd>
 <dt>Relay</dt>
 <dd>Refs: <code>cli/src/deep-scan/docker-driver.mjs:7-17</code>, <code>cli/src/deep-scan/docker-driver.mjs:372</code></dd>
 <dd><strong>Relay</strong> <span class="muted">(status)</span><pre>a container on the isolated network and an ordinary bridge network
@@ -2005,7 +2005,7 @@ outside the sandbox; closed before anything is copied out</pre>Refs: <code>cli/s
 <dd><strong>The real credential</strong> <span class="muted">(real key)</span><pre>in this process's memory only
 inserted in the one header the profile writes</pre>Refs: <code>cli/src/model-proxy/core.mjs:1-10</code></dd>
 <dd><strong>The caller key it expects</strong> <span class="muted">(caller key)</span><pre>‹placeholder›-‹hex›, compared in constant time
-a process in the sandbox that never read it cannot spend the real key</pre>Refs: <code>cli/src/model-proxy/core.mjs:20-23</code>, <code>cli/src/model-proxy/core.mjs:569</code></dd>
+a process in the sandbox that never read it cannot spend the real key</pre>Refs: <code>cli/src/model-proxy/core.mjs:20-23</code>, <code>cli/src/model-proxy/core.mjs:599</code></dd>
 <dd><strong>Token count and cap</strong> <span class="muted">(tokens)</span><pre>counts each answer's reported usage
 at the cap: refuses every further request and stops the agent step
 at most MAX_IN_FLIGHT (4) requests in flight</pre>Refs: <code>cli/src/model-proxy/core.mjs:11-15</code>, <code>cli/src/model-proxy/core.mjs:39</code>, <code>cli/src/deep-scan/sandbox-run.mjs:193</code></dd>
@@ -2971,7 +2971,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       "cli/src/model-proxy/core.mjs:1-30",
-      "cli/src/model-proxy/core.mjs:569"
+      "cli/src/model-proxy/core.mjs:599"
      ],
      "detail": {
       "shape": "judged on every request, in order:\n  1. a method and path the profile lists, a path that decodes plainly, the allowed query\n  2. carries the run's caller key (compared in constant time)\n  3. a JSON object the profile's filter passes, within its size bound\n  4. at most MAX_IN_FLIGHT (4) in flight, each reserving the tokens it may spend\nthen: drop every header that could carry the placeholder;\n      insert the real credential in the one header the profile writes",
@@ -3075,7 +3075,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
       }
      ],
      "refs": [
-      "cli/src/stage.mjs:1032-1036",
+      "cli/src/stage.mjs:1035-1039",
       "cli/src/deep-scan/docker-driver.mjs:399-405"
      ],
      "detail": {
@@ -3097,8 +3097,8 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
       }
      ],
      "refs": [
-      "cli/src/stage.mjs:1057-1059",
-      "cli/src/stage.mjs:1210-1232"
+      "cli/src/stage.mjs:1060-1062",
+      "cli/src/stage.mjs:1213-1235"
      ],
      "detail": {
       "shape": "git bundle of the agent's commits, made in the sandbox,\ncopied out the same way, at most the Stage's bundle cap",
@@ -3117,11 +3117,11 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
       }
      ],
      "refs": [
-      "cli/src/stage.mjs:1072-1082"
+      "cli/src/stage.mjs:1075-1085"
      ],
      "detail": {
       "shape": "Stage result: \u003cfile>. Nothing was filed or posted.\nGit bundle: \u003cfile>. Nothing was pushed.",
-      "note": "A stopped writing Stage yields nothing: nothing is taken from it (cli/src/stage.mjs:1045-1049)."
+      "note": "A stopped writing Stage yields nothing: nothing is taken from it (cli/src/stage.mjs:1048-1052)."
      }
     },
     {
@@ -3321,9 +3321,9 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "title": "What comes out",
    "shape": "one result file (capped per Stage)\nwriting Stages: one git bundle\ntranscript and error output: private files, never read\nnothing filed, posted or pushed",
    "refs": [
-    "cli/src/stage.mjs:1032-1036",
-    "cli/src/stage.mjs:1057-1059",
-    "cli/src/stage.mjs:1072-1082"
+    "cli/src/stage.mjs:1035-1039",
+    "cli/src/stage.mjs:1060-1062",
+    "cli/src/stage.mjs:1075-1085"
    ]
   },
   "setup:status": {
@@ -3395,7 +3395,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "title": "/agent-kit/out",
    "shape": "the Stage's result file (for example /agent-kit/out/implement.json)\ncopied out as data after the proxy closes",
    "refs": [
-    "cli/src/stage.mjs:1032-1036"
+    "cli/src/stage.mjs:1035-1039"
    ]
   },
   "relay:status": {
@@ -3435,7 +3435,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "shape": "‹placeholder›-‹hex›, compared in constant time\na process in the sandbox that never read it cannot spend the real key",
    "refs": [
     "cli/src/model-proxy/core.mjs:20-23",
-    "cli/src/model-proxy/core.mjs:569"
+    "cli/src/model-proxy/core.mjs:599"
    ]
   },
   "proxy:tokens": {
@@ -3849,7 +3849,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "file": "cli/src/model-proxy/core.mjs",
    "start": "export const MAX_IN_FLIGHT = 4;"
   },
-  "cli/src/model-proxy/core.mjs:569": {
+  "cli/src/model-proxy/core.mjs:599": {
    "file": "cli/src/model-proxy/core.mjs",
    "start": "return got.length === want.length && timingSafeEqual(got, want);"
   },
@@ -3858,42 +3858,42 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "start": "// `agent-kit stage \u003cstage>`: the Launcher's path for a CI Stage (ADR 0024),",
    "end": "// file and never read. Nothing is written to GitHub."
   },
-  "cli/src/stage.mjs:1032-1036": {
+  "cli/src/stage.mjs:1035-1039": {
    "file": "cli/src/stage.mjs",
    "start": "const file = fixed?.report",
    "end": "});"
   },
-  "cli/src/stage.mjs:1045-1049": {
+  "cli/src/stage.mjs:1048-1052": {
    "file": "cli/src/stage.mjs",
    "start": "// A stopped writing Stage may have left half its work: nothing is taken.",
    "end": "}"
   },
-  "cli/src/stage.mjs:1057-1059": {
+  "cli/src/stage.mjs:1060-1062": {
    "file": "cli/src/stage.mjs",
    "start": "const bundle = definition.WRITES_BUNDLE",
    "end": ": (fixed?.patch ?? null);"
   },
-  "cli/src/stage.mjs:1060-1070": {
+  "cli/src/stage.mjs:1063-1073": {
    "file": "cli/src/stage.mjs",
    "start": "if (hosts !== null) {",
    "end": "});"
   },
-  "cli/src/stage.mjs:1072-1082": {
+  "cli/src/stage.mjs:1075-1085": {
    "file": "cli/src/stage.mjs",
    "start": "if (bundle) writeFileSync(files[\"--bundle\"], bundle, { mode: 0o600, flag: \"wx\" });",
    "end": "out(`Git bundle: ${files[\"--bundle\"]}. Nothing was pushed.`);"
   },
-  "cli/src/stage.mjs:1183-1206": {
+  "cli/src/stage.mjs:1186-1209": {
    "file": "cli/src/stage.mjs",
    "start": "async function seedRepository({ driver, definition, commit, seed, sandbox, out }) {",
    "end": "/**"
   },
-  "cli/src/stage.mjs:1210-1232": {
+  "cli/src/stage.mjs:1213-1235": {
    "file": "cli/src/stage.mjs",
    "start": "async function copyBundle({ driver, definition, commit, publicLog }) {",
    "end": "if (why !== null) throw fail(why);"
   },
-  "cli/src/stage.mjs:1241-1263": {
+  "cli/src/stage.mjs:1244-1266": {
    "file": "cli/src/stage.mjs",
    "start": "async function copyStream(driver, path, file, what, { publicLog, out, err }) {",
    "end": "* name, in any letter case where the host's filesystem usually ignores it."

@@ -304,32 +304,32 @@
       "file": "cli/src/harness/claude-code.mjs",
       "start": "export const WEB_TOOLS = Object.freeze([\"WebFetch\", \"WebSearch\"]);"
     },
-    "cli/src/stage.mjs:1032-1056": {
+    "cli/src/stage.mjs:1035-1059": {
       "file": "cli/src/stage.mjs",
       "start": "const file = fixed?.report",
       "end": "}"
     },
-    "cli/src/stage.mjs:1032-1086": {
+    "cli/src/stage.mjs:1035-1089": {
       "file": "cli/src/stage.mjs",
       "start": "const file = fixed?.report",
       "end": "if (stopped) return STOPPED_EXIT;"
     },
-    "cli/src/stage.mjs:1057-1059": {
+    "cli/src/stage.mjs:1060-1062": {
       "file": "cli/src/stage.mjs",
       "start": "const bundle = definition.WRITES_BUNDLE",
       "end": ": (fixed?.patch ?? null);"
     },
-    "cli/src/stage.mjs:1072-1086": {
+    "cli/src/stage.mjs:1075-1089": {
       "file": "cli/src/stage.mjs",
       "start": "if (bundle) writeFileSync(files[\"--bundle\"], bundle, { mode: 0o600, flag: \"wx\" });",
       "end": "if (stopped) return STOPPED_EXIT;"
     },
-    "cli/src/stage.mjs:1183-1204": {
+    "cli/src/stage.mjs:1186-1207": {
       "file": "cli/src/stage.mjs",
       "start": "async function seedRepository({ driver, definition, commit, seed, sandbox, out }) {",
       "end": "}"
     },
-    "cli/src/stage.mjs:1210-1234": {
+    "cli/src/stage.mjs:1213-1237": {
       "file": "cli/src/stage.mjs",
       "start": "async function copyBundle({ driver, definition, commit, publicLog }) {",
       "end": "}"

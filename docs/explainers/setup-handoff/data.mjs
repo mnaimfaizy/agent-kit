@@ -446,7 +446,7 @@ export const DATA = {
           msg: "base.pack",
           caption: "Make a git repository holding the checkout's commit alone.",
           delta: [{ zone: "setup", key: "git", value: "from the commit" }],
-          refs: [`${S}:767`, `${S}:1183-1204`, `${IM}:103-120`],
+          refs: [`${S}:767`, `${S}:1186-1207`, `${IM}:103-120`],
           detail: {
             shape:
               "set -e\ncd /workspace\ngit init -q\n…\ngit index-pack --stdin < <pack>\nprintf '%s\\n' <commit> > .git/shallow\ngit update-ref refs/heads/<branch> <commit>\ngit symbolic-ref HEAD refs/heads/<branch>\ngit read-tree HEAD\n…",
@@ -804,7 +804,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
           msg: "implement.json",
           caption: `Copy the result out: one JSON object, title and body, at most ${KIB} KiB.`,
           delta: [{ zone: "launcher", key: "outputs", value: "implement.json" }],
-          refs: [`${S}:1032-1056`, `${IM}:27`, `${IM}:38`, `${IM}:197-218`],
+          refs: [`${S}:1035-1059`, `${IM}:27`, `${IM}:38`, `${IM}:197-218`],
           detail: {
             note: "Missing, not JSON, over the cap or another shape: the run fails and nothing is written.",
           },
@@ -819,7 +819,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
             { zone: "agent", key: "out", value: "implement.json + branch.bundle" },
             { zone: "launcher", key: "outputs", value: "implement.json + branch.bundle" },
           ],
-          refs: [`${S}:1057-1059`, `${S}:1210-1234`, `${IM}:29`, `${IM}:42`, `${IM}:127-135`],
+          refs: [`${S}:1060-1062`, `${S}:1213-1237`, `${IM}:29`, `${IM}:42`, `${IM}:127-135`],
           detail: {
             shape:
               "cd /workspace\n[ HEAD != <base> ] || exit 4        no commit: the run fails\ngit -c core.hooksPath=/dev/null bundle create /agent-kit/out/branch.bundle ^<base> HEAD",
@@ -833,7 +833,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
           msg: "artifact",
           caption: "Hand both files to the next job as an artifact; nothing pushed yet.",
           delta: [{ zone: "github", key: "launch", value: "done: artifact" }],
-          refs: [`${S}:1072-1086`, `${WFI}:915-925`],
+          refs: [`${S}:1075-1089`, `${WFI}:915-925`],
           detail: {
             shape:
               "agent-kit-implement-stage:\n  implement-stage/implement.json\n  implement-stage/branch.bundle",
@@ -940,7 +940,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
         " KiB\nbranch.bundle    the agent's commits on the base, at most " +
         MIB +
         " MiB\nwritten on the runner; nothing filed, posted or pushed",
-      refs: [`${S}:1032-1086`, `${IM}:38`, `${IM}:42`],
+      refs: [`${S}:1035-1089`, `${IM}:38`, `${IM}:42`],
     },
     "setup:never": {
       title: "What the setup container never holds",

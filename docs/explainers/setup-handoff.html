@@ -1434,7 +1434,7 @@ git read-tree HEAD
 …</pre>
 <p>This .git/ is made before setup runs. The archive leaves workspace/.git out, so nothing setup does to it crosses.</p>
 <p class="note">State: <code>Setup container .git/: from the commit</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:767</code>, <code>cli/src/stage.mjs:1183-1204</code>, <code>cli/src/stage/implement.mjs:103-120</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:767</code>, <code>cli/src/stage.mjs:1186-1207</code>, <code>cli/src/stage/implement.mjs:103-120</code></p></div>
 </li>
 </ol>
 <p class="log-end"><strong>End state:</strong> The setup container holds the checkout's files and a git repository of its commit. Setup container status <code>running</code>; Setup container egress <code>off</code>; Agent's container status <code>absent</code>.</p>
@@ -1682,7 +1682,7 @@ env:   ANTHROPIC_API_KEY=&lt;the caller key&gt;</pre>
 <div class="detail">
 <p>Missing, not JSON, over the cap or another shape: the run fails and nothing is written.</p>
 <p class="note">State: <code>Launcher outputs: implement.json</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:1032-1056</code>, <code>cli/src/stage/implement.mjs:27</code>, <code>cli/src/stage/implement.mjs:38</code>, <code>cli/src/stage/implement.mjs:197-218</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:1035-1059</code>, <code>cli/src/stage/implement.mjs:27</code>, <code>cli/src/stage/implement.mjs:38</code>, <code>cli/src/stage/implement.mjs:197-218</code></p></div>
 </li>
 <li class="log-beat" data-beat="out-3">
 <a class="log-go" href="#story" data-go-beat="out-3"><span class="n">8.3</span> <span class="route">Agent's container → Launcher</span> <code>branch.bundle</code> <span class="cap">Bundle the agent's commits on the base; at most 100 MiB.</span></a>
@@ -1692,7 +1692,7 @@ env:   ANTHROPIC_API_KEY=&lt;the caller key&gt;</pre>
 git -c core.hooksPath=/dev/null bundle create /agent-kit/out/branch.bundle ^&lt;base&gt; HEAD</pre>
 <p>The commit cap (20) is what the brief tells the agent and what the publish job enforces; it is not checked here. No key scan runs here either: the container only ever held the placeholder (the host-side scan is for a harness without the model proxy).</p>
 <p class="note">State: <code>Agent's container /agent-kit/out: implement.json + branch.bundle</code>; <code>Launcher outputs: implement.json + branch.bundle</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:1057-1059</code>, <code>cli/src/stage.mjs:1210-1234</code>, <code>cli/src/stage/implement.mjs:29</code>, <code>cli/src/stage/implement.mjs:42</code>, <code>cli/src/stage/implement.mjs:127-135</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:1060-1062</code>, <code>cli/src/stage.mjs:1213-1237</code>, <code>cli/src/stage/implement.mjs:29</code>, <code>cli/src/stage/implement.mjs:42</code>, <code>cli/src/stage/implement.mjs:127-135</code></p></div>
 </li>
 <li class="log-beat" data-beat="out-4">
 <a class="log-go" href="#story" data-go-beat="out-4"><span class="n">8.4</span> <span class="route">Launcher → GitHub &amp; the trusted jobs</span> <code>artifact</code> <span class="cap">Hand both files to the next job as an artifact; nothing pushed yet.</span></a>
@@ -1702,7 +1702,7 @@ git -c core.hooksPath=/dev/null bundle create /agent-kit/out/branch.bundle ^&lt;
   implement-stage/branch.bundle</pre>
 <p>The transcript and the error output stay on the runner: nothing reads or uploads them.</p>
 <p class="note">State: <code>GitHub &amp; the trusted jobs launch job: done: artifact</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:1072-1086</code>, <code>.github/workflows/agent-implement-reusable.yml:915-925</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:1075-1089</code>, <code>.github/workflows/agent-implement-reusable.yml:915-925</code></p></div>
 </li>
 <li class="log-beat" data-beat="out-5">
 <a class="log-go" href="#story" data-go-beat="out-5"><span class="n">8.5</span> <span class="route">in GitHub &amp; the trusted jobs</span> <span class="cap">Publish validates and pushes; verify runs; a draft PR opens.</span></a>
@@ -2347,7 +2347,7 @@ any failure: FAILED  setup's files could not be carried to the agent's container
 accepts only the run's caller key; sends the real key upstream</pre>Refs: <code>cli/src/stage.mjs:864-883</code>, <code>cli/src/deep-scan/model-proxy.mjs:32-34</code>, <code>cli/src/stage.mjs:964-970</code></dd>
 <dd><strong>The Launcher's outputs</strong> <span class="muted">(outputs)</span><pre>implement.json   checked: one JSON object, title and body, at most 64 KiB
 branch.bundle    the agent's commits on the base, at most 100 MiB
-written on the runner; nothing filed, posted or pushed</pre>Refs: <code>cli/src/stage.mjs:1032-1086</code>, <code>cli/src/stage/implement.mjs:38</code>, <code>cli/src/stage/implement.mjs:42</code></dd>
+written on the runner; nothing filed, posted or pushed</pre>Refs: <code>cli/src/stage.mjs:1035-1089</code>, <code>cli/src/stage/implement.mjs:38</code>, <code>cli/src/stage/implement.mjs:42</code></dd>
 <dt>Setup container <span class="muted">(▣ Sandbox image · temporary)</span></dt>
 <dd>Refs: <code>cli/src/stage.mjs:760-784</code>, <code>GLOSSARY.md (Setup container)</code></dd>
 <dd><strong>Setup container</strong> <span class="muted">(status)</span><pre>a container from the Sandbox image; the first of the run
@@ -2881,7 +2881,7 @@ The setup container is removed with every process in it; environment variables s
      ],
      "refs": [
       "cli/src/stage.mjs:767",
-      "cli/src/stage.mjs:1183-1204",
+      "cli/src/stage.mjs:1186-1207",
       "cli/src/stage/implement.mjs:103-120"
      ],
      "detail": {
@@ -3470,7 +3470,7 @@ The setup container is removed with every process in it; environment variables s
       }
      ],
      "refs": [
-      "cli/src/stage.mjs:1032-1056",
+      "cli/src/stage.mjs:1035-1059",
       "cli/src/stage/implement.mjs:27",
       "cli/src/stage/implement.mjs:38",
       "cli/src/stage/implement.mjs:197-218"
@@ -3498,8 +3498,8 @@ The setup container is removed with every process in it; environment variables s
       }
      ],
      "refs": [
-      "cli/src/stage.mjs:1057-1059",
-      "cli/src/stage.mjs:1210-1234",
+      "cli/src/stage.mjs:1060-1062",
+      "cli/src/stage.mjs:1213-1237",
       "cli/src/stage/implement.mjs:29",
       "cli/src/stage/implement.mjs:42",
       "cli/src/stage/implement.mjs:127-135"
@@ -3523,7 +3523,7 @@ The setup container is removed with every process in it; environment variables s
       }
      ],
      "refs": [
-      "cli/src/stage.mjs:1072-1086",
+      "cli/src/stage.mjs:1075-1089",
       ".github/workflows/agent-implement-reusable.yml:915-925"
      ],
      "detail": {
@@ -3662,7 +3662,7 @@ The setup container is removed with every process in it; environment variables s
    "title": "The Launcher's outputs",
    "shape": "implement.json   checked: one JSON object, title and body, at most 64 KiB\nbranch.bundle    the agent's commits on the base, at most 100 MiB\nwritten on the runner; nothing filed, posted or pushed",
    "refs": [
-    "cli/src/stage.mjs:1032-1086",
+    "cli/src/stage.mjs:1035-1089",
     "cli/src/stage/implement.mjs:38",
     "cli/src/stage/implement.mjs:42"
    ]
@@ -4362,32 +4362,32 @@ The setup container is removed with every process in it; environment variables s
    "file": "cli/src/harness/claude-code.mjs",
    "start": "export const WEB_TOOLS = Object.freeze([\"WebFetch\", \"WebSearch\"]);"
   },
-  "cli/src/stage.mjs:1032-1056": {
+  "cli/src/stage.mjs:1035-1059": {
    "file": "cli/src/stage.mjs",
    "start": "const file = fixed?.report",
    "end": "}"
   },
-  "cli/src/stage.mjs:1032-1086": {
+  "cli/src/stage.mjs:1035-1089": {
    "file": "cli/src/stage.mjs",
    "start": "const file = fixed?.report",
    "end": "if (stopped) return STOPPED_EXIT;"
   },
-  "cli/src/stage.mjs:1057-1059": {
+  "cli/src/stage.mjs:1060-1062": {
    "file": "cli/src/stage.mjs",
    "start": "const bundle = definition.WRITES_BUNDLE",
    "end": ": (fixed?.patch ?? null);"
   },
-  "cli/src/stage.mjs:1072-1086": {
+  "cli/src/stage.mjs:1075-1089": {
    "file": "cli/src/stage.mjs",
    "start": "if (bundle) writeFileSync(files[\"--bundle\"], bundle, { mode: 0o600, flag: \"wx\" });",
    "end": "if (stopped) return STOPPED_EXIT;"
   },
-  "cli/src/stage.mjs:1183-1204": {
+  "cli/src/stage.mjs:1186-1207": {
    "file": "cli/src/stage.mjs",
    "start": "async function seedRepository({ driver, definition, commit, seed, sandbox, out }) {",
    "end": "}"
   },
-  "cli/src/stage.mjs:1210-1234": {
+  "cli/src/stage.mjs:1213-1237": {
    "file": "cli/src/stage.mjs",
    "start": "async function copyBundle({ driver, definition, commit, publicLog }) {",
    "end": "}"

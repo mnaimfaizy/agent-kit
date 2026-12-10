@@ -283,7 +283,7 @@
       "file": "cli/src/model-proxy/core.mjs",
       "start": "export const MAX_IN_FLIGHT = 4;"
     },
-    "cli/src/model-proxy/core.mjs:569": {
+    "cli/src/model-proxy/core.mjs:599": {
       "file": "cli/src/model-proxy/core.mjs",
       "start": "return got.length === want.length && timingSafeEqual(got, want);"
     },
@@ -292,42 +292,42 @@
       "start": "// `agent-kit stage <stage>`: the Launcher's path for a CI Stage (ADR 0024),",
       "end": "// file and never read. Nothing is written to GitHub."
     },
-    "cli/src/stage.mjs:1032-1036": {
+    "cli/src/stage.mjs:1035-1039": {
       "file": "cli/src/stage.mjs",
       "start": "const file = fixed?.report",
       "end": "});"
     },
-    "cli/src/stage.mjs:1045-1049": {
+    "cli/src/stage.mjs:1048-1052": {
       "file": "cli/src/stage.mjs",
       "start": "// A stopped writing Stage may have left half its work: nothing is taken.",
       "end": "}"
     },
-    "cli/src/stage.mjs:1057-1059": {
+    "cli/src/stage.mjs:1060-1062": {
       "file": "cli/src/stage.mjs",
       "start": "const bundle = definition.WRITES_BUNDLE",
       "end": ": (fixed?.patch ?? null);"
     },
-    "cli/src/stage.mjs:1060-1070": {
+    "cli/src/stage.mjs:1063-1073": {
       "file": "cli/src/stage.mjs",
       "start": "if (hosts !== null) {",
       "end": "});"
     },
-    "cli/src/stage.mjs:1072-1082": {
+    "cli/src/stage.mjs:1075-1085": {
       "file": "cli/src/stage.mjs",
       "start": "if (bundle) writeFileSync(files[\"--bundle\"], bundle, { mode: 0o600, flag: \"wx\" });",
       "end": "out(`Git bundle: ${files[\"--bundle\"]}. Nothing was pushed.`);"
     },
-    "cli/src/stage.mjs:1183-1206": {
+    "cli/src/stage.mjs:1186-1209": {
       "file": "cli/src/stage.mjs",
       "start": "async function seedRepository({ driver, definition, commit, seed, sandbox, out }) {",
       "end": "/**"
     },
-    "cli/src/stage.mjs:1210-1232": {
+    "cli/src/stage.mjs:1213-1235": {
       "file": "cli/src/stage.mjs",
       "start": "async function copyBundle({ driver, definition, commit, publicLog }) {",
       "end": "if (why !== null) throw fail(why);"
     },
-    "cli/src/stage.mjs:1241-1263": {
+    "cli/src/stage.mjs:1244-1266": {
       "file": "cli/src/stage.mjs",
       "start": "async function copyStream(driver, path, file, what, { publicLog, out, err }) {",
       "end": "* name, in any letter case where the host's filesystem usually ignores it."

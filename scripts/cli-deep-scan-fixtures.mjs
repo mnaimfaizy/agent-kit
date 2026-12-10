@@ -873,9 +873,10 @@ export const sandboxName = (calls) => {
 /**
  * A fake model API on 127.0.0.1: it records each request's method, path,
  * headers and body, and answers like the Messages API (`stream` makes it
- * send two chunks). With `model`, its JSON answers name that model.
+ * send two chunks). With `model`, its JSON answers name that model. `usage`
+ * is what each JSON answer reports as used.
  */
-export async function fakeModelApi({ model } = {}) {
+export async function fakeModelApi({ model, usage = { input_tokens: 3, output_tokens: 5 } } = {}) {
   const seen = [];
   const server = createHttpServer((req, res) => {
     const body = [];
@@ -898,7 +899,7 @@ export async function fakeModelApi({ model } = {}) {
         JSON.stringify({
           type: "message",
           ...(model !== undefined ? { model } : {}),
-          usage: { input_tokens: 3, output_tokens: 5 },
+          usage,
         }),
       );
     });
