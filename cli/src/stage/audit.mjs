@@ -77,3 +77,31 @@ export function invalid(data) {
 export const markStopped = (data, limit) => withStopped(data, limit);
 /** What the result's line adds on a run a limit stopped. */
 export const stoppedNote = (limit) => `partial: marked Stopped: ${limit}`;
+
+/**
+ * Where a `pr` report's findings stand: `clean` (none, or none Introduced),
+ * `fix` (at least one Introduced and every one placed) or `held` (one it
+ * cannot place, or a report whose count does not add up). The trusted step
+ * (.github/agent-runtime/security-fix.mjs) holds the same, and its verdict is
+ * the one that counts: here it only decides whether a Fix pass runs.
+ * @param {string} report
+ * @returns {"clean" | "fix" | "held"}
+ */
+export function placeFindings(report) {
+  const findings = [];
+  let current = null;
+  for (const line of report.split(/\r?\n/)) {
+    if (/^### F[0-9]+ [—-]/.test(line)) findings.push((current = []));
+    else if (/^###? /.test(line)) current = null;
+    else if (current) {
+      const marked = /^- \*\*Introduced:\*\*(.*)$/.exec(line);
+      if (marked) current.push(marked[1].trim().toLowerCase());
+    }
+  }
+  const counts = [...report.matchAll(/^- \*\*Finding count:\*\*(.*)$/gm)];
+  const header = counts.at(-1)?.[1].trim();
+  if (header && header !== String(findings.length)) return "held";
+  const placed = findings.map((marks) => (marks.length === 1 ? marks[0] : "unsure"));
+  if (placed.some((value) => value !== "yes" && value !== "no")) return "held";
+  return placed.includes("yes") ? "fix" : "clean";
+}
