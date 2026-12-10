@@ -1262,21 +1262,6 @@ async function copyStream(driver, path, file, what, { publicLog, out, err }) {
 }
 
 /**
- * The model proxy's count as one log line: the total, against the run's cap when
- * it has one, and its split by kind. `reserved` is left out when there is none.
- * @param {{ total: number, kinds: Record<string, number> }} usage
- * @param {number | undefined} cap
- */
-function tokensLine({ total, kinds }, cap) {
-  const split = Object.entries(kinds)
-    .filter(([kind, n]) => kind !== "reserved" || n > 0)
-    .map(([kind, n]) => `${kind} ${n}`)
-    .join(", ");
-  const of = cap === undefined ? "" : ` of the ${cap}-token cap`;
-  return `Tokens counted: ${total}${of} (${split}).`;
-}
-
-/**
  * What tells whether two new files are one: the folder's real path and the
  * name, in any letter case where the host's filesystem usually ignores it.
  */
@@ -1327,4 +1312,19 @@ function readBrief(file) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The model proxy's count as one log line: the total, against the run's cap when
+ * it has one, and its split by kind. `reserved` is left out when there is none.
+ * @param {{ total: number, kinds: Record<string, number> }} usage
+ * @param {number | undefined} cap
+ */
+function tokensLine({ total, kinds }, cap) {
+  const split = Object.entries(kinds)
+    .filter(([kind, n]) => kind !== "reserved" || n > 0)
+    .map(([kind, n]) => `${kind} ${n}`)
+    .join(", ");
+  const of = cap === undefined ? "" : ` of the ${cap}-token cap`;
+  return `Tokens counted: ${total}${of} (${split}).`;
 }
