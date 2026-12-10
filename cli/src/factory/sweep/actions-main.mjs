@@ -40,6 +40,7 @@ import {
   runSecuritySuggest,
   runSecurityTarget,
 } from "../security/command.mjs";
+import { gitEnvironment } from "../security/publish.mjs";
 import { runFromEnvironment } from "./run.mjs";
 
 const gh = (args, input) => {
@@ -51,17 +52,9 @@ const gh = (args, input) => {
   };
 };
 
-// With `push`, git holds APP_TOKEN in its environment alone, for that one command.
+// APP_TOKEN reaches git for a push alone (gitEnvironment).
 const git = (args, { push = false } = {}) => {
-  const token = push ? process.env.APP_TOKEN : "";
-  const env = token
-    ? {
-        ...process.env,
-        GIT_CONFIG_COUNT: "1",
-        GIT_CONFIG_KEY_0: `http.${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/.extraheader`,
-        GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
-      }
-    : process.env;
+  const env = gitEnvironment(process.env, { push });
   const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env });
   return {
     status: result.status,

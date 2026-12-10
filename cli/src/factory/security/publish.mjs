@@ -68,6 +68,21 @@ export function pushFix({ git, repo, branch, head, bundle, announce }) {
   return tip;
 }
 
+/**
+ * The environment of one git command of the publish job: `env` without APP_TOKEN, which no
+ * git command is handed. A push gets the token as an HTTP header, in git's config variables.
+ */
+export function gitEnvironment(env, { push = false } = {}) {
+  const { APP_TOKEN: token, ...base } = env;
+  if (!push || !token) return base;
+  return {
+    ...base,
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: `http.${env.GITHUB_SERVER_URL ?? "https://github.com"}/.extraheader`,
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+  };
+}
+
 /** Posts a comment on an issue, three tries: the sweep reads it, so a lost one costs the task. */
 export function postNote({ gh, repo, issue, body }) {
   for (let attempt = 1; attempt <= 3; attempt++) {

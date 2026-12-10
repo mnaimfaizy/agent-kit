@@ -5,7 +5,7 @@
 // fakes.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -24,6 +24,7 @@ import {
 import {
   FIXED_ADVISORY_LINE,
   fixPassMarker,
+  gitEnvironment,
   markFixedDescription,
   SUGGESTION_COMMENT_BODY,
   SUGGESTION_REVIEW_BODY,
@@ -338,4 +339,26 @@ test("security-check says `fixed on next head` only when told the fix was pushed
     assert.ok(calls[0].args.includes(`description=${description}`), pushed);
     assert.ok(calls[0].args.includes("state=failure"));
   }
+});
+
+test("no git command is handed APP_TOKEN; only a push gets it, as a header", () => {
+  const env = { PATH: "/bin", APP_TOKEN: "app-token-value" };
+  for (const options of [undefined, { push: false }]) {
+    assert.deepEqual(gitEnvironment(env, options), { PATH: "/bin" });
+  }
+  const pushing = gitEnvironment(env, { push: true });
+  assert.equal(pushing.APP_TOKEN, undefined);
+  assert.equal(pushing.GIT_CONFIG_KEY_0, "http.https://github.com/.extraheader");
+  assert.equal(
+    pushing.GIT_CONFIG_VALUE_0,
+    `AUTHORIZATION: basic ${Buffer.from("x-access-token:app-token-value").toString("base64")}`,
+  );
+  assert.deepEqual(gitEnvironment({ PATH: "/bin" }, { push: true }), { PATH: "/bin" });
+  assert.equal(env.APP_TOKEN, "app-token-value");
+});
+
+test("the bundle entry builds every git environment that way", () => {
+  const entry = readFileSync(join(ROOT, "cli/src/factory/sweep/actions-main.mjs"), "utf8");
+  assert.match(entry, /const env = gitEnvironment\(process\.env, \{ push \}\);/);
+  assert.doesNotMatch(entry, /APP_TOKEN\b(?! reaches)/);
 });

@@ -38,15 +38,15 @@ A Stage check has no nonce. The tracker therefore reads each status's `createdAt
 - Red CI's note names the failed checks and statuses and links the pull request's checks; it carries no log line, test output, annotation or check summary. The next Attempt reads the logs itself if it needs them.
 - A plan or build Stage that ends without any result and without a failure note has no check to say `error`: its Claim expires, which counts as a failed Attempt.
 
-`liveClaimsOf()` reads what is running now from one tracker read: each live Claim (not released, not expired) and each pending QA or security check on a task in `factory:checking`. Each entry says whether it is overdue, that is, running longer than its Stage's `limits.<stage>.minutes`. Overdue is only a report: the sweep still releases a Claim only when it expires.
+`liveClaimsOf()` reads what is running now from one tracker read: each live Claim (not released, not expired) and each pending QA or security check on a task in `factory:checking` (and review check, on a task whose head the security Stage pushed a fix to). Each entry says whether it is overdue, that is, running longer than its Stage's `limits.<stage>.minutes`. Overdue is only a report: the sweep still releases a Claim only when it expires.
 
 ## Where it lives
 
-| Part                                                                                         | File                                                         |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Expiry, counting, `error`, exhaustion                                                        | `cli/src/factory/sweep/sweep-core.mjs`                       |
-| What is running now (`liveClaimsOf()`: live Claims, pending QA and security checks, overdue) | `cli/src/factory/sweep/sweep-core.mjs`                       |
-| Cancel by nonce                                                                              | `cli/src/factory/engine/workflow-engine.mjs` (`cancelStage`) |
-| Status times                                                                                 | `cli/src/factory/tracker/github.mjs`                         |
-| The findings section                                                                         | `cli/src/factory/build/findings.mjs`                         |
-| Fixtures                                                                                     | `scripts/fixtures/factory/sweep/`                            |
+| Part                                                                                             | File                                                         |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Expiry, counting, `error`, exhaustion                                                            | `cli/src/factory/sweep/sweep-core.mjs`                       |
+| What is running now (`liveClaimsOf()`: live Claims, pending Stage checks of `checking`, overdue) | `cli/src/factory/sweep/sweep-core.mjs`                       |
+| Cancel by nonce                                                                                  | `cli/src/factory/engine/workflow-engine.mjs` (`cancelStage`) |
+| Status times                                                                                     | `cli/src/factory/tracker/github.mjs`                         |
+| The findings section                                                                             | `cli/src/factory/build/findings.mjs`                         |
+| Fixtures                                                                                         | `scripts/fixtures/factory/sweep/`                            |

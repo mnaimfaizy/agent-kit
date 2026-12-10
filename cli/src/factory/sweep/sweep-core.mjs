@@ -775,7 +775,7 @@ export function budgetOf({ read, config, engine, now }) {
  * @typedef {object} PendingCheck
  * @property {number} issue the issue number
  * @property {string} title the issue title
- * @property {"qa" | "security"} stage the Stage whose engine check is `pending`
+ * @property {"review" | "qa" | "security"} stage the Stage whose engine check is `pending`
  * @property {string} head the pull request head the check is on
  * @property {string | null} pendingSince when the check was written, if the read says
  * @property {boolean} overdue pending longer than the Stage's `minutes`
