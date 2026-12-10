@@ -1009,6 +1009,6 @@ export const MANIFEST = {
     sandboxNamePrefix: "cli/src/deep-scan/docker-driver.mjs:130",
     publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:43 MAX_BUNDLE_BYTES",
     publishBundleMaxCommits:
-      ".github/agent-review-response/review-response.mjs:49 MAX_ROUND_COMMITS",
+      ".github/agent-review-response/review-response.mjs:53 MAX_ROUND_COMMITS",
   },
 };

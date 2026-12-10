@@ -1,7 +1,7 @@
 {
   "note": "The text each cited file:line must have. node docs/explainers/launcher-sandbox/anchors.mjs checks them.",
   "anchors": {
-    ".github/agent-review-response/review-response.mjs:49": {
+    ".github/agent-review-response/review-response.mjs:53": {
       "file": ".github/agent-review-response/review-response.mjs",
       "start": "export const MAX_ROUND_COMMITS = MAX_FINDINGS;"
     },
