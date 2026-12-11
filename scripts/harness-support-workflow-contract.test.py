@@ -29,10 +29,11 @@ STAGES = {
     "security-audit-reusable.yml": ("security-audit", "SECURITY_AUDIT"),
     "deep-scan-reusable.yml": ("deep-scan", "DEEP_SCAN"),
 }
-# The Stages whose check step chooses the Launcher. The resolve Stage's has no
-# choice to make: it only ever runs through the Launcher. Their run summaries,
-# and the security Stages', are written by the CLI: `agent-kit stage` and
-# `agent-kit deep-scan` (cli-stage-*.test.mjs, cli-deep-scan-support.test.mjs).
+# The Stages whose check step chooses the Launcher. The resolve Stage's check
+# step has no choice to make: that Stage only ever runs through the Launcher.
+# Every Stage's run summary, the security Stages' included, is written by the
+# CLI: `agent-kit stage` and `agent-kit deep-scan` (cli-stage-*.test.mjs,
+# cli-deep-scan-support.test.mjs).
 LAUNCHER_STAGES = [
     name for name, (stage, _) in STAGES.items() if stage not in ("deep-scan", "security-audit", "resolve")
 ]
