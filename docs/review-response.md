@@ -187,7 +187,7 @@ The flow keeps no state of its own. GitHub's thread state is the memory:
 
 - A **resolved** thread drops out.
 - Every reply a round posts ends with a verdict marker (`<!-- address-pr-review verdict=fixed -->`). A thread whose last trusted comment (the reviewer's, an Allowlist maintainer's, or the round's own) carries one is **answered**: it stays off the Work list until the reviewer or a maintainer replies again.
-- On the next review, the kit's reviewer reads each open thread's Verdict. It stays silent on one it accepts; on one it disputes, it replies (without a marker), which puts the thread back on the Work list. In [Factory mode](#factory-mode) a declined Blocking thread is the exception: it keeps holding the review until a person with write access replies or resolves it ([held declined threads](factory/review.md#held-declined-threads)).
+- On the next review, the kit's reviewer reads each open thread's Verdict. It stays silent on one it accepts; on one it disputes, it replies (without a marker), which puts the thread back on the Work list. In [Factory mode](#factory-mode) a declined Blocking thread is the exception: it keeps holding the review until a person with write access replies or resolves it ([held declined threads](factory/review.md)).
 - A finding that an earlier round reported `fixed` and is still open **persists**: the reviewer or a maintainer did not accept the fix. In CI it is declined with that note and never tried a second time; run by a person, it goes to the batched question.
 - In CI nobody can answer the batched question, so a finding that would go into it is **declined**, with the question and the agent's recommendation in its reply. Your reply on that thread is the answer, next round.
 
