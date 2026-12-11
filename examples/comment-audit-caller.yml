@@ -1,0 +1,28 @@
+name: comment-audit
+
+# Weekly comment audit: opens one issue per folder of flagged comments, for you
+# to triage. Needs the `comment-audit` skill and a comment-audit.config.yml with
+# at least one rule on. Setup and every input: docs/comment-audit.md in the
+# Agent-kit tag you pin.
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+# What comment-audit-reusable.yml's job requests. It runs no agent and takes no
+# secret.
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    uses: mnaimfaizy/agent-kit/.github/workflows/comment-audit-reusable.yml@v1.0.0-beta.20
+    with:
+      # Off until the repository variable is exactly "true".
+      kill_switch: ${{ vars.AGENT_KIT_COMMENT_AUDIT_ENABLED != 'true' }}
+      # If your triage label has another name:
+      # needs_triage_label: "needs-triage"
+      # If the skill is somewhere else:
+      # skill_dir: ".agents/skills/comment-audit"

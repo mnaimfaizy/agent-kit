@@ -270,3 +270,17 @@ A Caller's `permissions:` must grant at least the permissions listed, or GitHub 
 | `gemini_api_key`          | no       | Gemini API key, for the `gemini` or `antigravity` harness.                                                                                         |
 | `cursor_api_key`          | no       | Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage.                                                               |
 | `app_private_key`         | no       | Private key of the GitHub App in app_id. Callers pass their AGENT_KIT_APP_PRIVATE_KEY secret.                                                      |
+
+## Comment audit
+
+`uses: mnaimfaizy/agent-kit/.github/workflows/comment-audit-reusable.yml@<tag>` — guide: [comment-audit.md](comment-audit.md)
+
+**Caller permissions:** `contents: read`, `issues: write`
+
+| Input                | Required | Default                        | Description                                                                                                                                                              |
+| -------------------- | -------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kill_switch`        | no       | `false`                        | If true, skip this run. Callers pass `vars.AGENT_KIT_COMMENT_AUDIT_ENABLED != 'true'`.                                                                                   |
+| `skill_dir`          | no       | `.agents/skills/comment-audit` | Folder of the comment-audit skill in your repository, from its root, read from the default branch.                                                                       |
+| `needs_triage_label` | no       | `needs-triage`                 | Your label for an issue a maintainer still has to evaluate. It must exist. The audit adds it beside `comment-audit`, and refuses `ready-for-agent` and `factory:queued`. |
+
+No secrets.

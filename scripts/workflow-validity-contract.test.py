@@ -187,7 +187,10 @@ STAGE = {
     "agent-resolve-conflicts-reusable.yml": "RESOLVE",
     "security-audit-reusable.yml": "SECURITY_AUDIT",
     "deep-scan-reusable.yml": "DEEP_SCAN",
+    "comment-audit-reusable.yml": "COMMENT_AUDIT",
 }
+# Flows that run no agent have a switch, but no harness, model or provider secret.
+NO_AGENT = {"comment-audit-reusable.yml"}
 # The Agent flow's Stages run only when the master switch is exactly true and
 # their own Stage switch is not false. The other flows have one switch each.
 AGENT_FLOW_STAGES = {"PLAN", "IMPLEMENT", "REVIEW"}
@@ -223,6 +226,8 @@ CHAINS = {"harness": ("HARNESS", "claude-code"), "model": ("MODEL", ""), "effort
 def test_callers_resolve_harness_model_and_effort_from_repository_variables() -> None:
     for path, job_name, stage, inputs in caller_jobs():
         called = WORKFLOWS / next(name for name, token in STAGE.items() if token == stage)
+        if called.name in NO_AGENT:
+            continue
         for key, (setting, default) in CHAINS.items():
             assert key in (workflow_call(called).get("inputs") or {}), f"{called.name} takes a {key} input"
             expected = f"${{{{ vars.AGENT_KIT_{stage}_{setting} || vars.AGENT_KIT_{setting} || '{default}' }}}}"
@@ -243,7 +248,7 @@ PROVIDER_SECRETS = (
 def test_callers_pass_every_provider_secret() -> None:
     for path in callers():
         for job_name, job in load(path)["jobs"].items():
-            if "uses" not in job:
+            if "uses" not in job or called_workflow(job["uses"]).name in NO_AGENT:
                 continue
             prefix = "AGENT_KIT_DEEP_SCAN_" if "deep-scan-reusable.yml" in job["uses"] else ""
             for name in PROVIDER_SECRETS:
