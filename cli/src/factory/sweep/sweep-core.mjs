@@ -37,6 +37,7 @@ import {
   queuedByEntry,
   renderSpecOnTaskNote,
   saidSpecOnTask,
+  editedList,
   renderSpecIncompleteNote,
   saidSpecIncomplete,
   specEntry,
@@ -2894,7 +2895,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     }
     // A busy parent's list can be older than the comments the sweep reads.
     if (entered || specEntry(info.comments, isEngine)) {
-      enteredSpecs.push({ spec, info });
+      enteredSpecs.push({ spec, info, read: raw.comments ?? [] });
       return;
     }
     enterSpec(spec, claims, info);
@@ -2924,15 +2925,12 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     });
   }
 
-  /**
-   * A spec closes once every sub-issue is closed and every one that carried a Factory state is
-   * merged. One closed without a merge is said once, and the spec is left to a person.
-   */
+  /** Closes each entered spec that is complete, or says once why it stays open. */
   function closeSpecs() {
     const recorded = new Set(
       actions.filter((a) => a.type === "set-state" && a.to === "merged").map((a) => a.issue),
     );
-    for (const { spec, info } of enteredSpecs) {
+    for (const { spec, info, read: unvoided } of enteredSpecs) {
       if (info.state === "CLOSED") continue;
       const comments = [...(spec.comments ?? []), ...(info.comments ?? [])];
       const progress = specProgress({
@@ -2950,6 +2948,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
       }
       if (!progress.complete) continue;
+      if (editedList([...unvoided, ...(info.comments ?? [])], isEngine)) continue;
       closeBeforeRecord(
         { parent: spec.number, children: progress.merged, spec: true },
         progress.merged.filter((n) => recorded.has(n)).at(-1),
@@ -2962,10 +2961,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
    * Puts a `close-parent` ahead of the `set-state merged` of the sub-issue that completed it, so a
    * close that fails leaves that sub-issue where the next sweep finds it again.
    */
-  function closeBeforeRecord(fields, last, otherwise) {
-    const close = { type: "close-parent", issue: last ?? otherwise, ...fields };
+  function closeBeforeRecord(fields, completedBy, fallbackIssue) {
+    const close = { type: "close-parent", issue: completedBy ?? fallbackIssue, ...fields };
     const at = actions.findIndex(
-      (a) => a.type === "set-state" && a.issue === last && a.to === "merged",
+      (a) => a.type === "set-state" && a.issue === completedBy && a.to === "merged",
     );
     if (at === -1) actions.push(close);
     else actions.splice(at, 0, close);

@@ -707,6 +707,24 @@ test("an entered spec closes once its sub-issues are closed and merged, and only
   assert.equal(tracker.closed.length, 1);
 });
 
+test("a split parent marked as a spec is listed first, then closes by its sub-issues", () => {
+  const tracker = fakeTracker();
+  parentPlanning(tracker);
+  sweepOnce(tracker);
+  tracker.issues.get(7).labels = ["factory:spec"];
+  for (const n of [10, 11, 12]) {
+    Object.assign(tracker.issues.get(n), { labels: ["factory:merged"], closed: true });
+  }
+  sweepOnce(tracker);
+  assert.deepEqual(lists(tracker), [{ children: [] }]);
+  assert.deepEqual(tracker.closed, []);
+  sweepOnce(tracker);
+  assert.deepEqual(
+    tracker.closed.map(([n]) => n),
+    [7],
+  );
+});
+
 test("a sub-issue closed without a merge is said on the spec once, however often it is swept", () => {
   const tracker = fakeTracker();
   markedSpec(tracker);
@@ -722,7 +740,7 @@ test("a sub-issue closed without a merge is said on the spec once, however often
     .get(7)
     .comments.filter((c) => c.body.includes("reason=spec-incomplete"));
   assert.equal(notes.length, 1);
-  assert.match(notes[0].body, /Closed without a merge: #22\./);
+  assert.match(notes[0].body, /Closed with no merge the Factory recorded: #22\./);
   assert.deepEqual(tracker.closed, []);
 });
 

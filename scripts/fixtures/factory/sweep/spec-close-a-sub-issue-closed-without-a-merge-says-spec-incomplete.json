@@ -67,7 +67,7 @@
     {
       "type": "comment",
       "issue": 500,
-      "body": "<!-- factory:note v=1 reason=spec-incomplete -->\nClosed without a merge: #502. The Factory leaves this spec open for a person to decide: close it if the spec is done, or reopen the sub-issue and have its work merged."
+      "body": "<!-- factory:note v=1 reason=spec-incomplete -->\nClosed with no merge the Factory recorded: #502. The Factory leaves this spec open for a person to decide: close it if the spec is done, or reopen the sub-issue and have its work merged."
     }
   ]
 }

@@ -9115,28 +9115,44 @@ function queuedByEntry(issue, { parent, isEngine }) {
 const renderSpecOnTaskNote = () =>
   `${noteMarker(SPEC_ON_TASK_REASON)}\n\`${SPEC_LABEL}\` ${IGNORED} To make it a spec, remove its Factory state label first.`;
 
-const saidSpecOnTask = (comments, isEngine) =>
-  (comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, SPEC_ON_TASK_REASON));
+const saidNote = (comments, isEngine, reason) =>
+  (comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, reason));
+
+function saidSpecOnTask(comments, isEngine) {
+  return saidNote(comments, isEngine, SPEC_ON_TASK_REASON);
+}
+
+const parseList = (body) => parseSpecEntered(body) ?? parseSplitComment(body);
 
 /** The sub-issues the engine's own, unedited lists on a spec name: its entry's and a split's. */
 function listedOn(comments, isEngine) {
   return applyVoid({ comments }, isEngine)
     .comments.filter((c) => isEngine(c.author))
-    .flatMap((c) => (parseSpecEntered(c.body) ?? parseSplitComment(c.body))?.children ?? []);
+    .flatMap((c) => parseList(c.body)?.children ?? []);
 }
 
 /**
+ * Whether someone else edited one of the engine's lists. The spec is then listed again, so
+ * the new list alone must not close it.
+ */
+const editedList = (comments, isEngine) =>
+  comments.some((c) => isEngine(c.author) && editedByOther(c) && parseList(c.body) !== null);
+
+/**
  * Whether a closed sub-issue may be merged with that not yet recorded: it is in
- * `ready-to-merge`, and the sweep's own read of it does not show it closed without a merge.
+ * `ready-to-merge`, and the sweep's own read does not show it closed with no merged pull
+ * request on its own branch, the only kind the gate records.
  */
 const awaitsRecord = (child, read) =>
   (child.labels ?? []).includes(stateLabel("ready-to-merge")) &&
-  (read?.state !== "CLOSED" || (read.pulls ?? []).some((p) => p.state === "MERGED"));
+  (read?.state !== "CLOSED" ||
+    (read.pulls ?? []).some(
+      (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${child.number}/attempt-`),
+    ));
 
 /**
- * Where a spec's sub-issues stand: `{ complete, merged, unmerged }`. A sub-issue that carried a
- * Factory state (one it has, had, or was listed to get) has to be merged; `unmerged` names those
- * closed without it. `recorded` holds the ones this sweep records as merged.
+ * Where a spec's sub-issues stand: `{ complete, merged, unmerged }`, `unmerged` naming those
+ * closed that still need a merge. `recorded` holds the ones this sweep records as merged.
  */
 function specProgress({ children, comments, isEngine, recorded, readByNumber }) {
   const listed = new Set(listedOn(comments, isEngine));
@@ -9159,10 +9175,11 @@ function specProgress({ children, comments, isEngine, recorded, readByNumber }) 
 
 /** The note a spec gets, once, when a sub-issue was closed without a merge. */
 const renderSpecIncompleteNote = (unmerged) =>
-  `${noteMarker(INCOMPLETE_REASON)}\nClosed without a merge: ${unmerged.map((n) => `#${n}`).join(", ")}. The Factory leaves this spec open for a person to decide: close it if the spec is done, or reopen the sub-issue and have its work merged.`;
+  `${noteMarker(INCOMPLETE_REASON)}\nClosed with no merge the Factory recorded: ${unmerged.map((n) => `#${n}`).join(", ")}. The Factory leaves this spec open for a person to decide: close it if the spec is done, or reopen the sub-issue and have its work merged.`;
 
-const saidSpecIncomplete = (comments, isEngine) =>
-  (comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, INCOMPLETE_REASON));
+function saidSpecIncomplete(comments, isEngine) {
+  return saidNote(comments, isEngine, INCOMPLETE_REASON);
+}
 
 /** The comment the engine leaves when it closes a spec. */
 function renderSpecDoneComment(merged) {
@@ -12894,7 +12911,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     }
     // A busy parent's list can be older than the comments the sweep reads.
     if (entered || specEntry(info.comments, isEngine)) {
-      enteredSpecs.push({ spec, info });
+      enteredSpecs.push({ spec, info, read: raw.comments ?? [] });
       return;
     }
     enterSpec(spec, claims, info);
@@ -12924,15 +12941,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     });
   }
 
-  /**
-   * A spec closes once every sub-issue is closed and every one that carried a Factory state is
-   * merged. One closed without a merge is said once, and the spec is left to a person.
-   */
+  /** Closes each entered spec that is complete, or says once why it stays open. */
   function closeSpecs() {
     const recorded = new Set(
       actions.filter((a) => a.type === "set-state" && a.to === "merged").map((a) => a.issue),
     );
-    for (const { spec, info } of enteredSpecs) {
+    for (const { spec, info, read: unvoided } of enteredSpecs) {
       if (info.state === "CLOSED") continue;
       const comments = [...(spec.comments ?? []), ...(info.comments ?? [])];
       const progress = specProgress({
@@ -12950,6 +12964,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         });
       }
       if (!progress.complete) continue;
+      if (editedList([...unvoided, ...(info.comments ?? [])], isEngine)) continue;
       closeBeforeRecord(
         { parent: spec.number, children: progress.merged, spec: true },
         progress.merged.filter((n) => recorded.has(n)).at(-1),
@@ -12962,10 +12977,10 @@ function sweep({ read, config, killSwitch, now, ctx }) {
    * Puts a `close-parent` ahead of the `set-state merged` of the sub-issue that completed it, so a
    * close that fails leaves that sub-issue where the next sweep finds it again.
    */
-  function closeBeforeRecord(fields, last, otherwise) {
-    const close = { type: "close-parent", issue: last ?? otherwise, ...fields };
+  function closeBeforeRecord(fields, completedBy, fallbackIssue) {
+    const close = { type: "close-parent", issue: completedBy ?? fallbackIssue, ...fields };
     const at = actions.findIndex(
-      (a) => a.type === "set-state" && a.issue === last && a.to === "merged",
+      (a) => a.type === "set-state" && a.issue === completedBy && a.to === "merged",
     );
     if (at === -1) actions.push(close);
     else actions.splice(at, 0, close);

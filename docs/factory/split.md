@@ -33,16 +33,18 @@ Every sweep reads each open, unpaused spec with its sub-issues. Once the spec is
 - **Carried a Factory state** means it has a state label now, a `factory:` state label was ever added to it, or an engine list on the spec names it. A sub-issue closed without ever carrying one needs no merge.
 - **Merged** means closed with `factory:merged`, or recorded merged by the merge gate in the same sweep; the close then goes before that record, so a close that fails is tried again.
 - **An open sub-issue** keeps the spec open, whether or not the Factory ever ran it.
-- **Closed without a merge** keeps the spec open, and one comment names those sub-issues, once:
+- **Closed without a merge** keeps the spec open, and one comment names those sub-issues, once. A merge the Factory did not record counts as none: a pull request merged by hand before `ready-to-merge`, or one on a branch that is not the task's own.
 
 ```
 <!-- factory:note v=1 reason=spec-incomplete -->
-Closed without a merge: #12. The Factory leaves this spec open for a person to decide: ...
+Closed with no merge the Factory recorded: #12. The Factory leaves this spec open for a person to decide: ...
 ```
 
-A person then closes the spec, or reopens the sub-issue and gets its work merged; the Factory closes the spec after that. A sub-issue closed in `factory:ready-to-merge` whose pull request is merged but not yet recorded is waited for, not reported.
+A person then closes the spec, or reopens the sub-issue and gets its work merged through the Factory; the Factory closes the spec after that. A sub-issue closed in `factory:ready-to-merge` whose pull request is merged but not yet recorded is waited for, not reported.
 
-A spec that cannot be read this sweep (`spec-unreadable` notice), one that is already closed and one that is paused are left alone. A list someone edited is void: nothing is closed on it, and the spec is entered again with a new list.
+A spec that cannot be read this sweep (`spec-unreadable` notice), one that is already closed and one that is paused are left alone. So is one whose list someone edited: the edited list is void, so the spec is entered again with a new list, but the Factory no longer closes it, and a person does.
+
+A split parent that is then marked `factory:spec` follows this rule: it is entered first, and closes on a later sweep.
 
 ## What the sweep does
 
