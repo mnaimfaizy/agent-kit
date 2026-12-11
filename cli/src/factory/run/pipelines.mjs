@@ -35,6 +35,14 @@ import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
 import { runIdOf } from "../records/engine-record.mjs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
+import {
+  runResolveCheck,
+  runResolveFailed,
+  runResolvePrepare,
+  runResolvePush,
+  runResolveTarget,
+} from "../build/resolve.mjs";
+import { createResolveStage } from "../engine/resolve.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
 import { runQaCheck, runQaStart, runQaTarget } from "../qa/command.mjs";
 import {
@@ -85,6 +93,11 @@ export const COMMANDS = Object.freeze({
   securityTarget: runSecurityTarget,
   securityStart: runSecurityStart,
   securityCheck: runSecurityCheck,
+  resolveTarget: runResolveTarget,
+  resolvePrepare: runResolvePrepare,
+  resolveCheck: runResolveCheck,
+  resolvePush: runResolvePush,
+  resolveFailed: runResolveFailed,
 });
 
 export { limitFlagsOf };
@@ -897,5 +910,6 @@ export function createPipelines(overrides = {}, { factory = false, pumpMs } = {}
     qa: checked("qa", { target: c.qaTarget, start: c.qaStart, check: c.qaCheck }, c),
     review: (ctx) => review(ctx, c),
     security: (ctx) => security(ctx, c),
+    resolve: createResolveStage({ commands: c, step, release, onHead }),
   };
 }

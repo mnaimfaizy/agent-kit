@@ -66,6 +66,7 @@ export const STAGE_HARNESS_VARS = Object.freeze({
   build: ["AGENT_KIT_BUILD_HARNESS", "AGENT_KIT_HARNESS"],
   review: ["AGENT_KIT_REVIEW_HARNESS", "AGENT_KIT_HARNESS"],
   security: ["AGENT_KIT_FACTORY_SECURITY_HARNESS"],
+  resolve: ["AGENT_KIT_RESOLVE_HARNESS", "AGENT_KIT_HARNESS"],
 });
 export const DEFAULT_STAGE_HARNESS = "claude-code";
 
@@ -90,6 +91,7 @@ export const stageHarness = (env, stage) => resolveStageHarness(env, stage).harn
 export const STAGE_WIRED_HARNESSES = Object.freeze({
   review: Object.freeze(["claude-code", "codex", "gemini", "antigravity"]),
   security: provenHarnesses("security-audit"),
+  resolve: Object.freeze(["claude-code", "codex", "gemini", "antigravity"]),
 });
 
 /**

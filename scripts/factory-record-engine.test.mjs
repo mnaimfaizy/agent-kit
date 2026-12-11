@@ -14,7 +14,11 @@ import {
   runIdOf,
   writeEngineRecord,
 } from "../cli/src/factory/records/engine-record.mjs";
-import { buildStageRecord, checkStageRecord } from "../cli/src/factory/records/record.mjs";
+import {
+  buildStageRecord,
+  checkStageRecord,
+  stageCheckOf,
+} from "../cli/src/factory/records/record.mjs";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const NOW = new Date("2026-12-03T10:00:00Z");
@@ -151,6 +155,50 @@ test("the two engines' records for one Stage match one for one", () => {
   });
   assert.equal(qa.run.exit, "completed");
   assert.equal("tokens" in qa.run, false);
+});
+
+test("the two engines' records for the resolve Stage hold the same fields", () => {
+  // Resolve writes no Stage check: the Workflow record job finds none on the head, and the
+  // Orchestrate engine's teardown names none.
+  const stageCheck = stageCheckOf({ statuses: [], stage: "resolve" });
+  for (const [code, usageText, exit] of [
+    [0, '{"tokens":1500,"stopped":null}', "completed"],
+    [3, '{"tokens":1500,"stopped":"tokens"}', "token-cap"],
+    [null, "", "no-result"],
+  ]) {
+    const workflow = buildStageRecord({
+      repo: REPO,
+      runId: "9001",
+      runAttempt: "1",
+      stage: "resolve",
+      task: "833",
+      attempt: "2",
+      headSha: SHA,
+      stageCheck: stageCheck ?? "",
+      stageCode: code === null ? "" : String(code),
+      usageText,
+      now: NOW,
+    });
+    const orchestrate = buildEngineRecord({
+      repo: REPO,
+      runId: "orc-9001",
+      stage: "resolve",
+      task: 833,
+      attempt: 2,
+      headSha: SHA,
+      code,
+      usageText,
+      rawUpload: false,
+      now: NOW,
+    });
+    assert.deepEqual(checkRecord(workflow), []);
+    assert.deepEqual(checkRecord(orchestrate), []);
+    const { raw_upload: rawUpload, ...rest } = orchestrate.run;
+    assert.equal(rawUpload, false);
+    assert.deepEqual(Object.keys(rest).sort(), Object.keys(workflow.run).sort());
+    assert.deepEqual({ ...rest, id: workflow.run.id, engine: workflow.run.engine }, workflow.run);
+    assert.equal(orchestrate.run.exit, exit);
+  }
 });
 
 test("a build record and two Delegation records are linked by parent_run_id", () => {

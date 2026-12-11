@@ -11,13 +11,26 @@ import { createPipelines } from "../cli/src/factory/run/pipelines.mjs";
 import { releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
 
-test("by default the engine runs plan, QA, review and security, and no build", () => {
-  assert.deepEqual(Object.keys(createPipelines()).sort(), ["plan", "qa", "review", "security"]);
+test("by default the engine runs plan, QA, review, security and resolve, and no build", () => {
+  assert.deepEqual(Object.keys(createPipelines()).sort(), [
+    "plan",
+    "qa",
+    "resolve",
+    "review",
+    "security",
+  ]);
 });
 
 test("with a Launcher that runs a Chief of Staff the engine also runs build, and the sweep may claim it", () => {
   const pipelines = createPipelines({}, { factory: true });
-  assert.deepEqual(Object.keys(pipelines).sort(), ["build", "plan", "qa", "review", "security"]);
+  assert.deepEqual(Object.keys(pipelines).sort(), [
+    "build",
+    "plan",
+    "qa",
+    "resolve",
+    "review",
+    "security",
+  ]);
   const engine = createLocalEngine({ identity: "bot", pipelines, context: () => ({}) });
   assert.ok(engine.stages.includes("build"));
 });
