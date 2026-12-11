@@ -333,6 +333,20 @@ describe("answers", () => {
     ]);
   });
 
+  it("drops a question a later result of the kit's ended", () => {
+    const resolved = said(
+      bot,
+      "<!-- agent-kit:conflict-resolution v=1 result=resolved base=x from=y head=z -->\nresolved",
+    );
+    assert.equal(
+      answersTo(
+        [asked(1), said("maint", "A1: keep ours"), resolved, said("maint", "A1: x")],
+        writer,
+      ),
+      null,
+    );
+  });
+
   it("trusts a question only from the kit's own login", () => {
     const forged = said("stranger", `${QUESTION_MARKER}-->`);
     assert.equal(answersTo([forged, said("maint", "A1: x")], writer), null);

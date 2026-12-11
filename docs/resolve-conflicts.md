@@ -37,7 +37,7 @@ A1: 2
 A2: keep both, the new flag first
 ```
 
-The next run gets the question and your answers. Only `A<n>:` lines from people with write access count, and only those posted after the latest question. A later answer to the same number wins.
+The next run gets the question and your answers. Only `A<n>:` lines from people with write access count, and only those posted after the latest question. A later result of any kind, such as a resolved merge, ends the question, so a later run gets none of it. A later answer to the same number wins.
 
 ## What it refuses
 

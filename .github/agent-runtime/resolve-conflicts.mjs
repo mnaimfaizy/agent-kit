@@ -17,8 +17,10 @@ import { isHarnessPath, LOCAL_ACTIONS } from "./implement-publish.mjs";
 /** The skill's files the Stage takes as inputs (cli/src/stage/resolve-conflicts.mjs). */
 export const SKILL_FILES = Object.freeze(["SKILL.md", "RESULT.md", "resolve.mjs", "result.mjs"]);
 
-/** How a comment that asks the question begins. Only the kit's own login counts. */
-export const QUESTION_MARKER = "<!-- agent-kit:conflict-resolution v=1 result=needs-decision ";
+/** How a comment that reports a run's result begins. Only the kit's own login counts. */
+const RESULT_MARKER = "<!-- agent-kit:conflict-resolution ";
+/** How a result that asks the question begins. */
+export const QUESTION_MARKER = `${RESULT_MARKER}v=1 result=needs-decision `;
 const KIT_LOGIN = "github-actions[bot]";
 
 const ANSWER = /^[ \t]*A([1-9]\d{0,2}):[ \t]*(\S.*?)[ \t]*$/gm;
@@ -48,18 +50,19 @@ export function mergeOf(cwd, head, base) {
 }
 
 /**
- * The latest question the kit asked on the pull request, and the `A<n>:` lines
- * people with write access posted after it. A later answer to the same number
- * wins. Nothing from anyone else is taken.
+ * The question the kit's latest result asked on the pull request, and the
+ * `A<n>:` lines people with write access posted after it. A later result of any
+ * kind ends the question. A later answer to the same number wins. Nothing from
+ * anyone else is taken.
  * @param {Array<{ user: { login: string }, body: string }>} comments  oldest first
  * @param {(login: string) => boolean} isWriter
  * @returns {{ question: string, answers: Array<{ n: number, login: string, text: string }> } | null}
  */
 export function answersTo(comments, isWriter) {
   const at = comments.findLastIndex(
-    (c) => c.user?.login === KIT_LOGIN && (c.body ?? "").startsWith(QUESTION_MARKER),
+    (c) => c.user?.login === KIT_LOGIN && (c.body ?? "").startsWith(RESULT_MARKER),
   );
-  if (at === -1) return null;
+  if (at === -1 || !comments[at].body.startsWith(QUESTION_MARKER)) return null;
   const writers = new Map();
   const answers = new Map();
   for (const { user, body } of comments.slice(at + 1)) {
