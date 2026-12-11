@@ -409,7 +409,7 @@ describe("Review response publish: Factory mode", () => {
       },
     });
 
-  it("leaves the head note on the task's issue as the App, then pushes the tip", async () => {
+  it("leaves the head note on the task's issue as the engine, then pushes the tip with the App", async () => {
     const f = fixture(edit("src/app.js"));
     const server = await api();
     // The origin accepts a push only once the note has been written.
@@ -421,7 +421,7 @@ describe("Review response publish: Factory mode", () => {
     assert.equal(branch(f.origin), sha(f.agent));
     const [request] = server.requests();
     assert.equal(request.url, `/repos/o/r/issues/${ISSUE}/comments`);
-    assert.equal(request.auth, `Bearer ${APP}`);
+    assert.equal(request.auth, "Bearer ghs_JOB-TOKEN", "the note is the job token's: the engine's");
     assert.equal(JSON.parse(request.body).body, headNote(f.start, sha(f.agent)));
     assert.match(
       headNote("a".repeat(40), "b".repeat(40)),

@@ -46,11 +46,12 @@ name: agent-review-response-reusable
 # Caller (docs/review-response.md). The Work list holds the Blocking threads (or
 # every thread with `factory_findings: all`), Maintainer guidance comes from
 # people with write access, and the round's bundle must also stay inside the
-# plan's Allowed paths: publish checks that before the App's token is minted.
-# The push is the Factory App's, after a head note on the task's issue, and
-# never forced. Without the App the round is refused before the agent starts.
-# Replies, Verdicts and the summary stay on the job token. A run without the
-# input behaves as before.
+# plan's Allowed paths: publish checks that before anything else. The reusable
+# does not push or reply in Factory mode: it hands the validated bundle and the
+# Stage result (the `agent-kit-review-response-stage` artifact, and the
+# `round_ready` output) to the Caller's own Factory-only job, which leaves the
+# head note, pushes with the Factory App, and posts the replies. A run without
+# the input behaves as before.
 #
 # Auto mode (the Handoff): with `response_mode` exactly `auto`, the review
 # workflow's handoff job dispatches the Caller after a review that left
@@ -157,7 +158,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "A Factory task's Response round (docs/review-response.md). Off by default, and a run without it behaves as before. On: the Work list holds the Blocking threads (factory_findings), Maintainer guidance comes from people with write access on the repository rather than allowlist_actors, the bundle must stay inside allowed_paths, and the push is the Factory App's (app_id and its key are required), after the head note on factory_issue. Needs `.github/agent-runtime/allowed-paths.mjs` from the same tag as the workflow pin."
+        description: "A Factory task's Response round (docs/review-response.md). Off by default, and a run without it behaves as before. On: the Work list holds the Blocking threads (factory_findings), Maintainer guidance comes from people with write access on the repository rather than allowlist_actors, the bundle must stay inside allowed_paths, and nothing is pushed or replied here: the Caller's Factory job does both after the head note. Needs `.github/agent-runtime/allowed-paths.mjs` from the same tag as the workflow pin."
         required: false
         type: boolean
         default: false
@@ -166,16 +167,21 @@ on:
         required: false
         type: string
         default: "blocking"
-      factory_issue:
-        description: "With `factory`: the task's issue number, where the head note is left before the push."
-        required: false
-        type: string
-        default: ""
       allowed_paths:
         description: "With `factory`: the plan's Allowed paths, one per line, from the Caller's own trusted job. The round's bundle must stay inside them, or nothing is pushed."
         required: false
         type: string
         default: ""
+    outputs:
+      head_ref:
+        description: "With `factory`: the pull request's branch the round ran on."
+        value: ${{ jobs.gate.outputs.head_ref }}
+      head_sha:
+        description: "With `factory`: the branch's head the round started from."
+        value: ${{ jobs.gate.outputs.head_sha }}
+      round_ready:
+        description: "With `factory`: `true` when the round's result passed its checks and the Caller's job has the bundle and result to push and post."
+        value: ${{ jobs.publish.outputs.round_ready }}
     secrets:
       claude_code_oauth_token:
         description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
@@ -374,21 +380,9 @@ jobs:
           APP_ID: ${{ inputs.app_id }}
           # Whether the secret was passed, never its value.
           HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
-          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
-          # A Factory round pushes with the Factory's App, or not at all. The key
-          # lives in the factory-publish environment, which only the publish job
-          # reads: here it looks empty, so this job checks the id and the publish
-          # job checks the key.
-          if [ "$FACTORY" = true ]; then
-            if [ -z "$APP_ID" ]; then
-              echo "::error title=GitHub App missing::The round is refused: the Factory's GitHub App is not set up, so the round cannot push: set the AGENT_KIT_APP_ID variable and the AGENT_KIT_APP_PRIVATE_KEY secret of the factory-publish environment (agent-kit factory setup does). No responder runs."
-              exit 1
-            fi
-            exit 0
-          fi
           half() {
             echo "::error title=GitHub App half set::$1 is missing: AGENT_KIT_APP_ID and AGENT_KIT_APP_PRIVATE_KEY are set together, or neither."
             exit 1
@@ -915,11 +909,8 @@ jobs:
     if: ${{ always() && !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && needs.launch.result != 'skipped' && needs.launch.result != 'cancelled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # A Factory round reads the App's key from the `factory-publish` environment
-    # `agent-kit factory setup` stores it in. The Caller cannot name an
-    # environment, so it passes the key by name and GitHub resolves it here, in the
-    # job that declares one. Any other run names none.
-    environment: ${{ inputs.factory && 'factory-publish' || '' }}
+    outputs:
+      round_ready: ${{ steps.lpush.outcome == 'success' && inputs.factory }}
     permissions:
       # Pushing the round's commits, and resolving a review thread, which
       # GitHub refuses without contents: write.
@@ -994,10 +985,9 @@ jobs:
           set -euo pipefail
           test -f "$RUNNER_TEMP/review-response-stage/branch.bundle" && echo "bundle=true" >> "$GITHUB_OUTPUT" || true
 
-      # The Factory's check of the round's paths, before any token exists: the
+      # The Factory's check of the round's paths, before the round goes on: the
       # bundle is read as git objects, and a path outside the plan's Allowed paths
-      # (or any the push would refuse) fails the round with nothing minted and
-      # nothing pushed.
+      # (or any the push would refuse) fails the round with nothing pushed or posted.
       - name: Check the round against the plan's Allowed paths (Factory)
         id: fcheck
         if: steps.state.outputs.publish == 'true' && steps.have.outputs.bundle == 'true' && inputs.factory
@@ -1018,24 +1008,8 @@ jobs:
             --start "$START_HEAD" --head-ref "$HEAD_REF" \
             --allowed-paths "$RUNNER_TEMP/allowed-paths.txt"
 
-      - name: Check the App key is present (Factory)
-        id: fkey
-        # The key is read here, in the job that declares the environment.
-        if: steps.state.outputs.publish == 'true' && steps.have.outputs.bundle == 'true' && inputs.factory
-        env:
-          # Whether the secret was passed, never its value.
-          HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "$HAS_APP_KEY" != true ]; then
-            echo "::error title=GitHub App missing::The round is refused: the Factory's GitHub App is not set up, so the round cannot push: set the AGENT_KIT_APP_ID variable and the AGENT_KIT_APP_PRIVATE_KEY secret of the factory-publish environment (agent-kit factory setup does)."
-            exit 1
-          fi
-
       # The Consumer's own GitHub App (ADR 0026): a token for this repository
-      # alone, revoked when the job ends. A Factory round's also writes the head
-      # note on the task's issue, so it is the one grant beyond the push.
+      # alone, revoked when the job ends.
       - name: Mint the GitHub App token
         id: app-token
         if: steps.state.outputs.publish == 'true' && steps.have.outputs.bundle == 'true' && inputs.app_id != ''
@@ -1045,7 +1019,6 @@ jobs:
           private-key: ${{ secrets.app_private_key }}
           permission-contents: write
           permission-pull-requests: write
-          permission-issues: ${{ inputs.factory && 'write' || '' }}
 
       # The Work list the result is checked against is rebuilt here, from
       # GitHub, by the trusted commit's script: nothing the launch job uploaded
@@ -1077,14 +1050,10 @@ jobs:
         id: lpush
         if: steps.state.outputs.publish == 'true' && needs.gate.outputs.launcher == 'true' && steps.worklist.outcome == 'success'
         env:
-          # The push alone: the App's token when the Caller has one. A Factory
-          # round also hands it over as APP_TOKEN, which it needs for its note and
-          # push: with none, the round is refused.
+          # The push alone: the App's token when the Caller has one.
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
-          APP_TOKEN: ${{ inputs.factory && steps.app-token.outputs.token || '' }}
           EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
           FACTORY: ${{ inputs.factory }}
-          FACTORY_ISSUE: ${{ inputs.factory_issue }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1099,8 +1068,9 @@ jobs:
             --out "$RUNNER_TEMP/round.json" --notes "$RUNNER_TEMP/round-notes.txt")
           if [ -f "$IN/branch.bundle" ]; then ARGS+=(--bundle "$IN/branch.bundle"); fi
           if [ "$FACTORY" = true ]; then
-            # Written by the check step above from the Caller's input.
-            ARGS+=(--factory true --issue "$FACTORY_ISSUE" --allowed-paths "$RUNNER_TEMP/allowed-paths.txt")
+            # A Factory round is pushed by the Caller's own job, after its head
+            # note: here the result alone is checked.
+            ARGS+=(--no-push true)
           fi
           node .github/agent-runtime/review-response-publish.mjs push "${ARGS[@]}"
 
@@ -1117,7 +1087,7 @@ jobs:
       # are the job token's: the result is still checked, alone, before they post.
       - name: Check the result without a push
         id: lcheck
-        if: failure() && !inputs.factory && steps.app-token.outcome == 'failure' && needs.gate.outputs.launcher == 'true' && steps.worklist.outcome == 'success'
+        if: failure() && steps.app-token.outcome == 'failure' && needs.gate.outputs.launcher == 'true' && steps.worklist.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -1159,7 +1129,7 @@ jobs:
         # Only after the push step (or, with no App token, the result check
         # alone) passed: a result or a bundle that failed its checks posts
         # nothing.
-        if: always() && steps.state.outputs.publish == 'true' && (steps.lpush.outcome == 'success' || steps.lcheck.outcome == 'success')
+        if: always() && !inputs.factory && steps.state.outputs.publish == 'true' && (steps.lpush.outcome == 'success' || steps.lcheck.outcome == 'success')
         env:
           GH_TOKEN: ${{ github.token }}
           ALLOWLIST: ${{ needs.gate.outputs.allowlist }}
@@ -1188,21 +1158,17 @@ jobs:
       # failing step and nothing the agent wrote.
       - name: Say the round's result was not published
         id: unpublished
-        if: always() && needs.gate.outputs.launcher == 'true' && (steps.worklist.outcome == 'failure' || steps.lpush.outcome == 'failure' || steps.lcheck.outcome == 'failure' || steps.fcheck.outcome == 'failure' || steps.fkey.outcome == 'failure' || (inputs.factory && steps.app-token.outcome == 'failure'))
+        if: always() && needs.gate.outputs.launcher == 'true' && (steps.worklist.outcome == 'failure' || steps.lpush.outcome == 'failure' || steps.lcheck.outcome == 'failure' || steps.fcheck.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
           WORKLIST: ${{ steps.worklist.outcome }}
           LPUSH: ${{ steps.lpush.outcome }}
           LCHECK: ${{ steps.lcheck.outcome }}
           FCHECK: ${{ steps.fcheck.outcome }}
-          FKEY: ${{ steps.fkey.outcome }}
-          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$FKEY" = failure ] || { [ "$FACTORY" = true ] && [ "$LPUSH" = skipped ] && [ "$FCHECK" != failure ]; }; then
-            WHY="the Factory's GitHub App could not be used, so the round is refused"
-          elif [ "$FCHECK" = failure ]; then
+          if [ "$FCHECK" = failure ]; then
             WHY="the round's bundle failed its checks (a path outside the plan's Allowed paths, or one no round may touch)"
           elif [ "$WORKLIST" = failure ]; then
             WHY="the open threads could not be read back from GitHub"

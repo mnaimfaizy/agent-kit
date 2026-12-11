@@ -246,8 +246,9 @@ function check({ bundle, start, headRef, allowedPaths }) {
 
 /**
  * The push. In a Factory round (`--factory true`) the bundle also stays inside the plan's
- * Allowed paths, the head note goes on the task's issue before the push, and the push is the
- * App's (APP_TOKEN) and never forced; with no App token the round is refused.
+ * Allowed paths, the head note goes on the task's issue before the push with the job token
+ * (GH_TOKEN), and the push is the App's (APP_TOKEN) and never forced; with no App token the
+ * round is refused.
  */
 async function push({
   bundle,
@@ -297,7 +298,13 @@ async function push({
     // The note first: the sweep knows a round's head from it alone, so a head
     // pushed without one would be reviewed as nobody's. A note whose push then
     // fails names a commit no pull request has, and counts for nothing.
-    if (!(await postHeadNote({ issue, body: headNote(start, round.tip), token: appToken }))) {
+    if (
+      !(await postHeadNote({
+        issue,
+        body: headNote(start, round.tip),
+        token: process.env.GH_TOKEN ?? "",
+      }))
+    ) {
       throw new Error("the round is not pushed: its note on the task's issue could not be written");
     }
   }

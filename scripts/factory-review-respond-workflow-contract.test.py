@@ -1,7 +1,7 @@
 """Contract for the Factory's review-respond Stage on the Workflow engine (docs/review-response.md):
 
 - the `factory-review-respond` Caller wraps the Review response reusable with
-  `factory: true` in two jobs (target, respond): the plan's Allowed paths and the
+  `factory: true` in three jobs (target, respond, settle): the plan's Allowed paths and the
   pull request come from a trusted job of the Caller's, and the reusable's jobs
   are granted no more than they ask for;
 - the run is named by the Claim nonce, so the engine can cancel it;
@@ -77,7 +77,7 @@ def test_the_callers_wrap_the_reusable_in_two_jobs_with_the_factory_input() -> N
     offered = triggers(reusable)["workflow_call"]
     for path, uses in expected.items():
         doc = load(path)
-        assert list(doc["jobs"]) == ["target", "respond"], path.name
+        assert list(doc["jobs"]) == ["target", "respond", "settle"], path.name
         respond = doc["jobs"]["respond"]
         assert respond["uses"] == uses, path.name
         assert respond["needs"] == "target"
@@ -88,15 +88,14 @@ def test_the_callers_wrap_the_reusable_in_two_jobs_with_the_factory_input() -> N
         assert with_["pr_number"] == "${{ needs.target.outputs.pr_number }}"
         assert with_["factory_findings"] == "${{ needs.target.outputs.findings }}"
         assert with_["allowed_paths"] == "${{ needs.target.outputs.allowed_paths }}"
-        assert with_["factory_issue"] == "${{ inputs.issue }}"
         # The Factory hands nothing off and has no Allowlist or auto mode of its own.
         assert "response_mode" not in with_ and "allowlist_actors" not in with_, path.name
         assert "ci_workflow" not in with_, "the App's push starts CI on its own"
-        assert with_["app_id"] == "${{ vars.AGENT_KIT_APP_ID || '' }}"
+        # The reusable never sees the App: the Caller's settle job pushes.
+        assert "app_id" not in with_ and "app_private_key" not in respond["secrets"]
         # Only inputs and secrets the reusable offers.
         assert set(with_) <= set(offered["inputs"]), set(with_) - set(offered["inputs"])
         assert set(respond["secrets"]) <= set(offered["secrets"])
-        assert respond["secrets"]["app_private_key"] == "${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}"
         # The reusable's jobs request exactly this, and the Caller grants no more.
         assert respond["permissions"] == reusable["permissions"], path.name
         assert respond["permissions"] == {
@@ -116,7 +115,7 @@ def test_the_target_job_holds_reads_only_and_hands_over_the_plans_paths() -> Non
         assert set(target["outputs"]) == {"pr_number", "findings", "allowed_paths"}
         # No job of the Caller's but the reusable's holds a write.
         for name, job in doc["jobs"].items():
-            if name == "respond":
+            if name in ("respond", "settle"):
                 continue
             assert "write" not in job.get("permissions", {}).values(), (path.name, name)
         # The bundle is the default branch's, never the pull request's.
@@ -162,54 +161,83 @@ def test_the_reusable_shares_the_review_concurrency_group_and_takes_the_factory_
     inputs = triggers(reusable)["workflow_call"]["inputs"]
     assert inputs["factory"]["type"] == "boolean" and inputs["factory"]["default"] is False
     assert inputs["factory_findings"]["default"] == "blocking"
-    assert inputs["allowed_paths"]["default"] == "" and inputs["factory_issue"]["default"] == ""
-    for name in ("factory", "factory_findings", "allowed_paths", "factory_issue"):
+    assert inputs["allowed_paths"]["default"] == ""
+    for name in ("factory", "factory_findings", "allowed_paths"):
         assert inputs[name]["required"] is False, name
 
 
-def test_publish_checks_the_paths_before_the_token_is_minted_and_keeps_the_job_token_for_replies() -> None:
+def test_the_reusable_checks_the_paths_and_hands_the_round_over_without_pushing() -> None:
     publish = reusable_jobs()["publish"]
     names = [s.get("name") for s in publish["steps"]]
     check = "Check the round against the plan's Allowed paths (Factory)"
-    mint = "Mint the GitHub App token"
-    assert names.index(check) < names.index(mint)
     fcheck = step(publish, check)
     assert fcheck["if"].endswith("inputs.factory")
-    # Before any token exists: only the job token, and the Caller's paths as data.
     assert fcheck["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert "app-token" not in json.dumps(fcheck)
     assert "review-response-publish.mjs check" in fcheck["run"] and "${{" not in fcheck["run"]
-    # The App's key is read in the job that names the environment.
-    assert publish["environment"] == "${{ inputs.factory && 'factory-publish' || '' }}"
-    assert "Check the App key is present (Factory)" in names
-    # The note on the issue is the App token's, one grant more than the push.
-    assert step(publish, mint)["with"]["permission-issues"] == "${{ inputs.factory && 'write' || '' }}"
-    push = step(publish, "Validate and push the round's commits (Launcher)")
-    assert push["env"]["GH_TOKEN"] == "${{ steps.app-token.outputs.token || github.token }}"
-    assert push["env"]["APP_TOKEN"] == "${{ inputs.factory && steps.app-token.outputs.token || '' }}"
-    reply = step(publish, "Reply on findings and resolve the fixed ones")
-    assert reply["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert "APP_TOKEN" not in reply["env"]
-    # The publish job gains no permission for the Factory.
+    # The shared reusable keeps its permissions, its job list and its environment.
     assert publish["permissions"] == {"contents": "write", "pull-requests": "write", "actions": "write"}
-    # No App, or one that cannot mint, refuses the round: no result-only check, no replies.
-    assert "!inputs.factory" in step(publish, "Check the result without a push")["if"]
-    assert "steps.fkey.outcome == 'failure'" in step(publish, "Say the round's result was not published")["if"]
-    assert (
-        "inputs.factory && steps.app-token.outcome == 'failure'"
-        in step(publish, "Say the round's result was not published")["if"]
-    )
-    # A failed check is said on the pull request, not silently skipped.
+    assert "environment" not in publish and list(reusable_jobs()) == ["gate", "launch", "publish"]
+    # It only checks the result in Factory mode, and the Caller's job replies.
+    push = step(publish, "Validate and push the round's commits (Launcher)")
+    assert "ARGS+=(--no-push true)" in push["run"]
+    assert "!inputs.factory" in step(publish, "Reply on findings and resolve the fixed ones")["if"]
+    assert publish["outputs"]["round_ready"] == "${{ steps.lpush.outcome == 'success' && inputs.factory }}"
+    outputs = triggers(load(REUSABLE))["workflow_call"]["outputs"]
+    assert set(outputs) == {"head_ref", "head_sha", "round_ready"}
+    assert names.index(check) < names.index("Validate and push the round's commits (Launcher)")
     unpublished = step(publish, "Say the round's result was not published")
     assert "steps.fcheck.outcome == 'failure'" in unpublished["if"]
 
 
-def test_the_gate_refuses_a_factory_round_without_the_app_and_takes_the_factorys_dispatch() -> None:
-    gate = reusable_jobs()["gate"]
-    settings = step(gate, "Check the GitHub App settings")
-    assert settings["env"]["FACTORY"] == "${{ inputs.factory }}"
-    assert "GitHub App missing" in settings["run"] and "AGENT_KIT_APP_ID" in settings["run"]
-    check = step(gate, "Gate")
+def test_the_settle_job_writes_the_note_before_the_push_and_replies_after() -> None:
+    for path in (BLUEPRINT, DOGFOOD):
+        settle = load(path)["jobs"]["settle"]
+        assert settle["environment"] == "factory-publish"
+        assert settle["permissions"] == {"contents": "write", "issues": "write", "pull-requests": "write"}
+        assert "needs.respond.outputs.round_ready == 'true'" in settle["if"]
+        assert "AGENT_KIT_FACTORY_ENABLED == 'true'" in settle["if"]
+        names = [s.get("name") for s in settle["steps"]]
+        order = [
+            "Check the round against the plan's Allowed paths",
+            "Check the App key is present",
+            "Mint the GitHub App token",
+            "Rebuild the Work list from the open threads",
+            "Leave the head note and push the round's commits",
+            "Reply on findings and resolve the fixed ones",
+        ]
+        assert [n for n in names if n in order] == order, path.name
+        # Trusted code only: the default branch, never the pull request's.
+        assert settle["steps"][0]["with"]["ref"] == "${{ github.event.repository.default_branch }}"
+        assert settle["steps"][0]["with"]["persist-credentials"] is False
+        mint = step(settle, "Mint the GitHub App token")
+        assert mint["with"] == {
+            "client-id": "${{ vars.AGENT_KIT_APP_ID }}",
+            "private-key": "${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}",
+            "permission-contents": "write",
+        }
+        # The note and every read are the job token's, the engine's; the App's token is the push's alone.
+        push = step(settle, "Leave the head note and push the round's commits")
+        assert push["env"]["GH_TOKEN"] == "${{ github.token }}"
+        assert push["env"]["APP_TOKEN"] == "${{ steps.app-token.outputs.token }}"
+        assert "--factory true" in push["run"] and "${{" not in push["run"]
+        reply = step(settle, "Reply on findings and resolve the fixed ones")
+        assert reply["env"]["GH_TOKEN"] == "${{ github.token }}" and "APP_TOKEN" not in reply["env"]
+        assert reply["env"]["ROUND"] == "${{ steps.push.outputs.round }}"
+        assert step(settle, "Say the round was not published")["if"] == "failure()"
+        # The key is read in the job that names the environment, and nowhere else.
+        assert "secrets.AGENT_KIT_APP_PRIVATE_KEY" not in json.dumps(load(path)["jobs"]["respond"])
+
+
+def test_the_target_job_refuses_a_round_without_the_app() -> None:
+    for path in (BLUEPRINT, DOGFOOD):
+        refuse = step(load(path)["jobs"]["target"], "Check the Factory's App is set up")
+        assert refuse["env"]["HAS_APP_ID"] == "${{ vars.AGENT_KIT_APP_ID != '' }}"
+        assert "AGENT_KIT_APP_ID" in refuse["run"] and "factory-publish" in refuse["run"]
+        assert "agent-kit factory setup" in refuse["run"]
+
+
+def test_the_gate_takes_the_factorys_dispatch() -> None:
+    check = step(reusable_jobs()["gate"], "Gate")
     assert check["env"]["FACTORY"] == "${{ inputs.factory }}"
     # Auto mode's own two limits do not apply to a Factory round.
     assert '[ "$FACTORY" != true ] && [ "$MODE" != "auto" ]' in check["run"]
