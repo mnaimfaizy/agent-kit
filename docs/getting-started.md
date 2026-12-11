@@ -294,7 +294,7 @@ jobs:
       - run: npx --yes @mnaimfaizy/agent-kit@1.0.0-beta.20 doctor --ci
 ```
 
-Pin the CLI version as you pin actions, and bump it with the tag. A CLI checks any tag from `v1.0.0-alpha.11` up to its own release; a tag whose `kit-owned-paths.txt` starts with a `format-2:` line (the first release after `1.0.0-beta.20`) needs a CLI from that release or later, and an older one refuses it, quoting that line. Tags before `v1.0.0-alpha.11` have no `kit-owned-paths.txt`, and the CLI refuses them: follow that tag's own `docs/adopt.md` instead.
+Pin the CLI version as you pin actions, and bump it with the tag. A CLI checks any tag from `v1.0.0-alpha.11` up to its own release; a tag whose `kit-owned-paths.txt` starts with a `format-N:` line (every tag from `v1.0.0-beta.19`, which starts with `format-3:`) needs a CLI that reads that format, and an older one refuses it, quoting that line. Tags before `v1.0.0-alpha.11` have no `kit-owned-paths.txt`, and the CLI refuses them: follow that tag's own `docs/adopt.md` instead. <!-- release:history -->
 
 ## The Factory (optional)
 
