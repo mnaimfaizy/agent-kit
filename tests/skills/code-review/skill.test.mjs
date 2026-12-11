@@ -1,8 +1,9 @@
 /**
  * Contract suite for SKILL.md: the Standards pass carries the Docs-impact
- * check (ADR 0010), with the Docs map lookup and the fallback search, and the
- * check stays generic, so a Consumer who copies the folder gets it with no
- * setup. It reads only SKILL.md: Consumers copy this folder verbatim.
+ * check, with the Docs map lookup and the fallback search, and the Comments
+ * check. Both stay generic, so a Consumer who copies the folder gets them with
+ * no setup. It reads only SKILL.md: Consumers copy this folder verbatim.
+ * See ADR 0010.
  */
 
 import assert from "node:assert/strict";
@@ -26,11 +27,15 @@ const section = (heading) => {
 };
 const flat = (text) => text.replace(/\s+/g, " ");
 const standards = () => flat(section("Standards pass"));
-const docsImpact = () => {
+const subsection = (heading) => {
   const text = section("Standards pass");
-  const start = text.indexOf("### Docs impact");
-  return start === -1 ? "" : flat(text.slice(start));
+  const start = text.indexOf(`### ${heading}\n`);
+  if (start === -1) return "";
+  const end = text.indexOf("\n### ", start);
+  return flat(end === -1 ? text.slice(start) : text.slice(start, end));
 };
+const docsImpact = () => subsection("Docs impact");
+const comments = () => subsection("Comments");
 
 test("the skill keeps its name, scope and three axis headings", () => {
   const frontmatter = /^---\n([\s\S]*?)\n---/.exec(skill)?.[1] ?? "";
@@ -79,6 +84,31 @@ test("with no Docs map, it searches the docs for the changed names", () => {
 
 test("history keeps old names, so it is skipped", () => {
   assert.match(docsImpact(), /changelog, release notes, ADRs/i);
+});
+
+test("code comments are not docs the check keeps in step", () => {
+  const text = docsImpact();
+  assert.match(text, /Comments in source code are not docs/);
+  assert.match(text, /an example file is a doc, comments included/);
+  assert.doesNotMatch(text, /comments meant for readers/);
+});
+
+test("an Avoidable comment the diff adds is a Standards finding", () => {
+  const text = comments();
+  assert.match(text, /each \*\*Avoidable comment\*\*/);
+  assert.match(text, /Standards finding/);
+  assert.match(text, /`path:line`/);
+  assert.match(text, /what the code already says/);
+  assert.match(text, /records history/);
+  assert.match(text, /repeats a doc page/);
+  assert.match(text, /\*\*Reason comment\*\*/);
+});
+
+test("the comment check holds a Consumer only to its own documented rules", () => {
+  const text = comments();
+  assert.match(text, /When the repository's documented rules limit code comments/);
+  assert.match(text, /each comment the diff adds that breaks them/);
+  assert.match(text, /Where they ask for Reason comments/);
 });
 
 test("it flags a hand-written list that copies a code constant without a Generated block", () => {

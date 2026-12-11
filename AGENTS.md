@@ -12,6 +12,10 @@ Open and update them only through the Kit-owned runner: [Opening a pull request]
 
 ## Agent skills
 
+### Code comments
+
+Write only Reason comments: [Code comments](CONTRIBUTING.md#code-comments).
+
 ### Issue tracker
 
 Issues live in GitHub Issues for `mnaimfaizy/agent-kit`, driven with the `gh` CLI. See `docs/agents/issue-tracker.md`.

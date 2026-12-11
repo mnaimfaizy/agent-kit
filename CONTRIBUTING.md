@@ -42,7 +42,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on eve
 
 `npm run demo:dashboards` renders every state of the Factory dashboard (`agent-kit factory dashboard`) and of the Orchestrate pages (the past-runs dashboard and the live run board) into `tmp/dashboard-demo/`, and prints the link to its `index.html`, which lists each scenario and what it shows. The pages come from the real code over the fixtures in `scripts/fixtures/dashboard-demo/`: the Factory's through `readModel()` with a fake tracker and canned `gh` answers, the Orchestrate's through `records.mjs derive`, `board` and `dashboard` over run folders. Nothing reaches GitHub or a Sink, and the clock is fixed, so the same fixtures always give the same pages. A board page's client script still ages its cards against your own clock, so an old fixture's board reads as stale in a browser.
 
-Change a dashboard, run the demo, and look. The coverage tests (`scripts/dashboard-demo-factory.test.mjs`, `scripts/dashboard-demo-orchestrate.test.mjs`) read the states from the code (the feed kinds, the Run Record's enums, the causes and step kinds, the board's states and columns, the date ranges, and more) and fail when a new one appears in no fixture: add a fixture, or extend one, for each new state. The Orchestrate fixtures are listed in [their README](scripts/fixtures/dashboard-demo/orchestrate/README.md); each Factory fixture says what it shows in its own `shows` field. The few states a fixture cannot reach (a Sink's records, the served board's controls) are listed, with the reason, in the header comment of each builder, `scripts/dashboard-demo/factory.mjs` and `scripts/dashboard-demo/orchestrate.mjs`.
+Change a dashboard, run the demo, and look. The coverage tests (`scripts/dashboard-demo-factory.test.mjs`, `scripts/dashboard-demo-orchestrate.test.mjs`) read the states from the code (the feed kinds, the Run Record's enums, the causes and step kinds, the board's states and columns, the date ranges, and more) and fail when a new one appears in no fixture: add a fixture, or extend one, for each new state. The Orchestrate fixtures are listed in [their README](scripts/fixtures/dashboard-demo/orchestrate/README.md); each Factory fixture says what it shows in its own `shows` field. The few states a fixture cannot reach (a Sink's records, the served board's controls) are listed, with the reason, in a comment in each builder, `scripts/dashboard-demo/factory.mjs` and `scripts/dashboard-demo/orchestrate.mjs`.
 
 ## Repository layout
 
@@ -72,6 +72,19 @@ Change a dashboard, run the demo, and look. The coverage tests (`scripts/dashboa
 | `scripts/comment-audit/`, `comment-audit.config.yml` | The comment detector and changed-lines gate (the `comment-audit` pre-commit hook and a CI step), and this repository's rules for it.                                                                                                                                                                                      |
 | `security/`                                          | This repository's own Threat pack (dogfood audit).                                                                                                                                                                                                                                                                        |
 | `.security/`, `security/deep-scan/`                  | This repository's own Scan recipe, and the test-only shims and fixtures it names (dogfood Deep scan).                                                                                                                                                                                                                     |
+
+## Code comments
+
+A code comment must be a [**Reason comment**](GLOSSARY.md#comment-audit): it says why the code is as it is, or names a constraint the code cannot express, and no doc page already holds it. Anything else is an **Avoidable comment**: leave it out.
+
+- No issue, pull request, ADR or spec numbers in comment prose. A file header may have one `See ADR NNNN` line.
+- No history: what the code used to do belongs in the commit message.
+- No copies of doc pages.
+- A file header is 8 lines or fewer.
+- No divider lines (`// -----`).
+- `@param {…}` types only on exported functions.
+
+The comment gate checks some of these on the lines you add or change, with the rules in [comment-audit.config.yml](comment-audit.config.yml); the others are for review. Its command is the "Comments, changed lines" row under [Checks](#checks).
 
 ## Contract tests
 
