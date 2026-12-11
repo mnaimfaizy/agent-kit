@@ -1,0 +1,175 @@
+// Contract for the config reader: file lookup, defaults, and named problems.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { CONFIG_FILES, readConfig, readLedger } from "./comment-audit/config.mjs";
+
+const repo = (files) => (path) => files[path] ?? null;
+const yaml = (...lines) => readConfig(repo({ "comment-audit.config.yml": lines.join("\n") }));
+
+const FULL = [
+  "# a comment",
+  "exclude:",
+  "  - docs/generated/**   # built",
+  "  - 'bundle.mjs'",
+  "ledger: kept.json",
+  "rules:",
+  "  references:",
+  "    severity: fail",
+  "  history:",
+  "    severity: warn",
+  "  header-length:",
+  "    severity: fail",
+  "    max_lines: 12",
+  "custom_rules:",
+  "- name: no-todo",
+  "  pattern: [TODO, FIXME]",
+  "  scope: inline",
+  "  message: File an issue.",
+  "  severity: fail",
+];
+
+describe("lookup", () => {
+  it("reads .yml, then .yaml, then .json", () => {
+    assert.deepEqual(CONFIG_FILES, [
+      "comment-audit.config.yml",
+      "comment-audit.config.yaml",
+      "comment-audit.config.json",
+    ]);
+    const json = JSON.stringify({ ledger: "from-json" });
+    const both = {
+      "comment-audit.config.yaml": "ledger: from-yaml",
+      "comment-audit.config.json": json,
+    };
+    assert.equal(readConfig(repo(both)).config.ledger, "from-yaml");
+    assert.equal(
+      readConfig(repo({ "comment-audit.config.json": json })).config.ledger,
+      "from-json",
+    );
+  });
+
+  it("switches every rule off when there is no file", () => {
+    const { path, config, problems } = readConfig(repo({}));
+    assert.equal(path, null);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(
+      Object.values(config.rules.builtin).map((rule) => rule.severity),
+      ["off", "off", "off", "off", "off"],
+    );
+    assert.deepEqual(config.rules.custom, []);
+  });
+});
+
+describe("keys", () => {
+  it("reads a full YAML config", () => {
+    const { config, problems } = yaml(...FULL);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(config.exclude, ["docs/generated/**", "bundle.mjs"]);
+    assert.equal(config.ledger, "kept.json");
+    assert.deepEqual(config.rules.builtin["header-length"], { severity: "fail", max_lines: 12 });
+    assert.equal(config.rules.builtin.history.severity, "warn");
+    const [rule] = config.rules.custom;
+    assert.equal(rule.name, "no-todo");
+    assert.equal(rule.scope, "inline");
+    assert.ok("a fixme here".match(rule.regex));
+  });
+
+  it("gives a missing key its default", () => {
+    const { config, problems } = yaml(
+      "rules:",
+      "  header-length:",
+      "    severity: fail",
+      "custom_rules:",
+      "  - name: x",
+      "    pattern: x",
+    );
+    assert.deepEqual(problems, []);
+    assert.deepEqual(config.exclude, []);
+    assert.equal(config.ledger, null);
+    assert.equal(config.rules.builtin["header-length"].max_lines, 8);
+    assert.equal(config.rules.builtin.references.severity, "off");
+    const [rule] = config.rules.custom;
+    assert.deepEqual(
+      [rule.scope, rule.severity, rule.message],
+      ["any", "warn", 'matches the "x" rule'],
+    );
+  });
+});
+
+describe("a bad config", () => {
+  const cases = [
+    ["an unknown key", ["exclude: []", "rulez:"], /line 2: unknown key `rulez`/],
+    ["an unknown rule", ["rules:", "  dividers:"], /line 2: unknown key `rules\.dividers`/],
+    [
+      "an unknown severity",
+      ["rules:", "  divider:", "    severity: error"],
+      /line 3: `rules\.divider\.severity` must be off, warn or fail/,
+    ],
+    [
+      "a failing restates-name",
+      ["rules:", "  restates-name:", "    severity: fail"],
+      /line 3: `rules\.restates-name\.severity` must be off or warn/,
+    ],
+    [
+      "a cap that is no number",
+      ["rules:", "  header-length:", "    max_lines: eight"],
+      /line 3: `rules\.header-length\.max_lines` must be a whole number/,
+    ],
+    ["a rule with no mapping", ["rules:", "  divider: fail"], /line 2: `rules\.divider` must be/],
+    ["an exclude that is no list", ["exclude: docs/**"], /line 1: `exclude` must be a list/],
+    ["a custom rule with no pattern", ["custom_rules:", "  - name: x"], /line 2: .*`pattern`/],
+    [
+      "a broken regular expression",
+      ["custom_rules:", "  - name: x", "    pattern: '/(/'"],
+      /line 3: `custom_rules\[0\]\.pattern` is not a valid regular expression/,
+    ],
+    [
+      "an unknown scope",
+      ["custom_rules:", "  - name: x", "    pattern: x", "    scope: body"],
+      /line 4: `custom_rules\[0\]\.scope` must be header, doc, inline or any/,
+    ],
+    ["a tab", ["rules:", "\tdivider:"], /line 2: indented with a tab/],
+    ["a duplicate key", ["ledger: a", "ledger: b"], /line 2: duplicate key `ledger`/],
+    ["a flow mapping", ["rules: {}"], /line 1: .*outside the YAML subset/],
+    ["a line that is no key", ["rules"], /line 1: expected `key: value`/],
+  ];
+  for (const [what, lines, expected] of cases) {
+    it(`names ${what} with its line`, () => {
+      const { problems } = yaml(...lines);
+      assert.match(problems.join("\n"), expected);
+    });
+  }
+
+  it("names invalid JSON", () => {
+    const { problems } = readConfig(repo({ "comment-audit.config.json": "{" }));
+    assert.match(problems[0], /not valid JSON/);
+  });
+
+  it("names a bad value in JSON by its line", () => {
+    const text = '{\n  "rules": {\n    "divider": { "severity": "loud" }\n  }\n}';
+    const { problems } = readConfig(repo({ "comment-audit.config.json": text }));
+    assert.match(problems[0], /line 3: `rules\.divider\.severity`/);
+  });
+});
+
+describe("the ledger file", () => {
+  const entry = { path: "a.mjs", fingerprint: "0123456789abcdef", reason: "why" };
+
+  it("is empty when no ledger is set or the file is not there yet", () => {
+    assert.deepEqual(readLedger(null, repo({})), { entries: [], problems: [] });
+    assert.deepEqual(readLedger("kept.json", repo({})), { entries: [], problems: [] });
+  });
+
+  it("reads its entries", () => {
+    const text = JSON.stringify({ entries: [entry] });
+    assert.deepEqual(readLedger("kept.json", repo({ "kept.json": text })).entries, [entry]);
+  });
+
+  it("names a broken ledger", () => {
+    for (const text of ["{", "[]", '{"entries":[{"path":"a.mjs"}]}']) {
+      const { problems } = readLedger("kept.json", repo({ "kept.json": text }));
+      assert.match(problems[0], /^kept\.json: /);
+    }
+  });
+});
