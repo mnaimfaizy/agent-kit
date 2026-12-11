@@ -63,7 +63,7 @@ function split(files) {
   return parts;
 }
 
-/** The files an open part's ticket names, or null when its body no longer says. */
+/** The files an open part's ticket names, or null when its body does not say. */
 function coveredBy(issue) {
   const encoded = MARKER.exec(issue.body ?? "")?.[1];
   try {
