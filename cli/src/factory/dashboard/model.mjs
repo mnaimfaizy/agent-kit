@@ -84,12 +84,17 @@ export function dashboardOf(read, { repo, now }) {
               now,
             }),
           },
-          specs: specsPanelOf({
-            parents: specParentsOf(tracker.issues, (login) =>
-              Object.values(read.identities).some((id) => id && bare(id) === bare(login)),
-            ),
-            read: read.specs ?? {},
-          }),
+          // Only a read that asked for the specs has this panel, as with the analytics.
+          ...(read.specs
+            ? {
+                specs: specsPanelOf({
+                  parents: specParentsOf(tracker.issues, (login) =>
+                    Object.values(read.identities).some((id) => id && bare(id) === bare(login)),
+                  ),
+                  read: read.specs,
+                }),
+              }
+            : {}),
           ...(read.analytics ? { analytics: read.analytics } : {}),
           running: {
             claims: withRun,
