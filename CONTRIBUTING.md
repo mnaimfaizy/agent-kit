@@ -81,9 +81,10 @@ A code comment must be a [**Reason comment**](GLOSSARY.md#comment-audit): it say
 - No history: what the code used to do belongs in the commit message.
 - No copies of doc pages.
 - A file header is 8 lines or fewer.
+- No divider lines (`// -----`).
 - `@param {…}` types only on exported functions.
 
-The comment gate checks some of these on the lines you add or change; the others are for review. The "Comments, changed lines" row under [Checks](#checks) has its command and its config.
+The comment gate checks some of these on the lines you add or change, with the rules in [comment-audit.config.yml](comment-audit.config.yml); the others are for review. Its command is the "Comments, changed lines" row under [Checks](#checks).
 
 ## Contract tests
 
