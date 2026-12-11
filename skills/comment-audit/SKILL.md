@@ -70,6 +70,14 @@ node "<skill>/gate.mjs" --staged
 
 `--staged` suits a pre-commit hook; `--base origin/main` suits CI, with the full history checked out. A hook or CI step needs the skill's folder inside the repository.
 
+## Tickets
+
+`tickets.mjs` runs the audit and opens one GitHub issue per area, at most `max_tickets_per_run` of them, skipping an area whose ticket is open. It needs `gh`, signed in as GitHub Actions: it is for a scheduled workflow, since it looks for the issues that bot opened.
+
+```bash
+node "<skill>/tickets.mjs" --needs-triage-label needs-triage
+```
+
 ## Suggested rules
 
 The audit lists built-in rules that are off with what they would flag, and comment openings that repeat (`TODO`, `HACK:`). Offer them to the user; [ADAPTER.md](ADAPTER.md) shows how to write each one.

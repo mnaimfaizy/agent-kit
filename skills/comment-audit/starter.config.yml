@@ -8,6 +8,9 @@ exclude: []
 # Comments someone reviewed and kept.
 ledger: comment-audit.ledger.json
 
+# The most tickets one run of the weekly audit opens.
+max_tickets_per_run: 5
+
 rules:
   # Issue, ADR and spec numbers inside comments.
   references:
