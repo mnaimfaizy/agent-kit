@@ -35,7 +35,7 @@ import { parseRefusal } from "../checks/refusal.mjs";
 export const RELEASE_VERSION = 1;
 
 /** The Stages that write one. */
-export const RELEASE_STAGES = Object.freeze(["plan", "build", "review", "qa", "security"]);
+export const RELEASE_STAGES = Object.freeze("plan build review qa security resolve".split(" "));
 
 /** What a run ended as: a result (`done`), a failure, or a fired limit. */
 export const OUTCOMES = Object.freeze([

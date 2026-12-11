@@ -74,6 +74,18 @@ export function renderText(report) {
     "",
   );
 
+  const countLine = (label, c) => {
+    const byTier = Object.entries(c.tiers)
+      .filter(([, n]) => n.total)
+      .map(([tier, n]) => `${tier} ${n.total}`);
+    return `${label}: ${c.total}, on ${c.tasks} of ${report.overall.terminal} terminal tasks${byTier.length ? ` (${byTier.join(", ")})` : ""}.`;
+  };
+  out.push(
+    countLine("Conflicts", report.conflicts),
+    countLine("Resolutions", report.resolutions),
+    "",
+  );
+
   const r = report.rollout;
   if (r.problems?.length) {
     out.push(`Rollout phase: unknown (${r.problems.join("; ")}).`);

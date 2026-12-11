@@ -4,13 +4,13 @@ The Factory's load is bounded and its builds never collide. The [sweep](dispatch
 
 ## Slots: `max_running`
 
-`max_running` (default 3, in `.github/factory/config.json`) caps how many Stages run at once. A task in `factory:planning`, `factory:building`, `factory:reviewing` or `factory:checking` holds one slot, whichever Stage its Claim is for; a task with `factory:paused` holds none. A sweep takes a new Claim only while a slot is free, and counts each Claim it writes, so one sweep never goes past the cap.
+`max_running` (default 3, in `.github/factory/config.json`) caps how many Stages run at once. A task in `factory:planning`, `factory:building`, `factory:reviewing`, `factory:checking` or [`factory:resolving`](resolve.md) holds one slot, whichever Stage its Claim is for; a task with `factory:paused` holds none. A sweep takes a new Claim only while a slot is free, and counts each Claim it writes, so one sweep never goes past the cap.
 
 Queued tasks are taken **oldest `factory:queued` first**: by the time of the latest event that added the label, read from the issue's timeline, so a restart counts from the restart. Two queued at the same moment go lowest number first, and a task whose queue time is not in the read goes after those that have one. A task that cannot start (blocked, or one whose Stage does not fit the [Daily cap](budget.md)) does not hold up the next.
 
 ## Path overlap
 
-`factory:planned` moves to `factory:building` only when no task in `factory:building`, `factory:reviewing`, `factory:checking` or `factory:ready-to-merge` has overlapping Allowed paths. Each task's Allowed paths are those of its newest valid Plan header. Overlap is conservative: **two paths overlap when the literal part of one, the text before its first wildcard (`*`, `?`, `[`, `{`), is a prefix of the other's.**
+`factory:planned` moves to `factory:building` only when no task in `factory:building`, `factory:reviewing`, `factory:checking`, `factory:resolving` or `factory:ready-to-merge` has overlapping Allowed paths. Each task's Allowed paths are those of its newest valid Plan header. Overlap is conservative: **two paths overlap when the literal part of one, the text before its first wildcard (`*`, `?`, `[`, `{`), is a prefix of the other's.**
 
 | One task       | The other         | Overlap                        |
 | -------------- | ----------------- | ------------------------------ |

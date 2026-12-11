@@ -35,6 +35,14 @@ import { createFactoryBuild, limitFlagsOf } from "../build/factory.mjs";
 import { runIdOf } from "../records/engine-record.mjs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
+import {
+  runResolveCheck,
+  runResolveFailed,
+  runResolvePrepare,
+  runResolvePush,
+  runResolveTarget,
+} from "../build/resolve.mjs";
+import { RESOLVE_TRUSTED_READS, createResolveStage } from "../engine/resolve.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
 import { runQaCheck, runQaStart, runQaTarget } from "../qa/command.mjs";
 import {
@@ -85,6 +93,11 @@ export const COMMANDS = Object.freeze({
   securityTarget: runSecurityTarget,
   securityStart: runSecurityStart,
   securityCheck: runSecurityCheck,
+  resolveTarget: runResolveTarget,
+  resolvePrepare: runResolvePrepare,
+  resolveCheck: runResolveCheck,
+  resolvePush: runResolvePush,
+  resolveFailed: runResolveFailed,
 });
 
 export { limitFlagsOf };
@@ -95,8 +108,8 @@ const HEADER_PROMPT = ".github/agent-factory/planner-header-prompt.md";
  * Every Kit-owned path the engine reads through `ctx.readTrusted`: each is read from the default
  * branch's remote head, so it must be merged there. `init --factory --engine orchestrate` writes
  * them all (they are under the Kit-owned paths `.github/agent-pipeline/`, `.github/agent-factory/`,
- * `.github/security-audit/`, `.agents/skills/security-audit/`, `.agents/skills/code-review/` and
- * `.github/agent-runtime/`). The Consumer's Threat pack
+ * `.github/security-audit/`, `.agents/skills/security-audit/`, `.agents/skills/code-review/`,
+ * `.agents/skills/resolve-merge-conflicts/` and `.github/agent-runtime/`). The Consumer's Threat pack
  * (`THREAT_MODEL`, `FINDINGS_LEDGER`) is read the same way but is the Consumer's own, so it is not here.
  */
 export const TRUSTED_READS = Object.freeze([
@@ -104,6 +117,7 @@ export const TRUSTED_READS = Object.freeze([
   HEADER_PROMPT,
   ...AUDIT_TRUSTED_READS,
   ...REVIEW_TRUSTED_READS,
+  ...RESOLVE_TRUSTED_READS,
 ]);
 
 /** One bundle command, run in this process: its exit code, its `key=value` outputs, its lines. */
@@ -897,5 +911,6 @@ export function createPipelines(overrides = {}, { factory = false, pumpMs } = {}
     qa: checked("qa", { target: c.qaTarget, start: c.qaStart, check: c.qaCheck }, c),
     review: (ctx) => review(ctx, c),
     security: (ctx) => security(ctx, c),
+    resolve: createResolveStage({ commands: c, step, release, onHead }),
   };
 }

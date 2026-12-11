@@ -1,0 +1,12 @@
+{
+  "note": "a conflicted head on an engine with no resolve Stage holds",
+  "facts": {
+    "behind": true,
+    "conflict": true,
+    "resolves": false
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["conflicts with the base"]
+  }
+}

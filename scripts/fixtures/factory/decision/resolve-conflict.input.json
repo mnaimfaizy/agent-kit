@@ -1,0 +1,36 @@
+{
+  "claim": "v7",
+  "result": {
+    "version": 1,
+    "result": "needs-decision",
+    "branch": "factory/7/attempt-1",
+    "base": "origin/main",
+    "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "questions": [
+      {
+        "question": "Which retry limit stays?",
+        "options": ["Keep the branch's 5 retries", "Keep the base's 3 retries"],
+        "evidence": {
+          "branch": [
+            {
+              "path": "src/retry.js",
+              "quote": "const RETRIES = 5;"
+            }
+          ],
+          "base": [
+            {
+              "path": "src/retry.js",
+              "quote": "// Capped for the rate limit\nconst RETRIES = 3;"
+            }
+          ]
+        },
+        "recommendation": {
+          "option": 2,
+          "why": "the base's comment names a rate limit."
+        }
+      }
+    ]
+  }
+}

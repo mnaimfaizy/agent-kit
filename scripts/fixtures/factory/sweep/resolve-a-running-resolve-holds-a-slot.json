@@ -1,0 +1,56 @@
+{
+  "note": "A live resolve Claim holds one of max_running, so no plan starts.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_running": 1
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:resolving"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+            "createdAt": "2026-12-01T07:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=conflict head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nnoted"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v7 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS",
+            "mergeable": false,
+            "baseTip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      },
+      {
+        "number": 8,
+        "title": "Issue 8",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [],
+        "pulls": []
+      }
+    ],
+    "statuses": {}
+  },
+  "expect": []
+}

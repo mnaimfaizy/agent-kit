@@ -9,7 +9,7 @@
 export const OPERATIONS = Object.freeze({
   "read-state": {
     implemented: true,
-    does: "Every open issue carrying a factory:* state label, with labels, the label timeline, comments (and who last edited each) and linked pull requests.",
+    does: "Every open issue carrying a factory:* state label, with labels, the label timeline, comments (and who last edited each) and linked pull requests (each with whether it merges cleanly and its base tip).",
     github: "One GraphQL query, one aliased `issues(labels:)` field per state; then head statuses.",
   },
   "read-head-statuses": {

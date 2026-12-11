@@ -960,3 +960,82 @@ test("a red pull request of an earlier Attempt, left open while the rebuild runs
   );
   assert.deepEqual(tracker.state.get(7).labels, ["factory:building"], "attempt 2 still builds");
 });
+
+const CONFLICT_HEAD = "a".repeat(40);
+const BASE_TIP = "b".repeat(40);
+const conflictedTask = () => [
+  {
+    number: 7,
+    labels: ["factory:checking"],
+    comments: [
+      {
+        id: 1,
+        author: BOT,
+        body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+      },
+    ],
+    pulls: [
+      {
+        number: 9,
+        state: "OPEN",
+        branch: "factory/7/attempt-1",
+        head: CONFLICT_HEAD,
+        ci: "SUCCESS",
+        mergeable: false,
+        baseTip: BASE_TIP,
+      },
+    ],
+  },
+];
+const sweepLogged = (tracker, engine, lines) =>
+  runSweep({
+    tracker,
+    engine,
+    config: {},
+    killSwitch: "true",
+    clock: () => NOW,
+    run: "1001",
+    nonce: (issue, attempt) => `n${issue}a${attempt}`,
+    log: (line) => lines.push(line),
+  });
+
+test("a conflicted head is noted once, with one conflict Run Event, and only the resolve Stage starts however often it is swept (#827, #832)", () => {
+  const tracker = fakeTracker(conflictedTask());
+  const engine = fakeEngine();
+  const lines = [];
+  sweepLogged(tracker, engine, lines);
+  sweepLogged(tracker, engine, lines);
+  const notes = tracker.state.get(7).comments.filter((c) => c.body.includes("reason=conflict"));
+  assert.equal(notes.length, 1);
+  assert.ok(
+    notes[0].body.startsWith(
+      `<!-- factory:note v=1 reason=conflict head=${CONFLICT_HEAD} base=${BASE_TIP} -->`,
+    ),
+  );
+  assert.deepEqual(
+    engine.started.map((s) => s.stage),
+    ["resolve"],
+  );
+  assert.deepEqual(
+    lines.filter((l) => l.startsWith("run-event: ")),
+    [
+      `run-event: {"at":"2026-12-02T10:00:00Z","kind":"conflict","actor":"factory","task":7,"pr":9,"head":"${CONFLICT_HEAD}","base":"${BASE_TIP}"}`,
+    ],
+  );
+});
+
+test("a conflict note that could not be posted writes no Run Event and is tried again (#827)", () => {
+  let fail = true;
+  const tracker = fakeTracker(conflictedTask(), {
+    failOn: (call) => fail && call[0] === "comment",
+  });
+  const lines = [];
+  sweepLogged(tracker, fakeEngine(), lines);
+  assert.deepEqual(
+    lines.filter((l) => l.startsWith("run-event: ")),
+    [],
+  );
+  fail = false;
+  sweepLogged(tracker, fakeEngine(), lines);
+  assert.equal(lines.filter((l) => l.startsWith("run-event: ")).length, 1);
+});

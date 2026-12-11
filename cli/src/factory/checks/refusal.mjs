@@ -147,6 +147,7 @@ function harnessVariables(workflow, stage) {
     plan: "AGENT_KIT_PLAN_HARNESS",
     build: workflow ? "AGENT_KIT_IMPLEMENT_HARNESS" : "AGENT_KIT_BUILD_HARNESS",
     review: "AGENT_KIT_REVIEW_HARNESS",
+    resolve: "AGENT_KIT_RESOLVE_HARNESS",
   }[stage];
   return own
     ? `\`${own}\` or \`AGENT_KIT_HARNESS\``

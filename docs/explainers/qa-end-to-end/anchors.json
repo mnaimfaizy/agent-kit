@@ -181,7 +181,7 @@
       "file": "cli/src/factory/records/record.mjs",
       "start": "qa: \"factory/qa\","
     },
-    "cli/src/factory/report/facts.mjs:32": {
+    "cli/src/factory/report/facts.mjs:33": {
       "file": "cli/src/factory/report/facts.mjs",
       "start": "const STAGE_CHECKS = Object.freeze([\"factory/review\", \"factory/qa\", \"factory/security\"]);"
     },
@@ -283,7 +283,7 @@
       "file": "docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md",
       "start": "- Every task passes `checking` on QA, and a task whose plan or diff asks for QA is held for a person at the merge gate. Agent-kit's gate holds a merge for a person today anyway; the rule narrows what needs one once a Consumer sets `qa.app_paths`. A new Consumer starts with `[\"**\"]`, so every report is held until the maintainers narrow it."
     },
-    "examples/factory/factory-config.json:16": {
+    "examples/factory/factory-config.json:18": {
       "file": "examples/factory/factory-config.json",
       "start": "\"qa\": { \"app_paths\": [\"**\"] },"
     },

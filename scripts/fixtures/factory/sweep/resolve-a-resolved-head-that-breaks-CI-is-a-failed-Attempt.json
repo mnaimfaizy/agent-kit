@@ -1,0 +1,71 @@
+{
+  "note": "CI fails on the resolved head: one failed Attempt, and the task is built again.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:resolving"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+            "createdAt": "2026-12-01T07:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=conflict head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nnoted"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v7 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:resolved v=1 claim=v7 from=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa head=cccccccccccccccccccccccccccccccccccccccc base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nresolved"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "cccccccccccccccccccccccccccccccccccccccc",
+            "ci": "FAILURE",
+            "mergeable": true,
+            "baseTip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      }
+    ],
+    "statuses": {}
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:ci-failed v=1 head=cccccccccccccccccccccccccccccccccccccccc -->\nCI failed on pull request #9, so this build Attempt failed. The failed checks could not be read.\nIts checks are on pull request #9."
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 3,
+      "reason": "failed"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "resolving",
+      "to": "planned",
+      "reason": "ci-failed"
+    }
+  ]
+}

@@ -238,3 +238,40 @@ export function checkOutbox(entries, ctx) {
   });
   return { accepted, refused };
 }
+
+/** The resolve Stage's two kinds, with the keys of each, and the check's ending each needs. */
+const RESOLVE_ENTRIES = {
+  push: { keys: ["kind", "bundle", "base", "branch"], ending: "ok" },
+  decision: { keys: ["kind"], ending: "question" },
+};
+
+/**
+ * The resolve Stage's one Outbox entry: a `push` of the merge, or the `decision` of a resolver
+ * that asks a person. `ending` is what resolve-check (build/resolve.mjs) made of the bundle and
+ * the result, read as git objects: `ok` only for one merge commit of the base into the head,
+ * inside the Allowed paths; `question` only for a result that is a Decision Request.
+ * @param {unknown} entry
+ * @param {{ issue: number, branch: string, head: string, ending?: string }} state the task, its
+ *   pull request's branch and the head the Stage set out to resolve
+ * @returns {{ ok: true } | { ok: false, reason: string }}
+ */
+export function checkResolveEntry(entry, { issue, branch, head, ending }) {
+  const refuse = (reason) => ({ ok: false, reason });
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry))
+    return refuse("an entry is an object");
+  if (!Object.hasOwn(RESOLVE_ENTRIES, entry.kind))
+    return refuse("a resolve entry is a push or decision");
+  const shape = RESOLVE_ENTRIES[entry.kind];
+  const stray = Object.keys(entry).find((k) => !shape.keys.includes(k));
+  if (stray !== undefined)
+    return refuse(`${entry.kind} has no key ${JSON.stringify(stray.slice(0, 40))}`);
+  if (entry.kind === "push") {
+    const attempt = new RegExp(`^factory/${Number(issue)}/attempt-[1-9][0-9]*$`);
+    if (entry.branch !== branch || !attempt.test(branch))
+      return refuse("a push reaches the task's attempt branch only");
+    if (entry.base !== head) return refuse("base is not the head this Stage resolved");
+    if (!safeRelative(entry.bundle))
+      return refuse("the bundle is a relative path inside the outbox");
+  }
+  return ending === shape.ending ? { ok: true } : refuse("the resolution did not pass the checks");
+}

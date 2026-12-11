@@ -142,7 +142,7 @@ The check also fails, naming the page, on an unknown fact name, a mistyped marke
 
 ## Dogfood flows
 
-`dogfood-security-audit.yml`, `dogfood-agent-pipeline.yml` and `dogfood-review-response.yml` run this repository's own reusable workflows from the same commit (`uses: ./…`), so changes are exercised before they are tagged. All three stay off until you enable them.
+`dogfood-security-audit.yml`, `dogfood-agent-pipeline.yml`, `dogfood-review-response.yml` and `dogfood-resolve-conflicts.yml` run this repository's own reusable workflows from the same commit (`uses: ./…`), so changes are exercised before they are tagged. All four stay off until you enable them.
 
 One-time setup:
 
@@ -169,6 +169,12 @@ gh label create "agent:address-review" --color FBCA04 --description "Agent-kit: 
 
 <!-- /generated:trigger-labels -->
 
+Conflict resolution has its own label, and also needs your GitHub App (the variable `AGENT_KIT_APP_ID` and the secret `AGENT_KIT_APP_PRIVATE_KEY`) and `AGENT_KIT_RESOLVE_ENABLED` set to `true`:
+
+```bash
+gh label create "agent:resolve-conflicts" --color D93F0B --description "Agent-kit: resolve this PR's merge conflicts"
+```
+
 The dogfood audit also runs on a pull request when it gets `agent:audit`, a label only this repository uses ([dogfood-security-audit.yml](.github/workflows/dogfood-security-audit.yml)):
 
 ```bash
@@ -188,7 +194,7 @@ gh variable set AGENT_KIT_REVIEW_RESPONSE_ENABLED --body true
 # AGENT_KIT_HARNESS, AGENT_KIT_MODEL and AGENT_KIT_EFFORT (unset: claude-code;
 # claude-opus-5-5, which the reusable workflow fills in; no --effort). A
 # per-Stage override is AGENT_KIT_<STAGE>_HARNESS, _MODEL or _EFFORT, with
-# PLAN, IMPLEMENT, REVIEW, REVIEW_RESPONSE or SECURITY_AUDIT. The harnesses
+# PLAN, IMPLEMENT, REVIEW, REVIEW_RESPONSE, SECURITY_AUDIT or RESOLVE. The harnesses
 # each Stage runs on: docs/harnesses.md#which-harness-runs-each-stage.
 # AGENT_KIT_<STAGE>_ENABLED=false turns one Agent flow Stage off.
 # Another harness needs its provider's key, and no Claude model in that
@@ -224,7 +230,7 @@ The dogfood Review response refuses many of this repository's pull requests, by 
 - Files named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, `.claude.json` or `.gitmodules`, at any depth.
 - Anything under `.claude/`, `.agents/skills/` or `.husky/`, at any depth.
 - Anything under `.github/agent-runtime/`, from the repository root.
-- Every Kit-owned path, from the repository root: `.agents/skills/code-review/`, `.agents/skills/security-audit/`, `.agents/skills/security-finding-triage/`, `.agents/skills/security-response/`, `.agents/skills/explainer/`, `.agents/skills/instruction-drift-audit/`, `.agents/skills/comment-audit/`, `.agents/skills/qa-plan/`, `.agents/skills/manual-qa/`, `.agents/skills/plain-prose/`, `.agents/skills/orchestrate/`, `.agents/skills/address-pr-review/`, `.github/agent-runtime/`, `.github/agent-pipeline/`, `.github/security-audit/`, `.github/agent-review-response/` and `.github/agent-factory/`.
+- Every Kit-owned path, from the repository root: `.agents/skills/code-review/`, `.agents/skills/security-audit/`, `.agents/skills/security-finding-triage/`, `.agents/skills/security-response/`, `.agents/skills/explainer/`, `.agents/skills/instruction-drift-audit/`, `.agents/skills/comment-audit/`, `.agents/skills/qa-plan/`, `.agents/skills/manual-qa/`, `.agents/skills/plain-prose/`, `.agents/skills/orchestrate/`, `.agents/skills/address-pr-review/`, `.agents/skills/resolve-merge-conflicts/`, `.github/agent-runtime/`, `.github/agent-pipeline/`, `.github/security-audit/`, `.github/agent-review-response/` and `.github/agent-factory/`.
 
 <!-- /generated:review-response-protected-paths -->
 

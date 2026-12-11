@@ -1,0 +1,65 @@
+name: agent-resolve-conflicts
+
+# Conflict resolution: add the agent:resolve-conflicts label to a pull request
+# that conflicts with its base, and the kit merges the base into the branch or
+# asks you to choose. Setup and every input: docs/resolve-conflicts.md in the
+# Agent-kit tag you pin.
+
+on:
+  # `pull_request_target`, not `pull_request`: GitHub starts no `pull_request`
+  # run for a pull request that has merge conflicts. This file and the workflow
+  # it calls run from your default branch, forks are refused, and the pull
+  # request's code runs only in the kit's sandbox. Add no step that checks it out.
+  pull_request_target:
+    types: [labeled]
+
+# What agent-resolve-conflicts-reusable.yml's jobs request. No job's token can
+# write the repository; packages: read pulls a private sandbox_image from GHCR.
+permissions:
+  contents: read
+  pull-requests: write
+  packages: read
+
+jobs:
+  resolve:
+    if: github.event.label.name == 'agent:resolve-conflicts'
+    uses: mnaimfaizy/agent-kit/.github/workflows/agent-resolve-conflicts-reusable.yml@v1.0.0-beta.20
+    with:
+      kill_switch: ${{ vars.AGENT_KIT_RESOLVE_ENABLED != 'true' }}
+      harness: ${{ vars.AGENT_KIT_RESOLVE_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
+      model: ${{ vars.AGENT_KIT_RESOLVE_MODEL || vars.AGENT_KIT_MODEL || '' }}
+      effort: ${{ vars.AGENT_KIT_RESOLVE_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
+      # Who may start a run with the label. Empty means nobody.
+      allowlist_actors: '["your-github-login"]'
+      trigger_label: "agent:resolve-conflicts"
+      pr_number: ${{ format('{0}', github.event.pull_request.number) }}
+      app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}
+      # The checks the merged tree must pass before it is pushed. Code the job
+      # runs: never build it from issue or PR text.
+      verify_commands: |
+        # The resolver runs this block as one `bash` script, in a sandbox with
+        # no network, in a worktree holding the merge. setup's node_modules,
+        # .venv, venv and vendor folders are linked into it; build anything
+        # else here.
+        echo "Provide Consumer verify commands here (lint/tests/typecheck)."
+      # setup_commands installs your toolchain and dependencies before the
+      # network is cut, reaching only the hosts setup_registries names; see
+      # examples/setup-presets/. sandbox_image is glibc Linux with git, bash and
+      # Node.js 22 or later; empty is the kit's image.
+      # sandbox_image: "node:22-bookworm"
+      # setup_registries: |
+      #   registry.npmjs.org
+      # setup_commands: |
+      #   set -euo pipefail
+      #   npm ci
+      # Paths added to the kit-fixed protected list, one per line: a conflict in
+      # one is left to you, and a resolution never changes one.
+      # extra_protected_paths: |
+      #   deploy/
+    secrets:
+      claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+      openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+      gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+      cursor_api_key: ${{ secrets.CURSOR_API_KEY }}
+      app_private_key: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}

@@ -1,0 +1,42 @@
+{
+  "note": "The Kill switch off: a conflicted head gets no resolve.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "false",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:reviewing"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+            "createdAt": "2026-12-01T07:00:00Z"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS",
+            "mergeable": false,
+            "baseTip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      }
+    ],
+    "statuses": {}
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "code": "kill-switch-off",
+      "message": "AGENT_KIT_FACTORY_ENABLED is not exactly `true`: nothing is claimed or moved."
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "note": "a conflicted head of a high tier task is resolved",
+  "facts": {
+    "behind": true,
+    "conflict": true,
+    "plan": {
+      "risk": "high",
+      "allowed_paths": ["src/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "decision": "resolve",
+    "tier": "high"
+  }
+}

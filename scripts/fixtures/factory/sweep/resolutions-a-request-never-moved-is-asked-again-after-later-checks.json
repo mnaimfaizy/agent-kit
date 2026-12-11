@@ -1,0 +1,91 @@
+{
+  "note": "The move never landed and QA ran since: nobody answered, so the count stands and it asks again.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=conflict head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nnoted",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v3 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v4 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v5 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 6,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:decision-request v=1 attempt=3 -->\n<!-- factory:decision-context v=1 plan=1 kinds=resolutions -->\n## Decision Request: The Factory stopped after repeated conflict resolutions\n\nPull request #9 conflicts with its base again, and this task has had 3 resolutions, the limit (max_resolutions is 3). No resolve Stage started. The task is moved to factory:needs-decision so that it does not keep conflicting. To withdraw it, remove its factory label instead of answering.\n\n### Q1: Should the Factory keep resolving this task's conflicts?\n\n**Options:**\n\n1. Yes: queue the task and the conflict is resolved. The count of resolutions starts again.\n2. No: queue the task and the plan Stage runs again.\n\n**Evidence:**\n\n> Successful resolutions counted: 3. Pull request #9 conflicts at aaaaaaa.\n\n**Recommendation:** 1, unless the base has changed so much that the plan no longer fits.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 7,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=q7 stage=qa attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS",
+            "mergeable": false,
+            "baseTip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      }
+    ],
+    "statuses": {}
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "conflict-hold",
+      "message": "Pull request #9 conflicts with its base: no review, QA or security Stage starts on this head."
+    },
+    {
+      "type": "post-decision-request",
+      "issue": 7,
+      "body": "<!-- factory:decision-request v=1 attempt=3 -->\n<!-- factory:decision-context v=1 plan=1 kinds=resolutions -->\n## Decision Request: The Factory stopped after repeated conflict resolutions\n\nPull request #9 conflicts with its base again, and this task has had 3 resolutions, the limit (max_resolutions is 3). No resolve Stage started. The task is moved to factory:needs-decision so that it does not keep conflicting. To withdraw it, remove its factory label instead of answering.\n\n### Q1: Should the Factory keep resolving this task's conflicts?\n\n**Options:**\n\n1. Yes: queue the task and the conflict is resolved. The count of resolutions starts again.\n2. No: queue the task and the plan Stage runs again.\n\n**Evidence:**\n\n> Successful resolutions counted: 3. Pull request #9 conflicts at aaaaaaa.\n\n**Recommendation:** 1, unless the base has changed so much that the plan no longer fits.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "checking",
+      "to": "needs-decision",
+      "reason": "resolutions-exhausted"
+    }
+  ]
+}

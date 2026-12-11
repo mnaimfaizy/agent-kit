@@ -101,6 +101,7 @@ describe("what it holds for each built-in harness", () => {
       "plan",
       "implement",
       "review-response",
+      "resolve",
     ]);
   });
 

@@ -2,29 +2,19 @@
 // the Consumer's checkout (`node .github/agent-factory/sweep.mjs`). It adds
 // the one thing the other modules leave out, the process boundary: `gh` as an
 // argument array, never through a shell, and the plan Stage's result file.
-//
-// With no argument it runs one sweep. `open-pr` opens or updates a pull request
-// through the Kit-owned runner (cli/src/pull-request/command.mjs). `plan-publish ...` runs the plan Stage's
-// trusted step instead (agent-plan-reusable.yml's publish job, when its
-// `factory` input is on): see cli/src/factory/plan/command.mjs. `build-plan`,
-// `build-check` and `build-pr` are the build Stage's trusted steps
-// (agent-implement-reusable.yml, when its `factory` input is on): see
-// cli/src/factory/build/command.mjs. `review-target`, `review-start` and
-// `review-check` are the review Stage's trusted steps (the `factory-review`
-// Caller's own jobs): see cli/src/factory/review/command.mjs. `qa-target`,
-// `qa-start`, `qa-declare` and `qa-check` are the QA Stage's (the `factory-qa` Caller's own
-// jobs): see cli/src/factory/qa/command.mjs. `security-target`, `security-start`
-// and `security-check` are the security Stage's (the `factory-security` Caller's
-// own jobs): see cli/src/factory/security/command.mjs. `stage-limits` and
-// `stage-release` bound and measure every Stage run: see
-// cli/src/factory/claims/command.mjs. `merge-run` and `merge-record` are the merge
-// gate's two steps (the `factory-merge` Caller): see cli/src/factory/merge/command.mjs.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
 import { runBuildCheck, runBuildPlan, runBuildPr } from "../build/command.mjs";
+import {
+  runResolveCheck,
+  runResolveFailed,
+  runResolvePrepare,
+  runResolvePush,
+  runResolveTarget,
+} from "../build/resolve.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
@@ -92,6 +82,26 @@ const io = {
   err: (line) => process.stderr.write(`${line}\n`),
 };
 
+// With no argument it runs one sweep. `open-pr` opens or updates a pull request
+// through the Kit-owned runner (cli/src/pull-request/command.mjs). `plan-publish ...` runs the plan Stage's
+// trusted step instead (agent-plan-reusable.yml's publish job, when its
+// `factory` input is on): see cli/src/factory/plan/command.mjs. `build-plan`,
+// `build-check` and `build-pr` are the build Stage's trusted steps
+// (agent-implement-reusable.yml, when its `factory` input is on): see
+// cli/src/factory/build/command.mjs. `review-target`, `review-start` and
+// `review-check` are the review Stage's trusted steps (the `factory-review`
+// Caller's own jobs): see cli/src/factory/review/command.mjs. `qa-target`,
+// `qa-start`, `qa-declare` and `qa-check` are the QA Stage's (the `factory-qa` Caller's own
+// jobs): see cli/src/factory/qa/command.mjs. `security-target`, `security-start`
+// and `security-check` are the security Stage's (the `factory-security` Caller's
+// own jobs): see cli/src/factory/security/command.mjs. `resolve-target`,
+// `resolve-prepare`, `resolve-check`, `resolve-push` and `resolve-failed` are the
+// resolve Stage's (factory-resolve-reusable.yml): see
+// cli/src/factory/build/resolve.mjs. `stage-limits` and
+// `stage-release` bound and measure every Stage run: see
+// cli/src/factory/claims/command.mjs. `merge-run` and `merge-record` are the merge
+// gate's two steps (the `factory-merge` Caller): see cli/src/factory/merge/command.mjs.
+
 const [command, ...rest] = process.argv.slice(2);
 if (command === undefined) {
   process.exitCode = runFromEnvironment(io);
@@ -135,6 +145,36 @@ if (command === undefined) {
   process.exitCode = runSecurityFixMark({ ...io, args: rest });
 } else if (command === "security-suggest") {
   process.exitCode = runSecuritySuggest({ ...io, args: rest, git });
+} else if (command === "resolve-target") {
+  process.exitCode = runResolveTarget({
+    ...io,
+    args: rest,
+    writeFile: writeFileSync,
+    appendOutput,
+  });
+} else if (command === "resolve-prepare") {
+  const makeDir = (path) => mkdirSync(path, { recursive: true });
+  process.exitCode = runResolvePrepare({
+    ...io,
+    args: rest,
+    readFile,
+    writeFile: writeFileSync,
+    makeDir,
+  });
+} else if (command === "resolve-check") {
+  process.exitCode = runResolveCheck({
+    ...io,
+    args: rest,
+    git,
+    node,
+    readFile,
+    writeFile: writeFileSync,
+    appendOutput,
+  });
+} else if (command === "resolve-push") {
+  process.exitCode = runResolvePush({ ...io, args: rest, git, readFile });
+} else if (command === "resolve-failed") {
+  process.exitCode = runResolveFailed({ ...io, args: rest });
 } else if (command === "stage-limits") {
   process.exitCode = runStageLimits({ ...io, args: rest, appendOutput });
 } else if (command === "stage-release") {
@@ -145,7 +185,7 @@ if (command === undefined) {
   process.exitCode = runMergeRecord({ ...io, args: rest });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or open-pr, plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-declare, qa-check, security-target, security-start, security-fix-check, security-fix-push, security-fix-mark, security-suggest, security-check, stage-limits, stage-release, merge-run or merge-record`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or open-pr, plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-declare, qa-check, security-target, security-start, security-fix-check, security-fix-push, security-fix-mark, security-suggest, security-check, resolve-target, resolve-prepare, resolve-check, resolve-push, resolve-failed, stage-limits, stage-release, merge-run or merge-record`,
   );
   process.exitCode = 2;
 }

@@ -38,6 +38,7 @@ function fakeGh(repoState) {
         "building",
         "reviewing",
         "checking",
+        "resolving",
         "ready-to-merge",
         "merged",
         "needs-decision",
@@ -196,7 +197,7 @@ test("a sweep with no repository is refused with exit 2", () => {
 
 test("the read is one query with a field per state, and it reads comments, labels and linked pull requests", () => {
   const query = buildReadQuery();
-  assert.equal((query.match(/issues\(first/g) ?? []).length, 9);
+  assert.equal((query.match(/issues\(first/g) ?? []).length, 10);
   for (const label of ["factory:queued", "factory:needs-decision", "factory:ready-to-merge"])
     assert.ok(query.includes(label));
   for (const field of [
@@ -218,7 +219,7 @@ test("an issue that carries two state labels is returned once, with both", () =>
     closedByPullRequestsReferences: { nodes: [] },
   };
   const empty = { pageInfo: { hasNextPage: false }, nodes: [] };
-  const repository = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`s${i}`, empty]));
+  const repository = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, empty]));
   repository.s0 = { ...empty, nodes: [node] };
   repository.s3 = { pageInfo: { hasNextPage: true }, nodes: [node] };
   const read = parseReadResponse({ data: { repository } });
@@ -482,7 +483,7 @@ test("the plan Stage's operations read the issue, post and edit with the body on
 
 test("a linked pull request is read with its branch, head and the head's check state", () => {
   const empty = { pageInfo: { hasNextPage: false }, nodes: [] };
-  const repository = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`s${i}`, empty]));
+  const repository = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, empty]));
   repository.s3 = {
     ...empty,
     nodes: [
@@ -523,6 +524,8 @@ test("a linked pull request is read with its branch, head and the head's check s
       head: "a".repeat(40),
       fork: false,
       ci: "SUCCESS",
+      // Not asked of this fixture, so not yet known.
+      mergeable: null,
       // Its address, for the link to its checks in a `ci-failed` note (#707); none when unread.
       url: "https://github.com/o/r/pull/9",
     },
@@ -534,6 +537,8 @@ test("a linked pull request is read with its branch, head and the head's check s
       head: "b".repeat(40),
       fork: true,
       ci: null,
+      // Not asked of this fixture, so not yet known.
+      mergeable: null,
     },
   ]);
 });
@@ -681,7 +686,7 @@ test("the read carries each issue's body", () => {
   const data = {
     data: {
       repository: Object.fromEntries(
-        [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => [
           `s${i}`,
           {
             pageInfo: { hasNextPage: false },
@@ -786,4 +791,47 @@ test("a re-read that fails reopens the pull request (#685)", () => {
   }));
   assert.throws(() => tracker.closePull(8, "replaced"), /HTTP 502/);
   assert.ok(reopened(calls));
+});
+
+test("the read carries each pull request's mergeability and base tip: true, false, or null while GitHub works it out (#827)", () => {
+  assert.match(
+    buildReadQuery(),
+    /closedByPullRequestsReferences[^\n]* mergeable baseRef \{ target \{ oid \} \}/,
+  );
+  const pull = (number, mergeable) => ({
+    number,
+    state: "OPEN",
+    isCrossRepository: false,
+    headRefName: "factory/7/attempt-1",
+    headRefOid: "a".repeat(40),
+    ...(mergeable ? { mergeable } : {}),
+    baseRef: { target: { oid: "b".repeat(40) } },
+  });
+  const repository = {};
+  for (let i = 0; i < 10; i += 1) repository[`s${i}`] = { pageInfo: {}, nodes: [] };
+  repository.s0.nodes = [
+    {
+      number: 7,
+      closedByPullRequestsReferences: {
+        nodes: [
+          pull(1, "MERGEABLE"),
+          pull(2, "CONFLICTING"),
+          pull(3, "UNKNOWN"),
+          pull(4),
+          { ...pull(5, "CONFLICTING"), baseRef: null },
+        ],
+      },
+    },
+  ];
+  const [issue] = parseReadResponse({ data: { repository } }).issues;
+  assert.deepEqual(
+    issue.pulls.map((p) => [p.mergeable, p.baseTip]),
+    [
+      [true, "b".repeat(40)],
+      [false, "b".repeat(40)],
+      [null, "b".repeat(40)],
+      [null, "b".repeat(40)],
+      [false, undefined],
+    ],
+  );
 });

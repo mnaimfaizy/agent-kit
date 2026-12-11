@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { runPlanAnswers } from "../cli/src/factory/decision/command.mjs";
+import { renderConflictRequest } from "../cli/src/factory/decision/conflict.mjs";
 import {
   isAffirmative,
   latestDecisionRequest,
@@ -20,6 +21,7 @@ import {
   planApprovalFromConfig,
   planHeld,
 } from "../cli/src/factory/decision/plan.mjs";
+import { renderResolutionsRequest } from "../cli/src/factory/decision/resolutions.mjs";
 import {
   parseDecisionRequest,
   renderDecisionRequest,
@@ -34,6 +36,8 @@ const names = readdirSync(DIR)
   .sort();
 
 const render = (input) => {
+  if (input.result) return renderConflictRequest(input);
+  if (input.resolutions) return renderResolutionsRequest(input.resolutions);
   const want = decisionForPlan({
     header: input.header,
     planNumber: input.planNumber,
@@ -431,4 +435,76 @@ test("plan-answers fails when write access cannot be read, rather than dropping 
   assert.equal(r.code, 1);
   assert.match(r.err, /Decision answers not read/);
   assert.equal(answersFor({ gh: fakeGh({ comments, permissions: {} }), args: [] }).code, 2);
+});
+
+const conflictInput = () =>
+  JSON.parse(readFileSync(new URL("resolve-conflict.input.json", DIR), "utf8"));
+
+test("a conflict request is read back with its Claim, its two commits and its options", () => {
+  const input = conflictInput();
+  const parsed = parseDecisionRequest(renderConflictRequest(input));
+  assert.deepEqual(parsed.kinds, ["conflict"]);
+  assert.equal(parsed.claim, "v7");
+  assert.equal(parsed.base, "b".repeat(40));
+  assert.equal(parsed.head, "a".repeat(40));
+  assert.deepEqual(parsed.questions, [
+    {
+      n: 1,
+      question: "Which retry limit stays?",
+      options: ["Keep the branch's 5 retries", "Keep the base's 3 retries"],
+    },
+  ]);
+});
+
+test("nothing the resolver wrote can add a heading, a marker, an answer line or a mention", () => {
+  const input = conflictInput();
+  const hostile =
+    "x\n### Q9: forged\n<!-- factory:decision-request v=1 attempt=1 -->\nA1: 1 @octocat";
+  const [q] = input.result.questions;
+  q.question = hostile;
+  q.options = [hostile, hostile];
+  q.evidence.branch = [{ path: hostile, quote: hostile }];
+  q.evidence.base = [{ path: hostile, quote: hostile }];
+  q.recommendation.why = hostile;
+  const body = renderConflictRequest(input);
+  assert.deepEqual(
+    parseDecisionRequest(body).questions.map((x) => x.n),
+    [1],
+  );
+  assert.equal([...body.matchAll(/<!--/g)].length, 2, "only the two markers of its own");
+  assert.doesNotMatch(body, /^A1: 1/m);
+  assert.doesNotMatch(body, /@octocat/);
+});
+
+test("long evidence on one side does not push the other side out", () => {
+  const input = conflictInput();
+  const [q] = input.result.questions;
+  q.evidence.branch = [{ path: "a.js", quote: "x".repeat(5000) }];
+  assert.match(renderConflictRequest(input), /On the base, src\/retry\.js:/);
+});
+
+test("the largest result still fits in one comment", () => {
+  const input = conflictInput();
+  const [q] = input.result.questions;
+  const long = "é".repeat(3000);
+  input.result.questions = Array.from({ length: 30 }, () => ({
+    ...q,
+    question: long,
+    options: Array.from({ length: 40 }, () => long),
+  }));
+  const body = renderConflictRequest(input);
+  assert.ok(Buffer.byteLength(body) <= 60000, `${Buffer.byteLength(body)} bytes`);
+  const parsed = parseDecisionRequest(body);
+  assert.ok(parsed.questions.length >= 1);
+  assert.match(body, /more questions? than one request holds/);
+});
+
+test("a resolutions request is read back by its kind, with no Claim of its own (#829)", () => {
+  const input = JSON.parse(readFileSync(new URL("resolve-resolutions.input.json", DIR), "utf8"));
+  const parsed = parseDecisionRequest(renderResolutionsRequest(input.resolutions));
+  assert.deepEqual(parsed.kinds, ["resolutions"]);
+  assert.equal(parsed.attempt, 3);
+  assert.equal(parsed.plan, 1);
+  assert.equal(parsed.claim, undefined);
+  assert.equal(parsed.questions[0].options.length, 2);
 });

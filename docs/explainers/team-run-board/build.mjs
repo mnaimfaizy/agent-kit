@@ -473,7 +473,7 @@ ${MILESTONES.map((x) => `            <li>${c(x)}</li>`).join("\n")}
     `          <ul>
             <li>The Shared Board publishes only the row and the state label. The briefs, reports, full Decision Requests and answers, the Ruling Ledger, evidence, Activity Logs and QA files stay in the run folder. ${refs([TEAM + ":281", "GLOSSARY.md (Decision Request)"])}</li>
             <li>${c("--resume")} and verification read the run folder, never the row. ${refs([TEAM + ":82"])}</li>
-            <li>The local ${c("board.html")} links to the Shared Board on the spec's issue, ${c("https://<repo>/issues/<spec>")} (${c("/-/issues/")} on GitLab), and never copies a teammate's row. ${refs([TEAM + ":279", REC + ":2536-2541", RUN + ":162"])}</li>
+            <li>The local ${c("board.html")} links to the Shared Board on the spec's issue, ${c("https://<repo>/issues/<spec>")} (${c("/-/issues/")} on GitLab), and never copies a teammate's row. ${refs([TEAM + ":279", REC + ":2543-2548", RUN + ":162"])}</li>
           </ul>`,
   ),
   panel(

@@ -46,6 +46,9 @@ export function renderGateComment({ mode, decision, head, updating = false, carr
     case "update":
       line = `Behind the base branch with nothing else in the way: updating the branch from ${code(head)}. Its Stage checks are carried over only if the base side changed none of this pull request's files.`;
       break;
+    case "resolve":
+      line = `Conflicts with the base at ${code(head)}: the resolve Stage merges the base in, and every Stage check is earned again on the new head.`;
+      break;
     case "merge":
       line =
         mode === "shadow"

@@ -177,3 +177,21 @@ export function buildSnapshot(input) {
   }
   return files;
 }
+
+/**
+ * The resolve Stage's Snapshot: the facts of the one merge, which is all the resolver reads of
+ * the tracker. A person's answers to an earlier question are in its brief, fenced as untrusted.
+ * @returns {Record<string, string>} file name -> text
+ */
+export function buildResolveSnapshot({ repo, issue, claim, pull, base, allowedPaths }) {
+  const facts = {
+    version: SNAPSHOT_VERSION,
+    repo,
+    issue,
+    claim,
+    pull,
+    base,
+    allowed_paths: allowedPaths,
+  };
+  return { [SNAPSHOT_FILE]: `${JSON.stringify(facts, null, 2)}\n` };
+}

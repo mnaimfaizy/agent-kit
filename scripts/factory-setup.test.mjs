@@ -1139,6 +1139,7 @@ describe("the setup page's one table of Factory secrets and variables", () => {
       ["build", "factory-build.yml"],
       ["review", "factory-review.yml"],
       ["security", "factory-security.yml"],
+      ["resolve", "factory-resolve.yml"],
     ]) {
       const line = readFileSync(join(dir, file), "utf8")
         .split("\n")
@@ -1251,7 +1252,7 @@ describe("factory setup ends with a list of what each Stage still lacks (#681)",
     withCallers = join(tmp, "app-with-callers");
     mkdirSync(join(withCallers, ".github/workflows"), { recursive: true });
     systemRunner("git", ["-C", withCallers, "init", "-q"]);
-    for (const name of ["plan", "build", "review", "security"]) {
+    for (const name of ["plan", "build", "review", "security", "resolve"]) {
       writeFileSync(
         join(withCallers, `.github/workflows/factory-${name}.yml`),
         readFileSync(here("examples/factory", `factory-${name}.yml`), "utf8").replace(
@@ -1321,6 +1322,15 @@ describe("factory setup ends with a list of what each Stage still lacks (#681)",
     );
     // Plan, build and the security Stage are satisfied: one line only.
     assert.doesNotMatch(r.list, /^  (plan|build|security):/m);
+  });
+
+  it("names the resolve Stage when its harness lacks its key (#832)", async () => {
+    const r = await run(repository({ variables: { AGENT_KIT_RESOLVE_HARNESS: "codex" } }));
+    assert.match(
+      r.list,
+      /^  resolve: harness codex \(repository variable AGENT_KIT_RESOLVE_HARNESS\) needs openai_api_key/m,
+    );
+    assert.doesNotMatch(r.list, /^  (plan|build|review|security):/m);
   });
 
   it("says where a harness came from when it is the Caller's default", async () => {
@@ -1418,6 +1428,7 @@ describe("factory setup ends with a list of what each Stage still lacks (#681)",
       /^Still to set: on the Orchestrate engine the model keys are not repository secrets/,
     );
     assert.match(r.list, /before its first Claim/);
+    assert.match(r.list, /naming each Stage \(plan, build, review, security, resolve\)/);
   });
 
   it("with no Callers says there is nothing to read, and the rest of setup is unaffected", async () => {

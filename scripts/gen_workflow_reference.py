@@ -24,6 +24,7 @@ FLOWS = [
     ("agent-implement-reusable.yml", "Implement", "plan-implement-review.md"),
     ("agent-review-reusable.yml", "Review", "plan-implement-review.md"),
     ("agent-review-response-reusable.yml", "Review response", "review-response.md"),
+    ("agent-resolve-conflicts-reusable.yml", "Conflict resolution", "resolve-conflicts.md"),
 ]
 
 

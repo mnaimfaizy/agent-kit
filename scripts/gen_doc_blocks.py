@@ -62,6 +62,7 @@ STAGE_WORKFLOWS = {
     "plan": "agent-plan-reusable.yml",
     "implement": "agent-implement-reusable.yml",
     "review-response": "agent-review-response-reusable.yml",
+    "resolve": "agent-resolve-conflicts-reusable.yml",
 }
 STAGE_LAUNCHER_DOCS = {
     "deep-scan": "security-audit.md#deep-mode",
@@ -70,6 +71,7 @@ STAGE_LAUNCHER_DOCS = {
     "plan": "plan-implement-review.md#the-plan-through-the-launcher",
     "implement": "plan-implement-review.md#the-implementer-through-the-launcher",
     "review-response": "review-response.md#the-responder-through-the-launcher",
+    "resolve": "resolve-conflicts.md#the-resolver-through-the-launcher",
 }
 # A reusable workflow's check step: the harnesses it sends through the Launcher.
 LAUNCHER_CASE = re.compile(r"^\s*([a-z0-9| -]+)\) launcher=true ;;$", re.MULTILINE)
@@ -411,7 +413,8 @@ FEED_KIND_ROWS = {
     "refused": ("A release comment with a `Refused:` line", "`parseReleaseComment`"),
     "stopped": ("A release whose outcome is `stopped:<limit>`", "`parseReleaseComment`"),
     "decision-request": (
-        "The newest Decision Request on a task in `factory:needs-decision` (not the build Stage's wider-paths request)",
+        "The newest Decision Request on a task in `factory:needs-decision` "
+        "(not a Wider-paths request from the build or resolve Stage)",
         "`parseDecisionRequest`",
     ),
     "budget-notice": ("A Daily cap notice on the control issue", "`parseBudgetNotice`"),

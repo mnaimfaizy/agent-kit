@@ -1,11 +1,18 @@
-// The feed of recent pauses, refusals and escalations (#720, part of #705), pure: the tracker
-// read the sweep and the dashboard already hold in, a newest-first list out. It reads no
-// tracker, no clock and writes nothing; `now` is an input. Every marker is read with the parser
-// that already reads it, and only comments written by an engine identity count (anyone can type
-// a marker); a comment edited by anyone else counts for nothing. A pause with no time in the
-// read has `at: null`: it is kept (it is still paused), shown last, and never ages out. This file is not imported by the
-// sweep, so the Kit-owned bundle does not carry it.
-//
+// The feed of recent pauses, refusals and escalations, pure: the tracker read
+// the sweep and the dashboard already hold in, a newest-first list out. It reads
+// no tracker or clock and writes nothing; `now` is an input. Only comments an
+// engine identity wrote, and nobody else edited, count (anyone can type a
+// marker). A pause with no time in the read has `at: null`: it is kept, shown
+// last and never ages out. The sweep does not import this file, so the Kit-owned
+// bundle does not carry it.
+
+import { parseBudgetNotice } from "../budget/budget.mjs";
+import { parseReleaseComment } from "../claims/release.mjs";
+import { parseDecisionRequest } from "../decision/request.mjs";
+import { parseTripComment } from "../gate/trip.mjs";
+import { parseClaim } from "./markers.mjs";
+import { PAUSED_LABEL, stateLabel } from "./states.mjs";
+
 // The kinds, and where each comes from:
 //   paused            an issue holding `factory:paused` (the label is a fact, not a marker: it is
 //                     listed whoever added it), with the refusal the engine's release comment
@@ -14,20 +21,13 @@
 //   refused           a release comment with a `Refused:` line (`parseReleaseComment`)
 //   stopped           a release comment whose outcome is `stopped:<limit>` (`parseReleaseComment`)
 //   decision-request  the newest Decision Request on a task in `factory:needs-decision`
-//                     (`parseDecisionRequest`); the build Stage's wider-paths request is not listed
+//                     (`parseDecisionRequest`); a Stage's wider-paths request is not listed
 //   budget-notice     a Daily cap notice on the control issue (`parseBudgetNotice`)
 //   gate-trip         a gate trip on the control issue, while it says `tripped` (`parseTripComment`)
 //
 // The time of a Claim or a release is its comment's `createdAt` (the tracker read does not carry
 // when a Claim was edited). The bound: only items from the last FEED_WINDOW_DAYS days, and at
 // most FEED_MAX_ITEMS of them, the newest.
-
-import { parseBudgetNotice } from "../budget/budget.mjs";
-import { parseReleaseComment } from "../claims/release.mjs";
-import { parseDecisionRequest } from "../decision/request.mjs";
-import { parseTripComment } from "../gate/trip.mjs";
-import { parseClaim } from "./markers.mjs";
-import { PAUSED_LABEL, stateLabel } from "./states.mjs";
 
 /** Items older than this many days are not in the feed. */
 export const FEED_WINDOW_DAYS = 7;

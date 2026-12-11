@@ -1,0 +1,63 @@
+{
+  "note": "A head an earlier resolution pushed conflicts again: its old note is not this run's push, so the task waits for the new resolution.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:resolving"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+            "createdAt": "2026-12-01T07:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=conflict head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nnoted"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v7 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:resolved v=1 claim=v7 from=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa head=cccccccccccccccccccccccccccccccccccccccc base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nresolved"
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=conflict head=cccccccccccccccccccccccccccccccccccccccc base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nnoted"
+          },
+          {
+            "id": 6,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=w7 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z -->",
+            "createdAt": "2026-12-02T09:55:00Z"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "cccccccccccccccccccccccccccccccccccccccc",
+            "ci": "SUCCESS",
+            "mergeable": false,
+            "baseTip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      }
+    ],
+    "statuses": {}
+  },
+  "expect": []
+}

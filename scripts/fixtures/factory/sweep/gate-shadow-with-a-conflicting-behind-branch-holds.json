@@ -2,6 +2,7 @@
   "note": "gate shadow with a conflicting behind branch holds",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
+  "engineStages": ["plan", "build", "review", "qa", "security"],
   "config": {
     "merge": {
       "mode": "shadow"
@@ -88,11 +89,17 @@
   },
   "expect": [
     {
+      "type": "notice",
+      "issue": 7,
+      "code": "conflict-hold",
+      "message": "Pull request #9 conflicts with its base: no review, QA or security Stage starts on this head."
+    },
+    {
       "type": "gate-comment",
       "issue": 7,
       "pull": 9,
       "commentId": null,
-      "body": "<!-- factory:gate v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n**Merge gate** (shadow) for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nRisk tier: low.\nHeld: behind with a conflict.\n"
+      "body": "<!-- factory:gate v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\n**Merge gate** (shadow) for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nRisk tier: low.\nHeld: conflicts with the base.\n"
     }
   ]
 }

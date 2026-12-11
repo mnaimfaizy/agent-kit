@@ -121,16 +121,16 @@ export function parseWiderPathsRequest(result) {
 }
 
 /**
- * The Decision Request the trusted step posts for a wider-paths ending. The
- * paths and the reason are the builder's own words, shown as untrusted text.
- */
-export function renderWiderPathsRequest({ claim, attempt, currentPaths, request }) {
+ * The Decision Request a trusted step posts for a wider-paths ending of the build (the default)
+ * or resolve `stage`. The paths and the reason are the agent's own words, shown as untrusted text. */
+export function renderWiderPathsRequest({ claim, attempt, currentPaths, request, stage }) {
   const list = (paths) => paths.map((p) => `  - \`${p}\``);
+  const { name, what, agent, stopped, keep } = widerPathsWords(stage ?? "build");
   return [
     `<!-- factory:decision-request${VERSION_TOKEN} kind=wider-paths claim=${claim} -->`,
-    "### Decision Request: widen the Allowed paths of this build?",
+    `### Decision Request: widen the Allowed paths of this ${what}?`,
     "",
-    `**Task:** build Stage, attempt ${attempt}. The builder could not finish inside the plan's Allowed paths and stopped; nothing was pushed.`,
+    `**Task:** ${name} Stage, attempt ${attempt}. The ${agent} ${stopped}; nothing was pushed.`,
     "",
     "**Q1.** Should the plan also allow these paths?",
     "",
@@ -143,11 +143,11 @@ export function renderWiderPathsRequest({ claim, attempt, currentPaths, request 
     "**Options:**",
     "",
     "1. Widen: ask for a new plan that lists the paths, then set the task back to `factory:planned`.",
-    "2. Keep the paths: close this task, or narrow the issue so the builder can finish inside them.",
+    `2. Keep the paths: ${keep}`,
     "",
-    "**Recommendation:** decide from the builder's reason below; the Factory does not judge it.",
+    `**Recommendation:** decide from the ${agent}'s reason below; the Factory does not judge it.`,
     "",
-    "_The builder's reason, as it wrote it (untrusted):_",
+    `_The ${agent}'s reason, as it wrote it (untrusted):_`,
     "",
     request.reason
       .split("\n")
@@ -188,4 +188,25 @@ export function renderBuildQuestions({ claim, attempt, plan, questions }) {
   return [first, `<!-- factory:build-questions${VERSION_TOKEN} claim=${claim} -->`, ...rest].join(
     "\n",
   );
+}
+
+/** What the Wider-paths request says of the Stage that stopped. */
+const WIDER_PATHS_STAGES = Object.freeze({
+  build: {
+    what: "build",
+    agent: "builder",
+    stopped: "could not finish inside the plan's Allowed paths and stopped",
+    keep: "close this task, or narrow the issue so the builder can finish inside them.",
+  },
+  resolve: {
+    what: "resolution",
+    agent: "resolver",
+    stopped: "could not resolve the conflicts inside the plan's Allowed paths and stopped",
+    keep: "merge the base into the branch yourself, or close this task.",
+  },
+});
+
+/** The words of `stage`, with its name. A function, so it can sit below its caller. */
+function widerPathsWords(stage) {
+  return { name: stage, ...WIDER_PATHS_STAGES[stage] };
 }

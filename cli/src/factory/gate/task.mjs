@@ -2,23 +2,7 @@
 // the shell read (`read.gate`), the task's plan and labels and the Stage checks
 // on its head go to the decision core, and the decision becomes actions. Pure.
 //
-//   merged            -> set-state merged (a person merged it)
-//   back-to-checking  -> gate-comment, set-state checking
-//   update            -> gate-comment (updating), gate-update   (in `shadow` and `on`, never `off`)
-//   hold              -> gate-comment (edited in place; unchanged text is not written)
-//   merge             -> gate-comment, then in `on` a `merge` action (the sweep dispatches the
-//                        factory-merge job); in `shadow` the comment alone ("would merge")
-//
-// And before the decision, the carry-over (ADR 0035, ADR 0041): a head the gate
-// itself asked GitHub to update, with no Stage checks of its own, gets the old
-// head's three checks copied with ` (carried from <sha7>)`, but only when the
-// new head descends from the old one and the base side changed none of this
-// pull request's files. Anything else has no checks, so the decision is
-// `back-to-checking` and all three Stages run again.
-//
-// `on` merges only while the gate is not tripped: a trip that stands, a cleared one
-// whose shadow bar is not met again, or a trip that cannot be read act as `shadow`
-// (gate-core `gateMode`, ADR 0041). The decision carries the mode it acted in.
+// See ADR 0035.
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { QA_CONTEXT } from "../checks/qa.mjs";
@@ -26,6 +10,7 @@ import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import { SECURITY_CONTEXT } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan } from "../plan/comment.mjs";
+import { resolvedNotes } from "../sweep/resolve-notes.mjs";
 import { parseGateComment, renderGateComment } from "./comment.mjs";
 import { decideGate, stripCarried } from "./gate-core.mjs";
 
@@ -46,11 +31,34 @@ export function carriedChecks({ marker, head, carry, isEngine }) {
   return out;
 }
 
+// What each decision becomes:
+//
+//   merged            -> set-state merged (a person merged it)
+//   back-to-checking  -> gate-comment, set-state checking
+//   update            -> gate-comment (updating), gate-update   (in `shadow` and `on`, never `off`)
+//   hold              -> gate-comment (edited in place; unchanged text is not written)
+//   resolve           -> gate-comment; the sweep core moves the task to `resolving`
+//   merge             -> gate-comment, then in `on` a `merge` action (the sweep dispatches the
+//                        factory-merge job); in `shadow` the comment alone ("would merge")
+//
+// And before the decision, the carry-over: a head the gate
+// itself asked GitHub to update, with no Stage checks of its own, gets the old
+// head's three checks copied with ` (carried from <sha7>)`, but only when the
+// new head descends from the old one and the base side changed none of this
+// pull request's files. Anything else has no checks, so the decision is
+// `back-to-checking` and all three Stages run again. A head the resolve Stage
+// pushed is never carried to.
+//
+// `on` merges only while the gate is not tripped: a trip that stands, a cleared one
+// whose shadow bar is not met again, or a trip that cannot be read act as `shadow`
+// (gate-core `gateMode`). The decision carries the mode it acted in.
+
 /**
- * @returns {{ actions: object[], merges: boolean }} `merges` is true when this task took the sweep's one merge
+ * @returns {{ actions: object[], merges: boolean, resolve?: boolean }} `merges` is true when this
+ *   task took the sweep's one merge; `resolve` when its conflicted head is for the resolve Stage
  */
 export function gateActions(input) {
-  const { issue, pull, mergedPull, read, cfg, ctx, isEngine, mergeTaken, trip } = input;
+  const { issue, pull, mergedPull, read, cfg, ctx, isEngine, mergeTaken, trip, resolves } = input;
   const n = issue.number;
   const actions = [];
   if (mergedPull || pull?.state === "MERGED") {
@@ -86,7 +94,9 @@ export function gateActions(input) {
   let carriedFrom = marker && marker.head === head ? marker.carriedFrom : null;
   if (head && statuses) {
     const bare = CONTEXTS.every((c) => engineStageCheck(statuses, c, isEngine) === null);
-    const copies = bare ? carriedChecks({ marker, head, carry: g.carry, isEngine }) : null;
+    const resolved = resolvedNotes(issue.comments, isEngine).some((r) => r.head === head);
+    const copies =
+      bare && !resolved ? carriedChecks({ marker, head, carry: g.carry, isEngine }) : null;
     if (copies) {
       actions.push({
         type: "copy-stage-checks",
@@ -129,6 +139,7 @@ export function gateActions(input) {
     baseGreen: g.baseGreen ?? null,
     behind: g.behind ?? null,
     conflict: g.conflict ?? null,
+    resolves,
   });
 
   if (decision.decision === "merged") {
@@ -189,5 +200,5 @@ export function gateActions(input) {
       method: cfg.merge.method,
     });
   }
-  return { actions, merges };
+  return { actions, merges, resolve: decision.decision === "resolve" };
 }

@@ -65,6 +65,18 @@
     },
     {
       "repo": "github.com/demo-org/demo-repo",
+      "runId": "7006",
+      "runAttempt": "1",
+      "stage": "resolve",
+      "task": "411",
+      "attempt": "1",
+      "headSha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "stageCode": "0",
+      "usage": { "tokens": 41000, "stopped": null },
+      "now": "2026-11-23T18:30:00Z"
+    },
+    {
+      "repo": "github.com/demo-org/demo-repo",
       "runId": "7101",
       "runAttempt": "1",
       "stage": "build",

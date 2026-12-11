@@ -40,6 +40,14 @@ The engine's login is `github-actions[bot]` (the Workflow engine), or `AGENT_KIT
 
 Everything is by Risk tier as well as overall.
 
+## Conflicts
+
+How often a task's pull request conflicted with its base: the engine's [conflict notes](dispatcher.md#a-conflicted-pull-request-head) (`factory:note ... reason=conflict`) on the issue, one per head, over the same terminal tasks, overall and by Risk tier. A note someone else wrote or edited does not count. The text report prints one line, such as `Conflicts: 3, on 2 of 5 terminal tasks (low 2, high 1).`, and `--json` holds the same under `conflicts`: `total` conflicts, the `tasks` that had at least one, and both for each tier. A task that is still stalled on a conflict is not terminal, so it is not counted yet.
+
+## Resolutions
+
+How often a conflict was resolved: the successful [resolve Stage](resolve.md) runs of the same terminal tasks, overall and by Risk tier. One is a resolve Claim of the engine's released `done` (its pushed head passed CI), or one a pause released after it pushed a head that CI did not fail. It is the same count [`max_resolutions`](limits.md#max_resolutions) caps, except that the report counts a task's whole life. A failed or expired run, one paused before it pushed, and one that asked a person are not counted. The text report prints one line, such as `Resolutions: 2, on 1 of 5 terminal tasks (low 2).`, and `--json` holds the same under `resolutions`, in the shape of `conflicts`.
+
 ## The gate section (`--gate`)
 
 The shadow-to-on bar from [the merge gate](merge-gate.md)'s comments, for `low` and `medium` (`high` never auto-merges). A pull request carries one gate comment, edited in place, so its last text is the gate's last word.
@@ -77,7 +85,7 @@ The tracker does not say when Phase 1 began, so the window `--since` stands in f
 
 ## The `--json` shape
 
-`schema` is `factory-report/1`. A field is added only with a new schema version; a reader of `/1` can rely on every key below, in this order. A rate with nothing under it is `null`, never `0`. Times are ISO 8601 UTC; durations are whole seconds.
+`schema` is `factory-report/1`. A key may be added within `/1`; a key is removed or changes meaning only with a new schema version. A reader of `/1` can rely on every key below. A rate with nothing under it is `null`, never `0`. Times are ISO 8601 UTC; durations are whole seconds.
 
 ```json
 {
@@ -102,6 +110,16 @@ The tracker does not say when Phase 1 began, so the window `--since` stands in f
     "gate": { "merged": 1, "lead_time_seconds": {}, "revert": {} }
   },
   "token_totals": { "stage_runs": 12, "counted": 10, "missing": 1, "edited": 1 },
+  "conflicts": {
+    "total": 3,
+    "tasks": 2,
+    "tiers": { "low": { "total": 2, "tasks": 1 }, "medium": {}, "high": {}, "unplanned": {} }
+  },
+  "resolutions": {
+    "total": 2,
+    "tasks": 1,
+    "tiers": { "low": { "total": 2, "tasks": 1 }, "medium": {}, "high": {}, "unplanned": {} }
+  },
   "rollout": {
     "phase": 1,
     "name": "Staged",

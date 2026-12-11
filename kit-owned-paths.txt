@@ -32,6 +32,7 @@ skills/manual-qa/ -> .agents/skills/manual-qa/
 skills/plain-prose/ -> .agents/skills/plain-prose/
 skills/orchestrate/ -> .agents/skills/orchestrate/
 skills/address-pr-review/ -> .agents/skills/address-pr-review/
+skills/resolve-merge-conflicts/ -> .agents/skills/resolve-merge-conflicts/
 .github/agent-runtime/
 .github/agent-pipeline/
 .github/security-audit/

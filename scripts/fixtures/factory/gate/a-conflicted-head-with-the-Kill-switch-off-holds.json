@@ -1,0 +1,12 @@
+{
+  "note": "a conflicted head with the Kill switch off holds",
+  "facts": {
+    "behind": true,
+    "conflict": true,
+    "killSwitch": "false"
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["Kill switch off", "conflicts with the base"]
+  }
+}

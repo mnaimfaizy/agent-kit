@@ -25,13 +25,19 @@ STAGES = {
     "agent-implement-reusable.yml": ("implement", "IMPLEMENT"),
     "agent-review-reusable.yml": ("review", "REVIEW"),
     "agent-review-response-reusable.yml": ("review-response", "REVIEW_RESPONSE"),
+    "agent-resolve-conflicts-reusable.yml": ("resolve", "RESOLVE"),
     "security-audit-reusable.yml": ("security-audit", "SECURITY_AUDIT"),
     "deep-scan-reusable.yml": ("deep-scan", "DEEP_SCAN"),
 }
-# The Stages whose check step chooses the Launcher. Their run summary, and the
-# security Stages', is written by the CLI: `agent-kit stage` and
-# `agent-kit deep-scan` (cli-stage-*.test.mjs, cli-deep-scan-support.test.mjs).
-LAUNCHER_STAGES = [name for name, (stage, _) in STAGES.items() if stage not in ("deep-scan", "security-audit")]
+# The Stages whose check step chooses the Launcher. The resolve Stage's check
+# step has no choice to make: that Stage only ever runs through the Launcher.
+# Every Stage's run summary, the security Stages' included, is written by the
+# CLI: `agent-kit stage` and `agent-kit deep-scan` (cli-stage-*.test.mjs,
+# cli-deep-scan-support.test.mjs).
+LAUNCHER_STAGES = [
+    name for name, (stage, _) in STAGES.items() if stage not in ("deep-scan", "security-audit", "resolve")
+]
+RESOLVE = "agent-resolve-conflicts-reusable.yml"
 AUDIT = "security-audit-reusable.yml"
 
 
@@ -154,7 +160,7 @@ def test_claude_code_takes_the_launcher_in_every_repository() -> None:
 
 
 def test_the_check_step_leaves_the_support_level_to_the_launcher() -> None:
-    for name in LAUNCHER_STAGES:
+    for name in (*LAUNCHER_STAGES, RESOLVE):
         r, _, summary = run_check(name)
         assert r.returncode == 0, (name, r.stdout, r.stderr)
         assert summary == "", (name, summary)
@@ -197,6 +203,7 @@ OWN_REPOSITORY = "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
 PROVING_WORKFLOWS = (
     "agent-implement-reusable.yml",
     "agent-plan-reusable.yml",
+    "agent-resolve-conflicts-reusable.yml",
     "agent-review-reusable.yml",
     "agent-review-response-reusable.yml",
     "security-audit-reusable.yml",
