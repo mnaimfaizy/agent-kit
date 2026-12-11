@@ -98,8 +98,9 @@ jobs:
           docker run --rm -v "$PWD:/repo" --workdir /repo "$ACTIONLINT_IMAGE" -color             .github/workflows/*.yml examples/*-caller.yml .github/workflows-archive/copilot/*.yml
       - name: Comment audit (changed lines)
         env:
-          # The pull request's base, or the commit before the push.
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # A pull request is checked out as a merge, whose first parent is the
+          # base it was merged with. A push compares with the commit before it.
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: node scripts/comment-audit/gate.mjs --base "${BASE:-origin/main}"
       - name: pre-commit hooks with no step of their own
         env:
