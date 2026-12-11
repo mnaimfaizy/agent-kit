@@ -183,6 +183,7 @@ describe("file checks (run in CI mode too)", () => {
       (c) => (c.budget.daily_tokens = "5"),
       (c) => (c.merge.mode = "auto"),
       (c) => (c.max_running = 0),
+      (c) => (c.max_resolutions = 0),
       // The QA path rule (#646): a list of non-empty globs, or nothing.
       (c) => (c.qa = { app_paths: "src/**" }),
       (c) => (c.qa = { app_paths: [""] }),

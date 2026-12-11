@@ -1,6 +1,7 @@
 {
   "max_running": 3,
   "max_attempts": 3,
+  "max_resolutions": 3,
   "plan_approval": "low",
   "limits": {
     "plan": { "turns": 40, "minutes": 30, "tokens": 1000000 },

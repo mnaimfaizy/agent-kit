@@ -1,5 +1,5 @@
-// `max_running`, `max_attempts` and the Claim-expiry minutes of `limits` in the factory
-// config (spec #500, Factory config), read from the default branch with the rest of the
+// `max_running`, `max_attempts`, `max_resolutions` and the Claim-expiry minutes of `limits` in
+// the factory config (spec #500, Factory config), read from the default branch with the rest of the
 // file (a Guarded path). Pure: the shell hands the text in. A key that is absent keeps the
 // default. A key that is present but wrong keeps the default too, and says why in
 // `problems` (the sweep logs each one as a notice): the defaults are the shipped values
@@ -16,7 +16,7 @@ const knobMinutes = (v) => knobWhole(v) && v <= LIMIT_MAX_MINUTES;
 
 /**
  * @param {string | null | undefined | symbol} text the config file's text; null or undefined when it is missing
- * @returns {{ value: { max_running?: number, max_attempts?: number, limits?: object }, problems: string[] }}
+ * @returns {{ value: { max_running?: number, max_attempts?: number, max_resolutions?: number, limits?: object }, problems: string[] }}
  *   `limits` holds only `{ minutes }` rows, by Stage (`build` by Task size `s|m|l`), and only
  *   those that are valid.
  */
@@ -33,7 +33,7 @@ export function sweepKnobsFromConfig(text) {
   if (!knobIsObject(data)) return none;
   const value = {};
   const problems = [];
-  for (const key of ["max_running", "max_attempts"]) {
+  for (const key of ["max_running", "max_attempts", "max_resolutions"]) {
     if (!(key in data)) continue;
     if (knobWhole(data[key])) value[key] = data[key];
     else problems.push(`${key} is ${JSON.stringify(data[key])}, not a whole number of 1 or more`);

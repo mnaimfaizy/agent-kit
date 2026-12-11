@@ -25,6 +25,12 @@ How each Caller gets the flags:
 
 `minutes` bounds the agent step. The sandbox's setup runs on its own clock before it (10 minutes for a plan, 20 for a build), and the Claim expires the Stage's `minutes` plus 15 minutes after it is written (for the build, the `minutes` of the row its [Task size](#task-size-and-the-builds-cap) names: `s`, `m` or `l`), so a Stage that uses its whole `minutes` and a long setup can outlast its Claim. The sweep then cancels the run and counts an expired Attempt. A build's job timeout is 150 minutes in a Factory run, so the largest `limits.build.minutes` (120, size `l`) is the Launcher's to end.
 
+## `max_resolutions`
+
+A task in a busy repository can conflict again and again. `max_resolutions` in the factory config on the default branch caps the **successful** resolutions of one task (default 3). A value that is not a whole number of 1 or more keeps the default, and the sweep says why in its log. A failed resolution is an [Attempt](attempts.md), counted against `max_attempts` instead.
+
+The count comes from the tracker: the task's resolve Claims released `done`. Once it reaches the limit, the next conflict starts no resolve Stage. The sweep posts a [Decision Request of kind `resolutions`](decisions.md#the-resolutions-request) and moves the task to `factory:needs-decision`. Answering it and re-queuing the task, or a restart, starts the count again.
+
 ## Task size and the build's cap
 
 The Plan header's `size` (`s`, `m` or `l`) picks the build's row of `limits.build`: its turns, minutes and token cap. The size is read from the **latest valid plan comment of the engine's**, by the same check the sweep uses, so a plan that is not valid, or comment text of anyone else's, never sets it.
@@ -114,6 +120,7 @@ No QA agent exists ([qa](qa.md)): the QA reusable declares QA and runs no agent,
 | `stage-limits` and `stage-release`   | `cli/src/factory/claims/command.mjs`, bundled into `.github/agent-factory/sweep.mjs`                                                                                                                                                                   |
 | Limits and Task size                 | `cli/src/factory/limits/limits.mjs`                                                                                                                                                                                                                    |
 | The harness check                    | `cli/src/factory/limits/harness.mjs`                                                                                                                                                                                                                   |
+| `max_resolutions`                    | `cli/src/factory/sweep/knobs.mjs` (read), `sweep-core.mjs` (counted)                                                                                                                                                                                   |
 | A stopped run counts as an Attempt   | `cli/src/factory/sweep/sweep-core.mjs`                                                                                                                                                                                                                 |
 | The Launcher's usage file            | `cli/src/stage.mjs`, `cli/src/cli.mjs` (`--usage`)                                                                                                                                                                                                     |
 | Tests                                | `scripts/factory-limits.test.mjs`, `scripts/factory-limits-workflow-contract.test.py`, `scripts/cli-stage-usage.test.mjs`, the fixtures under `scripts/fixtures/factory/release/` and `.../sweep/reviewing-with-a-stopped-run-counts-one-attempt.json` |

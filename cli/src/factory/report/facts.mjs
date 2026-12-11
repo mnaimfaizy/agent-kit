@@ -21,6 +21,7 @@ import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { parseGateComment } from "../gate/comment.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { parseClaim, parseConflictNote } from "../sweep/markers.mjs";
+import { successfulResolutions } from "../sweep/resolve-notes.mjs";
 
 export const TIERS = Object.freeze(["low", "medium", "high"]);
 /** A task that never had a valid plan has no Risk tier. */
@@ -159,6 +160,15 @@ function conflictsOf(issue, ctx) {
   return new Set(heads).size;
 }
 
+/** How many times a task's conflict was resolved: its successful resolve Claims, by the sweep's rule. */
+function resolutionsOf(issue, ctx) {
+  const claims = (issue.comments ?? [])
+    .filter((c) => ctx.isEngine(c.author))
+    .map((c) => parseClaim(c.body))
+    .filter(Boolean);
+  return successfulResolutions(claims, issue.comments, ctx.isEngine).length;
+}
+
 /**
  * The facts of one terminal task.
  * @param {object} issue
@@ -216,6 +226,7 @@ export function taskFacts(issue, ctx) {
     tokensMissing: runs.missing,
     tokensEdited: runs.edited,
     conflicts: conflictsOf(issue, ctx),
+    resolutions: resolutionsOf(issue, ctx),
   };
 }
 

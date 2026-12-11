@@ -74,12 +74,15 @@ export function renderText(report) {
     "",
   );
 
-  const c = report.conflicts;
-  const byTier = Object.entries(c.tiers)
-    .filter(([, n]) => n.total)
-    .map(([tier, n]) => `${tier} ${n.total}`);
+  const countLine = (label, c) => {
+    const byTier = Object.entries(c.tiers)
+      .filter(([, n]) => n.total)
+      .map(([tier, n]) => `${tier} ${n.total}`);
+    return `${label}: ${c.total}, on ${c.tasks} of ${report.overall.terminal} terminal tasks${byTier.length ? ` (${byTier.join(", ")})` : ""}.`;
+  };
   out.push(
-    `Conflicts: ${c.total}, on ${c.tasks} of ${report.overall.terminal} terminal tasks${byTier.length ? ` (${byTier.join(", ")})` : ""}.`,
+    countLine("Conflicts", report.conflicts),
+    countLine("Resolutions", report.resolutions),
     "",
   );
 

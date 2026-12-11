@@ -218,3 +218,16 @@ test("the `qa` path rule of the config is read by the QA Stage alone: the sweep'
   );
   assert.deepEqual(read, { value: { max_running: 2 }, problems: [] });
 });
+
+test("max_resolutions is read from the config, defaults to 3, and a wrong value says why (#829)", () => {
+  assert.equal(effectiveConfig({}).max_resolutions, 3);
+  const read = sweepKnobsFromConfig(JSON.stringify({ max_resolutions: 1 }));
+  assert.deepEqual(read, { value: { max_resolutions: 1 }, problems: [] });
+  for (const wrong of [0, -1, 1.5, "2", null]) {
+    const bad = sweepKnobsFromConfig(JSON.stringify({ max_resolutions: wrong }));
+    assert.equal(effectiveConfig(bad.value).max_resolutions, 3);
+    assert.deepEqual(bad.problems, [
+      `max_resolutions is ${JSON.stringify(wrong)}, not a whole number of 1 or more`,
+    ]);
+  }
+});

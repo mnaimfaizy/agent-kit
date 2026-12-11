@@ -129,6 +129,11 @@
 //                                 (or needs-decision once Attempts run out)
 //   resolving + no Claim and the head merges cleanly again
 //                              -> set-state reviewing
+//   a resolve Stage about to start, with `max_resolutions` successful resolutions (#829)
+//                              -> a `resolutions` Decision Request, release (question) the
+//                                 head's running Stages, set-state needs-decision
+//   queued + a `resolutions` request answered yes
+//                              -> as an answered `conflict` request; the count starts again
 //
 //   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
 //                                 copy-stage-checks, merge (`on` only), set-state merged or checking
@@ -210,6 +215,7 @@ import {
 } from "../budget/budget.mjs";
 import { stageSpendsTokens, taskSizeOf } from "../limits/limits.mjs";
 import { decisionForPlan } from "../decision/plan.mjs";
+import { renderResolutionsRequest } from "../decision/resolutions.mjs";
 import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
 import { gateActions } from "../gate/task.mjs";
 import { evidenceOf } from "../labels/evidence.mjs";
@@ -219,7 +225,13 @@ import { applyVoid, editedByOther } from "../labels/voided.mjs";
 import { hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
-import { resolveAsked, resolvedNotes, resolveFailed } from "./resolve-notes.mjs";
+import {
+  resolutionsRequestOf,
+  resolveAsked,
+  resolvedNotes,
+  resolveFailed,
+  successfulResolutions,
+} from "./resolve-notes.mjs";
 import {
   CLAIM_GRACE_MINUTES,
   DEFAULT_CONFIG,
@@ -1321,6 +1333,48 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       ];
     };
 
+    // The successful resolutions that count against `max_resolutions`: those after a restart,
+    // and after the latest `resolutions` request once a person has re-queued the task (it is
+    // queued, the timeline shows it was, or a Claim was written since). Until then the
+    // request is posted and the move to `needs-decision` has not landed.
+    const limitRequest = resolutionsRequestOf(issue.comments, isEngine);
+    const limitAnswered =
+      limitRequest !== null &&
+      (state === "queued" ||
+        claims.some((c) => Number(c.commentId) > Number(limitRequest.id)) ||
+        (issue.timeline ?? []).some(
+          (e) =>
+            e.kind === "labeled" &&
+            e.label === stateLabel("queued") &&
+            Date.parse(e.at) > Date.parse(limitRequest.createdAt),
+        ));
+    const resolutionsUsed = () => {
+      const floor = Math.max(restartFloor, limitAnswered ? Number(limitRequest.id) : 0);
+      return successfulResolutions(claims, issue.comments, isEngine).filter(
+        (c) => Number(c.commentId) > floor,
+      ).length;
+    };
+
+    // `max_resolutions` successful resolutions and the head conflicts again: one Decision
+    // Request, posted once, instead of another resolve Stage.
+    const askAfterResolutions = (pull, used) =>
+      limitRequest !== null && !limitAnswered
+        ? []
+        : [
+            {
+              type: "post-decision-request",
+              issue: issue.number,
+              body: renderResolutionsRequest({
+                attempt: used,
+                plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
+                pull: pull.number,
+                head: pull.head,
+                used,
+                max: cfg.max_resolutions,
+              }),
+            },
+          ];
+
     const startResolveStage = () => {
       const attempt = failedOf("resolve") + 1;
       const claim = newClaim("resolve", issue.number, attempt);
@@ -1373,6 +1427,23 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             from,
             to: "needs-decision",
             reason: "attempts-exhausted",
+          },
+        );
+        if (held) running -= 1;
+        return true;
+      }
+      const used = resolutionsUsed();
+      if (used >= cfg.max_resolutions) {
+        actions.push(
+          ...askAfterResolutions(buildPullOf(issue, claims), used),
+          // The Stages on the head end for the question, not as stopped runs.
+          ...closing().map((a) => (a.reason === "stopped" ? { ...a, reason: "question" } : a)),
+          {
+            type: "set-state",
+            issue: issue.number,
+            from,
+            to: "needs-decision",
+            reason: "resolutions-exhausted",
           },
         );
         if (held) running -= 1;
@@ -2441,6 +2512,15 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
+      const used = resolutionsUsed();
+      if (used >= cfg.max_resolutions) {
+        actions.push(
+          ...askAfterResolutions(pull, used),
+          move("needs-decision", "resolutions-exhausted"),
+        );
+        running -= 1;
+        continue;
+      }
       if (!canResolve || !admit(issue, "resolve")) continue;
       const stage = startResolveStage();
       actions.push(stage.claim, stage.start);
@@ -2561,15 +2641,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
-      // An answered `conflict` request goes back to the resolve Stage, not to planning,
-      // while the only Claims written since the question are that Stage's, with no result.
+      // An answered `conflict` request, and a `resolutions` request answered yes, go back to
+      // the resolve Stage, not to planning, while the only Claims written since the question are that Stage's, with no result.
       const since = claims.filter((c) => Number(c.commentId) > Number(lastRequest.commentId));
       const noResult = [undefined, "expired", "paused", "stopped"];
       const pull = buildPullOf(issue, claims);
       if (
         canResolve &&
         pull &&
-        answered.request?.kinds.includes("conflict") &&
+        (answered.request?.kinds.includes("conflict") ||
+          (answered.request?.kinds.includes("resolutions") && answered.affirmative)) &&
         Number(lastRequest.commentId) > restartFloor &&
         since.every((c) => c.stage === "resolve" && noResult.includes(c.released))
       ) {
@@ -2605,6 +2686,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         !answered.request.kinds.includes("attempts") &&
         !answered.request.kinds.includes("security") &&
         !answered.request.kinds.includes("conflict") &&
+        !answered.request.kinds.includes("resolutions") &&
         plan !== null &&
         plan.n === answered.request.plan &&
         checkPlanHeader(plan.data, { trusted: true }).ok;

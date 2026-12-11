@@ -24,6 +24,8 @@ A Claim expires the Stage job's timeout plus 15 minutes after it is written (`li
 | A second `error` in a row                                                                                                                | Counts as one failed Attempt, and so does each `error` after it. Any other outcome (`failed`, `expired`, `done`) ends the run of errors.                                                                                                                                                                                                                                                                   |
 | `max_attempts` (default 3) failed Attempts                                                                                               | Posts one Decision Request through the shared renderer (kind `attempts`) and moves the task to `needs-decision`. It is posted once. A person's answer and a re-queue start the Attempts again, and the plan Stage runs again: the answer never approves a plan.                                                                                                                                            |
 
+A **successful** resolution is no Attempt, but it has a cap of its own: [`max_resolutions`](limits.md#max_resolutions).
+
 ## Cancelling by nonce
 
 Each Stage's Caller names its run `factory-<stage> #<issue> attempt <n> claim=<nonce>`. The Workflow engine lists the Caller's queued and running runs and cancels the one whose name ends `claim=<nonce>` exactly (`claim=abc` never matches `claim=abcd`). No such run, or one that ended meanwhile (HTTP 409), is done. A cancel that fails is logged and does not hold the release: the Claim is still released, and whatever the run still posts is a late result.

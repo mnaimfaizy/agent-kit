@@ -41,6 +41,28 @@ export function resolvedNotes(comments, isEngine) {
   return out;
 }
 
+/**
+ * A task's successful resolutions (#829), from its Claims: a resolve Claim released `done`, or
+ * one whose pushed head the sweep has not released yet. A failed one is an Attempt, not here.
+ */
+export function successfulResolutions(claims, comments, isEngine) {
+  const pushed = new Set(resolvedNotes(comments, isEngine).map((r) => r.claim));
+  return claims.filter(
+    (c) =>
+      c.stage === "resolve" &&
+      (c.released === "done" || (c.released === undefined && pushed.has(c.claim))),
+  );
+}
+
+/** The latest `resolutions` Decision Request the engine wrote, or null. */
+export function resolutionsRequestOf(comments, isEngine) {
+  return (
+    (comments ?? []).findLast(
+      (c) => isEngine(c.author) && parseDecisionRequest(c.body)?.kinds.includes("resolutions"),
+    ) ?? null
+  );
+}
+
 /** The note's text. `reasons` are kit words or already-cut paths. */
 export function renderResolveFailure({ claim, attempt, reasons }) {
   const lines = reasons

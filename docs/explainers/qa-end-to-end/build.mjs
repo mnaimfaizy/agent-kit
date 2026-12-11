@@ -463,13 +463,13 @@ ${list([
       `A missing rule fails closed: every path counts as an app path. ${r([DEC + ":75-79"])}`,
       `One renderer writes the engine's report: never ${c("failed")}, and ${c("passed")} only with the one held item. ${r([FRE + ":9-10", FRE + ":23-49"])}`,
       `The check's context is ${c(M.factoryQaStatusContext)}. ${r([STC + ":10", CQA + ":22"])}`,
-      `${c("factory/qa")} is repeated as a literal in the record and report readers, with the same value. ${r(["cli/src/factory/records/record.mjs:32", "cli/src/factory/report/facts.mjs:32"])}`,
+      `${c("factory/qa")} is repeated as a literal in the record and report readers, with the same value. ${r(["cli/src/factory/records/record.mjs:32", "cli/src/factory/report/facts.mjs:33"])}`,
     ])}
 ${mappingTable}
           ${refs([CQA + ":72-84", "GLOSSARY.md (Stage check)"])}
 ${list([
   `A held report reads as ${c("success")}, ${c("passed; held 1")}: the task reaches the merge gate, which routes it to a human merge. ${r([A48 + ":15"])}`,
-  `A new Consumer starts with ${c("qa.app_paths")} ${cs(M.newConsumerAppPaths.map((p) => JSON.stringify(p)))}, so every report is held until its maintainers narrow it. ${r([EXC + ":17", A48 + ":30"])}`,
+  `A new Consumer starts with ${c("qa.app_paths")} ${cs(M.newConsumerAppPaths.map((p) => JSON.stringify(p)))}, so every report is held until its maintainers narrow it. ${r([EXC + ":18", A48 + ":30"])}`,
   `Agent-kit's own rule is narrowed to two orchestrate pages. ${r([OWN + ":45"])}`,
 ])}`,
   ),

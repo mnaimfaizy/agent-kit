@@ -4,7 +4,7 @@
 // scripts/fixtures/factory/decision/).
 //
 //   <!-- factory:decision-request v=1 attempt=<n> -->
-//   <!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security,...> -->
+//   <!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security|resolutions,...> -->
 //   ## Decision Request: <title>
 //   ### Q1: <question>          options, evidence, recommendation
 //   ...
@@ -24,7 +24,7 @@
 import { untrustedText } from "../checks/plan-header.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "../sweep/marker-version.mjs";
 
-/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply, or how to resolve a merge conflict. */
+/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply, how to resolve a merge conflict, or whether to go on after `max_resolutions` resolutions. */
 export const DECISION_KINDS = Object.freeze([
   "questions",
   "approval",
@@ -32,6 +32,7 @@ export const DECISION_KINDS = Object.freeze([
   "attempts",
   "security", // ADR 0055
   "conflict",
+  "resolutions", // #829
 ]);
 
 export const REQUEST_MARKER = new RegExp(
