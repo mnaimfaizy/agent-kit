@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Minor:** the `code-review` skill reports each Avoidable comment a change adds, where your repository's documented rules limit code comments, and its Docs-impact check no longer counts code comments as docs ([#859](https://github.com/mnaimfaizy/agent-kit/issues/859)).
+
 ## [1.0.0-beta.20] - 2026-12-11
 
 - **Patch:** the runtime files only tags before `v1.0.0-beta.20` load are removed ([#846](https://github.com/mnaimfaizy/agent-kit/issues/846)): `.github/agent-runtime/check-git-config.mjs`, `guard-implementer-push.mjs`, `implementer.settings.json`, `read-confinement.settings.json` and `security-audit.settings.json`, and `.github/agent-pipeline/open-draft-pr.sh`. No workflow of this tag runs them. The review-threads script drops its `check-report` and `post-replies` commands, which only the `claude-code-action` path ran. The dogfood Deep scan loses its `push-guard` and `git-config` fixtures. **Consumer action:** none. `agent-kit upgrade` removes the files with the rest of each Kit-owned folder; a Caller pinned to an older tag keeps its own copy from that tag.
