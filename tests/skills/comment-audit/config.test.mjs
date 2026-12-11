@@ -31,6 +31,13 @@ const FULL = [
   "  severity: fail",
 ];
 
+describe("max_tickets_per_run", () => {
+  it("is 5 unless the config says otherwise", () => {
+    assert.equal(readConfig(repo({})).config.max_tickets_per_run, 5);
+    assert.equal(yaml("max_tickets_per_run: 2").config.max_tickets_per_run, 2);
+  });
+});
+
 describe("lookup", () => {
   it("reads .yml, then .yaml, then .json", () => {
     assert.deepEqual(CONFIG_FILES, [
@@ -101,6 +108,11 @@ describe("keys", () => {
 describe("a bad config", () => {
   const cases = [
     ["an unknown key", ["exclude: []", "rulez:"], /line 2: unknown key `rulez`/],
+    [
+      "a ticket cap of 0",
+      ["max_tickets_per_run: 0"],
+      /line 1: `max_tickets_per_run` must be a whole number above 0/,
+    ],
     ["an unknown rule", ["rules:", "  dividers:"], /line 2: unknown key `rules\.dividers`/],
     [
       "an unknown severity",

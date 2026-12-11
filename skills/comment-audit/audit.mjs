@@ -2,10 +2,8 @@
 import { posix } from "node:path";
 import { parseArgs } from "node:util";
 
-import { languageOf } from "./comments.mjs";
-import { excluder } from "./config.mjs";
 import { describeHit, detect, suggestRules } from "./detect.mjs";
-import { openRepo, readSetup } from "./repo.mjs";
+import { openRepo, readSetup, sources } from "./repo.mjs";
 
 const USAGE = "usage: audit.mjs [<folder, from the repository root>] [--repo <dir>]";
 
@@ -68,11 +66,7 @@ function audit(dir, folder) {
   );
   if (wanted !== "." && !under.length) throw new Error(`no tracked file is under ${folder}`);
 
-  const excluded = excluder(config);
-  const files = under
-    .filter((path) => languageOf(path) && !excluded(path))
-    .map((path) => ({ path, text: repo.read(path) }))
-    .filter((file) => file.text !== null);
+  const files = sources(repo, config, under);
 
   console.log(`# Comment audit: ${plural(files.length, "file")} read`);
   if (configPath === null)

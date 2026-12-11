@@ -138,6 +138,7 @@ Copy the templates for the flows you want into `.github/workflows/`:
 - [`examples/plan-implement-review-caller.yml`](../examples/plan-implement-review-caller.yml)
 - [`examples/review-response-caller.yml`](../examples/review-response-caller.yml)
 - [`examples/resolve-conflicts-caller.yml`](../examples/resolve-conflicts-caller.yml), which `init` does not write: [Resolve conflicts](resolve-conflicts.md#set-it-up)
+- [`examples/comment-audit-caller.yml`](../examples/comment-audit-caller.yml), which `init` does not write: [Weekly comment audit](comment-audit.md#set-it-up)
 - [`examples/deep-scan-caller.yml`](../examples/deep-scan-caller.yml), opt-in: it needs a Scan recipe and its own secret (step 4), and its scan is refused while its harness is below the `tried` [Support Level](harnesses.md#support-levels). See [Deep scan in CI](security-audit.md#deep-scan-in-ci).
 
 Then edit:

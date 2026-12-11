@@ -25,6 +25,7 @@ FLOWS = [
     ("agent-review-reusable.yml", "Review", "plan-implement-review.md"),
     ("agent-review-response-reusable.yml", "Review response", "review-response.md"),
     ("agent-resolve-conflicts-reusable.yml", "Conflict resolution", "resolve-conflicts.md"),
+    ("comment-audit-reusable.yml", "Comment audit", "comment-audit.md"),
 ]
 
 
@@ -69,8 +70,12 @@ def render() -> str:
         for name, spec in (contract.get("inputs") or {}).items():
             required = "yes" if spec.get("required") else "no"
             out.append(f"| `{name}` | {required} | {_default(spec)} | {_cell(spec.get('description', ''))} |")
-        out += ["", "| Secret | Required | Description |", "| ------ | -------- | ----------- |"]
-        for name, spec in (contract.get("secrets") or {}).items():
+        secrets = contract.get("secrets") or {}
+        if secrets:
+            out += ["", "| Secret | Required | Description |", "| ------ | -------- | ----------- |"]
+        else:
+            out += ["", "No secrets."]
+        for name, spec in secrets.items():
             required = "yes" if spec.get("required") else "no"
             out.append(f"| `{name}` | {required} | {_cell(spec.get('description', ''))} |")
         out.append("")
