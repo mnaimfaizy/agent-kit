@@ -1,6 +1,6 @@
 # The Factory's Decision Requests
 
-When the Factory needs a person, it asks in **one Decision Request** and resumes from the answer. This page covers the questions a plan asks, plan approval, drafted acceptance criteria, the security Stage's and the resolve Stage's requests, and what happens when a person answers. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md). The sweep is in [dispatcher.md](dispatcher.md) and the plan Stage in [plan.md](plan.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
+When the Factory needs a person, it asks in **one Decision Request** and resumes from the answer. This page covers the questions a plan asks, plan approval, drafted acceptance criteria, the security Stage's and the resolve Stage's requests, the request at the resolution limit, and what happens when a person answers. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md). The sweep is in [dispatcher.md](dispatcher.md) and the plan Stage in [plan.md](plan.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
 
 A Decision Request is a new comment by the engine (`github-actions[bot]` on the Workflow engine). It is never edited into, and the answer is never read from it.
 
@@ -16,13 +16,13 @@ The sweep reads a valid plan for a live Claim and asks when any of these hold, i
 
 Then the sweep posts the request, moves the task to `factory:needs-decision` and releases the Claim `question`. No Attempt is counted. A sweep that ended after posting finds the request again (it carries the plan's number) and only moves the task.
 
-**`plan_approval`** names the lowest Risk tier whose plans wait for a person: `none` holds nothing, `low` holds every plan, `medium` holds medium and high, `high` (the default) holds only high. It is read from `.github/factory/config.json` on the **default branch**, one of the keys of that file the sweep reads (the others are `max_running`, `max_attempts`, `limits`, `merge`, `budget` and `daily_override`). A file that is missing, or has no `plan_approval`, means `high`. A file that is not JSON, or a value that is not one of the four, holds every plan (`low`) and the sweep says why in its log, so a typo never loosens the hold.
+**`plan_approval`** names the lowest Risk tier whose plans wait for a person: `none` holds nothing, `low` holds every plan, `medium` holds medium and high, `high` (the default) holds only high. It is read from `.github/factory/config.json` on the **default branch**, one of the keys of that file the sweep reads (the others are `max_running`, `max_attempts`, `max_resolutions`, `limits`, `merge`, `budget` and `daily_override`). A file that is missing, or has no `plan_approval`, means `high`. A file that is not JSON, or a value that is not one of the four, holds every plan (`low`) and the sweep says why in its log, so a typo never loosens the hold.
 
 ## The request
 
 ````text
 <!-- factory:decision-request attempt=<n> -->
-<!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security,...> -->
+<!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security|resolutions,...> -->
 ## Decision Request: <title>
 
 ### Q1: <question>
@@ -64,6 +64,17 @@ One request holds at most 12 questions of nine options each, and fewer when they
 
 **Wider paths**: the resolution needs a change outside the plan's Allowed paths. It is the build Stage's [Wider-paths request](build.md#the-wider-paths-ending), worded for the resolver, and is answered by what it says: widen the plan, or merge the base in yourself.
 
+## The `resolutions` request
+
+A task that has had [`max_resolutions`](limits.md#max_resolutions) successful resolutions and conflicts again gets no further resolve Stage. The sweep posts one request (kind `resolutions`), moves the task to `factory:needs-decision`, releases `question` the Claims of any Stage running on that head, and counts no Attempt. It carries the usual two markers.
+
+It asks "Should the Factory keep resolving this task's conflicts?". Answer and swap `factory:needs-decision` for `factory:queued`:
+
+- **Yes**: the task goes back to `factory:resolving` (or to `factory:reviewing` if the head merges cleanly by then), and the count starts again.
+- **No**: the task is planned again.
+
+To withdraw the task instead, remove its factory label ([labels](labels.md)).
+
 ## How a person answers
 
 1. Reply with a **new comment**: copy the `A<n>:` block, fill in every answer. A multi-line answer runs to the next `A<n>:`. To pick one of a question's options, its **number or its word** both work: `A1: 1` is the same pick as `A1: Yes`.
@@ -78,6 +89,7 @@ At the swap, the sweep reads the latest request:
 | An `A<n>:` is empty or missing                                                           | Comments naming it (`A2 is empty`), and moves the task back to `factory:needs-decision`. Not an Attempt. |
 | Approval or drafted criteria only, every answer **yes**, for the plan still on the issue | Moves to `factory:planned`: that plan stands, and the task builds without planning again.                |
 | A `conflict` request, every answer filled in                                             | Resolves again ([the resolve Stage's requests](#the-resolve-stages-requests)).                           |
+| A `resolutions` request answered **yes**                                                 | Resolves again, and the count starts over ([the `resolutions` request](#the-resolutions-request)).       |
 | Anything else (answers to questions, or a no)                                            | Plans again, as the next Attempt. The answered block reaches that Stage's brief.                         |
 | Write access could not be read                                                           | Leaves the task queued, with a notice, until the next sweep.                                             |
 
@@ -96,7 +108,7 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 - **The drafted criteria stay in the Decision Request.** An accepted answer does not write them into the issue, so a later Stage that reads the issue's own checklist still finds none.
 - **A person who edits the engine's request** (an admin can) changes what the sweep reads of the questions. A comment last edited by anyone else is void ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the engine's request is read as not there, and an `A<n>:` reply edited by someone other than its author is not read ([labels](labels.md#evidence-that-someone-else-edited-is-void)).
 - **A split is not asked about.** A plan with a `split` and no questions or approval is turned into queued sub-issues ([a plan that splits](split.md)).
-- **Only the plan, the security and resolve Stages and exhausted Attempts ask** with this renderer. A closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
+- **Only the plan, the security and resolve Stages, exhausted Attempts and the resolution limit ask** with this renderer. A closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
 - **The collaborators read** needs the job token to see a login's permission. The fake-`gh` suites test its shape only: try a re-queue once on a scratch repository before relying on it.
 
 - **Criteria are asked once.** After a request that asked for drafted criteria, later plans of the task do not ask again, whatever the answer was; the answer then reaches the planner's brief.
@@ -112,6 +124,7 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 | Answers and write users           | `cli/src/factory/decision/answers.mjs`                                                                               |
 | What a plan asks, `plan_approval` | `cli/src/factory/decision/plan.mjs`                                                                                  |
 | What a conflict asks, its answers | `cli/src/factory/decision/conflict.mjs`                                                                              |
+| What the resolution limit asks    | `cli/src/factory/decision/resolutions.mjs`                                                                           |
 | The brief's answers command       | `cli/src/factory/decision/command.mjs`, bundled into `sweep.mjs`                                                     |
 | The sweep's moves                 | `cli/src/factory/sweep/sweep-core.mjs`                                                                               |
 | Write access, the issue's text    | `cli/src/factory/tracker/github.mjs` (`readWriters`, the read's `body`)                                              |

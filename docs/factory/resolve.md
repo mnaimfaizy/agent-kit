@@ -73,7 +73,7 @@ The push uses the Factory's [GitHub App](setup.md), as the build's does. The Cal
 
 - The Claim's release comment of a run that asked a person gives the outcome of a run that pushed nothing. The sweep counts no Attempt for it.
 - [`doctor`](doctor.md) and `factory setup`'s "still to set" list do not check this Stage's model secret. A missing one pauses the first task that needs it.
-- Resolutions are not capped on their own; only `max_attempts` stops a task whose resolutions keep failing.
+- A task has at most [`max_resolutions`](limits.md#max_resolutions) successful resolutions (default 3). Its next conflict starts no resolve Stage and [asks a person](decisions.md#the-resolutions-request). Resolutions that fail are bounded by `max_attempts`.
 - A merge that brings in changes under `.github/workflows/` may be refused by GitHub, because the App's token has no `workflows` permission. That is a failed Attempt, and a person merges the base in.
 - The Caller has not run on GitHub: its contract suite and the trusted steps' tests hold its shape.
 

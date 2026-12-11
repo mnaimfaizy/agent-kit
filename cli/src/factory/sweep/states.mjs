@@ -68,6 +68,8 @@ export const STAGE_OF_STATE = Object.freeze({
 export const DEFAULT_CONFIG = Object.freeze({
   max_running: 3,
   max_attempts: 3,
+  // Successful resolutions a task may have before its next conflict asks a person.
+  max_resolutions: 3,
   // The lowest Risk tier whose plans wait for a person (`none | low | medium | high`).
   plan_approval: "high",
   // The merge gate: `off` until a person changes the factory config.

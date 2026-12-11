@@ -50,6 +50,7 @@ const FACTORY_DIR = ".github/factory";
 const TOP_KEYS = [
   "max_running",
   "max_attempts",
+  "max_resolutions",
   "plan_approval",
   "limits",
   "budget",
@@ -99,7 +100,7 @@ export function configProblems(text) {
   for (const key of Object.keys(data)) {
     if (!TOP_KEYS.includes(key)) problems.push(`${key} is not a factory config key.`);
   }
-  for (const key of ["max_running", "max_attempts"]) {
+  for (const key of ["max_running", "max_attempts", "max_resolutions"]) {
     if (key in data && !whole(data[key]))
       problems.push(`${key} must be a whole number of 1 or more.`);
   }

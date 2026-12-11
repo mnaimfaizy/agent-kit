@@ -72,11 +72,11 @@ export function metricsOf(tasks, now) {
   };
 }
 
-/** The conflicts the sweep noted on a group of tasks, and how many of the tasks had one. */
-function conflictCounts(tasks) {
+/** The total of one count (`conflicts`, `resolutions`) over a group of tasks, and how many of the tasks had one. */
+function countOf(tasks, key) {
   return {
-    total: tasks.reduce((n, t) => n + t.conflicts, 0),
-    tasks: tasks.filter((t) => t.conflicts > 0).length,
+    total: tasks.reduce((n, t) => n + t[key], 0),
+    tasks: tasks.filter((t) => t[key] > 0).length,
   };
 }
 
@@ -87,10 +87,12 @@ function conflictCounts(tasks) {
 export function computeMetrics(tasks, now) {
   const tiers = {};
   const conflictTiers = {};
+  const resolutionTiers = {};
   for (const tier of [...TIERS, UNPLANNED]) {
     const inTier = tasks.filter((t) => t.tier === tier);
     tiers[tier] = metricsOf(inTier, now);
-    conflictTiers[tier] = conflictCounts(inTier);
+    conflictTiers[tier] = countOf(inTier, "conflicts");
+    resolutionTiers[tier] = countOf(inTier, "resolutions");
   }
   const paths = {};
   for (const path of ["person", "gate"]) {
@@ -115,6 +117,7 @@ export function computeMetrics(tasks, now) {
       missing,
       edited,
     },
-    conflicts: { ...conflictCounts(tasks), tiers: conflictTiers },
+    conflicts: { ...countOf(tasks, "conflicts"), tiers: conflictTiers },
+    resolutions: { ...countOf(tasks, "resolutions"), tiers: resolutionTiers },
   };
 }

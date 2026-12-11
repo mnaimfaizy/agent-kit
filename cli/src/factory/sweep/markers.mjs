@@ -127,3 +127,6 @@ export function renderVoidedClaim(claim, reason) {
   const { engine, claim: nonce, stage, attempt, run, expires } = claim;
   return `<!-- factory:claim v=${CLAIM_VERSION} engine=${engine} claim=${nonce} stage=${stage} attempt=${attempt} run=${run} expires=${expires} released=${reason} -->\nFactory claim voided: the comment was edited by someone other than its writer, so it counts as expired.`;
 }
+
+/** The marker of the engine's note that CI failed on a head, posted once per head. */
+export const ciFailedMarker = (head) => `<!-- factory:ci-failed${VERSION_TOKEN} head=${head} -->`;

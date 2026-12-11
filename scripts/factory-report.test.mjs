@@ -194,6 +194,7 @@ test("--json has a stable shape", () => {
     "merge_paths",
     "token_totals",
     "conflicts",
+    "resolutions",
     "rollout",
     "gate",
     "warnings",
@@ -827,4 +828,53 @@ test("a conflict note that someone else wrote or edited is not counted (#827)", 
   );
   assert.equal(r.conflicts.total, 0);
   assert.match(renderText(r), /^Conflicts: 0, on 0 of 5 terminal tasks\.$/m);
+});
+
+test("successful resolutions are counted per Risk tier, from the engine's resolve Claims (#829)", () => {
+  const fx = load("metrics-by-tier-and-path");
+  const claim = (id, nonce, stage, released, author = BOT) => ({
+    id,
+    author,
+    body: `<!-- factory:claim v=1 engine=workflow claim=${nonce} stage=${stage} attempt=1 run=1 expires=2026-11-01T00:00:00Z${released ? ` released=${released}` : ""} -->`,
+    createdAt: "2026-11-01T00:00:00Z",
+  });
+  const add = {
+    // low: two successful, one failed (an Attempt) and one that asked a person.
+    1: [
+      claim(9001, "v1", "resolve", "done"),
+      claim(9002, "v2", "resolve", "done"),
+      claim(9003, "v3", "resolve", "failed"),
+      claim(9004, "v4", "resolve", "question"),
+    ],
+    // high: one successful, and one someone else typed.
+    4: [claim(9005, "v5", "resolve", "done"), claim(9006, "v6", "resolve", "done", "mallory")],
+    // A review that is done is no resolution.
+    2: [claim(9007, "r1", "review", "done")],
+  };
+  const issues = fx.read.issues.map((i) => ({
+    ...i,
+    comments: [...(i.comments ?? []), ...(add[i.number] ?? [])],
+  }));
+  const r = report(fx, {}, { issues });
+  const byTier = Object.fromEntries(
+    Object.entries(r.resolutions.tiers).map(([t, n]) => [t, [n.total, n.tasks]]),
+  );
+  const tierOf = (number) =>
+    taskFacts(
+      issues.find((i) => i.number === number),
+      { isEngine: (l) => bare(l) === bare(BOT), writers: new Set(), cap: () => 0 },
+    ).tier;
+  const want = { low: [0, 0], medium: [0, 0], high: [0, 0], unplanned: [0, 0] };
+  want[tierOf(1)] = [want[tierOf(1)][0] + 2, want[tierOf(1)][1] + 1];
+  want[tierOf(4)] = [want[tierOf(4)][0] + 1, want[tierOf(4)][1] + 1];
+  assert.deepEqual(byTier, want);
+  assert.equal(r.resolutions.total, 3);
+  assert.equal(r.resolutions.tasks, 2);
+  assert.match(renderText(r), /^Resolutions: 3, on 2 of 5 terminal tasks \(.+\)\.$/m);
+});
+
+test("with no resolution the report says zero", () => {
+  const r = report(load("metrics-by-tier-and-path"));
+  assert.equal(r.resolutions.total, 0);
+  assert.match(renderText(r), /^Resolutions: 0, on 0 of 5 terminal tasks\.$/m);
 });

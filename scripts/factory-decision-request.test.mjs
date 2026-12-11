@@ -21,6 +21,7 @@ import {
   planApprovalFromConfig,
   planHeld,
 } from "../cli/src/factory/decision/plan.mjs";
+import { renderResolutionsRequest } from "../cli/src/factory/decision/resolutions.mjs";
 import {
   parseDecisionRequest,
   renderDecisionRequest,
@@ -36,6 +37,7 @@ const names = readdirSync(DIR)
 
 const render = (input) => {
   if (input.result) return renderConflictRequest(input);
+  if (input.resolutions) return renderResolutionsRequest(input.resolutions);
   const want = decisionForPlan({
     header: input.header,
     planNumber: input.planNumber,
@@ -495,4 +497,14 @@ test("the largest result still fits in one comment", () => {
   const parsed = parseDecisionRequest(body);
   assert.ok(parsed.questions.length >= 1);
   assert.match(body, /more questions? than one request holds/);
+});
+
+test("a resolutions request is read back by its kind, with no Claim of its own (#829)", () => {
+  const input = JSON.parse(readFileSync(new URL("resolve-resolutions.input.json", DIR), "utf8"));
+  const parsed = parseDecisionRequest(renderResolutionsRequest(input.resolutions));
+  assert.deepEqual(parsed.kinds, ["resolutions"]);
+  assert.equal(parsed.attempt, 3);
+  assert.equal(parsed.plan, 1);
+  assert.equal(parsed.claim, undefined);
+  assert.equal(parsed.questions[0].options.length, 2);
 });

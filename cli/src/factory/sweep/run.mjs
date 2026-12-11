@@ -67,8 +67,8 @@ export function runFromEnvironment({
       identity: identity ?? env.AGENT_KIT_FACTORY_IDENTITY ?? WORKFLOW_IDENTITY,
     });
   // The factory config, from the default branch alone (a Guarded path). The sweep reads
-  // `plan_approval`, `merge`, `budget`, `max_running`, `max_attempts` and the `minutes` of
-  // `limits` from it. A file it cannot read holds every plan, and says so.
+  // `plan_approval`, `merge`, `budget`, `max_running`, `max_attempts`, `max_resolutions` and
+  // the `minutes` of `limits` from it. A file it cannot read holds every plan, and says so.
   let configText = null;
   const killOn = env.AGENT_KIT_FACTORY_ENABLED === "true";
   if (killOn) {
@@ -88,7 +88,7 @@ export function runFromEnvironment({
   const budget = budgetFromConfig(configText);
   if (budget.problem)
     out(`notice: ${budget.problem}: no new Claim until the Daily cap can be read`);
-  // `max_running`, `max_attempts` and the Claim-expiry minutes: a key that is wrong keeps its
+  // `max_running`, `max_attempts`, `max_resolutions` and the Claim-expiry minutes: a key that is wrong keeps its
   // default, and says so.
   const knobs = sweepKnobsFromConfig(configText);
   for (const problem of knobs.problems) out(`notice: ${problem}: the default stands`);

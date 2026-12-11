@@ -1,5 +1,6 @@
 // What the resolve Stage's trusted publish job writes on the issue, and what the
-// sweep reads back (#832). Pure. Each comment is written as the engine and tied
+// sweep reads back (#832), with what the sweep and the report make of a task's
+// resolutions (#829). Pure. Each comment is written as the engine and tied
 // to the Claim it answers by its nonce:
 //
 //   <!-- factory:resolved v=1 claim=<nonce> from=<sha> head=<sha> base=<sha> -->
@@ -14,6 +15,7 @@ import { widerPathsRequestFor } from "../build/notes.mjs";
 import { untrustedText } from "../checks/plan-header.mjs";
 import { parseDecisionRequest } from "../decision/request.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
+import { ciFailedMarker } from "./markers.mjs";
 
 const RESOLVED_MARKER = new RegExp(
   `^<!-- factory:resolved${VERSION_PATTERN} claim=([A-Za-z0-9._:+-]+) from=([0-9a-f]{40}) head=([0-9a-f]{40}) base=([0-9a-f]{40}) -->`,
@@ -39,6 +41,34 @@ export function resolvedNotes(comments, isEngine) {
     out.push({ commentId: comment.id, claim: match[1], from: match[2], head: match[3] });
   }
   return out;
+}
+
+/**
+ * A task's successful resolutions (#829), from its Claims: a resolve Claim released `done`, or
+ * one that pushed a head and was released for another reason (a pause) before the sweep could
+ * say `done`. One released `failed` or `expired`, or whose head failed CI, is an Attempt.
+ */
+export function successfulResolutions(claims, comments, isEngine) {
+  const pushed = new Map(resolvedNotes(comments, isEngine).map((r) => [r.claim, r.head]));
+  const brokeCI = (head) =>
+    (comments ?? []).some((c) => isEngine(c.author) && c.body.includes(ciFailedMarker(head)));
+  return claims.filter(
+    (c) =>
+      c.stage === "resolve" &&
+      (c.released === "done" ||
+        (pushed.has(c.claim) &&
+          !["failed", "expired"].includes(c.released) &&
+          !brokeCI(pushed.get(c.claim)))),
+  );
+}
+
+/** The latest `resolutions` Decision Request the engine wrote, or null. */
+export function resolutionsRequestOf(comments, isEngine) {
+  return (
+    (comments ?? []).findLast(
+      (c) => isEngine(c.author) && parseDecisionRequest(c.body)?.kinds.includes("resolutions"),
+    ) ?? null
+  );
 }
 
 /** The note's text. `reasons` are kit words or already-cut paths. */
