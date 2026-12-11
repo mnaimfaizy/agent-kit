@@ -12,6 +12,7 @@ export const CONFIG_FILES = [
 ];
 
 export const DEFAULT_MAX_LINES = 8;
+export const DEFAULT_LEDGER = "comment-audit.ledger.json";
 
 const SCOPES = ["header", "doc", "inline", "any"];
 const SEVERITIES = ["off", "warn", "fail"];
@@ -28,7 +29,7 @@ const BUILTIN = {
  * @typedef {{builtin: Record<string, {severity: string, max_lines?: number}>,
  *   custom: {name: string, regex: RegExp, scope: string, message: string,
  *   severity: string}[]}} Rules
- * @typedef {{exclude: string[], ledger: string | null, rules: Rules}} Config
+ * @typedef {{exclude: string[], ledger: string, rules: Rules}} Config
  */
 
 const either = (list) => `${list.slice(0, -1).join(", ")} or ${list.at(-1)}`;
@@ -112,7 +113,7 @@ function validate(root) {
   const top = mapping(root, "", ["exclude", "ledger", "rules", "custom_rules"]);
 
   const exclude = list(top.get("exclude"), "exclude").map((node) => string(node, "exclude", ""));
-  const ledger = string(top.get("ledger"), "ledger", null);
+  const ledger = string(top.get("ledger"), "ledger", DEFAULT_LEDGER);
 
   const builtinNodes = mapping(top.get("rules"), "rules", Object.keys(BUILTIN));
   const builtin = {};
@@ -147,6 +148,24 @@ function validate(root) {
   return { config: { exclude, ledger, rules: { builtin, custom } }, problems };
 }
 
+/** `*` and `?` stay within a folder; `**` crosses folders. */
+function globRegex(glob) {
+  const source = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
+    if (token === "**/") return "(?:.*/)?";
+    if (token === "**") return ".*";
+    if (token === "*") return "[^/]*";
+    if (token === "?") return "[^/]";
+    return `\\${token}`;
+  });
+  return new RegExp(`^${source}$`);
+}
+
+/** Whether the config's `exclude` globs leave a path out. */
+export function excluder({ exclude }) {
+  const patterns = exclude.map(globRegex);
+  return (path) => patterns.some((pattern) => pattern.test(path));
+}
+
 /** The rules of a config held as a plain object. Throws on a bad one. */
 export function rulesFrom(object) {
   const { config, problems } = validate(nodeOf(object));
@@ -174,14 +193,15 @@ export function readConfig(read) {
 }
 
 /**
- * Read the ledger: `{"entries": [{"path", "fingerprint", "reason"}]}`.
+ * Read the ledger: `{"entries": [{"path", "fingerprint", "reason", "by", "at"}]}`.
+ * Only `path` and `fingerprint` are needed to match a comment.
  *
- * @param {string | null} path the config's `ledger`
+ * @param {string} path the config's `ledger`
  * @param {(path: string) => string | null} read
  * @returns {{entries: {path: string, fingerprint: string}[], problems: string[]}}
  */
 export function readLedger(path, read) {
-  const text = path === null ? null : read(path);
+  const text = read(path);
   if (text === null) return { entries: [], problems: [] };
   const broken = (why) => ({ entries: [], problems: [`${path}: ${why}`] });
   let parsed;

@@ -8,22 +8,10 @@ import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
 import { languageOf } from "./comments.mjs";
-import { readConfig, readLedger } from "./config.mjs";
-import { detect } from "./detect.mjs";
+import { excluder, readConfig, readLedger } from "./config.mjs";
+import { describeHit, detect } from "./detect.mjs";
 
 const USAGE = "usage: gate.mjs (--staged | --base <ref>) [--repo <dir>]";
-
-/** `*` and `?` stay within a folder; `**` crosses folders. */
-function globRegex(glob) {
-  const source = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
-    if (token === "**/") return "(?:.*/)?";
-    if (token === "**") return ".*";
-    if (token === "*") return "[^/]*";
-    if (token === "?") return "[^/]";
-    return `\\${token}`;
-  });
-  return new RegExp(`^${source}$`);
-}
 
 function gate({ repo, staged, base }) {
   const git = (...args) =>
@@ -100,21 +88,16 @@ function gate({ repo, staged, base }) {
   const merging = staged ? commit(git, "MERGE_HEAD") : null;
   const theirs = merging && addedSince(merging);
 
-  const excluded = config.exclude.map(globRegex);
+  const excluded = excluder(config);
   const hits = [];
   for (const [path, lines] of added) {
-    if (excluded.some((pattern) => pattern.test(path))) continue;
+    if (excluded(path)) continue;
     const isNew = (line) => lines.has(line) && (!theirs || theirs.get(path)?.has(line) === true);
     for (const flag of detect(path, read(path) ?? "", config.rules, ledger.entries))
       if (flag.lines.some(isNew)) hits.push(flag);
   }
 
-  for (const hit of hits) {
-    const kind = hit.candidate ? " (candidate)" : "";
-    console.log(
-      `${hit.path}:${hit.line}: ${hit.severity} [${hit.rule}] ${hit.message}${kind} {${hit.fingerprint}}`,
-    );
-  }
+  for (const hit of hits) console.log(describeHit(hit));
   const failed = hits.filter((hit) => hit.severity === "fail").length;
   console.log(`comment-audit: ${failed} failing, ${hits.length - failed} warning`);
   return failed ? 1 : 0;

@@ -115,8 +115,9 @@ const ledgered = (ledger, path, print) =>
  * @param {import("./config.mjs").Rules} rules
  * @param {{path: string, fingerprint: string}[]} [ledger]
  * @returns {{rule: string, severity: "fail"|"warn", candidate: boolean, path: string,
- *   line: number, lines: number[], match: string, message: string,
- *   fingerprint: string}[]} in line order; `lines` are the file lines the hit covers
+ *   start: number, line: number, lines: number[], match: string, message: string,
+ *   fingerprint: string}[]} in line order; `start` is the comment's first line and
+ *   `lines` are the file lines the hit covers
  */
 export function detect(path, text, rules, ledger = []) {
   const flags = [];
@@ -129,6 +130,7 @@ export function detect(path, text, rules, ledger = []) {
         severity,
         candidate: false,
         path,
+        start: comment.start,
         line: hit.lines[0],
         fingerprint: print,
         ...hit,
@@ -147,6 +149,12 @@ export function detect(path, text, rules, ledger = []) {
     }
   }
   return flags.sort((a, b) => a.line - b.line);
+}
+
+/** One hit as a line of output. */
+export function describeHit(hit) {
+  const kind = hit.candidate ? " (candidate)" : "";
+  return `${hit.path}:${hit.line}: ${hit.severity} [${hit.rule}] ${hit.message}${kind} {${hit.fingerprint}}`;
 }
 
 const LABEL = /^(?:(?:TODO|FIXME|HACK|XXX)\b:?|(?:[A-Z]{3,}|[A-Z][a-z]+):(?=\s))/;

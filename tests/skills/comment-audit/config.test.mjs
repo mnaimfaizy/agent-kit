@@ -86,7 +86,7 @@ describe("keys", () => {
     );
     assert.deepEqual(problems, []);
     assert.deepEqual(config.exclude, []);
-    assert.equal(config.ledger, null);
+    assert.equal(config.ledger, "comment-audit.ledger.json");
     assert.equal(config.rules.builtin["header-length"].max_lines, 8);
     assert.equal(config.rules.builtin.references.severity, "off");
     const [rule] = config.rules.custom;
