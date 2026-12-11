@@ -1,15 +1,9 @@
 name: factory-resolve
 
-# Dogfood: the same Caller as examples/factory/factory-resolve.yml, on this commit's
-# local reusable.
-# The resolve Stage's Caller, on the Workflow engine. The Dispatcher starts it
-# by workflow_dispatch with the issue, the Attempt and the Claim nonce, when a
-# task's pull request conflicts with its base, and the nonce is in the run's name
-# so `factory stop` finds the run to cancel. It wraps the resolve reusable: the
-# resolver runs in a Launcher sandbox that holds no GitHub credential, and the
-# reusable's publish job pushes the merge commit with the Factory App's token.
-# The Dispatcher moves the task on once CI passes on the new head. See
-# docs/factory/resolve.md.
+# Dogfood: examples/factory/factory-resolve.yml on this commit's local reusable.
+# The resolve Stage's Caller, on the Workflow engine: the Dispatcher starts it by
+# workflow_dispatch with the Claim nonce in the run's name, so `factory stop`
+# finds the run to cancel. Guide: docs/factory/resolve.md.
 run-name: "factory-resolve #${{ inputs.issue }} attempt ${{ inputs.attempt }} claim=${{ inputs.claim }}"
 
 on:
@@ -51,7 +45,7 @@ jobs:
       harness: ${{ vars.AGENT_KIT_RESOLVE_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
       model: ${{ vars.AGENT_KIT_RESOLVE_MODEL || vars.AGENT_KIT_MODEL || '' }}
       effort: ${{ vars.AGENT_KIT_RESOLVE_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
-      # The skill's source in this repository (ADR 0049), not the default path through a symlink.
+      # The skill's source in this repository, not the default path through a symlink.
       skill_dir: skills/resolve-merge-conflicts
       # The command a resolution must pass, and your toolchain for it, for example:
       # test_command: npm test
@@ -67,7 +61,7 @@ jobs:
       gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
       app_private_key: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}
 
-  # The Claim's release comment (#515): stage, attempt, outcome and the proxy's
+  # The Claim's release comment: stage, attempt, outcome and the proxy's
   # tokens, written by the Kit-owned step from the Launcher's exit code and usage
   # file. Its own job: no agent runs in it, and it holds `issues: write` alone
   # beside the read of the bundle.
@@ -101,9 +95,9 @@ jobs:
             # Asked before the Launcher ran: no model token was spent.
             printf '{"stopped":null,"tokens":0}' > "$RUNNER_TEMP/usage.json"
             args+=(--exit-code 0 --usage "$RUNNER_TEMP/usage.json")
-          # No exit code stays `--exit-code 1` (the outcome, as before) and says so with
-          # `--launcher-code none`: the absence is passed, never inferred from the 1.
           elif [ -z "$STAGE_CODE" ]; then
+            # No exit code is `--exit-code 1`, and `--launcher-code none` says so: the
+            # absence is passed, never inferred from the 1.
             args+=(--exit-code 1 --launcher-code none)
           elif [ "$STAGE_CODE" = 0 ] && [ "${ENDING:-}" != ok ] && [ "${ENDING:-}" != question ]; then
             # The resolver ran to the end, and nothing was pushed or asked.
@@ -120,7 +114,7 @@ jobs:
           fi
           node .github/agent-factory/sweep.mjs stage-release "${args[@]}" || true
 
-  # The Run Record (#517, ADR 0036): one `run-record/2` per Stage run, written to the
+  # The Run Record: one `run-record/2` per Stage run, written to the
   # Sink by this job alone. It runs no agent and no pull request code (no checkout:
   # it installs the pinned CLI and reads data), holds `statuses: read` and nothing
   # else, and is the only job that sees the Sink secret. `if: always()`: a failed

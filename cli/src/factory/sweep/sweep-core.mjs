@@ -828,36 +828,12 @@ export function liveClaimsOf({ read, config, engine, now }) {
 // the shell must apply them. If one fails, the shell skips that issue's later
 // actions (so a Claim that is not read back never moves the issue).
 //
-// A conflicted head (docs/factory/resolve.md), on an engine that runs the resolve Stage:
-//
-//   reviewing, checking or ready-to-merge (the gate's `resolve`) + a conflicted head
-//                              -> cancel and release the head's running Stages, claim resolve,
-//                                 set-state resolving, start-stage resolve
-//   resolving + the publish job's note for the pushed head, and green CI on it
-//                              -> set-state checking, release (done): review, QA and security
-//                                 all judge the new head
-//   resolving + red CI on that head, or its Claim expired after the push
-//                              -> release, back to planned: one failed Attempt
-//   resolving + the publish job's `conflict` or Wider-paths Decision Request for the Claim
-//                              -> set-state needs-decision, release (question): no Attempt
-//   queued + an answered `conflict` request
-//                              -> claim resolve, set-state resolving, start-stage resolve
-//                                 (set-state reviewing if the head merges cleanly by then)
-//   resolving + a failure note, or a Claim that expired with nothing pushed
-//                              -> release, and the resolve Stage runs again: one failed Attempt
-//                                 (or needs-decision once Attempts run out)
-//   resolving + no Claim and the head merges cleanly again
-//                              -> set-state reviewing
-//   a resolve Stage about to start, with `max_resolutions` successful resolutions
-//                              -> a `resolutions` Decision Request, release (question) the
-//                                 head's running Stages, set-state needs-decision
-//   queued + a `resolutions` request answered yes
-//                              -> as an answered `conflict` request; the count starts again
-//
 //   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
 //                                 copy-stage-checks, merge (`on` only), set-state merged or checking
 //   merge.mode on              -> the trip (gate/trip.mjs), as the shell read it into `read.trip`:
 //                                 a new one writes its marker on the control issue (trip-marker)
+//
+// A conflicted head, on an engine that runs the resolve Stage: docs/factory/resolve.md.
 //
 // The Daily cap (docs/factory/budget.md), when the config or the owner's
 // variable names one (`config.budget`, `config.daily_override`, `read.spend`,

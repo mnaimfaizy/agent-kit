@@ -11,7 +11,7 @@ It runs the [`resolve-merge-conflicts`](resolve-merge-conflicts.md) skill, which
 3. Create your own GitHub App with `contents: read and write`, install it on the repository, and set the variable `AGENT_KIT_APP_ID` and the secret `AGENT_KIT_APP_PRIVATE_KEY`. The flow needs it: a push made with the job token starts no CI.
 4. Pass a model credential, set the variable `AGENT_KIT_RESOLVE_ENABLED` to `true`, and create the label `agent:resolve-conflicts`.
 
-Every input is in the Caller and in the header of [`agent-resolve-conflicts-reusable.yml`](../.github/workflows/agent-resolve-conflicts-reusable.yml).
+Every input is in the Caller and in the inputs of [`agent-resolve-conflicts-reusable.yml`](../.github/workflows/agent-resolve-conflicts-reusable.yml).
 
 The Caller listens on `pull_request_target`, because GitHub starts no `pull_request` run for a pull request that has merge conflicts. The workflow runs from your default branch and the pull request's code runs only in the sandbox. Add no step of your own that checks it out.
 

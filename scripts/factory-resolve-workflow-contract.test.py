@@ -1,15 +1,8 @@
-"""Contract for the Factory's resolve Stage on the Workflow engine (#832, ADRs 0026, 0029, 0034):
-
-- the `factory-resolve` Caller starts by workflow_dispatch with the Claim, stops on the Kill
-  switch, passes AGENT_KIT_RESOLVE_* with the AGENT_KIT_* fallbacks, and pins one Kit tag
-  (the dogfood copy uses the local reusable);
-- the agent job holds no GitHub credential;
-- the publish job alone holds the App key: the token is minted right before the push, after
-  the check, with Contents write and no `workflows` permission;
-- a harness the Stage is not wired for is refused before the Launcher starts;
-- a run with nothing to publish leaves the failed Attempt's note.
-
-Two seams: each workflow parsed as YAML, and a step's own script run under bash.
+"""Contract for the Factory's resolve Stage on the Workflow engine: the Caller's trigger,
+Kill switch and settings; the agent job holds no GitHub credential; the publish job alone
+holds the App key and mints a Contents-only token right before the push; refusals come
+before the Launcher; and a run with nothing to publish leaves its note. Each workflow is
+parsed as YAML, and a step's own script is run under bash.
 """
 
 import json

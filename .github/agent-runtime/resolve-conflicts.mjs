@@ -26,7 +26,7 @@ const KIT_LOGIN = "github-actions[bot]";
 const ANSWER = /^[ \t]*A([1-9]\d{0,2}):[ \t]*(\S.*?)[ \t]*$/gm;
 const MAX_ANSWER = 2000;
 
-/** May a resolution change `path`? The same paths a Review response round may not. */
+/** Whether a resolution must not change `path`: the paths a Review response round refuses, and harness paths. */
 export const isForbidden = (path, extra = []) =>
   isRefusedInRound(path, [LOCAL_ACTIONS, ...extra]) || isHarnessPath(path);
 

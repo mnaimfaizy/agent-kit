@@ -1,21 +1,10 @@
 name: factory-resolve-reusable
 
-# The Factory's resolve Stage: one Conflict resolution of a task's pull request
-# (docs/factory/resolve.md), called by the `factory-resolve` Caller. Three jobs:
-#
-#   target   finds the pull request, its base's tip and the plan's Allowed paths,
-#            reads `limits.resolve`, and refuses a harness the Stage is not wired
-#            for before anything else runs;
-#   resolve  the agent runs the `resolve-merge-conflicts` skill in a Launcher
-#            sandbox that holds no GitHub credential. What leaves it is data: a
-#            git bundle with its merge commit, and the skill's result;
-#   publish  checks both as git objects, then, in this job alone, mints the
-#            Factory App's token right before a plain push of the merge commit,
-#            so CI runs on the new head. The token has no `workflows`
-#            permission. A resolver that asks a person instead gets its
-#            Decision Request posted on the issue, and nothing is pushed; any
-#            other run with nothing to publish leaves the note that counts it
-#            as one failed Attempt.
+# The Factory's resolve Stage: one Conflict resolution of a task's pull request,
+# called by the `factory-resolve` Caller. The resolver runs in a Launcher sandbox
+# with no GitHub credential; the publish job, where no agent runs, alone mints the
+# Factory App's token, for the push. Guide: docs/factory/resolve.md.
+# See ADR 0026.
 
 on:
   workflow_call:
@@ -529,7 +518,7 @@ jobs:
             exit 1
           fi
 
-      # The Consumer's own GitHub App (ADR 0026): a token for this repository
+      # The Consumer's own GitHub App: a token for this repository
       # alone, with no `workflows` permission, minted right before the push and
       # revoked when the job ends.
       - name: Mint the GitHub App token

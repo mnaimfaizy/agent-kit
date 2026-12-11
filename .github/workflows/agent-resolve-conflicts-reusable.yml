@@ -1,39 +1,12 @@
 name: agent-resolve-conflicts-reusable
 
 # Conflict resolution, label path: `agent:resolve-conflicts` on a pull request
-# that conflicts with its base starts one run. The resolver (the agent) runs the
-# `resolve-merge-conflicts` skill: it merges the base into the branch, settles
-# the conflicts and runs the Caller's checks, or asks a person to choose when it
-# cannot. It never rebases and never force-pushes. Guide:
-# docs/resolve-conflicts.md.
-#
-# The harness runs through the Launcher (`agent-kit stage resolve`, ADRs 0024
-# to 0026): in a sandbox, in `sandbox_image`, with `setup_commands` run before
-# the network cut and egress to `setup_registries` alone. The merge commit and
-# the result leave as a git bundle and a result file, both data.
-#
-# Jobs, each holding only what it needs:
-#   gate     reads the pull request live and refuses what no run may touch. No
-#            checkout, no repository code, no model credential;
-#            pull-requests: write only, to consume the Trigger label and say why
-#            it refused.
-#   launch   finds out whether there is a conflict, writes the brief and runs
-#            the resolver in the sandbox. A read-only job token, no GitHub
-#            credential in the sandbox, and the model credential in one step.
-#   publish  a fresh runner, trusted code only. It checks the result and the
-#            bundle against its own merge of the two commits, and only then
-#            mints the Consumer's GitHub App token (contents: write, never
-#            workflows: write) for the one push (ADR 0026). Comments are posted
-#            with the job token, from the checked result.
-#
-# "Trusted" means the default branch's tip, read live by the gate: the Caller
-# copies `.github/agent-runtime/`, `.github/agent-review-response/` and the
-# `resolve-merge-conflicts` skill there. Fork pull requests and Dependabot's are
-# refused.
-#
-# GitHub starts no `pull_request` run for a pull request that has merge
-# conflicts, so the Caller listens on `pull_request_target`. Nothing of the
-# pull request runs outside the sandbox.
+# that conflicts with its base starts one run of the `resolve-merge-conflicts`
+# skill. The resolver runs in a Launcher sandbox with no GitHub credential; the
+# publish job, where no agent runs, checks its merge and alone holds the App's
+# token, for the push. Guide: docs/resolve-conflicts.md. Trust model:
+# docs/security-model.md.
+# See ADR 0026.
 
 on:
   workflow_call:
@@ -294,7 +267,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Which harness runs the Stage (ADR 0022). Checked first: a typo, or
+          # Which harness runs the Stage. Checked first: a typo, or
           # a harness not wired for this Stage, costs nothing.
           harness="${HARNESS:-claude-code}"
           unknown() {
@@ -348,7 +321,7 @@ jobs:
               echo "::notice title=Model dropped::AGENT_KIT_MODEL is not a model $harness can use, so this Stage runs on its default, $model."
               ;;
           esac
-          # The efforts cli/harnesses.json names for the harness (ADR 0027):
+          # The efforts cli/harnesses.json names for the harness:
           # codex takes ultra beside the rest, and gemini has no effort
           # setting. An inherited global that is none of them is dropped, not
           # refused.
@@ -418,7 +391,8 @@ jobs:
           if [ "$HAS_APP_KEY" != true ]; then missing AGENT_KIT_APP_PRIVATE_KEY; fi
 
       # One digest for the whole run, even if the tag moves meanwhile. This step
-      # alone, and the pull step, hand the job token to Docker (ADR 0029).
+      # alone, and the pull step, hand the job token to Docker: the Launcher
+      # never holds one.
       - name: Resolve the Sandbox image
         id: image
         if: ${{ steps.check.outputs.proceed == 'true' && inputs.sandbox_image != '' }}
@@ -615,7 +589,7 @@ jobs:
         run: |
           set -euo pipefail
           # The login lives in a folder of this step's own, gone when it ends:
-          # the Launcher holds no GitHub token (ADR 0029).
+          # the Launcher holds no GitHub token.
           if [[ "$IMAGE" == ghcr.io/* ]]; then
             DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
             export DOCKER_CONFIG
@@ -642,7 +616,7 @@ jobs:
           SETUP_REGISTRIES: ${{ inputs.setup_registries }}
           SETUP_PATHS: ${{ inputs.setup_paths }}
           SANDBOX_IMAGE: ${{ needs.gate.outputs.sandbox_image }}
-          # Agent-kit's own repository alone makes a Proving run (ADR 0028).
+          # Agent-kit's own repository alone makes a Proving run.
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |

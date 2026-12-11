@@ -32,10 +32,10 @@ jobs:
       trigger_label: "agent:resolve-conflicts"
       pr_number: ${{ format('{0}', github.event.pull_request.number) }}
       app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}
-      # The skill's source in this repository (ADR 0049): `git cat-file blob`
+      # The skill's source in this repository: `git cat-file blob`
       # reads a symlink's target path, not the file, so never the default.
       skill_path: skills/resolve-merge-conflicts/SKILL.md
-      # Portable skills' sources (ADR 0049).
+      # The portable skills' sources: a resolution never changes them.
       extra_protected_paths: skills
       setup_registries: |
         pypi.org

@@ -1,18 +1,9 @@
 name: agent-resolve-conflicts
 
 # Conflict resolution: add the agent:resolve-conflicts label to a pull request
-# that conflicts with its base. The kit merges the base into the branch,
-# settles the conflicts, runs your checks and pushes one merge commit, or asks
-# you to choose when it cannot. It never rebases and never force-pushes.
-# Guide: docs/resolve-conflicts.md in the Agent-kit tag you pin.
-#
-# Before the first run:
-#   - copy the Kit-owned paths and the resolve-merge-conflicts skill to your
-#     default branch: the run reads its trusted code from there;
-#   - create your own GitHub App (contents: read and write, nothing else is
-#     used), set the variable AGENT_KIT_APP_ID and the secret
-#     AGENT_KIT_APP_PRIVATE_KEY. Its token makes the push, so your CI starts;
-#   - set the variable AGENT_KIT_RESOLVE_ENABLED to true.
+# that conflicts with its base, and the kit merges the base into the branch or
+# asks you to choose. Setup and every input: docs/resolve-conflicts.md in the
+# Agent-kit tag you pin.
 
 on:
   # `pull_request_target`, not `pull_request`: GitHub starts no `pull_request`
