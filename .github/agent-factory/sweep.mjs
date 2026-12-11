@@ -11144,8 +11144,10 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     const toResolving = (from, closing) => {
       const held = RUNNING_STATES.includes(from);
       // A resolve Claim this engine wrote on a task that has not moved yet: a sweep ended
-      // between the Claim and the move. Carry on with it.
-      const resumable = unexpired.find((c) => c.stage === "resolve");
+      // between the Claim and the move. Carry on with it. One with a resolved note ran and
+      // pushed: it is released `done`, never resumed.
+      const pushed = new Set(resolvedNotes(issue.comments, isEngine).map((r) => r.claim));
+      const resumable = unexpired.find((c) => c.stage === "resolve" && !pushed.has(c.claim));
       if (resumable) {
         actions.push(
           { type: "set-state", issue: issue.number, from, to: "resolving", reason: "resume-claim" },
