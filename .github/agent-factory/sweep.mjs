@@ -2032,11 +2032,18 @@ function createGithubTracker({ gh, repo }) {
 
     /** The issue's body and label names. */
     readIssue(issue) {
-      const readLabelEvents = (n) =>
-        (json(["api", `${issuePath(n)}/events?per_page=100`, "--paginate", "--slurp"]) ?? [])
+      // Undefined when the read shows no add of the marker: a marked issue's events then went unread.
+      const readLabelEvents = (number) => {
+        const events = (
+          json(["api", `${issuePath(number)}/events?per_page=100`, "--paginate", "--slurp"]) ?? []
+        )
           .flat()
           .filter((e) => (e.event === "labeled" || e.event === "unlabeled") && e.label?.name)
           .map((e) => ({ kind: e.event, label: e.label.name, at: e.created_at }));
+        return events.some((e) => e.kind === "labeled" && e.label === SPEC_LABEL)
+          ? events
+          : undefined;
+      };
       const data = json(["api", issuePath(issue)]);
       return {
         body: data?.body ?? "",

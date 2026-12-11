@@ -206,7 +206,7 @@ function readSpecContext(ctx) {
     (own?.labels?.nodes ?? []).some((label) => label.name === SPEC_LABEL) &&
     markedWithNoState(timeline, SPEC_LABEL);
   if (!parent) return { spec: null, specPlan };
-  if (parent.labels.nodes.some((label) => label.name === "factory:spec")) {
+  if (parent.labels.nodes.some((label) => label.name === SPEC_LABEL)) {
     return { spec: parent, specPlan: false };
   }
   const comments = parent.comments.nodes.map((c) => ({

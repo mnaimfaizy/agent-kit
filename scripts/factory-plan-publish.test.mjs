@@ -445,6 +445,13 @@ test("a task labelled as a spec after it had a state is no Spec plan, as the swe
   assert.equal(run(github).outcome, "published", "it is planned and checked as a task");
 });
 
+test("a marked issue whose label events were not read fails the Attempt instead of passing as a task", () => {
+  const github = fakeGithub({ ...specIssue({}), events: [] });
+  const failed = run(github, { result: resultOf(SPEC_PLAN) });
+  assert.equal(failed.outcome, "failed");
+  assert.ok(failed.reasons.some((r) => r.includes("could not be read")));
+});
+
 test("a marked issue whose sub-issues were not read fails the Attempt instead of passing as a task", () => {
   const github = fakeGithub({
     labels: ["factory:spec"],
