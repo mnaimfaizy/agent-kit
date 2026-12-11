@@ -11,6 +11,17 @@ The plan Stage turns a claimed `factory:planning` task into a **Verified plan** 
 
 With `factory` off (the default) the reusable behaves exactly as before: the same steps, the same `<!-- agent-kit-plan -->` comment, the same contract tests. The three new inputs are `factory`, `factory_claim` and `factory_attempt`.
 
+## The spec context
+
+A task that is a native sub-issue of a **Spec issue** is planned with the spec beside it: the plan brief adds the parent's title and body after the task's own issue text, so the spec's design decisions and its out-of-scope list shape the plan. The brief tells the planner that this block is context and not the task: the sub-issue is what it plans, and its acceptance criteria are the ones the `test_plan` covers.
+
+- The parent is a Spec issue when it carries `factory:spec`, or when the Factory has written no Claim on it. A parent that is a task of its own adds nothing. The block holds the parent's title and body, never its comments.
+- The parent's text is untrusted. It sits in its own `<untrusted_spec_context>` block, and every `<` in it is escaped, so it cannot close the block or pose as a marker.
+- A task with no Spec issue parent gets the brief without the block. So does a plan with `factory` off.
+- A parent that cannot be read stops the Stage before the planner starts, so no sub-issue is planned without its spec.
+
+Both engines do this: the brief step of `agent-plan-reusable.yml` on the Workflow engine, and `buildPlannerBrief` in `cli/src/factory/run/pipelines.mjs` on the Orchestrate engine.
+
 ## The plan comment
 
 ````text
@@ -80,6 +91,7 @@ The Orchestrate engine reads the planner's header prompt, `.github/agent-factory
 | Plan header check                 | `cli/src/factory/checks/plan-header.mjs`                                           |
 | Risk rules                        | `cli/src/factory/plan/risk.mjs`, blueprint `examples/factory/risk-rules.json`      |
 | Plan comment, supersede, failure  | `cli/src/factory/plan/comment.mjs`                                                 |
+| The spec context                  | `.github/workflows/agent-plan-reusable.yml`, `cli/src/factory/run/pipelines.mjs`   |
 | The trusted step                  | `cli/src/factory/plan/publish.mjs` and `command.mjs`, bundled into `.github/agent-factory/sweep.mjs` |
 | The planner's header prompt       | `.github/agent-factory/planner-header-prompt.md`                                   |
 | The sweep's move                  | `cli/src/factory/sweep/sweep-core.mjs`                                             |
