@@ -142,7 +142,7 @@ The check also fails, naming the page, on an unknown fact name, a mistyped marke
 
 ## Dogfood flows
 
-`dogfood-security-audit.yml`, `dogfood-agent-pipeline.yml`, `dogfood-review-response.yml` and `dogfood-resolve-conflicts.yml` run this repository's own reusable workflows from the same commit (`uses: ./…`), so changes are exercised before they are tagged. All four stay off until you enable them.
+`dogfood-security-audit.yml`, `dogfood-agent-pipeline.yml`, `dogfood-review-response.yml`, `dogfood-resolve-conflicts.yml` and `dogfood-comment-audit.yml` run this repository's own reusable workflows from the same commit (`uses: ./…`), so changes are exercised before they are tagged. All five stay off until you enable them.
 
 One-time setup:
 
@@ -173,6 +173,13 @@ Conflict resolution has its own label, and also needs your GitHub App (the varia
 
 ```bash
 gh label create "agent:resolve-conflicts" --color D93F0B --description "Agent-kit: resolve this PR's merge conflicts"
+```
+
+The [weekly comment audit](docs/comment-audit.md) runs on Mondays, or by hand, once `AGENT_KIT_COMMENT_AUDIT_ENABLED` is `true`. It needs no secret, only the `needs-triage` label:
+
+```bash
+gh variable set AGENT_KIT_COMMENT_AUDIT_ENABLED --body true
+gh workflow run dogfood-comment-audit.yml
 ```
 
 The dogfood audit also runs on a pull request when it gets `agent:audit`, a label only this repository uses ([dogfood-security-audit.yml](.github/workflows/dogfood-security-audit.yml)):
