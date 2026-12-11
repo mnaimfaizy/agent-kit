@@ -1,9 +1,10 @@
 // Contract for the config reader: file lookup, defaults, and named problems.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { CONFIG_FILES, readConfig, readLedger } from "./comment-audit/config.mjs";
+import { CONFIG_FILES, readConfig, readLedger } from "../../../skills/comment-audit/config.mjs";
 
 const repo = (files) => (path) => files[path] ?? null;
 const yaml = (...lines) => readConfig(repo({ "comment-audit.config.yml": lines.join("\n") }));
@@ -86,7 +87,7 @@ describe("keys", () => {
     );
     assert.deepEqual(problems, []);
     assert.deepEqual(config.exclude, []);
-    assert.equal(config.ledger, null);
+    assert.equal(config.ledger, "comment-audit.ledger.json");
     assert.equal(config.rules.builtin["header-length"].max_lines, 8);
     assert.equal(config.rules.builtin.references.severity, "off");
     const [rule] = config.rules.custom;
@@ -200,5 +201,26 @@ describe("a value that could silently match nothing", () => {
 
   it("reads past a byte order mark", () => {
     assert.deepEqual(yaml("\uFEFFledger: a.json").problems, []);
+  });
+});
+
+describe("the starter config", () => {
+  const text = readFileSync(
+    new URL("../../../skills/comment-audit/starter.config.yml", import.meta.url),
+    "utf8",
+  );
+  const { config, problems } = readConfig(repo({ "comment-audit.config.yml": text }));
+
+  it("reads with no problem", () => {
+    assert.deepEqual(problems, []);
+  });
+
+  it("writes out every built-in rule, switched off, and adds no rule of its own", () => {
+    for (const [name, settings] of Object.entries(config.rules.builtin)) {
+      assert.match(text, new RegExp(`^  ${name}:\\n    severity: off$`, "m"), name);
+      assert.equal(settings.severity, "off", name);
+    }
+    assert.deepEqual(config.rules.custom, []);
+    assert.deepEqual(config.exclude, []);
   });
 });

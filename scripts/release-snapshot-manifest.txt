@@ -57,6 +57,7 @@ skills/security-finding-triage/
 skills/security-response/
 skills/explainer/
 skills/instruction-drift-audit/
+skills/comment-audit/
 skills/qa-plan/
 skills/manual-qa/
 skills/plain-prose/

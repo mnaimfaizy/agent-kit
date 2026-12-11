@@ -190,6 +190,9 @@ Options for init (each one is asked for when missing, on a terminal):
                           to .agents/skills/; claude-code also links each one
                           from .claude/skills/.
   --threat-pack-dir <d>   Where the Threat pack goes (audit; default .security).
+  --comment-audit-config  Write a starter comment-audit.config.yml, every rule
+                          off (on a terminal init asks; with --yes only this
+                          flag writes it; an existing config is kept).
   --yes                   Ask nothing; every answer comes from flags.
   --force                 Overwrite existing Callers, Threat pack files and
                           Kit-owned paths (use upgrade to change tags).
@@ -470,6 +473,7 @@ const COMMAND_OPTIONS = {
     "harness",
     "threat-pack-dir",
     "skills-for",
+    "comment-audit-config",
     "yes",
     "force",
     "factory",
@@ -593,6 +597,7 @@ export async function main(argv, io) {
         preset: { type: "string" },
         "threat-pack-dir": { type: "string" },
         "skills-for": { type: "string" },
+        "comment-audit-config": { type: "boolean" },
         harness: { type: "string" },
         recipe: { type: "string" },
         credential: { type: "string" },
@@ -765,9 +770,15 @@ export async function main(argv, io) {
       stderr(`${factoryOnly.map((k) => `--${k}`).join(", ")} only go with init --factory`);
       return 2;
     }
-    const flowFlags = ["flows", "actors", "verify", "preset", "harness", "threat-pack-dir"].filter(
-      (k) => values[k] !== undefined,
-    );
+    const flowFlags = [
+      "flows",
+      "actors",
+      "verify",
+      "preset",
+      "harness",
+      "threat-pack-dir",
+      "comment-audit-config",
+    ].filter((k) => values[k] !== undefined);
     if (values.factory && flowFlags.length) {
       stderr(`init --factory does not take ${flowFlags.map((k) => `--${k}`).join(", ")}`);
       return 2;
@@ -796,6 +807,7 @@ export async function main(argv, io) {
       },
       force: Boolean(values.force),
       yes: Boolean(values.yes),
+      commentAuditConfig: Boolean(values["comment-audit-config"]),
       prompt,
       confirm: prompt ? (q) => askYesNo(prompt, q) : null,
       out: stdout,

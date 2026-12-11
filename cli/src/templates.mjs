@@ -25,6 +25,13 @@ export const FLOWS = {
 
 export const DEFAULT_THREAT_PACK_DIR = ".security";
 export const THREAT_PACK_FILES = ["threat-model.md", "findings-ledger.md"];
+/** The comment audit reads the first of these that exists. */
+export const COMMENT_AUDIT_CONFIGS = [
+  "comment-audit.config.yml",
+  "comment-audit.config.yaml",
+  "comment-audit.config.json",
+];
+export const COMMENT_AUDIT_STARTER = "skills/comment-audit/starter.config.yml";
 
 const VERIFY_LINE =
   /^( *)echo "Provide Consumer verify commands here \(lint\/tests\/typecheck\)\."$/gm;

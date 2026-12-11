@@ -6,6 +6,7 @@
 // network); no test reaches GitHub.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -22,7 +23,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { findKitPins, rewriteKitPins } from "../cli/src/callers.mjs";
 import { PassThrough } from "node:stream";
 import { sanitizeLine } from "../cli/src/checks/result.mjs";
@@ -77,6 +78,8 @@ const MAPPED_MANIFEST = [
 // A file at one tag that is a folder at the next.
 const FILE_AT = "v1.0.0-alpha.30";
 const FOLDER_AT = "v1.0.0-alpha.31";
+// TO, plus the comment audit's starter config.
+const STARTER = "v1.0.0-alpha.40";
 const GIT_ID = [
   "-c",
   "user.name=t",
@@ -265,6 +268,9 @@ before(() => {
     );
     add(run, "100644", blob("# code review next\n"), "skills/code-review/SKILL.md");
   });
+  plumbTag(kit, TO, STARTER, ({ run, blob }) =>
+    add(run, "100644", blob("rules:\n"), "skills/comment-audit/starter.config.yml"),
+  );
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -733,6 +739,30 @@ describe("upgrade: refusals change nothing", () => {
     const res = await upgrade(dir);
     assert.equal(res.code, 1);
     assert.match(res.text, /is not a git repository/);
+  });
+});
+
+describe("upgrade: the comment audit config is the Consumer's", () => {
+  const CONFIG = "comment-audit.config.yml";
+
+  it("writes none, though the new tag ships a starter", async () => {
+    const dir = makeConsumer();
+    const res = await upgrade(dir, ["--tag", STARTER, "--yes"]);
+    assert.equal(res.code, 0, res.text);
+    assert.equal(existsSync(join(dir, CONFIG)), false);
+    const gate = new URL("../skills/comment-audit/gate.mjs", import.meta.url);
+    writeTree(dir, { "src/a.mjs": "x();\n// ---- previously #1 ----\n" });
+    git(dir, "add", "-A");
+    const args = [fileURLToPath(gate), "--repo", dir, "--staged"];
+    const run = spawnSync(process.execPath, args, { encoding: "utf8" });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+  });
+
+  it("leaves an existing one byte for byte, even with --force", async () => {
+    const dir = makeConsumer({ files: { [CONFIG]: "# mine\n" } });
+    const res = await upgrade(dir, ["--tag", STARTER, "--yes", "--force"]);
+    assert.equal(res.code, 0, res.text);
+    assert.equal(read(dir, CONFIG), "# mine\n");
   });
 });
 

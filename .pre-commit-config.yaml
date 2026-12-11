@@ -40,7 +40,7 @@ repos:
         types_or: [markdown, yaml, json, javascript]
       - id: comment-audit
         name: comment audit (changed lines)
-        entry: node scripts/comment-audit/gate.mjs --staged
+        entry: node skills/comment-audit/gate.mjs --staged
         language: system
         # It reads the staged diff itself.
         pass_filenames: false

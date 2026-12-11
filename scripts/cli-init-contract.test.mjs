@@ -7,6 +7,7 @@
 // (no network); no test reaches GitHub.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -29,6 +30,8 @@ import { main } from "../cli/src/cli.mjs";
 import { RUNTIME_CLIS, runnerFor, systemRunner } from "../cli/src/exec.mjs";
 import { DEPENDABOT_BLOCK, manualSteps, parseAnswer } from "../cli/src/init.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
+import { COMMENT_AUDIT_CONFIGS } from "../cli/src/templates.mjs";
+import { CONFIG_FILES } from "../skills/comment-audit/config.mjs";
 import { symlinkProblem } from "../cli/src/skill-links.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,6 +62,10 @@ const CANON = "v1.0.0-alpha.29";
 const ON_ACTION = "v1.0.0-alpha.30";
 const ON_LAUNCHER = "v1.0.0-alpha.31";
 const IMPLEMENT_REUSABLE = ".github/workflows/agent-implement-reusable.yml";
+// Off TAG: ships the comment audit's starter config.
+const STARTER = "v1.0.0-alpha.32";
+const STARTER_PATH = "skills/comment-audit/starter.config.yml";
+const GATE = join(repoRoot, "skills/comment-audit/gate.mjs");
 const GIT_ID = [
   "-c",
   "user.name=t",
@@ -272,6 +279,11 @@ before(() => {
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "implement on the Launcher");
   git(kit, "tag", "-a", ON_LAUNCHER, "-m", ON_LAUNCHER);
+  git(kit, "checkout", "-q", "-b", "comment-audit", TAG);
+  writeTree(kit, { [STARTER_PATH]: readRepo(STARTER_PATH) });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "comment audit starter");
+  git(kit, "tag", "-a", STARTER, "-m", STARTER);
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -1318,6 +1330,102 @@ describe("init: the harness", () => {
     // An entry the run does not use does not stop it.
     const claude = await init(makeConsumer(), args);
     assert.equal(claude.code, 0, claude.text);
+  });
+});
+
+describe("init: the comment audit's starter config", () => {
+  const CONFIG = "comment-audit.config.yml";
+  const FLAG = "--comment-audit-config";
+  const QUESTION = /comment-audit\.config\.yml/;
+  const at = (args, tag = STARTER) => args.map((a) => (a === TAG ? tag : a));
+  /** Staged code with comments that every rule would flag. */
+  const gateAfter = (dir) => {
+    writeTree(dir, { "src/a.mjs": "x();\n// ---- previously #1 ----\n" });
+    git(dir, "add", "-A");
+    return spawnSync(process.execPath, [GATE, "--repo", dir, "--staged"], { encoding: "utf8" });
+  };
+
+  /** On a terminal, answering the config question with `yes` and the rest with y. */
+  async function onTerminal(dir, yes, args = at(FULL).filter((a) => a !== "--yes")) {
+    const asked = [];
+    const prompt = async (q) => {
+      asked.push(q);
+      if (QUESTION.test(q)) return yes;
+      return /Go ahead/.test(q) ? "y" : "";
+    };
+    const res = await init(dir, args, { prompt });
+    return { ...res, asked: asked.filter((q) => QUESTION.test(q)) };
+  }
+
+  it("looks for a config under the names the skill reads", () => {
+    assert.deepEqual(COMMENT_AUDIT_CONFIGS, CONFIG_FILES);
+  });
+
+  it("--yes alone writes none, and the gate then passes", async () => {
+    const dir = makeConsumer();
+    const res = await init(dir, at(FULL));
+    assert.equal(res.code, 0, res.text);
+    assert.equal(existsSync(join(dir, CONFIG)), false);
+    const gate = gateAfter(dir);
+    assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  });
+
+  it("--comment-audit-config writes the tag's starter, and the gate still passes", async () => {
+    const dir = makeConsumer();
+    const res = await init(dir, [...at(FULL), FLAG]);
+    assert.equal(res.code, 0, res.text);
+    assert.equal(read(dir, CONFIG), readRepo(STARTER_PATH));
+    const gate = gateAfter(dir);
+    assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  });
+
+  it("asks on a terminal, and writes it on a yes", async () => {
+    const dir = makeConsumer();
+    const res = await onTerminal(dir, "y");
+    assert.equal(res.code, 0, res.text);
+    assert.equal(res.asked.length, 1);
+    assert.ok(existsSync(join(dir, CONFIG)));
+  });
+
+  it("writes none when the answer is not a yes", async () => {
+    for (const answer of ["n", ""]) {
+      const dir = makeConsumer();
+      const res = await onTerminal(dir, answer);
+      assert.equal(res.code, 0, res.text);
+      assert.equal(res.asked.length, 1);
+      assert.equal(existsSync(join(dir, CONFIG)), false);
+    }
+  });
+
+  it("never overwrites a config, under any of its names, even with --force", async () => {
+    for (const name of [CONFIG, "comment-audit.config.yaml", "comment-audit.config.json"]) {
+      const dir = makeConsumer({ [name]: "mine\n" });
+      const res = await init(dir, [...at(FULL), FLAG, "--force"]);
+      assert.equal(res.code, 0, res.text);
+      assert.equal(read(dir, name), "mine\n");
+      assert.equal(existsSync(join(dir, CONFIG)), name === CONFIG);
+      assert.match(res.text, new RegExp(`${name.replaceAll(".", "\\.")} already exists`));
+    }
+  });
+
+  it("does not ask when there is a config already", async () => {
+    const res = await onTerminal(makeConsumer({ [CONFIG]: "mine\n" }), "y");
+    assert.equal(res.code, 0, res.text);
+    assert.equal(res.asked.length, 0);
+  });
+
+  it("says so when the tag has no starter and the flag asks for one", async () => {
+    const dir = makeConsumer();
+    const res = await init(dir, [...FULL, FLAG]);
+    assert.equal(res.code, 0, res.text);
+    assert.match(res.text, /has no comment audit starter config/);
+    assert.equal(existsSync(join(dir, CONFIG)), false);
+  });
+
+  it("does not go with --factory", async () => {
+    const res = await init(makeConsumer(), ["--factory", "--tag", STARTER, "--yes", FLAG]);
+    assert.equal(res.code, 2, res.text);
+    assert.match(res.text, /init --factory does not take --comment-audit-config/);
   });
 });
 
