@@ -6,6 +6,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Minor:** the review reusable takes the Launcher's limits as inputs: `setup_minutes`, `scan_minutes`, `max_turns` and `max_tokens`, at today's defaults (10, 30, 120 and 10,000,000). A large pull request could stop at the fixed 10,000,000-token cap with nothing published, as [#864](https://github.com/mnaimfaizy/agent-kit/pull/864) did. Positive numbers only, and `setup_minutes + scan_minutes` at most 100, or the run fails before the agent starts; with `factory`, `factory_flags` still carries the scan clock, turns and tokens. The review job's timeout rises from 70 to 130 minutes to cover the larger clocks. This repository's own review now runs with 60 minutes, 360 turns and 30,000,000 tokens. **Consumer action:** none; to raise the limits, move your workflow pin and set the inputs as in [the example](examples/plan-implement-review-caller.yml).
 - **Minor:** the `code-review` skill reports each Avoidable comment a change adds, where your repository's documented rules limit code comments, and its Docs-impact check no longer counts code comments as docs ([#859](https://github.com/mnaimfaizy/agent-kit/issues/859)).
 
 ## [1.0.0-beta.20] - 2026-12-11

@@ -181,7 +181,7 @@ def test_publish_names_the_cause_when_the_reviewed_head_is_gone() -> None:
 
 def test_the_job_timeout_leaves_the_launcher_room() -> None:
     # The job must outlast the Launcher's own limits, or GitHub cancels it before `stopped: minutes`.
-    assert workflow()["jobs"]["review"]["timeout-minutes"] == 70
+    assert workflow()["jobs"]["review"]["timeout-minutes"] == 130
 
 
 def run_settings(harness: str) -> tuple[dict[str, str], str]:
@@ -216,6 +216,62 @@ def run_settings(harness: str) -> tuple[dict[str, str], str]:
         assert r.returncode == 0, r.stdout + r.stderr
         outputs = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
         return outputs, summary.read_text(encoding="utf-8")
+
+
+def run_limits(**limits: str) -> subprocess.CompletedProcess[str]:
+    """The limits step run on the defaults, with `limits` over them."""
+    bash = shutil.which("bash")
+    assert bash, "bash is required to run step scripts"
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "step.sh"
+        script.write_text(step("Check the Launcher's limits")["run"], encoding="utf-8", newline="\n")
+        env = {
+            **os.environ,
+            "SETUP_MINUTES": "10",
+            "SCAN_MINUTES": "30",
+            "MAX_TURNS": "120",
+            "MAX_TOKENS": "10000000",
+            **limits,
+        }
+        return subprocess.run([bash, script.as_posix()], env=env, capture_output=True, text=True, check=False)
+
+
+def test_the_limit_inputs_default_to_the_clis_review_limits() -> None:
+    inputs = workflow()[True]["workflow_call"]["inputs"]
+    assert {name: inputs[name]["default"] for name in ("setup_minutes", "scan_minutes", "max_turns", "max_tokens")} == {
+        "setup_minutes": 10,
+        "scan_minutes": 30,
+        "max_turns": 120,
+        "max_tokens": 10000000,
+    }
+
+
+def test_the_limits_step_refuses_a_limit_that_is_not_a_positive_number_or_past_the_job() -> None:
+    ok = run_limits(SETUP_MINUTES="10", SCAN_MINUTES="90")
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    for limits, said_ in (
+        ({"MAX_TOKENS": "0"}, "max_tokens must be a positive whole number"),
+        ({"MAX_TURNS": "12; rm -rf /"}, "max_turns must be a positive whole number"),
+        ({"SCAN_MINUTES": "-5"}, "scan_minutes must be a positive number of minutes"),
+        ({"SETUP_MINUTES": "11", "SCAN_MINUTES": "90"}, "at most 100"),
+    ):
+        refused = run_limits(**limits)
+        assert refused.returncode == 1 and said_ in refused.stdout, (limits, refused.stdout + refused.stderr)
+
+
+def test_the_launcher_takes_the_limit_inputs_and_the_factory_flags_in_their_place() -> None:
+    run = next(s["run"] for s in steps() if '"$AGENT_KIT" stage review' in s.get("run", ""))
+    assert 'args+=(--setup-minutes "$SETUP_MINUTES")' in run
+    factory, plain = run.split('if [ "${FACTORY:-false}" = true ]; then')[1].split("\nelse\n", 1)
+    assert "--max-tokens" not in factory.split('args+=("${limit_flags[@]}"')[1]
+    assert 'args+=(--scan-minutes "$SCAN_MINUTES" --max-turns "$MAX_TURNS" --max-tokens "$MAX_TOKENS")' in plain
+
+
+def test_this_repositorys_review_runs_with_raised_limits() -> None:
+    caller = yaml.safe_load((ROOT / ".github/workflows/dogfood-agent-pipeline.yml").read_text(encoding="utf-8"))
+    given = caller["jobs"]["review"]["with"]
+    assert (given["scan_minutes"], given["max_turns"], given["max_tokens"]) == (60, 360, 30000000)
+    assert given.get("setup_minutes", 10) + given["scan_minutes"] <= 100
 
 
 def test_claude_code_runs_on_the_launcher_with_no_support_level_line_of_the_workflows() -> None:
