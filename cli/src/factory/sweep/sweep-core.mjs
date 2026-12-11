@@ -2,168 +2,10 @@
 // in; an ordered list of actions out. It does no IO and reads no clock, no
 // environment and no randomness of its own: the nonce of a new Claim comes from
 // `ctx.nonce`, which the shell supplies (and a test fixes). It judges nothing
-// about a Stage's work. ADR 0034, ADR 0037; the contract suite is
-// scripts/factory-sweep-core.test.mjs over the fixtures in
-// scripts/fixtures/factory/sweep/.
+// about a Stage's work. The contract suite is
+// scripts/factory-sweep-core.test.mjs over scripts/fixtures/factory/sweep/.
 //
-// It covers `queued`, the first Claim and the plan Stage's result:
-//
-//   queued + ready-for-agent   -> claim, set-state planning, start-stage plan
-//   queued, no ready-for-agent -> comment why, set-state needs-decision
-//   a Claim that expired       -> release (expired), back to queued
-//                                 (or needs-decision once Attempts run out)
-//   planning + a valid plan    -> set-state planned, release (done)
-//   planning + a failed or
-//     malformed plan           -> release (failed), back to queued: one failed Attempt
-//   planned + a valid plan     -> claim, set-state building, start-stage build
-//   building + an open PR on this Attempt's branch with green CI
-//                              -> set-state reviewing, release (done)
-//   building + red CI, or a failure note for the Claim
-//                              -> release (failed), back to planned: one failed Attempt
-//   building + a wider-paths Decision Request for the Claim
-//                              -> release (question), set-state needs-decision
-//   a build Claim that expired -> release (expired), back to planned
-//                                 (or needs-decision once Attempts run out)
-//   reviewing + no review Claim, or one that expired
-//                              -> claim review, start-stage review
-//   reviewing + the engine's `factory/review` success on the PR's head
-//                              -> set-state checking, release (done)
-//   reviewing + the engine's `factory/review` failure
-//                              -> comment the findings, release (failed),
-//                                 claim build, set-state building, start-stage build
-//                                 (or needs-decision once Attempts run out)
-//   checking + the engine's `factory/qa` success and `factory/security` `passed`
-//     on the PR's head       -> set-state ready-to-merge
-//   checking + a security fix pushed a new head (the publish step's note, and the old
-//     head's `factory/security` `fixed on next head`)
-//                              -> release the old head's Claims, and run review, QA and
-//                                 security on the new head, still in checking. The fix is
-//                                 one failed Attempt (needs-decision once they run out)
-//   checking + the publish step's suggestions note on the head, and a security failure
-//                              -> post-decision-request (kind `security`), set-state
-//                                 needs-decision: no Attempt
-//   checking + either the engine's check a failure
-//                              -> comment (no findings), claim build,
-//                                 set-state building, start-stage build
-//                                 (or needs-decision once Attempts run out)
-//   A Stage check counts only when its creator is the engine's identity
-//   (ADR 0035): a status from anyone else is ignored, as if it were not there.
-//
-//   planning + a valid plan with questions, or held by plan_approval, or for an
-//     issue with no acceptance criteria
-//                              -> post-decision-request, release (question),
-//                                 set-state needs-decision
-//   queued + a Decision Request with an empty answer
-//                              -> comment naming it, set-state needs-decision
-//   queued + an answered Decision Request
-//                              -> the Attempt count starts again from it; an approved plan
-//                                 goes straight to planned, else the plan Stage runs again
-//                                 (the answers reach its brief). Answering alone moves
-//                                 nothing: `needs-decision` is left only by a person.
-//
-// Expiry, `error` and the limit (docs/factory/attempts.md):
-//
-//   an expired Claim           -> cancel-stage (by its nonce), release (expired)
-//   reviewing + an `error` check newer than the live review Claim
-//                              -> release (error), claim review again: free the
-//                                 first time in a row, one failed Attempt each
-//                                 `error` after it
-//   max_attempts failed Attempts
-//                              -> post-decision-request (kind `attempts`, once),
-//                                 set-state needs-decision
-//
-// A plan that splits (docs/factory/split.md, #508):
-//
-//   planning (or an approved plan in queued) + a valid plan with `split`
-//                              -> split (the shell creates each child as a queued sub-issue, links
-//                                 the blockers, lists the children in a comment), release (done),
-//                                 remove-label (the parent's Factory state)
-//   a child whose own plan splits
-//                              -> post-decision-request, release (question), set-state
-//                                 needs-decision: one level only
-//   a queued child whose parent is still splitting -> waits
-//   a child in `merged`, or one the gate records merged now, whose siblings are all merged
-//                              -> close-parent (before that child's own set-state merged)
-//
-// Pause and drain (docs/factory/pause.md):
-//
-//   factory:paused (a write user's, or the engine's on a refusal)
-//                              -> per live Claim: cancel-stage (by its nonce), release
-//                                 (paused): never an Attempt; nothing else starts or moves
-//   a running review or security Stage whose newest engine check is `error` with a refusal
-//   description of the closed list (#687, checks/refusal.mjs), newer than its live Claim; or a
-//   running plan or build Stage (no check) whose live Claim has the engine's release comment
-//   with a `Refused:` line of the same list
-//                              -> comment (once per Claim), add-label factory:paused, release
-//                                 (paused): never an Attempt, never retried; a plain `error`
-//                                 keeps the retry rule above
-//   the label removed, the newest Claim released `paused`
-//     planning / building      -> set-state queued / planned (resumed); the other states
-//                                 pick up from their own evidence
-//   a Kill switch that is not exactly `true`
-//                              -> one notice and nothing else: no Claim, move, comment or
-//                                 merge; a running Stage finishes and is read when it is on
-//
-// Every other state is observed only: its issue yields no action. The ordered
-// list holds, per issue and in ascending issue number, the actions in the order
-// the shell must apply them. If one fails, the shell skips that issue's later
-// actions (so a Claim that is not read back never moves the issue).
-//
-// A conflicted head (docs/factory/resolve.md, #832), on an engine that runs the resolve Stage:
-//
-//   reviewing, checking or ready-to-merge (the gate's `resolve`) + a conflicted head
-//                              -> cancel and release the head's running Stages, claim resolve,
-//                                 set-state resolving, start-stage resolve
-//   resolving + the publish job's note for the pushed head, and green CI on it
-//                              -> set-state checking, release (done): review, QA and security
-//                                 all judge the new head
-//   resolving + red CI on that head, or its Claim expired after the push
-//                              -> release, back to planned: one failed Attempt
-//   resolving + the publish job's `conflict` or Wider-paths Decision Request for the Claim
-//                              -> set-state needs-decision, release (question): no Attempt
-//   queued + an answered `conflict` request
-//                              -> claim resolve, set-state resolving, start-stage resolve
-//                                 (set-state reviewing if the head merges cleanly by then)
-//   resolving + a failure note, or a Claim that expired with nothing pushed
-//                              -> release, and the resolve Stage runs again: one failed Attempt
-//                                 (or needs-decision once Attempts run out)
-//   resolving + no Claim and the head merges cleanly again
-//                              -> set-state reviewing
-//   a resolve Stage about to start, with `max_resolutions` successful resolutions (#829)
-//                              -> a `resolutions` Decision Request, release (question) the
-//                                 head's running Stages, set-state needs-decision
-//   queued + a `resolutions` request answered yes
-//                              -> as an answered `conflict` request; the count starts again
-//
-//   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
-//                                 copy-stage-checks, merge (`on` only), set-state merged or checking
-//   merge.mode on              -> the trip (gate/trip.mjs), as the shell read it into `read.trip`:
-//                                 a new one writes its marker on the control issue (trip-marker)
-//
-// The Daily cap (docs/factory/budget.md, ADR 0042), when the config or the owner's
-// variable names one (`config.budget`, `config.daily_override`, `read.spend`,
-// `read.control`):
-//
-//   a Claim to write       -> only if spent today + the full cap of every Stage still running
-//                             (once per Stage: a live Claim and its pending check are one cap;
-//                             QA counts 0, so does a Stage the engine's `stages` list leaves out,
-//                             and a `checking` task with no pull request head holds nothing)
-//                             + its own cap fit the cap; else the task waits (a notice) and a
-//                             smaller, newer one may start before it
-//   a Claim with no release -> counts its full cap in spent (open or not, read or not by the
-//                             sweep), reserved while unexpired on an issue the sweep did not read
-//   spent >= 80%, >= 100%  -> budget-notice on the control issue, once per threshold per day
-//   no readable cap or spend -> no new Claim; running Stages and merges go on
-//
-// A pull request head GitHub says conflicts (`mergeable`, sweep/conflict.mjs, #827):
-//
-//   in reviewing, checking or ready-to-merge -> conflict-note on the issue, once per head
-//   a review, QA or security Stage to start  -> not started while the head conflicts, or while
-//                                 `mergeable` is null: a notice, and the next sweep reads it again
-//
-// Actions: conflict-note, claim, release, set-state, add-label, remove-label, comment, post-decision-request, start-stage,
-// cancel-stage, split, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
-// budget-notice, notice.
+// See ADR 0034.
 
 import { FINDING_CAP } from "../build/findings.mjs";
 import { buildFailureFor, buildQuestionsFor, widerPathsRequestFor } from "../build/notes.mjs";
@@ -743,7 +585,7 @@ export function budgetOf({ read, config, engine, now }) {
     }
     // A task in `checking` has its QA and security Stages running until their checks answer.
     // The Claim loop above already holds a Stage with a live Claim; with no pull request head,
-    // or one that conflicts or may (#827), nothing starts, so nothing is held.
+    // or one that conflicts or may, nothing starts, so nothing is held.
     const pull =
       stateOfLabel(stateLabels(view)[0] ?? "") === "checking" && !paused
         ? buildPullOf(view, claimsHere)
@@ -880,6 +722,167 @@ export function liveClaimsOf({ read, config, engine, now }) {
   }
   return { claims, checks };
 }
+
+// What a sweep does with each task.
+//
+// It covers `queued`, the first Claim and the plan Stage's result:
+//
+//   queued + ready-for-agent   -> claim, set-state planning, start-stage plan
+//   queued, no ready-for-agent -> comment why, set-state needs-decision
+//   a Claim that expired       -> release (expired), back to queued
+//                                 (or needs-decision once Attempts run out)
+//   planning + a valid plan    -> set-state planned, release (done)
+//   planning + a failed or
+//     malformed plan           -> release (failed), back to queued: one failed Attempt
+//   planned + a valid plan     -> claim, set-state building, start-stage build
+//   building + an open PR on this Attempt's branch with green CI
+//                              -> set-state reviewing, release (done)
+//   building + red CI, or a failure note for the Claim
+//                              -> release (failed), back to planned: one failed Attempt
+//   building + a wider-paths Decision Request for the Claim
+//                              -> release (question), set-state needs-decision
+//   a build Claim that expired -> release (expired), back to planned
+//                                 (or needs-decision once Attempts run out)
+//   reviewing + no review Claim, or one that expired
+//                              -> claim review, start-stage review
+//   reviewing + the engine's `factory/review` success on the PR's head
+//                              -> set-state checking, release (done)
+//   reviewing + the engine's `factory/review` failure
+//                              -> comment the findings, release (failed),
+//                                 claim build, set-state building, start-stage build
+//                                 (or needs-decision once Attempts run out)
+//   checking + the engine's `factory/qa` success and `factory/security` `passed`
+//     on the PR's head       -> set-state ready-to-merge
+//   checking + a security fix pushed a new head (the publish step's note, and the old
+//     head's `factory/security` `fixed on next head`)
+//                              -> release the old head's Claims, and run review, QA and
+//                                 security on the new head, still in checking. The fix is
+//                                 one failed Attempt (needs-decision once they run out)
+//   checking + the publish step's suggestions note on the head, and a security failure
+//                              -> post-decision-request (kind `security`), set-state
+//                                 needs-decision: no Attempt
+//   checking + either the engine's check a failure
+//                              -> comment (no findings), claim build,
+//                                 set-state building, start-stage build
+//                                 (or needs-decision once Attempts run out)
+//   A Stage check counts only when its creator is the engine's
+//   identity: a status from anyone else is ignored, as if it were not there.
+//
+//   planning + a valid plan with questions, or held by plan_approval, or for an
+//     issue with no acceptance criteria
+//                              -> post-decision-request, release (question),
+//                                 set-state needs-decision
+//   queued + a Decision Request with an empty answer
+//                              -> comment naming it, set-state needs-decision
+//   queued + an answered Decision Request
+//                              -> the Attempt count starts again from it; an approved plan
+//                                 goes straight to planned, else the plan Stage runs again
+//                                 (the answers reach its brief). Answering alone moves
+//                                 nothing: `needs-decision` is left only by a person.
+//
+// Expiry, `error` and the limit (docs/factory/attempts.md):
+//
+//   an expired Claim           -> cancel-stage (by its nonce), release (expired)
+//   reviewing + an `error` check newer than the live review Claim
+//                              -> release (error), claim review again: free the
+//                                 first time in a row, one failed Attempt each
+//                                 `error` after it
+//   max_attempts failed Attempts
+//                              -> post-decision-request (kind `attempts`, once),
+//                                 set-state needs-decision
+//
+// A plan that splits (docs/factory/split.md):
+//
+//   planning (or an approved plan in queued) + a valid plan with `split`
+//                              -> split (the shell creates each child as a queued sub-issue, links
+//                                 the blockers, lists the children in a comment), release (done),
+//                                 remove-label (the parent's Factory state)
+//   a child whose own plan splits
+//                              -> post-decision-request, release (question), set-state
+//                                 needs-decision: one level only
+//   a queued child whose parent is still splitting -> waits
+//   a child in `merged`, or one the gate records merged now, whose siblings are all merged
+//                              -> close-parent (before that child's own set-state merged)
+//
+// Pause and drain (docs/factory/pause.md):
+//
+//   factory:paused (a write user's, or the engine's on a refusal)
+//                              -> per live Claim: cancel-stage (by its nonce), release
+//                                 (paused): never an Attempt; nothing else starts or moves
+//   a running review or security Stage whose newest engine check is `error` with a refusal
+//   description of the closed list (checks/refusal.mjs), newer than its live Claim; or a
+//   running plan or build Stage (no check) whose live Claim has the engine's release comment
+//   with a `Refused:` line of the same list
+//                              -> comment (once per Claim), add-label factory:paused, release
+//                                 (paused): never an Attempt, never retried; a plain `error`
+//                                 keeps the retry rule above
+//   the label removed, the newest Claim released `paused`
+//     planning / building      -> set-state queued / planned (resumed); the other states
+//                                 pick up from their own evidence
+//   a Kill switch that is not exactly `true`
+//                              -> one notice and nothing else: no Claim, move, comment or
+//                                 merge; a running Stage finishes and is read when it is on
+//
+// Every other state is observed only: its issue yields no action. The ordered
+// list holds, per issue and in ascending issue number, the actions in the order
+// the shell must apply them. If one fails, the shell skips that issue's later
+// actions (so a Claim that is not read back never moves the issue).
+//
+// A conflicted head (docs/factory/resolve.md), on an engine that runs the resolve Stage:
+//
+//   reviewing, checking or ready-to-merge (the gate's `resolve`) + a conflicted head
+//                              -> cancel and release the head's running Stages, claim resolve,
+//                                 set-state resolving, start-stage resolve
+//   resolving + the publish job's note for the pushed head, and green CI on it
+//                              -> set-state checking, release (done): review, QA and security
+//                                 all judge the new head
+//   resolving + red CI on that head, or its Claim expired after the push
+//                              -> release, back to planned: one failed Attempt
+//   resolving + the publish job's `conflict` or Wider-paths Decision Request for the Claim
+//                              -> set-state needs-decision, release (question): no Attempt
+//   queued + an answered `conflict` request
+//                              -> claim resolve, set-state resolving, start-stage resolve
+//                                 (set-state reviewing if the head merges cleanly by then)
+//   resolving + a failure note, or a Claim that expired with nothing pushed
+//                              -> release, and the resolve Stage runs again: one failed Attempt
+//                                 (or needs-decision once Attempts run out)
+//   resolving + no Claim and the head merges cleanly again
+//                              -> set-state reviewing
+//   a resolve Stage about to start, with `max_resolutions` successful resolutions
+//                              -> a `resolutions` Decision Request, release (question) the
+//                                 head's running Stages, set-state needs-decision
+//   queued + a `resolutions` request answered yes
+//                              -> as an answered `conflict` request; the count starts again
+//
+//   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
+//                                 copy-stage-checks, merge (`on` only), set-state merged or checking
+//   merge.mode on              -> the trip (gate/trip.mjs), as the shell read it into `read.trip`:
+//                                 a new one writes its marker on the control issue (trip-marker)
+//
+// The Daily cap (docs/factory/budget.md), when the config or the owner's
+// variable names one (`config.budget`, `config.daily_override`, `read.spend`,
+// `read.control`):
+//
+//   a Claim to write       -> only if spent today + the full cap of every Stage still running
+//                             (once per Stage: a live Claim and its pending check are one cap;
+//                             QA counts 0, so does a Stage the engine's `stages` list leaves out,
+//                             and a `checking` task with no pull request head holds nothing)
+//                             + its own cap fit the cap; else the task waits (a notice) and a
+//                             smaller, newer one may start before it
+//   a Claim with no release -> counts its full cap in spent (open or not, read or not by the
+//                             sweep), reserved while unexpired on an issue the sweep did not read
+//   spent >= 80%, >= 100%  -> budget-notice on the control issue, once per threshold per day
+//   no readable cap or spend -> no new Claim; running Stages and merges go on
+//
+// A pull request head GitHub says conflicts (`mergeable`, sweep/conflict.mjs):
+//
+//   in reviewing, checking or ready-to-merge -> conflict-note on the issue, once per head
+//   a review, QA or security Stage to start  -> not started while the head conflicts, or while
+//                                 `mergeable` is null: a notice, and the next sweep reads it again
+//
+// Actions: conflict-note, claim, release, set-state, add-label, remove-label, comment, post-decision-request, start-stage,
+// cancel-stage, split, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
+// budget-notice, notice.
 
 /**
  * @param {{
@@ -1054,7 +1057,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
 
   const canResolve = runsResolve(ctx.engine);
 
-  /** A conflicted head in review or checks: noted once, and said each sweep (#827). */
+  /** A conflicted head in review or checks: noted once, and said each sweep. */
   const recordConflict = (issue, pull) => {
     if (pull.mergeable !== false) return;
     actions.push(
@@ -1062,7 +1065,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       conflictHoldNotice(issue, pull),
     );
   };
-  /** Whether no Stage may start on this head: it conflicts, or GitHub has not said (#827). */
+  /** Whether no Stage may start on this head: it conflicts, or GitHub has not said. */
   const headHeld = (issue, pull) => {
     if (pull.mergeable === null) actions.push(unknownMergeableNotice(issue, pull));
     return mergeHeld(pull);
@@ -1471,7 +1474,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // an expired one does, but no Attempt was spent.
     const resumed = live.length === 0 && claims.at(-1)?.released === "paused";
 
-    // A Stage with no Stage check (plan, build, resolve) refused before its Launcher started (#687),
+    // A Stage with no Stage check (plan, build, resolve) refused before its Launcher started,
     // so the engine's release comment for its live Claim carries the refusal. Only a maintainer
     // can fix it: the task is paused, the Claim released `paused`, no Attempt.
     if (state === "planning" || state === "building" || state === "resolving") {

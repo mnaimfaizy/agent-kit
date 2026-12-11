@@ -1,4 +1,4 @@
-// The Decision Request of a resolve Stage that could not choose (#828): the
+// The Decision Request of a resolve Stage that could not choose: the
 // `needs-decision` result of the resolve-merge-conflicts skill (its RESULT.md),
 // asked on the issue in the Factory's own format. Pure: no IO. The caller has
 // checked the result against the skill's schema; every word of it is still the

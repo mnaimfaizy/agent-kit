@@ -524,7 +524,7 @@ test("a linked pull request is read with its branch, head and the head's check s
       head: "a".repeat(40),
       fork: false,
       ci: "SUCCESS",
-      // Not asked of this fixture, so not yet known (#827).
+      // Not asked of this fixture, so not yet known.
       mergeable: null,
       // Its address, for the link to its checks in a `ci-failed` note (#707); none when unread.
       url: "https://github.com/o/r/pull/9",
@@ -537,7 +537,7 @@ test("a linked pull request is read with its branch, head and the head's check s
       head: "b".repeat(40),
       fork: true,
       ci: null,
-      // Not asked of this fixture, so not yet known (#827).
+      // Not asked of this fixture, so not yet known.
       mergeable: null,
     },
   ]);

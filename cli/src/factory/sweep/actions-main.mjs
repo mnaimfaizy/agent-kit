@@ -2,26 +2,6 @@
 // the Consumer's checkout (`node .github/agent-factory/sweep.mjs`). It adds
 // the one thing the other modules leave out, the process boundary: `gh` as an
 // argument array, never through a shell, and the plan Stage's result file.
-//
-// With no argument it runs one sweep. `open-pr` opens or updates a pull request
-// through the Kit-owned runner (cli/src/pull-request/command.mjs). `plan-publish ...` runs the plan Stage's
-// trusted step instead (agent-plan-reusable.yml's publish job, when its
-// `factory` input is on): see cli/src/factory/plan/command.mjs. `build-plan`,
-// `build-check` and `build-pr` are the build Stage's trusted steps
-// (agent-implement-reusable.yml, when its `factory` input is on): see
-// cli/src/factory/build/command.mjs. `review-target`, `review-start` and
-// `review-check` are the review Stage's trusted steps (the `factory-review`
-// Caller's own jobs): see cli/src/factory/review/command.mjs. `qa-target`,
-// `qa-start`, `qa-declare` and `qa-check` are the QA Stage's (the `factory-qa` Caller's own
-// jobs): see cli/src/factory/qa/command.mjs. `security-target`, `security-start`
-// and `security-check` are the security Stage's (the `factory-security` Caller's
-// own jobs): see cli/src/factory/security/command.mjs. `resolve-target`,
-// `resolve-prepare`, `resolve-check`, `resolve-push` and `resolve-failed` are the
-// resolve Stage's (factory-resolve-reusable.yml): see
-// cli/src/factory/build/resolve.mjs. `stage-limits` and
-// `stage-release` bound and measure every Stage run: see
-// cli/src/factory/claims/command.mjs. `merge-run` and `merge-record` are the merge
-// gate's two steps (the `factory-merge` Caller): see cli/src/factory/merge/command.mjs.
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -101,6 +81,26 @@ const io = {
   out: (line) => process.stdout.write(`${line}\n`),
   err: (line) => process.stderr.write(`${line}\n`),
 };
+
+// With no argument it runs one sweep. `open-pr` opens or updates a pull request
+// through the Kit-owned runner (cli/src/pull-request/command.mjs). `plan-publish ...` runs the plan Stage's
+// trusted step instead (agent-plan-reusable.yml's publish job, when its
+// `factory` input is on): see cli/src/factory/plan/command.mjs. `build-plan`,
+// `build-check` and `build-pr` are the build Stage's trusted steps
+// (agent-implement-reusable.yml, when its `factory` input is on): see
+// cli/src/factory/build/command.mjs. `review-target`, `review-start` and
+// `review-check` are the review Stage's trusted steps (the `factory-review`
+// Caller's own jobs): see cli/src/factory/review/command.mjs. `qa-target`,
+// `qa-start`, `qa-declare` and `qa-check` are the QA Stage's (the `factory-qa` Caller's own
+// jobs): see cli/src/factory/qa/command.mjs. `security-target`, `security-start`
+// and `security-check` are the security Stage's (the `factory-security` Caller's
+// own jobs): see cli/src/factory/security/command.mjs. `resolve-target`,
+// `resolve-prepare`, `resolve-check`, `resolve-push` and `resolve-failed` are the
+// resolve Stage's (factory-resolve-reusable.yml): see
+// cli/src/factory/build/resolve.mjs. `stage-limits` and
+// `stage-release` bound and measure every Stage run: see
+// cli/src/factory/claims/command.mjs. `merge-run` and `merge-record` are the merge
+// gate's two steps (the `factory-merge` Caller): see cli/src/factory/merge/command.mjs.
 
 const [command, ...rest] = process.argv.slice(2);
 if (command === undefined) {

@@ -1,4 +1,4 @@
-// The Factory's Run Event (#827): one timestamped, structured entry for one step of the
+// The Factory's Run Event: one timestamped, structured entry for one step of the
 // sweep's run. Today there is one kind, `conflict`.
 import assert from "node:assert/strict";
 import { test } from "node:test";

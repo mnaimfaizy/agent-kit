@@ -1,4 +1,4 @@
-// The Decision Request of a task that reached `max_resolutions` (#829): it conflicts
+// The Decision Request of a task that reached `max_resolutions`: it conflicts
 // again, and a person decides whether the Factory keeps resolving, plans the task again,
 // or the person withdraws it. Pure: no IO. Every word is the Kit's own, and goes through
 // the shared renderer like any other request.

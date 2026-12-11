@@ -117,7 +117,7 @@ export function parseReadResponse(data) {
           // ERROR, PENDING or EXPECTED; null when it has none yet.
           ci: p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
           // Whether GitHub can merge it cleanly: null while it still works it out, which
-          // holds every Stage until a later sweep reads it (#827).
+          // holds every Stage until a later sweep reads it.
           mergeable:
             p.mergeable === "MERGEABLE" ? true : p.mergeable === "CONFLICTING" ? false : null,
           // The tip of the base branch, for the conflict note.

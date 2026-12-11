@@ -1,5 +1,5 @@
 // `max_running`, `max_attempts`, `max_resolutions` and the Claim-expiry minutes of `limits` in
-// the factory config (spec #500, Factory config), read from the default branch with the rest of the
+// the factory config, read from the default branch with the rest of the
 // file (a Guarded path). Pure: the shell hands the text in. A key that is absent keeps the
 // default. A key that is present but wrong keeps the default too, and says why in
 // `problems` (the sweep logs each one as a notice): the defaults are the shipped values

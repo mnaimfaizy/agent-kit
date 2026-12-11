@@ -1,25 +1,7 @@
-// The Factory's Decision Request (spec #500, Contracts): the one comment a task
-// asks a person in, and its parser. The renderer is pure, so a fixture holds its
-// exact text (scripts/factory-decision-request.test.mjs over
+// The Factory's Decision Request: the one comment a task asks a person in, and
+// its parser. The renderer is pure, so a fixture holds its exact text
+// (scripts/factory-decision-request.test.mjs over
 // scripts/fixtures/factory/decision/).
-//
-//   <!-- factory:decision-request v=1 attempt=<n> -->
-//   <!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security|resolutions,...> -->
-//   ## Decision Request: <title>
-//   ### Q1: <question>          options, evidence, recommendation
-//   ...
-//   ```text
-//   A1:
-//   ```                         the block a person copies, fills in and posts as a reply
-//
-// A `conflict` request (#828) is the same comment under two markers of its own: it
-// answers a resolve Claim, not a plan, and names the two commits that conflicted.
-//
-//   <!-- factory:decision-request v=1 kind=conflict claim=<nonce> -->
-//   <!-- factory:decision-context v=1 kinds=conflict base=<sha> head=<sha> -->
-//
-// The engine writes it as a new comment. A person never edits it: the answer is
-// the person's own reply, and only a write user's reply counts (answers.mjs).
 
 import { untrustedText } from "../checks/plan-header.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "../sweep/marker-version.mjs";
@@ -30,9 +12,9 @@ export const DECISION_KINDS = Object.freeze([
   "approval",
   "criteria",
   "attempts",
-  "security", // ADR 0055
+  "security",
   "conflict",
-  "resolutions", // #829
+  "resolutions",
 ]);
 
 export const REQUEST_MARKER = new RegExp(
@@ -78,6 +60,26 @@ function conflictMarkers({ claim, base, head }) {
   }
   return markers;
 }
+
+// The comment's form:
+//
+//   <!-- factory:decision-request v=1 attempt=<n> -->
+//   <!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security|resolutions,...> -->
+//   ## Decision Request: <title>
+//   ### Q1: <question>          options, evidence, recommendation
+//   ...
+//   ```text
+//   A1:
+//   ```                         the block a person copies, fills in and posts as a reply
+//
+// A `conflict` request is the same comment under two markers of its own: it
+// answers a resolve Claim, not a plan, and names the two commits that conflicted.
+//
+//   <!-- factory:decision-request v=1 kind=conflict claim=<nonce> -->
+//   <!-- factory:decision-context v=1 kinds=conflict base=<sha> head=<sha> -->
+//
+// The engine writes it as a new comment. A person never edits it: the answer is
+// the person's own reply, and only a write user's reply counts (answers.mjs).
 
 /**
  * The comment a task asks a person in. With `conflict`, the request answers that

@@ -1,20 +1,8 @@
-// What the resolve Stage is as a CI Stage (ADR 0024): one Conflict resolution,
-// the `resolve-merge-conflicts` skill run unattended in the Launcher's sandbox.
-// The First-class flow and the Factory run the same Stage.
+// What the resolve Stage is as a CI Stage: one Conflict resolution, the
+// `resolve-merge-conflicts` skill run unattended in the Launcher's sandbox. The
+// First-class flow and the Factory run the same Stage.
 //
-// It differs from the other writing Stages in one way: a merge needs history.
-// So the sandbox's repository holds both sides back to their merge base (the
-// merge-aware seed), and the Launcher starts the merge itself, with the skill's
-// own script, before the agent runs. The agent settles the conflicts in that
-// merge's worktree.
-//
-// The trusted step hands in, with `--input`: the task (TASK_FILE, which branch
-// meets which base), the skill's files, and optionally the Caller's checks
-// (VERIFY_FILE). Two things come out (ADR 0026): the skill's result, and a git
-// bundle of the one merge commit, absent when the resolver committed nothing.
-// Both are data. The trusted job that publishes them
-// (.github/agent-runtime/resolve-conflicts-publish.mjs) merges the two commits
-// itself and accepts the resolver's tree only where it may differ from that.
+// See ADR 0024.
 
 import { firstLine } from "../exec.mjs";
 import {
@@ -49,6 +37,20 @@ export {
   WORKSPACE,
 };
 
+// It differs from the other writing Stages in one way: a merge needs history.
+// So the sandbox's repository holds both sides back to their merge base (the
+// merge-aware seed), and the Launcher starts the merge itself, with the skill's
+// own script, before the agent runs. The agent settles the conflicts in that
+// merge's worktree.
+//
+// The trusted step hands in, with `--input`: the task (TASK_FILE, which branch
+// meets which base), the skill's files, and optionally the Caller's checks
+// (VERIFY_FILE). Two things come out: the skill's result, and a git
+// bundle of the one merge commit, absent when the resolver committed nothing.
+// Both are data. The trusted job that publishes them
+// (.github/agent-runtime/resolve-conflicts-publish.mjs) merges the two commits
+// itself and accepts the resolver's tree only where it may differ from that.
+
 /** The Stage as `cli/harnesses.json` and the settings name it. */
 export const STAGE = "resolve";
 
@@ -78,7 +80,7 @@ export const LIMITS = Object.freeze({
   tokens: 40_000_000,
 });
 
-/** It takes a Sandbox image and the setup that runs in it (ADR 0029). */
+/** It takes a Sandbox image and the setup that runs in it. */
 export const TAKES_SANDBOX = true;
 /** The task and the skill's files are inputs. */
 export const TAKES_INPUTS = true;
@@ -245,7 +247,7 @@ const DEPENDENCY_FOLDERS = Object.freeze(["node_modules", ".venv", "venv", "vend
 /**
  * The script that starts the merge, before the agent. The merge's worktree is
  * the whole branch, so its harness config is then removed and its instruction
- * files replaced with the copy's, which are the trusted commit's (ADR 0025).
+ * files replaced with the copy's, which are the trusted commit's.
  * They are marked skip-worktree: the merge commit keeps the merge's own. A
  * conflicted one is left as it is, for the trusted job to refuse. The tests run
  * in that worktree, so each dependency folder setup left in the copy is linked

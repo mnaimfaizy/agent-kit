@@ -1,25 +1,10 @@
-// The merge gate's decision core (spec #500, Merge gate specifics; ADR 0035,
-// ADR 0041): a pure function from the facts read for one `ready-to-merge`
-// task's exact head to one decision. It does no IO. A fact the shell could not
-// read arrives as `null` or `undefined`, and an unreadable fact holds: the gate
-// fails closed. Contract suite: scripts/factory-gate-core.test.mjs over
-// scripts/fixtures/factory/gate/.
+// The merge gate's decision core: a pure function from the facts read for one
+// `ready-to-merge` task's exact head to one decision. It does no IO. A fact the
+// shell could not read arrives as `null` or `undefined`, and an unreadable fact
+// holds: the gate fails closed. Contract suite:
+// scripts/factory-gate-core.test.mjs over scripts/fixtures/factory/gate/.
 //
-// Decisions:
-//   { decision: "merge", head }        every fact holds (acted on only in `on`: the sweep dispatches factory-merge)
-//   { decision: "update" }             only the branch being behind stands in the way
-//   { decision: "resolve" }            the head conflicts with the base, and nothing a Conflict
-//                                      resolution can't change stands in the way: not a pause, the
-//                                      Kill switch, a red base or the diff's paths. The mode, the
-//                                      Risk tier, the review and the head's CI never block it
-//   { decision: "hold", reasons }      at least one fact fails or is unreadable
-//   { decision: "back-to-checking" }   the head has no passing QA and security checks: it moved
-//   { decision: "merged" }             a person merged the pull request
-// Every decision also carries `tier` and `tierReasons`, and `mode`: the mode the
-// gate acted in, which is `shadow` for a configured `on` while the gate is tripped
-// (a revert or regression of one of its merges), or has left the trip by a cleared
-// marker but not yet met the shadow bar again, or cannot read the trip (ADR 0041).
-// A hold or a merge carries `tierOnly` when the Risk tier is the only thing in the way.
+// See ADR 0035.
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { QA_CONTEXT } from "../checks/qa.mjs";
@@ -126,6 +111,22 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
   if (!known(lines)) raise("high", "diff size unreadable");
   return { tier, reasons };
 }
+
+// Decisions:
+//   { decision: "merge", head }        every fact holds (acted on only in `on`: the sweep dispatches factory-merge)
+//   { decision: "update" }             only the branch being behind stands in the way
+//   { decision: "resolve" }            the head conflicts with the base, and nothing a Conflict
+//                                      resolution can't change stands in the way: not a pause, the
+//                                      Kill switch, a red base or the diff's paths. The mode, the
+//                                      Risk tier, the review and the head's CI never block it
+//   { decision: "hold", reasons }      at least one fact fails or is unreadable
+//   { decision: "back-to-checking" }   the head has no passing QA and security checks: it moved
+//   { decision: "merged" }             a person merged the pull request
+// Every decision also carries `tier` and `tierReasons`, and `mode`: the mode the
+// gate acted in, which is `shadow` for a configured `on` while the gate is tripped
+// (a revert or regression of one of its merges), or has left the trip by a cleared
+// marker but not yet met the shadow bar again, or cannot read the trip.
+// A hold or a merge carries `tierOnly` when the Risk tier is the only thing in the way.
 
 /**
  * @param {{

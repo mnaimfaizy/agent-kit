@@ -2,7 +2,7 @@
  * Contract suite for `result.json` and its comment (RESULT.md). The claims
  * under test: the schema in RESULT.md is the one `result.mjs` checks against;
  * each of the three kinds passes and each broken file fails with a named
- * problem; and the comment starts with the marker agreed in #824, with nothing
+ * problem; and the comment starts with the agreed marker, with nothing
  * the resolver wrote able to add another or mention anyone.
  */
 

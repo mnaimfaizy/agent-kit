@@ -1,29 +1,9 @@
-// The trusted side of a Conflict resolution's publish (ADR 0026), run from the
-// trusted commit in a job where no agent ran. The Stage result and the bundle
-// are the resolver's: both are read as data, and none of their text reaches a
-// shell or the log.
+// The trusted side of a Conflict resolution's publish, run from the trusted
+// commit in a job where no agent ran. The Stage result and the bundle are the
+// resolver's: both are read as data, and none of their text reaches a shell or
+// the log.
 //
-//   check    reads the result with the skill's own schema, and holds it to the
-//            branch, the head and the base this run was started for. It writes
-//            `result` (resolved, needs-decision or wider-paths) to
-//            GITHUB_OUTPUT, so a token is minted only when there is a commit
-//            to push.
-//   push     takes the bundle in as objects only, and accepts it only if it is
-//            one merge commit of exactly the head and the base. It merges the
-//            two itself: the resolver's tree may differ from that merge only in
-//            the conflicted files and the files the result lists as changed
-//            outside them, never in a protected, workflow or harness path. It
-//            then commits that tree itself, with its own message and
-//            identity, and pushes with the token in GH_TOKEN: one new commit,
-//            never a force-push, and nothing if the branch moved.
-//   comment  prints the pull request comment for the result.
-//
-// Usage, from a checkout with both commits:
-//   node resolve-conflicts-publish.mjs check --result <file> --skill <dir>
-//     --head-ref <branch> --head-sha <sha> --base-ref <branch> --base-sha <sha>
-//   node resolve-conflicts-publish.mjs push ...the same... --bundle <file> --out <result.json>
-//   node resolve-conflicts-publish.mjs comment --result <file> --skill <dir> --base-ref <branch>
-//     [--label <trigger label>] [--factory true]
+// See ADR 0026.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -245,6 +225,28 @@ export async function commentFor({ result, skill, baseRef, label, factory }) {
   if (!label || result.result !== "needs-decision") return body;
   return `${body}\nThen add the \`${label}\` label to this pull request again.\n`;
 }
+
+//   check    reads the result with the skill's own schema, and holds it to the
+//            branch, the head and the base this run was started for. It writes
+//            `result` (resolved, needs-decision or wider-paths) to
+//            GITHUB_OUTPUT, so a token is minted only when there is a commit
+//            to push.
+//   push     takes the bundle in as objects only, and accepts it only if it is
+//            one merge commit of exactly the head and the base. It merges the
+//            two itself: the resolver's tree may differ from that merge only in
+//            the conflicted files and the files the result lists as changed
+//            outside them, never in a protected, workflow or harness path. It
+//            then commits that tree itself, with its own message and
+//            identity, and pushes with the token in GH_TOKEN: one new commit,
+//            never a force-push, and nothing if the branch moved.
+//   comment  prints the pull request comment for the result.
+//
+// Usage, from a checkout with both commits:
+//   node resolve-conflicts-publish.mjs check --result <file> --skill <dir>
+//     --head-ref <branch> --head-sha <sha> --base-ref <branch> --base-sha <sha>
+//   node resolve-conflicts-publish.mjs push ...the same... --bundle <file> --out <result.json>
+//   node resolve-conflicts-publish.mjs comment --result <file> --skill <dir> --base-ref <branch>
+//     [--label <trigger label>] [--factory true]
 
 async function main(argv) {
   const { command, options } = parseArgs(argv);

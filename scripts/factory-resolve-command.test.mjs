@@ -1,4 +1,4 @@
-// The resolve Stage's trusted steps (#832), over real git repositories: what the
+// The resolve Stage's trusted steps, over real git repositories: what the
 // sandbox is given, what the publish job accepts of the agent's merge, and what it
 // writes. The "agent" here runs the resolve-merge-conflicts skill's own script.
 import assert from "node:assert/strict";

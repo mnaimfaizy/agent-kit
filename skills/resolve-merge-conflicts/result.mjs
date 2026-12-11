@@ -1,11 +1,5 @@
 #!/usr/bin/env node
 // The result-file check: is a `result.json` what RESULT.md says?
-//
-// The schema is read from RESULT.md's Schema section at run time, so the page
-// and the check cannot disagree. The validator below implements only the JSON
-// Schema keywords that schema uses, and throws on any other, so a schema change
-// that needs a new keyword fails loudly instead of being ignored.
-//
 // Usage: node result.mjs check <file>
 //        node result.mjs comment <file> [--factory]
 //   `check` prints one line, `comment` prints the pull request comment for the
@@ -18,6 +12,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+
+// The schema is read from RESULT.md's Schema section at run time, so the page
+// and the check cannot disagree. The validator below implements only the JSON
+// Schema keywords that schema uses, and throws on any other, so a schema change
+// that needs a new keyword fails loudly instead of being ignored.
 
 /** The schema: the first ```json block under RESULT.md's `## Schema`. */
 export function loadSchema() {
@@ -130,7 +129,6 @@ export function problemsIn(result) {
   return problems;
 }
 
-// ── The comment ─────────────────────────────────────────────────────────────
 // Everything the resolver wrote is escaped, so it can neither add a second
 // marker nor mention anyone.
 

@@ -1,29 +1,9 @@
-// `agent-kit stage <stage>`: the Launcher's path for a CI Stage (ADR 0024),
-// which the reusable workflows call. It runs the static security audit,
-// `stage audit`, the plan, `stage plan`, the review, `stage review`, and a
-// Conflict resolution, `stage resolve`, among others.
+// `agent-kit stage <stage>`: the Launcher's path for a CI Stage, which the
+// reusable workflows call. It runs the static security audit, `stage audit`, the
+// plan, `stage plan`, the review, `stage review`, and a Conflict resolution,
+// `stage resolve`, among others.
 //
-// Its harness is `--harness`'s, else the Stage setting's
-// (harness/resolve.mjs). Before anything runs it refuses a pair below `tried`
-// unless the run is a Proving run (`--proving-run`, ADR 0028), a GitHub token
-// in its environment (ADR 0026), and a missing credential for the harness.
-// Then the checkout is copied into the Deep scan's sandbox (stage/workspace.mjs:
-// no harness config of the checkout's, instruction files from the trusted
-// commit), the network is cut and checked from the host, the model proxy is
-// opened as the only route out, and the harness runs the brief the trusted
-// step built, holding a placeholder key. A wall clock and the proxy's token
-// cap bound the run, and the harness's turn limit where its adapter declares
-// one.
-//
-// A Stage that takes them (`--input`) has the trusted step's own files copied
-// in beside the brief. A Stage that takes a Sandbox image (implement, the
-// Review response) runs the Caller's setup in a setup container of its own,
-// then the agent in a fresh one that takes only the workspace, `.git/` from
-// the trusted commit and the declared `setup_paths` (ADR 0047).
-//
-// The run is complete when the harness exited cleanly and left a valid Stage
-// result, and by nothing else: its raw event stream is copied to a private
-// file and never read. Nothing is written to GitHub.
+// See ADR 0024.
 
 import {
   existsSync,
@@ -127,6 +107,30 @@ const PUBLIC_LOG = "the Public-log rule: this log is world-readable in GitHub Ac
 
 /** `a, b or c`. */
 const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
+
+// How a Stage runs:
+//
+// Its harness is `--harness`'s, else the Stage setting's
+// (harness/resolve.mjs). Before anything runs it refuses a pair below `tried`
+// unless the run is a Proving run (`--proving-run`), a GitHub token
+// in its environment, and a missing credential for the harness.
+// Then the checkout is copied into the Deep scan's sandbox (stage/workspace.mjs:
+// no harness config of the checkout's, instruction files from the trusted
+// commit), the network is cut and checked from the host, the model proxy is
+// opened as the only route out, and the harness runs the brief the trusted
+// step built, holding a placeholder key. A wall clock and the proxy's token
+// cap bound the run, and the harness's turn limit where its adapter declares
+// one.
+//
+// A Stage that takes them (`--input`) has the trusted step's own files copied
+// in beside the brief. A Stage that takes a Sandbox image (implement, the
+// Review response) runs the Caller's setup in a setup container of its own,
+// then the agent in a fresh one that takes only the workspace, `.git/` from
+// the trusted commit and the declared `setup_paths`.
+//
+// The run is complete when the harness exited cleanly and left a valid Stage
+// result, and by nothing else: its raw event stream is copied to a private
+// file and never read. Nothing is written to GitHub.
 
 /**
  * @param {{

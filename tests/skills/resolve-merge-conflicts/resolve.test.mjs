@@ -199,7 +199,7 @@ test("a change outside the conflicts is listed in the resolved result, with why"
   assert.equal(repo.git("show", "feature:lib/invoice.mjs").includes("totalPrice(cents)"), true);
 });
 
-// ── What `finish` refuses ───────────────────────────────────────────────────
+// What `finish` refuses.
 
 /** `finish` refused: said why, committed nothing, and left the worktree to fix. */
 function assertRefused(repo, run, why) {
@@ -283,7 +283,7 @@ test("failing tests make no commit, and finish can be run again once they pass",
   assert.equal(ok(finish(repo, resolveWider(repo))).result, "resolved");
 });
 
-// ── Starting, and giving up ─────────────────────────────────────────────────
+// Starting, and giving up.
 
 const startRun = (repo, ...args) =>
   repo.resolve("start", "--branch", "feature", "--base", "main", "--dir", repo.work, ...args);
@@ -393,7 +393,7 @@ test("a branch that is not checked out is moved forward too", (t) => {
   assert.equal(repo.git("status", "--porcelain"), "");
 });
 
-// ── Never a rebase, never a push ────────────────────────────────────────────
+// Never a rebase, never a push.
 
 const ENDINGS = {
   resolved: [
@@ -446,7 +446,7 @@ for (const [kind, [scenario, end]] of Object.entries(ENDINGS))
     repo.git("merge-base", "--is-ancestor", repo.from, "refs/heads/feature");
   });
 
-// ── The commit is the one that was checked ──────────────────────────────────
+// The commit is the one that was checked.
 
 const textualNotes = (repo) =>
   input(repo, "notes.json", { files: [{ path: "greetings.mjs", kept: KEPT }], outside: [] });

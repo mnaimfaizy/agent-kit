@@ -1,4 +1,4 @@
-// The Orchestrate engine's resolve Stage (#833), over real git repositories: the sweep's
+// The Orchestrate engine's resolve Stage, over real git repositories: the sweep's
 // `resolve` Claim run on a detached worktree at the pull request head, the agent's merge and
 // its questions taken through the Outbox, and the Workflow engine's own trusted steps
 // (build/resolve.mjs) deciding what is pushed or asked. The fake Launcher's "agent" runs the

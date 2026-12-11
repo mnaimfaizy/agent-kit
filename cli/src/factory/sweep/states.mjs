@@ -4,7 +4,7 @@
 
 export const STATE_PREFIX = "factory:";
 
-/** The ten Factory states, in lifecycle order (ADR 0034). */
+/** The ten Factory states, in lifecycle order. */
 export const STATES = Object.freeze([
   "queued",
   "planning",

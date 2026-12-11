@@ -4,14 +4,9 @@
 // its own, and moves the branch only to a merge commit that holds what the
 // resolver listed and passed the tests. It never rebases, pushes or forces.
 //
-// Usage, from the repository root:
-//   node resolve.mjs start --branch <branch> --base <ref> --dir <dir> [--path <glob>]...
-//   node resolve.mjs finish --dir <dir> --notes <file> --test <command>
-//   node resolve.mjs stop --dir <dir> --report <file>
-//   node resolve.mjs abort --dir <dir>
-//
-// Each command prints JSON and exits 0, or says what is wrong on stderr and
-// exits 1. Exit 2 is a usage error.
+// Run from the repository root; USAGE below lists the commands. Each prints JSON
+// and exits 0, or says what is wrong on stderr and exits 1. Exit 2 is a usage
+// error.
 
 import { spawnSync } from "node:child_process";
 import {

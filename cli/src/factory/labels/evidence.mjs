@@ -1,44 +1,8 @@
-// What the evidence on an issue supports (ADR 0038). Pure: the issue, its
-// engine Claims (a voided Claim is left out), the head statuses and the clock
-// in; the highest state the evidence reaches, and whether one label is
-// supported, out.
+// What the evidence on an issue supports. Pure: the issue, its engine Claims (a
+// voided Claim is left out), the head statuses and the clock in; the highest
+// state the evidence reaches, and whether one label is supported, out.
 //
-// Evidence by state, each from its trusted writer only:
-//
-//   planning          an engine plan Claim
-//   planned           a valid engine Plan header, or a plan Claim released `done`
-//   building          an engine build Claim
-//   reviewing         a build Claim released `done`, a review Claim, or the build
-//                     Attempt's pull request with green CI
-//   checking          a review Claim released `done`, or the engine's `factory/review`
-//                     success on the pull request's head
-//                     Also a resolve Claim released `done`, or the publish job's note
-//                     for the pull request's head with green CI on it
-//   resolving         a resolve Claim, over the evidence for reviewing
-//   ready-to-merge    as checking: the merge gate itself checks QA, security and the
-//                     head, and sends the task back when they do not hold
-//   merged            a merged pull request on one of the task's own branches
-//
-// Two states rest on more than rank:
-//
-//   needs-decision    the engine asked: a Decision Request, a not-ready or
-//                     empty-answer note or a wider-paths request, newer than every Claim
-//   queued            the engine's own return (the newest Claim is a plan Claim
-//                     released failed, expired, error, lost-race or paused), or a live Claim
-//                     written after the label (a sweep ended before the move)
-//
-// One label rests on evidence the engine itself may add (#687): `factory:paused`,
-// when a Stage was refused before its Launcher started. `refusal` is that evidence:
-// the engine's `error` check with a refusal description of the closed list
-// (checks/refusal.mjs) on the build Attempt's pull request's current head, for a
-// review or security Claim that is live or was released `paused` and is not newer
-// than the check; for a plan or build Claim (no check), the engine's release comment
-// for it with a `Refused:` line of the same list (resolve is read the same way).
-// Anyone else's is no evidence.
-//
-// A label ranked above the evidence is a forward jump. A label below it is the
-// sweep's own to move (a failed Attempt goes back), unless a Stage runs under a
-// live Claim of a later state.
+// See ADR 0038.
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
@@ -87,6 +51,43 @@ const NOT_READY = new RegExp(
 const WIDER_PATHS_REQUEST = new RegExp(
   `^<!-- factory:decision-request${VERSION_PATTERN} kind=wider-paths `,
 );
+
+// Evidence by state, each from its trusted writer only:
+//
+//   planning          an engine plan Claim
+//   planned           a valid engine Plan header, or a plan Claim released `done`
+//   building          an engine build Claim
+//   reviewing         a build Claim released `done`, a review Claim, or the build
+//                     Attempt's pull request with green CI
+//   checking          a review Claim released `done`, or the engine's `factory/review`
+//                     success on the pull request's head
+//                     Also a resolve Claim released `done`, or the publish job's note
+//                     for the pull request's head with green CI on it
+//   resolving         a resolve Claim, over the evidence for reviewing
+//   ready-to-merge    as checking: the merge gate itself checks QA, security and the
+//                     head, and sends the task back when they do not hold
+//   merged            a merged pull request on one of the task's own branches
+//
+// Two states rest on more than rank:
+//
+//   needs-decision    the engine asked: a Decision Request, a not-ready or
+//                     empty-answer note or a wider-paths request, newer than every Claim
+//   queued            the engine's own return (the newest Claim is a plan Claim
+//                     released failed, expired, error, lost-race or paused), or a live Claim
+//                     written after the label (a sweep ended before the move)
+//
+// One label rests on evidence the engine itself may add: `factory:paused`,
+// when a Stage was refused before its Launcher started. `refusal` is that evidence:
+// the engine's `error` check with a refusal description of the closed list
+// (checks/refusal.mjs) on the build Attempt's pull request's current head, for a
+// review or security Claim that is live or was released `paused` and is not newer
+// than the check; for a plan or build Claim (no check), the engine's release comment
+// for it with a `Refused:` line of the same list (resolve is read the same way).
+// Anyone else's is no evidence.
+//
+// A label ranked above the evidence is a forward jump. A label below it is the
+// sweep's own to move (a failed Attempt goes back), unless a Stage runs under a
+// live Claim of a later state.
 
 /**
  * @param {{

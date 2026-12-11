@@ -1,16 +1,8 @@
-// What a trusted step does before the resolve Stage runs (ADR 0026): find out
-// whether there is a conflict to resolve at all, collect the answers people gave
-// to an earlier question, and write the Stage's brief and inputs.
+// What a trusted step does before the resolve Stage runs: find out whether
+// there is a conflict to resolve at all, collect the answers people gave to an
+// earlier question, and write the Stage's brief and inputs.
 //
-// Usage, from a checkout of the pull request's head with full history:
-//   node resolve-conflicts.mjs prepare --pr <n> --head-ref <branch> --head-sha <sha>
-//     --base-ref <branch> --base-sha <sha> --skill <dir> --out <dir>
-//
-// It writes `state` to GITHUB_OUTPUT: `clean` (nothing to resolve), `protected`
-// (a conflict in a path a resolution may not change, with `paths`), or `ready`,
-// with `<out>/brief.md` and `<out>/inputs/`. VERIFY_COMMANDS, when set, becomes
-// the resolution's test command. EXTRA_PROTECTED_PATHS adds to the protected
-// paths. Reading the comments needs GH_TOKEN and GITHUB_REPOSITORY.
+// See ADR 0026.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -151,6 +143,16 @@ export function output(values) {
 /** A branch name safe in a script; the Launcher's Stage holds the same rule. */
 export const BRANCH = /^(?!.*(?:\.\.|\/\/))[A-Za-z0-9_][A-Za-z0-9._/-]*(?<![./])$/;
 const SHA = /^[0-9a-f]{40}$/;
+
+// Usage, from a checkout of the pull request's head with full history:
+//   node resolve-conflicts.mjs prepare --pr <n> --head-ref <branch> --head-sha <sha>
+//     --base-ref <branch> --base-sha <sha> --skill <dir> --out <dir>
+//
+// It writes `state` to GITHUB_OUTPUT: `clean` (nothing to resolve), `protected`
+// (a conflict in a path a resolution may not change, with `paths`), or `ready`,
+// with `<out>/brief.md` and `<out>/inputs/`. VERIFY_COMMANDS, when set, becomes
+// the resolution's test command. EXTRA_PROTECTED_PATHS adds to the protected
+// paths. Reading the comments needs GH_TOKEN and GITHUB_REPOSITORY.
 
 function prepare({ pr, headRef, headSha, baseRef, baseSha, skill, out }) {
   if (!/^\d+$/.test(pr ?? "")) throw new Error("--pr must be a number");

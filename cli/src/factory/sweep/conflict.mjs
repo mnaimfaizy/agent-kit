@@ -1,4 +1,4 @@
-// Conflicts, found before a Stage runs (#827). GitHub's `mergeable` for a pull request head,
+// Conflicts, found before a Stage runs. GitHub's `mergeable` for a pull request head,
 // as the tracker read carries it on the pull request: `false` is a conflict, `null` is not yet
 // known, `true` merges cleanly. Pure: the sweep core calls it before it starts review, QA or
 // security on a head, and at the merge gate. A read that does not carry the field at all (an

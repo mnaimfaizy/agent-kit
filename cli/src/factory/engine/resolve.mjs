@@ -1,14 +1,7 @@
-// The Orchestrate engine's resolve Stage (#833): one Conflict resolution of a task the sweep
-// claimed in `factory:resolving`. The trusted steps are the Workflow engine's own
-// (../build/resolve.mjs), run in this process in the order its reusable's three jobs run them:
-//
-//   target    the harness, model, effort and key, `limits.resolve`, resolve-target
-//   resolve   the skill from the default branch, resolve-prepare, the Snapshot, and the Launcher
-//             (stage `resolve`) on a detached worktree at the pull request's head
-//   publish   what the sandbox left, as an Outbox entry: resolve-check reads it as git objects,
-//             the Outbox checker judges it, then resolve-push or resolve-failed
-//
-// then the Claim's release comment. The sandbox holds no GitHub credential: every write here is
+// The Orchestrate engine's resolve Stage: one Conflict resolution of a task the
+// sweep claimed in `factory:resolving`. The trusted steps are the Workflow
+// engine's own (../build/resolve.mjs), run in this process, then the Claim's
+// release comment. The sandbox holds no GitHub credential: every write here is
 // the engine's. Contract suite: scripts/factory-engine-resolve.test.mjs.
 
 import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -97,6 +90,14 @@ function haveBase(ctx, sha) {
   ctx.git(["fetch", "--no-tags", "--quiet", "--refmap=", url, sha], { push: true });
   if (!has()) throw new Error("the base branch's commit could not be fetched");
 }
+
+// The steps, in the order the Workflow reusable's three jobs run them:
+//
+//   target    the harness, model, effort and key, `limits.resolve`, resolve-target
+//   resolve   the skill from the default branch, resolve-prepare, the Snapshot, and the Launcher
+//             (stage `resolve`) on a detached worktree at the pull request's head
+//   publish   what the sandbox left, as an Outbox entry: resolve-check reads it as git objects,
+//             the Outbox checker judges it, then resolve-push or resolve-failed
 
 /**
  * The resolve pipeline. `commands` are the trusted steps, and `step`, `release` and `onHead`

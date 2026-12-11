@@ -1,12 +1,11 @@
-// Contract for `agent-kit stage resolve` (cli/): one Conflict resolution
-// through the Launcher (ADRs 0024 to 0026). Unlike the other writing Stages its
-// sandbox repository holds both sides of a merge back to their merge base, the
-// Launcher starts the merge with the `resolve-merge-conflicts` skill's own
-// script before the agent runs, and what comes out is the skill's result and a
-// git bundle of the one merge commit (none when the resolver asked a question).
-// The seeding, the merge and the bundle are run here with real git, on this
-// machine, with the sandbox's folders moved under a temporary one. Validating
-// and pushing are resolve-conflicts-publish.test.mjs's.
+// Contract for `agent-kit stage resolve` (cli/): one Conflict resolution through
+// the Launcher. Unlike the other writing Stages its sandbox repository holds both
+// sides of a merge back to their merge base, the Launcher starts the merge with
+// the `resolve-merge-conflicts` skill's own script before the agent runs, and
+// what comes out is the skill's result and a git bundle of the one merge commit
+// (none when the resolver asked a question). The seeding, merge and bundle run
+// here with real git, with the sandbox's folders moved under a temporary one.
+// Validating and pushing are resolve-conflicts-publish.test.mjs's.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";

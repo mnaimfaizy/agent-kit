@@ -105,7 +105,7 @@ const CONFLICT_NOTE = new RegExp(
 );
 
 /**
- * The note of a conflicted head (#827): the pull request's head and the base tip it conflicts
+ * The note of a conflicted head: the pull request's head and the base tip it conflicts
  * with. The sweep leaves one per head, and `factory report` counts them.
  */
 export const conflictNoteMarker = (head, base) =>

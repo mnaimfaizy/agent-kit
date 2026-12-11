@@ -1,9 +1,9 @@
-// The Factory's Run Event (#827): one timestamped, structured entry for one step of the
+// The Factory's Run Event: one timestamped, structured entry for one step of the
 // sweep's run, written as it happens by the sweep (`GLOSSARY.md`, Run Event). Today there is
 // one kind, `conflict`: the sweep noted that a pull request head conflicts with its base.
 // It holds only ids, SHAs, numbers and a time, never text from the tracker. The sweep writes
 // it to its own output as `run-event: <JSON>`; `factory report` does not read it, and counts
-// conflicts from the note on the issue (ADR 0044). docs/factory/records.md.
+// conflicts from the note on the issue. docs/factory/records.md.
 
 import { STAGE_SHA } from "../checks/stage-check.mjs";
 

@@ -41,7 +41,7 @@ export const RELEASE_STAGES = Object.freeze([
   "review",
   "qa",
   "security",
-  // The Conflict resolution of a conflicted head (#832).
+  // The Conflict resolution of a conflicted head.
   "resolve",
 ]);
 

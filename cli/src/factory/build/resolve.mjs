@@ -1,38 +1,8 @@
-// The resolve Stage's trusted steps (#832), as commands of the Kit-owned bundle
+// The resolve Stage's trusted steps, as commands of the Kit-owned bundle
 // (`node .github/agent-factory/sweep.mjs <command>`), run by
 // factory-resolve-reusable.yml. The agent holds no credential and its output is
 // data: a git bundle and a result, checked here as git objects before any token
 // exists. Contract suite: scripts/factory-resolve-command.test.mjs.
-//
-//   resolve-target  --issue <n> --paths-out <file>
-//                   the task's open pull request, its base branch's tip and the
-//                   plan's Allowed paths. Prints `pr_number=`, `branch=`,
-//                   `head_sha=`, `base_ref=`, `base_sha=`. Beside `--paths-out` it
-//                   writes `resolve-answers.md`: a person's answers to the task's
-//                   `conflict` Decision Request, or nothing.
-//   resolve-prepare --issue <n> --pr <n> --base <sha> --base-ref <b> --branch <b>
-//                   --paths <file> --skill-dir <dir> --out <dir> [--test-command <command>]
-//                   writes what `agent-kit stage resolve` is given: `brief.md` (with the
-//                   answers beside `--paths`, if there are any), and in `inputs/`
-//                   the merge to resolve (held to the Allowed paths), the skill's
-//                   files and the test command.
-//   resolve-check   --claim <nonce> --attempt <n> --head <sha> --base <sha>
-//                   --base-ref <b> --branch <b> --paths <file> --bundle <file>
-//                   --result <file> --skill-dir <dir> --comment-out <file>
-//                   accepts the agent's merge only as one commit of the two sides,
-//                   with every change conflicted or listed and inside the Allowed
-//                   paths, and makes the real merge commit. Prints `ending=ok` and
-//                   `commit=`, or `ending=failed` and `note=` (base64). A
-//                   `needs-decision` or `wider-paths` result is `ending=question`,
-//                   and its `note=` is the Decision Request: nothing is pushed.
-//   resolve-push    --issue <n> --pr <n> --claim <nonce> --attempt <n> --branch <b>
-//                   --head <sha> --base <sha> --commit <sha> --comment <file>
-//                   notes the new head on the issue, pushes it with the App's
-//                   token (APP_TOKEN, git alone), and comments on the pull request.
-//   resolve-failed  --issue <n> --claim <nonce> --attempt <n> [--note <base64>]
-//                   posts the note of a run that pushed nothing: the Decision Request
-//                   of one that asked, else one failed Attempt.
-// Exit 2 is a usage error.
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
@@ -135,7 +105,7 @@ const resolveError = (error) => String(error.message).replace(/\s+/g, " ");
 
 /**
  * The answered block of the task's `conflict` request, or "" when there is none to carry: no
- * such request, an answer missing, or a pull request head that is no longer the one asked about.
+ * such request, an answer missing, or a pull request head other than the one asked about.
  */
 function resolveAnswers(tracker, comments, isEngine, head) {
   const request = latestDecisionRequest(comments, isEngine);
@@ -144,6 +114,38 @@ function resolveAnswers(tracker, comments, isEngine, head) {
   const answered = readAnswers(comments, { isEngine, writers: tracker.readWriters(authors) });
   return answered.status === "answered" ? `${renderConflictAnswers(answered)}\n` : "";
 }
+
+// The Stage's commands:
+//
+//   resolve-target  --issue <n> --paths-out <file>
+//                   the task's open pull request, its base branch's tip and the
+//                   plan's Allowed paths. Prints `pr_number=`, `branch=`,
+//                   `head_sha=`, `base_ref=`, `base_sha=`. Beside `--paths-out` it
+//                   writes `resolve-answers.md`: a person's answers to the task's
+//                   `conflict` Decision Request, or nothing.
+//   resolve-prepare --issue <n> --pr <n> --base <sha> --base-ref <b> --branch <b>
+//                   --paths <file> --skill-dir <dir> --out <dir> [--test-command <command>]
+//                   writes what `agent-kit stage resolve` is given: `brief.md` (with the
+//                   answers beside `--paths`, if there are any), and in `inputs/`
+//                   the merge to resolve (held to the Allowed paths), the skill's
+//                   files and the test command.
+//   resolve-check   --claim <nonce> --attempt <n> --head <sha> --base <sha>
+//                   --base-ref <b> --branch <b> --paths <file> --bundle <file>
+//                   --result <file> --skill-dir <dir> --comment-out <file>
+//                   accepts the agent's merge only as one commit of the two sides,
+//                   with every change conflicted or listed and inside the Allowed
+//                   paths, and makes the real merge commit. Prints `ending=ok` and
+//                   `commit=`, or `ending=failed` and `note=` (base64). A
+//                   `needs-decision` or `wider-paths` result is `ending=question`,
+//                   and its `note=` is the Decision Request: nothing is pushed.
+//   resolve-push    --issue <n> --pr <n> --claim <nonce> --attempt <n> --branch <b>
+//                   --head <sha> --base <sha> --commit <sha> --comment <file>
+//                   notes the new head on the issue, pushes it with the App's
+//                   token (APP_TOKEN, git alone), and comments on the pull request.
+//   resolve-failed  --issue <n> --claim <nonce> --attempt <n> [--note <base64>]
+//                   posts the note of a run that pushed nothing: the Decision Request
+//                   of one that asked, else one failed Attempt.
+// Exit 2 is a usage error.
 
 export function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, err, tracker }) {
   const a = resolveArgs(args, { issue: /^[1-9][0-9]*$/, "paths-out": /./ });
