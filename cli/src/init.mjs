@@ -38,6 +38,8 @@ import { caseCollisions, checkSafePath, fileDirConflicts } from "./safe-paths.mj
 import { defaultSkillsFor, parseSkillsFor } from "./skill-links.mjs";
 import { CLI_VERSION, isReleaseTag } from "./tags.mjs";
 import {
+  COMMENT_AUDIT_CONFIGS,
+  COMMENT_AUDIT_STARTER,
   DEFAULT_THREAT_PACK_DIR,
   FLOWS,
   renderCaller,
@@ -584,6 +586,30 @@ export function planKitOwned({ runner, root, snap, force, skip = [], skillsFor }
 }
 
 /**
+ * The comment audit's starter config, written only when the Consumer asks for
+ * it: by the flag, or a yes to `ask`. A config that exists is theirs, so it is
+ * kept even with --force.
+ * @returns {Promise<{ write?: { path: string, bytes: Buffer }, note?: string }>}
+ */
+async function planCommentAuditStarter({ root, snap, wanted, ask }) {
+  const present = COMMENT_AUDIT_CONFIGS.find((p) => lstatOrNull(join(root, p)) !== null);
+  if (present) {
+    return wanted ? { note: `${present} already exists, so init left it alone.` } : {};
+  }
+  const text = tagText(snap, COMMENT_AUDIT_STARTER);
+  if (text === null) {
+    return wanted
+      ? { note: `${snap.tag} has no comment audit starter config, so none was written.` }
+      : {};
+  }
+  const [path] = COMMENT_AUDIT_CONFIGS;
+  const question = `Add a starter ${path} for the comment audit, with every rule off? [y/N] `;
+  if (!wanted && !(ask && (await ask(question)))) return {};
+  checkLocalPath(root, path);
+  return { write: { path, bytes: Buffer.from(text, "utf8") } };
+}
+
+/**
  * Work out everything init would write and throw Refusal for anything that
  * stops it. Touches nothing on disk.
  */
@@ -881,6 +907,7 @@ export function manualSteps({
  *   flags: Record<string, string | undefined>,
  *   force?: boolean,
  *   yes?: boolean,
+ *   commentAuditConfig?: boolean,
  *   prompt?: ((question: string) => Promise<string>) | null,
  *   confirm?: ((question: string) => Promise<boolean>) | null,
  *   out: (text: string) => void,
@@ -896,6 +923,7 @@ export async function runInit({
   flags,
   force = false,
   yes = false,
+  commentAuditConfig = false,
   prompt = null,
   confirm = null,
   out,
@@ -989,6 +1017,14 @@ export async function runInit({
     let plan;
     try {
       plan = planInit({ runner, root, snap, answers, force });
+      const starter = await planCommentAuditStarter({
+        root,
+        snap,
+        wanted: commentAuditConfig,
+        ask: prompt && !yes ? confirm : null,
+      });
+      if (starter.write) plan.writes.push(starter.write);
+      if (starter.note) plan.notes.push(starter.note);
     } catch (e) {
       if (e instanceof Refusal) return refuse(e);
       return refuse(new Refusal(firstLine(e?.message ?? e)));
