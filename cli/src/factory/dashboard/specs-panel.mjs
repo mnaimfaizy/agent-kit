@@ -20,12 +20,7 @@ const MERGED = stateLabel("merged");
  */
 export function specParentsOf(issues, isEngine) {
   return issues
-    .filter(
-      (i) =>
-        i.state !== "CLOSED" &&
-        (i.labels ?? []).includes("factory:spec") &&
-        (isMarkedSpec(i) || isSpecPlan(i, isEngine)),
-    )
+    .filter((i) => i.state !== "CLOSED" && (isMarkedSpec(i) || isSpecPlan(i, isEngine)))
     .sort((a, b) => a.number - b.number);
 }
 

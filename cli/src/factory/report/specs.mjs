@@ -20,7 +20,7 @@ const ownComments = (spec, ctx) =>
  * The facts of one spec: when it was entered (null when it never was) and when each Spec plan
  * ran, as milliseconds.
  */
-export function specFacts(spec, ctx) {
+function specFacts(spec, ctx) {
   const own = ownComments(spec, ctx);
   const entries = own
     .filter((c) => parseSpecEntered(c.body) !== null || parseSplitComment(c.body) !== null)
