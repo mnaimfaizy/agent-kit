@@ -6,7 +6,7 @@
 // See ADR 0026.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -163,25 +163,41 @@ function tokenEnv() {
   };
 }
 
-/**
- * Validate the bundle, commit its tree as the kit and push it. Returns the
- * result with the pushed commit as its head.
- */
-export async function push(run, cwd = process.cwd()) {
-  const { headRef, headSha, baseRef, baseSha, bundle } = run;
+const plainRefs = ({ headRef, baseRef }) => {
   if (!BRANCH.test(headRef) || !BRANCH.test(baseRef)) {
     throw new Refused("a branch name has unsafe characters");
   }
+};
+
+/**
+ * Check the result, take the bundle in and validate its merge, with no token in
+ * reach. Returns the result and the resolved tree.
+ */
+export async function receive(run, cwd = process.cwd()) {
+  plainRefs(run);
   const result = await checkResult(run);
   if (result.result !== "resolved") throw new Refused("there is no resolution to push");
   const { tree } = receiveMerge({
     cwd,
-    bundle,
-    headSha,
-    baseSha,
+    bundle: run.bundle,
+    headSha: run.headSha,
+    baseSha: run.baseSha,
     result,
     extraProtected: parseProtectedPaths(process.env.EXTRA_PROTECTED_PATHS ?? ""),
   });
+  return { result, tree };
+}
+
+/**
+ * Commit a tree `receive` validated as the kit, with the head and the base as
+ * its parents, and push it. Returns the pushed commit.
+ * @param {{ tree: string, headRef: string, headSha: string, baseRef: string, baseSha: string }} run
+ */
+export function pushTree({ tree, headRef, headSha, baseRef, baseSha }, cwd = process.cwd()) {
+  plainRefs({ headRef, baseRef });
+  if (![tree, headSha, baseSha].every((sha) => SHA.test(sha ?? ""))) {
+    throw new Refused("a commit or tree is not a full sha");
+  }
   const moved = new Refused("the branch moved while the resolution ran");
   git(cwd, ["fetch", "--quiet", "--no-tags", "origin", `refs/heads/${headRef}`], tokenEnv());
   if (git(cwd, ["rev-parse", "FETCH_HEAD"]) !== headSha) throw moved;
@@ -212,16 +228,17 @@ export async function push(run, cwd = process.cwd()) {
       "GitHub rejected the push (a base that changes a workflow file cannot be pushed without the workflows permission, which the kit never takes)",
     );
   }
-  return { ...result, head };
+  return head;
 }
 
 /**
  * The comment for a result: the skill's, with the base named as people know it,
  * and, for a question, how to have the next run take the answer.
  */
-export async function commentFor({ result, skill, baseRef, label, factory }) {
+export async function commentFor({ result, skill, baseRef, label, factory, head }) {
   const { comment } = await skillOf(skill);
-  const body = comment({ ...result, base: baseRef }, { factory: factory === "true" });
+  const shown = head ? { ...result, head } : result;
+  const body = comment({ ...shown, base: baseRef }, { factory: factory === "true" });
   if (!label || result.result !== "needs-decision") return body;
   return `${body}\nThen add the \`${label}\` label to this pull request again.\n`;
 }
@@ -231,33 +248,39 @@ export async function commentFor({ result, skill, baseRef, label, factory }) {
 //            `result` (resolved, needs-decision or wider-paths) to
 //            GITHUB_OUTPUT, so a token is minted only when there is a commit
 //            to push.
-//   push     takes the bundle in as objects only, and accepts it only if it is
-//            one merge commit of exactly the head and the base. It merges the
-//            two itself: the resolver's tree may differ from that merge only in
-//            the conflicted files and the files the result lists as changed
-//            outside them, never in a protected, workflow or harness path. It
-//            then commits that tree itself, with its own message and
-//            identity, and pushes with the token in GH_TOKEN: one new commit,
-//            never a force-push, and nothing if the branch moved.
-//   comment  prints the pull request comment for the result.
+//   receive  run with no token. Takes the bundle in as objects only, and accepts
+//            it only if it is one merge commit of exactly the head and the base.
+//            It merges the two itself: the resolver's tree may differ from that
+//            merge only in the conflicted files and the files the result lists
+//            as changed outside them, never in a protected, workflow or harness
+//            path. It writes that `tree` to GITHUB_OUTPUT.
+//   push     commits that tree itself, with its own message and identity, and
+//            pushes with the token in GH_TOKEN: one new commit, never a
+//            force-push, and nothing if the branch moved. It writes `head`.
+//   comment  prints the pull request comment for the result, with `--head` as
+//            the pushed commit.
 //
 // Usage, from a checkout with both commits:
 //   node resolve-conflicts-publish.mjs check --result <file> --skill <dir>
 //     --head-ref <branch> --head-sha <sha> --base-ref <branch> --base-sha <sha>
-//   node resolve-conflicts-publish.mjs push ...the same... --bundle <file> --out <result.json>
+//   node resolve-conflicts-publish.mjs receive ...the same... --bundle <file>
+//   node resolve-conflicts-publish.mjs push --tree <sha> --head-ref <branch> --head-sha <sha>
+//     --base-ref <branch> --base-sha <sha>
 //   node resolve-conflicts-publish.mjs comment --result <file> --skill <dir> --base-ref <branch>
-//     [--label <trigger label>] [--factory true]
+//     [--head <sha>] [--label <trigger label>] [--factory true]
 
 async function main(argv) {
   const { command, options } = parseArgs(argv);
   if (command === "check") {
     const result = await checkResult(options);
     output({ result: result.result });
+  } else if (command === "receive") {
+    const { tree } = await receive(options);
+    output({ tree });
   } else if (command === "push") {
-    const result = await push(options);
-    writeFileSync(options.out, `${JSON.stringify(result, null, 2)}\n`);
-    output({ head: result.head });
-    console.log(`Pushed ${result.head}`);
+    const head = pushTree(options);
+    output({ head });
+    console.log(`Pushed ${head}`);
   } else if (command === "comment") {
     const result = JSON.parse(readFileSync(options.result, "utf8"));
     process.stdout.write(await commentFor({ ...options, result }));

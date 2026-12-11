@@ -27,7 +27,8 @@ import {
 import {
   checkResult,
   commentFor,
-  push,
+  pushTree,
+  receive,
 } from "../.github/agent-runtime/resolve-conflicts-publish.mjs";
 import { SKILL_FILES as STAGE_SKILL_FILES } from "../cli/src/stage/resolve-conflicts.mjs";
 
@@ -125,6 +126,12 @@ function resolution(repo, { changes = {}, outside = [], parents, result: over = 
 
 const remoteHead = (repo) => git(repo.remote, "rev-parse", "refs/heads/feature");
 
+/** The two publish steps: `receive` with no token, then `pushTree` of what it validated. */
+async function push(run, cwd) {
+  const { result, tree } = await receive(run, cwd);
+  return { ...result, head: pushTree({ ...run, tree }, cwd) };
+}
+
 describe("push", () => {
   it("pushes one merge commit of the kit's own, and reports it as the new head", async () => {
     const repo = repository();
@@ -195,6 +202,45 @@ describe("push", () => {
     git(repo.dir, "push", "-q", "origin", "feature");
     await assert.rejects(push(run, repo.dir), /branch moved/);
     assert.equal(remoteHead(repo), later);
+  });
+
+  it("receives without a token, and only the push of its tree reads one", async () => {
+    const repo = repository();
+    const run = resolution(repo);
+    const saved = process.env.GH_TOKEN;
+    delete process.env.GH_TOKEN;
+    try {
+      const { tree } = await receive(run, repo.dir);
+      assert.match(tree, /^[0-9a-f]{40}$/);
+      // The push step is given the tree alone: no result, no bundle.
+      const head = pushTree(
+        { tree, headRef: "feature", headSha: repo.head, baseRef: "main", baseSha: repo.base },
+        repo.dir,
+      );
+      assert.equal(remoteHead(repo), head);
+      assert.equal(git(repo.remote, "rev-parse", `${head}^{tree}`), tree);
+    } finally {
+      if (saved !== undefined) process.env.GH_TOKEN = saved;
+    }
+  });
+
+  it("pushes no tree that is not a full sha", () => {
+    const repo = repository();
+    assert.throws(
+      () =>
+        pushTree(
+          {
+            tree: "HEAD",
+            headRef: "feature",
+            headSha: repo.head,
+            baseRef: "main",
+            baseSha: repo.base,
+          },
+          repo.dir,
+        ),
+      /not a full sha/,
+    );
+    assert.equal(remoteHead(repo), repo.head);
   });
 
   it("pushes nothing for a question", async () => {
@@ -284,6 +330,23 @@ describe("the comment", () => {
     assert.match(body, /\*\*Outside the conflicts:\*\*/);
     assert.match(body, /\*\*Checks after the merge:\*\*/);
     assert.doesNotMatch(body, /Factory|label/);
+  });
+
+  it("names the pushed commit given, not the resolver's", async () => {
+    const result = { ...question(repo), result: "resolved", head: sha("c") };
+    delete result.questions;
+    const body = await commentFor({
+      skill: SKILL,
+      baseRef: "main",
+      head: sha("d"),
+      result: {
+        ...result,
+        files: [{ path: "src/price.js", conflict: "both modified", kept: "Both." }],
+        outside: [],
+        tests: { command: "npm test", exit_code: 0, output: "" },
+      },
+    });
+    assert.match(body, new RegExp(`head=${sha("d")} -->`));
   });
 
   it("asks the question, and says to add the label again", async () => {

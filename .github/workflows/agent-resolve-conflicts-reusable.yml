@@ -784,45 +784,56 @@ jobs:
             --result "$RUNNER_TEMP/resolve-stage/resolve.json" --skill "$SKILL" \
             --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --base-sha "$BASE_SHA"
 
-      # Right before the push, and only when there is a commit to push. Lasts an
-      # hour, covers this repository alone, and can push contents: never a
-      # workflow file.
+      # No token exists yet: the bundle is read and its merge validated here.
+      - name: Validate the merge
+        id: receive
+        if: steps.result.outputs.result == 'resolved'
+        env:
+          EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node .github/agent-runtime/resolve-conflicts-publish.mjs receive \
+            --result "$RUNNER_TEMP/resolve-stage/resolve.json" --skill "$RUNNER_TEMP/resolve-skill" \
+            --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --base-sha "$BASE_SHA" \
+            --bundle "$RUNNER_TEMP/resolve-stage/branch.bundle"
+
+      # Right before the push, and only for a validated merge. Lasts an hour,
+      # covers this repository alone, and can push contents: never a workflow file.
       - name: Mint the GitHub App token
         id: app-token
-        if: steps.result.outputs.result == 'resolved'
+        if: steps.receive.outputs.tree != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ inputs.app_id }}
           private-key: ${{ secrets.app_private_key }}
           permission-contents: write
 
-      - name: Validate the merge and push it
+      # The token's one step: commit the validated tree and push it.
+      - name: Push the merge
         id: push
-        if: steps.result.outputs.result == 'resolved'
+        if: steps.receive.outputs.tree != ''
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+          TREE: ${{ steps.receive.outputs.tree }}
         shell: bash
         run: |
           set -euo pipefail
-          node .github/agent-runtime/resolve-conflicts-publish.mjs push \
-            --result "$RUNNER_TEMP/resolve-stage/resolve.json" --skill "$RUNNER_TEMP/resolve-skill" \
-            --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --base-sha "$BASE_SHA" \
-            --bundle "$RUNNER_TEMP/resolve-stage/branch.bundle" --out "$RUNNER_TEMP/resolve-pushed.json"
+          node .github/agent-runtime/resolve-conflicts-publish.mjs push --tree "$TREE" \
+            --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --base-sha "$BASE_SHA"
 
       - name: Comment the result
         if: steps.state.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           LABEL: ${{ inputs.trigger_label }}
-          KIND: ${{ steps.result.outputs.result }}
+          PUSHED: ${{ steps.push.outputs.head }}
         shell: bash
         run: |
           set -euo pipefail
-          result="$RUNNER_TEMP/resolve-stage/resolve.json"
-          if [ "$KIND" = resolved ]; then result="$RUNNER_TEMP/resolve-pushed.json"; fi
           node .github/agent-runtime/resolve-conflicts-publish.mjs comment \
-            --result "$result" --skill "$RUNNER_TEMP/resolve-skill" --base-ref "$BASE_REF" --label "$LABEL" \
+            --result "$RUNNER_TEMP/resolve-stage/resolve.json" --skill "$RUNNER_TEMP/resolve-skill" \
+            --base-ref "$BASE_REF" --label "$LABEL" --head "$PUSHED" \
             > "$RUNNER_TEMP/resolve-comment.md"
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/resolve-comment.md"
 
@@ -831,7 +842,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # The kit's own words, never the resolver's.
-          REFUSED: ${{ steps.result.outputs.refused || steps.push.outputs.refused }}
+          REFUSED: ${{ steps.result.outputs.refused || steps.receive.outputs.refused || steps.push.outputs.refused }}
         shell: bash
         run: |
           set -euo pipefail

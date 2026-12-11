@@ -38,8 +38,9 @@ PREPARE = "Find the conflicts and build the brief"
 AGENT = "Run the resolver (agent-kit stage resolve)"
 STATE = "Stop here unless there is a result to publish"
 CHECK = "Check the result"
+RECEIVE = "Validate the merge"
 MINT = "Mint the GitHub App token"
-PUSH = "Validate the merge and push it"
+PUSH = "Push the merge"
 COMMENT = "Comment the result"
 REPOSITORY = "owner/repo"
 HEAD = "a" * 40
@@ -224,10 +225,24 @@ def test_only_publish_holds_the_app_token_minted_right_before_the_push() -> None
     assert {k: v for k, v in mint["with"].items() if k.startswith("permission-")} == {"permission-contents": "write"}
     order = names("publish")
     assert order.index(PUSH) == order.index(MINT) + 1
-    assert order.index(CHECK) < order.index(MINT)
+    assert order.index(CHECK) < order.index(RECEIVE) < order.index(MINT)
     assert holders("steps.app-token.outputs.token") == [("publish", PUSH)]
-    assert mint["if"] == step("publish", PUSH)["if"] == "steps.result.outputs.result == 'resolved'"
+    assert mint["if"] == step("publish", PUSH)["if"] == "steps.receive.outputs.tree != ''"
     assert holders("${{ secrets.app_private_key }}") == [("publish", MINT)]
+
+
+def test_the_bundle_is_read_with_no_token_and_the_push_step_gets_the_tree_alone() -> None:
+    receive = step("publish", RECEIVE)
+    assert receive["id"] == "receive"
+    assert receive["if"] == "steps.result.outputs.result == 'resolved'"
+    assert "token" not in yaml.safe_dump(receive.get("env", {})).lower()
+    assert "resolve-conflicts-publish.mjs receive" in receive["run"]
+    assert '--bundle "$RUNNER_TEMP/resolve-stage/branch.bundle"' in receive["run"]
+    push = step("publish", PUSH)
+    assert push["env"]["TREE"] == "${{ steps.receive.outputs.tree }}"
+    assert "resolve-conflicts-publish.mjs push --tree" in push["run"]
+    for name in ("--bundle", "--result", "--skill", "resolve.json"):
+        assert name not in push["run"], name
 
 
 def test_the_model_credential_is_in_the_one_step_that_runs_the_resolver() -> None:
@@ -422,7 +437,7 @@ def test_a_question_is_checked_and_posted_in_the_skills_format() -> None:
             "BASE_REF": "main",
             "BASE_SHA": BASE,
             "LABEL": LABEL,
-            "KIND": "needs-decision",
+            "PUSHED": "",
         },
         files={"resolve-stage/resolve.json": json.dumps(question())},
     )
