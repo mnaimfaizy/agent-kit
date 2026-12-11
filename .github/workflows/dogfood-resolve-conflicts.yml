@@ -1,0 +1,65 @@
+name: Dogfood conflict resolution
+
+# Agent-kit resolving merge conflicts on its own PRs, from this commit (local
+# ref). Off until the repository variable AGENT_KIT_RESOLVE_ENABLED is "true",
+# a model credential exists, and the GitHub App's AGENT_KIT_APP_ID and
+# AGENT_KIT_APP_PRIVATE_KEY are set.
+#
+# The run reads its trusted scripts and skill from the default branch, so a
+# change to them is exercised only after it merges.
+
+on:
+  # `pull_request_target`: GitHub starts no `pull_request` run for a pull
+  # request that has merge conflicts.
+  pull_request_target:
+    types: [labeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+  packages: read
+
+jobs:
+  resolve:
+    if: github.event.label.name == 'agent:resolve-conflicts'
+    uses: ./.github/workflows/agent-resolve-conflicts-reusable.yml
+    with:
+      kill_switch: ${{ vars.AGENT_KIT_RESOLVE_ENABLED != 'true' }}
+      harness: ${{ vars.AGENT_KIT_RESOLVE_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
+      model: ${{ vars.AGENT_KIT_RESOLVE_MODEL || vars.AGENT_KIT_MODEL || '' }}
+      effort: ${{ vars.AGENT_KIT_RESOLVE_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
+      allowlist_actors: '["mnaimfaizy"]'
+      trigger_label: "agent:resolve-conflicts"
+      pr_number: ${{ format('{0}', github.event.pull_request.number) }}
+      app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}
+      # The skill's source in this repository: `git cat-file blob`
+      # reads a symlink's target path, not the file, so never the default.
+      skill_path: skills/resolve-merge-conflicts/SKILL.md
+      # The portable skills' sources: a resolution never changes them.
+      extra_protected_paths: skills
+      setup_registries: |
+        pypi.org
+        files.pythonhosted.org
+        registry.npmjs.org
+        github.com
+        release-assets.githubusercontent.com
+      setup_paths: |
+        /root/.local/share/uv/python
+      setup_commands: |
+        command -v uv >/dev/null || pip install uv==0.11.23
+        uv sync --locked
+        npm ci
+      # Lint and format only: CI runs the full suites on the pushed merge. The
+      # sandbox cannot create uv's cache, so call what `uv sync` installed.
+      verify_commands: |
+        set -e
+        .venv/bin/ruff check .
+        .venv/bin/ruff format --check .
+        npx prettier --check --log-level warn .
+    secrets:
+      claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+      openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+      gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+      cursor_api_key: ${{ secrets.CURSOR_API_KEY }}
+      app_private_key: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}

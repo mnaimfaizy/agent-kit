@@ -53,6 +53,7 @@ const REUSABLES = [
   "agent-review-response-reusable.yml",
   "security-audit-reusable.yml",
   "deep-scan-reusable.yml",
+  "agent-resolve-conflicts-reusable.yml",
 ];
 
 // A tag released before v1.0.0-beta.20 (#843): each agent Stage had a
@@ -797,5 +798,20 @@ describe("github-app and a key in the factory-publish environment (#726)", () =>
     assert.equal(r.status, "fail", text(r));
     assert.doesNotMatch(text(r), /factory-publish|factory setup/);
     assert.ok(r.fix.includes(`gh secret set ${KEY} --repo acme/app`));
+  });
+});
+
+describe("the agent:resolve-conflicts flow's job pushes with the App (#824)", () => {
+  it("fails when it passes app_id and not the key", () => {
+    const r = doctor({
+      callers: { "resolve.yml": caller({ jobs: ["resolve-conflicts"], inputs: [APP_ID] }) },
+      variables: { AGENT_KIT_APP_ID: "Iv1.x" },
+      secrets: ["AGENT_KIT_APP_PRIVATE_KEY"],
+    }).check("github-app");
+    assert.equal(r.status, "fail", JSON.stringify(r));
+    assert.match(
+      r.details.join("\n"),
+      /resolve-conflicts: passes app_id and not the app_private_key/,
+    );
   });
 });

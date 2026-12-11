@@ -18,6 +18,7 @@ The merge gate decides, for each `factory:ready-to-merge` task, what it would do
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `merge <head>`     | Every fact holds. In `shadow` the comment says "would merge"; in `on` the sweep dispatches `factory-merge`, at most one per sweep. |
 | `update`           | The only thing in the way is that the branch is behind the base, with no conflict (`shadow` and `on`).                             |
+| `resolve`          | The head conflicts with the base, and nothing else holds that a resolution cannot change ([below](#a-conflicted-head)).            |
 | `hold <reasons>`   | At least one fact fails, or cannot be read.                                                                                        |
 | `back to checking` | The head has no passing QA and security check by the engine: the head moved.                                                       |
 | `merged`           | A person merged the pull request: the task is recorded as `merged`.                                                                |
@@ -59,6 +60,12 @@ To leave the trip, a person with write access edits that comment and changes `st
 
 A clearing by the engine, by someone without write access, or one the gate could not check leaves the trip standing. A newer revert or regression than the marker's `at` trips the gate again, whatever the old marker says. Any read the gate cannot make (the control issue, the evidence, who has write access) leaves it acting as `shadow`: it fails closed.
 
+## A conflicted head
+
+The sweep reads `mergeable` before the gate too: it starts no review, QA or security Stage on a head that conflicts, or whose mergeability GitHub has not worked out yet ([the Dispatcher](dispatcher.md#a-conflicted-pull-request-head)). So the gate meets a conflict only when it appears after those Stages passed, usually because another pull request merged first.
+
+At the gate a conflicted head is decided `resolve` in every mode, whatever its tier, review or head CI, and the sweep moves the task to `factory:resolving` ([the resolve Stage](resolve.md)). It holds instead, as `conflicts with the base`, when something else is in the way that a resolution cannot change: the base is red or unreadable, a changed file is outside the Allowed paths or on a Guarded path (or the files or paths cannot be read), the task is paused, or the Kill switch is off. It holds the same way on an engine that does not run the resolve Stage. Either way the sweep notes the conflict on the issue, once per head: `<!-- factory:note v=1 reason=conflict head=<sha> base=<sha> -->`. The gate comment is edited over by a later sweep; the note stays, and [`factory report`](report.md#conflicts) counts it. A branch that is behind with no conflict is [updated](#update-and-carry-over) and nothing is noted.
+
 ## The comment
 
 One comment per pull request, found by `<!-- factory:gate v=1 head=<sha> ... -->` among the engine's own comments, edited in place, and not written again when its text is unchanged.
@@ -77,7 +84,7 @@ In `shadow` and in `on`, a branch that is behind, with nothing else holding, is 
 2. the files the update brought in are none of the pull request's files (so the base side changed none of what the Stages judged), and
 3. the old head still has all three checks by the engine, passing.
 
-Anything else, a conflict included, leaves the new head with no checks, so it goes back to `checking` and all three Stages run again. A head that moves any other way (a fix push) is the same.
+Anything else, a conflict included, leaves the new head with no checks, so it goes back to `checking` and all three Stages run again. A head that moves any other way (a fix push) is the same. A head [the resolve Stage](resolve.md) pushed never gets a carried check.
 
 ## Known limits
 

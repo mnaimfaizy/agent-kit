@@ -1,0 +1,143 @@
+{
+  "note": "#6 is in checking on a conflicted head, so no Stage of it can start and it reserves nothing: the build #3 (2000000) and the plan #9 (1000000) fit the 3000000 cap.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "engineStages": ["plan", "build", "review", "qa", "security"],
+  "config": {
+    "budget": {
+      "daily_tokens": 3000000,
+      "notify": ["alice", "bob"]
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 6,
+        "title": "Issue 6",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b6 stage=build attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=b6 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ],
+        "pulls": [
+          {
+            "number": 60,
+            "state": "OPEN",
+            "branch": "factory/6/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS",
+            "mergeable": false,
+            "baseTip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      },
+      {
+        "number": 3,
+        "title": "Issue 3",
+        "labels": ["factory:planned"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c3 stage=plan attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c3 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"cli/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ]
+      },
+      {
+        "number": 9,
+        "title": "Issue 9",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "statuses": {},
+    "spend": {
+      "comments": []
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 3,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n3a1",
+        "stage": "build",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:15:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n3a1 stage=build attempt=1 run=1001 expires=2026-12-02T11:15:00Z -->\nFactory claim: build stage, attempt 1, run 1001. Expires 2026-12-02T11:15:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 3,
+      "from": "planned",
+      "to": "building"
+    },
+    {
+      "type": "start-stage",
+      "issue": 3,
+      "stage": "build",
+      "attempt": 1,
+      "claim": "n3a1"
+    },
+    {
+      "type": "conflict-note",
+      "issue": 6,
+      "pull": 60,
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "body": "<!-- factory:note v=1 reason=conflict head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nPull request #60 conflicts with its base at `aaaaaaa`. The Factory starts no review, QA or security Stage on this head and does not merge it. To go on, merge the base into the branch (no rebase) and push."
+    },
+    {
+      "type": "notice",
+      "issue": 6,
+      "code": "conflict-hold",
+      "message": "Pull request #60 conflicts with its base: no review, QA or security Stage starts on this head."
+    },
+    {
+      "type": "claim",
+      "issue": 9,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n9a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n9a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 9,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 9,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n9a1"
+    }
+  ]
+}

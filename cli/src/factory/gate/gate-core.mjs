@@ -1,21 +1,10 @@
-// The merge gate's decision core (spec #500, Merge gate specifics; ADR 0035,
-// ADR 0041): a pure function from the facts read for one `ready-to-merge`
-// task's exact head to one decision. It does no IO. A fact the shell could not
-// read arrives as `null` or `undefined`, and an unreadable fact holds: the gate
-// fails closed. Contract suite: scripts/factory-gate-core.test.mjs over
-// scripts/fixtures/factory/gate/.
+// The merge gate's decision core: a pure function from the facts read for one
+// `ready-to-merge` task's exact head to one decision. It does no IO. A fact the
+// shell could not read arrives as `null` or `undefined`, and an unreadable fact
+// holds: the gate fails closed. Contract suite:
+// scripts/factory-gate-core.test.mjs over scripts/fixtures/factory/gate/.
 //
-// Decisions:
-//   { decision: "merge", head }        every fact holds (acted on only in `on`: the sweep dispatches factory-merge)
-//   { decision: "update" }             only the branch being behind stands in the way
-//   { decision: "hold", reasons }      at least one fact fails or is unreadable
-//   { decision: "back-to-checking" }   the head has no passing QA and security checks: it moved
-//   { decision: "merged" }             a person merged the pull request
-// Every decision also carries `tier` and `tierReasons`, and `mode`: the mode the
-// gate acted in, which is `shadow` for a configured `on` while the gate is tripped
-// (a revert or regression of one of its merges), or has left the trip by a cleared
-// marker but not yet met the shadow bar again, or cannot read the trip (ADR 0041).
-// A hold or a merge carries `tierOnly` when the Risk tier is the only thing in the way.
+// See ADR 0035.
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { QA_CONTEXT } from "../checks/qa.mjs";
@@ -123,6 +112,22 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
   return { tier, reasons };
 }
 
+// Decisions:
+//   { decision: "merge", head }        every fact holds (acted on only in `on`: the sweep dispatches factory-merge)
+//   { decision: "update" }             only the branch being behind stands in the way
+//   { decision: "resolve" }            the head conflicts with the base, and nothing a Conflict
+//                                      resolution can't change stands in the way: not a pause, the
+//                                      Kill switch, a red base or the diff's paths. The mode, the
+//                                      Risk tier, the review and the head's CI never block it
+//   { decision: "hold", reasons }      at least one fact fails or is unreadable
+//   { decision: "back-to-checking" }   the head has no passing QA and security checks: it moved
+//   { decision: "merged" }             a person merged the pull request
+// Every decision also carries `tier` and `tierReasons`, and `mode`: the mode the
+// gate acted in, which is `shadow` for a configured `on` while the gate is tripped
+// (a revert or regression of one of its merges), or has left the trip by a cleared
+// marker but not yet met the shadow bar again, or cannot read the trip.
+// A hold or a merge carries `tierOnly` when the Risk tier is the only thing in the way.
+
 /**
  * @param {{
  *   mode: string | null | undefined,
@@ -145,7 +150,9 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
  *   baseGreen: boolean | null | undefined,
  *   behind: boolean | null | undefined,
  *   conflict: boolean | null | undefined,
+ *   resolves?: boolean,
  * }} facts
+ * `resolves` is false on an engine that runs no resolve Stage: a conflict then holds.
  */
 export function decideGate(facts) {
   const { pull } = facts;
@@ -200,41 +207,51 @@ export function decideGate(facts) {
     );
     if (bad.length) reasons.push(`required CI not green: ${bad.join(", ")}`);
   }
-  if (!known(facts.baseGreen)) reasons.push("base CI unreadable");
-  else if (!facts.baseGreen) reasons.push("base not green");
+  // What a Conflict resolution cannot change: these keep a conflicted head held.
+  const unresolvable = [];
+  const standing = (reason) => {
+    reasons.push(reason);
+    unresolvable.push(reason);
+  };
+  if (!known(facts.baseGreen)) standing("base CI unreadable");
+  else if (!facts.baseGreen) standing("base not green");
 
   const changed = facts.files;
   if (known(changed)) {
     const allowed = facts.plan?.allowed_paths;
-    if (!Array.isArray(allowed)) reasons.push("Allowed paths unreadable");
+    if (!Array.isArray(allowed)) standing("Allowed paths unreadable");
     else {
       const outside = checkAllowedPaths({ allowedPaths: allowed, changedPaths: changed }).outside;
-      if (outside.length) reasons.push(`outside Allowed paths: ${outside.join(", ")}`);
+      if (outside.length) standing(`outside Allowed paths: ${outside.join(", ")}`);
     }
     const guarded = guardedTouched(changed);
-    if (guarded.length) reasons.push(`Guarded path: ${guarded.join(", ")}`);
-  } else reasons.push("changed files unreadable");
+    if (guarded.length) standing(`Guarded path: ${guarded.join(", ")}`);
+  } else standing("changed files unreadable");
 
-  if (facts.paused) reasons.push("paused");
-  if (facts.killSwitch !== undefined && facts.killSwitch !== "true")
-    reasons.push("Kill switch off");
+  if (facts.paused) standing("paused");
+  if (facts.killSwitch !== undefined && facts.killSwitch !== "true") standing("Kill switch off");
 
   const tierBlocks =
     mode !== "off" && !autoTiersOf(facts.autoTiers).includes(tier) ? `tier ${tier}` : null;
-  const behindReason = !known(facts.behind)
-    ? "up to date unreadable"
-    : facts.behind
-      ? facts.conflict === true
-        ? "behind with a conflict"
-        : !known(facts.conflict)
+  const conflicted = facts.conflict === true;
+  const behindReason = conflicted
+    ? "conflicts with the base"
+    : !known(facts.behind)
+      ? "up to date unreadable"
+      : facts.behind
+        ? !known(facts.conflict)
           ? "conflict unreadable"
           : "behind the base"
-      : null;
+        : null;
   const modeReason = !MERGE_MODES.includes(mode)
     ? "mode unreadable"
     : mode === "off"
       ? "mode off"
       : null;
+
+  if (conflicted && unresolvable.length === 0 && facts.resolves !== false) {
+    return { ...base, decision: "resolve", head };
+  }
 
   const all = [...reasons, ...[tierBlocks, behindReason, modeReason].filter(Boolean)];
   // Only the branch being behind, with no conflict, is mended by an update.

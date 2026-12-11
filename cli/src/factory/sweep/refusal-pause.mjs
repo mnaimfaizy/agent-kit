@@ -18,8 +18,8 @@ import { parseReleaseComment } from "../claims/release.mjs";
 import { hasNote, noteMarker } from "./markers.mjs";
 import { PAUSED_LABEL } from "./states.mjs";
 
-/** The Stages a refusal can pause: the four that start a Launcher run. */
-const REFUSABLE_STAGES = Object.freeze(["plan", "build", "review", "security"]);
+/** The Stages a refusal can pause: the five that start a Launcher run. */
+const REFUSABLE_STAGES = Object.freeze(["plan", "build", "review", "security", "resolve"]);
 
 /**
  * The refusal a Stage check says for a Claim, or null: the check is `error`, newer than the
@@ -77,14 +77,15 @@ export function renderRefusalComment({ stage, claim, value, engine }) {
 
 /**
  * What removing the label does, by Stage: plan resumes from `queued` and build from
- * `planned` under a new Claim on a new attempt branch; review and security run again on
- * the same head (sweep-core's resume rules).
+ * `planned` under a new Claim on a new attempt branch; review, security and resolve run again
+ * on the same head (sweep-core's resume rules).
  */
 const RESUMES = Object.freeze({
   plan: "the plan Stage runs again.",
   build: "the build Stage runs again, on a new branch.",
   review: "the review Stage runs again on the same head.",
   security: "the security Stage runs again on the same head.",
+  resolve: "the resolve Stage runs again on the same head.",
 });
 
 /**

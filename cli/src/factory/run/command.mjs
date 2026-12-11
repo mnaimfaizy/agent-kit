@@ -53,7 +53,7 @@ export const PREVIEW = "preview";
 export const TEARDOWN_FETCH_MS = 20_000;
 
 const STAGE_SETTING =
-  /^AGENT_KIT_(?:(?:PLAN|REVIEW|QA|SECURITY(?:_AUDIT)?|BUILD)_)?(?:HARNESS|MODEL|EFFORT)$|^AGENT_KIT_FACTORY_SECURITY_HARNESS$/;
+  /^AGENT_KIT_(?:(?:PLAN|REVIEW|QA|SECURITY(?:_AUDIT)?|BUILD|RESOLVE)_)?(?:HARNESS|MODEL|EFFORT)$|^AGENT_KIT_FACTORY_SECURITY_HARNESS$/;
 const SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** `90s`, `10m`, `2h` or a bare number of seconds, in milliseconds; null when it is not one. */
@@ -213,7 +213,7 @@ async function runEngine(
     ...(env.PATH ? { PATH: env.PATH } : {}),
     ...(env.HOME ? { HOME: env.HOME } : {}),
   };
-  // Each Stage the engine runs on every task (plan, build, review, security) has its harness
+  // Each Stage the engine runs an agent in (plan, build, review, security, resolve) has its harness
   // resolved the way that Stage resolves it, and its model key checked, before the lock, the
   // lease and the first Claim (#681): a Stage set to a harness whose key is not held is named
   // here, not when it is reached. Names only: no value is ever printed.

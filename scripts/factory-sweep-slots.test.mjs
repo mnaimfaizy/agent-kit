@@ -46,7 +46,7 @@ test("two tasks overlap when any pair of their paths does", () => {
 
 const parseAll = (node) => {
   const repository = {};
-  for (let i = 0; i < 9; i += 1)
+  for (let i = 0; i < 10; i += 1)
     repository[`s${i}`] = { pageInfo: {}, nodes: i === 0 ? [node] : [] };
   return parseReadResponse({ data: { repository } }).issues[0];
 };

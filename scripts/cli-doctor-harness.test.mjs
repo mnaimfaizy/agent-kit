@@ -57,6 +57,8 @@ const REUSABLES = [
   "agent-review-response-reusable.yml",
   "security-audit-reusable.yml",
   "deep-scan-reusable.yml",
+  "agent-resolve-conflicts-reusable.yml",
+  "factory-resolve-reusable.yml",
 ];
 
 let tmp;
@@ -303,6 +305,21 @@ describe("stage-credential", () => {
       assert.deepEqual(r.fix, ["gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo acme/app"]);
     }
   });
+
+  for (const [flow, file] of [
+    ["the agent:resolve-conflicts flow", "resolve-conflicts-caller.yml"],
+    ["the Factory's resolve Stage", "factory/factory-resolve.yml"],
+  ]) {
+    it(`checks the resolve Stage of ${flow} (#824)`, () => {
+      const r = credential({
+        callers: { "resolve.yml": example(file) },
+        variables: { AGENT_KIT_RESOLVE_HARNESS: "codex" },
+        secrets: ["ANTHROPIC_API_KEY"],
+      });
+      assert.equal(r.status, "fail", JSON.stringify(r));
+      assert.match(about(r, "resolve"), /^resolve .*harness codex.*openai_api_key/);
+    });
+  }
 
   it("asks for the secret of the Stage's own harness", () => {
     const r = credential({

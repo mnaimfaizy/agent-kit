@@ -114,6 +114,7 @@ export const KIT_OWNED_PATHS = Object.freeze([
   ".agents/skills/plain-prose/",
   ".agents/skills/orchestrate/",
   ".agents/skills/address-pr-review/",
+  ".agents/skills/resolve-merge-conflicts/",
   ".github/agent-runtime/",
   ".github/agent-pipeline/",
   ".github/security-audit/",

@@ -29,7 +29,7 @@ _Avoid_: wrapper, trigger workflow
 ### What ships
 
 **First-class flow**:
-A supported end-to-end automation shipped as reusable workflows plus their prompts and helpers: security audit, or plan → implement → review.
+A supported end-to-end automation shipped as reusable workflows plus their prompts and helpers: security audit, plan → implement → review, or a **Conflict resolution** of a pull request.
 _Avoid_: pipeline (alone), feature
 
 **Agent flow**:
@@ -37,7 +37,7 @@ The First-class flow plan → implement → review, behind one master Kill switc
 _Avoid_: pipeline, agent pipeline
 
 **Stage**:
-One agent run with its own harness, model and effort (and, in a First-class flow, its own Kill switch): in a First-class flow, plan, implement, review, review response or security audit; in the Factory, plan, build, review, QA or security.
+One agent run with its own harness, model and effort (and, in a First-class flow, its own Kill switch): in a First-class flow, plan, implement, review, review response, security audit or resolve; in the Factory, plan, build, review, QA, security or resolve.
 _Avoid_: step, phase, pipeline
 
 **Launcher**:
@@ -142,7 +142,7 @@ The set of actors a Caller permits to trigger a First-class flow.
 _Avoid_: whitelist, permitted users
 
 **Trigger label**:
-An issue/PR label that starts one stage of plan → implement → review and is consumed by that run.
+An issue/PR label that starts one stage of plan → implement → review, or a **Conflict resolution** of a pull request (`agent:resolve-conflicts`), and is consumed by that run.
 _Avoid_: command label, action label
 
 **Verified plan**:
@@ -448,7 +448,7 @@ A Dispatcher's hold on a Factory task while an agent works on it (not a wayfinde
 _Avoid_: lock state, reservation
 
 **Attempt**:
-One try at a Factory task that ends in a failure the Dispatcher counts (a failed build, changes requested, a failed check, an expired Claim); a set number of them sends the task to needs decision.
+One try at a Factory task that ends in a failure the Dispatcher counts (a failed build or conflict resolution, changes requested, a failed check, an expired Claim); a set number of them sends the task to needs decision.
 _Avoid_: retry, run
 
 **Plan header**:
@@ -476,11 +476,11 @@ The commit status (`pending`, `success`, `failure` or `error`) one Stage (review
 _Avoid_: verdict (a Verdict answers one review thread), gate result, approval
 
 **Snapshot**:
-The GitHub reads an Orchestrate engine writes into an agent's sandbox, refreshed every sweep, so the agent learns what the tracker says without holding a GitHub credential.
+The GitHub reads an Orchestrate engine writes into an agent's sandbox, refreshed every sweep for a build and written once for a resolve **Stage**, so the agent learns what the tracker says without holding a GitHub credential.
 _Avoid_: mirror, cache, context dump
 
 **Outbox**:
-Where an agent on the Orchestrate engine asks the engine for a GitHub write or a new Delegation; the engine checks each request before it acts, and refuses any it does not allow.
+Where an agent on the Orchestrate engine asks the engine for a GitHub write or a new Delegation (a resolve **Stage**'s one request is the engine's reading of what its sandbox left); the engine checks each request before it acts, and refuses any it does not allow.
 _Avoid_: mailbox, bridge, broker
 
 **Factory mode**:
@@ -504,7 +504,7 @@ The files a Consumer copies once from Agent-kit to set up a Factory and owns fro
 _Avoid_: factory template, starter kit, scaffold
 
 **Slot**:
-One of the `max_running` places for a Factory task's Stage to run at once; a task in planning, building, reviewing or checking holds one whatever its Stage, and a paused task holds none.
+One of the `max_running` places for a Factory task's Stage to run at once; a task in planning, building, reviewing, checking or resolving holds one whatever its Stage, and a paused task holds none.
 _Avoid_: lane, worker, concurrency
 
 **Spec issue**:
@@ -524,12 +524,20 @@ The head commit of a build's pull request that the **Dispatcher** (or the **Orch
 _Avoid_: green head, passing commit
 
 **Wider-paths Decision Request**:
-The **Decision Request** a build raises when it cannot finish inside the Plan header's **Allowed paths**: it names the extra paths and why, and nothing is pushed until a person answers.
+The **Decision Request** a build or a resolve **Stage** raises when it cannot finish inside the Plan header's **Allowed paths**: it names the extra paths and why, and nothing is pushed until a person answers.
 _Avoid_: scope request, path override
 
 **Attempts Decision Request**:
 The one **Decision Request**, of kind `attempts`, that the **Dispatcher** posts when a Factory task has used up `max_attempts` failed **Attempts**; a person's answer starts the Attempts again and approves nothing.
 _Avoid_: retry limit notice, give-up comment
+
+**Conflict Decision Request**:
+The **Decision Request**, of kind `conflict`, that a resolve **Stage** raises when both sides of a merge conflict changed behaviour and neither intent clearly wins; nothing is pushed, no **Attempt** is counted, and the answer goes to the next resolve Stage.
+_Avoid_: merge question
+
+**Resolutions Decision Request**:
+The **Decision Request**, of kind `resolutions`, that the **Dispatcher** posts instead of starting another resolve **Stage** once a Factory task has had `max_resolutions` successful **Conflict resolutions**; a yes resolves again and starts the count again, a no plans the task again.
+_Avoid_: resolution limit notice
 
 **Stage check writer**:
 The shared trusted step that records a **Stage check**, refusing anything but a valid check; the Stage's agent never writes one, and the merge gate accepts a check only from the engine's identity.

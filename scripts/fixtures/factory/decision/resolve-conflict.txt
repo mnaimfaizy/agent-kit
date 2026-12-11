@@ -1,0 +1,28 @@
+<!-- factory:decision-request v=1 kind=conflict claim=v7 -->
+<!-- factory:decision-context v=1 kinds=conflict base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->
+## Decision Request: how should this merge conflict be resolved?
+
+The resolve Stage found changes on the branch and on the base that both change behaviour, and neither intent clearly wins. Nothing was committed or pushed. The task is resolved with your answers once you set it to queued.
+
+### Q1: Which retry limit stays?
+
+**Options:**
+
+1. Keep the branch's 5 retries
+2. Keep the base's 3 retries
+
+**Evidence:**
+
+> On the branch, src/retry.js:
+> const RETRIES = 5;
+> On the base, src/retry.js:
+> // Capped for the rate limit
+> const RETRIES = 3;
+
+**Recommendation:** 2, because the base's comment names a rate limit.
+
+**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.
+
+```text
+A1:
+```

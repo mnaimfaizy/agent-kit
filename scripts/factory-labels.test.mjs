@@ -304,7 +304,7 @@ test("the read asks for the timeline and each comment's editor, and carries both
   const response = (n) => ({
     data: {
       repository: Object.fromEntries(
-        Array.from({ length: 9 }, (_, i) => [
+        Array.from({ length: 10 }, (_, i) => [
           `s${i}`,
           { pageInfo: { hasNextPage: false }, nodes: i === 0 ? [n] : [] },
         ]),

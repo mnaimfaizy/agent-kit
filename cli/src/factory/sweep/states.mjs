@@ -1,10 +1,10 @@
-// The Factory's vocabulary as constants: the nine Factory states and the
+// The Factory's vocabulary as constants: the ten Factory states and the
 // modifier, the one label the sweep reads besides them, and the Stage names.
 // Pure data. GLOSSARY.md (Factory section) names each term.
 
 export const STATE_PREFIX = "factory:";
 
-/** The nine Factory states, in lifecycle order (ADR 0034). */
+/** The ten Factory states, in lifecycle order. */
 export const STATES = Object.freeze([
   "queued",
   "planning",
@@ -12,19 +12,32 @@ export const STATES = Object.freeze([
   "building",
   "reviewing",
   "checking",
+  "resolving",
   "ready-to-merge",
   "merged",
   "needs-decision",
 ]);
 
 /** The states in which a Stage runs under a Claim, so a slot is in use. */
-export const RUNNING_STATES = Object.freeze(["planning", "building", "reviewing", "checking"]);
+export const RUNNING_STATES = Object.freeze([
+  "planning",
+  "building",
+  "reviewing",
+  "checking",
+  "resolving",
+]);
 
 /**
  * The states in which a task holds a build: its Allowed paths keep any planned task
  * with an overlapping path from building (#507).
  */
-export const HELD_STATES = Object.freeze(["building", "reviewing", "checking", "ready-to-merge"]);
+export const HELD_STATES = Object.freeze([
+  "building",
+  "reviewing",
+  "checking",
+  "resolving",
+  "ready-to-merge",
+]);
 
 /** The modifier a person sets to freeze one task. */
 export const PAUSED_LABEL = "factory:paused";
@@ -43,17 +56,20 @@ export function stateOfLabel(label) {
   return STATES.includes(name) ? name : null;
 }
 
-/** The Stage that works in each running state: planning, building, reviewing and checking (QA; security runs beside it). */
+/** The Stage that works in each running state: planning, building, reviewing, checking (QA; security runs beside it) and resolving. */
 export const STAGE_OF_STATE = Object.freeze({
   planning: "plan",
   building: "build",
   reviewing: "review",
   checking: "qa",
+  resolving: "resolve",
 });
 
 export const DEFAULT_CONFIG = Object.freeze({
   max_running: 3,
   max_attempts: 3,
+  // Successful resolutions a task may have before its next conflict asks a person.
+  max_resolutions: 3,
   // The lowest Risk tier whose plans wait for a person (`none | low | medium | high`).
   plan_approval: "high",
   // The merge gate: `off` until a person changes the factory config.
@@ -73,6 +89,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     review: Object.freeze({ minutes: 45 }),
     qa: Object.freeze({ minutes: 45 }),
     security: Object.freeze({ minutes: 45 }),
+    // The resolve Stage runs the agent, pushes, and then waits for the resolved head's CI.
+    resolve: Object.freeze({ minutes: 60 }),
   }),
 });
 

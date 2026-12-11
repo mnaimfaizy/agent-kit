@@ -1,0 +1,12 @@
+{
+  "note": "a conflicted head outside the Allowed paths holds",
+  "facts": {
+    "behind": true,
+    "conflict": true,
+    "files": ["docs/a.md"]
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["outside Allowed paths: docs/a.md", "conflicts with the base"]
+  }
+}

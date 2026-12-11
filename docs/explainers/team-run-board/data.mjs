@@ -778,7 +778,7 @@ export const DATA = {
           actor: "local",
           caption: "Opens a by-design teammate-blocker wait; never 'Needs you'.",
           delta: [d("sam", "waits", "teammate-blocker: #401 (@alex), by-design")],
-          refs: [TEAM + ":50", REC + ":68", REC + ":523-531", RUN + ":156"],
+          refs: [TEAM + ":50", REC + ":68", REC + ":530-538", RUN + ":156"],
           detail: {
             shape:
               "wait-opened\n  step kind: teammate-blocker\n  cause: teammate-blocker (by-design)\n  how: github\n  --blocker 401  --blocker-login alex\n  Delegation: #402's",
@@ -1420,7 +1420,7 @@ export const DATA = {
             RUN + ":156",
             RUN + ":163",
             BOARD + ":609-611",
-            REC + ":2536-2541",
+            REC + ":2543-2548",
           ],
           detail: {
             shape:
@@ -1573,7 +1573,7 @@ const teammateRecords = {
     title: "Open waits",
     shape:
       "teammate-blocker wait: step kind and cause teammate-blocker, class by-design\nneeds blocker and blocker_login\nnever in Needs you on board.html\na Decision Request: waits on this teammate, in this run only",
-    refs: [REC + ":68", REC + ":523-531", RUN + ":156", TEAM + ":50"],
+    refs: [REC + ":68", REC + ":530-538", RUN + ":156", TEAM + ":50"],
   },
 };
 for (const z of ["alex", "sam", "priya"])

@@ -1,28 +1,9 @@
-// `agent-kit stage <stage>`: the Launcher's path for a CI Stage (ADR 0024),
-// which the reusable workflows call. It runs the static security audit,
-// `stage audit`, the plan, `stage plan`, and the review, `stage review`.
+// `agent-kit stage <stage>`: the Launcher's path for a CI Stage, which the
+// reusable workflows call. It runs the static security audit, `stage audit`, the
+// plan, `stage plan`, the review, `stage review`, and a Conflict resolution,
+// `stage resolve`, among others.
 //
-// Its harness is `--harness`'s, else the Stage setting's
-// (harness/resolve.mjs). Before anything runs it refuses a pair below `tried`
-// unless the run is a Proving run (`--proving-run`, ADR 0028), a GitHub token
-// in its environment (ADR 0026), and a missing credential for the harness.
-// Then the checkout is copied into the Deep scan's sandbox (stage/workspace.mjs:
-// no harness config of the checkout's, instruction files from the trusted
-// commit), the network is cut and checked from the host, the model proxy is
-// opened as the only route out, and the harness runs the brief the trusted
-// step built, holding a placeholder key. A wall clock and the proxy's token
-// cap bound the run, and the harness's turn limit where its adapter declares
-// one.
-//
-// A Stage that takes them (`--input`) has the trusted step's own files copied
-// in beside the brief. A Stage that takes a Sandbox image (implement, the
-// Review response) runs the Caller's setup in a setup container of its own,
-// then the agent in a fresh one that takes only the workspace, `.git/` from
-// the trusted commit and the declared `setup_paths` (ADR 0047).
-//
-// The run is complete when the harness exited cleanly and left a valid Stage
-// result, and by nothing else: its raw event stream is copied to a private
-// file and never read. Nothing is written to GitHub.
+// See ADR 0024.
 
 import {
   existsSync,
@@ -89,6 +70,7 @@ import {
   verifyInSandbox,
 } from "./stage/implement/verify.mjs";
 import * as plan from "./stage/plan.mjs";
+import * as resolveConflicts from "./stage/resolve-conflicts.mjs";
 import * as review from "./stage/review.mjs";
 import { seedPack, WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
 import { CLI_VERSION } from "./tags.mjs";
@@ -100,6 +82,7 @@ export const STAGE_COMMANDS = Object.freeze({
   review,
   implement,
   "review-response": reviewResponse,
+  resolve: resolveConflicts,
   build,
 });
 
@@ -124,6 +107,30 @@ const PUBLIC_LOG = "the Public-log rule: this log is world-readable in GitHub Ac
 
 /** `a, b or c`. */
 const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
+
+// How a Stage runs:
+//
+// Its harness is `--harness`'s, else the Stage setting's
+// (harness/resolve.mjs). Before anything runs it refuses a pair below `tried`
+// unless the run is a Proving run (`--proving-run`), a GitHub token
+// in its environment, and a missing credential for the harness.
+// Then the checkout is copied into the Deep scan's sandbox (stage/workspace.mjs:
+// no harness config of the checkout's, instruction files from the trusted
+// commit), the network is cut and checked from the host, the model proxy is
+// opened as the only route out, and the harness runs the brief the trusted
+// step built, holding a placeholder key. A wall clock and the proxy's token
+// cap bound the run, and the harness's turn limit where its adapter declares
+// one.
+//
+// A Stage that takes them (`--input`) has the trusted step's own files copied
+// in beside the brief. A Stage that takes a Sandbox image (implement, the
+// Review response) runs the Caller's setup in a setup container of its own,
+// then the agent in a fresh one that takes only the workspace, `.git/` from
+// the trusted commit and the declared `setup_paths`.
+//
+// The run is complete when the harness exited cleanly and left a valid Stage
+// result, and by nothing else: its raw event stream is copied to a private
+// file and never read. Nothing is written to GitHub.
 
 /**
  * @param {{
@@ -239,6 +246,9 @@ export async function runStage({
   ].find(([, value]) => value !== undefined);
   if (sandboxGiven && !definition.TAKES_SANDBOX) {
     return usage(`stage ${stage} takes no ${sandboxGiven[0]}.`);
+  }
+  if (verifyPath !== undefined && definition.NO_VERIFY_RUN) {
+    return usage(`stage ${stage} takes no --verify-commands.`);
   }
   if (verifyPath !== undefined) {
     // In AGENT_FLAGS' order.
@@ -367,6 +377,10 @@ export async function runStage({
   }
   const inputs = readInputs(cwd, inputPaths);
   if ("error" in inputs) return usage(inputs.error);
+  /** What a Stage reads from its inputs before anything runs: the merge to resolve. */
+  const asked = definition.readTask?.(inputs.files) ?? {};
+  if ("error" in asked) return usage(asked.error);
+  const { task = null } = asked;
   /** The files the run writes: each new, its own, in a folder that exists. */
   const files = {};
   /** The flag that named each file, by the file's identity. */
@@ -498,6 +512,14 @@ export async function runStage({
     // A writing Stage's agent commits, so its copy is made a git repository.
     // So is the copy a Fix pass patches.
     if (definition.WRITES_BUNDLE || fixPass) seed = await seedPack(copy);
+    // A merge needs both sides' history, not the head's files alone.
+    if (definition.mergeSeed) {
+      seed = {
+        ...seed,
+        ...(await definition.mergeSeed({ runner, root, commit, task })),
+        task,
+      };
+    }
   } catch (e) {
     if (!(e instanceof WorkspaceError)) throw e;
     return refuse([`Cannot copy the checkout: ${e.message}.`]);
@@ -559,6 +581,7 @@ export async function runStage({
         root,
         brief,
         inputs: inputs.files,
+        task,
         shape,
         workspace,
         seed,
@@ -835,6 +858,7 @@ async function launch({
   root,
   brief,
   inputs,
+  task,
   shape,
   workspace,
   seed,
@@ -895,6 +919,11 @@ async function launch({
     ]),
     "copying the brief in",
   );
+  // The part of the work that is the kit's, not the agent's: starting a merge.
+  if (definition.prepareScript) {
+    const made = await driver.exec(definition.prepareScript(shape, task), { workdir: null });
+    if (made.status !== 0) throw new StepFailed([definition.PREPARE_FAILED]);
+  }
   const planFor = (briefPath) =>
     adapterFor(harness)({
       stage: definition.STAGE,
@@ -1058,7 +1087,7 @@ async function launch({
     throw new StepFailed([`FAILED  no valid Stage result: ${why}.`]);
   }
   const bundle = definition.WRITES_BUNDLE
-    ? await copyBundle({ driver, definition, commit, publicLog })
+    ? await copyBundle({ driver, definition, commit, task, publicLog })
     : (fixed?.patch ?? null);
   if (hosts !== null) {
     // On the host, from the bytes that came out: the sandbox's git is not trusted.
@@ -1192,7 +1221,7 @@ async function seedRepository({ driver, definition, commit, seed, sandbox, out }
     ]),
     "copying the base commit in",
   );
-  const made = await driver.exec(definition.seedScript(commit), { workdir: null });
+  const made = await driver.exec(definition.seedScript(commit, seed), { workdir: null });
   if (made.status !== 0) {
     throw new StepFailed([
       "FAILED  the sandbox's git repository could not be made.",
@@ -1203,16 +1232,19 @@ async function seedRepository({ driver, definition, commit, seed, sandbox, out }
           ]),
     ]);
   }
-  out(`The copy is a git repository holding ${commit.slice(0, 12)} alone.`);
+  out(
+    definition.seededNote?.(commit, seed) ??
+      `The copy is a git repository holding ${commit.slice(0, 12)} alone.`,
+  );
 }
 
 /**
  * The git bundle of the agent's commits, made in the sandbox. It is data: the
  * trusted step that pushes it validates those commits.
  */
-async function copyBundle({ driver, definition, commit, publicLog }) {
+async function copyBundle({ driver, definition, commit, task, publicLog }) {
   const fail = (why) => new StepFailed([`FAILED  no git bundle: ${why}.`]);
-  const made = await driver.exec(definition.bundleScript(commit), { workdir: null });
+  const made = await driver.exec(definition.bundleScript(commit, task), { workdir: null });
   if (made.status === 4) {
     // A Stage whose work may be replies alone (the Review response) takes a
     // run with no commit; every other writing Stage fails it.

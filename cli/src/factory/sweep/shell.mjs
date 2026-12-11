@@ -10,6 +10,7 @@
 import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
 import { securityNotes } from "../checks/security.mjs";
 import { latestDecisionRequest } from "../decision/answers.mjs";
+import { conflictEvent, renderRunEvent } from "../records/event.mjs";
 import { attachGateFacts } from "../gate/reads.mjs";
 import { attachTrip } from "../gate/trip-reads.mjs";
 import { moverLogins } from "../labels/timeline.mjs";
@@ -179,7 +180,8 @@ export function runSweep({
       // A cancel that fails does not hold the Claim: the run may already be
       // gone, and a result it still posts is ignored by its nonce.
       // Nor does a close of a superseded pull request: it never holds the task's move.
-      if (action.type !== "cancel-stage" && action.type !== "close-superseded")
+      // Nor a conflict note: no Stage starts on the head either way, and it is tried again.
+      if (!["cancel-stage", "close-superseded", "conflict-note"].includes(action.type))
         failed.add(action.issue);
       const message = err instanceof Error ? err.message : String(err);
       log(`#${action.issue} ${action.type} failed: ${message}`);
@@ -236,6 +238,13 @@ function apply(action, { tracker, engine, clock, log }) {
     case "comment":
     case "post-decision-request":
       return tracker.comment(action.issue, action.body);
+    case "conflict-note": {
+      tracker.comment(action.issue, action.body);
+      // The Run Event is written once the note is: both say the same detection.
+      const { issue: task, pull: pr, head, base } = action;
+      log(renderRunEvent(conflictEvent({ at: clock(), task, pr, head, base })));
+      return;
+    }
     case "gate-comment":
       return action.commentId
         ? tracker.editComment(action.commentId, action.body)

@@ -977,7 +977,7 @@ function specList(repository, entries) {
 
 /** A Stage record: the Factory's `run-record/2`. Anything else is a v1 Run Record. */
 const isStage = (entry) => entry.record.schema === "run-record/2";
-const STAGE_ORDER = ["plan", "build", "review", "qa", "security"];
+const STAGE_ORDER = ["plan", "build", "review", "qa", "security", "resolve"];
 
 /** One repository's Stage runs, grouped by task: a table per task, newest last, and no metric tiles. */
 function stagePanel(stages) {

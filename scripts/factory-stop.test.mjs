@@ -54,7 +54,7 @@ const run = (g, extra = {}) => {
   return { code, out: out.join("\n"), err: err.join("\n") };
 };
 
-test("it stops the Dispatcher, the five Stage Callers and the merge Caller", () => {
+test("it stops the Dispatcher, the six Stage Callers and the merge Caller", () => {
   assert.deepEqual(STOP_WORKFLOWS, [
     "factory-dispatcher.yml",
     "factory-plan.yml",
@@ -62,6 +62,7 @@ test("it stops the Dispatcher, the five Stage Callers and the merge Caller", () 
     "factory-review.yml",
     "factory-qa.yml",
     "factory-security.yml",
+    "factory-resolve.yml",
     "factory-merge.yml",
   ]);
   assert.ok(STOP_STATUSES.includes("queued") && STOP_STATUSES.includes("in_progress"));

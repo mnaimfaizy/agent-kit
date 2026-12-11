@@ -1,0 +1,12 @@
+{
+  "note": "a conflicted head on a red base holds: a resolution would merge the red base in",
+  "facts": {
+    "behind": true,
+    "conflict": true,
+    "baseGreen": false
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["base not green", "conflicts with the base"]
+  }
+}

@@ -2,136 +2,10 @@
 // in; an ordered list of actions out. It does no IO and reads no clock, no
 // environment and no randomness of its own: the nonce of a new Claim comes from
 // `ctx.nonce`, which the shell supplies (and a test fixes). It judges nothing
-// about a Stage's work. ADR 0034, ADR 0037; the contract suite is
-// scripts/factory-sweep-core.test.mjs over the fixtures in
-// scripts/fixtures/factory/sweep/.
+// about a Stage's work. The contract suite is
+// scripts/factory-sweep-core.test.mjs over scripts/fixtures/factory/sweep/.
 //
-// It covers `queued`, the first Claim and the plan Stage's result:
-//
-//   queued + ready-for-agent   -> claim, set-state planning, start-stage plan
-//   queued, no ready-for-agent -> comment why, set-state needs-decision
-//   a Claim that expired       -> release (expired), back to queued
-//                                 (or needs-decision once Attempts run out)
-//   planning + a valid plan    -> set-state planned, release (done)
-//   planning + a failed or
-//     malformed plan           -> release (failed), back to queued: one failed Attempt
-//   planned + a valid plan     -> claim, set-state building, start-stage build
-//   building + an open PR on this Attempt's branch with green CI
-//                              -> set-state reviewing, release (done)
-//   building + red CI, or a failure note for the Claim
-//                              -> release (failed), back to planned: one failed Attempt
-//   building + a wider-paths Decision Request for the Claim
-//                              -> release (question), set-state needs-decision
-//   a build Claim that expired -> release (expired), back to planned
-//                                 (or needs-decision once Attempts run out)
-//   reviewing + no review Claim, or one that expired
-//                              -> claim review, start-stage review
-//   reviewing + the engine's `factory/review` success on the PR's head
-//                              -> set-state checking, release (done)
-//   reviewing + the engine's `factory/review` failure
-//                              -> comment the findings, release (failed),
-//                                 claim build, set-state building, start-stage build
-//                                 (or needs-decision once Attempts run out)
-//   checking + the engine's `factory/qa` success and `factory/security` `passed`
-//     on the PR's head       -> set-state ready-to-merge
-//   checking + a security fix pushed a new head (the publish step's note, and the old
-//     head's `factory/security` `fixed on next head`)
-//                              -> release the old head's Claims, and run review, QA and
-//                                 security on the new head, still in checking. The fix is
-//                                 one failed Attempt (needs-decision once they run out)
-//   checking + the publish step's suggestions note on the head, and a security failure
-//                              -> post-decision-request (kind `security`), set-state
-//                                 needs-decision: no Attempt
-//   checking + either the engine's check a failure
-//                              -> comment (no findings), claim build,
-//                                 set-state building, start-stage build
-//                                 (or needs-decision once Attempts run out)
-//   A Stage check counts only when its creator is the engine's identity
-//   (ADR 0035): a status from anyone else is ignored, as if it were not there.
-//
-//   planning + a valid plan with questions, or held by plan_approval, or for an
-//     issue with no acceptance criteria
-//                              -> post-decision-request, release (question),
-//                                 set-state needs-decision
-//   queued + a Decision Request with an empty answer
-//                              -> comment naming it, set-state needs-decision
-//   queued + an answered Decision Request
-//                              -> the Attempt count starts again from it; an approved plan
-//                                 goes straight to planned, else the plan Stage runs again
-//                                 (the answers reach its brief). Answering alone moves
-//                                 nothing: `needs-decision` is left only by a person.
-//
-// Expiry, `error` and the limit (docs/factory/attempts.md):
-//
-//   an expired Claim           -> cancel-stage (by its nonce), release (expired)
-//   reviewing + an `error` check newer than the live review Claim
-//                              -> release (error), claim review again: free the
-//                                 first time in a row, one failed Attempt each
-//                                 `error` after it
-//   max_attempts failed Attempts
-//                              -> post-decision-request (kind `attempts`, once),
-//                                 set-state needs-decision
-//
-// A plan that splits (docs/factory/split.md, #508):
-//
-//   planning (or an approved plan in queued) + a valid plan with `split`
-//                              -> split (the shell creates each child as a queued sub-issue, links
-//                                 the blockers, lists the children in a comment), release (done),
-//                                 remove-label (the parent's Factory state)
-//   a child whose own plan splits
-//                              -> post-decision-request, release (question), set-state
-//                                 needs-decision: one level only
-//   a queued child whose parent is still splitting -> waits
-//   a child in `merged`, or one the gate records merged now, whose siblings are all merged
-//                              -> close-parent (before that child's own set-state merged)
-//
-// Pause and drain (docs/factory/pause.md):
-//
-//   factory:paused (a write user's, or the engine's on a refusal)
-//                              -> per live Claim: cancel-stage (by its nonce), release
-//                                 (paused): never an Attempt; nothing else starts or moves
-//   a running review or security Stage whose newest engine check is `error` with a refusal
-//   description of the closed list (#687, checks/refusal.mjs), newer than its live Claim; or a
-//   running plan or build Stage (no check) whose live Claim has the engine's release comment
-//   with a `Refused:` line of the same list
-//                              -> comment (once per Claim), add-label factory:paused, release
-//                                 (paused): never an Attempt, never retried; a plain `error`
-//                                 keeps the retry rule above
-//   the label removed, the newest Claim released `paused`
-//     planning / building      -> set-state queued / planned (resumed); the other states
-//                                 pick up from their own evidence
-//   a Kill switch that is not exactly `true`
-//                              -> one notice and nothing else: no Claim, move, comment or
-//                                 merge; a running Stage finishes and is read when it is on
-//
-// Every other state is observed only: its issue yields no action. The ordered
-// list holds, per issue and in ascending issue number, the actions in the order
-// the shell must apply them. If one fails, the shell skips that issue's later
-// actions (so a Claim that is not read back never moves the issue).
-//
-//   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
-//                                 copy-stage-checks, merge (`on` only), set-state merged or checking
-//   merge.mode on              -> the trip (gate/trip.mjs), as the shell read it into `read.trip`:
-//                                 a new one writes its marker on the control issue (trip-marker)
-//
-// The Daily cap (docs/factory/budget.md, ADR 0042), when the config or the owner's
-// variable names one (`config.budget`, `config.daily_override`, `read.spend`,
-// `read.control`):
-//
-//   a Claim to write       -> only if spent today + the full cap of every Stage still running
-//                             (once per Stage: a live Claim and its pending check are one cap;
-//                             QA counts 0, so does a Stage the engine's `stages` list leaves out,
-//                             and a `checking` task with no pull request head holds nothing)
-//                             + its own cap fit the cap; else the task waits (a notice) and a
-//                             smaller, newer one may start before it
-//   a Claim with no release -> counts its full cap in spent (open or not, read or not by the
-//                             sweep), reserved while unexpired on an issue the sweep did not read
-//   spent >= 80%, >= 100%  -> budget-notice on the control issue, once per threshold per day
-//   no readable cap or spend -> no new Claim; running Stages and merges go on
-//
-// Actions: claim, release, set-state, add-label, remove-label, comment, post-decision-request, start-stage,
-// cancel-stage, split, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
-// budget-notice, notice.
+// See ADR 0034.
 
 import { FINDING_CAP } from "../build/findings.mjs";
 import { buildFailureFor, buildQuestionsFor, widerPathsRequestFor } from "../build/notes.mjs";
@@ -146,6 +20,13 @@ import {
 } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
+import {
+  conflictHoldNotice,
+  conflictNoteActions,
+  mergeHeld,
+  runsResolve,
+  unknownMergeableNotice,
+} from "./conflict.mjs";
 import { taskPathsOverlap } from "./overlap.mjs";
 import { checkRefusal, refusalPauseActions, releaseRefusal } from "./refusal-pause.mjs";
 import {
@@ -176,21 +57,30 @@ import {
 } from "../budget/budget.mjs";
 import { stageSpendsTokens, taskSizeOf } from "../limits/limits.mjs";
 import { decisionForPlan } from "../decision/plan.mjs";
+import { renderResolutionsRequest } from "../decision/resolutions.mjs";
 import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
 import { gateActions } from "../gate/task.mjs";
 import { evidenceOf } from "../labels/evidence.mjs";
 import { reconcileIssue } from "../labels/reconcile.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { applyVoid, editedByOther } from "../labels/voided.mjs";
-import { hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import { ciFailedMarker, hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
+import {
+  resolutionsRequestOf,
+  resolveAsked,
+  resolvedNotes,
+  resolveFailed,
+  successfulResolutions,
+} from "./resolve-notes.mjs";
 import {
   CLAIM_GRACE_MINUTES,
   DEFAULT_CONFIG,
   READY_LABEL,
   HELD_STATES,
   RUNNING_STATES,
+  STAGE_OF_STATE,
   PAUSED_LABEL,
   buildBranch,
   stateLabel,
@@ -262,9 +152,6 @@ const supersededClosures = (issue, claims, isEngine, newest) => {
     }));
 };
 
-/** The marker of the engine's note that CI failed on a build head (#707). */
-const ciFailedMarker = (head) => `<!-- factory:ci-failed${VERSION_TOKEN} head=${head} -->`;
-
 /** The most failed checks a `ci-failed` note names, and the most text of each name. */
 const CI_FAILED_NAMES = 20;
 const CI_FAILED_NAME_CAP = 100;
@@ -318,7 +205,10 @@ const fixThatMade = (issue, isEngine, head) =>
  * head may be one `reviewing` never saw (the fix, or a push on top of it), so review runs here too.
  */
 const stagesOf = (issue, isEngine) =>
-  securityNotes(issue.comments, isEngine).fixes.length > 0 ? FIX_HEAD_STAGES : CHECK_STAGES;
+  resolvedNotes(issue.comments, isEngine).length > 0 ||
+  securityNotes(issue.comments, isEngine).fixes.length > 0
+    ? FIX_HEAD_STAGES
+    : CHECK_STAGES;
 
 /** The marker of the engine's note that a Stage check failed on a head. */
 const checkFailedMarker = (stage, head) =>
@@ -404,6 +294,10 @@ export function effectiveConfig(config = {}) {
     limits: {
       ...DEFAULT_CONFIG.limits,
       ...(config.limits ?? {}),
+      // With no row of its own, the resolve Stage lasts as long as an `s` build.
+      ...(config.limits?.resolve === undefined && config.limits?.build?.s?.minutes !== undefined
+        ? { resolve: { minutes: config.limits.build.s.minutes } }
+        : {}),
       // The build row is keyed by Task size: a size the config leaves out keeps its default.
       build: { ...DEFAULT_CONFIG.limits.build, ...(config.limits?.build ?? {}) },
     },
@@ -637,7 +531,7 @@ export function budgetOf({ read, config, engine, now }) {
   // Stage cap. Null when a cap cannot be read.
   const worstSpendStage = (number) => {
     let worst = { stage: "build", cap: -1 };
-    for (const stage of ["plan", "build", "review", "security"]) {
+    for (const stage of ["plan", "build", "review", "security", "resolve"]) {
       const cap = spendCapFor(stage, number);
       if (cap === null) return null;
       if (cap > worst.cap) worst = { stage, cap };
@@ -690,13 +584,13 @@ export function budgetOf({ read, config, engine, now }) {
       }
     }
     // A task in `checking` has its QA and security Stages running until their checks answer.
-    // The Claim loop above already holds a Stage with a live Claim; with no pull request head
-    // nothing starts, so nothing is held.
+    // The Claim loop above already holds a Stage with a live Claim; with no pull request head,
+    // or one that conflicts or may, nothing starts, so nothing is held.
     const pull =
       stateOfLabel(stateLabels(view)[0] ?? "") === "checking" && !paused
         ? buildPullOf(view, claimsHere)
         : null;
-    if (pull?.head) {
+    if (pull?.head && !mergeHeld(pull)) {
       const statuses = read.statuses?.[pull.head];
       const stages = stagesOf(view, isEngine);
       for (const stage of stages) {
@@ -828,6 +722,143 @@ export function liveClaimsOf({ read, config, engine, now }) {
   }
   return { claims, checks };
 }
+
+// What a sweep does with each task.
+//
+// It covers `queued`, the first Claim and the plan Stage's result:
+//
+//   queued + ready-for-agent   -> claim, set-state planning, start-stage plan
+//   queued, no ready-for-agent -> comment why, set-state needs-decision
+//   a Claim that expired       -> release (expired), back to queued
+//                                 (or needs-decision once Attempts run out)
+//   planning + a valid plan    -> set-state planned, release (done)
+//   planning + a failed or
+//     malformed plan           -> release (failed), back to queued: one failed Attempt
+//   planned + a valid plan     -> claim, set-state building, start-stage build
+//   building + an open PR on this Attempt's branch with green CI
+//                              -> set-state reviewing, release (done)
+//   building + red CI, or a failure note for the Claim
+//                              -> release (failed), back to planned: one failed Attempt
+//   building + a wider-paths Decision Request for the Claim
+//                              -> release (question), set-state needs-decision
+//   a build Claim that expired -> release (expired), back to planned
+//                                 (or needs-decision once Attempts run out)
+//   reviewing + no review Claim, or one that expired
+//                              -> claim review, start-stage review
+//   reviewing + the engine's `factory/review` success on the PR's head
+//                              -> set-state checking, release (done)
+//   reviewing + the engine's `factory/review` failure
+//                              -> comment the findings, release (failed),
+//                                 claim build, set-state building, start-stage build
+//                                 (or needs-decision once Attempts run out)
+//   checking + the engine's `factory/qa` success and `factory/security` `passed`
+//     on the PR's head       -> set-state ready-to-merge
+//   checking + a security fix pushed a new head (the publish step's note, and the old
+//     head's `factory/security` `fixed on next head`)
+//                              -> release the old head's Claims, and run review, QA and
+//                                 security on the new head, still in checking. The fix is
+//                                 one failed Attempt (needs-decision once they run out)
+//   checking + the publish step's suggestions note on the head, and a security failure
+//                              -> post-decision-request (kind `security`), set-state
+//                                 needs-decision: no Attempt
+//   checking + either the engine's check a failure
+//                              -> comment (no findings), claim build,
+//                                 set-state building, start-stage build
+//                                 (or needs-decision once Attempts run out)
+//   A Stage check counts only when its creator is the engine's
+//   identity: a status from anyone else is ignored, as if it were not there.
+//
+//   planning + a valid plan with questions, or held by plan_approval, or for an
+//     issue with no acceptance criteria
+//                              -> post-decision-request, release (question),
+//                                 set-state needs-decision
+//   queued + a Decision Request with an empty answer
+//                              -> comment naming it, set-state needs-decision
+//   queued + an answered Decision Request
+//                              -> the Attempt count starts again from it; an approved plan
+//                                 goes straight to planned, else the plan Stage runs again
+//                                 (the answers reach its brief). Answering alone moves
+//                                 nothing: `needs-decision` is left only by a person.
+//
+// Expiry, `error` and the limit (docs/factory/attempts.md):
+//
+//   an expired Claim           -> cancel-stage (by its nonce), release (expired)
+//   reviewing + an `error` check newer than the live review Claim
+//                              -> release (error), claim review again: free the
+//                                 first time in a row, one failed Attempt each
+//                                 `error` after it
+//   max_attempts failed Attempts
+//                              -> post-decision-request (kind `attempts`, once),
+//                                 set-state needs-decision
+//
+// A plan that splits (docs/factory/split.md):
+//
+//   planning (or an approved plan in queued) + a valid plan with `split`
+//                              -> split (the shell creates each child as a queued sub-issue, links
+//                                 the blockers, lists the children in a comment), release (done),
+//                                 remove-label (the parent's Factory state)
+//   a child whose own plan splits
+//                              -> post-decision-request, release (question), set-state
+//                                 needs-decision: one level only
+//   a queued child whose parent is still splitting -> waits
+//   a child in `merged`, or one the gate records merged now, whose siblings are all merged
+//                              -> close-parent (before that child's own set-state merged)
+//
+// Pause and drain (docs/factory/pause.md):
+//
+//   factory:paused (a write user's, or the engine's on a refusal)
+//                              -> per live Claim: cancel-stage (by its nonce), release
+//                                 (paused): never an Attempt; nothing else starts or moves
+//   a running review or security Stage whose newest engine check is `error` with a refusal
+//   description of the closed list (checks/refusal.mjs), newer than its live Claim; or a
+//   running plan or build Stage (no check) whose live Claim has the engine's release comment
+//   with a `Refused:` line of the same list
+//                              -> comment (once per Claim), add-label factory:paused, release
+//                                 (paused): never an Attempt, never retried; a plain `error`
+//                                 keeps the retry rule above
+//   the label removed, the newest Claim released `paused`
+//     planning / building      -> set-state queued / planned (resumed); the other states
+//                                 pick up from their own evidence
+//   a Kill switch that is not exactly `true`
+//                              -> one notice and nothing else: no Claim, move, comment or
+//                                 merge; a running Stage finishes and is read when it is on
+//
+// Every other state is observed only: its issue yields no action. The ordered
+// list holds, per issue and in ascending issue number, the actions in the order
+// the shell must apply them. If one fails, the shell skips that issue's later
+// actions (so a Claim that is not read back never moves the issue).
+//
+//   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
+//                                 copy-stage-checks, merge (`on` only), set-state merged or checking
+//   merge.mode on              -> the trip (gate/trip.mjs), as the shell read it into `read.trip`:
+//                                 a new one writes its marker on the control issue (trip-marker)
+//
+// A conflicted head, on an engine that runs the resolve Stage: docs/factory/resolve.md.
+//
+// The Daily cap (docs/factory/budget.md), when the config or the owner's
+// variable names one (`config.budget`, `config.daily_override`, `read.spend`,
+// `read.control`):
+//
+//   a Claim to write       -> only if spent today + the full cap of every Stage still running
+//                             (once per Stage: a live Claim and its pending check are one cap;
+//                             QA counts 0, so does a Stage the engine's `stages` list leaves out,
+//                             and a `checking` task with no pull request head holds nothing)
+//                             + its own cap fit the cap; else the task waits (a notice) and a
+//                             smaller, newer one may start before it
+//   a Claim with no release -> counts its full cap in spent (open or not, read or not by the
+//                             sweep), reserved while unexpired on an issue the sweep did not read
+//   spent >= 80%, >= 100%  -> budget-notice on the control issue, once per threshold per day
+//   no readable cap or spend -> no new Claim; running Stages and merges go on
+//
+// A pull request head GitHub says conflicts (`mergeable`, sweep/conflict.mjs):
+//
+//   in reviewing, checking or ready-to-merge -> conflict-note on the issue, once per head
+//   a review, QA or security Stage to start  -> not started while the head conflicts, or while
+//                                 `mergeable` is null: a notice, and the next sweep reads it again
+//
+// Actions: conflict-note, claim, release, set-state, add-label, remove-label, comment, post-decision-request, start-stage,
+// cancel-stage, split, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
+// budget-notice, notice.
 
 /**
  * @param {{
@@ -998,6 +1029,22 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             ),
           },
         ];
+  };
+
+  const canResolve = runsResolve(ctx.engine);
+
+  /** A conflicted head in review or checks: noted once, and said each sweep. */
+  const recordConflict = (issue, pull) => {
+    if (pull.mergeable !== false) return;
+    actions.push(
+      ...conflictNoteActions(issue, pull, isEngine, canResolve),
+      conflictHoldNotice(issue, pull),
+    );
+  };
+  /** Whether no Stage may start on this head: it conflicts, or GitHub has not said. */
+  const headHeld = (issue, pull) => {
+    if (pull.mergeable === null) actions.push(unknownMergeableNotice(issue, pull));
+    return mergeHeld(pull);
   };
 
   // The Allowed paths of every task that holds a build (#507): `building` through
@@ -1224,6 +1271,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       return count;
     };
     const failed = failedOf("plan");
+    // The Attempts the work on a head has used: builds, reviews, resolutions and failed checks.
+    const failedRuns = () => failedOf("build") + failedOf("review") + failedOf("resolve");
+    const failedWork = () => failedRuns() + failedCheckHeads(issue, isEngine, afterRequest).size;
 
     // `max_attempts` failed Attempts: one Decision Request through the shared
     // renderer, posted once (a sweep that ended after the comment finds it
@@ -1259,16 +1309,154 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       ];
     };
 
+    // The successful resolutions that count against `max_resolutions`: those after a restart,
+    // and after the latest `resolutions` request once a person has re-queued the task: it is
+    // queued, the timeline shows it was, or a plan or resolve Claim was written since, which
+    // a standing request allows only after a re-queue. A check on the head proves nothing.
+    const limitRequest = resolutionsRequestOf(issue.comments, isEngine);
+    const limitAnswered =
+      limitRequest !== null &&
+      (state === "queued" ||
+        claims.some(
+          (c) =>
+            ["plan", "resolve"].includes(c.stage) && Number(c.commentId) > Number(limitRequest.id),
+        ) ||
+        (issue.timeline ?? []).some(
+          (e) =>
+            e.kind === "labeled" &&
+            e.label === stateLabel("queued") &&
+            Date.parse(e.at) > Date.parse(limitRequest.createdAt),
+        ));
+    const resolutionsUsed = () => {
+      const floor = Math.max(restartFloor, limitAnswered ? Number(limitRequest.id) : 0);
+      return successfulResolutions(claims, issue.comments, isEngine).filter(
+        (c) => Number(c.commentId) > floor,
+      ).length;
+    };
+
+    // `max_resolutions` successful resolutions and the head conflicts again: one Decision
+    // Request, posted once, instead of another resolve Stage. It is asked again when a
+    // Claim is newer than the unanswered request: only a request newer than every Claim
+    // supports the move to `needs-decision` (labels/evidence.mjs).
+    const askAfterResolutions = (pull, used) =>
+      limitRequest !== null &&
+      !limitAnswered &&
+      claims.every((c) => Number(c.commentId) < Number(limitRequest.id))
+        ? []
+        : [
+            {
+              type: "post-decision-request",
+              issue: issue.number,
+              body: renderResolutionsRequest({
+                attempt: used,
+                plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
+                pull: pull.number,
+                head: pull.head,
+                used,
+                max: cfg.max_resolutions,
+              }),
+            },
+          ];
+
+    const startResolveStage = () => {
+      const attempt = failedOf("resolve") + 1;
+      const claim = newClaim("resolve", issue.number, attempt);
+      return {
+        claim: {
+          type: "claim",
+          issue: issue.number,
+          claim,
+          body: renderClaimComment(claim),
+        },
+        start: {
+          type: "start-stage",
+          issue: issue.number,
+          stage: "resolve",
+          attempt,
+          claim: claim.claim,
+        },
+      };
+    };
+
+    // A conflicted head in `from` moves to `resolving` under a new Claim, once `closing` has
+    // ended the Stages running on it. False when it has to wait (no Slot, or the Daily cap).
+    const toResolving = (from, closing) => {
+      const held = RUNNING_STATES.includes(from);
+      // A resolve Claim this engine wrote on a task that has not moved yet: a sweep ended
+      // between the Claim and the move. Carry on with it. One with a resolved note ran and
+      // pushed: it is released `done`, never resumed.
+      const pushed = new Set(resolvedNotes(issue.comments, isEngine).map((r) => r.claim));
+      const resumable = unexpired.find((c) => c.stage === "resolve" && !pushed.has(c.claim));
+      if (resumable) {
+        actions.push(
+          { type: "set-state", issue: issue.number, from, to: "resolving", reason: "resume-claim" },
+          {
+            type: "start-stage",
+            issue: issue.number,
+            stage: "resolve",
+            attempt: resumable.attempt,
+            claim: resumable.claim,
+          },
+        );
+        if (!held) running += 1;
+        return true;
+      }
+      const spent = failedWork();
+      if (spent >= cfg.max_attempts) {
+        actions.push(
+          ...askAfterAttempts(issue, `The Stages on this task failed ${spent} times`, spent),
+          ...closing(),
+          {
+            type: "set-state",
+            issue: issue.number,
+            from,
+            to: "needs-decision",
+            reason: "attempts-exhausted",
+          },
+        );
+        if (held) running -= 1;
+        return true;
+      }
+      const used = resolutionsUsed();
+      if (used >= cfg.max_resolutions) {
+        actions.push(
+          ...askAfterResolutions(buildPullOf(issue, claims), used),
+          // The Stages on the head end for the question, not as stopped runs.
+          ...closing().map((a) => (a.reason === "stopped" ? { ...a, reason: "question" } : a)),
+          {
+            type: "set-state",
+            issue: issue.number,
+            from,
+            to: "needs-decision",
+            reason: "resolutions-exhausted",
+          },
+        );
+        if (held) running -= 1;
+        return true;
+      }
+      if (!held && running >= cfg.max_running) return false;
+      if (!admit(issue, "resolve")) return false;
+      const stage = startResolveStage();
+      actions.push(
+        ...closing(),
+        stage.claim,
+        { type: "set-state", issue: issue.number, from, to: "resolving", reason: "conflict" },
+        stage.start,
+      );
+      if (!held) running += 1;
+      return true;
+    };
+
     // The pause was lifted: the task's newest Claim was released `paused`, with
     // no Claim live. A Stage that is no longer running goes back one state, as
     // an expired one does, but no Attempt was spent.
     const resumed = live.length === 0 && claims.at(-1)?.released === "paused";
 
-    // A plan or build Stage refused before its Launcher started (#687): it has no Stage check,
+    // A Stage with no Stage check (plan, build, resolve) refused before its Launcher started,
     // so the engine's release comment for its live Claim carries the refusal. Only a maintainer
     // can fix it: the task is paused, the Claim released `paused`, no Attempt.
-    if (state === "planning" || state === "building") {
-      const stage = state === "planning" ? "plan" : "build";
+    if (state === "planning" || state === "building" || state === "resolving") {
+      const stage = STAGE_OF_STATE[state];
       const liveStage = unexpired.filter((c) => c.stage === stage).at(-1);
       const refusal = liveStage ? releaseRefusal(issue, liveStage, isEngine) : null;
       if (refusal) {
@@ -1503,10 +1691,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       // A review that asked for changes is a failed Attempt too, and every
       // build Attempt has its own branch, so the next number follows the last.
-      const failedBuilds =
-        failedOf("build") +
-        failedOf("review") +
-        failedCheckHeads(issue, isEngine, afterRequest).size;
+      const failedBuilds = failedWork();
       const lastBuild = lastAttempt(claims, "build");
       if (failedBuilds >= cfg.max_attempts) {
         actions.push(
@@ -1677,6 +1862,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       // A close that failed after the move is retried here, while the task is still in review.
       actions.push(...supersededClosures(issue, claims, isEngine, pull));
+      recordConflict(issue, pull);
       const reviewClaims = live.filter((c) => c.stage === "review");
       const releaseReviews = (reason) =>
         reviewClaims.map((claim) => ({
@@ -1704,7 +1890,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       if (check?.state === "failure") {
         // One failed Attempt, whoever the Claim was: back to building with the findings.
-        const failedAttempts = failedOf("build") + failedOf("review") + 1;
+        const failedAttempts = failedRuns() + 1;
         // Under the Daily cap a task that cannot start its next build waits as it is: nothing
         // is released or noted yet, so the Attempt is counted once, when the build starts.
         if (failedAttempts < cfg.max_attempts && !admit(issue, "build")) continue;
@@ -1766,6 +1952,18 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // A conflicted head is resolved before anything else judges it.
+      if (
+        pull.mergeable === false &&
+        canResolve &&
+        toResolving("reviewing", () =>
+          live.flatMap((claim) =>
+            cancelAndRelease(issue, claim, expiredNow.includes(claim) ? "expired" : "stopped"),
+          ),
+        )
+      ) {
+        continue;
+      }
       // No check yet, `pending`, or `error`: the Stage is running or has ended
       // without a result. A Claim that is still live is waited for; the Claim's
       // expiry is what retries an `error` (a stale `error` stays on the head
@@ -1823,6 +2021,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
+      if (headHeld(issue, pull)) continue;
       if (!admit(issue, "review")) continue;
       const attempt = failedReviews + 1;
       const claim = newClaim("review", issue.number, attempt);
@@ -1850,6 +2049,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       actions.push(...supersededClosures(issue, claims, isEngine, pull));
+      recordConflict(issue, pull);
+      // A resolve Claim still live after its push: the release after the move here did not land.
+      const resolved = new Set(resolvedNotes(issue.comments, isEngine).map((r) => r.claim));
+      for (const claim of live.filter((c) => c.stage === "resolve" && resolved.has(c.claim))) {
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: claim.commentId,
+          reason: "done",
+        });
+      }
       // The Stage checks on the pull request's current head, read only when
       // the engine wrote them. A new head has none, so it is checked again.
       const statuses = read.statuses?.[pull.head];
@@ -1940,7 +2150,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // The fix counts one Attempt, with the failed builds, reviews and checks.
       const noted = new Set([...failedCheckHeads(issue, isEngine, afterRequest), ...fixedHeads]);
       if (madeBy && fixedHeads.includes(madeBy.head)) {
-        const spent = failedOf("build") + failedOf("review") + noted.size;
+        const spent = failedRuns() + noted.size;
         if (spent >= cfg.max_attempts) {
           actions.push(
             ...askAfterAttempts(
@@ -1983,6 +2193,14 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           reason: "security-suggestions",
         });
         running -= 1;
+        continue;
+      }
+      if (
+        failedStages.length === 0 &&
+        pull.mergeable === false &&
+        canResolve &&
+        toResolving("checking", closeStageClaims)
+      ) {
         continue;
       }
       if (failedStages.length === 0) {
@@ -2081,6 +2299,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           running -= 1;
           continue;
         }
+        if (starts.length && headHeld(issue, pull)) continue;
         // The Daily cap: a Stage's own cap is reserved with the other Stage's cap still held.
         for (const { stage, attempt } of starts) {
           if (!admitCheckStage(issue, stage)) continue;
@@ -2104,8 +2323,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // A failed check sends the task back to building. The note names the Stage
       // and never what it found: a security hold's findings are in the private
       // draft advisory only.
+      const pushedBy = resolvedNotes(issue.comments, isEngine).some((r) => r.head === pull.head)
+        ? "the resolve Stage"
+        : "the security fix";
       const failureNotes = {
-        review: `The review Stage asked for changes on pull request #${pull.number}, on the head the security fix pushed. The findings are on the pull request.`,
+        review: `The review Stage asked for changes on pull request #${pull.number}, on the head ${pushedBy} pushed. The findings are on the pull request.`,
         qa: `The QA Stage failed on pull request #${pull.number}.`,
         security: `The security Stage held pull request #${pull.number} for a maintainer. If it found anything, that is in the private draft advisory only.`,
       };
@@ -2134,7 +2356,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // One failed Attempt: the earlier failed builds and reviews, the heads
       // noted failed or fixed before this one, and this head.
       const earlier = [...noted].filter((h) => h !== pull.head).length;
-      const failedAttempts = failedOf("build") + failedOf("review") + earlier + 1;
+      const failedAttempts = failedRuns() + earlier + 1;
       if (failedAttempts >= cfg.max_attempts) {
         actions.push(
           ...askAfterAttempts(
@@ -2176,6 +2398,120 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       continue;
     }
 
+    if (state === "resolving") {
+      const pull = buildPullOf(issue, claims);
+      if (!pull?.head) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "resolving-without-a-pull-request",
+          message:
+            "In factory:resolving with no open pull request on the build Attempt's branch: left alone.",
+        });
+        continue;
+      }
+      // The base can move again while the Stage runs: each conflicted head is noted once.
+      if (pull.mergeable === false) {
+        actions.push(...conflictNoteActions(issue, pull, isEngine, canResolve));
+      }
+      const resolveClaims = live.filter((c) => c.stage === "resolve");
+      const release = (claim, reason) => ({
+        type: "release",
+        issue: issue.number,
+        commentId: claim.commentId,
+        reason,
+      });
+      const move = (to, reason) => ({
+        type: "set-state",
+        issue: issue.number,
+        from: "resolving",
+        to,
+        reason,
+      });
+      // Whether the newest resolve Claim's publish job pushed the head the pull request has
+      // now. An earlier resolution's note says nothing about this run: its head can conflict again.
+      const newest = claims.filter((c) => c.stage === "resolve").at(-1);
+      // The publish job asked a person instead of pushing: the choice is theirs, no Attempt.
+      // A pause that landed before a sweep read the question does not discard it.
+      const asked =
+        newest && [undefined, "paused"].includes(newest.released)
+          ? resolveAsked(issue.comments, isEngine, newest.claim)
+          : null;
+      if (asked) {
+        actions.push(move("needs-decision", asked));
+        actions.push(...resolveClaims.map((claim) => release(claim, "question")));
+        running -= 1;
+        continue;
+      }
+      const pushed = resolvedNotes(issue.comments, isEngine).some(
+        (r) => r.claim === newest?.claim && r.head === pull.head,
+      );
+      if (pushed && pull.ci === "SUCCESS") {
+        // A verified resolved head. No Stage check is carried over: checking earns them all.
+        actions.push(move("checking", "head-verified"));
+        actions.push(...resolveClaims.map((claim) => release(claim, "done")));
+        continue;
+      }
+      if (pushed && (pull.ci === "FAILURE" || pull.ci === "ERROR")) {
+        const marker = ciFailedMarker(pull.head);
+        if (!(issue.comments ?? []).some((c) => isEngine(c.author) && c.body.includes(marker))) {
+          actions.push({ type: "comment", issue: issue.number, body: ciFailedNote(pull) });
+        }
+        actions.push(...resolveClaims.map((claim) => release(claim, "failed")));
+        actions.push(move("planned", "ci-failed"));
+        running -= 1;
+        continue;
+      }
+      const current = unexpired.filter((c) => c.stage === "resolve").at(-1);
+      if (current) {
+        if (!pushed && resolveFailed(issue.comments, isEngine, current.claim)) {
+          actions.push(release(current, "failed"));
+        }
+        continue;
+      }
+      for (const claim of expiredNow) {
+        actions.push(...cancelAndRelease(issue, claim));
+      }
+      if (pushed) {
+        // Pushed, and CI never answered inside the Claim: the head is not verified.
+        if (expiredNow.length) {
+          actions.push(move("planned", "claim-expired"));
+          running -= 1;
+        }
+        continue;
+      }
+      if (pull.mergeable === true) {
+        actions.push(move("reviewing", "conflict-gone"));
+        continue;
+      }
+      if (pull.mergeable !== false) {
+        actions.push(unknownMergeableNotice(issue, pull));
+        continue;
+      }
+      const spent = failedWork();
+      if (spent >= cfg.max_attempts) {
+        actions.push(
+          ...askAfterAttempts(issue, `The Stages on this task failed ${spent} times`, spent),
+          move("needs-decision", "attempts-exhausted"),
+        );
+        running -= 1;
+        continue;
+      }
+      const used = resolutionsUsed();
+      if (used >= cfg.max_resolutions) {
+        actions.push(
+          ...askAfterResolutions(pull, used),
+          move("needs-decision", "resolutions-exhausted"),
+        );
+        running -= 1;
+        continue;
+      }
+      if (!canResolve || !admit(issue, "resolve")) continue;
+      const stage = startResolveStage();
+      actions.push(stage.claim, stage.start);
+      continue;
+    }
+
     if (state === "ready-to-merge") {
       // The merge gate (docs/factory/merge-gate.md). A hand merge shows as a
       // merged pull request on the build Attempt's branch, on an issue that
@@ -2189,6 +2525,12 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
       );
       const pull = onBranch.find((p) => p.state === "OPEN") ?? onBranch[0];
+      if (!mergedPull && pull?.state === "OPEN" && issue.state !== "CLOSED") {
+        // The gate reads the pull request again; a conflict it saw on this head counts too.
+        const facts = read.gate?.byIssue?.[issue.number];
+        const atGate = facts?.conflict === true && facts.pull?.head === pull.head;
+        recordConflict(issue, atGate ? { ...pull, mergeable: false } : pull);
+      }
       const gate = gateActions({
         issue,
         pull,
@@ -2199,9 +2541,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         isEngine,
         mergeTaken,
         trip,
+        resolves: canResolve,
       });
       actions.push(...gate.actions);
       if (gate.merges) mergeTaken = true;
+      if (gate.resolve) toResolving("ready-to-merge", () => []);
       continue;
     }
 
@@ -2282,6 +2626,39 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // An answered `conflict` request, and a `resolutions` request answered yes, go back to
+      // the resolve Stage, not to planning, while the only Claims written since the question are that Stage's, with no result.
+      const since = claims.filter((c) => Number(c.commentId) > Number(lastRequest.commentId));
+      const noResult = [undefined, "expired", "paused", "stopped"];
+      const pull = buildPullOf(issue, claims);
+      if (
+        canResolve &&
+        pull &&
+        (answered.request?.kinds.includes("conflict") ||
+          (answered.request?.kinds.includes("resolutions") && answered.affirmative)) &&
+        Number(lastRequest.commentId) > restartFloor &&
+        since.every((c) => c.stage === "resolve" && noResult.includes(c.released))
+      ) {
+        for (const claim of expiredNow) {
+          actions.push(...cancelAndRelease(issue, claim));
+        }
+        if (pull.mergeable === false) {
+          actions.push(...conflictNoteActions(issue, pull, isEngine, canResolve));
+          toResolving("queued", () => []);
+        } else if (pull.mergeable !== true) {
+          actions.push(unknownMergeableNotice(issue, pull));
+        } else if (running < cfg.max_running) {
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "queued",
+            to: "reviewing",
+            reason: "conflict-gone",
+          });
+          running += 1;
+        }
+        continue;
+      }
       // Approval or drafted criteria, answered yes for the plan still on the issue:
       // that plan stands, so the task goes on to build without planning again.
       const plan = latestPlan(issue.comments, isEngine);
@@ -2293,6 +2670,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         // plan: the plan Stage runs again.
         !answered.request.kinds.includes("attempts") &&
         !answered.request.kinds.includes("security") &&
+        !answered.request.kinds.includes("conflict") &&
+        !answered.request.kinds.includes("resolutions") &&
         plan !== null &&
         plan.n === answered.request.plan &&
         checkPlanHeader(plan.data, { trusted: true }).ok;

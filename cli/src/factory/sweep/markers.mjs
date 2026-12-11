@@ -7,7 +7,7 @@
 //
 // A release edits the marker in place, adding ` released=<reason>` before `-->`.
 
-import { MARKER_VERSION, VERSION_TOKEN } from "./marker-version.mjs";
+import { MARKER_VERSION, VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 
 export const CLAIM_VERSION = MARKER_VERSION;
 
@@ -100,6 +100,23 @@ export const hasNote = (body, reason) =>
     String(body ?? "").includes(m),
   );
 
+const CONFLICT_NOTE = new RegExp(
+  `^<!-- factory:note${VERSION_PATTERN} reason=conflict head=([0-9a-f]{40}) base=([0-9a-f]{40}) -->`,
+);
+
+/**
+ * The note of a conflicted head: the pull request's head and the base tip it conflicts
+ * with. The sweep leaves one per head, and `factory report` counts them.
+ */
+export const conflictNoteMarker = (head, base) =>
+  `<!-- factory:note${VERSION_TOKEN} reason=conflict head=${head} base=${base} -->`;
+
+/** The conflict note a comment opens with, or null (a marker quoted further down is not one). */
+export function parseConflictNote(body) {
+  const match = CONFLICT_NOTE.exec(String(body ?? ""));
+  return match ? { head: match[1], base: match[2] } : null;
+}
+
 /**
  * The body a voided Claim is rewritten to when the sweep releases it: the same
  * marker, released, and a line saying why. Writing it makes the engine the
@@ -110,3 +127,6 @@ export function renderVoidedClaim(claim, reason) {
   const { engine, claim: nonce, stage, attempt, run, expires } = claim;
   return `<!-- factory:claim v=${CLAIM_VERSION} engine=${engine} claim=${nonce} stage=${stage} attempt=${attempt} run=${run} expires=${expires} released=${reason} -->\nFactory claim voided: the comment was edited by someone other than its writer, so it counts as expired.`;
 }
+
+/** The marker of the engine's note that CI failed on a head, posted once per head. */
+export const ciFailedMarker = (head) => `<!-- factory:ci-failed${VERSION_TOKEN} head=${head} -->`;

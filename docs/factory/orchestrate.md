@@ -53,6 +53,21 @@ The engine opens the pull request, ready for review, and rewrites it through the
 
 A `delegate` entry makes the engine start a Launcher `implement` run of its own, in its own sandbox, on the entry's brief, with a `run_id`-style folder under the task's run folder (`delegations/<id>/`). A `message` lands in that folder's `inbox/`, a `cancel` aborts the run and tears the sandbox down. When the Delegation ends, its result file reaches the Snapshot as `untrusted/delegations/<id>.md` and its bundle as `delegations/<id>.bundle`: the Chief of Staff fetches and verifies it in its own checkout, then builds its own branch bundle and writes a `push`. Every Delegation is torn down with the Stage that started it.
 
+## The resolve Stage's Snapshot and Outbox
+
+The [resolve Stage](engine.md) runs one resolver, not a Chief of Staff, and uses the same boundary in a smaller shape. Its sandbox gets its files once, before it starts, and nothing is rewritten while it runs.
+
+The **Snapshot** is `snapshot.json`, copied in beside the brief: `version`, `repo`, `issue`, `claim`, the pull request (`number`, `branch`, `head`), the base (`ref`, `sha`) and `allowed_paths`. A person's answers to an earlier question are in the brief, fenced as untrusted.
+
+The **Outbox** holds one entry, which the engine writes from what the sandbox left (the skill's result file and a git bundle) and keeps as `outbox/001.json` in the run folder. `checkResolveEntry` in `cli/src/factory/outbox/check.mjs` judges it against what [`resolve-check`](resolve.md#the-run) read of the bundle and result as git objects:
+
+| Kind       | Accepted when                                                                                                                                                          | The engine then                                         |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `push`     | the branch is the task's attempt branch, `base` is the head the Stage set out to resolve, and the bundle is one merge commit of the base into it, inside Allowed paths | pushes the merge commit and comments the resolution     |
+| `decision` | the result is a well-formed `needs-decision` or `wider-paths`                                                                                                          | posts the Decision Request on the issue, pushes nothing |
+
+A refused entry pushes nothing and is **one failed Attempt**, unlike a build's refused entry: the resolver has ended and cannot correct it.
+
 ## Rulings
 
 A `ruling` entry is accepted only with evidence GitHub still shows (`cli/src/factory/outbox/rulings.mjs`, fixtures in `scripts/fixtures/factory/outbox/rulings/`):
@@ -91,15 +106,16 @@ The engine offers the build Stage only when its Launcher says it can run a Chief
 
 ## Where it lives
 
-| Part                            | File                                                                                                                                                                                                        |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The skill's factory mode        | `skills/orchestrate/FACTORY.md`, `harnesses/factory.md`                                                                                                                                                     |
-| The Outbox checker, the Rulings | `cli/src/factory/outbox/check.mjs`, `rulings.mjs`                                                                                                                                                           |
-| The Snapshot writer             | `cli/src/factory/snapshot/write.mjs`                                                                                                                                                                        |
-| The build Stage and its host    | `cli/src/factory/build/factory.mjs`, `host.mjs`                                                                                                                                                             |
-| The pull request text           | `cli/src/factory/build/pull-request.mjs`                                                                                                                                                                    |
-| The questions Decision Request  | `cli/src/factory/build/notes.mjs`, read by `cli/src/factory/sweep/sweep-core.mjs`                                                                                                                           |
-| The engine's wiring             | `cli/src/factory/run/pipelines.mjs`, `command.mjs`, `launch.mjs`, `gh.mjs`                                                                                                                                  |
-| Tests                           | `scripts/factory-outbox-*.test.mjs`, `factory-snapshot.test.mjs`, `factory-build-factory.test.mjs`, `factory-build-host.test.mjs`, `factory-engine-build.test.mjs`, `orchestrate-factory-contract.test.mjs` |
+| Part                            | File                                                                                                                                                                                                                                           |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The skill's factory mode        | `skills/orchestrate/FACTORY.md`, `harnesses/factory.md`                                                                                                                                                                                        |
+| The Outbox checker, the Rulings | `cli/src/factory/outbox/check.mjs`, `rulings.mjs`                                                                                                                                                                                              |
+| The Snapshot writer             | `cli/src/factory/snapshot/write.mjs`                                                                                                                                                                                                           |
+| The build Stage and its host    | `cli/src/factory/build/factory.mjs`, `host.mjs`                                                                                                                                                                                                |
+| The resolve Stage               | `cli/src/factory/engine/resolve.mjs`, over the trusted steps of `cli/src/factory/build/resolve.mjs`                                                                                                                                            |
+| The pull request text           | `cli/src/factory/build/pull-request.mjs`                                                                                                                                                                                                       |
+| The questions Decision Request  | `cli/src/factory/build/notes.mjs`, read by `cli/src/factory/sweep/sweep-core.mjs`                                                                                                                                                              |
+| The engine's wiring             | `cli/src/factory/run/pipelines.mjs`, `command.mjs`, `launch.mjs`, `gh.mjs`                                                                                                                                                                     |
+| Tests                           | `scripts/factory-outbox-*.test.mjs`, `factory-snapshot.test.mjs`, `factory-build-factory.test.mjs`, `factory-build-host.test.mjs`, `factory-engine-build.test.mjs`, `factory-engine-resolve.test.mjs`, `orchestrate-factory-contract.test.mjs` |
 
 After you change a module the bundle imports, rebuild it (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.

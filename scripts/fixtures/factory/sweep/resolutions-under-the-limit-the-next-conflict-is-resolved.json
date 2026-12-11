@@ -1,0 +1,88 @@
+{
+  "note": "Two successful resolutions of three: a new conflict starts the resolve Stage.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=conflict head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nnoted",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v3 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v4 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS",
+            "mergeable": false,
+            "baseTip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      }
+    ],
+    "statuses": {}
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "conflict-hold",
+      "message": "Pull request #9 conflicts with its base: no review, QA or security Stage starts on this head."
+    },
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a1",
+        "stage": "resolve",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T11:15:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=resolve attempt=1 run=1001 expires=2026-12-02T11:15:00Z -->\nFactory claim: resolve stage, attempt 1, run 1001. Expires 2026-12-02T11:15:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "checking",
+      "to": "resolving",
+      "reason": "conflict"
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "resolve",
+      "attempt": 1,
+      "claim": "n7a1"
+    }
+  ]
+}
