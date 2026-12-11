@@ -84,15 +84,15 @@ The third panel is a newest-first feed of what stopped or needs a person, from t
 
 <!-- generated:factory-feed-kinds -->
 
-| Kind               | What it is                                                                                                    | Read with                    |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `paused`           | A task holding `factory:paused`, with the refusal its release comment names, if any                           | label, `parseReleaseComment` |
-| `released-paused`  | A Claim released `paused`                                                                                     | `parseClaim`                 |
-| `refused`          | A release comment with a `Refused:` line                                                                      | `parseReleaseComment`        |
-| `stopped`          | A release whose outcome is `stopped:<limit>`                                                                  | `parseReleaseComment`        |
-| `decision-request` | The newest Decision Request on a task in `factory:needs-decision` (not the build Stage's wider-paths request) | `parseDecisionRequest`       |
-| `budget-notice`    | A Daily cap notice on the control issue                                                                       | `parseBudgetNotice`          |
-| `gate-trip`        | A gate trip on the control issue, while it says `tripped`                                                     | `parseTripComment`           |
+| Kind               | What it is                                                                                                                    | Read with                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `paused`           | A task holding `factory:paused`, with the refusal its release comment names, if any                                           | label, `parseReleaseComment` |
+| `released-paused`  | A Claim released `paused`                                                                                                     | `parseClaim`                 |
+| `refused`          | A release comment with a `Refused:` line                                                                                      | `parseReleaseComment`        |
+| `stopped`          | A release whose outcome is `stopped:<limit>`                                                                                  | `parseReleaseComment`        |
+| `decision-request` | The newest Decision Request on a task in `factory:needs-decision` (not a Wider-paths request from the build or resolve Stage) | `parseDecisionRequest`       |
+| `budget-notice`    | A Daily cap notice on the control issue                                                                                       | `parseBudgetNotice`          |
+| `gate-trip`        | A gate trip on the control issue, while it says `tripped`                                                                     | `parseTripComment`           |
 
 <!-- /generated:factory-feed-kinds -->
 

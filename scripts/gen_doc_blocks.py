@@ -415,7 +415,8 @@ FEED_KIND_ROWS = {
     "refused": ("A release comment with a `Refused:` line", "`parseReleaseComment`"),
     "stopped": ("A release whose outcome is `stopped:<limit>`", "`parseReleaseComment`"),
     "decision-request": (
-        "The newest Decision Request on a task in `factory:needs-decision` (not the build Stage's wider-paths request)",
+        "The newest Decision Request on a task in `factory:needs-decision` "
+        "(not a Wider-paths request from the build or resolve Stage)",
         "`parseDecisionRequest`",
     ),
     "budget-notice": ("A Daily cap notice on the control issue", "`parseBudgetNotice`"),
