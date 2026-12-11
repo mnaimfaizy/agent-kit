@@ -129,6 +129,11 @@ child.execFileSync = (command, args, options = {}) => {
   appendFileSync(dir + "/calls.jsonl", JSON.stringify({ method, path, args, input }) + "\\n");
   const s = state();
   if (s.fail && path.endsWith(s.fail)) throw new Error("HTTP 422 from the fake");
+  if (path.startsWith("repos/o/r/collaborators/")) {
+    const login = path.split("/")[4];
+    if (!s.permissions || !(login in s.permissions)) throw new Error("HTTP 404 Not Found");
+    return JSON.stringify({ permission: s.permissions[login] });
+  }
   if (method === "GET" && path === "repos/o/r/pulls/7") {
     return JSON.stringify({ number: 7, body: s.prBody ?? "" });
   }
@@ -169,12 +174,12 @@ syncBuiltinESMExports();
 );
 
 /** Run the script's command with the faked API. */
-function run(args, { threads = THREADS, prBody, fail, env = {}, again } = {}) {
+function run(args, { threads = THREADS, prBody, permissions, fail, env = {}, again } = {}) {
   // `again` runs on the GitHub an earlier run left behind, nothing failing.
   const dir = again?.dir ?? mkdtempSync(join(tmp, "run-"));
   const left = again
     ? JSON.parse(readFileSync(join(dir, "state.json"), "utf8"))
-    : { threads, prBody };
+    : { threads, prBody, permissions };
   rmSync(join(dir, "calls.jsonl"), { force: true });
   writeFileSync(join(dir, "state.json"), JSON.stringify({ ...left, fail }));
   const output = join(dir, "github_output");
@@ -555,6 +560,151 @@ ${block(["R1", "tests passed locally"])}
       const plain = publish(empty, { threads: [], prBody: block(["R1", "local"]) });
       assert.deepEqual(HEADER.exec(report(plain)).slice(1), ["pass", HEAD, "0"]);
       assert.ok(!plain.calls.some((c) => c.path === "repos/o/r/pulls/7"));
+    });
+  });
+
+  describe("with --factory, a declined Blocking thread holds", () => {
+    const mallory = { login: "mallory", __typename: "User" };
+    const alice = { login: "alice", __typename: "User" };
+    const person = (id, author, body = "I disagree with the responder.") => ({
+      databaseId: id,
+      url: threadUrl(id),
+      body,
+      author,
+    });
+    const HELD = /<!-- factory:review-held v=1 count=(\d+) -->/;
+    // Thread 11 is the reviewer's Blocking finding, declined, and left unlisted
+    // so the reviewer's silence would settle it.
+    const run1 = (threads, options = {}) =>
+      publish(empty, { extra: ["--factory"], listed: [], threads, ...options });
+    const fails = (res) => {
+      assert.equal(res.code, 0, res.text);
+      return HEADER.exec(report(res)).slice(1);
+    };
+
+    it("counts in the header, fails the result and is listed in the report", () => {
+      const res = run1([thread(11, { replies: [declined] })]);
+      assert.deepEqual(fails(res), ["fail", HEAD, "1"]);
+      const text = report(res);
+      assert.ok(text.includes("> ### ❌ Changes requested: 1 blocking finding"), text);
+      assert.ok(text.includes("## Held declined threads"), text);
+      assert.ok(text.includes(`](${threadUrl(11)})`), text);
+      assert.ok(text.includes("**1 finding**: 1 blocking, 0 nits"), text);
+      assert.deepEqual(HELD.exec(text).slice(1), ["1"]);
+      assert.deepEqual(parseReviewHeader(text), {
+        result: "fail",
+        head: HEAD,
+        blocking: 1,
+        held: 1,
+      });
+    });
+
+    it("does not count without --factory", () => {
+      const res = publish(empty, { listed: [], threads: [thread(11, { replies: [declined] })] });
+      assert.deepEqual(fails(res), ["pass", HEAD, "0"]);
+      assert.ok(!report(res).includes("Held declined"));
+      assert.ok(!HELD.test(report(res)));
+    });
+
+    it("stops counting on a later reply from a person with write access", () => {
+      const res = run1([thread(11, { replies: [declined, person(901, alice)] })], {
+        permissions: { alice: "write" },
+      });
+      assert.deepEqual(fails(res), ["pass", HEAD, "0"]);
+      assert.ok(!HELD.test(report(res)));
+    });
+
+    it("counts an admin's reply too, and a maintainer's does not need the reviewer's marker", () => {
+      const res = run1([thread(11, { replies: [declined, person(901, alice)] })], {
+        permissions: { alice: "admin" },
+      });
+      assert.deepEqual(fails(res), ["pass", HEAD, "0"]);
+    });
+
+    it("keeps counting on a reply from someone without write access", () => {
+      for (const permissions of [{ mallory: "read" }, { mallory: "triage" }, {}]) {
+        const res = run1([thread(11, { replies: [declined, person(901, mallory)] })], {
+          permissions,
+        });
+        assert.deepEqual(fails(res), ["fail", HEAD, "1"], JSON.stringify(permissions));
+      }
+    });
+
+    it("keeps counting when the permission cannot be read", () => {
+      const res = run1([thread(11, { replies: [declined, person(901, alice)] })], {
+        permissions: { alice: "write" },
+        fail: "/collaborators/alice/permission",
+      });
+      assert.deepEqual(fails(res), ["fail", HEAD, "1"]);
+    });
+
+    it("is not released by a reply that came before the Verdict", () => {
+      const res = run1([thread(11, { replies: [person(901, alice), declined] })], {
+        permissions: { alice: "write" },
+      });
+      assert.deepEqual(fails(res), ["fail", HEAD, "1"]);
+    });
+
+    it("stops counting when the thread is resolved", () => {
+      const res = run1([thread(11, { resolved: true, replies: [declined] })]);
+      assert.deepEqual(fails(res), ["pass", HEAD, "0"]);
+    });
+
+    it("does not count fixed, addressed, or a declined Nit", () => {
+      const verdict = (id, v) => ({
+        databaseId: id,
+        url: threadUrl(id),
+        body: `Done.\n\n<!-- address-pr-review verdict=${v} -->`,
+        author: bot,
+      });
+      const nit = thread(13, { replies: [declined] });
+      nit.root.nodes[0].body = "<!-- agent-kit-severity=nit -->\n**Nit**\n\nRename it.";
+      nit.recent.nodes[0] = nit.root.nodes[0];
+      const res = run1([
+        thread(11, { replies: [verdict(902, "fixed")] }),
+        thread(12, { replies: [verdict(903, "addressed")] }),
+        nit,
+      ]);
+      assert.deepEqual(fails(res), ["pass", HEAD, "0"]);
+    });
+
+    it("counts a thread once, and the signal needs the held threads to be all that fail it", () => {
+      const only = run1([thread(11, { replies: [declined] }), thread(12, { replies: [declined] })]);
+      assert.deepEqual(fails(only), ["fail", HEAD, "2"]);
+      assert.deepEqual(HELD.exec(report(only)).slice(1), ["2"]);
+      // A new Blocking finding beside them: the result fails for more than the held ones.
+      const mixed = publish(
+        { ...empty, entries: [finding("src/app.js", 1)] },
+        { extra: ["--factory"], listed: [], threads: [thread(11, { replies: [declined] })] },
+      );
+      assert.deepEqual(fails(mixed), ["fail", HEAD, "2"]);
+      assert.ok(!HELD.test(report(mixed)));
+      assert.deepEqual(parseReviewHeader(report(mixed)), {
+        result: "fail",
+        head: HEAD,
+        blocking: 2,
+      });
+      // The reviewer's own entry on the thread counts it once, and is not held.
+      const named = publish(
+        {
+          ...empty,
+          entries: [
+            {
+              axis: "correctness",
+              severity: "blocking",
+              summary: "Still wrong.",
+              thread: threadUrl(11),
+            },
+          ],
+        },
+        {
+          extra: ["--factory"],
+          listed: [threadUrl(11)],
+          threads: [thread(11, { replies: [declined] })],
+        },
+      );
+      assert.deepEqual(fails(named), ["fail", HEAD, "1"]);
+      assert.ok(!HELD.test(report(named)));
     });
   });
 

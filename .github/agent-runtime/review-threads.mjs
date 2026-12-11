@@ -202,6 +202,63 @@ export function reviewerThreads(threads, who = IDENTITY) {
   return listed;
 }
 
+/**
+ * Who answered each of the reviewer's threads after its latest Verdict, by the
+ * thread's url: the logins of every comment that is not the reviewer's own (a
+ * person's, or another bot's), written after the Verdict reply. Resolving a
+ * thread is not a comment, and is read from `resolved` instead.
+ * @returns {Map<string, string[]>}
+ */
+export function loginsAfterVerdict(threads, who = IDENTITY) {
+  const out = new Map();
+  for (const thread of threads) {
+    const root = thread.root?.nodes?.[0];
+    if (!root || !isReviewerRoot(root, who)) continue;
+    let logins = [];
+    for (const reply of thread.recent?.nodes ?? []) {
+      if (reply.databaseId === root.databaseId) continue;
+      const mine =
+        isReviewer(reply.author, who) &&
+        (who.type !== "User" ||
+          markedVerdict(reply.body) ||
+          String(reply.body ?? "")
+            .trimEnd()
+            .endsWith(REVIEW_MARKER));
+      if (mine) {
+        if (markedVerdict(reply.body)) logins = [];
+      } else if (reply.author?.login) {
+        logins.push(reply.author.login);
+      }
+    }
+    out.set(root.url, [...new Set(logins)]);
+  }
+  return out;
+}
+
+/**
+ * Factory mode: the Blocking threads whose latest Verdict is `declined` and
+ * that no person with write access has answered or resolved. They keep
+ * counting however the reviewer judged them, so one agent cannot decline a
+ * finding and another accept it by saying nothing.
+ * @param {ReturnType<typeof reviewerThreads>} threads
+ * @param {{ counted?: Set<string>, logins?: Map<string, string[]>, writers?: Set<string> }} context
+ *   `counted`: urls already counted another way (an entry, a still-open thread);
+ *   `logins`: `loginsAfterVerdict`'s answer; `writers`: the logins with write access.
+ */
+export function heldDeclinedThreads(
+  threads,
+  { counted = new Set(), logins = new Map(), writers = new Set() } = {},
+) {
+  return threads.filter(
+    (t) =>
+      !t.resolved &&
+      t.severity === "blocking" &&
+      t.verdict === "declined" &&
+      !counted.has(t.url) &&
+      !(logins.get(t.url) ?? []).some((login) => writers.has(login)),
+  );
+}
+
 /** The axis headings of a Review report, as the code-review skill writes them. */
 const AXES = Object.freeze(["Standards", "Spec", "Correctness"]);
 
@@ -708,7 +765,7 @@ function bySeverity(list) {
 }
 
 /** The report's opening block: the Review result, what happens next, and its head. */
-function headline({ blocking, nit, rulings, head, factory }) {
+function headline({ blocking, nit, rulings, held = 0, head, factory }) {
   const short = `\`${head.slice(0, 7)}\``;
   const nits = nit ? `: ${plural(nit, "nit")}` : "";
   const why = [
@@ -728,9 +785,14 @@ function headline({ blocking, nit, rulings, head, factory }) {
       : !blocking
         ? `> \`factory/review\` fails on this head, so the merge gate holds the merge. A Ruling not held has no thread, so the Review responder cannot clear it: ${remake}.`
         : `> \`factory/review\` fails on this head, so the merge gate holds the merge. The Review responder answers the blocking threads next; a Ruling not held has no thread, so for each one ${remake}.`;
+  const hold = held
+    ? [
+        `> Held: the Review responder declined the blocking threads listed under "Held declined threads". Each keeps this review failing until a person with write access replies on it or resolves it.`,
+      ]
+    : [];
   const out =
     blocking + rulings > 0
-      ? [`> ### ❌ Changes requested: ${why.join(", ")}`, next]
+      ? [`> ### ❌ Changes requested: ${why.join(", ")}`, next, ...hold]
       : [
           `> ### ✅ No blocking findings${nits}`,
           factory ? "> The merge gate decides the merge." : "> Ready for a human merge.",
@@ -756,7 +818,9 @@ function threadSummary(body) {
 /**
  * The Review report, from the entries as their threads stand: `{ axis,
  * severity, path, line, url, summary }`, the counted threads no entry names
- * (`stillOpen`: `{ severity, url, body, verdict }`), in factory mode the Rulings
+ * (`stillOpen`: `{ severity, url, body, verdict }`), in factory mode the declined
+ * Blocking threads no person with write access has answered (`held`, the same
+ * shape as `stillOpen`, each counted as a blocking finding), the Rulings
  * that do not hold (`rulings`: `{ id, problem }`, each counted like a Blocking
  * finding), and the result's notes. The
  * kit writes every line around the agent's summaries and notes (ADR 0054).
@@ -768,6 +832,7 @@ function threadSummary(body) {
 export function renderReport({
   entries,
   stillOpen = [],
+  held = [],
   rulings = [],
   fixed,
   checked,
@@ -781,12 +846,17 @@ export function renderReport({
 }) {
   const wholes = [];
   const run = marker ?? `[run](${runUrl})`;
-  const counts = bySeverity([...entries, ...stillOpen]);
+  const counts = bySeverity([...entries, ...stillOpen, ...held]);
+  const blocking = counts.blocking + rulings.length;
   const out = [
     `**Agent-kit review report** · harness \`${harness}\` · ${run} · head \`${head.slice(0, 7)}\``,
-    reviewHeader({ head, blocking: counts.blocking + rulings.length }),
+    reviewHeader({ head, blocking }),
+    // Only when declined Blocking threads are all that fail the review: the
+    // sweep reads this line to tell that case apart. A marker of its own, not a
+    // key of the header, so a reader of the header's `v=1` form is unaffected.
+    ...(held.length > 0 && blocking === held.length ? [heldMarker(held.length)] : []),
     "",
-    ...headline({ ...counts, rulings: rulings.length, head, factory }),
+    ...headline({ ...counts, rulings: rulings.length, held: held.length, head, factory }),
   ];
   const perAxis = [];
   for (const axis of AXES) {
@@ -822,14 +892,23 @@ export function renderReport({
       );
     }
   }
+  if (held.length) {
+    out.push("", "## Held declined threads", "");
+    for (const t of held) {
+      out.push(
+        `- \`${t.severity}\` [${linkText(t.path, t.line)}](${t.url}) — ${oneLine(threadSummary(t.body))} · declined by the Review responder, held until a person with write access replies or resolves it`,
+      );
+    }
+  }
   if (rulings.length) {
     // The one part of the report that is not an index of threads (ADR 0054).
     out.push("", "## Rulings not held", "");
     for (const r of rulings) out.push(`- \`${r.id}\` — ${oneLine(r.problem)}`);
   }
-  const total = entries.length + stillOpen.length;
+  const total = entries.length + stillOpen.length + held.length;
   const also = [
     ...(stillOpen.length ? [`${stillOpen.length} still open from earlier reviews`] : []),
+    ...(held.length ? [`${held.length} held declined`] : []),
     ...(rulings.length ? [plural(rulings.length, "Ruling not held", "Rulings not held")] : []),
   ];
   out.push(
@@ -980,6 +1059,11 @@ export function unheldRulings(body, repo) {
   return [...found].map(([id, problem]) => ({ id, problem }));
 }
 
+/** The marker line that says declined Blocking threads are the only blockers left. */
+export function heldMarker(count) {
+  return `<!-- factory:review-held v=1 count=${count} -->`;
+}
+
 /** The Review report's strict header: the result and the head it judged. */
 export function reviewHeader({ head, blocking }) {
   return `<!-- agent-kit-review v=1 result=${blocking > 0 ? "fail" : "pass"} head=${head} blocking=${blocking} -->`;
@@ -1057,12 +1141,14 @@ function publish(args) {
   const marker = `[run](${run.runUrl}) · result file \`${digest}\``;
   const listed = JSON.parse(readFileSync(option(args, "listed"), "utf8"));
   const diff = readFileSync(option(args, "diff"), "utf8");
-  const threads = reviewerThreads(fetchThreads(pr));
+  const raw = fetchThreads(pr);
+  const threads = reviewerThreads(raw);
   const plan = planPublish(result, { listed, threads, diff });
   const factory = args.includes("--factory");
   // Factory mode: the Rulings the body carries that do not hold count like
   // Blocking findings, in the header the Stage check reads and in the headline.
   const rulings = factory ? unheldRulings(fetchPullBody(pr), repository().slug) : [];
+  const held = factory ? heldFor(raw, threads, plan) : [];
   const { serverUrl, repository: slug } = where(pr);
   // The report's size is judged before any write, with the longest url a
   // new thread can have.
@@ -1078,6 +1164,7 @@ function publish(args) {
       head,
       factory,
       rulings,
+      held,
       fixed,
       checked,
       whole: result.whole,
@@ -1118,6 +1205,37 @@ function publish(args) {
   );
   postReplies(pr, plan.replies);
   postSeverities(pr, plan.severities);
+}
+
+/**
+ * Factory mode: the declined Blocking threads that still hold, once the
+ * repository's collaborator permission has told which repliers are people with
+ * write access (`admin` or `write`). A read that fails counts the login as no
+ * writer: a flaky read can only keep a thread held, never release it.
+ */
+function heldFor(raw, threads, plan) {
+  const counted = new Set([
+    ...plan.entries.map((e) => e.url).filter(Boolean),
+    ...plan.stillOpen.map((t) => t.url),
+  ]);
+  const logins = loginsAfterVerdict(raw);
+  const unanswered = heldDeclinedThreads(threads, { counted });
+  const asked = [...new Set(unanswered.flatMap((t) => logins.get(t.url) ?? []))];
+  const writers = new Set();
+  for (const login of asked) {
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(login)) continue;
+    try {
+      const { permission } = JSON.parse(
+        gh(["api", `repos/${repository().slug}/collaborators/${login}/permission`]),
+      );
+      if (permission === "admin" || permission === "write") writers.add(login);
+    } catch {
+      console.log(
+        `::warning title=Write access not read::Could not read the permission of ${login}; their reply does not release a declined thread.`,
+      );
+    }
+  }
+  return heldDeclinedThreads(threads, { counted, logins, writers });
 }
 
 /**

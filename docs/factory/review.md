@@ -24,7 +24,30 @@ Every Review report the publish job writes carries one line under its title ([AD
 <!-- agent-kit-review v=1 result=pass|fail head=<40 hex> blocking=<n> -->
 ```
 
-`head` is the commit reviewed. `blocking` counts the open Blocking findings on the pull request: this result's entries rated `blocking`, and the reviewer's unresolved threads that no entry names and that this review's brief did not list (a listed thread no entry names is one the reviewer judged fixed or settled, by its re-review rules), less a thread with a Verdict (`fixed`, `addressed` or `declined`) that the reviewer left silent, since its silence means it agrees ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) said this of `declined`; [ADR 0054](../adr/0054-the-review-result-is-shown-in-the-report-never-as-a-github-approval.md) extends it to every Verdict). `result` is `fail` while `blocking` is above 0. The report states the same result in words under the header ("Changes requested" or "No blocking findings"), lists those unnamed threads under `## Still open from earlier reviews` so the count adds up, and on a factory pull request says that the merge gate decides.
+`head` is the commit reviewed. `blocking` counts the open Blocking findings on the pull request: this result's entries rated `blocking`, and the reviewer's unresolved threads that no entry names and that this review's brief did not list (a listed thread no entry names is one the reviewer judged fixed or settled, by its re-review rules), less a thread with a Verdict (`fixed`, `addressed` or `declined`) that the reviewer left silent, since its silence means it agrees ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) said this of `declined`; [ADR 0054](../adr/0054-the-review-result-is-shown-in-the-report-never-as-a-github-approval.md) extends it to every Verdict). With `--factory`, a Blocking thread whose latest Verdict is `declined` is the exception to that silence rule: see [Held declined threads](#held-declined-threads). `result` is `fail` while `blocking` is above 0. The report states the same result in words under the header ("Changes requested" or "No blocking findings"), lists those unnamed threads under `## Still open from earlier reviews` so the count adds up, and on a factory pull request says that the merge gate decides.
+
+## Held declined threads
+
+With `--factory`, the publish step does not let the reviewer's silence settle a declined Blocking finding ([ADR 0057](../adr/0057-in-the-factory-a-failed-review-is-answered-in-its-pull-request-and-a-declined-blocking-finding-holds.md), which amends [ADR 0054](../adr/0054-the-review-result-is-shown-in-the-report-never-as-a-github-approval.md) here). A thread is **held** when all of these are true:
+
+- the reviewer's unresolved thread is Blocking (its severity as it stands after this result);
+- its latest Verdict, read as above from the responder's marked reply, is `declined`;
+- no entry of this result and no still-open line already counts it (so it is counted once);
+- no person with write access has commented on the thread after that Verdict.
+
+Each held thread counts once in the header's `blocking`, so the result is `fail` and `factory/review` reads "changes requested". The report lists each under `## Held declined threads`, counts it in the footer's `blocking` and its `Also counted` line, and adds a line under the headline saying the thread holds until a person with write access replies on it or resolves it. A held thread stops counting at the next review of a head after such a reply, or after it is resolved. `fixed`, `addressed` and a declined Nit keep the silence rule.
+
+**Write access** is the repository's collaborator permission, read the way the Factory reads it for Decision Request answers (`GET repos/{r}/collaborators/{login}/permission`: `admin` and `write` count; a 404 is not a writer). Only comments after the latest Verdict are looked at, from anyone who is not the reviewer's own account. The publish job reads the permission of each such login with its job token. A read that fails counts that login as no writer: a flaky read can keep a thread held, never release it.
+
+**The signal.** When the held threads are all that fails the review (`blocking` equals the number held, so no new finding, no still-open thread and no Ruling not held counts), the report carries one more line right under the header:
+
+```text
+<!-- factory:review-held v=1 count=<n> -->
+```
+
+`count` equals `blocking`. The line is absent in every other case, and without `--factory`.
+
+The form is an engine-written marker line, not a new key of the header, for one reason: the header's pattern is strict, and an older reader of `v=1` rejects a header with a key it does not know, so the check would fail with "no valid review result". The marker's name does not contain `agent-kit-review`, so an older reader neither trips on it nor counts it as a second header, and it reads the report as before. `parseReviewHeader` (`cli/src/factory/checks/review.mjs`) adds `held: <n>` to its result only when the line is valid: exactly one, alone on its line, with `count` equal to `blocking`. Any other form leaves `held` out, so the reader of the sweep asks `parsed.held > 0`. Contract cases: `scripts/review-publish.test.mjs` and `scripts/factory-check-review.test.mjs`.
 
 **Severity.** Every entry of the Stage result carries `severity`, `blocking` or `nit`; the reviewer's word is all there is to judge it by, as it is for whether a finding exists at all. The publish job writes it on the thread: a hidden `<!-- agent-kit-severity=… -->` first line and a **Blocking** or **Nit** label. When a re-review gives an existing entry another severity, the job replies on the thread with the new mark, and the latest one wins. A thread posted before severity marks is a nit when its first line starts `nit:` (after the kit's own "moved here" note, any case), and blocking otherwise. Nits stay threads, as [ADR 0011](../adr/0011-every-review-finding-is-a-thread.md) says.
 
