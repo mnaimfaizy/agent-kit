@@ -1,0 +1,76 @@
+{
+  "note": "The list is void, so nothing is closed: the spec reads as not entered.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "merge": {
+      "mode": "shadow"
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 10,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=501,502 -->\nThe list.",
+            "createdAt": "2026-12-02T09:05:00Z",
+            "editor": "mallory"
+          }
+        ],
+        "subIssueCount": 2,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "comments": [
+          {
+            "id": 10,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=501,502 -->\nThe list.",
+            "createdAt": "2026-12-02T09:05:00Z",
+            "editor": "mallory"
+          }
+        ],
+        "children": [
+          {
+            "number": 501,
+            "state": "CLOSED",
+            "labels": ["factory:merged"],
+            "merged": true
+          },
+          {
+            "number": 502,
+            "state": "CLOSED",
+            "labels": ["factory:merged"],
+            "merged": true
+          }
+        ]
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "enter-spec",
+      "issue": 500,
+      "queue": [],
+      "children": []
+    }
+  ]
+}

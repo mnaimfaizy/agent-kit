@@ -1,6 +1,6 @@
 # A plan that splits
 
-A big issue becomes a set of queued sub-issues. The planner's [Plan header](plan.md) may carry `split`, a list of entries `{ title, summary, allowed_paths, blocked_by }`. When the plan is valid and nothing in it waits for a person, the [sweep](dispatcher.md) splits the task instead of building it, closes it once every child is merged, and goes one level deep only.
+A big issue becomes a set of queued sub-issues. The planner's [Plan header](plan.md) may carry `split`, a list of entries `{ title, summary, allowed_paths, blocked_by }`. When the plan is valid and nothing in it waits for a person, the [sweep](dispatcher.md) splits the task instead of building it, closes it once every child is merged, and goes one level deep only. A parent a person wrote and marked `factory:spec` is [entered](#entering-a-spec-that-has-sub-issues) as it is, and [closes](#a-spec-closes) by its sub-issues.
 
 ## Entering a spec that has sub-issues
 
@@ -26,6 +26,24 @@ From there each sub-issue is an ordinary task: it is planned, built, reviewed an
 - **On a task.** `factory:spec` on an issue that has a Factory state changes nothing: the task goes on, the sweep says `spec-label-on-task` in its log each time, and one comment on the issue says it once (`reason=spec-label-on-task`). The label takes effect once the task has no state.
 - **No sub-issues.** A marked issue with none is left alone.
 
+## A spec closes
+
+Every sweep reads each open, unpaused spec with its sub-issues. Once the spec is entered, the sweep closes it as completed (`close-issue`, with a `reason=split-done` comment) when it has at least one sub-issue, **every** native sub-issue is closed, and every one that carried a Factory state is merged. The list does not limit this: a sub-issue added after entry counts too.
+
+- **Carried a Factory state** means it has a state label now, a `factory:` state label was ever added to it, or an engine list on the spec names it. A sub-issue closed without ever carrying one needs no merge.
+- **Merged** means closed with `factory:merged`, or recorded merged by the merge gate in the same sweep; the close then goes before that record, so a close that fails is tried again.
+- **An open sub-issue** keeps the spec open, whether or not the Factory ever ran it.
+- **Closed without a merge** keeps the spec open, and one comment names those sub-issues, once:
+
+```
+<!-- factory:note v=1 reason=spec-incomplete -->
+Closed without a merge: #12. The Factory leaves this spec open for a person to decide: ...
+```
+
+A person then closes the spec, or reopens the sub-issue and gets its work merged; the Factory closes the spec after that. A sub-issue closed in `factory:ready-to-merge` whose pull request is merged but not yet recorded is waited for, not reported.
+
+A spec that cannot be read this sweep (`spec-unreadable` notice), one that is already closed and one that is paused are left alone. A list someone edited is void: nothing is closed on it, and the spec is entered again with a new list.
+
 ## What the sweep does
 
 Questions, `plan_approval` and drafted acceptance criteria come first, as for any plan ([Decision Requests](decisions.md)); an approved plan that splits is split, never built whole. Then, in one sweep, for the parent:
@@ -34,7 +52,7 @@ Questions, `plan_approval` and drafted acceptance criteria come first, as for an
 2. The plan Claim is released `done`.
 3. The parent's Factory state label is removed. The parent keeps no Factory state: the sweep no longer reads it, and, now that it has sub-issues, it would be a [spec issue](slots.md#a-spec-issue-is-never-a-task) if a state came back.
 
-The comment on the parent is the engine's list, and the close-out uses it:
+The comment on the parent is the engine's list, and [the close-out](#the-parent-closes) uses it:
 
 ```
 <!-- factory:note v=1 reason=split plan=1 children=11,12,13 -->
@@ -67,6 +85,8 @@ A child whose own plan splits is **not** split again. Its plan stops the child i
 
 ## The parent closes
 
+This is the close-out of a split. A parent marked `factory:spec` closes by [its own rule](#a-spec-closes) instead.
+
 When every child the list names is merged, the sweep comments on the parent and closes it as completed (`close-issue`). A child counts as merged when it is in `factory:merged`, when the merge gate records it merged in the same sweep, or, for a sibling the sweep no longer reads, when the tracker shows it closed with `factory:merged`. A child closed without a merge does not count.
 
 The close is applied before the last child's own move to `factory:merged`. If it fails, that child stays in `factory:ready-to-merge` and the next sweep tries again, so the parent is never left open for good. A parent that cannot be read this sweep (`split-parent-unreadable` notice), one that is already closed, and one with no unedited engine list are left alone.
@@ -76,8 +96,8 @@ The close is applied before the last child's own move to `factory:merged`. If it
 | Part                                              | File                                                           |
 | ------------------------------------------------- | -------------------------------------------------------------- |
 | Markers, child body, list, the one-level request  | `cli/src/factory/sweep/split.mjs`                              |
-| A spec's entry: its list, note and evidence       | `cli/src/factory/sweep/spec.mjs`                               |
-| The split, the one-level limit and the close-out  | `cli/src/factory/sweep/sweep-core.mjs`                         |
+| A spec: its list, notes, evidence and close-out   | `cli/src/factory/sweep/spec.mjs`                               |
+| The split, the one-level limit and the close-outs | `cli/src/factory/sweep/sweep-core.mjs`                         |
 | Applying `split`, reading the parent              | `cli/src/factory/sweep/shell.mjs`                              |
 | Create, attach, blocking edge, read parent, close | `cli/src/factory/tracker/github.mjs`                           |
 | Fixtures                                          | `split-*` and `spec-*` under `scripts/fixtures/factory/sweep/` |

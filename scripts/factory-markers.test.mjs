@@ -52,6 +52,8 @@ import {
   renderSpecEnteredComment,
   renderSpecOnTaskNote,
   saidSpecOnTask,
+  renderSpecIncompleteNote,
+  saidSpecIncomplete,
 } from "../cli/src/factory/sweep/spec.mjs";
 
 const SRC = join(fileURLToPath(new URL("..", import.meta.url)), "cli", "src");
@@ -254,10 +256,19 @@ test("the spec-label-on-task note: versioned, the previous form read, a later ve
   assert.ok(!saidSpecOnTask(comment(later(body)), isEngine));
 });
 
+test("the spec-incomplete note: versioned, the previous form read, a later version not", () => {
+  const body = renderSpecIncompleteNote([11, 12]);
+  assert.match(body, /^<!-- factory:note v=1 reason=spec-incomplete -->\n/);
+  assert.ok(saidSpecIncomplete(comment(body), isEngine));
+  assert.ok(saidSpecIncomplete(comment(previous(body)), isEngine));
+  assert.ok(!saidSpecIncomplete(comment(later(body)), isEngine));
+});
+
 test("docs/factory/markers.md gives the spec's note reasons", () => {
   const doc = readFileSync(join(SRC, "..", "..", "docs", "factory", "markers.md"), "utf8");
   assert.ok(doc.includes("<!-- factory:note v=1 reason=spec-entered children=<a>,<b>,... -->"));
   assert.ok(doc.includes("`spec-label-on-task`"));
+  assert.ok(doc.includes("`spec-incomplete`"));
 });
 
 test("the control issue marker: versioned, the previous form read, a later version not", () => {

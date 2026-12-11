@@ -146,9 +146,9 @@ export const OPERATIONS = Object.freeze({
   },
   "read-split-parent": {
     implemented: true,
-    does: "A parent of sub-issues (a split's or a spec's): its state, comments with their last editor, and each sub-issue's state, labels and whether it is merged.",
+    does: "A parent of sub-issues (a split's or a spec's): its state, all its comments with their last editor, and each sub-issue's state, labels, whether it is merged and whether it ever carried a Factory state.",
     github:
-      "One GraphQL `issue(number:) { state comments subIssues }`; a sub-issue is merged when it is closed and carries `factory:merged`; more than 100 sub-issues throws.",
+      "GraphQL `issue(number:) { state comments subIssues { labels timelineItems } }`, older comments a page at a time; a sub-issue is merged when it is closed and carries `factory:merged`; more than 100 sub-issues throws.",
   },
   "close-pull": {
     implemented: true,
@@ -157,7 +157,7 @@ export const OPERATIONS = Object.freeze({
   },
   "close-issue": {
     implemented: true,
-    does: "Close an issue as completed, after one comment (the parent of a split, once every child is merged).",
+    does: "Close an issue as completed, after one comment (the parent of a split once every child is merged, or a spec once its sub-issues are done).",
     github: "REST `POST` a comment, then `PATCH repos/{r}/issues/{n}` with `state=closed`.",
   },
 });

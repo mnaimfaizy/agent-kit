@@ -1,5 +1,5 @@
-// Entering a spec that has sub-issues: the markers, the comments and the rules the
-// sweep and its shell share. Pure: no IO.
+// A spec that has sub-issues, entered and closed out: the markers, the comments and the
+// rules the sweep and its shell share. Pure: no IO.
 //
 // See ADR 0056.
 
@@ -8,6 +8,7 @@ import { stateMoves } from "../labels/timeline.mjs";
 import { applyVoid } from "../labels/voided.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { hasNote, noteMarker } from "./markers.mjs";
+import { parseSplitComment } from "./split.mjs";
 import { PAUSED_LABEL, SPEC_LABEL, stateLabel, stateOfLabel } from "./states.mjs";
 
 const SPEC_ENTERED_RE = new RegExp(
@@ -15,6 +16,7 @@ const SPEC_ENTERED_RE = new RegExp(
 );
 
 export const SPEC_ON_TASK_REASON = "spec-label-on-task";
+const INCOMPLETE_REASON = "spec-incomplete";
 
 const IGNORED = "is ignored while this issue has a Factory state: the task goes on as it was.";
 
@@ -60,13 +62,12 @@ export function specEntry(comments, isEngine) {
   );
 }
 
-/** Whether the sweep has yet to enter this spec, so its sub-issues must be read. */
-export const awaitsEntry = (issue, isEngine) =>
+/** Whether the sweep enters or closes out this spec, so its sub-issues must be read. */
+export const isTendedSpec = (issue) =>
   isMarkedSpec(issue) &&
   issue.state !== "CLOSED" &&
   !issue.labels.includes(PAUSED_LABEL) &&
-  (issue.subIssueCount ?? 0) > 0 &&
-  specEntry(issue.comments, isEngine) === null;
+  (issue.subIssueCount ?? 0) > 0;
 
 /**
  * The engine's own `factory:queued` on a sub-issue, not yet taken as a move: the move,
@@ -102,3 +103,55 @@ export const renderSpecOnTaskNote = () =>
 
 export const saidSpecOnTask = (comments, isEngine) =>
   (comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, SPEC_ON_TASK_REASON));
+
+/** The sub-issues the engine's own, unedited lists on a spec name: its entry's and a split's. */
+function listedOn(comments, isEngine) {
+  return applyVoid({ comments }, isEngine)
+    .comments.filter((c) => isEngine(c.author))
+    .flatMap((c) => (parseSpecEntered(c.body) ?? parseSplitComment(c.body))?.children ?? []);
+}
+
+/**
+ * Whether a closed sub-issue may be merged with that not yet recorded: it is in
+ * `ready-to-merge`, and the sweep's own read of it does not show it closed without a merge.
+ */
+const awaitsRecord = (child, read) =>
+  (child.labels ?? []).includes(stateLabel("ready-to-merge")) &&
+  (read?.state !== "CLOSED" || (read.pulls ?? []).some((p) => p.state === "MERGED"));
+
+/**
+ * Where a spec's sub-issues stand: `{ complete, merged, unmerged }`. A sub-issue that carried a
+ * Factory state (one it has, had, or was listed to get) has to be merged; `unmerged` names those
+ * closed without it. `recorded` holds the ones this sweep records as merged.
+ */
+export function specProgress({ children, comments, isEngine, recorded, readByNumber }) {
+  const listed = new Set(listedOn(comments, isEngine));
+  const merged = [];
+  const unmerged = [];
+  let waiting = 0;
+  for (const child of children) {
+    if (child.state !== "CLOSED") waiting += 1;
+    else if (child.merged || recorded.has(child.number)) merged.push(child.number);
+    else if (!hasState(child.labels) && !child.carriedState && !listed.has(child.number)) continue;
+    else if (awaitsRecord(child, readByNumber.get(child.number))) waiting += 1;
+    else unmerged.push(child.number);
+  }
+  return {
+    complete: children.length > 0 && waiting === 0 && unmerged.length === 0,
+    merged: merged.sort((a, b) => a - b),
+    unmerged: unmerged.sort((a, b) => a - b),
+  };
+}
+
+/** The note a spec gets, once, when a sub-issue was closed without a merge. */
+export const renderSpecIncompleteNote = (unmerged) =>
+  `${noteMarker(INCOMPLETE_REASON)}\nClosed without a merge: ${unmerged.map((n) => `#${n}`).join(", ")}. The Factory leaves this spec open for a person to decide: close it if the spec is done, or reopen the sub-issue and have its work merged.`;
+
+export const saidSpecIncomplete = (comments, isEngine) =>
+  (comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, INCOMPLETE_REASON));
+
+/** The comment the engine leaves when it closes a spec. */
+export function renderSpecDoneComment(merged) {
+  const ran = merged.length ? ` (merged: ${merged.map((n) => `#${n}`).join(", ")})` : "";
+  return `${noteMarker("split-done")}\nEvery sub-issue of this spec is closed, and every one the Factory ran is merged${ran}, so the Factory closes it.`;
+}

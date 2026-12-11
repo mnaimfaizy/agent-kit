@@ -1,21 +1,6 @@
-// A plan's split, as text (#508, docs/factory/split.md): the marker a child
-// carries in its body, the comment the engine leaves on the parent, and the
-// Decision Request a child gets when its own plan splits again. Pure: no IO.
-//
-//   child body      <summary>
-//                   <hint: the split's allowed_paths, not a limit>
-//                   <!-- factory:note v=1 reason=split-child parent=<n> plan=<k> index=<i> -->
-//
-//   parent comment  <!-- factory:note v=1 reason=split plan=<k> children=<a>,<b>,... -->
-//                   a list of the children for a person
-//
-// Both are `factory:note` markers with their own `reason`, so the Kit writes no new marker name.
-//
-// The child marker tells the sweep which issue a child came from and which plan
-// entry it is, so a repeated sweep creates no child twice, a child is not
-// planned before its parent has finished splitting, and a child whose plan
-// splits is stopped (one level only). The parent comment is the engine's list
-// of the children: the parent closes when every one of them is merged.
+// A plan's split, as text: the child's marker, the parent's list and the one-level
+// request. Pure: no IO. A parent marked `factory:spec` closes by its native
+// sub-issues, not by the list (spec.mjs). See docs/factory/split.md.
 
 import { untrustedText } from "../checks/plan-header.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";

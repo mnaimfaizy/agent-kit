@@ -688,6 +688,109 @@ test("a spec whose sub-issues cannot be read is not entered", () => {
   assert.ok(logs.some((l) => /not entered this sweep/.test(l)));
 });
 
+test("an entered spec closes once its sub-issues are closed and merged, and only once", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  assert.deepEqual(tracker.closed, [], "its sub-issues are still open");
+  for (const n of [20, 21, 22]) {
+    Object.assign(tracker.issues.get(n), { labels: ["factory:merged"], closed: true });
+  }
+  sweepOnce(tracker);
+  // One was closed before the spec was entered, with no state: it needs no merge.
+  assert.equal(tracker.closed.length, 1);
+  const [number, comment] = tracker.closed[0];
+  assert.equal(number, 7);
+  assert.match(comment, /^<!-- factory:note v=1 reason=split-done -->\n/);
+  assert.match(comment, /\(merged: #20, #21, #22\)/);
+  sweepOnce(tracker);
+  assert.equal(tracker.closed.length, 1);
+});
+
+test("a sub-issue closed without a merge is said on the spec once, however often it is swept", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  for (const n of [20, 21]) {
+    Object.assign(tracker.issues.get(n), { labels: ["factory:merged"], closed: true });
+  }
+  // Withdrawn, then closed: only the spec's list shows it carried a state.
+  Object.assign(tracker.issues.get(22), { labels: [], closed: true });
+  sweepOnce(tracker);
+  sweepOnce(tracker);
+  const notes = tracker.issues
+    .get(7)
+    .comments.filter((c) => c.body.includes("reason=spec-incomplete"));
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].body, /Closed without a merge: #22\./);
+  assert.deepEqual(tracker.closed, []);
+});
+
+test("a parent's sub-issue says whether it ever carried a Factory state", () => {
+  const labeled = (name) => ({ nodes: [{ label: { name } }] });
+  const node = (number, timelineItems) => ({
+    number,
+    state: "CLOSED",
+    labels: { nodes: [] },
+    timelineItems,
+  });
+  let query;
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => {
+      query = args.join(" ");
+      return ok({
+        data: {
+          repository: {
+            issue: {
+              number: 7,
+              state: "OPEN",
+              comments: { nodes: [] },
+              subIssues: {
+                nodes: [node(11, labeled("factory:queued")), node(12, labeled("factory:spec"))],
+              },
+            },
+          },
+        },
+      });
+    },
+  });
+  assert.deepEqual(tracker.readSplitParent(7).children, [
+    { number: 11, state: "CLOSED", labels: [], merged: false, carriedState: true },
+    { number: 12, state: "CLOSED", labels: [], merged: false },
+  ]);
+  assert.match(query, /timelineItems\(last: 100, itemTypes: \[LABELED_EVENT\]\)/);
+});
+
+test("a busy parent's comments are read whole, oldest first, each with its editor", () => {
+  const page = (id, hasPreviousPage) => ({
+    pageInfo: { hasPreviousPage, startCursor: `c${id}` },
+    nodes: [
+      { databaseId: id, author: { login: BOT }, editor: { login: "mallory" }, body: `${id}` },
+    ],
+  });
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => {
+      calls.push(args);
+      const comments =
+        calls.length === 1 ? page(3, true) : page(calls.length === 2 ? 2 : 1, calls.length === 2);
+      return ok({ data: { repository: { issue: { number: 7, state: "OPEN", comments } } } });
+    },
+  });
+  const { comments } = tracker.readSplitParent(7);
+  assert.deepEqual(
+    comments.map((c) => [c.id, c.editor]),
+    [
+      [1, "mallory"],
+      [2, "mallory"],
+      [3, "mallory"],
+    ],
+  );
+  assert.ok(calls[1].includes("before=c3") && calls[2].includes("before=c2"));
+});
+
 test("a sub-issue is queued by adding its label alone", () => {
   const calls = [];
   const tracker = createGithubTracker({

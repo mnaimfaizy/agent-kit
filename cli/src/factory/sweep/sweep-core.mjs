@@ -31,12 +31,16 @@ import { taskPathsOverlap } from "./overlap.mjs";
 import {
   SPEC_ON_TASK_MESSAGE,
   SPEC_ON_TASK_REASON,
-  awaitsEntry,
+  isTendedSpec,
   engineQueued,
   isMarkedSpec,
   queuedByEntry,
   renderSpecOnTaskNote,
   saidSpecOnTask,
+  renderSpecIncompleteNote,
+  saidSpecIncomplete,
+  specEntry,
+  specProgress,
 } from "./spec.mjs";
 import { checkRefusal, refusalPauseActions, releaseRefusal } from "./refusal-pause.mjs";
 import {
@@ -824,6 +828,10 @@ export function liveClaimsOf({ read, config, engine, now }) {
 //   factory:spec on a task     -> a notice, and one note on the issue; the task goes on
 //   a child in `merged`, or one the gate records merged now, whose siblings are all merged
 //                              -> close-parent (before that child's own set-state merged)
+//   factory:spec, entered, every sub-issue closed and each that carried a state merged
+//                              -> close-parent
+//   factory:spec, entered, a sub-issue that carried a state closed without a merge
+//                              -> one spec-incomplete note on the parent
 //
 // Pause and drain (docs/factory/pause.md):
 //
@@ -1174,7 +1182,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     }
   }
 
-  for (const spec of specIssues.filter(isMarkedSpec)) enterSpec(spec);
+  const enteredSpecs = [];
+  for (const spec of specIssues.filter(isMarkedSpec)) tendSpec(spec);
 
   for (const rawIssue of issues) {
     // Evidence last edited by someone other than its writer is void.
@@ -2839,6 +2848,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     running += 1;
   }
   closeParents();
+  closeSpecs();
   return actions;
 
   /** A sub-issue's parent: as the sweep read it, else as the shell read it for this. */
@@ -2848,11 +2858,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   }
 
   /**
-   * Enters a marked spec once: every open sub-issue with no Factory state is queued, and one list
-   * on the parent names them. The list is what says it was done, so it also names the sub-issues
-   * an earlier sweep queued before it stopped.
+   * A marked spec, read with its sub-issues, is entered once or, once entered, kept for the
+   * close-out, which follows every gate decision of this sweep.
    */
-  function enterSpec(raw) {
+  function tendSpec(raw) {
     const spec = applyVoid(raw, isEngine);
     const claims = claimsOf(spec, ctx.engine);
     const reconciled = reconcileIssue({
@@ -2870,18 +2879,33 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       writers: read.writers,
     });
     actions.push(...reconciled.actions);
-    if (reconciled.stop || !awaitsEntry(spec, isEngine)) return;
+    if (reconciled.stop || !isTendedSpec(spec)) return;
     const info = read.specParents?.[spec.number];
     if (!info) return;
+    const entered = specEntry(spec.comments, isEngine) !== null;
     if (info.error) {
       actions.push({
         type: "notice",
         issue: spec.number,
         code: "spec-unreadable",
-        message: `Its sub-issues could not be read (${info.error}): the spec is not entered this sweep.`,
+        message: `Its sub-issues could not be read (${info.error}): the spec is not ${entered ? "closed" : "entered"} this sweep.`,
       });
       return;
     }
+    // A busy parent's list can be older than the comments the sweep reads.
+    if (entered || specEntry(info.comments, isEngine)) {
+      enteredSpecs.push({ spec, info });
+      return;
+    }
+    enterSpec(spec, claims, info);
+  }
+
+  /**
+   * Enters a marked spec: every open sub-issue with no Factory state is queued, and one list
+   * on the parent names them. The list is what says it was done, so it also names the sub-issues
+   * an earlier sweep queued before it stopped.
+   */
+  function enterSpec(spec, claims, info) {
     // A task withdrawn while a Stage ran left its Claim: entering the issue ends it.
     for (const claim of claims.filter((c) => isUnreleased(c) && !c.voided)) {
       actions.push(...cancelAndRelease(spec, claim, "stopped"));
@@ -2898,6 +2922,53 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       queue,
       children: [...new Set([...earlier, ...queue])].sort((a, b) => a - b),
     });
+  }
+
+  /**
+   * A spec closes once every sub-issue is closed and every one that carried a Factory state is
+   * merged. One closed without a merge is said once, and the spec is left to a person.
+   */
+  function closeSpecs() {
+    const recorded = new Set(
+      actions.filter((a) => a.type === "set-state" && a.to === "merged").map((a) => a.issue),
+    );
+    for (const { spec, info } of enteredSpecs) {
+      if (info.state === "CLOSED") continue;
+      const comments = [...(spec.comments ?? []), ...(info.comments ?? [])];
+      const progress = specProgress({
+        children: info.children ?? [],
+        comments,
+        isEngine,
+        recorded,
+        readByNumber,
+      });
+      if (progress.unmerged.length && !saidSpecIncomplete(comments, isEngine)) {
+        actions.push({
+          type: "comment",
+          issue: spec.number,
+          body: renderSpecIncompleteNote(progress.unmerged),
+        });
+      }
+      if (!progress.complete) continue;
+      closeBeforeRecord(
+        { parent: spec.number, children: progress.merged, spec: true },
+        progress.merged.filter((n) => recorded.has(n)).at(-1),
+        spec.number,
+      );
+    }
+  }
+
+  /**
+   * Puts a `close-parent` ahead of the `set-state merged` of the sub-issue that completed it, so a
+   * close that fails leaves that sub-issue where the next sweep finds it again.
+   */
+  function closeBeforeRecord(fields, last, otherwise) {
+    const close = { type: "close-parent", issue: last ?? otherwise, ...fields };
+    const at = actions.findIndex(
+      (a) => a.type === "set-state" && a.issue === last && a.to === "merged",
+    );
+    if (at === -1) actions.push(close);
+    else actions.splice(at, 0, close);
   }
 
   /**
@@ -2920,6 +2991,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       triggers.get(mark.parent).push({ number: raw.number, at });
     }
     for (const [parent, merging] of triggers) {
+      // A marked spec closes by its sub-issues, which may be more than a split's list.
+      const marked = readByNumber.get(parent);
+      if (marked && isMarkedSpec(marked)) continue;
       const info = read.splitParents?.[parent];
       if (!info) continue;
       if (info.error) {
@@ -2942,22 +3016,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         merging.some((m) => m.number === n) ||
         (info.children ?? []).some((c) => c.number === n && c.merged === true);
       if (!listed.children.every(done)) continue;
-      const placed = merging.filter((m) => m.at !== -1).at(-1);
-      const close = {
-        type: "close-parent",
-        issue: (placed ?? merging[0]).number,
-        parent,
-        children: listed.children,
-      };
-      if (placed) {
-        actions.splice(
-          actions.findIndex(
-            (a) => a.type === "set-state" && a.issue === placed.number && a.to === "merged",
-          ),
-          0,
-          close,
-        );
-      } else actions.push(close);
+      closeBeforeRecord(
+        { parent, children: listed.children },
+        merging.filter((m) => m.at !== -1).at(-1)?.number,
+        merging[0].number,
+      );
     }
   }
 }

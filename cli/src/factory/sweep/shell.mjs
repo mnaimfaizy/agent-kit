@@ -16,11 +16,11 @@ import { attachTrip } from "../gate/trip-reads.mjs";
 import { moverLogins } from "../labels/timeline.mjs";
 import { renderVoidedClaim } from "./markers.mjs";
 import {
-  awaitsEntry,
+  isTendedSpec,
   engineQueued,
   queuedByEntry,
   renderSpecEnteredComment,
-  specEntry,
+  renderSpecDoneComment,
 } from "./spec.mjs";
 import { parseChildMarker, renderCloseComment, renderSplitComment } from "./split.mjs";
 import { stateLabel } from "./states.mjs";
@@ -274,7 +274,10 @@ function apply(action, { tracker, engine, clock, log }) {
     case "close-superseded":
       return tracker.closePull(action.pull, action.body);
     case "close-parent":
-      return tracker.closeIssue(action.parent, renderCloseComment(action.children));
+      return tracker.closeIssue(
+        action.parent,
+        (action.spec ? renderSpecDoneComment : renderCloseComment)(action.children),
+      );
     case "merge":
       return engine.startMerge(action);
     case "trip-marker":
@@ -440,8 +443,8 @@ function attachSplitParents(read, tracker, log) {
 }
 
 /**
- * The parents a spec's entry is judged by (`read.specParents`): each marked spec not entered yet,
- * for its sub-issues, and the parent of a sub-issue the engine queued that no earlier sweep has
+ * The parents a spec is judged by (`read.specParents`): each open marked spec with sub-issues, to
+ * enter or close it, and the parent of a sub-issue the engine queued that no earlier sweep has
  * taken as an entry. A failed read is carried as `{ error }`.
  */
 function attachSpecParents(read, tracker, engine, log) {
@@ -450,25 +453,15 @@ function attachSpecParents(read, tracker, engine, log) {
     lower(login).replace(/\[bot\]$/, "") === lower(engine.identity).replace(/\[bot\]$/, "");
   const issues = read.issues ?? [];
   const numbers = new Set(issues.map((i) => i.number));
-  const entering = issues.filter((i) => awaitsEntry(i, isEngine)).map((i) => i.number);
+  const specs = issues.filter(isTendedSpec).map((i) => i.number);
   const asked = issues
     .filter(
       (i) => engineQueued(i, isEngine) && !numbers.has(i.parent) && !queuedByEntry(i, { isEngine }),
     )
     .map((i) => i.parent);
-  const truncated = new Set(issues.filter((i) => i.commentsTruncated).map((i) => i.number));
-  for (const parent of [...new Set([...entering, ...asked])].sort((a, b) => a - b)) {
+  for (const parent of [...new Set([...specs, ...asked])].sort((a, b) => a - b)) {
     read.specParents ??= {};
     try {
-      // A busy parent's list can be older than the comments the sweep reads. Left unread,
-      // the spec is not entered a second time.
-      if (
-        entering.includes(parent) &&
-        truncated.has(parent) &&
-        specEntry(tracker.readComments(parent), isEngine)
-      ) {
-        continue;
-      }
       read.specParents[parent] = tracker.readSplitParent(parent);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

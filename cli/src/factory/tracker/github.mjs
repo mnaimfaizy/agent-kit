@@ -8,7 +8,7 @@
 // One sweep reads with ONE GraphQL query (states and marked specs), plus the head statuses.
 
 import { OPERATIONS } from "./operations.mjs";
-import { SPEC_LABEL, STATES, stateLabel } from "../sweep/states.mjs";
+import { SPEC_LABEL, STATES, stateLabel, stateOfLabel } from "../sweep/states.mjs";
 import { releaseClaimBody } from "../sweep/markers.mjs";
 import { writeStageCheck } from "../checks/stage-check.mjs";
 
@@ -702,32 +702,53 @@ export function createGithubTracker({ gh, repo }) {
 
     /**
      * A parent of sub-issues, as the close-out and a spec's entry read it:
-     * `{ number, state, comments, children }`, the comments with their last editor and each
-     * sub-issue with its labels and `merged` (closed, and carrying `factory:merged`). More
-     * sub-issues than one page holds throws: a partial list is never judged.
+     * `{ number, state, comments, children }`, all the comments with their last editor, and each
+     * sub-issue with its labels, `merged` (closed, and carrying `factory:merged`) and
+     * `carriedState` when a Factory state label was ever added to it. More sub-issues than one
+     * page holds throws: a partial list is never judged.
      */
     readSplitParent(number) {
-      const data = json([
-        "api",
-        "graphql",
-        "-f",
-        "query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { number state comments(last: 100) { nodes { databaseId author { login } editor { login } body createdAt } } subIssues(first: 100) { pageInfo { hasNextPage } nodes { number state labels(first: 50) { nodes { name } } } } } } }",
-        "-f",
-        `owner=${owner}`,
-        "-f",
-        `name=${name}`,
-        "-F",
-        `number=${Number(number)}`,
-      ]);
-      const issue = data?.data?.repository?.issue;
-      if (!issue) throw new Error(`#${number} could not be read`);
+      const read = (params, fields, extra = []) => {
+        const data = json([
+          "api",
+          "graphql",
+          "-f",
+          `query=query($owner: String!, $name: String!, $number: Int!${params}) { repository(owner: $owner, name: $name) { issue(number: $number) { ${fields} } } }`,
+          "-f",
+          `owner=${owner}`,
+          "-f",
+          `name=${name}`,
+          "-F",
+          `number=${Number(number)}`,
+          ...extra,
+        ]);
+        const found = data?.data?.repository?.issue;
+        if (!found) throw new Error(`#${number} could not be read`);
+        return found;
+      };
+      const page = (cursor) =>
+        `comments(last: 100${cursor}) { pageInfo { hasPreviousPage startCursor } nodes { databaseId author { login } editor { login } body createdAt } }`;
+      const issue = read(
+        "",
+        `number state ${page("")} subIssues(first: 100) { pageInfo { hasNextPage } nodes { number state labels(first: 50) { nodes { name } } timelineItems(last: 100, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { label { name } } } } } }`,
+      );
       if (issue.subIssues?.pageInfo?.hasNextPage) {
         throw new Error(`#${number} has more than 100 sub-issues`);
+      }
+      const comments = [...(issue.comments?.nodes ?? [])];
+      let info = issue.comments?.pageInfo;
+      while (info?.hasPreviousPage) {
+        const older = read(", $before: String!", page(", before: $before"), [
+          "-f",
+          `before=${info.startCursor}`,
+        ]).comments;
+        comments.unshift(...(older?.nodes ?? []));
+        info = older?.pageInfo;
       }
       return {
         number: issue.number,
         state: issue.state ?? "OPEN",
-        comments: (issue.comments?.nodes ?? []).map((c) => ({
+        comments: comments.map((c) => ({
           id: c.databaseId,
           author: c.author?.login ?? "",
           body: c.body ?? "",
@@ -736,11 +757,15 @@ export function createGithubTracker({ gh, repo }) {
         })),
         children: (issue.subIssues?.nodes ?? []).map((c) => {
           const labels = (c.labels?.nodes ?? []).map((l) => l.name);
+          const carried = (c.timelineItems?.nodes ?? []).some(
+            (e) => stateOfLabel(e.label?.name) !== null,
+          );
           return {
             number: c.number,
             state: c.state,
             labels,
             merged: c.state === "CLOSED" && labels.includes(stateLabel("merged")),
+            ...(carried ? { carriedState: true } : {}),
           };
         }),
       };
