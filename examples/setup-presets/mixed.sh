@@ -8,14 +8,13 @@
 # setup_registries: registry.npmjs.org pypi.org files.pythonhosted.org
 # setup_paths: /root/.local/lib
 #
-# Through the Launcher (codex, gemini) the script runs in a setup container and
-# reaches setup_registries alone; the implementer and verify_commands then run
+# The script runs in a setup container and reaches setup_registries alone; the
+# implementer and verify_commands then run
 # with no network in a fresh container that takes the workspace and setup_paths
 # alone (ADR 0047). So Python packages go to the user site, /root/.local/lib,
 # which setup_paths carries, and node_modules stays in the workspace;
 # ~/.local/bin is not carried, so run Python tools as modules: `python -m
-# pytest`, not `pytest`. On the claude-code-action path it runs on the runner,
-# with the runner's own toolchains, and the inputs above are not used.
+# pytest`, not `pytest`.
 set -euo pipefail
 
 # Dependencies. Swap in your own installers.

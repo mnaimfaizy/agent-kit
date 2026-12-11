@@ -66,14 +66,12 @@ jobs:
       # reviewer_logins is left at its default, github-actions (the kit's own
       # reviewer); keep it equal to response_reviewer_logins in
       # dogfood-agent-pipeline.yml.
-      # In the sandbox on the Launcher's path (ADR 0029), on the kit's image:
+      # In the sandbox (ADR 0029), on the kit's image:
       # uv fetches the Python .python-version names from GitHub's releases.
       # Setup runs in a container of its own (ADR 0047): the workspace's .venv/
       # and node_modules/ cross to the agent's, and so does the Python uv put
       # in setup_paths, which .venv/ links to; uv itself and jq stay behind,
-      # and the suites that need jq run in ci_workflow. On the
-      # claude-code-action path the commands run on the runner, which has jq
-      # and uv, and setup_paths is not used.
+      # and the suites that need jq run in ci_workflow.
       setup_registries: |
         pypi.org
         files.pythonhosted.org

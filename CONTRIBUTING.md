@@ -119,7 +119,6 @@ The check also fails, naming the page, on an unknown fact name, a mistyped marke
 ## Action and dependency pins
 
 - Every `uses:` in `.github/workflows/` is pinned to a full commit SHA with a `# vX.Y.Z` comment. Dependabot bumps them weekly.
-- `anthropics/claude-code-action` is excluded from Dependabot and asserted by the contract tests. To bump it: read its release notes, update the SHA in the four reusable workflows that run it and in `CLAUDE_ACTION_SHA` in the tests, and note it in the CHANGELOG. Also re-check the implement workflow's "Check branch naming inputs" step against the new version's branch naming (`validateBranchName`'s pattern, the default name and its 50-character cut, the fallback to default naming when a template's branch exists, and empty path-segment collapsing), and update the step, `.github/agent-runtime/implement-branch.mjs` (the same naming on the Launcher's path) and their tests if any of these changed. Then add the new SHA to `BUN_FOR_ACTION` in `scripts/bun-install-contract.test.py`, with the `bun-version` from that commit's `action.yml`. If the Bun version changed, update `BUN_VERSION`, `NPM_SHA256`, `RELEASE_SHA256` and the release asset id in the "Install Bun" step of the four reusable workflows that run it. The npm registry publishes no SHA-256 (`dist.shasum` is SHA-1 and `dist.integrity` is base64 SHA-512). So download the tarball given as `dist.tarball` at `registry.npmjs.org/@oven/bun-linux-x64/<version>`, check it against `dist.integrity` (`openssl dgst -sha512 -binary <file> | openssl base64 -A` must print the text after its `sha512-` prefix), and record its `sha256sum` as `NPM_SHA256`. Take `RELEASE_SHA256` from that release's `SHASUMS256.txt`, and the asset id of `bun-linux-x64.zip` from `gh api repos/oven-sh/bun/releases/tags/bun-v<version>`.
 - The actionlint image in `ci.yml` is pinned by digest; update the tag and digest together.
 - Each Harness image ([ADR 0029](docs/adr/0029-the-kit-publishes-one-image-per-harness-pinned-by-digest.md)) is pinned by digest in its adapter (`cli/src/harness/`), with the hash of its inputs beside it. To bump the CLI version or change the Dockerfile: push the change on a branch of this repository, let [harness-images.yml](.github/workflows/harness-images.yml) build and push the image (its check fails and prints the digest), write the `IMAGE_DIGEST` line it prints into the adapter, and push again. The `Tests` check fails until the recorded inputs match the Dockerfile and version. A fork's pull request cannot push, so a maintainer does the bump.
 - [harness-images-refresh.yml](.github/workflows/harness-images-refresh.yml) moves the base digests monthly and opens the pull request through the Kit-owned runner. That needs the repository setting **Allow GitHub Actions to create and approve pull requests**; without it the run fails after pushing its branch.
@@ -199,13 +198,13 @@ gh variable set AGENT_KIT_PLAN_EFFORT --body low
 gh variable set AGENT_KIT_REVIEW_RESPONSE_MODE --body auto
 ```
 
-Also: install the [Claude GitHub App](https://github.com/apps/claude) on the repository (implementer) (see [getting-started §7](docs/getting-started.md#7-prepare-the-security-audit) for the audit). Review [security/threat-model.md](security/threat-model.md) before the first audit; it is a draft.
+See [getting-started §7](docs/getting-started.md#7-prepare-the-security-audit) for the audit. Review [security/threat-model.md](security/threat-model.md) before the first audit; it is a draft.
 
 The dogfood implement and Review response Callers also pass [your own GitHub App's](docs/plan-implement-review.md#your-own-github-app-optional) settings (`AGENT_KIT_APP_ID`, `AGENT_KIT_APP_PRIVATE_KEY`). Unset, the job token makes their pushes; set both or neither.
 
 A dogfood Deep scan runs on your machine, not in CI: `npx @mnaimfaizy/agent-kit deep-scan` from a checkout of `main` reads [.security/scan-recipe.yml](.security/scan-recipe.yml) and the Threat pack in `security/` (see [Running a deep scan](docs/security-audit.md#running-a-deep-scan)). Its entry points use the test-only shims and fixtures in [security/deep-scan/](security/deep-scan/README.md); run one with `node security/deep-scan/drive.mjs <fixture>`. When you change a guard, a delivery script or the CLI, update its fixture cases.
 
-The dogfood Review response runs on the Launcher on [every harness it runs on](docs/harnesses.md#which-harness-runs-each-stage), `claude-code` included once the default branch holds `cli/src/stage/review-response.mjs`: set `AGENT_KIT_REVIEW_RESPONSE_HARNESS` (or `AGENT_KIT_HARNESS`) and the matching secret, as for the implement Caller. Its `setup_commands` run in a setup container on the kit's image, with `setup_registries` naming the hosts they reach, and the agent runs in a fresh container that takes only the workspace and `setup_paths` (the Python uv downloads, which `.venv/` links to). `uv`, which setup installs system-wide, stays behind, so the checks call `.venv/bin` directly, and the suites that need `jq` run in `ci_workflow`.
+The dogfood Review response runs on the Launcher on [every harness it runs on](docs/harnesses.md#which-harness-runs-each-stage): set `AGENT_KIT_REVIEW_RESPONSE_HARNESS` (or `AGENT_KIT_HARNESS`) and the matching secret, as for the implement Caller. Its `setup_commands` run in a setup container on the kit's image, with `setup_registries` naming the hosts they reach, and the agent runs in a fresh container that takes only the workspace and `setup_paths` (the Python uv downloads, which `.venv/` links to). `uv`, which setup installs system-wide, stays behind, so the checks call `.venv/bin` directly, and the suites that need `jq` run in `ci_workflow`.
 
 The Allowlist in every dogfood Caller is `mnaimfaizy`; edit it to add maintainers. For Review response, also edit `response_allowlist_actors` in `dogfood-agent-pipeline.yml`'s review job, so it stays equal to `dogfood-review-response.yml`'s `allowlist_actors`.
 
@@ -220,11 +219,11 @@ The dogfood Review response refuses many of this repository's pull requests, by 
 
 <!-- /generated:review-response-protected-paths -->
 
-The list is generated from `PROTECTED_FILES`, `PROTECTED_DIRS_ANY_DEPTH`, `PROTECTED_ROOT_DIRS` and `KIT_OWNED_PATHS` in [review-response.mjs](.github/agent-review-response/review-response.mjs) ([how](#docs-that-are-generated-and-how-to-add-one)); `KIT_OWNED_PATHS` is kept equal to the destinations [kit-owned-paths.txt](kit-owned-paths.txt) lists (the path after `->` on a mapped line). On top of that list, `dogfood-review-response.yml` passes `extra_protected_paths: skills`, so the dogfood round also refuses any pull request that changes a skill's source in `skills/`. The agent also cannot change `.github/workflows`, so it declines a finding that needs one. Rounds here mostly cover docs, `cli/`, `scripts/` and `examples/` pull requests; a refusal is not a bug. The round reads its trusted script, hooks and skill from `main`, so a change to them is exercised only after it merges.
+The list is generated from `PROTECTED_FILES`, `PROTECTED_DIRS_ANY_DEPTH`, `PROTECTED_ROOT_DIRS` and `KIT_OWNED_PATHS` in [review-response.mjs](.github/agent-review-response/review-response.mjs) ([how](#docs-that-are-generated-and-how-to-add-one)); `KIT_OWNED_PATHS` is kept equal to the destinations [kit-owned-paths.txt](kit-owned-paths.txt) lists (the path after `->` on a mapped line). On top of that list, `dogfood-review-response.yml` passes `extra_protected_paths: skills`, so the dogfood round also refuses any pull request that changes a skill's source in `skills/`. The agent also cannot change `.github/workflows`, so it declines a finding that needs one. Rounds here mostly cover docs, `cli/`, `scripts/` and `examples/` pull requests; a refusal is not a bug. The round reads its trusted script and skill from `main`, so a change to them is exercised only after it merges.
 
 ## Branch protection
 
-Two rulesets keep the implementer's Claude GitHub App token, which code run through `extra_allowed_tools` can use, away from `main` and the release tags. Only the Admin role bypasses them, so `cut-release.sh` still tags. Run once; needs admin.
+Two rulesets keep any GitHub App's token away from `main` and the release tags. Only the Admin role bypasses them, so `cut-release.sh` still tags. Run once; needs admin.
 
 The `main branch` ruleset (id `23917207`) blocks deletion and force pushes, and requires a pull request and green CI (`Tests`, `Lint and format`, `Internal links`, `Harness live`, each pinned to GitHub Actions so another app cannot report a check under the same name). Its `update` rule lets only the Admin bypass change `main`, so the App cannot merge its own pull request. The maintainer merges every pull request, Dependabot's included, with the bypass, and waits for CI first: the bypass skips the required checks too. Approvals stay at zero: while `@mnaimfaizy` is the sole owner in [.github/CODEOWNERS](.github/CODEOWNERS), a required review would block the maintainer's own PRs, since GitHub never counts a PR author as a reviewer.
 
@@ -283,15 +282,15 @@ Say `no` for each case under `irreversible:` in that file. A reviewer is request
 See [docs/cutting-releases.md](docs/cutting-releases.md). In short, two steps. First the release-prep pull request, from a clean working tree:
 
 ```bash
-bash scripts/prepare-release.sh --tag v1.0.0-beta.19   # branch, pins, CHANGELOG, notes template
+bash scripts/prepare-release.sh --tag v1.0.0-beta.20   # branch, pins, CHANGELOG, notes template
 ```
 
 Fill in `release-notes/<tag>.md`, then re-run with `--open-pr`: it commits and opens the pull request through the [Kit-owned runner](#opening-a-pull-request). Once it is merged:
 
 ```bash
 git switch main && git pull --ff-only
-bash scripts/cut-release.sh --tag v1.0.0-beta.19                     # dry run
-bash scripts/cut-release.sh --tag v1.0.0-beta.19 --apply --publish   # tag and push
+bash scripts/cut-release.sh --tag v1.0.0-beta.20                     # dry run
+bash scripts/cut-release.sh --tag v1.0.0-beta.20 --apply --publish   # tag and push
 ```
 
 The tag push runs [publish-cli.yml](.github/workflows/publish-cli.yml), which creates the GitHub Release from `release-notes/<tag>.md` and then publishes the npm CLI after you approve the `npm` deployment. If a cut fails part-way, re-run the same command: it finishes the steps left or says what is left.

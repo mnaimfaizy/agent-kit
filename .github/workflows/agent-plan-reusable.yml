@@ -1,14 +1,9 @@
 name: agent-plan-reusable
 
 # Label-triggered planner. The Caller owns the trigger, kill switch, and allowlist.
-# This job reads untrusted issue text and publishes the plan to a public comment,
-# so it authenticates GitHub with the job token (never the Claude App token) and
-# confines Read/Grep/Glob to the workspace. The confinement hook is loaded from
-# the Consumer checkout at .github/agent-runtime/.
-#
-# On the Launcher path (codex, gemini, antigravity, cursor, and claude-code in Agent-kit's own
-# repository) the planner runs in a sandbox with no GitHub token, and the plan
-# comment is posted by the publish job, where no agent ran (ADRs 0024 to 0026).
+# The planner reads untrusted issue text, so it runs on Agent-kit's Launcher, in
+# a sandbox with no GitHub token, and the plan comment is posted by the publish
+# job, where no agent ran (ADRs 0024 to 0026).
 
 on:
   workflow_call:
@@ -58,7 +53,7 @@ on:
         type: string
         default: "wontfix"
       harness:
-        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. `codex`, `gemini`, `antigravity` and `cursor` run through the Launcher; `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
+        description: "The harness that runs this Stage: `claude-code`, `codex`, `gemini`, `antigravity`, `opencode`, `cursor` or `custom:<name>`. Empty means `claude-code`. `claude-code`, `codex`, `gemini`, `antigravity` and `cursor` run this Stage; any other value fails the run before the agent starts. Each runs through the Launcher; `cursor` takes its key into the sandbox, behind an egress allowlist (docs/harnesses.md)."
         required: false
         type: string
         default: "claude-code"
@@ -73,7 +68,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's plan Stage (spec #500). Off by default. On, the plan always runs on the Launcher, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
+        description: "The Factory's plan Stage (spec #500). Off by default. On, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
         required: false
         type: boolean
         default: false
@@ -127,13 +122,11 @@ jobs:
   plan:
     if: ${{ !inputs.kill_switch }}
     runs-on: ubuntu-latest
-    # The Launcher path (codex, gemini, antigravity, cursor, and the kit's own repository) gets
-    # more: its limits alone are 10 minutes of setup and 20 of planning, and the
-    # gVisor and CLI installs need room around them. The claude-code-action
-    # path keeps 30.
-    timeout-minutes: ${{ (inputs.harness == 'codex' || inputs.harness == 'gemini' || inputs.harness == 'antigravity' || inputs.harness == 'cursor' || github.repository == 'mnaimfaizy/agent-kit') && 50 || 30 }}
-    # On the Launcher path the planner holds no token, and the job's own posts
-    # the status comment and removes the label.
+    # The Launcher's limits alone are 10 minutes of setup and 20 of planning,
+    # and the gVisor and CLI installs need room around them.
+    timeout-minutes: 50
+    # The planner holds no token: the job's own posts the status comment and
+    # removes the label.
     permissions:
       contents: read
       issues: write
@@ -154,9 +147,9 @@ jobs:
       result_3: ${{ steps.launch.outputs.result_3 }}
     steps:
       - name: Check the harness, model, effort and credential
-        # The model and effort are pasted into claude_args, so a space or a
-        # newline in either would add Claude Code flags. Refuse anything but a
-        # plain value before the agent starts. No refused value is echoed back.
+        # The model and effort reach the harness's command line, so refuse
+        # anything but a plain value before the agent starts. No refused value
+        # is echoed back.
         id: settings
         env:
           HARNESS: ${{ inputs.harness }}
@@ -173,8 +166,6 @@ jobs:
           HAS_OPENAI_KEY: ${{ secrets.openai_api_key != '' }}
           HAS_GEMINI_KEY: ${{ secrets.gemini_api_key != '' }}
           HAS_CURSOR_KEY: ${{ secrets.cursor_api_key != '' }}
-          # Whether this is Agent-kit's own repository: its dogfood plan.
-          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -192,12 +183,9 @@ jobs:
               ;;
             *) unknown ;;
           esac
-          # claude-code stays on claude-code-action, except in Agent-kit's own
-          # repository, whose runs earn its Support Level on the Launcher;
-          # codex, gemini, antigravity and cursor run the Launcher.
+          # Every harness wired for the Stage runs on the Launcher (ADR 0024).
           case "$harness" in
-            claude-code) launcher="${KIT_REPOSITORY:-false}" ;;
-            codex | gemini | antigravity | cursor) launcher=true ;;
+            claude-code | codex | gemini | antigravity | cursor) launcher=true ;;
             *)
               echo "refused=harness:${harness%%:*}" >> "${GITHUB_OUTPUT:-/dev/null}"
               echo "::error title=Harness not wired::The $harness harness is not yet wired for the plan Stage. claude-code, codex, gemini, antigravity and cursor run it: set one of them (AGENT_KIT_PLAN_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code."
@@ -288,19 +276,6 @@ jobs:
             echo "::error title=No model credential::The claude-code harness needs the claude_code_oauth_token secret or the anthropic_api_key secret, and the Caller passed neither."
             exit 1
           fi
-          # The Stage's Support Level, as cli/harnesses.json at this tag holds it
-          # (ADR 0028). A Stage at documented runs with
-          # a warning. On the Launcher path the Launcher reads it and writes the
-          # run summary. No workflow input takes a Proving run.
-          if [ "$launcher" != true ]; then
-            level=verified
-            echo "Harness: \`$harness\` · Support Level: \`$level\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
-            if [ "$level" = documented ]; then
-              warning="$harness is at Support Level documented for the plan Stage: no run of it has been recorded."
-              echo "::warning title=Support Level documented::$warning"
-              { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
-            fi
-          fi
           {
             echo "model=$model"
             echo "effort=$effort"
@@ -328,35 +303,19 @@ jobs:
           # token into .git/config, which the agent can read. Later gh steps
           # pass GH_TOKEN explicitly.
           persist-credentials: false
-          # The Launcher path plans on the default branch, the trusted commit
-          # its CLI, instruction files and publish script come from.
-          ref: ${{ steps.settings.outputs.launcher == 'true' && github.event.repository.default_branch || '' }}
+          # The planner plans on the default branch, the trusted commit its
+          # CLI, instruction files and publish script come from.
+          ref: ${{ github.event.repository.default_branch }}
 
       - name: Choose how the planner runs
         id: path
         env:
           LAUNCHER: ${{ steps.settings.outputs.launcher }}
-          HARNESS: ${{ steps.settings.outputs.harness }}
           FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
           TRUSTED_SHA="$(git rev-parse --verify HEAD)"
-          # The Factory's plan Stage always runs on the Launcher, whatever the
-          # harness: the planner holds no token, and the publish job posts the plan.
-          if [ "${FACTORY:-false}" = true ]; then LAUNCHER=true; fi
-          # Agent-kit's own repository runs the CLI of the trusted commit. Until
-          # that commit has the plan Stage, its claude-code plan stays on
-          # claude-code-action. A Consumer runs the CLI this tag publishes.
-          if [ "$LAUNCHER" = true ] && [ "$HARNESS" = claude-code ] && [ "${FACTORY:-false}" != true ] \
-            && ! git cat-file -e "$TRUSTED_SHA:cli/src/stage/plan.mjs" 2>/dev/null; then
-            LAUNCHER=false
-            echo "::notice title=Plan on claude-code-action::The trusted commit has no plan Stage on the Launcher yet."
-            echo "Harness: \`$HARNESS\` · Support Level: \`documented\` · Proving run: no" >> "$GITHUB_STEP_SUMMARY"
-            warning="$HARNESS is at Support Level documented for the plan Stage: no run of it has been recorded."
-            echo "::warning title=Support Level documented::$warning"
-            { echo; echo "> [!WARNING]"; echo "> $warning"; } >> "$GITHUB_STEP_SUMMARY"
-          fi
           # Missing, the publish job could post nothing: fail before the agent.
           if ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" 2>/dev/null; then
             echo "::error title=Plan comment script missing::.github/agent-runtime/plan-comment.mjs is missing. Copy .github/agent-runtime/ from the same tag as the workflow pin."
@@ -366,13 +325,6 @@ jobs:
           if [ "${FACTORY:-false}" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-factory/sweep.mjs" 2>/dev/null; then
             echo "::error title=Factory plan step missing::.github/agent-factory/sweep.mjs is missing. Copy .github/agent-factory/ from the same tag as the workflow pin."
             exit 1
-          fi
-          if [ "$LAUNCHER" != true ]; then
-            # Stage the publisher from the trusted checkout before the agent runs.
-            git show "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" > "$RUNNER_TEMP/plan-comment.mjs"
-            chmod a-w "$RUNNER_TEMP/plan-comment.mjs"
-            PUBLISHER_SHA256="$(sha256sum < "$RUNNER_TEMP/plan-comment.mjs" | cut -d' ' -f1)"
-            echo "publisher_sha256=$PUBLISHER_SHA256" >> "$GITHUB_OUTPUT"
           fi
           echo "launcher=$LAUNCHER" >> "$GITHUB_OUTPUT"
           echo "trusted_sha=$TRUSTED_SHA" >> "$GITHUB_OUTPUT"
@@ -395,7 +347,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
-          LAUNCHER: ${{ steps.path.outputs.launcher }}
           FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
@@ -414,11 +365,7 @@ jobs:
               echo 'If you need maintainer answers before you can make a usable plan, start with "## Agent plan: questions" and write the specific questions below it.'
               echo
             fi
-            if [ "${LAUNCHER:-}" = true ]; then
-              echo "Where the text above names agent-plan.md, write your result to the path the Launcher's part of this brief names instead."
-            else
-              echo "Write your result to agent-plan.md in the repository root."
-            fi
+            echo "Where the text above names agent-plan.md, write your result to the path the Launcher's part of this brief names instead."
             echo "Do not print the plan to stdout."
             echo
             echo "<untrusted_issue_context>"
@@ -435,206 +382,6 @@ jobs:
               node .github/agent-factory/sweep.mjs plan-answers --issue "$ISSUE"
             fi
           } > "$GITHUB_WORKSPACE/planner-brief.md"
-
-      - name: Stage read-confinement hook outside the workspace
-        if: steps.path.outputs.launcher != 'true'
-        id: confine
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The hook script runs from disk on every read, so a workspace copy is
-          # one an agent with Write could replace mid-session. Stage read-only
-          # copies outside the workspace and run those, and refuse a settings
-          # file that still points the hook into the workspace.
-          SRC=.github/agent-runtime
-          STAGED="$RUNNER_TEMP/read-confinement"
-          test -s "$SRC/confine-reads-to-workspace.mjs"
-          test -s "$SRC/read-confinement.settings.json"
-          # The settings must end each command in `|| exit 2`: a hook that crashes
-          # is a non-blocking error, so without it a hook that cannot run allows.
-          # Single quotes on purpose: match the literal `$RUNNER_TEMP` in the file.
-          # shellcheck disable=SC2016
-          if ! grep -qF '$RUNNER_TEMP/read-confinement/confine-reads-to-workspace.mjs\" || exit 2' "$SRC/read-confinement.settings.json"; then
-            echo "$SRC/read-confinement.settings.json must run the hook from \$RUNNER_TEMP/read-confinement/ and end in || exit 2."
-            echo "Copy .github/agent-runtime/ from the same tag as the workflow pin."
-            exit 1
-          fi
-          rm -rf "$STAGED"
-          mkdir "$STAGED"
-          cp "$SRC/confine-reads-to-workspace.mjs" "$SRC/read-confinement.settings.json" "$STAGED/"
-          chmod 444 "$STAGED"/*
-          # A hook that cannot run decides nothing. Show the staged copy refuses
-          # an out-of-tree read before any agent relies on it.
-          PROBE='{"tool_name":"Read","tool_input":{"file_path":"/proc/self/environ"}}'
-          DECISION="$(printf '%s' "$PROBE" | node "$STAGED/confine-reads-to-workspace.mjs" || true)"
-          if ! printf '%s' "$DECISION" | grep -qF '"permissionDecision":"deny"'; then
-            echo "The staged read-confinement hook did not refuse an out-of-tree read."
-            exit 1
-          fi
-          echo "hook_sha256=$(cat "$STAGED"/* | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Install Bun (pinned, checksum-verified)
-        if: steps.path.outputs.launcher != 'true'
-        # claude-code-action installs Bun from the GitHub release CDN with three
-        # attempts over about 30 seconds, and that CDN can return 5xx for an
-        # hour while everything else works (#86). Install the same Bun here
-        # from the npm registry, fall back to the release asset through
-        # api.github.com, verify either download against a pinned SHA-256, and
-        # hand the path to the action so it skips its own install.
-        # BUN_VERSION must equal `bun-version` in the pinned action's
-        # action.yml; scripts/bun-install-contract.test.py ties the two.
-        # The job token reaches curl on stdin, never on its command line.
-        id: bun
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          BUN_VERSION="1.3.14"
-          NPM_URL="https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-${BUN_VERSION}.tgz"
-          NPM_SHA256="e3ee6722a9e2dbb691dd8877658e24012aab0b1a712028c1587d8e32ac726109"
-          RELEASE_ASSET_URL="https://api.github.com/repos/oven-sh/bun/releases/assets/418773972"
-          RELEASE_SHA256="951ee2aee855f08595aeec6225226a298d3fea83a3dcd6465c09cbccdf7e848f"
-          if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
-            echo "::error title=Bun install failed::The pinned Bun is linux-x64; this runner is $(uname -s)/$(uname -m)."
-            exit 1
-          fi
-          dest="$RUNNER_TEMP/agent-kit-bun"
-          work="$RUNNER_TEMP/agent-kit-bun-download"
-          rm -rf "$dest" "$work"
-          mkdir -p "$dest" "$work"
-          retry=(--fail --silent --show-error --location --retry 8 --retry-all-errors --retry-delay 10 --retry-max-time 120 --connect-timeout 20 --max-time 120)
-          verified() { echo "$1  $2" | sha256sum --check --strict -; }
-          from_npm() {
-            curl "${retry[@]}" --output "$work/bun.tgz" "$NPM_URL" &&
-              verified "$NPM_SHA256" "$work/bun.tgz" &&
-              tar -xzf "$work/bun.tgz" -C "$work" package/bin/bun &&
-              mv "$work/package/bin/bun" "$dest/bun"
-          }
-          from_release() {
-            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
-              curl "${retry[@]}" --config - \
-                --header "Accept: application/octet-stream" \
-                --header "X-GitHub-Api-Version: 2022-11-28" \
-                --output "$work/bun.zip" "$RELEASE_ASSET_URL" &&
-              verified "$RELEASE_SHA256" "$work/bun.zip" &&
-              unzip -q -j "$work/bun.zip" bun-linux-x64/bun -d "$dest"
-          }
-          if from_npm; then
-            echo "Installed Bun ${BUN_VERSION} from the npm registry."
-          elif from_release; then
-            echo "Installed Bun ${BUN_VERSION} from the GitHub release."
-          else
-            echo "::error title=Bun install failed::Could not download a verified Bun ${BUN_VERSION} from the npm registry or the GitHub release. The agent needs Bun to start; re-run the job."
-            exit 1
-          fi
-          rm -rf "$work"
-          chmod 755 "$dest/bun"
-          installed="$("$dest/bun" --version)"
-          if [[ "$installed" != "$BUN_VERSION" ]]; then
-            echo "::error title=Bun install failed::Expected Bun ${BUN_VERSION}, got ${installed}."
-            exit 1
-          fi
-          echo "path=$dest/bun" >> "$GITHUB_OUTPUT"
-
-      - name: Run planner (Claude Code)
-        id: claude
-        if: steps.path.outputs.launcher != 'true'
-        # Pinned to an immutable commit SHA. Bump deliberately; `@v1` is mutable.
-        uses: anthropics/claude-code-action@8cf3482550831fb35a4fc3fbf7ca139cf8028b4c # v1.0.233
-        env:
-          # No background subagents or commands (#92): a headless run that ends its
-          # turn waiting on one ends without its result. This removes the
-          # run_in_background parameter, so a subagent can only run in the foreground.
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          # Installed above; the action then skips its own Bun download.
-          path_to_bun_executable: ${{ steps.bun.outputs.path }}
-          claude_code_oauth_token: ${{ secrets.claude_code_oauth_token }}
-          # The API key only when no subscription token was passed, so a
-          # repository holding both secrets keeps running on the token.
-          anthropic_api_key: ${{ secrets.claude_code_oauth_token == '' && secrets.anthropic_api_key || '' }}
-          # A PreToolUse hook confines Read/Glob/Grep to the workspace — an
-          # allowlist entry only pre-approves and cannot revoke the action's base
-          # read grant, so scoping must be a deny decision (see the hook script).
-          settings: ${{ runner.temp }}/read-confinement/read-confinement.settings.json
-          # The job token, scoped by this workflow's permissions block. Without
-          # this input the action uses the Claude App token, which can write the
-          # repository; the planner reads untrusted issue text and never pushes.
-          github_token: ${{ github.token }}
-          prompt: |
-            Read the planner brief at planner-brief.md in the repository root and follow it exactly.
-            Write your result to agent-plan.md in the repository root.
-            Your final message must be one short line confirming the result was written.
-          # A trusted step validates and neutralises agent-plan.md before publishing.
-          # Read / Glob / Grep cover its search; no Bash rule (a command-prefix
-          # rule reaches the whole runner). The contract reviews every entry, not
-          # only the Bash family. --disallowedTools refuses `.git` to Read (Grep
-          # and Glob only best-effort; the hook refuses it for all three). An
-          # --allowedTools entry only pre-approves, so it cannot by itself
-          # confine these tools to the tree. Nor does leaving Bash off the list
-          # withhold it: Claude Code auto-approves read-only commands, so Bash
-          # is denied outright. Edits to .claude/ and .mcp.json are denied too: a
-          # running session can pick up a changed project permission rule.
-          claude_args: |
-            --model ${{ steps.settings.outputs.model }}
-            ${{ steps.settings.outputs.effort != '' && format('--effort {0}', steps.settings.outputs.effort) || '' }}
-            --max-turns 40
-            --allowedTools "Read,Glob,Grep,Write"
-            --disallowedTools "Read(./.git/**),Edit(./.github/agent-runtime/**),Edit(./.claude/**),Edit(./.mcp.json),Bash,Agent,ScheduleWakeup,CronCreate,RemoteTrigger,SendMessage,Workflow,Monitor,PushNotification"
-
-      - name: Verify read-confinement hook unchanged
-        if: steps.path.outputs.launcher != 'true'
-        env:
-          HOOK_SHA256: ${{ steps.confine.outputs.hook_sha256 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The staged hook is read-only and outside the agent's file tools. A
-          # changed digest means confinement did not hold for the session, so
-          # stop before anything the agent wrote is published.
-          ACTUAL="$(cat "$RUNNER_TEMP/read-confinement"/* | sha256sum | cut -d' ' -f1)"
-          if [ -z "$HOOK_SHA256" ] || [ "$ACTUAL" != "$HOOK_SHA256" ]; then
-            echo "The read-confinement hook changed during the agent run."
-            exit 1
-          fi
-
-      - name: Post trusted plan comment
-        if: steps.path.outputs.launcher != 'true' && steps.claude.outputs.conclusion == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE: ${{ inputs.issue_number }}
-          MARKER: ${{ inputs.planner_marker }}
-          PUBLISHER_SHA256: ${{ steps.path.outputs.publisher_sha256 }}
-          NEEDS_TRIAGE: ${{ inputs.needs_triage_label }}
-          NEEDS_INFO: ${{ inputs.needs_info_label }}
-          READY_FOR_AGENT: ${{ inputs.ready_for_agent_label }}
-          READY_FOR_HUMAN: ${{ inputs.ready_for_human_label }}
-          WONTFIX: ${{ inputs.wontfix_label }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          PUBLISHER="$RUNNER_TEMP/plan-comment.mjs"
-          if [ -z "$PUBLISHER_SHA256" ] || ! ACTUAL="$(sha256sum < "$PUBLISHER" | cut -d' ' -f1)" || [ "$ACTUAL" != "$PUBLISHER_SHA256" ]; then
-            echo "::error title=Plan publisher integrity check failed::The staged publisher is missing or does not match the trusted copy."
-            exit 1
-          fi
-          PLAN="$GITHUB_WORKSPACE/agent-plan.md"
-          if [ ! -s "$PLAN" ]; then
-            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
-              --body "Planner failed: no plan was written. See the workflow run for detail."
-            exit 1
-          fi
-          publish_exit=0
-          node "$PUBLISHER" publish --issue "$ISSUE" --marker "$MARKER" --result "$PLAN" \
-            "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT" \
-            "--ready-for-human=$READY_FOR_HUMAN" "--wontfix=$WONTFIX" || publish_exit=$?
-          # The publisher writes kind only after GitHub accepts the comment.
-          if [ "$publish_exit" -ne 0 ] && ! grep -qxE 'kind=(plan|questions)' "$GITHUB_OUTPUT"; then
-            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
-              --body "Planner failed: the result could not be published. See the workflow run for detail before retrying Plan."
-          fi
-          exit "$publish_exit"
 
       - name: Install gVisor (pinned, checksum-verified)
         if: steps.path.outputs.launcher == 'true'
@@ -670,7 +417,7 @@ jobs:
 
       - name: Set up Node
         if: steps.path.outputs.launcher == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           # No cache: setup-node turns one on by itself when package.json
@@ -706,7 +453,7 @@ jobs:
           fi
           cd "$RUNNER_TEMP"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.19"
+            "@mnaimfaizy/agent-kit@1.0.0-beta.20"
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 

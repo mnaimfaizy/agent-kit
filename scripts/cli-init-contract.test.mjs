@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { findKitPins, parseCaller } from "../cli/src/callers.mjs";
+import { implementNeedsClaudeApp } from "../cli/src/checks/stages.mjs";
 import { main } from "../cli/src/cli.mjs";
 import { RUNTIME_CLIS, runnerFor, systemRunner } from "../cli/src/exec.mjs";
 import { DEPENDABOT_BLOCK, manualSteps, parseAnswer } from "../cli/src/init.mjs";
@@ -53,6 +54,11 @@ const CODEX_PLAN = "v1.0.0-alpha.27";
 const MAPPED = "v1.0.0-alpha.28";
 // Maps Portable skills into the canonical .agents/skills/ (format 3, ADR 0052).
 const CANON = "v1.0.0-alpha.29";
+// Off TAG: an implement reusable on claude-code-action with the Claude GitHub
+// App's token (as before v1.0.0-beta.20), then one on the Launcher.
+const ON_ACTION = "v1.0.0-alpha.30";
+const ON_LAUNCHER = "v1.0.0-alpha.31";
+const IMPLEMENT_REUSABLE = ".github/workflows/agent-implement-reusable.yml";
 const GIT_ID = [
   "-c",
   "user.name=t",
@@ -245,6 +251,27 @@ before(() => {
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "canonical .agents/skills/");
   git(kit, "tag", "-a", CANON, "-m", CANON);
+  git(kit, "checkout", "-q", "-b", "implement-reusable", TAG);
+  writeTree(kit, {
+    [IMPLEMENT_REUSABLE]: [
+      "on: workflow_call",
+      "jobs:",
+      "  implement:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - uses: anthropics/claude-code-action@v1",
+      "        with:",
+      "          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+      "",
+    ].join("\n"),
+  });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "implement on claude-code-action");
+  git(kit, "tag", "-a", ON_ACTION, "-m", ON_ACTION);
+  writeTree(kit, { [IMPLEMENT_REUSABLE]: readRepo(IMPLEMENT_REUSABLE) });
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "implement on the Launcher");
+  git(kit, "tag", "-a", ON_LAUNCHER, "-m", ON_LAUNCHER);
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -961,6 +988,70 @@ describe("init: the review-response flow", () => {
     });
     for (const label of ["agent:review", "agent:address-review"]) {
       assert.equal(lines.filter((l) => l.includes(`label create ${label} `)).length, 1, label);
+    }
+  });
+});
+
+describe("init: the pull request setup step follows the tag's implement", () => {
+  const APP = /apps\/claude/;
+  const ALLOW = /\d\. Allow GitHub Actions to create and approve pull requests/;
+
+  it("on the Launcher: the pull request permission step, and no Claude GitHub App", async () => {
+    const res = await init(makeConsumer(), ["--tag", ON_LAUNCHER, ...FULL.slice(2)]);
+    assert.equal(res.code, 0, res.text);
+    assert.match(res.text, ALLOW);
+    assert.match(res.text, /Settings → Actions → General → Workflow permissions/);
+    assert.match(res.text, new RegExp(`blob/${ON_LAUNCHER}/docs/plan-implement-review\\.md`));
+    assert.doesNotMatch(res.text, APP);
+    // Text only: no command that could also change the default token permission.
+    assert.doesNotMatch(res.text, /actions\/permissions\/workflow/);
+  });
+
+  it("on claude-code-action with the App's token: the Claude GitHub App step", async () => {
+    const res = await init(makeConsumer(), ["--tag", ON_ACTION, ...FULL.slice(2)]);
+    assert.equal(res.code, 0, res.text);
+    assert.match(res.text, /\d\. Install the Claude GitHub App.*claude-code-action/);
+    assert.doesNotMatch(res.text, ALLOW);
+  });
+
+  it("with no implement reusable at the tag: the Claude GitHub App step, the safe side", async () => {
+    const res = await init(makeConsumer());
+    assert.equal(res.code, 0, res.text);
+    assert.match(res.text, APP);
+    assert.doesNotMatch(res.text, ALLOW);
+  });
+
+  it("reads the App from the action step: only one without a github_token of its own uses it", () => {
+    const step = (extra) =>
+      [
+        "    steps:",
+        "      - uses: anthropics/claude-code-action@v1",
+        "        with:",
+        ...extra,
+        "",
+      ].join("\n");
+    assert.equal(implementNeedsClaudeApp(step(["          prompt: x"])), true);
+    assert.equal(
+      implementNeedsClaudeApp(step(["          github_token: ${{ github.token }}"])),
+      false,
+    );
+    assert.equal(implementNeedsClaudeApp(readRepo(IMPLEMENT_REUSABLE)), false);
+    assert.equal(implementNeedsClaudeApp(null), true);
+  });
+
+  it("prints neither for the audit or Review response alone", () => {
+    for (const flows of [["audit"], ["review-response"], ["audit", "review-response"]]) {
+      for (const claudeApp of [true, false]) {
+        const text = manualSteps({
+          flows,
+          tag: TAG,
+          kitRepo: KIT,
+          serverUrl: "https://github.com",
+          claudeApp,
+        }).join("\n");
+        assert.doesNotMatch(text, APP, flows.join());
+        assert.doesNotMatch(text, ALLOW, flows.join());
+      }
     }
   });
 });

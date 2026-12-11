@@ -41,18 +41,18 @@ Full walkthrough, including prerequisites: **[docs/getting-started.md](docs/gett
 **With the CLI** (Node.js 22 or later and `git`), from a clean checkout of your repository:
 
 ```bash
-npx @mnaimfaizy/agent-kit init --tag v1.0.0-beta.19
+npx @mnaimfaizy/agent-kit init --tag v1.0.0-beta.20
 ```
 
 It copies the Kit-owned paths, writes the Caller workflows and a Threat pack skeleton, and prints the secrets, labels and Kill switch steps as `gh` commands for you to run. It writes only local files and commits nothing. See [The CLI](#the-cli).
 
 **By hand**, the short version:
 
-1. **Pick a tag.** Use the latest from [Releases](https://github.com/mnaimfaizy/agent-kit/releases), e.g. `v1.0.0-beta.19`.
+1. **Pick a tag.** Use the latest from [Releases](https://github.com/mnaimfaizy/agent-kit/releases), e.g. `v1.0.0-beta.20`.
 2. **Copy the Kit-owned paths from that same tag** into your repository. The loop reads [`kit-owned-paths.txt`](kit-owned-paths.txt) from the tag, deletes each path, then copies it fresh, so files the kit removes don't linger after an upgrade. Your own skills in `.agents/skills/` and `.claude/skills/` are left alone. The Portable skills land once, in `.agents/skills/`, which Codex, Cursor, Gemini CLI, OpenCode and Antigravity read; for Claude Code, link each one from `.claude/skills/` (`ln -s ../../.agents/skills/<name> .claude/skills/<name>`, [Adopt](docs/adopt.md#copy-kit-owned-paths-from-the-same-tag)).
 
    ```bash
-   TAG=v1.0.0-beta.19
+   TAG=v1.0.0-beta.20
    rm -rf /tmp/agent-kit
    git clone --depth 1 --branch "$TAG" https://github.com/mnaimfaizy/agent-kit.git /tmp/agent-kit &&
    grep -v -e '^#' -e '^$' -e '^format-' /tmp/agent-kit/kit-owned-paths.txt | while read -r src _ dest; do
@@ -101,11 +101,11 @@ Run each with `npx @mnaimfaizy/agent-kit <command>`. `init` and `upgrade` ask be
 | Path                                 | Purpose                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.github/workflows/*-reusable.yml`   | Reusable job bodies. Consumers reference these with `uses:`; never copy them.                                                                                                                                                                                                                                                                                 |
-| `.github/agent-runtime/`             | PreToolUse hooks confining reads to the workspace and the implementer's writes and pushes, plus a git-config check. Copy.                                                                                                                                                                                                                                     |
-| `.github/agent-pipeline/`            | Planner prompt, implementer instructions, draft-PR fallback script. Copy.                                                                                                                                                                                                                                                                                     |
+| `.github/agent-runtime/`             | The trusted scripts that publish each Stage's result, and the read and write confinement hooks, which no workflow of this tag loads. Copy.                                                                                                                                                                                                                    |
+| `.github/agent-pipeline/`            | Planner prompt and implementer instructions. Copy.                                                                                                                                                                                                                                                                                                            |
 | `.github/security-audit/`            | Audit prompt, advisory publisher, PR status comment, optional email notifier. Copy.                                                                                                                                                                                                                                                                           |
 | `.github/agent-review-response/`     | Trusted script of the Review response flow: builds the Work list and brief, validates and pushes the round's commits, replies and resolves. Copy.                                                                                                                                                                                                             |
-| `.github/agent-factory/`             | The Factory's sweep, bundled in one file the `factory-dispatcher` workflow runs: claims queued issues and starts their Stages. The implementer's draft-PR fallback and its Launcher path's `draft-pr` job run the same file. Copy.                                                                                                                            |
+| `.github/agent-factory/`             | The Factory's sweep, bundled in one file the `factory-dispatcher` workflow runs: claims queued issues and starts their Stages. The implementer's `draft-pr` job runs the same file. Copy.                                                                                                                                                                     |
 | `.agents/skills/`                    | **Portable skills**: `code-review`, `security-audit`, `security-finding-triage`, `security-response`, `explainer`, `instruction-drift-audit`, `qa-plan`, `manual-qa`, `plain-prose`, `orchestrate`, `address-pr-review`, `resolve-merge-conflicts`. Each is copied from its source in the tag's `skills/<name>/`; Claude Code reads them through links. Copy. |
 | `kit-owned-paths.txt`                | The list of paths above that you copy from a tag and replace whole on upgrade.                                                                                                                                                                                                                                                                                |
 | `examples/`                          | Caller templates, setup presets, Threat pack skeletons, QA config and Hazard pack templates, an `orchestrate` config, and Pattern guide skeletons to copy and edit.                                                                                                                                                                                           |

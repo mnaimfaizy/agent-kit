@@ -1454,7 +1454,7 @@ every sandbox name: agent-kit-deep-…</pre>
 publish job (needs: launch) downloads them</pre>
 <p>The trusted commit's script reads both as data; none of their text reaches a shell or the log.</p>
 <p class="note">State: <code>Trusted publish job bundle: received as data</code></p>
-<p class="refs">Refs: <code>.github/workflows/agent-implement-reusable.yml:1437-1439</code></p></div>
+<p class="refs">Refs: <code>.github/workflows/agent-implement-reusable.yml:927-929</code></p></div>
 </li>
 <li class="log-beat" data-beat="publish-2">
 <a class="log-go" href="#story" data-go-beat="publish-2"><span class="n">7.2</span> <span class="route">in Trusted publish job</span> <span class="cap">Validate bundle: objects only, ≤20 straight commits, no workflow, symlink, protected path.</span></a>
@@ -1478,7 +1478,7 @@ publish job (needs: launch) downloads them</pre>
   --base-sha &lt;base&gt; --branch &lt;branch&gt; --base-branch &lt;base branch&gt;</pre>
 <p>It pushes with the job token, or the Consumer's App token: in a job where no agent ran.</p>
 <p class="note">State: <code>Trusted publish job push: pushed, or nothing</code></p>
-<p class="refs">Refs: <code>.github/agent-runtime/implement-publish.mjs:4-11</code>, <code>.github/workflows/agent-implement-reusable.yml:1534-1555</code></p></div>
+<p class="refs">Refs: <code>.github/agent-runtime/implement-publish.mjs:4-11</code>, <code>.github/workflows/agent-implement-reusable.yml:1024-1045</code></p></div>
 </li>
 </ol>
 <p class="log-end"><strong>End state:</strong> The branch is pushed by trusted code, or nothing is pushed. Trusted publish job bundle <code>checked</code>; Trusted publish job push <code>pushed, or nothing</code>.</p>
@@ -1900,11 +1900,6 @@ publish job (needs: launch) downloads them</pre>
                   drawn here.
                 </li>
                 <li>
-                  The transitional <code>claude-code-action</code> path (its hooks, bubblewrap and
-                  environment scrub in <code>.github/agent-runtime/</code>) exists and works
-                  differently; it is not this page's subject.
-                </li>
-                <li>
                   The factory-mode build Stage's Snapshot and Outbox are left out, beyond the user
                   note above.
                 </li>
@@ -2018,14 +2013,14 @@ at most MAX_IN_FLIGHT (4) requests in flight</pre>Refs: <code>cli/src/model-prox
 <dd>Refs: <code>cli/src/model-proxy/core.mjs:1-10</code></dd>
 <dd><strong>Model API</strong> <span class="muted">(requests)</span><pre>reached only through the proxy, at the profile's upstream</pre>Refs: <code>cli/src/model-proxy/core.mjs:1-10</code></dd>
 <dt>Trusted publish job <span class="muted">(other job)</span></dt>
-<dd>Refs: <code>.github/agent-runtime/implement-publish.mjs:1-24</code>, <code>.github/workflows/agent-implement-reusable.yml:1437-1439</code></dd>
+<dd>Refs: <code>.github/agent-runtime/implement-publish.mjs:1-24</code>, <code>.github/workflows/agent-implement-reusable.yml:927-929</code></dd>
 <dd><strong>Bundle checks</strong> <span class="muted">(bundle)</span><pre>objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;
 no symlink or submodule; no workflow file; no protected path;
 no path unsafe to check out; local actions and every harness's
 instruction files and config added to the protected paths;
 at most 100 MiB</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:4-11</code>, <code>.github/agent-runtime/implement-publish.mjs:43</code>, <code>.github/agent-runtime/implement-publish.mjs:48-55</code></dd>
 <dd><strong>Push</strong> <span class="muted">(push)</span><pre>only when every check passes, from the trusted commit's script,
-in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:4-11</code>, <code>.github/workflows/agent-implement-reusable.yml:1534-1555</code></dd>
+in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:4-11</code>, <code>.github/workflows/agent-implement-reusable.yml:1024-1045</code></dd>
 </dl>
               <!-- records:end -->
             </div>
@@ -2127,7 +2122,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "rows": 2,
    "refs": [
     ".github/agent-runtime/implement-publish.mjs:1-24",
-    ".github/workflows/agent-implement-reusable.yml:1437-1439"
+    ".github/workflows/agent-implement-reusable.yml:927-929"
    ]
   }
  ],
@@ -3185,7 +3180,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
       }
      ],
      "refs": [
-      ".github/workflows/agent-implement-reusable.yml:1437-1439"
+      ".github/workflows/agent-implement-reusable.yml:927-929"
      ],
      "detail": {
       "shape": "upload-artifact: implement.json, branch.bundle\npublish job (needs: launch) downloads them",
@@ -3225,7 +3220,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       ".github/agent-runtime/implement-publish.mjs:4-11",
-      ".github/workflows/agent-implement-reusable.yml:1534-1555"
+      ".github/workflows/agent-implement-reusable.yml:1024-1045"
      ],
      "detail": {
       "shape": "node .github/agent-runtime/implement-publish.mjs push \\\n  --bundle branch.bundle --result implement.json \\\n  --base-sha \u003cbase> --branch \u003cbranch> --base-branch \u003cbase branch>",
@@ -3473,7 +3468,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "shape": "only when every check passes, from the trusted commit's script,\nin a job where no agent ran; anything else pushes nothing",
    "refs": [
     ".github/agent-runtime/implement-publish.mjs:4-11",
-    ".github/workflows/agent-implement-reusable.yml:1534-1555"
+    ".github/workflows/agent-implement-reusable.yml:1024-1045"
    ]
   }
  },
@@ -3564,7 +3559,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
     "resourceLabel": "cli/src/deep-scan/docker-driver.mjs:85 LABEL",
     "sandboxNamePrefix": "cli/src/deep-scan/docker-driver.mjs:130",
     "publishBundleMaxBytes": ".github/agent-runtime/implement-publish.mjs:43 MAX_BUNDLE_BYTES",
-    "publishBundleMaxCommits": ".github/agent-review-response/review-response.mjs:49 MAX_ROUND_COMMITS"
+    "publishBundleMaxCommits": ".github/agent-review-response/review-response.mjs:53 MAX_ROUND_COMMITS"
   }
 }
     </script>
@@ -3572,7 +3567,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
       {
  "note": "The text each cited file:line must have. node docs/explainers/launcher-sandbox/anchors.mjs checks them.",
  "anchors": {
-  ".github/agent-review-response/review-response.mjs:49": {
+  ".github/agent-review-response/review-response.mjs:53": {
    "file": ".github/agent-review-response/review-response.mjs",
    "start": "export const MAX_ROUND_COMMITS = MAX_FINDINGS;"
   },
@@ -3595,15 +3590,15 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "start": "/** Refused beside ADR 0005's protected and workflow paths. */",
    "end": "const HARNESS_NAMES = new Set("
   },
-  ".github/workflows/agent-implement-reusable.yml:1437-1439": {
-   "file": ".github/workflows/agent-implement-reusable.yml",
-   "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
-   "end": "# the job token or the App's. Anything it refuses leaves nothing pushed."
-  },
-  ".github/workflows/agent-implement-reusable.yml:1534-1555": {
+  ".github/workflows/agent-implement-reusable.yml:1024-1045": {
    "file": ".github/workflows/agent-implement-reusable.yml",
    "start": "- name: Validate the bundle and push the branch",
    "end": "--base-sha \"$BASE_SHA\" --branch \"$BRANCH\" --base-branch \"$BASE\""
+  },
+  ".github/workflows/agent-implement-reusable.yml:927-929": {
+   "file": ".github/workflows/agent-implement-reusable.yml",
+   "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
+   "end": "# the job token or the App's. Anything it refuses leaves nothing pushed."
   },
   "cli/src/deep-scan/credential.mjs:54-56": {
    "file": "cli/src/deep-scan/credential.mjs",

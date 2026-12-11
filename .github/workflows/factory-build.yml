@@ -46,7 +46,6 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-      id-token: write
       actions: write
       packages: read
     uses: ./.github/workflows/agent-implement-reusable.yml
@@ -161,7 +160,7 @@ jobs:
         continue-on-error: true
         run: |
           npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.19"
+            "@mnaimfaizy/agent-kit@1.0.0-beta.20"
       - name: Write the Run Record
         env:
           GH_TOKEN: ${{ github.token }}

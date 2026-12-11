@@ -75,7 +75,7 @@ export const DATA = {
       role: "other job",
       kind: "outside",
       rows: 2,
-      refs: [`${IP}:1-24`, `${WF}:1437-1439`],
+      refs: [`${IP}:1-24`, `${WF}:927-929`],
     },
   ],
   edges: [
@@ -707,7 +707,7 @@ export const DATA = {
           msg: "artifacts",
           caption: "Result and bundle handed to a job where no agent ran.",
           delta: [{ zone: "publish", key: "bundle", value: "received as data" }],
-          refs: [`${WF}:1437-1439`],
+          refs: [`${WF}:927-929`],
           detail: {
             shape:
               "upload-artifact: implement.json, branch.bundle\npublish job (needs: launch) downloads them",
@@ -733,7 +733,7 @@ export const DATA = {
           outcome: "ok",
           caption: "Push only if every check passes; else nothing is pushed.",
           delta: [{ zone: "publish", key: "push", value: "pushed, or nothing" }],
-          refs: [`${IP}:4-11`, `${WF}:1534-1555`],
+          refs: [`${IP}:4-11`, `${WF}:1024-1045`],
           detail: {
             shape:
               "node .github/agent-runtime/implement-publish.mjs push \\\n  --bundle branch.bundle --result implement.json \\\n  --base-sha <base> --branch <branch> --base-branch <base branch>",
@@ -921,7 +921,7 @@ export const DATA = {
       title: "Push",
       shape:
         "only when every check passes, from the trusted commit's script,\nin a job where no agent ran; anything else pushes nothing",
-      refs: [`${IP}:4-11`, `${WF}:1534-1555`],
+      refs: [`${IP}:4-11`, `${WF}:1024-1045`],
     },
   },
   sandbox: {
@@ -1009,6 +1009,6 @@ export const MANIFEST = {
     sandboxNamePrefix: "cli/src/deep-scan/docker-driver.mjs:130",
     publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:43 MAX_BUNDLE_BYTES",
     publishBundleMaxCommits:
-      ".github/agent-review-response/review-response.mjs:49 MAX_ROUND_COMMITS",
+      ".github/agent-review-response/review-response.mjs:53 MAX_ROUND_COMMITS",
   },
 };

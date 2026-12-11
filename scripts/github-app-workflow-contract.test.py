@@ -4,7 +4,6 @@ for the implement push and pull request and the Review response push alone.
 """
 
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -22,7 +21,10 @@ FLOWS = (IMPLEMENT, RESPONSE)
 ACTION = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
 CHECK = "Check the GitHub App settings"
 MINT = "Mint the GitHub App token"
-PUSH = {IMPLEMENT: "Validate the bundle and push the branch", RESPONSE: "Validate and push the round's commits"}
+PUSH = {
+    IMPLEMENT: "Validate the bundle and push the branch",
+    RESPONSE: "Validate and push the round's commits (Launcher)",
+}
 TOKEN = "${{ steps.app-token.outputs.token }}"
 OR_JOB_TOKEN = "${{ steps.app-token.outputs.token || github.token }}"
 JOB_TOKEN = "${{ github.token }}"
@@ -161,22 +163,9 @@ def test_the_implement_app_token_pushes_and_opens_the_pull_request_alone() -> No
 
 def test_the_review_response_app_token_pushes_alone() -> None:
     workflow = load(RESPONSE)
-    launcher_push = "Validate and push the round's commits (Launcher)"
-    assert holders(workflow, "steps.app-token.outputs") == [
-        ("publish", PUSH[RESPONSE]),
-        ("publish", launcher_push),
-    ]
-    # On the Launcher path the trusted script makes the one push, with the App's token.
-    assert step(workflow["jobs"]["publish"], launcher_push)["env"]["GH_TOKEN"] == OR_JOB_TOKEN
-    push = step(workflow["jobs"]["publish"], PUSH[RESPONSE])
-    assert push["env"]["GH_TOKEN"] == JOB_TOKEN
-    assert push["env"]["PUSH_TOKEN"] == OR_JOB_TOKEN
-    # The push alone authenticates with it; the fetch before it does not.
-    calls = re.findall(r'^\s*(?:if ! )?(?:GH_TOKEN="\$PUSH_TOKEN" )?with_token \w+', push["run"], re.MULTILINE)
-    assert [c.strip().removeprefix("if ! ") for c in calls] == [
-        "with_token fetch",
-        'GH_TOKEN="$PUSH_TOKEN" with_token push',
-    ]
+    assert holders(workflow, "steps.app-token.outputs") == [("publish", PUSH[RESPONSE])]
+    # The trusted script makes the one push, with the App's token.
+    assert step(workflow["jobs"]["publish"], PUSH[RESPONSE])["env"]["GH_TOKEN"] == OR_JOB_TOKEN
 
 
 def test_a_review_response_mint_that_fails_says_so_on_the_pull_request() -> None:
@@ -215,14 +204,6 @@ def test_an_implement_mint_that_fails_is_named_in_the_report(results: dict, outc
     done = run_script('gh() { echo "$@" >&2; }\n' + report["run"], env | results)
     assert done.returncode == 0, done.stderr
     assert outcome in done.stderr
-
-
-def test_the_action_implementer_says_app_id_is_ignored() -> None:
-    note = step(load(IMPLEMENT)["jobs"]["implement"], "Say the GitHub App goes unused here")
-    assert note["if"] == "inputs.app_id != ''"
-    done = run_script(note["run"], {})
-    assert done.returncode == 0, done.stderr
-    assert "app_id is ignored" in done.stdout and "claude-code-action" in done.stdout
 
 
 @pytest.mark.parametrize(

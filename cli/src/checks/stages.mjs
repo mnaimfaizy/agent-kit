@@ -660,6 +660,17 @@ export function actionUsesClaudeApp(text) {
 }
 
 /**
+ * Whether a tag's implement reusable workflow runs on claude-code-action with
+ * the Claude GitHub App's token, as tags before v1.0.0-beta.20 do. A workflow
+ * that cannot be read is assumed to, the safe side for an old tag.
+ * @param {string | null | undefined} text the tag's agent-implement-reusable.yml
+ */
+export function implementNeedsClaudeApp(text) {
+  if (text === null || text === undefined) return true;
+  return ACTION_STEP.test(text) && actionUsesClaudeApp(text);
+}
+
+/**
  * Which Stage jobs run on claude-code-action, by `<path>:<job>`: those on
  * claude-code, or on a harness doctor cannot resolve, whose workflow at the
  * pinned tag has an action step. What cannot be read is assumed to. A

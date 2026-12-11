@@ -107,7 +107,7 @@ No QA agent exists ([qa](qa.md)): the QA reusable declares QA and runs no agent,
 
 ## Known limits of this slice
 
-- **A Factory run needs the Factory's own release.** The reusables install the published `@mnaimfaizy/agent-kit@1.0.0-beta.19`, whose `agent-kit stage` takes `--usage`, so tokens are recorded. A reusable pinned at an earlier tag stops at the Launcher's usage error. Non-factory runs pass no new flag and are unchanged. Inside Agent-kit's own repository, runs of the trusted commit's CLI see the flag at once.
+- **A Factory run needs the Factory's own release.** The reusables install the published `@mnaimfaizy/agent-kit@1.0.0-beta.20`, whose `agent-kit stage` takes `--usage`, so tokens are recorded. A reusable pinned at an earlier tag stops at the Launcher's usage error. Non-factory runs pass no new flag and are unchanged. Inside Agent-kit's own repository, runs of the trusted commit's CLI see the flag at once.
 - The Daily cap sums `tokens` today ([the Daily cap](budget.md)); Run Records and `factory report` read them too.
 - A Stage that ends before its trusted step runs leaves no release comment; its Claim expires and counts as an Attempt, as before.
 - A Task size raise is read from the latest answered request that follows the plan; a person who wants to raise it writes the answer `size: m` or `size: l`, or the number of an option that says so, to a request the Factory posted.

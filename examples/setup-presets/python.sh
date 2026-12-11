@@ -8,14 +8,12 @@
 # setup_registries: pypi.org files.pythonhosted.org
 # setup_paths: /root/.local/lib
 #
-# Through the Launcher (codex, gemini) the script runs in a setup container of
-# sandbox_image, and reaches setup_registries alone; the implementer and
+# The script runs in a setup container of sandbox_image, and reaches
+# setup_registries alone; the implementer and
 # verify_commands then run with no network in a fresh container that takes the
 # workspace and setup_paths alone (ADR 0047). So packages go to the user site,
 # /root/.local/lib, which setup_paths carries; ~/.local/bin is not carried, so
-# run tools as modules: `python -m pytest`, not `pytest`. On the
-# claude-code-action path it runs on the runner, with the runner's own Python,
-# and the inputs above are not used.
+# run tools as modules: `python -m pytest`, not `pytest`.
 set -euo pipefail
 
 # Dependencies. Swap in your own installer (uv sync, poetry install, ...).

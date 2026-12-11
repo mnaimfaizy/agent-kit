@@ -6,23 +6,23 @@ For `agent-kit stage` workspaces, the Launcher excludes the branch's `.agents/sk
 
 ## Which harness runs each Stage
 
-A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`cli/harnesses.json`](#harnessesjson)); its workflow refuses any other. A security Stage also refuses a wired harness below [`tried`](#support-levels), except in a Proving run. Every harness but `claude-code` runs through Agent-kit's Launcher ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)); `claude-code` runs on `claude-code-action`, except on the Deep scan, the static security audit, in the kit's own repository and in the Factory's review Stage, where it runs through the Launcher too. Each Stage links to its Launcher path; [Cursor CLI](#cursor-cli) runs there in a weaker form of the Guards.
+A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`cli/harnesses.json`](#harnessesjson)); its workflow refuses any other. A security Stage also refuses a wired harness below [`tried`](#support-levels), except in a Proving run. Every harness runs through Agent-kit's Launcher ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)). Each Stage links to its Launcher path; [Cursor CLI](#cursor-cli) runs there in a weaker form of the Guards.
 
 <!-- generated:stage-harnesses -->
 
-| Stage                                                                      | Runs on                                                       | Through the Launcher                          | On `claude-code-action` |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------- | ----------------------- |
-| [Deep scan](security-audit.md#deep-mode)                                   | `claude-code`, `codex`, `gemini`, `antigravity` or `opencode` | every one                                     | none                    |
-| [static security audit](security-audit.md#the-audit-through-the-launcher)  | `claude-code`, `codex`, `gemini` or `antigravity`             | every one                                     | none                    |
-| [review](plan-implement-review.md#the-review-through-the-launcher)         | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
-| [plan](plan-implement-review.md#the-plan-through-the-launcher)             | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
-| [implement](plan-implement-review.md#the-implementer-through-the-launcher) | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | `codex`, `gemini`, `antigravity` and `cursor` | `claude-code`           |
-| [Review response](review-response.md#the-responder-through-the-launcher)   | `claude-code`, `codex`, `gemini` or `antigravity`             | `codex`, `gemini` and `antigravity`           | `claude-code`           |
-| [resolve](resolve-conflicts.md#the-resolver-through-the-launcher)          | `claude-code`, `codex`, `gemini` or `antigravity`             | every one                                     | none                    |
+| Stage                                                                      | Runs on                                                       | Through the Launcher |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------- |
+| [Deep scan](security-audit.md#deep-mode)                                   | `claude-code`, `codex`, `gemini`, `antigravity` or `opencode` | every one            |
+| [static security audit](security-audit.md#the-audit-through-the-launcher)  | `claude-code`, `codex`, `gemini` or `antigravity`             | every one            |
+| [review](plan-implement-review.md#the-review-through-the-launcher)         | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | every one            |
+| [plan](plan-implement-review.md#the-plan-through-the-launcher)             | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | every one            |
+| [implement](plan-implement-review.md#the-implementer-through-the-launcher) | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | every one            |
+| [Review response](review-response.md#the-responder-through-the-launcher)   | `claude-code`, `codex`, `gemini` or `antigravity`             | every one            |
+| [resolve](resolve-conflicts.md#the-resolver-through-the-launcher)          | `claude-code`, `codex`, `gemini` or `antigravity`             | every one            |
 
 <!-- /generated:stage-harnesses -->
 
-In the Factory (`factory: true`), review runs only on the Launcher. The Factory's review runs `claude-code` on the Launcher in every repository (its Support Level is `verified`: [ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md)), so the table's `claude-code-action` column holds for review only outside the Factory; a harness with no Launcher path for review is refused before the agent starts. The Factory's security audit reads its harness from `AGENT_KIT_FACTORY_SECURITY_HARNESS` alone on both engines, not from the shared harness variables, and both engines default it to `claude-code`. A harness below `tried` for the static security audit is refused before the agent starts.
+In the Factory (`factory: true`), a harness not wired for review is refused before the agent starts. The Factory's security audit reads its harness from `AGENT_KIT_FACTORY_SECURITY_HARNESS` alone on both engines, not from the shared harness variables, and both engines default it to `claude-code`. A harness below `tried` for the static security audit is refused before the agent starts.
 
 ## Support Levels
 
@@ -54,11 +54,11 @@ Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the 
 
 - **The Deep scan** is refused on a pair below `tried`, before anything runs, unless the run is a Proving run. Every run prints the harness, its Support Level and whether it is a Proving run, and in GitHub Actions writes that line to the run summary. The [Deep scan workflow](security-audit.md#deep-scan-in-ci) never makes a Proving run, so while its pair is below `tried` its scan is refused.
 - **The static security audit** is a security Stage too. On the [Launcher](security-audit.md#the-audit-through-the-launcher), which every harness runs it through, it is refused on a pair below `tried`, before any sandbox starts, unless the run is a Proving run.
-- **Plan, implement, review, Review response and resolve** run at `documented`, with a warning in the run summary, whether on `claude-code-action` or on the Launcher ([which harness runs each Stage](#which-harness-runs-each-stage)). On `cursor` they run in [a weaker form of the key and network Guards](#cursor-cli).
+- **Plan, implement, review, Review response and resolve** run on any pair, a `documented` one with a warning in the run summary ([which harness runs each Stage](#which-harness-runs-each-stage)). On `cursor` they run in [a weaker form of the key and network Guards](#cursor-cli).
 
 ### Proving runs
 
-A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The workflows that pass it are the security audit's, the review's, the plan's, the implement's and the Review response's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit, review, plan, implement and Review response run with the CLI from the trusted commit, and run Claude Code through the Launcher there. Review, plan, implement and Review response are not security Stages, so there the flag only marks the run. On your own machine, the run on an unproven pair is at your own risk.
+A **Proving run** is how a pair below `tried` gets its first run of a security Stage: `agent-kit deep-scan --proving-run`, or `agent-kit stage audit --proving-run` for the static security audit. It relaxes only the Support Level rule; every other check and Guard holds. No reusable workflow takes it as an input, so no Caller can set it. The workflows that pass it are the security audit's, the review's, the plan's, the implement's and the Review response's, and only in the kit's own repository (`github.repository` is `mnaimfaizy/agent-kit`), whose dogfood audit, review, plan, implement and Review response run with the CLI from the trusted commit. Review, plan, implement and Review response are not security Stages, so there the flag only marks the run. On your own machine, the run on an unproven pair is at your own risk.
 
 ## Effort
 

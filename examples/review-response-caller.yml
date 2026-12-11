@@ -40,7 +40,7 @@ jobs:
         github.event.label.name == 'agent:address-review' &&
         github.event.pull_request.head.repo.full_name == github.repository) ||
       github.event_name == 'workflow_dispatch'
-    uses: mnaimfaizy/agent-kit/.github/workflows/agent-review-response-reusable.yml@v1.0.0-beta.19
+    uses: mnaimfaizy/agent-kit/.github/workflows/agent-review-response-reusable.yml@v1.0.0-beta.20
     with:
       kill_switch: ${{ vars.AGENT_KIT_REVIEW_RESPONSE_ENABLED != 'true' }}
       # Exactly `auto` accepts the review handoff's dispatch; unset is manual.
@@ -75,9 +75,9 @@ jobs:
       #   set -e
       #   npx prettier --write --log-level warn .
       # setup_commands installs your toolchain and dependencies before the
-      # agent runs, with npm, pnpm and Yarn 2+ install scripts always off. On
-      # the Launcher's path it runs in a setup container of its own, in
-      # sandbox_image, and reaches only the hosts setup_registries names, one
+      # agent runs, with npm, pnpm and Yarn 2+ install scripts always off. It
+      # runs in a setup container of its own, in sandbox_image, and reaches
+      # only the hosts setup_registries names, one
       # per line (none: no network). The agent and your checks then run with
       # no network in a fresh container that takes only the workspace, with
       # the dependency folders setup left in it, and the absolute paths
@@ -90,8 +90,7 @@ jobs:
       # alone; empty is the kit's image, with Node.js and Python 3. The
       # toolchain in it is not pinned by the kit: name the version you need in
       # sandbox_image. A service goes into that image too: the sandbox has no
-      # Docker. On the claude-code-action path setup_commands runs on the
-      # runner and the others are not used. A preset in
+      # Docker. A preset in
       # examples/setup-presets/ (python.sh, node.sh, mixed.sh) is these
       # values, which `agent-kit init --preset` writes; copy one into the
       # block and edit it:

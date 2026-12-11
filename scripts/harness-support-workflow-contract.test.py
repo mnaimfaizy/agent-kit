@@ -29,12 +29,14 @@ STAGES = {
     "security-audit-reusable.yml": ("security-audit", "SECURITY_AUDIT"),
     "deep-scan-reusable.yml": ("deep-scan", "DEEP_SCAN"),
 }
-# The workflows whose own check step writes the run summary. The security
-# Stages' summaries are written by the CLI: `agent-kit deep-scan` and
-# `agent-kit stage audit` (cli-deep-scan-support.test.mjs). So is the resolve
-# Stage's, which only ever runs through the Launcher.
-CLI_SUMMARY = ("deep-scan", "security-audit", "resolve")
-SUMMARY_STAGES = [name for name, (stage, _) in STAGES.items() if stage not in CLI_SUMMARY]
+# The Stages whose check step chooses the Launcher. The resolve Stage's has no
+# choice to make: it only ever runs through the Launcher. Their run summaries,
+# and the security Stages', are written by the CLI: `agent-kit stage` and
+# `agent-kit deep-scan` (cli-stage-*.test.mjs, cli-deep-scan-support.test.mjs).
+LAUNCHER_STAGES = [
+    name for name, (stage, _) in STAGES.items() if stage not in ("deep-scan", "security-audit", "resolve")
+]
+RESOLVE = "agent-resolve-conflicts-reusable.yml"
 AUDIT = "security-audit-reusable.yml"
 
 
@@ -146,17 +148,22 @@ def test_the_agent_gets_the_checked_effort_never_the_raw_input() -> None:
     assert launcher["env"]["EFFORT"] == "${{ steps.settings.outputs.effort }}"
 
 
-def test_stages_run_at_documented_with_a_warning_in_the_run_summary() -> None:
-    for name in SUMMARY_STAGES:
-        stage, _ = STAGES[name]
-        level = CLAUDE["supportLevels"][stage]["level"]
+def test_claude_code_takes_the_launcher_in_every_repository() -> None:
+    # claude-code-action left these Stages (ADR 0028): a Consumer's run takes the
+    # Launcher as the kit's own does.
+    for name in LAUNCHER_STAGES:
+        for own_repository in (False, True):
+            r, outputs, _ = run_check(name, own_repository=own_repository)
+            assert r.returncode == 0, (name, r.stdout, r.stderr)
+            assert outputs["launcher"] == "true", (name, own_repository, outputs)
+
+
+def test_the_check_step_leaves_the_support_level_to_the_launcher() -> None:
+    for name in (*LAUNCHER_STAGES, RESOLVE):
         r, _, summary = run_check(name)
         assert r.returncode == 0, (name, r.stdout, r.stderr)
-        assert f"Harness: `claude-code` · Support Level: `{level}` · Proving run: no" in summary, (name, summary)
-        warned = "> [!WARNING]" in summary and "::warning title=Support Level documented::" in r.stdout
-        assert warned == (level == "documented"), (name, summary, r.stdout)
-        # The step holds the level harnesses.json does: raising a cell means raising it here.
-        assert f"level={level}\n" in check_step(name)["run"], name
+        assert summary == "", (name, summary)
+        assert "level=" not in check_step(name)["run"], name
 
 
 def test_the_audits_check_holds_the_levels_harnesses_json_does() -> None:

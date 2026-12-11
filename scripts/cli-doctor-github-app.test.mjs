@@ -56,6 +56,20 @@ const REUSABLES = [
   "agent-resolve-conflicts-reusable.yml",
 ];
 
+// A tag released before v1.0.0-beta.20 (#843): each agent Stage had a
+// claude-code-action step, and only the implement Stage's took the Claude GitHub
+// App's token.
+const withActionStep = (file, text) => {
+  if (!file.startsWith("agent-")) return text;
+  const input = file.startsWith("agent-implement") ? "prompt: x" : "github_token: x";
+  const job = ["  action:", "    runs-on: ubuntu-latest", "    steps:"];
+  job.push("      - uses: anthropics/claude-code-action@v1", "        with:", `          ${input}`);
+  return `${text.trimEnd()}\n\n${job.join("\n")}\n`;
+};
+
+// The first tag with no claude-code-action step.
+const NO_ACTION_TAG = "v1.0.0-beta.20";
+
 let tmp;
 let kitUrl;
 let consumers = 0;
@@ -66,9 +80,12 @@ before(() => {
   const kit = join(tmp, "kit");
   mkdirSync(kit);
   git(kit, "init", "-q");
-  const workflows = (edit) =>
+  const workflows = (edit, tagged = withActionStep) =>
     Object.fromEntries(
-      REUSABLES.map((f) => [`.github/workflows/${f}`, edit(readRepo(".github/workflows", f))]),
+      REUSABLES.map((f) => [
+        `.github/workflows/${f}`,
+        edit(tagged(f, readRepo(".github/workflows", f))),
+      ]),
     );
   writeTree(kit, {
     "kit-owned-paths.txt": ".github/agent-runtime/\n",
@@ -87,6 +104,16 @@ before(() => {
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "the App");
   git(kit, "tag", "-a", TAG, "-m", TAG);
+  writeTree(
+    kit,
+    workflows(
+      (text) => text,
+      (_, text) => text,
+    ),
+  );
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "no action");
+  git(kit, "tag", "-a", NO_ACTION_TAG, "-m", NO_ACTION_TAG);
   kitUrl = pathToFileURL(kit).href;
 });
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -573,6 +600,27 @@ describe("claude-app: only a Stage that takes the Claude App's token needs it", 
       ),
     };
     assert.equal(doctor({ callers }).check("claude-app").status, "fail");
+  });
+});
+
+describe("a tag whose agent Stages have no claude-code-action step (#843)", () => {
+  const callers = {
+    "agent.yml": caller({
+      jobs: ["plan", "implement", "review", "review-response"],
+      tag: NO_ACTION_TAG,
+    }),
+  };
+
+  it("asks claude-code Callers for no Claude GitHub App", () => {
+    const r = doctor({ callers }).check("claude-app");
+    assert.equal(r.status, "skip", text(r));
+    assert.match(r.summary, /No Stage runs on claude-code-action/);
+  });
+
+  it("reads no job of theirs as one on claude-code-action", () => {
+    const { check } = doctor({ ...APP, callers });
+    assert.doesNotMatch(text(check("github-app")), /claude-code-action/);
+    assert.doesNotMatch(text(check("ci-workflow")), /claude-code-action/);
   });
 });
 

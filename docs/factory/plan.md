@@ -5,7 +5,7 @@ The plan Stage turns a claimed `factory:planning` task into a **Verified plan** 
 ## How a plan is made
 
 1. The Dispatcher claims the task, moves it to `factory:planning` and starts the `factory-plan` Caller with `issue`, `attempt` and `claim`.
-2. The Caller wraps today's plan reusable, `agent-plan-reusable.yml`, with `factory: true`. The planner runs in a Launcher sandbox that holds no GitHub token (the same Launcher path as [every other harness](../harnesses.md#which-harness-runs-each-stage); `factory: true` puts `claude-code` on it too). It writes its plan, and a Plan header as one fenced `agent-kit-plan` block of JSON, to the Stage result.
+2. The Caller wraps today's plan reusable, `agent-plan-reusable.yml`, with `factory: true`. The planner runs in a Launcher sandbox that holds no GitHub token (the same [Launcher path](../harnesses.md#which-harness-runs-each-stage) as every other run). It writes its plan, and a Plan header as one fenced `agent-kit-plan` block of JSON, to the Stage result.
 3. The publish job, where no agent ran, runs the Kit-owned step, `node .github/agent-factory/sweep.mjs plan-publish`: the same bundle as the sweep. It checks the header, applies the risk rules, and posts the comment itself, as `github-actions[bot]`.
 4. The next sweep reads the comment. A valid plan moves the task to `factory:planned`, and the Claim is released by editing its marker with `released=done`.
 

@@ -182,7 +182,7 @@ def test_a_non_factory_brief_is_byte_for_byte_what_it_was() -> None:
 
 
 def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.CompletedProcess:
-    """The `Choose how the planner runs` script, in a repository holding `files`, for a Consumer's claude-code."""
+    """The `Choose how the planner runs` script, in a repository holding `files`."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for name, text in files.items():
@@ -200,7 +200,6 @@ def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.Comple
         env = {
             **os.environ,
             "LAUNCHER": "true",
-            "HARNESS": "claude-code",
             "FACTORY": factory,
             "GITHUB_OUTPUT": str(out),
             "GITHUB_STEP_SUMMARY": str(root / "summary.md"),
@@ -215,14 +214,14 @@ def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.Comple
         return r
 
 
-def test_a_factory_consumer_on_claude_code_stays_on_the_launcher_and_needs_the_kit_owned_step() -> None:
+def test_a_factory_run_needs_the_kit_owned_step() -> None:
     both = {".github/agent-runtime/plan-comment.mjs": "//", ".github/agent-factory/sweep.mjs": "//"}
     r = run_choice_factory("true", both)
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.launcher == "launcher=true"
-    # Without the factory input, a repository with no plan Stage in its CLI falls back, as before.
-    r = run_choice_factory("false", both)
-    assert r.returncode == 0 and r.launcher == "launcher=false"
+    # Without the factory input the step needs no Factory file.
+    r = run_choice_factory("false", {".github/agent-runtime/plan-comment.mjs": "//"})
+    assert r.returncode == 0 and r.launcher == "launcher=true", r.stdout + r.stderr
     # With it, a copy of the bundle without its publish step fails before the agent starts.
     r = run_choice_factory("true", {".github/agent-runtime/plan-comment.mjs": "//"})
     assert r.returncode == 1 and "sweep.mjs is missing" in r.stdout

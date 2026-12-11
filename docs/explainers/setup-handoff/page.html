@@ -46,16 +46,11 @@
           <code>verify_commands: npm test</code>.
         </p>
         <p class="scope-note">
-          <strong>Where this applies.</strong> On the implement Stage, <code>claude-code</code> runs
-          on the Launcher only in Agent-kit's own repository and in the Factory's build Stage; in
-          any other repository it runs on <code>claude-code-action</code>, and none of this page
-          applies there. <code>codex</code>, <code>gemini</code>, <code>antigravity</code> and
-          <code>cursor</code> always run the Launcher. So the example is Claude Code in Agent-kit's
-          own repository, on the same Launcher path every other harness takes
-          (<code>.github/workflows/agent-implement-reusable.yml:256-261</code>,
-          <code>.github/workflows/agent-implement-reusable.yml:457-468</code>,
-          <code>.github/workflows/agent-implement-reusable.yml:5-17</code>,
-          <code>.github/workflows/agent-implement-reusable.yml:32-35</code>).
+          <strong>Where this applies.</strong> On the implement Stage every harness runs on the
+          Launcher, <code>claude-code</code> included, in every repository. So the example is Claude
+          Code, on the same path every other harness takes
+          (<code>.github/workflows/agent-implement-reusable.yml:242-244</code>,
+          <code>.github/workflows/agent-implement-reusable.yml:3-9</code>).
         </p>
         <p class="zoom-note">
           A zoom into the setup chapter of
@@ -675,12 +670,6 @@
                   <code>cli/src/stage/review-response.mjs:73</code>).
                 </li>
                 <li>ADR 0047 was decided on 2026-12-03 and amends the Setup point of ADR 0025.</li>
-                <li>
-                  Not the <code>claude-code-action</code> path: there
-                  <code>setup_commands</code> run on the runner, and none of this applies
-                  (<code>.github/workflows/agent-implement-reusable.yml:91</code>,
-                  <code>.github/workflows/agent-review-response-reusable.yml:95</code>).
-                </li>
                 <li>
                   Not the Deep scan: its setup phase runs in the scan's own container, and ADR 0047
                   does not cover it (<code>cli/src/deep-scan/lifecycle.mjs:293-296</code>).
