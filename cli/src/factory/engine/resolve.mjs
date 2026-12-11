@@ -125,11 +125,11 @@ export function createResolveStage({ commands, step, release, onHead }) {
     };
     const cancelled = () => ({ outcome: "cancelled" });
     /** The note of a run that pushed nothing: the Decision Request, or one failed Attempt. */
-    const note = (body) =>
+    const note = (base64) =>
       step(commands.resolveFailed, ctx, [
         ...issueArgs,
         ...claimArgs,
-        ...(body ? ["--note", body] : []),
+        ...(base64 ? ["--note", base64] : []),
       ]);
 
     const settings = resolveStageSettings(ctx.env);
