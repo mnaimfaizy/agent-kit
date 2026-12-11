@@ -115,6 +115,26 @@ on:
         required: false
         type: string
         default: ""
+      setup_minutes:
+        description: "The setup wall clock in minutes: image to agent step (stage review --setup-minutes). With scan_minutes, at most 100 in all, under the job's 130-minute timeout."
+        required: false
+        type: number
+        default: 10
+      scan_minutes:
+        description: "The scan wall clock in minutes: the agent step (stage review --scan-minutes). Ignored with `factory`, where `factory_flags` carries it."
+        required: false
+        type: number
+        default: 30
+      max_turns:
+        description: "Claude Code's or Gemini CLI's turn limit (stage review --max-turns). Codex CLI, Antigravity CLI and Cursor have none, and ignore it. Ignored with `factory`, where `factory_flags` carries it."
+        required: false
+        type: number
+        default: 120
+      max_tokens:
+        description: "The model proxy's token cap for the run, input, output and cache tokens counted (stage review --max-tokens). Ignored with `factory`, where `factory_flags` carries it."
+        required: false
+        type: number
+        default: 10000000
       response_mode:
         description: "Callers pass `vars.AGENT_KIT_REVIEW_RESPONSE_MODE`. Exactly `auto` hands a finished review that left findings to the Review response flow (the Handoff), at most two rounds per pull request. Anything else, or empty, is manual: nothing is handed off."
         required: false
@@ -183,9 +203,11 @@ jobs:
   review:
     if: ${{ !inputs.kill_switch }}
     runs-on: ubuntu-latest
-    # The Launcher's limits alone are 10 minutes of setup and 30 of review, and
-    # the gVisor and CLI installs need room around them.
-    timeout-minutes: 70
+    # The Launcher's limits (setup_minutes + scan_minutes, at most 100: the
+    # limits step holds them there) and the gVisor and CLI installs around
+    # them. Expressions have no arithmetic, so the timeout cannot follow the
+    # inputs: the inputs are held under it instead.
+    timeout-minutes: 130
     # The reviewer reads pull request code: it can comment, never start a run.
     # The reviewer holds no token, and the job's own only posts the status
     # comment here.
@@ -350,6 +372,38 @@ jobs:
             echo "harness=$harness"
             echo "launcher=$launcher"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Check the Launcher's limits
+        # They reach the Launcher's command line: only positive numbers, and
+        # the two clocks together under the job's timeout. Before any install.
+        env:
+          SETUP_MINUTES: ${{ inputs.setup_minutes }}
+          SCAN_MINUTES: ${{ inputs.scan_minutes }}
+          MAX_TURNS: ${{ inputs.max_turns }}
+          MAX_TOKENS: ${{ inputs.max_tokens }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The job's timeout-minutes (130) less the time the installs, the
+          # diff and the threads need.
+          MAX_PHASE_MINUTES=100
+          for name in SETUP_MINUTES SCAN_MINUTES; do
+            value="${!name}"
+            if ! [[ "$value" =~ ^[0-9]+(\.[0-9]+)?$ ]] || ! awk -v v="$value" 'BEGIN { exit !(v > 0) }'; then
+              echo "::error title=Invalid limit input::$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]') must be a positive number of minutes."
+              exit 1
+            fi
+          done
+          for name in MAX_TURNS MAX_TOKENS; do
+            if ! [[ "${!name}" =~ ^0*[1-9][0-9]*$ ]]; then
+              echo "::error title=Invalid limit input::$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]') must be a positive whole number."
+              exit 1
+            fi
+          done
+          if ! awk -v a="$SETUP_MINUTES" -v b="$SCAN_MINUTES" -v m="$MAX_PHASE_MINUTES" 'BEGIN { exit !(a + b <= m) }'; then
+            echo "::error title=Limits past the job timeout::setup_minutes + scan_minutes must be at most ${MAX_PHASE_MINUTES}, so the job's timeout-minutes (130) stays above the phase limits."
+            exit 1
+          fi
 
       - name: Gate
         id: gate
@@ -907,6 +961,11 @@ jobs:
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
           FACTORY: ${{ inputs.factory }}
           FACTORY_FLAGS: ${{ inputs.factory_flags }}
+          # Checked in the limits step: positive numbers only.
+          SETUP_MINUTES: ${{ inputs.setup_minutes }}
+          SCAN_MINUTES: ${{ inputs.scan_minutes }}
+          MAX_TURNS: ${{ inputs.max_turns }}
+          MAX_TOKENS: ${{ inputs.max_tokens }}
         shell: bash
         run: |
           set -euo pipefail
@@ -936,6 +995,7 @@ jobs:
           # An empty effort leaves --effort off, so the harness's default applies.
           if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          args+=(--setup-minutes "$SETUP_MINUTES")
           # The Factory's limits, from the Caller's trusted step, only as the three
           # flags with whole numbers: nothing else reaches the Launcher.
           if [ "${FACTORY:-false}" = true ]; then
@@ -946,6 +1006,8 @@ jobs:
             fi
             read -r -a limit_flags <<< "$FACTORY_FLAGS"
             args+=("${limit_flags[@]}" --usage "$OUT/usage.json")
+          else
+            args+=(--scan-minutes "$SCAN_MINUTES" --max-turns "$MAX_TURNS" --max-tokens "$MAX_TOKENS")
           fi
           set +e
           "$AGENT_KIT" stage review "${args[@]}"
