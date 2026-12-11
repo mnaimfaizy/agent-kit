@@ -196,7 +196,7 @@ function readParentSpec(ctx) {
   return claimsOf({ comments }, engine).length === 0 ? parent : null;
 }
 
-/** Ported from agent-plan-reusable.yml. Every `<` of the spec is escaped, so it cannot close its block or pose as a marker. */
+/** The same block as agent-plan-reusable.yml. Every `<` of the spec is escaped, so it cannot close its block or pose as a marker. */
 function specContextLines(issue, spec) {
   if (!spec) return [];
   return [
