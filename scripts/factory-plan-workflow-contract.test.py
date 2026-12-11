@@ -129,6 +129,7 @@ def run_brief(factory: str, comments: str = "[[]]", parent: str = "{}") -> str:
             "ISSUE": "7",
             "LAUNCHER": "true",
             "FACTORY": factory,
+            "SPEC_QUERY": step(BRIEF)["env"]["SPEC_QUERY"],
         }
         r = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True, check=False)
         assert r.returncode == 0, r.stdout + r.stderr

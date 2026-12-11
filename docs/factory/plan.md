@@ -28,11 +28,11 @@ Both engines do this: the brief step of `agent-plan-reusable.yml` on the Workflo
 <!-- agent-kit-plan plan=2 claim=<nonce> -->**Plan 2**
 ```agent-kit-plan
 { the Plan header, as JSON }
-````
+```
 
 <the planner's prose>
 
-```
+````
 
 - It is the existing planner marker plus `plan=<n>`, and `claim=<nonce>` ties it to the Attempt that made it.
 - `n` is one above the highest `n` among the `github-actions[bot]` plan comments on the issue. Only the highest `n` is read, and a comment by anyone else is no plan.
@@ -64,14 +64,14 @@ A plan that is valid for the Claim but written by anyone but `github-actions[bot
 
 ## What the sweep does now
 
-| The issue                                                       | The sweep                                                                                               |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `factory:planning`, a live Claim, a valid plan for its nonce    | Moves to `factory:planned`, then releases the Claim `done`.                                             |
+| The issue                                                                                        | The sweep                                                                                                                           |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `factory:planning`, a live Claim, a valid plan for its nonce                                     | Moves to `factory:planned`, then releases the Claim `done`.                                                                         |
 | the same, with `questions`, held by `plan_approval`, or for an issue with no acceptance criteria | Posts one Decision Request, moves to `factory:needs-decision` and releases the Claim `question`: [Decision Requests](decisions.md). |
-| the same, with a plan comment whose header the check refuses    | Releases the Claim `failed`, back to `factory:queued`: one failed Attempt.                              |
-| the same, with a failure note for its nonce                     | The same.                                                                                               |
-| the same, with a plan for an older Claim, or by another writer  | Waits. The Claim expires as before.                                                                     |
-| `factory:planned` with a plan Claim still live                  | Releases it `done` (the release after the move did not land).                                           |
+| the same, with a plan comment whose header the check refuses                                     | Releases the Claim `failed`, back to `factory:queued`: one failed Attempt.                                                          |
+| the same, with a failure note for its nonce                                                      | The same.                                                                                                                           |
+| the same, with a plan for an older Claim, or by another writer                                   | Waits. The Claim expires as before.                                                                                                 |
+| `factory:planned` with a plan Claim still live                                                   | Releases it `done` (the release after the move did not land).                                                                       |
 
 ## Known limits of this slice
 
@@ -87,16 +87,19 @@ The Orchestrate engine reads the planner's header prompt, `.github/agent-factory
 
 ## Where it lives
 
-| Part                              | File                                                                               |
-| --------------------------------- | ---------------------------------------------------------------------------------- |
-| Plan header check                 | `cli/src/factory/checks/plan-header.mjs`                                           |
-| Risk rules                        | `cli/src/factory/plan/risk.mjs`, blueprint `examples/factory/risk-rules.json`      |
-| Plan comment, supersede, failure  | `cli/src/factory/plan/comment.mjs`                                                 |
-| The spec context                  | `.github/workflows/agent-plan-reusable.yml`, `cli/src/factory/run/pipelines.mjs`   |
-| The trusted step                  | `cli/src/factory/plan/publish.mjs` and `command.mjs`, bundled into `.github/agent-factory/sweep.mjs` |
-| The planner's header prompt       | `.github/agent-factory/planner-header-prompt.md`                                   |
-| The sweep's move                  | `cli/src/factory/sweep/sweep-core.mjs`                                             |
-| The Callers                       | `examples/factory/factory-plan.yml`, `.github/workflows/factory-plan.yml`          |
+| Part                             | File                                                                                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Plan header check                | `cli/src/factory/checks/plan-header.mjs`                                                             |
+| Risk rules                       | `cli/src/factory/plan/risk.mjs`, blueprint `examples/factory/risk-rules.json`                        |
+| Plan comment, supersede, failure | `cli/src/factory/plan/comment.mjs`                                                                   |
+| The spec context                 | `.github/workflows/agent-plan-reusable.yml`, `cli/src/factory/run/pipelines.mjs`                     |
+| The trusted step                 | `cli/src/factory/plan/publish.mjs` and `command.mjs`, bundled into `.github/agent-factory/sweep.mjs` |
+| The planner's header prompt      | `.github/agent-factory/planner-header-prompt.md`                                                     |
+| The sweep's move                 | `cli/src/factory/sweep/sweep-core.mjs`                                                               |
+| The Callers                      | `examples/factory/factory-plan.yml`, `.github/workflows/factory-plan.yml`                            |
 
 After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.
+
+```
+
 ```

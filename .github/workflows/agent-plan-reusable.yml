@@ -348,6 +348,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue_number }}
           FACTORY: ${{ inputs.factory }}
+          SPEC_QUERY: "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { labels(first: 50) { nodes { name } } subIssues(first: 1) { totalCount } timelineItems(last: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt label { name } } ... on UnlabeledEvent { createdAt label { name } } } } parent { number title body labels(first: 50) { nodes { name } } comments(last: 100) { nodes { author { login } body } } } } } }"
         shell: bash
         run: |
           set -euo pipefail
@@ -378,7 +379,7 @@ jobs:
             echo "</untrusted_issue_context>"
             if [ "${FACTORY:-false}" = true ]; then
               SPEC_READ="$(gh api graphql \
-                -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { labels(first: 50) { nodes { name } } subIssues(first: 1) { totalCount } timelineItems(last: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt label { name } } ... on UnlabeledEvent { createdAt label { name } } } } parent { number title body labels(first: 50) { nodes { name } } comments(last: 100) { nodes { author { login } body } } } } } }' \
+                -f query="$SPEC_QUERY" \
                 -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -F number="$ISSUE")"
               printf '%s' "$SPEC_READ" |
                 jq -r --arg issue "$ISSUE" '
