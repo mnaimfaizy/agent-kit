@@ -173,3 +173,32 @@ describe("the ledger file", () => {
     }
   });
 });
+
+describe("a value that could silently match nothing", () => {
+  const custom = (pattern) => yaml("custom_rules:", "  - name: x", `    pattern: ${pattern}`);
+
+  it("returns on a config that starts with a list item", () => {
+    assert.match(yaml("- references").problems.join("\n"), /line 1: expected `key: value`/);
+  });
+
+  for (const [what, pattern] of [
+    ["a regular expression with an unknown flag", "/TODO/g"],
+    ["a regular expression cut short by an unquoted #", "/see #\\d+/"],
+    ["a backslash in double quotes", '"/\\\\bTODO\\\\b/"'],
+  ]) {
+    it(`names ${what}`, () => {
+      assert.match(custom(pattern).problems.join("\n"), /line 3: /);
+    });
+  }
+
+  it("keeps a comma inside a quoted list item", () => {
+    const { config, problems } = custom("['hello, world', \"b\"]");
+    assert.deepEqual(problems, []);
+    assert.ok("say hello, world".match(config.rules.custom[0].regex));
+    assert.equal("hello".match(config.rules.custom[0].regex), null);
+  });
+
+  it("reads past a byte order mark", () => {
+    assert.deepEqual(yaml("\uFEFFledger: a.json").problems, []);
+  });
+});

@@ -267,3 +267,12 @@ describe("suggested rules", () => {
     assert.deepEqual(suggestRules(files, rules, []), []);
   });
 });
+
+describe("numbers that are not references", () => {
+  it("ignores a colour with a leading zero and an HTML entity", () => {
+    assert.deepEqual(
+      run(["x();", "// background is #000000", "// escaped as &#39;"], only("references")),
+      [],
+    );
+  });
+});

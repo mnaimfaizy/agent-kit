@@ -9,7 +9,30 @@
 const KEY_LINE = /^([A-Za-z_][\w-]*):(?:[ \t]+(.*?)|[ \t]*)$/;
 const ITEM_LINE = /^-(?:[ \t]|$)/;
 
-const unquote = (text) => text.replace(/^(['"])(.*)\1$/, "$2");
+// One item of a list in brackets: quoted, or plain up to the next comma.
+const LIST_ITEM = /\s*(?:"([^"]*)"|'([^']*)'|([^,"'][^,]*?))?\s*(?:,|$)/y;
+
+function listItems(inner, problem) {
+  const items = [];
+  LIST_ITEM.lastIndex = 0;
+  while (LIST_ITEM.lastIndex < inner.length) {
+    const match = LIST_ITEM.exec(inner);
+    if (!match) {
+      problem("unreadable list item");
+      break;
+    }
+    const [, double, single, plain] = match;
+    if (double !== undefined) noEscapes(double, problem);
+    const item = double ?? single ?? plain;
+    if (item) items.push(item);
+  }
+  return items;
+}
+
+/** Escapes are not decoded, so a backslash there would change the meaning unseen. */
+function noEscapes(text, problem) {
+  if (text.includes("\\")) problem("write a value with a backslash in single quotes");
+}
 
 function scalar(raw, problem) {
   const text = raw.trim();
@@ -19,16 +42,13 @@ function scalar(raw, problem) {
     if (close === -1) problem(`unterminated ${quote} quote`);
     else if (!/^(?:\s+#.*)?$/.test(text.slice(close + 1)))
       problem("unexpected text after the closing quote");
+    if (quote === '"') noEscapes(text.slice(1, close), problem);
     return text.slice(1, close === -1 ? undefined : close);
   }
   const value = text.replace(/\s+#.*$/, "");
   if (value.startsWith("[")) {
     if (!value.endsWith("]")) problem("a list in brackets must close on the same line");
-    return value
-      .slice(1, -1)
-      .split(",")
-      .map((item) => unquote(item.trim()))
-      .filter(Boolean);
+    return listItems(value.slice(1, -1), problem);
   }
   if (/^[{&*]|^[|>][+-]?$/.test(value))
     problem(`\`${value}\` is outside the YAML subset this reads; write the config as JSON`);
@@ -39,6 +59,7 @@ export function parseYaml(text) {
   const problems = [];
   const lines = [];
   String(text)
+    .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
     .forEach((raw, index) => {
       if (/^\s*(?:#.*)?$/.test(raw)) return;
@@ -112,11 +133,16 @@ export function parseYaml(text) {
     return items;
   }
 
-  let value = new Map();
-  while (pos < lines.length) {
-    if (pos === 0 && lines[0].indent === 0) value = mapping(0, value);
-    else report(lines[pos++].line, "unexpected indentation");
-  }
+  const value = new Map();
+  if (lines[0]?.indent === 0) mapping(0, value);
+  // Whatever the top mapping could not take.
+  for (const { body, line } of lines.slice(pos))
+    report(
+      line,
+      ITEM_LINE.test(body)
+        ? `expected \`key: value\`, found \`${body}\``
+        : "unexpected indentation",
+    );
   return { node: { line: 1, value }, problems };
 }
 

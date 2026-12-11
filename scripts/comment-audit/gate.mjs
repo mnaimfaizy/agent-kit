@@ -58,7 +58,10 @@ function gate({ repo, staged, base }) {
     return 2;
   }
 
-  const from = staged ? "HEAD" : git("merge-base", base, "HEAD").trim();
+  // With no commit yet, everything staged is new: compare with the empty tree.
+  const head = () =>
+    commit(git, "HEAD") ? "HEAD" : git("hash-object", "-t", "tree", "--stdin").trim();
+  const from = staged ? head() : git("merge-base", base, "HEAD").trim();
   const range = (other) => (staged ? ["--cached", other] : [other, "HEAD"]);
 
   /** Added line numbers by path, for the changes since `other`. */
@@ -74,6 +77,8 @@ function gate({ repo, staged, base }) {
         "--literal-pathspecs",
         "diff",
         "--unified=0",
+        "--inter-hunk-context=0",
+        "--text",
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
@@ -92,7 +97,7 @@ function gate({ repo, staged, base }) {
 
   const added = addedSince(from);
   // In a merge, a line the other side already has is not new here.
-  const merging = staged ? mergeHead(git) : null;
+  const merging = staged ? commit(git, "MERGE_HEAD") : null;
   const theirs = merging && addedSince(merging);
 
   const excluded = config.exclude.map(globRegex);
@@ -115,9 +120,10 @@ function gate({ repo, staged, base }) {
   return failed ? 1 : 0;
 }
 
-function mergeHead(git) {
+/** The commit a name points at, or null when there is none. */
+function commit(git, name) {
   try {
-    return git("rev-parse", "--verify", "--quiet", "MERGE_HEAD").trim();
+    return git("rev-parse", "--verify", "--quiet", name).trim();
   } catch {
     return null;
   }

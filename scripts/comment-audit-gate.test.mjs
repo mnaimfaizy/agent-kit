@@ -194,3 +194,32 @@ describe("the config", () => {
     assert.match(output, /usage:/);
   });
 });
+
+describe("what git is set up to do", () => {
+  it("ignores a setting that joins hunks across untouched lines", () => {
+    const repo = makeRepo({ "comment-audit.config.yml": CONFIG, "a.mjs": `a();\n${OLD}` });
+    repo.git("config", "diff.interHunkContext", "3");
+    repo.write("a.mjs", `b();\n${OLD.replace("= 1", "= 2")}`);
+    const { code, output } = repo.gate("--staged");
+    assert.equal(code, 0, output);
+  });
+
+  it("checks a file git would call binary", () => {
+    const repo = makeRepo();
+    repo.write("a.js", 'const nul = "\0";\n// See #7.\n');
+    assert.equal(repo.gate("--staged").code, 1);
+  });
+
+  it("checks the first commit of a repository", () => {
+    const dir = mkdtempSync(join(tmpdir(), "comment-audit-"));
+    made.push(dir);
+    execFileSync("git", ["-C", dir, "init", "--quiet"]);
+    writeFileSync(join(dir, "comment-audit.config.yml"), CONFIG);
+    writeFileSync(join(dir, "a.mjs"), "// See #7.\n");
+    execFileSync("git", ["-C", dir, "add", "."], { stdio: "pipe" });
+    const run = spawnSync(process.execPath, [GATE, "--repo", dir, "--staged"], {
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+  });
+});

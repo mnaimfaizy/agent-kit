@@ -24,13 +24,17 @@ const DECLARATION = {
 
 // A `/` after one of these starts a regular expression rather than a division.
 const BEFORE_REGEX =
-  /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|of|in|throw|new|delete|void|await|yield|else|do))\s*$/;
+  /(?:^|[(,=:[!&|?{};*%<>~^]|(?<!\+)\+|(?<!-)-|(?<![.\w$])(?:return|typeof|case|of|in|throw|new|delete|void|await|yield|else|do))\s*$/;
+// The `)` that closes one of these conditions can be followed by a regex.
+const CONDITION = /(?<![.\w$])(?:if|while|for|with)\s*$/;
 
 /** Character spans of every comment in JavaScript source. */
 function scanJs(source) {
   const spans = [];
   // One entry per open `${`, holding the braces opened inside it.
   const templates = [];
+  // One entry per open `(`: whether it holds a condition.
+  const parens = [];
   let code = "";
   let i = 0;
 
@@ -89,7 +93,9 @@ function scanJs(source) {
     } else {
       if (templates.length && char === "{") templates[templates.length - 1] += 1;
       if (templates.length && char === "}") templates[templates.length - 1] -= 1;
+      if (char === "(") parens.push(CONDITION.test(code));
       if (!/\s/.test(char)) code = (/\s/.test(source[i - 1] ?? "") ? `${code} ` : code) + char;
+      if (char === ")" && parens.pop()) code = ";";
       code = code.slice(-12);
       i += 1;
     }
@@ -118,12 +124,13 @@ function scanPython(source) {
   return spans;
 }
 
-const HEREDOC = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][\w-]*))/;
+const HEREDOC = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][^\s;&|<>()'"`]*))/;
 
 function scanShell(source) {
   const spans = [];
   const heredocs = [];
-  // What closes each open construct: a quote, or the `)` of a `$(`.
+  // What closes each open construct: a quote, or a `)`. "((" marks arithmetic,
+  // where `<<` is a shift.
   const open = [];
   let i = 0;
   while (i < source.length) {
@@ -140,13 +147,17 @@ function scanShell(source) {
     } else if (inside === '"') {
       if (char === '"') open.pop();
       i += 1;
+    } else if (char === "$" && source[i + 1] === "'") {
+      i += 2;
+      while (i < source.length && source[i] !== "'") i += source[i] === "\\" ? 2 : 1;
+      i += 1;
     } else if (char === '"' || char === "'") {
       open.push(char);
       i += 1;
     } else if (char === "(") {
-      open.push(")");
+      open.push(source[i - 1] === "(" ? "((" : ")");
       i += 1;
-    } else if (char === ")" && inside === ")") {
+    } else if (char === ")" && (inside === ")" || inside === "((")) {
       open.pop();
       i += 1;
     } else if (char === "#" && (i === 0 || /[\s;&|()]/.test(source[i - 1]))) {
@@ -154,8 +165,8 @@ function scanShell(source) {
       spans.push({ from: i, to: end === -1 ? source.length : end, kind: "line" });
       i = spans.at(-1).to;
     } else if (char === "<" && source[i + 1] === "<") {
-      if (source[i + 2] === "<") {
-        i += 3;
+      if (source[i + 2] === "<" || open.includes("((")) {
+        i += source[i + 2] === "<" ? 3 : 2;
         continue;
       }
       const match = HEREDOC.exec(source.slice(i, i + 200));
@@ -258,9 +269,13 @@ export function readComments(path, text) {
   }));
 }
 
+// Code a header can sit right on top of without being a comment about it.
+const PREAMBLE = /^(?:import\b|from\s+\S+\s+import\b|["']use strict["']|set\s+[-+])/;
+
 /**
  * The header is the comment at the top of the file, plus any further comment
  * groups before the first code, so a blank line cannot split it under a cap.
+ * A later group sitting on a line of real code belongs to that code.
  */
 function mergeHeader(blocks, fileLines) {
   const blankBetween = (from, to) =>
@@ -274,11 +289,12 @@ function mergeHeader(blocks, fileLines) {
   let used = 1;
   for (; used < blocks.length; used += 1) {
     const block = blocks[used];
-    if (!block.fullLine || !blankBetween(header.end, block.start) || block.nextCode !== "") break;
+    const aboutCode = block.nextCode !== "" && !PREAMBLE.test(block.nextCode);
+    if (!block.fullLine || !blankBetween(header.end, block.start) || aboutCode) break;
     header.lines = [...header.lines, ...block.lines];
     header.length += block.length;
     header.end = block.end;
-    header.nextCode = "";
+    header.nextCode = block.nextCode;
   }
   return [header, ...blocks.slice(used)];
 }

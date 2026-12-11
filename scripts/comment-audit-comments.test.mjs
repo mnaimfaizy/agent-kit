@@ -135,3 +135,41 @@ describe("shell comments", () => {
     ]);
   });
 });
+
+const texts = (path, lines) => read(path, lines).map((comment) => comment.text);
+
+describe("syntax that looks like something else", () => {
+  it("counts a later header group above an import toward the header", () => {
+    const comments = read("a.mjs", ["// One.", "", "// Two.", 'import x from "x";']);
+    assert.deepEqual(brief(comments), [["header", 1, 3, "One.\nTwo."]]);
+    assert.equal(read("a.py", ["# One.", "", "# Two.", "import os"])[0].length, 2);
+    assert.equal(read("a.sh", ["# One.", "", "# Two.", "set -e"])[0].length, 2);
+  });
+
+  it("reads a slash after ++, -- or a property named like a keyword as division", () => {
+    assert.deepEqual(texts("a.js", ["const a = i++ / 2; // a"]), ["a"]);
+    assert.deepEqual(texts("a.js", ["const b = i-- / 2; /* b */"]), ["b"]);
+    assert.deepEqual(texts("a.js", ["const c = o.of / 2; // c"]), ["c"]);
+  });
+
+  it("reads a slash after the condition of an if or a loop as a regular expression", () => {
+    assert.deepEqual(texts("a.js", ["if (ok) /'/.test(s); // a"]), ["a"]);
+    assert.deepEqual(texts("a.js", ["while (f(x)) /`/.test(s);", "// b"]), ["b"]);
+    assert.deepEqual(texts("a.js", ["if (ok) /\\/*/.test(s);", "foo(); // c"]), ["c"]);
+    assert.deepEqual(texts("a.js", ["const d = (a + b) / 2; // d"]), ["d"]);
+  });
+
+  it("does not read a shift inside shell arithmetic as a heredoc", () => {
+    assert.deepEqual(texts("a.sh", ["x=1", "mask=$((1 << bits))", "# a"]), ["a"]);
+    assert.deepEqual(texts("a.sh", ["x=1", "(( v = (1<<n) ))", "# b"]), ["b"]);
+  });
+
+  it("reads a heredoc delimiter with a dot", () => {
+    assert.deepEqual(texts("a.sh", ["cat <<EOF.txt", "# no", "EOF.txt", "# yes"]), ["yes"]);
+  });
+
+  it("reads an escaped quote inside shell ANSI-C quoting", () => {
+    assert.deepEqual(texts("a.sh", ["q=$'it\\'s'", "# a"]), ["a"]);
+    assert.deepEqual(texts("a.sh", ["q=$'it\\'s'", "echo ' # no'"]), []);
+  });
+});

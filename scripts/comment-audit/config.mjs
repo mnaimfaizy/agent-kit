@@ -93,7 +93,11 @@ function validate(root) {
         return wordRegex(words);
     } else if (typeof node.value === "string" && node.value.trim()) {
       const written = /^\/(.+)\/([imsu]*)$/.exec(node.value);
-      if (!written) return wordRegex([node.value]);
+      if (!written && !node.value.startsWith("/")) return wordRegex([node.value]);
+      if (!written) {
+        bad(node, `\`${name}\` starts with / but is not /expression/ with flags from imsu`);
+        return null;
+      }
       try {
         return new RegExp(written[1], [...new Set(`${written[2]}gm`)].join(""));
       } catch (error) {

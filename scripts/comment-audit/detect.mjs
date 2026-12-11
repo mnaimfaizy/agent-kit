@@ -11,7 +11,7 @@ export function fingerprint(text) {
 }
 
 const URLS = /\b[a-z][a-z+.-]*:\/\/\S+/gi;
-const REFERENCE = /\bspecs?\s+#\d+\b|\bADR[\s-]?\d+\b|#\d{1,6}(?![0-9A-Za-z])/gi;
+const REFERENCE = /\bspecs?\s+#\d+\b|\bADR[\s-]?\d+\b|(?<!&)#[1-9]\d{0,5}(?![0-9A-Za-z])/gi;
 const ALLOWED_HEADER_LINE = /^See ADR[ -]?\d+\.?$/i;
 // After a form of be or get, the third phrase states a purpose, not history.
 const HISTORY =
