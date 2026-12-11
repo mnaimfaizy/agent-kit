@@ -342,6 +342,8 @@ describe("the Stage result", () => {
 /** Run `agent-kit stage resolve` against the fake sandbox. */
 async function resolveRun(args = [], { harnessEnv, extra = {}, task } = {}) {
   const dir = auditRepo();
+  git(dir, "config", "user.name", "t");
+  git(dir, "config", "user.email", "t@example.com");
   const base = git(dir, "rev-parse", "HEAD");
   git(dir, "checkout", "-q", "-b", "feature/x");
   commit(dir, { "src/app.js": "branch\n" }, "branch");
