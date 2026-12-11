@@ -368,3 +368,48 @@ if __name__ == "__main__":
         if name.startswith("test_") and callable(fn):
             fn()
     print("factory-plan-workflow-contract tests passed")
+
+
+def own_issue(labels: tuple[str, ...] = ("factory:spec",), total: int = 0, parent: dict | None = None) -> str:
+    """GitHub's answer to the brief step's read of issue 7 itself: its labels, sub-issues and parent."""
+    issue = {
+        "labels": {"nodes": [{"name": n} for n in labels]},
+        "subIssues": {"totalCount": total},
+        "parent": parent,
+    }
+    return json.dumps({"data": {"repository": {"issue": issue}}})
+
+
+SPEC_PLAN_TOLD = (
+    "Issue #7 is a spec with no sub-issues yet, so this is a Spec plan: split it, never build it. "
+    "Write a `split` of at least two entries, and give each entry's `summary` an "
+    "`## Acceptance criteria` section (a checklist of what that sub-issue must do), its "
+    "`allowed_paths` and its `blocked_by` edges. Do not write a plan that builds the issue whole. "
+    "A person approves the breakdown before any sub-issue exists, whatever the Risk tier."
+)
+
+
+def test_a_marked_issue_with_no_sub_issues_is_briefed_as_a_spec_plan() -> None:
+    brief = run_brief("true", parent=own_issue())
+    # Told once, outside the fenced issue text.
+    assert brief.count(SPEC_PLAN_TOLD) == 1
+    assert brief.index("</untrusted_issue_context>") < brief.index(SPEC_PLAN_TOLD)
+    assert "<untrusted_spec_context>" not in brief
+
+
+def test_only_a_marked_issue_with_no_sub_issues_and_no_parent_is_briefed_as_a_spec_plan() -> None:
+    today = run_brief("true")
+    # Sub-issues: it is a spec the sweep enters, not one it plans.
+    assert SPEC_PLAN_TOLD not in run_brief("true", parent=own_issue(total=2))
+    # No mark.
+    assert run_brief("true", parent=own_issue(labels=())) == today
+    # Outside the Factory the brief is the one it was.
+    assert SPEC_PLAN_TOLD not in run_brief("false", parent=own_issue())
+    # A sub-issue of a spec is never given a Spec plan, whatever else it carries.
+    nested = run_brief(
+        "true",
+        parent=own_issue(
+            parent=json.loads(parent_issue(labels=("factory:spec",)))["data"]["repository"]["issue"]["parent"]
+        ),
+    )
+    assert SPEC_PLAN_TOLD not in nested and "<untrusted_spec_context>" in nested

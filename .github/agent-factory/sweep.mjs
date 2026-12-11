@@ -75,6 +75,11 @@ function untrustedText(text, cap) {
   return clean.length > cap ? `${clean.slice(0, cap - 1).trimEnd()}${ELLIPSIS}` : clean;
 }
 
+/** The fewest sub-issues a Spec plan proposes. */
+const SPEC_SPLIT_MIN = 2;
+
+const ACCEPTANCE_HEADING = /^#{1,6}[ \t]+acceptance criteria[ \t]*$/im;
+
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** Normal form of a criterion's text, so a copied checkbox line still matches. */
@@ -167,9 +172,11 @@ function checkPath(raw, path, r) {
  * @param {{ criteria?: string[], trusted?: boolean }} [options] `criteria`: the issue's acceptance
  *   criteria, each needing a test plan entry. `trusted`: the header is one the trusted step
  *   published, which may also carry the two keys only it adds (`risk_raised_by`, `superseded_by`).
+ *   `specPlan`: the plan is a Spec plan, which must split and so carries a `split` of at least two
+ *   entries, each with an `## Acceptance criteria` section in its summary.
  * @returns {{ ok: true, header: object } | { ok: false, errors: string[] }}
  */
-function checkPlanHeader(value, { criteria = [], trusted = false } = {}) {
+function checkPlanHeader(value, { criteria = [], trusted = false, specPlan = false } = {}) {
   const errors = [];
   if (!isObject(value)) return { ok: false, errors: ["header: must be an object"] };
   const r = reader(errors);
@@ -264,6 +271,21 @@ function checkPlanHeader(value, { criteria = [], trusted = false } = {}) {
       }
     });
     header.split = split;
+    if (specPlan) {
+      if (split.length < SPEC_SPLIT_MIN) {
+        r.fail("split", `must hold at least ${SPEC_SPLIT_MIN} entries in a Spec plan`);
+      }
+      split.forEach((s, i) => {
+        if (!ACCEPTANCE_HEADING.test(s.summary ?? "")) {
+          r.fail(
+            `split[${i}].summary`,
+            "must hold an `## Acceptance criteria` section in a Spec plan",
+          );
+        }
+      });
+    }
+  } else if (specPlan) {
+    r.fail("split", "is missing: a Spec plan must split the issue and never build it");
   }
 
   if (trusted && "risk_raised_by" in h) {
@@ -415,7 +437,7 @@ function conflictMarkers({ claim, base, head }) {
  *   kinds?: string[],
  *   title: string,
  *   intro: string,
- *   questions: Array<{ question: string, options: string[], recommendation: string, evidence: string }>,
+ *   questions: Array<{ question: string, options: string[], recommendation: string, evidence: string, evidenceCap?: number }>,
  * }} input
  * @returns {string}
  */
@@ -425,9 +447,9 @@ function renderDecisionRequest({ conflict, attempt, plan, kinds, title, intro, q
     throw new Error(`a request holds one to ${MAX_QUESTIONS} questions`);
   }
   const sections = questions.flatMap((q, i) => {
-    const evidence = (untrustedText(q.evidence ?? "", 1000) || "none given")
+    const evidence = (untrustedText(q.evidence ?? "", q.evidenceCap ?? 1000) || "none given")
       .split("\n")
-      .map((l) => `> ${l}`);
+      .map((l) => (l === "" ? ">" : `> ${l}`));
     return [
       `### Q${i + 1}: ${line(q.question, 500)}`,
       "",
@@ -931,8 +953,9 @@ const OPERATIONS = Object.freeze({
   },
   "set-state": {
     implemented: true,
-    does: "Move an issue's one Factory state label from one state to another.",
-    github: "REST: add the new label, then remove the old one (no compare-and-swap exists).",
+    does: "Move an issue's one Factory state label from one state to another, or give a stateless issue its first (a Spec plan's `planning`).",
+    github:
+      "REST: add the new label, then remove the old one (no compare-and-swap exists); with no old one, only add.",
   },
   claim: {
     implemented: true,
@@ -956,8 +979,8 @@ const OPERATIONS = Object.freeze({
   },
   "read-issue": {
     implemented: true,
-    does: "An issue's body and labels, for the plan Stage's trusted step.",
-    github: "REST `GET repos/{r}/issues/{n}`.",
+    does: "An issue's body, labels, sub-issue count and whether it has a parent, for the plan Stage's trusted step (a Spec plan is told by them).",
+    github: "REST `GET repos/{r}/issues/{n}` (`sub_issues_summary.total`, `parent_issue_url`).",
   },
   "read-comments": {
     implemented: true,
@@ -1951,8 +1974,10 @@ function createGithubTracker({ gh, repo }) {
       writeStageCheck({ gh: (args) => gh(args), repo, sha, check });
     },
 
+    /** Moves the state label; with no `from` (a Spec plan's first state) it only adds `to`. */
     setState(issue, from, to) {
       api(`${issuePath(issue)}/labels`, "-X", "POST", "-f", `labels[]=${stateLabel(to)}`);
+      if (from === null) return;
       api(`${issuePath(issue)}/labels/${encodeURIComponent(stateLabel(from))}`, "-X", "DELETE");
     },
 
@@ -2011,6 +2036,12 @@ function createGithubTracker({ gh, repo }) {
       return {
         body: data?.body ?? "",
         labels: (data?.labels ?? []).map((l) => (typeof l === "string" ? l : l.name)),
+        // What a Spec plan is told by: no sub-issues and no parent of its own.
+        // Left out when the API does not say: a count that is not read is never taken as none.
+        ...(Number.isInteger(data?.sub_issues_summary?.total)
+          ? { subIssueCount: data.sub_issues_summary.total }
+          : {}),
+        hasParent: Boolean(data?.parent_issue_url),
       };
     },
 
@@ -6721,7 +6752,7 @@ const ENGINE_LOGIN = "github-actions[bot]";
  * The refusals of a Stage result, in the kit's own words.
  * @returns {{ ok: true, header: object, prose: string } | { ok: false, reasons: string[] }}
  */
-function checkStageResult(result, { criteria }) {
+function checkStageResult(result, { criteria, specPlan = false }) {
   if (result === null || result === undefined) {
     return { ok: false, reasons: ["The Stage left no plan."] };
   }
@@ -6742,7 +6773,7 @@ function checkStageResult(result, { criteria }) {
   }
   const block = parseHeaderBlock(text);
   if (!block.ok) return { ok: false, reasons: [`The ${block.error.replace(/^the /, "")}.`] };
-  const checked = checkPlanHeader(block.data, { criteria });
+  const checked = checkPlanHeader(block.data, { criteria, specPlan });
   if (!checked.ok) return { ok: false, reasons: checked.errors };
   return { ok: true, header: checked.header, prose: block.prose };
 }
@@ -6779,7 +6810,14 @@ function publishFactoryPlan({
   };
 
   const info = tracker.readIssue(issue);
-  const checked = checkStageResult(result, { criteria: acceptanceCriteria(info.body) });
+  // A marked issue with no sub-issues and no parent is a Spec plan: it must split, never build.
+  const specPlan =
+    info.labels.includes(SPEC_LABEL) && info.subIssueCount === 0 && info.hasParent === false;
+  const checked = checkStageResult(result, {
+    // A Spec plan is never built, so the spec's own criteria need no test plan entry.
+    criteria: specPlan ? [] : acceptanceCriteria(info.body),
+    specPlan,
+  });
   if (!checked.ok) return failWith(checked.reasons);
 
   // The risk rules, from the base branch alone: a person's pull request cannot lower its own risk.
@@ -7296,6 +7334,27 @@ function planHeld(risk, planApproval) {
   return floor !== -1 && at !== -1 && at >= floor;
 }
 
+/** The question a Spec plan's breakdown asks. */
+const SPEC_APPROVAL_QUESTION = "Create these sub-issues?";
+
+/** The most characters a breakdown shows: one comment holds it whole. */
+const BREAKDOWN_CAP = 30000;
+
+/** A Spec plan's whole breakdown as text: each sub-issue, its edges, its paths and its summary. */
+function renderBreakdown(split) {
+  return split
+    .map((e, i) =>
+      [
+        `#### ${i + 1}. ${e.title}`,
+        `Blocked by: ${e.blocked_by?.length ? e.blocked_by.map((b) => `"${b}"`).join(", ") : "none"}`,
+        `Allowed paths (a hint): ${e.allowed_paths.map((p) => `\`${p}\``).join(", ")}`,
+        "",
+        e.summary,
+      ].join("\n"),
+    )
+    .join("\n\n");
+}
+
 const bullets = (items) => items.map((c) => `- ${c}`).join("\n");
 
 /**
@@ -7304,8 +7363,10 @@ const bullets = (items) => items.map((c) => `- ${c}`).join("\n");
  * one. Otherwise approval (Q1) and drafted criteria (next) share one request.
  * @param {{ header: object, planNumber: number, planApproval: string, criteria: string[] | null }} input
  *   `criteria`: the issue's acceptance criteria, or null when the issue was not read
+ *   `specPlan`: a Spec plan always asks for approval of its breakdown, whatever `planApproval`
+ *   is, and asks for no drafted criteria: it is never built
  */
-function decisionForPlan({ header, planNumber, planApproval, criteria }) {
+function decisionForPlan({ header, planNumber, planApproval, criteria, specPlan = false }) {
   if (header.questions?.length) {
     return {
       kinds: ["questions"],
@@ -7316,7 +7377,20 @@ function decisionForPlan({ header, planNumber, planApproval, criteria }) {
   }
   const questions = [];
   const kinds = [];
-  if (planHeld(header.risk, planApproval)) {
+  if (specPlan) {
+    kinds.push("approval");
+    questions.push({
+      question: SPEC_APPROVAL_QUESTION,
+      options: [
+        `Yes: create these ${header.split.length} sub-issues and their blocked-by edges.`,
+        "No: plan again, with my answer as the feedback.",
+      ],
+      recommendation:
+        "Yes, if every sub-issue is the right size and its acceptance criteria and blocked-by edges are what you want built.",
+      evidence: `Plan ${planNumber} (a Spec plan): the whole breakdown, ${header.split.length} sub-issues, always held for you whatever plan_approval is.\n\n${renderBreakdown(header.split)}`,
+      evidenceCap: BREAKDOWN_CAP,
+    });
+  } else if (planHeld(header.risk, planApproval)) {
     kinds.push("approval");
     questions.push({
       question: APPROVAL_QUESTION,
@@ -7325,7 +7399,7 @@ function decisionForPlan({ header, planNumber, planApproval, criteria }) {
       evidence: `Plan ${planNumber}: risk ${header.risk} (${header.risk_reason}), size ${header.size}, held because plan_approval is ${planApproval}.\nAllowed paths:\n${bullets(header.allowed_paths.map((p) => `\`${p}\``))}`,
     });
   }
-  if (criteria !== null && criteria.length === 0) {
+  if (!specPlan && criteria !== null && criteria.length === 0) {
     kinds.push("criteria");
     questions.push({
       question: "The issue lists no acceptance criteria. Use these drafted ones?",
@@ -7338,7 +7412,9 @@ function decisionForPlan({ header, planNumber, planApproval, criteria }) {
   return {
     kinds,
     title: `plan ${planNumber} waits for you`,
-    intro: `Plan ${planNumber} is ready and the Factory is holding it. Answer ${questions.length === 1 ? "Q1" : "each question"}; the task builds once you set it to queued.`,
+    intro: specPlan
+      ? `Plan ${planNumber} breaks this spec into sub-issues and the Factory is holding it. Answer Q1; the sub-issues are created once you set it to queued.`
+      : `Plan ${planNumber} is ready and the Factory is holding it. Answer ${questions.length === 1 ? "Q1" : "each question"}; the task builds once you set it to queued.`,
     questions,
   };
 }
@@ -9086,15 +9162,51 @@ function parseSpecEntered(body) {
   return { children: match[1] ? match[1].split(",").map(Number) : [] };
 }
 
-/** The engine's own, unedited list on an issue, or null when the spec was not entered. */
+/**
+ * The engine's own, unedited list on an issue, or null when the spec was not entered. A split's
+ * list counts as an entry: it names the sub-issues the engine queued, so the parent of a Spec
+ * plan is never entered again over children that may since have been withdrawn.
+ */
 function specEntry(comments, isEngine) {
+  const lists = applyVoid({ comments }, isEngine).comments.filter((c) => isEngine(c.author));
   return (
-    applyVoid({ comments }, isEngine)
-      .comments.filter((c) => isEngine(c.author))
-      .map((c) => parseSpecEntered(c.body))
-      .find(Boolean) ?? null
+    lists.map((c) => parseSpecEntered(c.body)).find(Boolean) ??
+    lists.map((c) => parseSplitComment(c.body)).find(Boolean) ??
+    null
   );
 }
+
+/**
+ * Whether an issue is in a Spec plan: it carries `factory:spec` with no sub-issues (or the
+ * split of its plan, left half done), is no sub-issue itself, and is in `planning` or `queued`
+ * since the label was added. A task a person marked later is left running: the label is ignored.
+ */
+function isSpecPlan(issue, isEngine) {
+  const labels = issue.labels ?? [];
+  if (!labels.includes(SPEC_LABEL) || issue.parent !== undefined) return false;
+  if (issue.subIssueCount !== 0) {
+    const split = (issue.comments ?? []).some(
+      (c) => isEngine(c.author) && parseSplitComment(c.body) !== null,
+    );
+    if (!split) return false;
+  }
+  const states = labels.filter((l) => stateOfLabel(l) !== null);
+  if (states.length !== 1 || !["planning", "queued"].includes(stateOfLabel(states[0]))) {
+    return false;
+  }
+  const marked = markerMove(issue.timeline, SPEC_LABEL);
+  const moved = stateMoves(issue.timeline).get(states[0]);
+  return (
+    marked?.kind === "labeled" && Boolean(moved) && Date.parse(marked.at) <= Date.parse(moved.at)
+  );
+}
+
+/** Whether the sweep starts a Spec plan for this issue: marked, open, running, no sub-issues. */
+const needsSpecPlan = (issue) =>
+  isMarkedSpec(issue) &&
+  issue.state !== "CLOSED" &&
+  !issue.labels.includes(PAUSED_LABEL) &&
+  issue.subIssueCount === 0;
 
 /** Whether the sweep enters or closes out this spec, so its sub-issues must be read. */
 const isTendedSpec = (issue) =>
@@ -10970,6 +11082,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   // A spec issue is never a Factory task: a marked one with no state, and one with
   // sub-issues and no Claim, are left out of everything below. It holds no slot, is
   // never claimed or moved, and a Factory state on one with sub-issues gets a notice.
+  // The one exception is a marked one with no sub-issues: its Spec plan (`startSpecPlans`)
+  // claims it, and it is a task, holding a slot, for as long as the plan Stage runs.
   const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
   const specIssues = numbered.filter((i) => isSpecIssue(i, ctx.engine));
   for (const spec of specIssues) {
@@ -11319,6 +11433,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   }
 
   const enteredSpecs = [];
+  const specPlans = [];
   for (const spec of specIssues.filter((i) => (i.labels ?? []).includes(SPEC_LABEL))) {
     const child = subIssueOf(spec);
     if (child) holdNestedSpec(spec, child);
@@ -11352,7 +11467,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     actions.push(...reconciled.actions);
     if (reconciled.stop) continue;
     const nested = labels.includes(SPEC_LABEL) ? subIssueOf(issue) : null;
-    if (labels.includes(SPEC_LABEL)) {
+    // A Spec plan is the label doing its work: it is no task the label was put on.
+    const onSpecPlan = isSpecPlan(issue, isEngine);
+    if (labels.includes(SPEC_LABEL) && !onSpecPlan) {
       actions.push({
         type: "notice",
         issue: issue.number,
@@ -11685,13 +11802,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       if (current) {
         const plan = latestPlan(issue.comments, isEngine);
         const answered = plan && plan.claim === current.claim;
-        const checked = answered ? checkPlanHeader(plan.data, { trusted: true }) : null;
+        const checked = answered
+          ? checkPlanHeader(plan.data, { trusted: true, specPlan: onSpecPlan })
+          : null;
         if (checked?.ok) {
           const { split } = checked.header;
           const want = decisionForPlan({
             header: checked.header,
             planNumber: plan.n,
             planApproval: cfg.plan_approval,
+            specPlan: onSpecPlan,
             // null when this read did not carry the issue's text: no criteria rule then.
             // Nor once criteria were asked: an answer settles it, so it is not asked again.
             criteria:
@@ -12753,7 +12873,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       }
     }
 
-    if (!labels.includes(READY_LABEL)) {
+    // A spec is marked by a person with write access: that mark is its triage.
+    if (!labels.includes(READY_LABEL) && !onSpecPlan) {
       // A live Claim on an issue that will not run is released, never left to hold a slot.
       for (const claim of live) {
         actions.push({
@@ -12876,7 +12997,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         !answered.request.kinds.includes("resolutions") &&
         plan !== null &&
         plan.n === answered.request.plan &&
-        checkPlanHeader(plan.data, { trusted: true }).ok;
+        checkPlanHeader(plan.data, { trusted: true, specPlan: onSpecPlan }).ok;
     }
     if (approved) {
       for (const claim of live) {
@@ -13009,6 +13130,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     });
     running += 1;
   }
+  startSpecPlans();
   closeParents();
   closeSpecs();
   return actions;
@@ -13075,7 +13197,13 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       writers: read.writers,
     });
     actions.push(...reconciled.actions);
-    if (reconciled.stop || !isTendedSpec(spec)) return;
+    if (reconciled.stop) return;
+    // A marked issue with no sub-issues is split, never built: its Spec plan starts after the tasks.
+    if (needsSpecPlan(spec)) {
+      specPlans.push({ spec, claims, released: reconciled.released });
+      return;
+    }
+    if (!isTendedSpec(spec)) return;
     const info = read.specParents?.[spec.number];
     if (!info) return;
     const entered = specEntry(spec.comments, isEngine) !== null;
@@ -13120,6 +13248,37 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       queue,
       children: [...new Set([...earlier, ...queue])].sort((a, b) => a - b),
     });
+  }
+
+  /**
+   * Claims each marked issue with no sub-issues for a Spec plan: the plan Stage under the same
+   * Slot, Daily cap and Attempt rules as any plan, its brief told to split and never build. The
+   * issue has no state yet, so the move to `planning` follows the Claim and adds the label.
+   */
+  function startSpecPlans() {
+    for (const { spec, claims, released } of specPlans) {
+      // A task withdrawn while a Stage ran left its Claim: a Spec plan ends it first.
+      const left = claims.filter(
+        (c) => isUnreleased(c) && !c.voided && !released.includes(c.commentId),
+      );
+      if (running >= cfg.max_running) continue;
+      if (!admit(spec, "plan")) continue;
+      for (const claim of left) actions.push(...cancelAndRelease(spec, claim, "stopped"));
+      // Every Claim of the issue holds its nonce: the next plan Attempt takes the next number.
+      const attempt =
+        Math.max(0, ...claims.filter((c) => c.stage === "plan").map((c) => Number(c.attempt))) + 1;
+      const claim = newClaim("plan", spec.number, attempt);
+      actions.push({ type: "claim", issue: spec.number, claim, body: renderClaimComment(claim) });
+      actions.push({ type: "set-state", issue: spec.number, from: null, to: "planning" });
+      actions.push({
+        type: "start-stage",
+        issue: spec.number,
+        stage: "plan",
+        attempt,
+        claim: claim.claim,
+      });
+      running += 1;
+    }
   }
 
   /** Closes each entered spec that is complete, or says once why it stays open. */

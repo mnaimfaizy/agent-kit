@@ -51,6 +51,27 @@ export function planHeld(risk, planApproval) {
   return floor !== -1 && at !== -1 && at >= floor;
 }
 
+/** The question a Spec plan's breakdown asks. */
+export const SPEC_APPROVAL_QUESTION = "Create these sub-issues?";
+
+/** The most characters a breakdown shows: one comment holds it whole. */
+export const BREAKDOWN_CAP = 30000;
+
+/** A Spec plan's whole breakdown as text: each sub-issue, its edges, its paths and its summary. */
+export function renderBreakdown(split) {
+  return split
+    .map((e, i) =>
+      [
+        `#### ${i + 1}. ${e.title}`,
+        `Blocked by: ${e.blocked_by?.length ? e.blocked_by.map((b) => `"${b}"`).join(", ") : "none"}`,
+        `Allowed paths (a hint): ${e.allowed_paths.map((p) => `\`${p}\``).join(", ")}`,
+        "",
+        e.summary,
+      ].join("\n"),
+    )
+    .join("\n\n");
+}
+
 const bullets = (items) => items.map((c) => `- ${c}`).join("\n");
 
 /**
@@ -59,8 +80,10 @@ const bullets = (items) => items.map((c) => `- ${c}`).join("\n");
  * one. Otherwise approval (Q1) and drafted criteria (next) share one request.
  * @param {{ header: object, planNumber: number, planApproval: string, criteria: string[] | null }} input
  *   `criteria`: the issue's acceptance criteria, or null when the issue was not read
+ *   `specPlan`: a Spec plan always asks for approval of its breakdown, whatever `planApproval`
+ *   is, and asks for no drafted criteria: it is never built
  */
-export function decisionForPlan({ header, planNumber, planApproval, criteria }) {
+export function decisionForPlan({ header, planNumber, planApproval, criteria, specPlan = false }) {
   if (header.questions?.length) {
     return {
       kinds: ["questions"],
@@ -71,7 +94,20 @@ export function decisionForPlan({ header, planNumber, planApproval, criteria }) 
   }
   const questions = [];
   const kinds = [];
-  if (planHeld(header.risk, planApproval)) {
+  if (specPlan) {
+    kinds.push("approval");
+    questions.push({
+      question: SPEC_APPROVAL_QUESTION,
+      options: [
+        `Yes: create these ${header.split.length} sub-issues and their blocked-by edges.`,
+        "No: plan again, with my answer as the feedback.",
+      ],
+      recommendation:
+        "Yes, if every sub-issue is the right size and its acceptance criteria and blocked-by edges are what you want built.",
+      evidence: `Plan ${planNumber} (a Spec plan): the whole breakdown, ${header.split.length} sub-issues, always held for you whatever plan_approval is.\n\n${renderBreakdown(header.split)}`,
+      evidenceCap: BREAKDOWN_CAP,
+    });
+  } else if (planHeld(header.risk, planApproval)) {
     kinds.push("approval");
     questions.push({
       question: APPROVAL_QUESTION,
@@ -80,7 +116,7 @@ export function decisionForPlan({ header, planNumber, planApproval, criteria }) 
       evidence: `Plan ${planNumber}: risk ${header.risk} (${header.risk_reason}), size ${header.size}, held because plan_approval is ${planApproval}.\nAllowed paths:\n${bullets(header.allowed_paths.map((p) => `\`${p}\``))}`,
     });
   }
-  if (criteria !== null && criteria.length === 0) {
+  if (!specPlan && criteria !== null && criteria.length === 0) {
     kinds.push("criteria");
     questions.push({
       question: "The issue lists no acceptance criteria. Use these drafted ones?",
@@ -93,7 +129,9 @@ export function decisionForPlan({ header, planNumber, planApproval, criteria }) 
   return {
     kinds,
     title: `plan ${planNumber} waits for you`,
-    intro: `Plan ${planNumber} is ready and the Factory is holding it. Answer ${questions.length === 1 ? "Q1" : "each question"}; the task builds once you set it to queued.`,
+    intro: specPlan
+      ? `Plan ${planNumber} breaks this spec into sub-issues and the Factory is holding it. Answer Q1; the sub-issues are created once you set it to queued.`
+      : `Plan ${planNumber} is ready and the Factory is holding it. Answer ${questions.length === 1 ? "Q1" : "each question"}; the task builds once you set it to queued.`,
     questions,
   };
 }

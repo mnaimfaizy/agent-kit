@@ -784,6 +784,59 @@ test("a marked parent, or one only others claimed, is a Spec issue to the engine
   }
 });
 
+const SPEC_PLAN_TOLD =
+  "Issue #7 is a spec with no sub-issues yet, so this is a Spec plan: split it, never build it. " +
+  "Write a `split` of at least two entries, and give each entry's `summary` an " +
+  "`## Acceptance criteria` section (a checklist of what that sub-issue must do), its " +
+  "`allowed_paths` and its `blocked_by` edges. Do not write a plan that builds the issue whole. " +
+  "A person approves the breakdown before any sub-issue exists, whatever the Risk tier.";
+
+// A `gh` that answers the read of issue 7 itself: its labels, sub-issue count and parent.
+const ghWithOwn =
+  ({ labels = ["factory:spec"], total = 0, parent = null } = {}) =>
+  (args) => ({
+    status: 0,
+    stderr: "",
+    stdout: args.includes("graphql")
+      ? JSON.stringify({
+          data: {
+            repository: {
+              issue: {
+                labels: { nodes: labels.map((name) => ({ name })) },
+                subIssues: { totalCount: total },
+                parent,
+              },
+            },
+          },
+        })
+      : "A title\n",
+  });
+
+async function planBriefWith(gh) {
+  const { ctx, calls, writes } = pipelineCtx({ gh });
+  await createPipelines(fakeCommands(calls)).plan(ctx);
+  return [...writes.values()][0];
+}
+
+test("a marked issue with no sub-issues and no parent is planned as a Spec plan, told once after its own text", async () => {
+  const brief = await planBriefWith(ghWithOwn());
+  assert.equal(brief.split(SPEC_PLAN_TOLD).length, 2);
+  assert.ok(brief.indexOf("</untrusted_issue_context>") < brief.indexOf(SPEC_PLAN_TOLD));
+  assert.doesNotMatch(brief, /untrusted_spec_context/);
+});
+
+test("an issue with sub-issues, no mark, or a parent is not planned as a Spec plan", async () => {
+  const today = await planBriefWith(ghWithParent(null));
+  assert.doesNotMatch(await planBriefWith(ghWithOwn({ total: 2 })), /Spec plan/);
+  assert.equal(await planBriefWith(ghWithOwn({ labels: [] })), today);
+  // A sub-issue of a spec gets the spec's context, never a Spec plan of its own.
+  const nested = await planBriefWith(
+    ghWithOwn({ parent: parentIssue({ labels: ["factory:spec"] }) }),
+  );
+  assert.doesNotMatch(nested, /Spec plan/);
+  assert.match(nested, /<untrusted_spec_context>/);
+});
+
 test("a parent that cannot be read starts no plan without its spec", async () => {
   const { ctx, calls } = pipelineCtx({
     gh: (args) =>

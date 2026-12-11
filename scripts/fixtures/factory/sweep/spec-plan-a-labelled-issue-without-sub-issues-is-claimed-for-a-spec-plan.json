@@ -1,0 +1,57 @@
+{
+  "note": "A marked issue with no sub-issues is claimed for a Spec plan: the Claim, the move to planning and the Stage start.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "body": "A long spec.",
+        "comments": [],
+        "subIssueCount": 0,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ],
+        "writers": ["maintainer"]
+      }
+    ],
+    "writers": ["alice", "maintainer"]
+  },
+  "expect": [
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": null,
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n7a1"
+    }
+  ]
+}

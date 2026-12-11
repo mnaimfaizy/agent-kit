@@ -740,7 +740,7 @@ test("an entered spec closes once its sub-issues are closed and merged, and only
   assert.equal(tracker.closed.length, 1);
 });
 
-test("a split parent marked as a spec is listed first, then closes by its sub-issues", () => {
+test("a split parent marked as a spec counts its split's list as the entry, then closes by its sub-issues", () => {
   const tracker = fakeTracker();
   parentPlanning(tracker);
   sweepOnce(tracker);
@@ -749,9 +749,8 @@ test("a split parent marked as a spec is listed first, then closes by its sub-is
     Object.assign(tracker.issues.get(n), { labels: ["factory:merged"], closed: true });
   }
   sweepOnce(tracker);
-  assert.deepEqual(lists(tracker), [{ children: [] }]);
-  assert.deepEqual(tracker.closed, []);
-  sweepOnce(tracker);
+  // No second list: the split's own list is the entry, and nothing is queued again.
+  assert.deepEqual(lists(tracker), []);
   assert.deepEqual(
     tracker.closed.map(([n]) => n),
     [7],

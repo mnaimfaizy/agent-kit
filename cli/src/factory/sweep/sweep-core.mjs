@@ -40,6 +40,8 @@ import {
   editedList,
   renderSpecIncompleteNote,
   saidSpecIncomplete,
+  isSpecPlan,
+  needsSpecPlan,
   specEntry,
   specProgress,
 } from "./spec.mjs";
@@ -921,6 +923,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   // A spec issue is never a Factory task: a marked one with no state, and one with
   // sub-issues and no Claim, are left out of everything below. It holds no slot, is
   // never claimed or moved, and a Factory state on one with sub-issues gets a notice.
+  // The one exception is a marked one with no sub-issues: its Spec plan (`startSpecPlans`)
+  // claims it, and it is a task, holding a slot, for as long as the plan Stage runs.
   const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
   const specIssues = numbered.filter((i) => isSpecIssue(i, ctx.engine));
   for (const spec of specIssues) {
@@ -1270,6 +1274,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   }
 
   const enteredSpecs = [];
+  const specPlans = [];
   for (const spec of specIssues.filter((i) => (i.labels ?? []).includes(SPEC_LABEL))) {
     const child = subIssueOf(spec);
     if (child) holdNestedSpec(spec, child);
@@ -1303,7 +1308,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     actions.push(...reconciled.actions);
     if (reconciled.stop) continue;
     const nested = labels.includes(SPEC_LABEL) ? subIssueOf(issue) : null;
-    if (labels.includes(SPEC_LABEL)) {
+    // A Spec plan is the label doing its work: it is no task the label was put on.
+    const onSpecPlan = isSpecPlan(issue, isEngine);
+    if (labels.includes(SPEC_LABEL) && !onSpecPlan) {
       actions.push({
         type: "notice",
         issue: issue.number,
@@ -1636,13 +1643,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       if (current) {
         const plan = latestPlan(issue.comments, isEngine);
         const answered = plan && plan.claim === current.claim;
-        const checked = answered ? checkPlanHeader(plan.data, { trusted: true }) : null;
+        const checked = answered
+          ? checkPlanHeader(plan.data, { trusted: true, specPlan: onSpecPlan })
+          : null;
         if (checked?.ok) {
           const { split } = checked.header;
           const want = decisionForPlan({
             header: checked.header,
             planNumber: plan.n,
             planApproval: cfg.plan_approval,
+            specPlan: onSpecPlan,
             // null when this read did not carry the issue's text: no criteria rule then.
             // Nor once criteria were asked: an answer settles it, so it is not asked again.
             criteria:
@@ -2704,7 +2714,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
     }
 
-    if (!labels.includes(READY_LABEL)) {
+    // A spec is marked by a person with write access: that mark is its triage.
+    if (!labels.includes(READY_LABEL) && !onSpecPlan) {
       // A live Claim on an issue that will not run is released, never left to hold a slot.
       for (const claim of live) {
         actions.push({
@@ -2827,7 +2838,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         !answered.request.kinds.includes("resolutions") &&
         plan !== null &&
         plan.n === answered.request.plan &&
-        checkPlanHeader(plan.data, { trusted: true }).ok;
+        checkPlanHeader(plan.data, { trusted: true, specPlan: onSpecPlan }).ok;
     }
     if (approved) {
       for (const claim of live) {
@@ -2960,6 +2971,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     });
     running += 1;
   }
+  startSpecPlans();
   closeParents();
   closeSpecs();
   return actions;
@@ -3026,7 +3038,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       writers: read.writers,
     });
     actions.push(...reconciled.actions);
-    if (reconciled.stop || !isTendedSpec(spec)) return;
+    if (reconciled.stop) return;
+    // A marked issue with no sub-issues is split, never built: its Spec plan starts after the tasks.
+    if (needsSpecPlan(spec)) {
+      specPlans.push({ spec, claims, released: reconciled.released });
+      return;
+    }
+    if (!isTendedSpec(spec)) return;
     const info = read.specParents?.[spec.number];
     if (!info) return;
     const entered = specEntry(spec.comments, isEngine) !== null;
@@ -3071,6 +3089,37 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       queue,
       children: [...new Set([...earlier, ...queue])].sort((a, b) => a - b),
     });
+  }
+
+  /**
+   * Claims each marked issue with no sub-issues for a Spec plan: the plan Stage under the same
+   * Slot, Daily cap and Attempt rules as any plan, its brief told to split and never build. The
+   * issue has no state yet, so the move to `planning` follows the Claim and adds the label.
+   */
+  function startSpecPlans() {
+    for (const { spec, claims, released } of specPlans) {
+      // A task withdrawn while a Stage ran left its Claim: a Spec plan ends it first.
+      const left = claims.filter(
+        (c) => isUnreleased(c) && !c.voided && !released.includes(c.commentId),
+      );
+      if (running >= cfg.max_running) continue;
+      if (!admit(spec, "plan")) continue;
+      for (const claim of left) actions.push(...cancelAndRelease(spec, claim, "stopped"));
+      // Every Claim of the issue holds its nonce: the next plan Attempt takes the next number.
+      const attempt =
+        Math.max(0, ...claims.filter((c) => c.stage === "plan").map((c) => Number(c.attempt))) + 1;
+      const claim = newClaim("plan", spec.number, attempt);
+      actions.push({ type: "claim", issue: spec.number, claim, body: renderClaimComment(claim) });
+      actions.push({ type: "set-state", issue: spec.number, from: null, to: "planning" });
+      actions.push({
+        type: "start-stage",
+        issue: spec.number,
+        stage: "plan",
+        attempt,
+        claim: claim.claim,
+      });
+      running += 1;
+    }
   }
 
   /** Closes each entered spec that is complete, or says once why it stays open. */

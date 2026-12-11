@@ -43,6 +43,7 @@ const render = (input) => {
     planNumber: input.planNumber,
     planApproval: input.planApproval,
     criteria: input.criteria,
+    specPlan: input.specPlan,
   });
   return renderDecisionRequest({
     attempt: input.attempt,

@@ -1,0 +1,24 @@
+{
+  "description": "A plan that is no Spec plan may split in one entry, and its summaries need no criteria section.",
+  "criteria": [],
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Splits the spec.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none",
+    "test_plan": [],
+    "split": [
+      {
+        "title": "One",
+        "summary": "No criteria here.",
+        "allowed_paths": ["a/**"],
+        "blocked_by": []
+      }
+    ]
+  },
+  "expect": {
+    "ok": true
+  }
+}

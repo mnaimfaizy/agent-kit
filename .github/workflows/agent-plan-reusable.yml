@@ -377,9 +377,10 @@ jobs:
             echo "$BODY"
             echo "</untrusted_issue_context>"
             if [ "${FACTORY:-false}" = true ]; then
-              gh api graphql \
-                -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { parent { number title body labels(first: 50) { nodes { name } } comments(last: 100) { nodes { author { login } body } } } } } }' \
-                -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -F number="$ISSUE" |
+              SPEC_READ="$(gh api graphql \
+                -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { labels(first: 50) { nodes { name } } subIssues(first: 1) { totalCount } parent { number title body labels(first: 50) { nodes { name } } comments(last: 100) { nodes { author { login } body } } } } } }' \
+                -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -F number="$ISSUE")"
+              printf '%s' "$SPEC_READ" |
                 jq -r --arg issue "$ISSUE" '
                   # The first whole marker of a comment, as parseClaim reads it.
                   def is_claim:
@@ -401,6 +402,14 @@ jobs:
                     "",
                     ("Spec #\(.number) — \(.title)\n\n\(.body // "")" | gsub("<"; "&lt;")),
                     "</untrusted_spec_context>"'
+              # An issue marked as a spec with no sub-issues and no parent is a Spec plan.
+              printf '%s' "$SPEC_READ" |
+                jq -r --arg issue "$ISSUE" '
+                  .data.repository.issue
+                  | select(.parent == null and .subIssues.totalCount == 0
+                      and any(.labels.nodes[]?; .name == "factory:spec"))
+                  | "",
+                    "Issue #\($issue) is a spec with no sub-issues yet, so this is a Spec plan: split it, never build it. Write a `split` of at least two entries, and give each entry'"'"'s `summary` an `## Acceptance criteria` section (a checklist of what that sub-issue must do), its `allowed_paths` and its `blocked_by` edges. Do not write a plan that builds the issue whole. A person approves the breakdown before any sub-issue exists, whatever the Risk tier."'
               # The answers to the task's last Decision Request, if it has an
               # answered one (a write user's reply). Prints nothing otherwise.
               node .github/agent-factory/sweep.mjs plan-answers --issue "$ISSUE"

@@ -453,10 +453,20 @@ test("the plan Stage's operations read the issue, post and edit with the body on
     if (args.includes("POST"))
       return ok({ id: 77, html_url: "https://github.com/o/r/issues/7#issuecomment-77" });
     if (args.includes("PATCH")) return ok({});
-    return ok({ body: "B", labels: [{ name: "security" }, "plain"] });
+    return ok({
+      body: "B",
+      labels: [{ name: "security" }, "plain"],
+      sub_issues_summary: { total: 2 },
+      parent_issue_url: "https://api.github.com/repos/o/r/issues/1",
+    });
   };
   const tracker = createGithubTracker({ gh, repo: "o/r" });
-  assert.deepEqual(tracker.readIssue(7), { body: "B", labels: ["security", "plain"] });
+  assert.deepEqual(tracker.readIssue(7), {
+    body: "B",
+    labels: ["security", "plain"],
+    subIssueCount: 2,
+    hasParent: true,
+  });
   const big = "é".repeat(60_000);
   assert.deepEqual(tracker.postComment(7, big), {
     id: 77,
@@ -834,4 +844,23 @@ test("the read carries each pull request's mergeability and base tip: true, fals
       [false, undefined],
     ],
   );
+});
+
+test("moving a state label adds the new one and removes the old; with no old one (a Spec plan's first state) it only adds", () => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => {
+      calls.push(args.join(" "));
+      return ok({});
+    },
+  });
+  tracker.setState(7, "queued", "planning");
+  assert.deepEqual(calls, [
+    "api repos/o/r/issues/7/labels -X POST -f labels[]=factory:planning",
+    "api repos/o/r/issues/7/labels/factory%3Aqueued -X DELETE",
+  ]);
+  calls.length = 0;
+  tracker.setState(7, null, "planning");
+  assert.deepEqual(calls, ["api repos/o/r/issues/7/labels -X POST -f labels[]=factory:planning"]);
 });

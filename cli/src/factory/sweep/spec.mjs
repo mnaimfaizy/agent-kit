@@ -5,7 +5,7 @@
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { restartsOf } from "../labels/revert.mjs";
-import { stateMoves } from "../labels/timeline.mjs";
+import { markerMove, stateMoves } from "../labels/timeline.mjs";
 import { applyVoid, editedByOther } from "../labels/voided.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
@@ -54,15 +54,51 @@ export function parseSpecEntered(body) {
   return { children: match[1] ? match[1].split(",").map(Number) : [] };
 }
 
-/** The engine's own, unedited list on an issue, or null when the spec was not entered. */
+/**
+ * The engine's own, unedited list on an issue, or null when the spec was not entered. A split's
+ * list counts as an entry: it names the sub-issues the engine queued, so the parent of a Spec
+ * plan is never entered again over children that may since have been withdrawn.
+ */
 export function specEntry(comments, isEngine) {
+  const lists = applyVoid({ comments }, isEngine).comments.filter((c) => isEngine(c.author));
   return (
-    applyVoid({ comments }, isEngine)
-      .comments.filter((c) => isEngine(c.author))
-      .map((c) => parseSpecEntered(c.body))
-      .find(Boolean) ?? null
+    lists.map((c) => parseSpecEntered(c.body)).find(Boolean) ??
+    lists.map((c) => parseSplitComment(c.body)).find(Boolean) ??
+    null
   );
 }
+
+/**
+ * Whether an issue is in a Spec plan: it carries `factory:spec` with no sub-issues (or the
+ * split of its plan, left half done), is no sub-issue itself, and is in `planning` or `queued`
+ * since the label was added. A task a person marked later is left running: the label is ignored.
+ */
+export function isSpecPlan(issue, isEngine) {
+  const labels = issue.labels ?? [];
+  if (!labels.includes(SPEC_LABEL) || issue.parent !== undefined) return false;
+  if (issue.subIssueCount !== 0) {
+    const split = (issue.comments ?? []).some(
+      (c) => isEngine(c.author) && parseSplitComment(c.body) !== null,
+    );
+    if (!split) return false;
+  }
+  const states = labels.filter((l) => stateOfLabel(l) !== null);
+  if (states.length !== 1 || !["planning", "queued"].includes(stateOfLabel(states[0]))) {
+    return false;
+  }
+  const marked = markerMove(issue.timeline, SPEC_LABEL);
+  const moved = stateMoves(issue.timeline).get(states[0]);
+  return (
+    marked?.kind === "labeled" && Boolean(moved) && Date.parse(marked.at) <= Date.parse(moved.at)
+  );
+}
+
+/** Whether the sweep starts a Spec plan for this issue: marked, open, running, no sub-issues. */
+export const needsSpecPlan = (issue) =>
+  isMarkedSpec(issue) &&
+  issue.state !== "CLOSED" &&
+  !issue.labels.includes(PAUSED_LABEL) &&
+  issue.subIssueCount === 0;
 
 /** Whether the sweep enters or closes out this spec, so its sub-issues must be read. */
 export const isTendedSpec = (issue) =>

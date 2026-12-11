@@ -1,0 +1,36 @@
+{
+  "note": "A Kill switch that is off starts nothing.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "false",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "body": "A long spec.",
+        "comments": [],
+        "subIssueCount": 0,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ],
+        "writers": ["maintainer"]
+      }
+    ],
+    "writers": ["alice", "maintainer"]
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "code": "kill-switch-off",
+      "message": "AGENT_KIT_FACTORY_ENABLED is not exactly `true`: nothing is claimed or moved."
+    }
+  ]
+}

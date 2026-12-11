@@ -21,8 +21,9 @@ export const OPERATIONS = Object.freeze({
   },
   "set-state": {
     implemented: true,
-    does: "Move an issue's one Factory state label from one state to another.",
-    github: "REST: add the new label, then remove the old one (no compare-and-swap exists).",
+    does: "Move an issue's one Factory state label from one state to another, or give a stateless issue its first (a Spec plan's `planning`).",
+    github:
+      "REST: add the new label, then remove the old one (no compare-and-swap exists); with no old one, only add.",
   },
   claim: {
     implemented: true,
@@ -46,8 +47,8 @@ export const OPERATIONS = Object.freeze({
   },
   "read-issue": {
     implemented: true,
-    does: "An issue's body and labels, for the plan Stage's trusted step.",
-    github: "REST `GET repos/{r}/issues/{n}`.",
+    does: "An issue's body, labels, sub-issue count and whether it has a parent, for the plan Stage's trusted step (a Spec plan is told by them).",
+    github: "REST `GET repos/{r}/issues/{n}` (`sub_issues_summary.total`, `parent_issue_url`).",
   },
   "read-comments": {
     implemented: true,

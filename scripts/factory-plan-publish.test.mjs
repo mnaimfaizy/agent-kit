@@ -42,6 +42,7 @@ function fakeGithub({
   labels = [],
   comments = [],
   rules = BLUEPRINT,
+  issueFields = {},
 } = {}) {
   const state = { comments: [...comments], writes: [], nextId: 1000 };
   const gh = (args, input) => {
@@ -89,7 +90,7 @@ function fakeGithub({
     if (joined.includes("/issues/7"))
       return {
         status: 0,
-        stdout: JSON.stringify({ body, labels: labels.map((name) => ({ name })) }),
+        stdout: JSON.stringify({ body, labels: labels.map((name) => ({ name })), ...issueFields }),
         stderr: "",
       };
     return { status: 1, stdout: "", stderr: `unexpected gh ${joined}` };
@@ -365,4 +366,61 @@ test("a very long plan is published cut to fit one comment", () => {
   const out = run(github, { result: resultOf(HEADER, `## Agent plan\n\n${"x\n".repeat(30_000)}`) });
   assert.equal(out.outcome, "published");
   assert.ok(posted(github)[0].body.length <= 65_536);
+});
+
+const SPEC_PLAN = {
+  ...HEADER,
+  test_plan: [],
+  split: [
+    {
+      title: "One",
+      summary: "First.\n\n## Acceptance criteria\n\n- [ ] It works",
+      allowed_paths: ["a/**"],
+      blocked_by: [],
+    },
+    {
+      title: "Two",
+      summary: "Second.\n\n## Acceptance criteria\n\n- [ ] It works",
+      allowed_paths: ["b/**"],
+      blocked_by: ["One"],
+    },
+  ],
+};
+const specIssue = (over = {}) => ({
+  labels: ["factory:spec"],
+  body: "A long spec with no checklist.",
+  issueFields: { sub_issues_summary: { total: 0 }, parent_issue_url: null, ...over },
+});
+
+test("a marked issue with no sub-issues and no parent is a Spec plan: it needs a split, and no test plan for the spec's criteria", () => {
+  const github = fakeGithub(specIssue({}));
+  assert.deepEqual(run(github, { result: resultOf(SPEC_PLAN) }), { outcome: "published", n: 1 });
+
+  const bad = fakeGithub(specIssue({}));
+  const failed = run(bad, { result: resultOf(HEADER) });
+  assert.equal(failed.outcome, "failed");
+  assert.ok(
+    failed.reasons.some((r) => r.includes("a Spec plan must split")),
+    failed.reasons.join(),
+  );
+
+  const ticked = fakeGithub({
+    ...specIssue({}),
+    body: "## Acceptance criteria\n- [ ] The spec itself\n",
+  });
+  assert.equal(run(ticked, { result: resultOf(SPEC_PLAN) }).outcome, "published");
+});
+
+test("a marked issue that has sub-issues, a parent, or no read of them is no Spec plan", () => {
+  for (const over of [
+    { sub_issues_summary: { total: 3 } },
+    { parent_issue_url: "https://api.github.com/repos/o/r/issues/1" },
+    { sub_issues_summary: undefined },
+  ]) {
+    const github = fakeGithub({
+      ...specIssue(over),
+      body: "## Acceptance criteria\n- [ ] The page exists\n",
+    });
+    assert.equal(run(github).outcome, "published", JSON.stringify(over));
+  }
 });

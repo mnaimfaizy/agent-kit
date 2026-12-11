@@ -19,6 +19,7 @@ import {
   renderPlanFailure,
   supersededBody,
 } from "./comment.mjs";
+import { SPEC_LABEL } from "../sweep/states.mjs";
 import { parseRiskRules, riskTier } from "./risk.mjs";
 
 /** Where the Consumer's risk rules live, read from the base branch. */
@@ -34,7 +35,7 @@ const ENGINE_LOGIN = "github-actions[bot]";
  * The refusals of a Stage result, in the kit's own words.
  * @returns {{ ok: true, header: object, prose: string } | { ok: false, reasons: string[] }}
  */
-export function checkStageResult(result, { criteria }) {
+export function checkStageResult(result, { criteria, specPlan = false }) {
   if (result === null || result === undefined) {
     return { ok: false, reasons: ["The Stage left no plan."] };
   }
@@ -55,7 +56,7 @@ export function checkStageResult(result, { criteria }) {
   }
   const block = parseHeaderBlock(text);
   if (!block.ok) return { ok: false, reasons: [`The ${block.error.replace(/^the /, "")}.`] };
-  const checked = checkPlanHeader(block.data, { criteria });
+  const checked = checkPlanHeader(block.data, { criteria, specPlan });
   if (!checked.ok) return { ok: false, reasons: checked.errors };
   return { ok: true, header: checked.header, prose: block.prose };
 }
@@ -92,7 +93,14 @@ export function publishFactoryPlan({
   };
 
   const info = tracker.readIssue(issue);
-  const checked = checkStageResult(result, { criteria: acceptanceCriteria(info.body) });
+  // A marked issue with no sub-issues and no parent is a Spec plan: it must split, never build.
+  const specPlan =
+    info.labels.includes(SPEC_LABEL) && info.subIssueCount === 0 && info.hasParent === false;
+  const checked = checkStageResult(result, {
+    // A Spec plan is never built, so the spec's own criteria need no test plan entry.
+    criteria: specPlan ? [] : acceptanceCriteria(info.body),
+    specPlan,
+  });
   if (!checked.ok) return failWith(checked.reasons);
 
   // The risk rules, from the base branch alone: a person's pull request cannot lower its own risk.

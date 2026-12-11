@@ -1,0 +1,44 @@
+<!-- factory:decision-request v=1 attempt=1 -->
+<!-- factory:decision-context v=1 plan=1 kinds=approval -->
+## Decision Request: plan 1 waits for you
+
+Plan 1 breaks this spec into sub-issues and the Factory is holding it. Answer Q1; the sub-issues are created once you set it to queued.
+
+### Q1: Create these sub-issues?
+
+**Options:**
+
+1. Yes: create these 2 sub-issues and their blocked-by edges.
+2. No: plan again, with my answer as the feedback.
+
+**Evidence:**
+
+> Plan 1 (a Spec plan): the whole breakdown, 2 sub-issues, always held for you whatever plan_approval is.
+>
+> #### 1. Add the parser
+> Blocked by: none
+> Allowed paths (a hint): `cli/src/parse/**`
+>
+> Parse the file.
+>
+> ## Acceptance criteria
+>
+> - [ ] A file parses
+>
+> #### 2. Wire the command
+> Blocked by: "Add the parser"
+> Allowed paths (a hint): `cli/src/command.mjs`
+>
+> Call the parser.
+>
+> ## Acceptance criteria
+>
+> - [ ] The command calls it
+
+**Recommendation:** Yes, if every sub-issue is the right size and its acceptance criteria and blocked-by edges are what you want built.
+
+**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.
+
+```text
+A1:
+```

@@ -545,8 +545,10 @@ export function createGithubTracker({ gh, repo }) {
       writeStageCheck({ gh: (args) => gh(args), repo, sha, check });
     },
 
+    /** Moves the state label; with no `from` (a Spec plan's first state) it only adds `to`. */
     setState(issue, from, to) {
       api(`${issuePath(issue)}/labels`, "-X", "POST", "-f", `labels[]=${stateLabel(to)}`);
+      if (from === null) return;
       api(`${issuePath(issue)}/labels/${encodeURIComponent(stateLabel(from))}`, "-X", "DELETE");
     },
 
@@ -605,6 +607,12 @@ export function createGithubTracker({ gh, repo }) {
       return {
         body: data?.body ?? "",
         labels: (data?.labels ?? []).map((l) => (typeof l === "string" ? l : l.name)),
+        // What a Spec plan is told by: no sub-issues and no parent of its own.
+        // Left out when the API does not say: a count that is not read is never taken as none.
+        ...(Number.isInteger(data?.sub_issues_summary?.total)
+          ? { subIssueCount: data.sub_issues_summary.total }
+          : {}),
+        hasParent: Boolean(data?.parent_issue_url),
       };
     },
 

@@ -1,6 +1,6 @@
 # A plan that splits
 
-A big issue becomes a set of queued sub-issues. The planner's [Plan header](plan.md) may carry `split`, a list of entries `{ title, summary, allowed_paths, blocked_by }`. When the plan is valid and nothing in it waits for a person, the [sweep](dispatcher.md) splits the task instead of building it, closes it once every child is merged, and goes [one level deep only](#one-level-only). A parent a person wrote and marked `factory:spec` is [entered](#entering-a-spec-that-has-sub-issues) as it is, and [closes](#a-spec-closes) by its sub-issues.
+A big issue becomes a set of queued sub-issues. The planner's [Plan header](plan.md) may carry `split`, a list of entries `{ title, summary, allowed_paths, blocked_by }`. When the plan is valid and nothing in it waits for a person, the [sweep](dispatcher.md) splits the task instead of building it, closes it once every child is merged, and goes [one level deep only](#one-level-only). A parent a person wrote and marked `factory:spec` is [entered](#entering-a-spec-that-has-sub-issues) as it is, and [closes](#a-spec-closes) by its sub-issues. A marked issue with no sub-issues is [split by a Spec plan](#a-spec-plan).
 
 ## Entering a spec that has sub-issues
 
@@ -19,12 +19,12 @@ The Factory took on this spec and queued 3 sub-issues:
 
 From there each sub-issue is an ordinary task: it is planned, built, reviewed and merged on its own, and waits for its native [blockers](slots.md#native-blockers). It is queued with that one label only, so it needs `ready-for-agent` like any other task.
 
-- **Once.** An engine list on the parent that nobody edited says the spec is entered; where the parent has more comments than the sweep reads, all of them are read to look for it. A sub-issue added afterwards, or withdrawn afterwards, is not queued again: it needs its own Human move.
+- **Once.** An engine list on the parent that nobody edited says the spec is entered, and so does the list of a [split](#what-the-sweep-does) (a Spec plan's, or any plan's) on a parent marked afterwards, which names sub-issues the engine queued already; where the parent has more comments than the sweep reads, all of them are read to look for it. A sub-issue added afterwards, or withdrawn afterwards, is not queued again: it needs its own Human move.
 - **A sweep that stopped half way** has posted no list, so the next one queues the sub-issues still without a state and lists them with those already queued.
 - **A former task.** A Claim left by a task that was withdrawn while a Stage ran is cancelled and released `stopped` when the issue is entered as a spec.
 - **Controls.** A paused parent (`factory:paused`) and a [Kill switch](pause.md) that is off enter nothing. Parents whose sub-issues cannot be read (more than 100, or a failed read) are not entered that sweep (`spec-unreadable` notice).
 - **On a task.** `factory:spec` on an issue that has a Factory state changes nothing: the task goes on, the sweep says `spec-label-on-task` in its log each time, and one comment on the issue says it once (`reason=spec-label-on-task`). The label takes effect once the task has no state. On a sub-issue of a spec it never takes effect ([one level only](#one-level-only)), and no comment is posted.
-- **No sub-issues.** A marked issue with none is left alone.
+- **No sub-issues.** A marked issue with none is not entered: it gets a [Spec plan](#a-spec-plan).
 
 ## A spec closes
 
@@ -44,11 +44,22 @@ A person then closes the spec, or reopens the sub-issue and gets its work merged
 
 A spec that cannot be read this sweep (`spec-unreadable` notice), one that is already closed and one that is paused are left alone. So is one whose list someone edited: the edited list is void, so the spec is entered again with a new list, but the Factory no longer closes it, and a person does.
 
-A split parent that is then marked `factory:spec` follows this rule: it is entered first, and closes on a later sweep.
+A split parent, a Spec plan's or one marked afterwards, follows this rule with its split's list as the entry: it is not entered again, so a sub-issue withdrawn in between is not queued again, and it closes once its sub-issues do.
+
+## A Spec plan
+
+A parent marked `factory:spec` that has **no sub-issues** is large work with nothing to run yet. It is broken down, never built whole: the sweep claims it for the plan Stage and tells the planner it is a **Spec plan**.
+
+1. **The claim.** The marked issue (no Factory state, not paused, not a sub-issue of anything) gets a plan Claim, the move to `factory:planning` and a Stage start, as a queued task does, under the same limits: it holds one [Slot](slots.md) while the Stage runs, takes the plan Stage's caps and is admitted against the [Daily cap](budget.md) like any plan. A Kill switch that is off, a paused issue, no free Slot and a spent Daily cap start none. It needs no `ready-for-agent`: the person's `factory:spec` is its triage. A sub-issue of a spec that carries the label is [held to one level](#one-level-only) first, so it never gets a Spec plan. `factory:spec` put on a task that already has a state is not one: it goes on as it was ([on a task](#entering-a-spec-that-has-sub-issues)).
+2. **The brief.** The planner is told, after the fenced issue text, that the issue is a spec with no sub-issues, that it must split it and never build it, and what each entry holds. The Workflow engine (`agent-plan-reusable.yml`) and the Orchestrate engine (`pipelines.mjs`) tell it the same.
+3. **The Plan header check.** For a Spec plan the [check](plan.md#the-plan-header) requires a `split` of at least two entries, each with an `## Acceptance criteria` heading line in its `summary`. A plan without that fails the check at publish, and is a failed plan Attempt like any malformed plan; the sweep reads it the same way. The spec's own acceptance criteria need no `test_plan` entry: a Spec plan is never built.
+4. **Approval.** Every Spec plan raises a `plan_approval` [Decision Request](decisions.md#a-spec-plans-breakdown) showing the whole breakdown (each sub-issue's title, its blocked-by edges, its Allowed paths hint and its summary with the criteria), whatever `plan_approval` is set to in the config and whatever the Risk tier. The planner's own questions still come first. No drafted-criteria question is asked: a Spec plan builds nothing.
+5. **No.** An answer of no, with feedback, plans again with the answer in the brief, as for any plan.
+6. **Yes.** An approved Spec plan goes through [the split path below](#what-the-sweep-does) unchanged: sub-issues, blocked-by edges, list, Claim released, state removed. Its children carry the `split-child` marker, and the parent keeps `factory:spec`. It then has sub-issues and no state, so it is a spec issue that is [entered by its split's list](#entering-a-spec-that-has-sub-issues) and [closes](#a-spec-closes) when they do.
 
 ## What the sweep does
 
-Questions, `plan_approval` and drafted acceptance criteria come first, as for any plan ([Decision Requests](decisions.md)); an approved plan that splits is split, never built whole. Then, in one sweep, for the parent:
+Questions, `plan_approval` and drafted acceptance criteria come first, as for any plan ([Decision Requests](decisions.md); a [Spec plan](#a-spec-plan) always asks for approval and never for criteria); an approved plan that splits is split, never built whole. Then, in one sweep, for the parent:
 
 1. **`split`** (one action) creates each entry as an issue and attaches it to the parent as a native sub-issue. A child's **body** is the entry's `summary`, then the entry's `allowed_paths` as a hint, then a `Split from #<parent>` line and its marker. Its labels are `ready-for-agent` and `factory:queued`, set in the same request that creates it. Then `blocked_by` (sibling titles) becomes GitHub's native "blocked by" edges between the children, and one comment on the parent lists them.
 2. The plan Claim is released `done`.
@@ -110,12 +121,13 @@ The close is applied before the last child's own move to `factory:merged`. If it
 
 ## Where it lives
 
-| Part                                              | File                                                           |
-| ------------------------------------------------- | -------------------------------------------------------------- |
-| Markers, child body, list, the one-level request  | `cli/src/factory/sweep/split.mjs`                              |
-| A spec: its list, notes, evidence and close-out   | `cli/src/factory/sweep/spec.mjs`                               |
-| The split, the one-level limit and the close-outs | `cli/src/factory/sweep/sweep-core.mjs`                         |
-| Applying `split`, reading the parent              | `cli/src/factory/sweep/shell.mjs`                              |
-| Create, attach, blocking edge, read parent, close | `cli/src/factory/tracker/github.mjs`                           |
-| Fixtures                                          | `split-*` and `spec-*` under `scripts/fixtures/factory/sweep/` |
-| Shell and tracker tests                           | `scripts/factory-sweep-split.test.mjs`                         |
+| Part                                              | File                                                                   |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| Markers, child body, list, the one-level request  | `cli/src/factory/sweep/split.mjs`                                      |
+| A Spec plan: when it applies, its claim           | `cli/src/factory/sweep/spec.mjs`, `startSpecPlans` in `sweep-core.mjs` |
+| A spec: its list, notes, evidence and close-out   | `cli/src/factory/sweep/spec.mjs`                                       |
+| The split, the one-level limit and the close-outs | `cli/src/factory/sweep/sweep-core.mjs`                                 |
+| Applying `split`, reading the parent              | `cli/src/factory/sweep/shell.mjs`                                      |
+| Create, attach, blocking edge, read parent, close | `cli/src/factory/tracker/github.mjs`                                   |
+| Fixtures                                          | `split-*` and `spec-*` under `scripts/fixtures/factory/sweep/`         |
+| Shell and tracker tests                           | `scripts/factory-sweep-split.test.mjs`                                 |
