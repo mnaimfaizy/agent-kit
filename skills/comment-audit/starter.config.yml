@@ -1,0 +1,30 @@
+# What the comment audit checks in this repository. Every rule is off: turn on
+# the ones you want. severity: off, warn (printed only) or fail (the gate stops).
+# Every key is described in the comment-audit skill's ADAPTER.md.
+
+# Paths left out, as globs, for example "dist/**".
+exclude: []
+
+# Comments someone reviewed and kept.
+ledger: comment-audit.ledger.json
+
+rules:
+  # Issue, ADR and spec numbers inside comments.
+  references:
+    severity: off
+  # Words that narrate what the code used to do.
+  history:
+    severity: off
+  # A file header longer than max_lines.
+  header-length:
+    severity: off
+    max_lines: 8
+  # Lines that only draw a separator.
+  divider:
+    severity: off
+  # A comment that may only repeat the next line's names. off or warn.
+  restates-name:
+    severity: off
+
+# Your own rules: name, pattern, scope, message, severity.
+custom_rules: []
