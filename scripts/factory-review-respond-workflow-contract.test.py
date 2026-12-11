@@ -192,6 +192,13 @@ def test_publish_checks_the_paths_before_the_token_is_minted_and_keeps_the_job_t
     assert "APP_TOKEN" not in reply["env"]
     # The publish job gains no permission for the Factory.
     assert publish["permissions"] == {"contents": "write", "pull-requests": "write", "actions": "write"}
+    # No App, or one that cannot mint, refuses the round: no result-only check, no replies.
+    assert "!inputs.factory" in step(publish, "Check the result without a push")["if"]
+    assert "steps.fkey.outcome == 'failure'" in step(publish, "Say the round's result was not published")["if"]
+    assert (
+        "inputs.factory && steps.app-token.outcome == 'failure'"
+        in step(publish, "Say the round's result was not published")["if"]
+    )
     # A failed check is said on the pull request, not silently skipped.
     unpublished = step(publish, "Say the round's result was not published")
     assert "steps.fcheck.outcome == 'failure'" in unpublished["if"]

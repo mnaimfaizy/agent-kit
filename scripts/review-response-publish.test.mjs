@@ -473,6 +473,22 @@ describe("Review response publish: Factory mode", () => {
     assert.equal(server.requests().length, 0);
   });
 
+  it("pushes no note and nothing else when the branch moved while the round ran", async () => {
+    const f = fixture(edit("src/app.js"));
+    const other = folder();
+    git(other, "clone", "-q", "-b", HEAD_REF, f.origin, ".");
+    write(other, "other.txt", "o\n");
+    commit(other);
+    git(other, "push", "-q", "origin", HEAD_REF);
+    const moved = branch(f.origin);
+    const server = await api();
+    const r = factoryRun(f, server);
+    assert.equal(r.code, 0, r.text);
+    assert.equal(branch(f.origin), moved);
+    assert.match(r.notes, /branch moved/);
+    assert.equal(server.requests().length, 0);
+  });
+
   it("outside Factory mode the Allowed paths, the note and the App are not asked for", async () => {
     const f = fixture(edit("docs/guide.md"));
     const r = run(f, { result: response(f.agent) });

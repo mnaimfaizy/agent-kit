@@ -143,7 +143,7 @@ function git(args, env) {
 export const NO_APP_MESSAGE =
   "the Factory's GitHub App is not set up, so the round cannot push: set the AGENT_KIT_APP_ID variable and the AGENT_KIT_APP_PRIVATE_KEY secret of the factory-publish environment (agent-kit factory setup does)";
 
-/** The note, left on the task's issue before the push, that `next` goes on top of `head`. */
+/** The note, left on the task's issue before the push, that `next` goes on top of `head`; the sweep is to read it. */
 export const headNote = (head, next) =>
   `<!-- factory:review-response v=1 head=${head} next=${next} -->`;
 
@@ -236,8 +236,12 @@ function checkRefs({ start, headRef }) {
 function check({ bundle, start, headRef, allowedPaths }) {
   checkRefs({ start, headRef });
   if (!bundle || !existsSync(bundle)) return;
-  takeRound({ bundle, start, headRef, factory: true, allowedPaths });
-  console.log("The round's bundle is inside the plan's Allowed paths.");
+  const round = takeRound({ bundle, start, headRef, factory: true, allowedPaths });
+  console.log(
+    round
+      ? "The round's bundle is inside the plan's Allowed paths."
+      : "The branch moved while the round ran: push reports it and pushes nothing.",
+  );
 }
 
 /**
