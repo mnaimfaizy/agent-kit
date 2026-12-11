@@ -436,11 +436,11 @@ The deterministic loop inside a Factory engine that claims, locks, retries and c
 _Avoid_: orchestrator, scheduler, Chief of Staff
 
 **Factory state**:
-The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` modifier may sit beside it, and is not a state), naming where the task stands: queued, planning, planned, building, reviewing, checking, resolving, ready to merge, merged, or needs decision.
+The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` and `factory:spec` markers may sit beside it, and are not states), naming where the task stands: queued, planning, planned, building, reviewing, checking, resolving, ready to merge, merged, or needs decision.
 _Avoid_: status, stage (a Stage is a run, not a state)
 
 **Human move**:
-One of the few Factory state changes a person with write access may make by hand: enter a task, pause or unpause it, send it to needs decision, re-queue it once answered, restart it, or withdraw it; the Dispatcher reverts any other hand-made change.
+One of the few Factory state changes a person with write access may make by hand: enter a task, enter a spec, pause or unpause it, send it to needs decision, re-queue it once answered, restart it, or withdraw it; the Dispatcher reverts any other hand-made change.
 _Avoid_: override, manual transition
 
 **Claim**:

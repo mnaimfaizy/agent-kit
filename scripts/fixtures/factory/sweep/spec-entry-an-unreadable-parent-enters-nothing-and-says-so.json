@@ -1,0 +1,40 @@
+{
+  "note": "The sub-issues could not be read: nothing is queued and nothing is listed.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [],
+        "subIssueCount": 4,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "error": "HTTP 502"
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 500,
+      "code": "spec-unreadable",
+      "message": "Its sub-issues could not be read (HTTP 502): the spec is not entered this sweep."
+    }
+  ]
+}

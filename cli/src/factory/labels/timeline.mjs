@@ -3,7 +3,7 @@
 // unlabeled events, oldest first: `{ kind: "labeled" | "unlabeled", label,
 // actor, at }`. Pure.
 
-import { PAUSED_LABEL, stateOfLabel } from "../sweep/states.mjs";
+import { MARKER_LABELS, stateOfLabel } from "../sweep/states.mjs";
 
 const BURST_MS = 120_000;
 
@@ -48,11 +48,11 @@ export function stateMoves(timeline) {
   return moves;
 }
 
-/** The latest `factory:paused` event: `{ kind, actor, at }`, or null. */
-export function pausedMove(timeline) {
+/** The latest event of one marker label: `{ kind, actor, at }`, or null. */
+export function markerMove(timeline, label) {
   return (
     [...(timeline ?? [])]
-      .filter((e) => e.label === PAUSED_LABEL)
+      .filter((e) => e.label === label)
       .sort(byTime)
       .at(-1) ?? null
   );
@@ -66,7 +66,9 @@ export function moverLogins(issue) {
     const move = moves.get(label);
     if (move?.actor) logins.add(move.actor);
   }
-  const paused = pausedMove(issue.timeline);
-  if (paused?.actor) logins.add(paused.actor);
+  for (const label of MARKER_LABELS) {
+    const marked = markerMove(issue.timeline, label);
+    if (marked?.actor) logins.add(marked.actor);
+  }
   return [...logins];
 }

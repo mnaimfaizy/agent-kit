@@ -47,6 +47,12 @@ import {
   parseConflictNote,
   renderClaimMarker,
 } from "../cli/src/factory/sweep/markers.mjs";
+import {
+  parseSpecEntered,
+  renderSpecEnteredComment,
+  renderSpecOnTaskNote,
+  saidSpecOnTask,
+} from "../cli/src/factory/sweep/spec.mjs";
 
 const SRC = join(fileURLToPath(new URL("..", import.meta.url)), "cli", "src");
 const BOT = "github-actions[bot]";
@@ -228,6 +234,30 @@ test("the conflict note: versioned, with its head and base tip, a later version 
 test("docs/factory/markers.md gives the conflict note's fields", () => {
   const doc = readFileSync(join(SRC, "..", "..", "docs", "factory", "markers.md"), "utf8");
   assert.ok(doc.includes("<!-- factory:note v=1 reason=conflict head=<sha> base=<sha> -->"));
+});
+
+test("the spec-entered list: versioned, with the sub-issues it queued, a later version not", () => {
+  const body = renderSpecEnteredComment([11, 12]);
+  assert.match(body, /^<!-- factory:note v=1 reason=spec-entered children=11,12 -->\n/);
+  assert.deepEqual(parseSpecEntered(body), { children: [11, 12] });
+  assert.deepEqual(parseSpecEntered(previous(body)), { children: [11, 12] });
+  assert.equal(parseSpecEntered(later(body)), null);
+  assert.deepEqual(parseSpecEntered(renderSpecEnteredComment([])), { children: [] });
+  assert.equal(parseSpecEntered(`> ${body}`), null, "a quoted marker is not the list");
+});
+
+test("the spec-label-on-task note: versioned, the previous form read, a later version not", () => {
+  const body = renderSpecOnTaskNote();
+  assert.match(body, /^<!-- factory:note v=1 reason=spec-label-on-task -->\n/);
+  assert.ok(saidSpecOnTask(comment(body), isEngine));
+  assert.ok(saidSpecOnTask(comment(previous(body)), isEngine));
+  assert.ok(!saidSpecOnTask(comment(later(body)), isEngine));
+});
+
+test("docs/factory/markers.md gives the spec's note reasons", () => {
+  const doc = readFileSync(join(SRC, "..", "..", "docs", "factory", "markers.md"), "utf8");
+  assert.ok(doc.includes("<!-- factory:note v=1 reason=spec-entered children=<a>,<b>,... -->"));
+  assert.ok(doc.includes("`spec-label-on-task`"));
 });
 
 test("the control issue marker: versioned, the previous form read, a later version not", () => {

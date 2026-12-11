@@ -14,9 +14,15 @@ import {
   renderRevert,
   restartsOf,
 } from "../cli/src/factory/labels/revert.mjs";
-import { moverLogins, pausedMove, stateMoves } from "../cli/src/factory/labels/timeline.mjs";
+import { markerMove, moverLogins, stateMoves } from "../cli/src/factory/labels/timeline.mjs";
 import { applyVoid, editedByOther } from "../cli/src/factory/labels/voided.mjs";
 import { renderVoidedClaim, parseClaim } from "../cli/src/factory/sweep/markers.mjs";
+import {
+  FACTORY_LABELS,
+  SPEC_LABEL,
+  STATES,
+  stateOfLabel,
+} from "../cli/src/factory/sweep/states.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 import { parseReadResponse, buildReadQuery } from "../cli/src/factory/tracker/github.mjs";
@@ -28,7 +34,42 @@ const labelFixtures = readdirSync(DIR)
   .filter((f) => f.startsWith("label-") && f.endsWith(".json"))
   .sort();
 
-test("the six Human moves, and what is no move", () => {
+test("factory:spec is a marker beside the states, never a Factory state", () => {
+  assert.ok(FACTORY_LABELS.includes(SPEC_LABEL));
+  assert.equal(SPEC_LABEL, "factory:spec");
+  assert.equal(stateOfLabel(SPEC_LABEL), null);
+  assert.equal(STATES.includes("spec"), false);
+});
+
+test("whoever last added or removed factory:spec has their permission read", () => {
+  const timeline = [
+    { kind: "labeled", label: "factory:spec", actor: "alice", at: "2026-12-02T09:00:00Z" },
+    { kind: "unlabeled", label: "factory:spec", actor: "bob", at: "2026-12-02T09:30:00Z" },
+  ];
+  assert.equal(markerMove(timeline, "factory:spec").actor, "bob");
+  assert.deepEqual(moverLogins({ labels: [], timeline }), ["bob"]);
+});
+
+test("the read asks for the issues marked as a spec, and for each issue's parent", () => {
+  const query = buildReadQuery();
+  assert.match(query, /spec: issues\(first: 100, states: OPEN, labels: \["factory:spec"\]\)/);
+  assert.match(query, /parent \{ number \}/);
+  const repository = Object.fromEntries(
+    STATES.map((_, i) => [`s${i}`, { pageInfo: { hasNextPage: false }, nodes: [] }]),
+  );
+  repository.spec = {
+    pageInfo: { hasNextPage: true },
+    nodes: [{ number: 5, labels: { nodes: [{ name: "factory:spec" }] }, parent: { number: 2 } }],
+  };
+  const read = parseReadResponse({ data: { repository } });
+  assert.deepEqual(
+    read.issues.map((i) => [i.number, i.labels, i.parent]),
+    [[5, ["factory:spec"], 2]],
+  );
+  assert.deepEqual(read.truncated, ["factory:spec"]);
+});
+
+test("the seven Human moves, and what is no move", () => {
   assert.equal(humanMoveKind({ from: null, to: "queued" }), "enter");
   assert.equal(humanMoveKind({ from: "needs-decision", to: "queued" }), "answer");
   for (const from of [
@@ -111,7 +152,7 @@ test("the paused move and the people whose permission a sweep reads", () => {
     { kind: "labeled", label: "factory:paused", actor: "alice", at: "2026-12-02T09:00:00Z" },
     { kind: "unlabeled", label: "factory:paused", actor: "bob", at: "2026-12-02T09:30:00Z" },
   ];
-  assert.deepEqual(pausedMove(timeline), timeline[2]);
+  assert.deepEqual(markerMove(timeline, "factory:paused"), timeline[2]);
   assert.deepEqual(moverLogins({ labels: ["factory:planned"], timeline }).sort(), [
     "bob",
     "github-actions",

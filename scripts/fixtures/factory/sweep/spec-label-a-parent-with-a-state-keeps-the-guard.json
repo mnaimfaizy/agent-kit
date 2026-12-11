@@ -1,0 +1,68 @@
+{
+  "note": "factory:spec and a Factory state on a parent with sub-issues and no Claim: today's notice, and nothing is entered.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec", "factory:queued"],
+        "comments": [],
+        "subIssueCount": 4,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "comments": [],
+        "children": [
+          {
+            "number": 501,
+            "state": "OPEN",
+            "labels": ["ready-for-agent"],
+            "merged": false
+          },
+          {
+            "number": 502,
+            "state": "OPEN",
+            "labels": ["factory:building"],
+            "merged": false
+          },
+          {
+            "number": 503,
+            "state": "OPEN",
+            "labels": [],
+            "merged": false
+          },
+          {
+            "number": 504,
+            "state": "CLOSED",
+            "labels": [],
+            "merged": false
+          }
+        ]
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 500,
+      "code": "spec-issue-is-not-a-task",
+      "message": "This issue has 4 sub-issues, so it is a spec issue, not a Factory task: left alone."
+    }
+  ]
+}

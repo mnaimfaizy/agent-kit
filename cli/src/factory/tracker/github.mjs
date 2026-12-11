@@ -5,11 +5,10 @@
 //
 // `gh(args)` returns `{ status, stdout, stderr }`.
 //
-// One sweep reads the tracker with ONE GraphQL query (every factory state in
-// one request) plus the head statuses of the pull requests it names.
+// One sweep reads with ONE GraphQL query (states and marked specs), plus the head statuses.
 
 import { OPERATIONS } from "./operations.mjs";
-import { STATES, stateLabel } from "../sweep/states.mjs";
+import { SPEC_LABEL, STATES, stateLabel } from "../sweep/states.mjs";
 import { releaseClaimBody } from "../sweep/markers.mjs";
 import { writeStageCheck } from "../checks/stage-check.mjs";
 
@@ -22,14 +21,21 @@ const CONTROL_MAX_PAGES = 100;
 /** How many native blockers (GitHub's "blocked by") the read takes of one issue. */
 const BLOCKERS_PAGE = 50;
 
-/** The one read: an aliased `issues(labels:)` field per state, so no search index lags a fresh label. */
+/**
+ * The one read: an aliased `issues(labels:)` field per state, and one for the marked specs, so
+ * no search index lags a fresh label.
+ */
 export function buildReadQuery() {
   const fields = STATES.map(
     (state, i) =>
       // `ready-to-merge` also reads closed issues, newest first: a pull request a person
       // merged closes its issue, and the gate records that as `merged`.
       `s${i}: issues(first: ${TRACKER_PAGE}, ${state === "ready-to-merge" ? "states: [OPEN, CLOSED], orderBy: { field: UPDATED_AT, direction: DESC }" : "states: OPEN"}, labels: [${JSON.stringify(stateLabel(state))}]) { pageInfo { hasNextPage } nodes { ...F } }`,
-  ).join("\n    ");
+  )
+    .concat(
+      `spec: issues(first: ${TRACKER_PAGE}, states: OPEN, labels: [${JSON.stringify(SPEC_LABEL)}]) { pageInfo { hasNextPage } nodes { ...F } }`,
+    )
+    .join("\n    ");
   return `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     ${fields}
@@ -44,6 +50,7 @@ fragment F on Issue {
   labels(first: 50) { nodes { name } }
   blockedBy(first: ${BLOCKERS_PAGE}) { totalCount nodes { number state } }
   subIssues(first: 1) { totalCount }
+  parent { number }
   comments(last: ${TRACKER_PAGE}) { totalCount nodes { databaseId author { login } editor { login } body createdAt } }
   timelineItems(last: ${TRACKER_PAGE}, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
   closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isCrossRepository headRefName headRefOid url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } mergeable baseRef { target { oid } } } }
@@ -56,10 +63,14 @@ export function parseReadResponse(data) {
   if (!repo) throw new Error("tracker read: the GraphQL response has no repository");
   const byNumber = new Map();
   const truncated = [];
-  STATES.forEach((state, i) => {
+  const fields = STATES.map((state, i) => {
     const field = repo[`s${i}`];
     if (!field) throw new Error(`tracker read: the response has no field for ${state}`);
-    if (field.pageInfo?.hasNextPage) truncated.push(stateLabel(state));
+    return [stateLabel(state), field];
+  });
+  if (repo.spec) fields.push([SPEC_LABEL, repo.spec]);
+  for (const [label, field] of fields) {
+    if (field.pageInfo?.hasNextPage) truncated.push(label);
     for (const node of field.nodes ?? []) {
       if (byNumber.has(node.number)) continue;
       byNumber.set(node.number, {
@@ -84,6 +95,7 @@ export function parseReadResponse(data) {
           : {}),
         // How many sub-issues the issue has: a spec issue has them (#507).
         ...(node.subIssues ? { subIssueCount: node.subIssues.totalCount ?? 0 } : {}),
+        ...(node.parent?.number ? { parent: node.parent.number } : {}),
         commentsTruncated: (node.comments?.totalCount ?? 0) > TRACKER_PAGE,
         comments: (node.comments?.nodes ?? []).map((c) => ({
           id: c.databaseId,
@@ -127,7 +139,7 @@ export function parseReadResponse(data) {
         })),
       });
     }
-  });
+  }
   return { issues: [...byNumber.values()].sort((a, b) => a.number - b.number), truncated };
 }
 
@@ -689,9 +701,10 @@ export function createGithubTracker({ gh, repo }) {
     },
 
     /**
-     * A split's parent as the close-out reads it: `{ number, state, comments, children }`, the
-     * comments with their last editor and each sub-issue with `merged` (closed, and carrying
-     * `factory:merged`). More sub-issues than one page holds throws: a partial list is never judged.
+     * A parent of sub-issues, as the close-out and a spec's entry read it:
+     * `{ number, state, comments, children }`, the comments with their last editor and each
+     * sub-issue with its labels and `merged` (closed, and carrying `factory:merged`). More
+     * sub-issues than one page holds throws: a partial list is never judged.
      */
     readSplitParent(number) {
       const data = json([
@@ -721,13 +734,15 @@ export function createGithubTracker({ gh, repo }) {
           createdAt: c.createdAt,
           ...(c.editor?.login ? { editor: c.editor.login } : {}),
         })),
-        children: (issue.subIssues?.nodes ?? []).map((c) => ({
-          number: c.number,
-          state: c.state,
-          merged:
-            c.state === "CLOSED" &&
-            (c.labels?.nodes ?? []).some((l) => l.name === stateLabel("merged")),
-        })),
+        children: (issue.subIssues?.nodes ?? []).map((c) => {
+          const labels = (c.labels?.nodes ?? []).map((l) => l.name);
+          return {
+            number: c.number,
+            state: c.state,
+            labels,
+            merged: c.state === "CLOSED" && labels.includes(stateLabel("merged")),
+          };
+        }),
       };
     },
 

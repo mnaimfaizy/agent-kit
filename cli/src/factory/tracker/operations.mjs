@@ -9,8 +9,9 @@
 export const OPERATIONS = Object.freeze({
   "read-state": {
     implemented: true,
-    does: "Every open issue carrying a factory:* state label, with labels, the label timeline, comments (and who last edited each) and linked pull requests (each with whether it merges cleanly and its base tip).",
-    github: "One GraphQL query, one aliased `issues(labels:)` field per state; then head statuses.",
+    does: "Every open issue carrying a factory:* state label or factory:spec, with its parent, labels, the label timeline, comments (and who last edited each) and linked pull requests (each with whether it merges cleanly and its base tip).",
+    github:
+      "One GraphQL query, one aliased `issues(labels:)` field per state and one for `factory:spec`; then head statuses.",
   },
   "read-head-statuses": {
     implemented: true,
@@ -145,7 +146,7 @@ export const OPERATIONS = Object.freeze({
   },
   "read-split-parent": {
     implemented: true,
-    does: "A split's parent: its state, comments with their last editor, and each sub-issue's state and whether it is merged.",
+    does: "A parent of sub-issues (a split's or a spec's): its state, comments with their last editor, and each sub-issue's state, labels and whether it is merged.",
     github:
       "One GraphQL `issue(number:) { state comments subIssues }`; a sub-issue is merged when it is closed and carries `factory:merged`; more than 100 sub-issues throws.",
   },

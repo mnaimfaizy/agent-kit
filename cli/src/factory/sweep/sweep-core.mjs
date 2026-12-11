@@ -28,6 +28,15 @@ import {
   unknownMergeableNotice,
 } from "./conflict.mjs";
 import { taskPathsOverlap } from "./overlap.mjs";
+import {
+  SPEC_ON_TASK_MESSAGE,
+  awaitsEntry,
+  engineQueued,
+  isMarkedSpec,
+  queuedByEntry,
+  renderSpecOnTaskNote,
+  saidSpecOnTask,
+} from "./spec.mjs";
 import { checkRefusal, refusalPauseActions, releaseRefusal } from "./refusal-pause.mjs";
 import {
   CHILD_LABELS,
@@ -82,6 +91,7 @@ import {
   RUNNING_STATES,
   STAGE_OF_STATE,
   PAUSED_LABEL,
+  SPEC_LABEL,
   buildBranch,
   stateLabel,
   stateOfLabel,
@@ -332,9 +342,12 @@ export function claimsOf(issue, engine) {
 
 const stateLabels = (issue) => (issue.labels ?? []).filter((label) => stateOfLabel(label) !== null);
 
-/** A spec issue is never a Factory task (#507): one with sub-issues of its own, with no Claim of the engine on it. */
+/**
+ * A spec issue is never a Factory task: one a person marked that has no Factory state, or one
+ * with sub-issues of its own and no Claim of the engine on it.
+ */
 const isSpecIssue = (issue, engine) =>
-  (issue.subIssueCount ?? 0) > 0 && claimsOf(issue, engine).length === 0;
+  isMarkedSpec(issue) || ((issue.subIssueCount ?? 0) > 0 && claimsOf(issue, engine).length === 0);
 
 const stateOf = (issue) => {
   const names = stateLabels(issue);
@@ -801,6 +814,13 @@ export function liveClaimsOf({ read, config, engine, now }) {
 //                              -> post-decision-request, release (question), set-state
 //                                 needs-decision: one level only
 //   a queued child whose parent is still splitting -> waits
+//
+// A marked spec (docs/factory/split.md):
+//
+//   factory:spec, no state, sub-issues, no list
+//                              -> enter-spec (the shell queues each open sub-issue with no
+//                                 state, then lists them on the parent)
+//   factory:spec on a task     -> a notice, and one note on the issue; the task goes on
 //   a child in `merged`, or one the gate records merged now, whose siblings are all merged
 //                              -> close-parent (before that child's own set-state merged)
 //
@@ -857,7 +877,7 @@ export function liveClaimsOf({ read, config, engine, now }) {
 //                                 `mergeable` is null: a notice, and the next sweep reads it again
 //
 // Actions: conflict-note, claim, release, set-state, add-label, remove-label, comment, post-decision-request, start-stage,
-// cancel-stage, split, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
+// cancel-stage, split, enter-spec, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
 // budget-notice, notice.
 
 /**
@@ -1153,6 +1173,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     }
   }
 
+  for (const spec of specIssues.filter(isMarkedSpec)) enterSpec(spec);
+
   for (const rawIssue of issues) {
     // Evidence last edited by someone other than its writer is void.
     const issue = applyVoid(rawIssue, isEngine);
@@ -1175,9 +1197,21 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }),
       isEngine,
       writers: read.writers,
+      specEntered: queuedByEntry(issue, { parent: parentOf(issue), isEngine }),
     });
     actions.push(...reconciled.actions);
     if (reconciled.stop) continue;
+    if (labels.includes(SPEC_LABEL)) {
+      actions.push({
+        type: "notice",
+        issue: issue.number,
+        code: "spec-label-on-task",
+        message: SPEC_ON_TASK_MESSAGE,
+      });
+      if (!saidSpecOnTask(issue.comments, isEngine)) {
+        actions.push({ type: "comment", issue: issue.number, body: renderSpecOnTaskNote() });
+      }
+    }
     if (states.length > 1) {
       actions.push({
         type: "notice",
@@ -2805,6 +2839,61 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   }
   closeParents();
   return actions;
+
+  /** A sub-issue's parent: as the sweep read it, else as the shell read it for this. */
+  function parentOf(issue) {
+    if (issue.parent === undefined) return undefined;
+    return readByNumber.get(issue.parent) ?? read.specParents?.[issue.parent];
+  }
+
+  /**
+   * Enters a marked spec once: every open sub-issue with no Factory state is queued, and one list
+   * on the parent names them. The list is what says it was done, so it also names the sub-issues
+   * an earlier sweep queued before it stopped.
+   */
+  function enterSpec(raw) {
+    const spec = applyVoid(raw, isEngine);
+    const claims = claimsOf(spec, ctx.engine);
+    const reconciled = reconcileIssue({
+      issue: spec,
+      claims,
+      evidence: evidenceOf({
+        issue: spec,
+        rawComments: raw.comments,
+        claims,
+        statuses: read.statuses,
+        isEngine,
+        nowMs,
+      }),
+      isEngine,
+      writers: read.writers,
+    });
+    actions.push(...reconciled.actions);
+    if (reconciled.stop || !awaitsEntry(spec, isEngine)) return;
+    const info = read.specParents?.[spec.number];
+    if (!info) return;
+    if (info.error) {
+      actions.push({
+        type: "notice",
+        issue: spec.number,
+        code: "spec-unreadable",
+        message: `Its sub-issues could not be read (${info.error}): the spec is not entered this sweep.`,
+      });
+      return;
+    }
+    const open = (info.children ?? []).filter((c) => c.state !== "CLOSED");
+    const queue = open.filter((c) => stateLabels(c).length === 0).map((c) => c.number);
+    const earlier = open
+      .map((c) => readByNumber.get(c.number))
+      .filter((c) => c && engineQueued(c, isEngine))
+      .map((c) => c.number);
+    actions.push({
+      type: "enter-spec",
+      issue: spec.number,
+      queue,
+      children: [...new Set([...earlier, ...queue])].sort((a, b) => a - b),
+    });
+  }
 
   /**
    * A parent closes once every child its list names is merged (#508). A child counts when it is

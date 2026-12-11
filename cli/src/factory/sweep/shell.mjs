@@ -15,7 +15,9 @@ import { attachGateFacts } from "../gate/reads.mjs";
 import { attachTrip } from "../gate/trip-reads.mjs";
 import { moverLogins } from "../labels/timeline.mjs";
 import { renderVoidedClaim } from "./markers.mjs";
+import { awaitsEntry, engineQueued, queuedByEntry, renderSpecEnteredComment } from "./spec.mjs";
 import { parseChildMarker, renderCloseComment, renderSplitComment } from "./split.mjs";
+import { stateLabel } from "./states.mjs";
 import { claimsOf, sweep } from "./sweep-core.mjs";
 
 class ClaimLost extends Error {}
@@ -144,6 +146,7 @@ export function runSweep({
   }
   if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
   if (!off) attachSplitParents(read, tracker, log);
+  if (!off) attachSpecParents(read, tracker, engine, log);
   if (!off) attachPullComments(read, tracker, log);
   if (!off) attachFailedChecks(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
@@ -256,6 +259,12 @@ function apply(action, { tracker, engine, clock, log }) {
       return;
     case "split":
       return applySplit(action, tracker);
+    case "enter-spec":
+      // The list goes last: until it is there, the next sweep enters the spec again.
+      for (const child of action.queue) {
+        tracker.revertLabels(child, { add: [stateLabel("queued")], remove: [] });
+      }
+      return tracker.postComment(action.issue, renderSpecEnteredComment(action.children));
     case "close-superseded":
       return tracker.closePull(action.pull, action.body);
     case "close-parent":
@@ -420,6 +429,35 @@ function attachSplitParents(read, tracker, log) {
       const message = error instanceof Error ? error.message : String(error);
       read.splitParents[parent] = { error: message };
       log(`notice #${parent}: the parent of a split could not be read (${message})`);
+    }
+  }
+}
+
+/**
+ * The parents a spec's entry is judged by (`read.specParents`): each marked spec not entered yet,
+ * for its sub-issues, and the parent of a sub-issue the engine queued that no earlier sweep has
+ * taken as an entry. A failed read is carried as `{ error }`.
+ */
+function attachSpecParents(read, tracker, engine, log) {
+  if (typeof tracker.readSplitParent !== "function") return;
+  const isEngine = (login) =>
+    lower(login).replace(/\[bot\]$/, "") === lower(engine.identity).replace(/\[bot\]$/, "");
+  const issues = read.issues ?? [];
+  const numbers = new Set(issues.map((i) => i.number));
+  const entering = issues.filter((i) => awaitsEntry(i, isEngine)).map((i) => i.number);
+  const asked = issues
+    .filter(
+      (i) => engineQueued(i, isEngine) && !numbers.has(i.parent) && !queuedByEntry(i, { isEngine }),
+    )
+    .map((i) => i.parent);
+  for (const parent of [...new Set([...entering, ...asked])].sort((a, b) => a - b)) {
+    read.specParents ??= {};
+    try {
+      read.specParents[parent] = tracker.readSplitParent(parent);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      read.specParents[parent] = { error: message };
+      log(`notice #${parent}: its sub-issues could not be read (${message})`);
     }
   }
 }

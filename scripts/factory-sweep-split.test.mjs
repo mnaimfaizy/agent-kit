@@ -1,6 +1,7 @@
-// A plan's split (#508, docs/factory/split.md): the markers, the shell's writes over a fake tracker
-// (never a real `gh`), the repeated sweep that makes no child twice, and the close-out. The core's own
-// behaviour is held by the `split-*` fixtures in scripts/fixtures/factory/sweep/.
+// A plan's split (docs/factory/split.md) and entering a spec that has sub-issues: the
+// markers, the shell's writes over a fake tracker (never a real `gh`), the repeated sweep that makes
+// or queues nothing twice, and the close-out. The core's own behaviour is held by the `split-*` and
+// `spec-*` fixtures in scripts/fixtures/factory/sweep/.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -15,6 +16,7 @@ import {
   renderCloseComment,
   renderSplitComment,
 } from "../cli/src/factory/sweep/split.mjs";
+import { parseSpecEntered } from "../cli/src/factory/sweep/spec.mjs";
 import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
 
 const BOT = "github-actions[bot]";
@@ -119,7 +121,7 @@ test("the parent's list reads back as the numbers of its children", () => {
 
 // A fake tracker over an in-memory repository, for the shell: what a sweep reads is what the earlier
 // sweeps wrote, so a repeated sweep can be run against it.
-function fakeTracker({ failCreateAt } = {}) {
+function fakeTracker({ failCreateAt, failQueueOf } = {}) {
   const issues = new Map();
   const edges = [];
   const attached = [];
@@ -127,6 +129,8 @@ function fakeTracker({ failCreateAt } = {}) {
   let nextComment = 100;
   let nextNumber = 10;
   let created = 0;
+  let queueFailures = 1;
+  const parentOf = (n) => attached.find(([, c]) => c === n)?.[0];
   const add = (n, o) =>
     issues.set(n, { number: n, title: `Issue ${n}`, labels: [], comments: [], ...o });
   const comment = (n, author, body) => {
@@ -143,7 +147,13 @@ function fakeTracker({ failCreateAt } = {}) {
       return {
         issues: [...issues.values()]
           .filter((i) => !i.closed && i.labels.some((l) => l.startsWith("factory:")))
-          .map((i) => ({ ...i, comments: i.comments.map((c) => ({ ...c })) })),
+          .map((i) => ({
+            ...i,
+            labels: [...i.labels],
+            comments: i.comments.map((c) => ({ ...c })),
+            subIssueCount: attached.filter(([p]) => p === i.number).length,
+            ...(parentOf(i.number) === undefined ? {} : { parent: parentOf(i.number) }),
+          })),
         truncated: [],
       };
     },
@@ -171,6 +181,11 @@ function fakeTracker({ failCreateAt } = {}) {
       for (const i of issues.values())
         for (const c of i.comments) if (c.id === id) c.body = releaseClaimBody(c.body, reason);
     },
+    revertLabels(n, { add = [], remove = [] }) {
+      if (n === failQueueOf && queueFailures-- > 0) throw new Error("HTTP 502");
+      const i = issues.get(n);
+      i.labels = i.labels.filter((l) => !remove.includes(l)).concat(add);
+    },
     removeLabel(n, label) {
       const i = issues.get(n);
       i.labels = i.labels.filter((l) => l !== label);
@@ -193,6 +208,7 @@ function fakeTracker({ failCreateAt } = {}) {
         children: kids.map((k) => ({
           number: k.number,
           state: k.closed ? "CLOSED" : "OPEN",
+          labels: [...k.labels],
           merged: Boolean(k.closed) && k.labels.includes("factory:merged"),
         })),
       };
@@ -541,9 +557,9 @@ test("a split parent is read with its list's editors and each sub-issue's merged
   const parent = tracker.readSplitParent(7);
   assert.equal(parent.comments[0].editor, "mallory");
   assert.deepEqual(parent.children, [
-    { number: 11, state: "CLOSED", merged: true },
-    { number: 12, state: "CLOSED", merged: false },
-    { number: 13, state: "OPEN", merged: false },
+    { number: 11, state: "CLOSED", labels: ["factory:merged"], merged: true },
+    { number: 12, state: "CLOSED", labels: ["factory:needs-decision"], merged: false },
+    { number: 13, state: "OPEN", labels: ["factory:merged"], merged: false },
   ]);
   data.data.repository.issue.subIssues.pageInfo.hasNextPage = true;
   assert.throws(() => tracker.readSplitParent(7), /more than 100 sub-issues/);
@@ -583,5 +599,103 @@ test("siblings that share a title are each a blocker of the entries that name it
   assert.deepEqual(tracker.edges, [
     [12, 10],
     [12, 11],
+  ]);
+});
+
+/** A spec marked by a person, with four sub-issues: two with no state, one building, one closed. */
+function markedSpec(tracker) {
+  tracker.add(7, { labels: ["factory:spec"] });
+  const subs = [[20], [21, ["factory:building"]], [22], [23, [], true]];
+  for (const [n, labels = [], closed = false] of subs) {
+    tracker.add(n, { labels: [...labels, "ready-for-agent"], closed });
+    tracker.attached.push([7, n]);
+  }
+}
+const queuedOf = (tracker) =>
+  [...tracker.issues.values()]
+    .filter((i) => i.labels.includes("factory:queued") || i.labels.includes("factory:planning"))
+    .map((i) => i.number);
+const lists = (tracker) =>
+  tracker.issues
+    .get(7)
+    .comments.map((c) => parseSpecEntered(c.body))
+    .filter(Boolean);
+
+test("entering a spec queues its stateless open sub-issues and lists them, once", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  assert.deepEqual(queuedOf(tracker), [20, 22]);
+  assert.deepEqual(lists(tracker), [{ children: [20, 22] }]);
+  assert.deepEqual(tracker.issues.get(7).labels, ["factory:spec"], "the parent gets no state");
+  assert.deepEqual(tracker.issues.get(21).labels, ["factory:building", "ready-for-agent"]);
+  // A sub-issue added afterwards needs its own Human move.
+  tracker.add(24, { labels: ["ready-for-agent"] });
+  tracker.attached.push([7, 24]);
+  sweepOnce(tracker);
+  assert.deepEqual(tracker.issues.get(24).labels, ["ready-for-agent"]);
+  assert.equal(lists(tracker).length, 1);
+});
+
+test("a sweep that stopped between two sub-issues queues neither twice and lists both", () => {
+  const tracker = fakeTracker({ failQueueOf: 22 });
+  markedSpec(tracker);
+  const first = sweepOnce(tracker);
+  assert.equal(first.results.find((r) => r.action.type === "enter-spec").status, "failed");
+  assert.deepEqual(queuedOf(tracker), [20]);
+  assert.deepEqual(lists(tracker), []);
+  // The fake has no timeline, so give the queued label the event GitHub would hold.
+  tracker.issues.get(20).timeline = [
+    { kind: "labeled", label: "factory:queued", actor: BOT, at: "2026-12-02T09:50:00Z" },
+  ];
+  tracker.readWriters = () => [];
+  const second = sweepOnce(tracker);
+  const entry = second.actions.find((a) => a.type === "enter-spec");
+  assert.deepEqual(entry.queue, [22]);
+  assert.deepEqual(lists(tracker), [{ children: [20, 22] }]);
+});
+
+test("the parent of a sub-issue the engine queued is read when its spec mark is gone", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  tracker.issues.get(7).labels = [];
+  Object.assign(tracker.issues.get(22), {
+    labels: ["factory:queued", "ready-for-agent"],
+    comments: [],
+    timeline: [
+      { kind: "labeled", label: "factory:queued", actor: BOT, at: "2026-12-02T09:50:00Z" },
+    ],
+  });
+  tracker.readWriters = () => [];
+  const { actions } = sweepOnce(tracker);
+  assert.equal(
+    actions.some((a) => a.type === "revert-label" && a.issue === 22),
+    false,
+    "the parent's list is its evidence",
+  );
+});
+
+test("a spec whose sub-issues cannot be read is not entered", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  tracker.readSplitParent = () => {
+    throw new Error("HTTP 502");
+  };
+  const logs = [];
+  sweepOnce(tracker, logs);
+  assert.deepEqual(queuedOf(tracker), []);
+  assert.ok(logs.some((l) => /not entered this sweep/.test(l)));
+});
+
+test("a sub-issue is queued by adding its label alone", () => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => (calls.push(args), ok({})),
+  });
+  tracker.revertLabels(20, { add: ["factory:queued"], remove: [] });
+  assert.deepEqual(calls, [
+    ["api", "repos/o/r/issues/20/labels", "-X", "POST", "-f", "labels[]=factory:queued"],
   ]);
 });

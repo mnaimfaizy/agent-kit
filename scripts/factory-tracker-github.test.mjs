@@ -195,9 +195,9 @@ test("a sweep with no repository is refused with exit 2", () => {
   assert.match(errs[0], /no repository/);
 });
 
-test("the read is one query with a field per state, and it reads comments, labels and linked pull requests", () => {
+test("the read is one query with a field per state and one for marked specs, and it reads comments, labels and linked pull requests", () => {
   const query = buildReadQuery();
-  assert.equal((query.match(/issues\(first/g) ?? []).length, 10);
+  assert.equal((query.match(/issues\(first/g) ?? []).length, 11);
   for (const label of ["factory:queued", "factory:needs-decision", "factory:ready-to-merge"])
     assert.ok(query.includes(label));
   for (const field of [

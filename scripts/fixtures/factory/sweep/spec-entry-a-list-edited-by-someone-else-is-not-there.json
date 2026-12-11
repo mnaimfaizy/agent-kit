@@ -1,0 +1,58 @@
+{
+  "note": "A list someone else edited is void, so the spec is not entered yet.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 10,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=501 -->\nThe list.",
+            "createdAt": "2026-12-02T09:05:00Z",
+            "editor": "mallory"
+          }
+        ],
+        "subIssueCount": 4,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "comments": [],
+        "children": [
+          {
+            "number": 501,
+            "state": "OPEN",
+            "labels": [],
+            "merged": false
+          }
+        ]
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "enter-spec",
+      "issue": 500,
+      "queue": [501],
+      "children": [501]
+    }
+  ]
+}
