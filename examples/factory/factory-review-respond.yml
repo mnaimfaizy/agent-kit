@@ -1,0 +1,138 @@
+name: factory-review-respond
+
+# The review-respond Stage's Caller, on the Workflow engine. The Dispatcher
+# starts it by workflow_dispatch with the issue, the Attempt and the Claim
+# nonce, and the nonce is in the run's name so `factory stop` finds the run to
+# cancel. It wraps the Review response reusable with `factory: true`, in two jobs:
+#
+#   target   finds the open pull request of the task's newest build Attempt, the
+#            plan's Allowed paths, and how many threads the round takes (the
+#            Blocking ones, or every one with `review_respond.findings: "all"`
+#            in the factory config);
+#   respond  the reusable: the responder runs in a Launcher sandbox that holds no
+#            GitHub token, and a trusted publish job checks its bundle against
+#            the Allowed paths before any token is minted, leaves the head note
+#            on the task's issue, and pushes to the pull request's branch with the
+#            Factory's GitHub App, so CI and every Stage run on the new head. The
+#            replies, Verdicts and the summary are the job token's.
+#
+# It needs the Factory App as factory-build does: the AGENT_KIT_APP_ID variable
+# and the AGENT_KIT_APP_PRIVATE_KEY secret of the `factory-publish` environment.
+# The reusable shares the pull request's concurrency group with the review, so a
+# review and a round never run on one pull request at once. See
+# docs/review-response.md.
+run-name: "factory-review-respond #${{ inputs.issue }} attempt ${{ inputs.attempt }} claim=${{ inputs.claim }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "The issue number."
+        required: true
+        type: string
+      attempt:
+        description: "The Attempt number."
+        required: true
+        type: string
+      claim:
+        description: "The Claim nonce the Dispatcher wrote."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    # The Kill switch: nothing runs unless the Factory is on.
+    if: ${{ vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # The plan comment, which holds the Allowed paths.
+      issues: read
+      pull-requests: read
+    outputs:
+      pr_number: ${{ steps.target.outputs.pr_number }}
+      findings: ${{ steps.findings.outputs.findings }}
+      allowed_paths: ${{ steps.plan.outputs.allowed_paths }}
+    steps:
+      # The bundle always comes from the default branch's tip.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Find the pull request to answer
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: node .github/agent-factory/sweep.mjs review-target --issue "$ISSUE"
+      - name: Read the plan's Allowed paths
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          set -euo pipefail
+          node .github/agent-factory/sweep.mjs build-plan --issue "$ISSUE" \
+            --plan-out "$RUNNER_TEMP/verified-plan.md" --paths-out "$RUNNER_TEMP/allowed-paths.txt"
+          delimiter="ALLOWED_PATHS_$(openssl rand -hex 16)"
+          {
+            echo "allowed_paths<<$delimiter"
+            cat "$RUNNER_TEMP/allowed-paths.txt"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+      # `review_respond.findings` of the factory config on the default branch: `all`
+      # adds the Nits, and a missing file or any other value is `blocking`.
+      - name: Read how many threads the round takes
+        id: findings
+        run: |
+          set -euo pipefail
+          findings=blocking
+          if [ -f .github/factory/config.json ] \
+            && [ "$(jq -r '.review_respond.findings // empty' .github/factory/config.json)" = all ]; then
+            findings=all
+          fi
+          echo "findings=$findings" >> "$GITHUB_OUTPUT"
+
+  respond:
+    needs: target
+    # What the reusable's jobs request, and GitHub refuses the run if the Caller
+    # grants less. Only its publish job holds the writes.
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      packages: read
+    uses: mnaimfaizy/agent-kit/.github/workflows/agent-review-response-reusable.yml@v1.0.0-beta.20
+    with:
+      kill_switch: ${{ vars.AGENT_KIT_FACTORY_ENABLED != 'true' }}
+      factory: true
+      factory_findings: ${{ needs.target.outputs.findings }}
+      factory_issue: ${{ inputs.issue }}
+      allowed_paths: ${{ needs.target.outputs.allowed_paths }}
+      # The Dispatcher moves the Factory state; there is no trigger label to consume.
+      trigger_label: ""
+      pr_number: ${{ needs.target.outputs.pr_number }}
+      # The Launcher runs this Stage: claude-code, codex, gemini or antigravity.
+      harness: ${{ vars.AGENT_KIT_REVIEW_RESPONSE_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
+      model: ${{ vars.AGENT_KIT_REVIEW_RESPONSE_MODEL || vars.AGENT_KIT_MODEL || '' }}
+      effort: ${{ vars.AGENT_KIT_REVIEW_RESPONSE_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
+      # Your toolchain and checks, as for the review response (examples/review-response-caller.yml).
+      # CI is the Factory's check of the pushed head, so keep the checks light, for example:
+      # setup_registries: |
+      #   registry.npmjs.org
+      # setup_commands: |
+      #   npm ci
+      # verify_commands: |
+      #   npx prettier --check .
+      # Required: the App's token pushes the round's commits, so CI starts without approval.
+      app_id: ${{ vars.AGENT_KIT_APP_ID || '' }}
+    secrets:
+      claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+      openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+      gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+      app_private_key: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}

@@ -110,6 +110,11 @@ def test_the_caller_contract() -> None:
         "model",
         "effort",
         "app_id",
+        # The Factory's round (factory-review-respond-workflow-contract.test.py).
+        "factory",
+        "factory_findings",
+        "factory_issue",
+        "allowed_paths",
     }
     assert contract["inputs"]["pr_number"]["required"] is True
     assert contract["inputs"]["trigger_label"]["default"] == "agent:address-review"
