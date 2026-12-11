@@ -1231,7 +1231,7 @@ function heldFor(raw, threads, plan) {
       if (permission === "admin" || permission === "write") writers.add(login);
     } catch {
       console.log(
-        `::warning title=Write access not read::Could not read the permission of ${login}; their reply does not release a declined thread.`,
+        `::warning title=Write access not confirmed::Could not confirm that ${login} has write access (not a collaborator, or the read failed); their reply does not release a declined thread.`,
       );
     }
   }
