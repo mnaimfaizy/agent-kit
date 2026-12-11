@@ -94,11 +94,14 @@ export function isSpecPlan(issue, isEngine) {
 }
 
 /** Whether the sweep starts a Spec plan for this issue: marked, open, running, no sub-issues. */
-export const needsSpecPlan = (issue) =>
+export const needsSpecPlan = (issue, isEngine) =>
   isMarkedSpec(issue) &&
   issue.state !== "CLOSED" &&
   !issue.labels.includes(PAUSED_LABEL) &&
-  issue.subIssueCount === 0;
+  issue.subIssueCount === 0 &&
+  issue.parent === undefined &&
+  // A split whose children are gone is still a split: the spec is not planned again.
+  specEntry(issue.comments, isEngine) === null;
 
 /** Whether the sweep enters or closes out this spec, so its sub-issues must be read. */
 export const isTendedSpec = (issue) =>

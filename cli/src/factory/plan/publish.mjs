@@ -93,6 +93,11 @@ export function publishFactoryPlan({
   };
 
   const info = tracker.readIssue(issue);
+  // A marked issue whose sub-issues were not read cannot be told from a task: fail the Attempt
+  // rather than let a plan that builds it whole through.
+  if (info.labels.includes(SPEC_LABEL) && info.subIssueCount === undefined) {
+    return failWith(["The issue's sub-issues could not be read, so its plan cannot be checked."]);
+  }
   // A marked issue with no sub-issues and no parent is a Spec plan: it must split, never build.
   const specPlan =
     info.labels.includes(SPEC_LABEL) && info.subIssueCount === 0 && info.hasParent === false;

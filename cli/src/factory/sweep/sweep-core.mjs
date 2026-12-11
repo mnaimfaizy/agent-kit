@@ -3040,7 +3040,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     actions.push(...reconciled.actions);
     if (reconciled.stop) return;
     // A marked issue with no sub-issues is split, never built: its Spec plan starts after the tasks.
-    if (needsSpecPlan(spec)) {
+    if (needsSpecPlan(spec, isEngine)) {
       specPlans.push({ spec, claims, released: reconciled.released });
       return;
     }
@@ -3099,12 +3099,12 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   function startSpecPlans() {
     for (const { spec, claims, released } of specPlans) {
       // A task withdrawn while a Stage ran left its Claim: a Spec plan ends it first.
-      const left = claims.filter(
+      const leftover = claims.filter(
         (c) => isUnreleased(c) && !c.voided && !released.includes(c.commentId),
       );
       if (running >= cfg.max_running) continue;
       if (!admit(spec, "plan")) continue;
-      for (const claim of left) actions.push(...cancelAndRelease(spec, claim, "stopped"));
+      for (const claim of leftover) actions.push(...cancelAndRelease(spec, claim, "stopped"));
       // Every Claim of the issue holds its nonce: the next plan Attempt takes the next number.
       const attempt =
         Math.max(0, ...claims.filter((c) => c.stage === "plan").map((c) => Number(c.attempt))) + 1;

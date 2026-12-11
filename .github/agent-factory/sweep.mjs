@@ -6810,6 +6810,11 @@ function publishFactoryPlan({
   };
 
   const info = tracker.readIssue(issue);
+  // A marked issue whose sub-issues were not read cannot be told from a task: fail the Attempt
+  // rather than let a plan that builds it whole through.
+  if (info.labels.includes(SPEC_LABEL) && info.subIssueCount === undefined) {
+    return failWith(["The issue's sub-issues could not be read, so its plan cannot be checked."]);
+  }
   // A marked issue with no sub-issues and no parent is a Spec plan: it must split, never build.
   const specPlan =
     info.labels.includes(SPEC_LABEL) && info.subIssueCount === 0 && info.hasParent === false;
@@ -9202,11 +9207,14 @@ function isSpecPlan(issue, isEngine) {
 }
 
 /** Whether the sweep starts a Spec plan for this issue: marked, open, running, no sub-issues. */
-const needsSpecPlan = (issue) =>
+const needsSpecPlan = (issue, isEngine) =>
   isMarkedSpec(issue) &&
   issue.state !== "CLOSED" &&
   !issue.labels.includes(PAUSED_LABEL) &&
-  issue.subIssueCount === 0;
+  issue.subIssueCount === 0 &&
+  issue.parent === undefined &&
+  // A split whose children are gone is still a split: the spec is not planned again.
+  specEntry(issue.comments, isEngine) === null;
 
 /** Whether the sweep enters or closes out this spec, so its sub-issues must be read. */
 const isTendedSpec = (issue) =>
@@ -13199,7 +13207,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     actions.push(...reconciled.actions);
     if (reconciled.stop) return;
     // A marked issue with no sub-issues is split, never built: its Spec plan starts after the tasks.
-    if (needsSpecPlan(spec)) {
+    if (needsSpecPlan(spec, isEngine)) {
       specPlans.push({ spec, claims, released: reconciled.released });
       return;
     }
@@ -13258,12 +13266,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   function startSpecPlans() {
     for (const { spec, claims, released } of specPlans) {
       // A task withdrawn while a Stage ran left its Claim: a Spec plan ends it first.
-      const left = claims.filter(
+      const leftover = claims.filter(
         (c) => isUnreleased(c) && !c.voided && !released.includes(c.commentId),
       );
       if (running >= cfg.max_running) continue;
       if (!admit(spec, "plan")) continue;
-      for (const claim of left) actions.push(...cancelAndRelease(spec, claim, "stopped"));
+      for (const claim of leftover) actions.push(...cancelAndRelease(spec, claim, "stopped"));
       // Every Claim of the issue holds its nonce: the next plan Attempt takes the next number.
       const attempt =
         Math.max(0, ...claims.filter((c) => c.stage === "plan").map((c) => Number(c.attempt))) + 1;

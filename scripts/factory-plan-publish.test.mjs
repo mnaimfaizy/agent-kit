@@ -411,11 +411,10 @@ test("a marked issue with no sub-issues and no parent is a Spec plan: it needs a
   assert.equal(run(ticked, { result: resultOf(SPEC_PLAN) }).outcome, "published");
 });
 
-test("a marked issue that has sub-issues, a parent, or no read of them is no Spec plan", () => {
+test("a marked issue that has sub-issues or a parent is no Spec plan", () => {
   for (const over of [
     { sub_issues_summary: { total: 3 } },
     { parent_issue_url: "https://api.github.com/repos/o/r/issues/1" },
-    { sub_issues_summary: undefined },
   ]) {
     const github = fakeGithub({
       ...specIssue(over),
@@ -423,4 +422,14 @@ test("a marked issue that has sub-issues, a parent, or no read of them is no Spe
     });
     assert.equal(run(github).outcome, "published", JSON.stringify(over));
   }
+});
+
+test("a marked issue whose sub-issues were not read fails the Attempt instead of passing as a task", () => {
+  const github = fakeGithub({
+    labels: ["factory:spec"],
+    issueFields: { parent_issue_url: null },
+  });
+  const failed = run(github);
+  assert.equal(failed.outcome, "failed");
+  assert.ok(failed.reasons.some((r) => r.includes("could not be read")));
 });
