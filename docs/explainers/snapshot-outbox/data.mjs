@@ -197,7 +197,7 @@ export const DATA = {
           actor: "link",
           caption: "Harness must not run as root, or the sandbox is torn down.",
           delta: [],
-          refs: [STG + ":953-955"],
+          refs: [STG + ":957-959"],
           detail: {
             shape:
               "if (link) await requireNonRootHarness(driver);\nif (link) await link.prepare();",
@@ -1146,7 +1146,7 @@ export const DATA = {
       title: "/agent-kit/snapshot",
       shape:
         "a link to the newest generation, read-only; held only because the harness is not root",
-      refs: [SB + ":28-32", STG + ":953-955"],
+      refs: [SB + ":28-32", STG + ":957-959"],
     },
     "chief:facts": {
       title: "snapshot.json (vouched)",

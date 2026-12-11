@@ -1086,7 +1086,7 @@ delegations/&lt;id&gt;.bundle   (a finished Delegation's git bundle)</pre>
                 <pre>if (link) await requireNonRootHarness(driver);
 if (link) await link.prepare();</pre>
                 <p>The Snapshot is read-only only to a user that is not root, so a root or unknown harness user is refused before the agent starts.</p>
-                <p class="refs">Refs: <code>cli/src/stage.mjs:953-955</code></p>
+                <p class="refs">Refs: <code>cli/src/stage.mjs:957-959</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="setup-6">
@@ -1776,7 +1776,7 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
           <ul>
             <li>A new generation is made only when the digest of the Snapshot's files changed. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:175-176</code></p></li>
             <li>Each generation goes under <code>/agent-kit/snapshots/&lt;n&gt;</code>, written by root and made read-only with <code>chmod -R a-w</code>; <code>/agent-kit/snapshot</code> is swapped to it with <code>ln -sfn</code>, and older generations are removed. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:177-188</code></p></li>
-            <li>Read-only holds only because the harness is not root: a root or unknown harness user is refused, and the sandbox is torn down. <p class="refs">Refs: <code>cli/src/stage.mjs:953-955</code></p></li>
+            <li>Read-only holds only because the harness is not root: a root or unknown harness user is refused, and the sandbox is torn down. <p class="refs">Refs: <code>cli/src/stage.mjs:957-959</code></p></li>
             <li>The Snapshot is capped at 64 MiB of files, with Delegation bundles counted apart at 256 MiB. Over either cap, the Chief of Staff keeps reading the last generation it has. <p class="refs">Refs: <code>cli/src/stage/build.mjs:42-44</code>, <code>cli/src/stage/factory-live.mjs:35-60</code>, <code>cli/src/stage/factory-live.mjs:169-173</code></p></li>
             <li>If the first generation cannot be put in place, the Chief of Staff is not started. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:267-271</code></p></li>
           </ul>
@@ -1909,7 +1909,7 @@ left out of every later read, so the caps count only what is still to come</pre>
             <dt>Chief of Staff <span class="muted">(sandbox · no credential)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/stage/build.mjs:28-32</code>, <code>cli/src/stage/build.mjs:86-92</code></p></dd>
             <dd><strong>The Chief of Staff</strong> <span class="muted">(agent)</span><pre class="shape">/orchestrate --factory, in a Launcher sandbox with no GitHub credential</pre><p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:47-53</code>, <code>cli/src/stage/build.mjs:86-92</code></p></dd>
-            <dd><strong>/agent-kit/snapshot</strong> <span class="muted">(/agent-kit/snapshot)</span><pre class="shape">a link to the newest generation, read-only; held only because the harness is not root</pre><p class="refs">Refs: <code>cli/src/stage/build.mjs:28-32</code>, <code>cli/src/stage.mjs:953-955</code></p></dd>
+            <dd><strong>/agent-kit/snapshot</strong> <span class="muted">(/agent-kit/snapshot)</span><pre class="shape">a link to the newest generation, read-only; held only because the harness is not root</pre><p class="refs">Refs: <code>cli/src/stage/build.mjs:28-32</code>, <code>cli/src/stage.mjs:957-959</code></p></dd>
             <dd><strong>snapshot.json (vouched)</strong> <span class="muted">(snapshot.json ■ vouched)</span><pre class="shape">the facts the engine vouches for: ids, numbers, states, the plan header, checks, refusals, Rulings</pre><p class="refs">Refs: <code>cli/src/factory/snapshot/write.mjs:91-142</code></p></dd>
             <dd><strong>untrusted/*.md (untrusted)</strong> <span class="muted">(untrusted/*.md ⚠ untrusted)</span><pre class="shape">every text a person or an agent wrote, each in a fence that says it is data</pre><p class="refs">Refs: <code>cli/src/factory/snapshot/write.mjs:36-52</code>, <code>cli/src/factory/snapshot/write.mjs:144-177</code></p></dd>
             <dd><strong>/agent-kit/outbox</strong> <span class="muted">(/agent-kit/outbox)</span><pre class="shape">writable; one JSON file per entry, named &lt;sequence&gt;-&lt;kind&gt;.json; bundles beside them</pre><p class="refs">Refs: <code>cli/src/stage/build.mjs:28-32</code>, <code>cli/src/factory/build/factory.mjs:51</code></p></dd>
@@ -2243,7 +2243,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      "caption": "Harness must not run as root, or the sandbox is torn down.",
      "delta": [],
      "refs": [
-      "cli/src/stage.mjs:953-955"
+      "cli/src/stage.mjs:957-959"
      ],
      "detail": {
       "shape": "if (link) await requireNonRootHarness(driver);\nif (link) await link.prepare();",
@@ -3677,7 +3677,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "shape": "a link to the newest generation, read-only; held only because the harness is not root",
    "refs": [
     "cli/src/stage/build.mjs:28-32",
-    "cli/src/stage.mjs:953-955"
+    "cli/src/stage.mjs:957-959"
    ]
   },
   "chief:facts": {
@@ -4349,7 +4349,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "start": "sweep: { number: num(sweep.number), at: str(sweep.at, 40) },",
    "end": "},"
   },
-  "cli/src/stage.mjs:953-955": {
+  "cli/src/stage.mjs:957-959": {
    "file": "cli/src/stage.mjs",
    "start": "// The Snapshot is read-only only to a user that is not root: check the harness's user",
    "end": "if (link) await requireNonRootHarness(driver);"

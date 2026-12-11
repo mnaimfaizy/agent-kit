@@ -379,57 +379,57 @@ const back = table(
     [
       `↩ ${c("planning")} → ${c("queued")}`,
       "The plan failed, was malformed, or its Claim expired: one failed Attempt.",
-      `${c(SC + ":1627-1642")}, ${c(SC + ":13")}`,
+      `${c(SC + ":1630-1645")}, ${c(SC + ":732")}`,
     ],
     [
       `↩ ${c("building")} → ${c("planned")}`,
       "Red CI, a failure note, or an expired Claim: one failed Attempt.",
-      `${c(SC + ":1817-1818")}, ${c(SC + ":1834-1848")}, ${c(SC + ":25")}`,
+      `${c(SC + ":1820-1821")}, ${c(SC + ":1837-1851")}, ${c(SC + ":744")}`,
     ],
     [
       `↩ ${c("reviewing")} → ${c("building")}`,
       `${c("factory/review")} failed: the findings are commented and a new build Attempt starts.`,
-      c(SC + ":1958-1964"),
+      c(SC + ":1961-1967"),
     ],
     [
       `↩ ${c("checking")} → ${c("building")}`,
       `${c("factory/qa")} or ${c("factory/security")} failed: a new build Attempt starts.`,
-      c(SC + ":2398-2409"),
+      c(SC + ":2401-2412"),
     ],
     [
       `↩ ${c("ready-to-merge")} → ${c("checking")}`,
       "The gate found no passing QA and security checks on the head: the head moved.",
-      `${c(GT + ":178-185")}, ${c(GC + ":184-185")}`,
+      `${c(GT + ":182-189")}, ${c(GC + ":185-186")}`,
     ],
     [
       `↩ ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")}`,
       `${c("factory:paused")} was removed after a pause (resumed). No Attempt was spent.`,
-      `${c(SC + ":1488-1497")}, ${c(SC + ":1768-1776")}`,
+      `${c(SC + ":1491-1500")}, ${c(SC + ":1771-1779")}`,
     ],
     [
       `✋ ${c("planning")} → ${c("needs-decision")}`,
       `The planner asked questions, or the plan is held by ${c("plan_approval")}.`,
-      `${c(SC + ":1562-1574")}, ${c(DP + ":47-52")}, ${c(DP + ":63-80")}`,
+      `${c(SC + ":1565-1577")}, ${c(DP + ":47-52")}, ${c(DP + ":63-80")}`,
     ],
     [
       `✋ ${c("building")} → ${c("needs-decision")}`,
       "The builder asked for wider Allowed paths, or ended on build questions. Not an Attempt.",
-      c(SC + ":1803-1815"),
+      c(SC + ":1806-1818"),
     ],
     [
       `✋ ${c("resolving")} → ${c("needs-decision")}`,
       "The resolver asked how to resolve a conflict, or for wider Allowed paths. Not an Attempt.",
-      c(SC + ":2453-2464"),
+      c(SC + ":2456-2467"),
     ],
     [
       `✋ ${c("queued")} / ${c("reviewing")} / ${c("checking")} → ${c("needs-decision")}`,
       `${c("max_attempts")} failed Attempts.`,
-      `${c(SC + ":2770-2780")}, ${c(SC + ":1932-1946")}, ${c(SC + ":2379-2394")}`,
+      `${c(SC + ":2773-2783")}, ${c(SC + ":1935-1949")}, ${c(SC + ":2382-2397")}`,
     ],
     [
       `✋ ${c("queued")} → ${c("needs-decision")}`,
       `No ${c("ready-for-agent")}, or an empty answer to a Decision Request.`,
-      `${c(SC + ":2590-2606")}, ${c(SC + ":2625-2645")}`,
+      `${c(SC + ":2593-2609")}, ${c(SC + ":2628-2648")}`,
     ],
   ],
 );
@@ -451,32 +451,32 @@ const moves = table(
 
 // Every hold reason decideGate can return, verbatim, with its line.
 const holdReasons = [
-  ["pull request unreadable", 172],
-  ["Stage checks unreadable", 175],
-  ["review not passed", 189],
-  ["qa held <n>", 194],
-  ["qa not exactly passed", 194],
-  ["security not passed", 197],
-  ["required CI unreadable", 200],
-  ["no required CI in the ruleset", 201],
-  ["CI on the head unreadable", 202],
-  ["required CI not green: <names>", 207],
-  ["base CI unreadable", 215],
-  ["base not green", 216],
-  ["Allowed paths unreadable", 221],
-  ["outside Allowed paths: <paths>", 224],
-  ["Guarded path: <paths>", 227],
-  ["changed files unreadable", 228],
-  ["paused", 230],
-  ["Kill switch off", 231],
-  ["tier <tier>", 234],
-  ["up to date unreadable", 239],
-  ["conflicts with the base", 237],
-  ["conflict unreadable", 242],
-  ["behind the base", 243],
-  ["mode unreadable", 246],
-  ["mode off", 248],
-  ["another merge goes first in this sweep", 261],
+  ["pull request unreadable", 173],
+  ["Stage checks unreadable", 176],
+  ["review not passed", 190],
+  ["qa held <n>", 195],
+  ["qa not exactly passed", 195],
+  ["security not passed", 198],
+  ["required CI unreadable", 201],
+  ["no required CI in the ruleset", 202],
+  ["CI on the head unreadable", 203],
+  ["required CI not green: <names>", 208],
+  ["base CI unreadable", 216],
+  ["base not green", 217],
+  ["Allowed paths unreadable", 222],
+  ["outside Allowed paths: <paths>", 225],
+  ["Guarded path: <paths>", 228],
+  ["changed files unreadable", 229],
+  ["paused", 231],
+  ["Kill switch off", 232],
+  ["tier <tier>", 235],
+  ["up to date unreadable", 240],
+  ["conflicts with the base", 238],
+  ["conflict unreadable", 243],
+  ["behind the base", 244],
+  ["mode unreadable", 247],
+  ["mode off", 249],
+  ["another merge goes first in this sweep", 262],
 ];
 const holdList = `          <ul class="holds">
 ${holdReasons.map(([s, l]) => `            <li>${c(s)} <span class="muted">${esc(GC)}:${l}</span></li>`).join("\n")}
@@ -507,7 +507,7 @@ const cfgTable = table(
     ],
     [
       c("merge.auto_tiers"),
-      `${c('["low"]')} ${m(ST + ":76; " + GC + ":51; cli/src/factory/gate/config.mjs:9")}`,
+      `${c('["low"]')} ${m(ST + ":76; " + GC + ":36; cli/src/factory/gate/config.mjs:9")}`,
       m("not covered here"),
       `${c('["low"]')} ${m(CFG + ":53")}`,
       `${c('["low"]')} ${m(EX + ":20")}`,
@@ -599,7 +599,7 @@ const reference = [
             <li>The ten states, in lifecycle order, are the only Factory states; ${c("factory:paused")} is a modifier, not a state. ${refs([ST + ":8-19", ST + ":43"])}</li>
             <li>The Stage for each running state comes from one table. ${refs([ST + ":59-66"])}</li>
             <li>The slot and path columns come from two constant lists. ${refs([ST + ":22-28", ST + ":34-40"])}</li>
-            <li>The "How it leaves" column follows the sweep core's header. ${refs([SC + ":9-63"])}</li>
+            <li>The "How it leaves" column follows the sweep core's header. ${refs([SC + ":728-782"])}</li>
           </ul>`,
   ),
   panel(
@@ -615,11 +615,11 @@ ${back}`,
     "why won't it retry forever?",
     `          <ul>
             <li>A failed Attempt is counted for a failed build, changes requested, a failed check, or an expired Claim. ${refs(["GLOSSARY.md (Attempt)"])}</li>
-            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":2770-2780", SC + ":1932-1946", SC + ":2379-2394"])}</li>
-            <li>Successful resolutions have their own cap, ${c("max_resolutions")} (3 by default): the next conflict posts a Decision Request of kind ${c("resolutions")} instead of starting the resolve Stage, and moves the task to ${c("needs-decision")}. ${refs([SC + ":1439-1455"])}</li>
-            <li>A person's answer starts the Attempt count again. ${refs([SC + ":58-60"])}</li>
-            <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":1803-1815"])}</li>
-            <li>A refused Stage is not an Attempt either: it is paused (see "When a Stage is refused"). ${refs([SC + ":1474-1486"])}</li>
+            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":2773-2783", SC + ":1935-1949", SC + ":2382-2397"])}</li>
+            <li>Successful resolutions have their own cap, ${c("max_resolutions")} (3 by default): the next conflict posts a Decision Request of kind ${c("resolutions")} instead of starting the resolve Stage, and moves the task to ${c("needs-decision")}. ${refs([SC + ":1442-1458"])}</li>
+            <li>A person's answer starts the Attempt count again. ${refs([SC + ":777-779"])}</li>
+            <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":1806-1818"])}</li>
+            <li>A refused Stage is not an Attempt either: it is paused (see "When a Stage is refused"). ${refs([SC + ":1477-1489"])}</li>
             <li>More: <a href="../factory/attempts.md">docs/factory/attempts.md</a>.</li>
           </ul>`,
   ),
@@ -631,7 +631,7 @@ ${back}`,
           <ul>
             <li>Every other move a person makes to a Factory label is reverted. ${refs([MV + ":1-2"])}</li>
             <li>No forward jump is a Human move: a person who wants to merge merges. ${refs([MV + ":14"])}</li>
-            <li>The engine itself may add ${c("factory:paused")} when it saw a Stage refused; that add stands, any other add that is not a write user's is reverted, and only a person removes the label. ${refs(["cli/src/factory/labels/reconcile.mjs:144-154", "cli/src/factory/labels/evidence.mjs:147-180"])}</li>
+            <li>The engine itself may add ${c("factory:paused")} when it saw a Stage refused; that add stands, any other add that is not a write user's is reverted, and only a person removes the label. ${refs(["cli/src/factory/labels/reconcile.mjs:144-154", "cli/src/factory/labels/evidence.mjs:148-181"])}</li>
             <li>More: <a href="../factory/labels.md">docs/factory/labels.md</a>.</li>
           </ul>`,
   ),
@@ -640,15 +640,15 @@ ${back}`,
     "Merge gate modes and holds",
     "why is my PR held?",
     `          <ul>
-            <li>The modes are ${c("off")}, ${c("shadow")} and ${c("on")}. ${refs([GC + ":49"])}</li>
-            <li>In ${c("shadow")} the gate decides and comments ("Would merge at &lt;sha&gt;."); it never merges. ${refs([GT + ":10-11", "cli/src/factory/gate/comment.mjs:55"])}</li>
-            <li>Only ${c("on")} dispatches a merge, and only for a ${c("merge")} decision. ${refs([GT + ":189-192"])}</li>
-            <li>${c("on")} acts as ${c("shadow")} while the gate is tripped, while the trip cannot be read, or until the shadow bar is met again. ${refs([GC + ":62-74"])}</li>
-            <li>A revert or regression of one of the gate's merges trips it (see "The control issue"). ${refs([GC + ":19-21"])}</li>
-            <li>The decisions are ${c("merge")}, ${c("update")}, ${c("resolve")}, ${c("hold")}, ${c("back-to-checking")} and ${c("merged")}. ${refs([GC + ":9-17"])}</li>
-            <li>The Risk tier is the highest of the plan's tier, the risk rules on the final diff and a ${c("risk:<tier>")} label. ${refs([GC + ":98-128"])}</li>
-            <li>${c("high")} is never an auto tier, whatever the config says. ${refs([GC + ":79-83", "cli/src/factory/gate/config.mjs:49-50"])}</li>
-            <li>The Guarded paths are ${c(".github/factory/**")}, ${c(".github/workflows/**")} and ${c(".github/agent-factory/**")}; touching one raises the tier to ${c("high")} and is itself a hold reason. ${refs([GU + ":9-13", GC + ":125", GC + ":227"])}</li>
+            <li>The modes are ${c("off")}, ${c("shadow")} and ${c("on")}. ${refs([GC + ":34"])}</li>
+            <li>In ${c("shadow")} the gate decides and comments ("Would merge at &lt;sha&gt;."); it never merges. ${refs([GT + ":41-42", "cli/src/factory/gate/comment.mjs:55"])}</li>
+            <li>Only ${c("on")} dispatches a merge, and only for a ${c("merge")} decision. ${refs([GT + ":193-196"])}</li>
+            <li>${c("on")} acts as ${c("shadow")} while the gate is tripped, while the trip cannot be read, or until the shadow bar is met again. ${refs([GC + ":47-59"])}</li>
+            <li>A revert or regression of one of the gate's merges trips it (see "The control issue"). ${refs([GC + ":126-128"])}</li>
+            <li>The decisions are ${c("merge")}, ${c("update")}, ${c("resolve")}, ${c("hold")}, ${c("back-to-checking")} and ${c("merged")}. ${refs([GC + ":116-124"])}</li>
+            <li>The Risk tier is the highest of the plan's tier, the risk rules on the final diff and a ${c("risk:<tier>")} label. ${refs([GC + ":83-113"])}</li>
+            <li>${c("high")} is never an auto tier, whatever the config says. ${refs([GC + ":64-68", "cli/src/factory/gate/config.mjs:49-50"])}</li>
+            <li>The Guarded paths are ${c(".github/factory/**")}, ${c(".github/workflows/**")} and ${c(".github/agent-factory/**")}; touching one raises the tier to ${c("high")} and is itself a hold reason. ${refs([GU + ":9-13", GC + ":110", GC + ":228"])}</li>
           </ul>
           <h4>Every hold reason</h4>
           <p>The gate holds when any of these stands. The strings are verbatim; ${c("<…>")} is filled in.</p>
@@ -673,12 +673,12 @@ ${holdList}
     "Pause and the Kill switch",
     "how do I stop it?",
     `          <ul>
-            <li>${c("factory:paused")} cancels each live Stage by its nonce and releases its Claim as ${c("paused")}; that is never an Attempt, and nothing else starts or moves. ${refs([SC + ":1217-1225"])}</li>
+            <li>${c("factory:paused")} cancels each live Stage by its nonce and releases its Claim as ${c("paused")}; that is never an Attempt, and nothing else starts or moves. ${refs([SC + ":1220-1228"])}</li>
             <li>A person with write access sets it; the engine may also add it on a refusal, and that add stands. Only a person removes it. ${refs(["cli/src/factory/labels/reconcile.mjs:144-154"])}</li>
-            <li>Removing the label resumes the task: ${c("planning")} goes back to ${c("queued")}, ${c("building")} to ${c("planned")}, and the other states pick up from their own evidence. ${refs([SC + ":1469-1472", SC + ":1488-1497", SC + ":1768-1776"])}</li>
-            <li>A Kill switch that is not exactly ${c("true")} makes the sweep post one notice and do nothing else: no Claim, move, comment or merge. A running Stage finishes. ${refs([SC + ":103-105"])}</li>
-            <li>The pause and Kill switch lines restate the sweep core's header comment, the documented contract. ${refs([SC + ":88-106"])}</li>
-            <li>A paused task holds no slot. ${refs([SC + ":958-961"])}</li>
+            <li>Removing the label resumes the task: ${c("planning")} goes back to ${c("queued")}, ${c("building")} to ${c("planned")}, and the other states pick up from their own evidence. ${refs([SC + ":1472-1475", SC + ":1491-1500", SC + ":1771-1779"])}</li>
+            <li>A Kill switch that is not exactly ${c("true")} makes the sweep post one notice and do nothing else: no Claim, move, comment or merge. A running Stage finishes. ${refs([SC + ":822-824"])}</li>
+            <li>The pause and Kill switch lines restate the sweep core's header comment, the documented contract. ${refs([SC + ":807-825"])}</li>
+            <li>A paused task holds no slot. ${refs([SC + ":961-964"])}</li>
             <li>More: <a href="../factory/pause.md">docs/factory/pause.md</a>.</li>
           </ul>`,
   ),
@@ -687,17 +687,17 @@ ${holdList}
     "When a Stage is refused",
     "why is my task paused when nobody paused it?",
     `          <ul>
-            <li>A plan, build, review, security or resolve Stage refused before its Launcher started, for a reason only a maintainer can fix, is paused, not retried, and is not an Attempt. QA is never refused. ${refs([RP + ":21-22", SC + ":88-106"])}</li>
+            <li>A plan, build, review, security or resolve Stage refused before its Launcher started, for a reason only a maintainer can fix, is paused, not retried, and is not an Attempt. QA is never refused. ${refs([RP + ":21-22", SC + ":807-825"])}</li>
             <li>The refusal is one value of a closed list; anything else is no refusal and keeps the retry rules. ${refs([RF + ":1-19", RF + ":52-65", RF + ":68-75"])}</li>
           </ul>
 ${refusalTable}
           <ul>
-            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1474-1486", RP + ":43-52", REL + ":185"])}</li>
-            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":1994-2005", SC + ":2262-2271", SC + ":2317-2320"])}</li>
+            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1477-1489", RP + ":43-52", REL + ":185"])}</li>
+            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":1997-2008", SC + ":2265-2274", SC + ":2320-2323"])}</li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason ${c("refused-<stage>-<claim>")}); add ${c("factory:paused")} (reason ${c("refused")}); release the Claim ${c("paused")}. ${refs([RP + ":58-59", RP + ":62-76", RP + ":96-123"])}</li>
             <li>The comment tells the person to remove ${c("factory:paused")} once it is fixed. ${refs([RP + ":74"])}</li>
             <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:202-214", REL + ":180-185"])}</li>
-            <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":1488-1497", SC + ":1768-1776", SC + ":1752", SC + ":2044-2054"])}</li>
+            <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":1491-1500", SC + ":1771-1779", SC + ":1755", SC + ":2047-2057"])}</li>
           </ul>`,
   ),
   panel(
@@ -738,7 +738,7 @@ ${refusalTable}
     `          <ul>
             <li>One pinned issue, marked ${c("<!-- factory:control v=1 -->")}. ${refs([BP + ":17-19"])}</li>
             <li>The trip marker: ${c("<!-- factory:trip v=1 at=… state=(tripped|cleared) -->")}. ${refs([TR + ":6", TR + ":20-22"])}</li>
-            <li>A revert of a pull request the gate merged, or a regression issue linking one, within 7 days of the merge, trips the gate; while tripped, ${c("on")} acts as ${c("shadow")}. ${refs([TR + ":1-3", GC + ":62-74"])}</li>
+            <li>A revert of a pull request the gate merged, or a regression issue linking one, within 7 days of the merge, trips the gate; while tripped, ${c("on")} acts as ${c("shadow")}. ${refs([TR + ":1-3", GC + ":47-59"])}</li>
             <li>A person with write access clears it by editing the marker to ${c("state=cleared")}; ${c("on")} returns only once the shadow bar is met again, counted from the trip. ${refs([TR + ":8-11", TR + ":76-86"])}</li>
             <li>The trip is read only when ${c("merge.mode")} is ${c("on")}. ${refs([SH + ":132-133"])}</li>
             <li>Daily cap notices are posted at 80% and 100% of the cap, once per threshold per UTC day, marked ${c("factory:budget-notice")}. ${refs([BU + ":22", BU + ":205-207"])}</li>

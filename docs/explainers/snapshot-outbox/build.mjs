@@ -570,7 +570,7 @@ const reference = [
     `          <ul>
             <li>A new generation is made only when the digest of the Snapshot's files changed. ${refs([LV + ":175-176"])}</li>
             <li>Each generation goes under ${c("/agent-kit/snapshots/<n>")}, written by root and made read-only with ${c("chmod -R a-w")}; ${c("/agent-kit/snapshot")} is swapped to it with ${c("ln -sfn")}, and older generations are removed. ${refs([LV + ":177-188"])}</li>
-            <li>Read-only holds only because the harness is not root: a root or unknown harness user is refused, and the sandbox is torn down. ${refs([STG + ":953-955"])}</li>
+            <li>Read-only holds only because the harness is not root: a root or unknown harness user is refused, and the sandbox is torn down. ${refs([STG + ":957-959"])}</li>
             <li>The Snapshot is capped at 64 MiB of files, with Delegation bundles counted apart at 256 MiB. Over either cap, the Chief of Staff keeps reading the last generation it has. ${refs([SB + ":42-44", LV + ":35-60", LV + ":169-173"])}</li>
             <li>If the first generation cannot be put in place, the Chief of Staff is not started. ${refs([LV + ":267-271"])}</li>
           </ul>`,
