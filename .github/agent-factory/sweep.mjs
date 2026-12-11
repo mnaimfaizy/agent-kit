@@ -4952,18 +4952,10 @@ const REVIEW_CONTEXT = STAGE_CHECK_CONTEXTS.review;
 const HEADER_LINE =
   /^<!-- agent-kit-review v=1 result=(pass|fail) head=([0-9a-f]{40}) blocking=(0|[1-9][0-9]{0,5}) -->$/;
 
-// The optional line after the header that says declined Blocking threads are all
-// that fail the review (docs/factory/review.md, "Held declined threads"): a
-// marker of its own, so a reader of the header's `v=1` form is unaffected.
-const HELD_LINE = /^<!-- factory:review-held v=1 count=([1-9][0-9]{0,5}) -->$/;
-
 /**
  * The strict header of a Review report, or null. One header line, alone on its
  * line, exactly one in the report: a second one, or any other `agent-kit-review`
  * marker, makes the report unreadable.
- * With a valid held marker line (alone on its line, exactly one, its count equal
- * to `blocking`), the result also has `held`, the number of declined Blocking
- * threads that are the only blockers; without one, the key is absent.
  * @returns {{ result: "pass" | "fail", head: string, blocking: number, held?: number } | null}
  */
 function parseReviewHeader(report) {
@@ -4974,11 +4966,7 @@ function parseReviewHeader(report) {
   if (marked.length !== 1) return null;
   const match = HEADER_LINE.exec(marked[0]);
   if (!match) return null;
-  const parsed = { result: match[1], head: match[2], blocking: Number(match[3]) };
-  const held = lines.filter((line) => line.includes("factory:review-held"));
-  const heldMatch = held.length === 1 ? HELD_LINE.exec(held[0]) : null;
-  if (heldMatch && Number(heldMatch[1]) === parsed.blocking) parsed.held = parsed.blocking;
-  return parsed;
+  return withHeld({ result: match[1], head: match[2], blocking: Number(match[3]) }, lines);
 }
 
 const plural = (n) => `${n} open finding${n === 1 ? "" : "s"} above nit`;
@@ -5008,6 +4996,20 @@ function reviewStageCheck({ started = false, report = null, head = "", refused =
   if (header.blocking > 0) return check("failure", `changes requested: ${plural(header.blocking)}`);
   if (header.result === "fail") return check("failure", "changes requested");
   return check("success", "passed");
+}
+
+// The optional line after the header that says declined Blocking threads are all
+// that fail the review (docs/factory/review.md, "Held declined threads"): a
+// marker of its own, so a reader of the header's `v=1` form is unaffected. The
+// result gains `held` only for exactly one valid line whose count is `blocking`.
+const HELD_LINE = /^<!-- factory:review-held v=1 count=([1-9][0-9]{0,5}) -->$/;
+
+function withHeld(parsed, lines) {
+  const held = lines.filter((line) => line.includes("factory:review-held"));
+  const match = held.length === 1 ? HELD_LINE.exec(held[0]) : null;
+  return match && Number(match[1]) === parsed.blocking
+    ? { ...parsed, held: parsed.blocking }
+    : parsed;
 }
 
 // ---- cli/src/factory/review/command.mjs
