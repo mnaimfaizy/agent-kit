@@ -27,7 +27,6 @@ const section = (heading) => {
 };
 const flat = (text) => text.replace(/\s+/g, " ");
 const standards = () => flat(section("Standards pass"));
-/** A Standards pass subsection, from its heading to the next level-3 heading. */
 const subsection = (heading) => {
   const text = section("Standards pass");
   const start = text.indexOf(`### ${heading}\n`);
@@ -89,13 +88,14 @@ test("history keeps old names, so it is skipped", () => {
 
 test("code comments are not docs the check keeps in step", () => {
   const text = docsImpact();
-  assert.match(text, /Code comments are not docs/);
+  assert.match(text, /Comments in source code are not docs/);
+  assert.match(text, /an example file is a doc, comments included/);
   assert.doesNotMatch(text, /comments meant for readers/);
 });
 
 test("an Avoidable comment the diff adds is a Standards finding", () => {
   const text = comments();
-  assert.match(text, /each \*\*Avoidable comment\*\* the diff adds/);
+  assert.match(text, /each \*\*Avoidable comment\*\*/);
   assert.match(text, /Standards finding/);
   assert.match(text, /`path:line`/);
   assert.match(text, /what the code already says/);
@@ -104,8 +104,11 @@ test("an Avoidable comment the diff adds is a Standards finding", () => {
   assert.match(text, /\*\*Reason comment\*\*/);
 });
 
-test("the comment check applies only where the repository's rules limit comments", () => {
-  assert.match(comments(), /When the repository's documented rules limit code comments/);
+test("the comment check holds a Consumer only to its own documented rules", () => {
+  const text = comments();
+  assert.match(text, /When the repository's documented rules limit code comments/);
+  assert.match(text, /each comment the diff adds that breaks them/);
+  assert.match(text, /Where they ask for Reason comments/);
 });
 
 test("it flags a hand-written list that copies a code constant without a Generated block", () => {
