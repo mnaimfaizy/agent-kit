@@ -1,0 +1,22 @@
+# What the comment gate checks on added or changed lines (pre-commit and CI).
+# severity: off, warn (printed only) or fail. A rule left out is off.
+
+exclude:
+  # Generated bundle and generated Explainer Pages: fix their sources instead.
+  - .github/agent-factory/sweep.mjs
+  - docs/explainers/**
+
+rules:
+  references:
+    severity: fail
+  header-length:
+    severity: fail
+    max_lines: 8
+  divider:
+    severity: fail
+  # A warning: "no longer" can also state a present condition.
+  history:
+    severity: warn
+  # A judgment call, so `fail` is not allowed.
+  restates-name:
+    severity: warn

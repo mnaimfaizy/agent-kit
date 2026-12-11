@@ -169,6 +169,13 @@ jobs:
       # Without a Verified plan, accept a maintainer's issue comment that starts
       # with <!-- agent-kit-brief --> as the spec. Logins only; empty turns it off.
       # trusted_spec_authors: '["your-github-login"]'
+      # The Launcher's limits for one review, shown at their defaults. Raise them
+      # when large pull requests stop at a limit; setup_minutes + scan_minutes
+      # stays at most 100. Commented, they change nothing.
+      # setup_minutes: 10
+      # scan_minutes: 30
+      # max_turns: 120
+      # max_tokens: 10000000
       # Auto mode (AGENT_KIT_REVIEW_RESPONSE_MODE set to exactly `auto`) hands a
       # finished review that left findings to your Review response Caller
       # (docs/review-response.md). Keep the two lists equal to that Caller's
