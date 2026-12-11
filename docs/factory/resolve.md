@@ -68,7 +68,7 @@ Every failure is **one failed [Attempt](attempts.md)**, counted with the task's 
 
 **The skill must be committed on your default branch** at `skill_dir`. It is a Kit-owned path, so [`init --factory`](setup.md#agent-kit-init---factory) copies it there with the rest. Without it every run fails.
 
-On the Workflow engine the push uses the Factory's [GitHub App](setup.md), as the build's does. The Caller is `.github/workflows/factory-resolve.yml`, which `init --factory` writes and [`doctor`](doctor.md) expects.
+On the Workflow engine the push uses the Factory's [GitHub App](setup.md), as the build's does. With `AGENT_KIT_APP_ID` empty, `target` refuses the run before any agent runs; a missing `AGENT_KIT_APP_PRIVATE_KEY`, or a token that could not be minted, stops `publish` before the push. Each is a failed Attempt whose note names the setup problem. The Caller is `.github/workflows/factory-resolve.yml`, which `init --factory` writes and [`doctor`](doctor.md) expects.
 
 **On the Orchestrate engine** `limits.resolve`, and the harness, model and effort variables read from the engine's environment, are the same. The skill is always the default branch's `.agents/skills/resolve-merge-conflicts`, and there is no `skill_dir`, `test_command` or setup setting: the resolver takes the repository's own test command.
 

@@ -485,6 +485,33 @@ test("a run with nothing to publish posts the check's note, or one of its own", 
   assert.equal(run(Buffer.from(given).toString("base64")), given);
 });
 
+test("a run the App's setup stopped is a failed Attempt whose note names the setup step", () => {
+  const run = (setup) => {
+    const f = fakeGh();
+    const code = runResolveFailed({
+      gh: f.gh,
+      env: { GITHUB_REPOSITORY: "o/r" },
+      args: ["--issue", "7", "--claim", "v7", "--attempt", "1", "--note", "", "--setup", setup],
+      out: () => {},
+      err: () => {},
+    });
+    return { code, body: f.posted[0]?.body };
+  };
+  for (const [setup, named] of [
+    ["app-id", /AGENT_KIT_APP_ID is empty/],
+    ["app-key", /AGENT_KIT_APP_PRIVATE_KEY secret is not passed/],
+    ["app-token", /token could not be minted/],
+  ]) {
+    const got = run(setup);
+    assert.equal(got.code, 0);
+    assert.ok(resolveFailed(asComment(got.body), engine, "v7"), setup);
+    assert.match(got.body, named);
+    assert.doesNotMatch(got.body, /without a result to check/);
+  }
+  assert.match(run("").body, /without a result to check/);
+  assert.equal(run("toString").code, 2);
+});
+
 /** A result of a run that committed nothing, as the skill writes it. */
 const asking = (c, kind, extra) => {
   const path = join(c.dir, "asking.json");

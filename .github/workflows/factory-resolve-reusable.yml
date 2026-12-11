@@ -125,6 +125,7 @@ jobs:
       pull-requests: read
     outputs:
       refused: ${{ steps.settings.outputs.refused }}
+      app_missing: ${{ steps.app.outputs.missing }}
       harness: ${{ steps.settings.outputs.harness }}
       model: ${{ steps.settings.outputs.model }}
       effort: ${{ steps.settings.outputs.effort }}
@@ -213,6 +214,18 @@ jobs:
             echo "effort=$EFFORT"
           } >> "$GITHUB_OUTPUT"
 
+      # Without the App's id nothing could be pushed, so no resolver runs and publish notes
+      # why. Its key is checked in publish, the one job that sees the secret.
+      - name: Check the App id is set
+        id: app
+        env:
+          APP_ID: ${{ inputs.app_id }}
+        run: |
+          if [ -z "$APP_ID" ]; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+            echo "::error title=GitHub App missing::The resolve Stage pushes with the Factory's GitHub App: set AGENT_KIT_APP_ID (agent-kit factory setup does). No resolver runs."
+          fi
+
       # The bundle, the skill and the setup always come from the default branch's tip.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -249,7 +262,7 @@ jobs:
   resolve:
     needs: target
     # A base that changes workflow files is asked about before any agent runs.
-    if: ${{ !inputs.kill_switch && needs.target.outputs.ending != 'question' }}
+    if: ${{ !inputs.kill_switch && needs.target.outputs.ending != 'question' && needs.target.outputs.app_missing != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -504,15 +517,15 @@ jobs:
             --bundle "$IN/branch.bundle" --result "$IN/resolve.json" \
             --skill-dir "$SKILL_DIR" --comment-out "$RUNNER_TEMP/resolve-comment.md"
 
-      - name: Check the App is set up
+      - name: Check the App key is set
+        id: app
         if: steps.check.outputs.ending == 'ok'
         env:
-          APP_ID: ${{ inputs.app_id }}
           # Whether the secret was passed, never its value.
           HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
         run: |
-          if [ -z "$APP_ID" ] || [ "$HAS_APP_KEY" != true ]; then
-            echo "::error title=GitHub App missing::The resolve Stage pushes with the Factory's GitHub App: set AGENT_KIT_APP_ID and the AGENT_KIT_APP_PRIVATE_KEY secret (agent-kit factory setup does)."
+          if [ "$HAS_APP_KEY" != true ]; then
+            echo "::error title=GitHub App missing::The resolve Stage pushes with the Factory's GitHub App: set the AGENT_KIT_APP_PRIVATE_KEY secret (agent-kit factory setup does)."
             exit 1
           fi
 
@@ -559,4 +572,8 @@ jobs:
           CLAIM: ${{ inputs.claim }}
           ATTEMPT: ${{ inputs.attempt }}
           NOTE: ${{ steps.check.outputs.note || needs.target.outputs.note }}
-        run: node .github/agent-factory/sweep.mjs resolve-failed --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --note "$NOTE"
+          # The App setup step that stopped the run, if one did, so the note names it.
+          SETUP: ${{ (needs.target.outputs.app_missing == 'true' && 'app-id') || (steps.app.outcome == 'failure' && 'app-key') || (steps.app-token.outcome == 'failure' && 'app-token') || '' }}
+        run: |
+          node .github/agent-factory/sweep.mjs resolve-failed --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" \
+            --note "$NOTE" --setup "$SETUP"

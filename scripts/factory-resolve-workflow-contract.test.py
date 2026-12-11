@@ -274,6 +274,55 @@ def test_a_run_asked_before_the_launcher_is_released_done_with_no_tokens(path: P
         assert json.loads(usage.read_text(encoding="utf-8")) == {"stopped": None, "tokens": 0}
 
 
+def run_step(script: str, **env: str) -> tuple:
+    bash = shutil.which("bash")
+    assert bash, "bash is required to run step scripts"
+    with tempfile.TemporaryDirectory() as tmp:
+        output = Path(tmp) / "output"
+        output.touch()
+        done = subprocess.run(
+            [bash, "-c", script],
+            env={"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(output), **env},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return done.returncode, output.read_text(encoding="utf-8")
+
+
+def test_an_empty_app_id_is_refused_in_target_before_the_resolver_runs() -> None:
+    order = names("target")
+    assert order.index("Check the App id is set") == order.index(SETTINGS) + 1
+    app = step("target", "Check the App id is set")
+    assert app["env"]["APP_ID"] == "${{ inputs.app_id }}"
+    assert jobs()["target"]["outputs"]["app_missing"] == "${{ steps.app.outputs.missing }}"
+    assert "needs.target.outputs.app_missing != 'true'" in jobs()["resolve"]["if"]
+    assert run_step(app["run"], APP_ID="") == (0, "missing=true\n")
+    assert run_step(app["run"], APP_ID="12345") == (0, "")
+
+
+def test_the_key_is_checked_in_publish_the_one_job_that_sees_it() -> None:
+    key = step("publish", "Check the App key is set")
+    assert "APP_ID" not in key["env"]
+    assert key["env"]["HAS_APP_KEY"] == "${{ secrets.app_private_key != '' }}"
+    assert run_step(key["run"], HAS_APP_KEY="false")[0] == 1
+    assert run_step(key["run"], HAS_APP_KEY="true")[0] == 0
+    for name, job in jobs().items():
+        if name != "publish":
+            assert "secrets.app_private_key" not in json.dumps(job)
+
+
+def test_a_run_the_app_setup_stopped_notes_which_step_did() -> None:
+    note = step("publish", FAILED)
+    assert note["env"]["SETUP"] == (
+        "${{ (needs.target.outputs.app_missing == 'true' && 'app-id') || "
+        "(steps.app.outcome == 'failure' && 'app-key') || "
+        "(steps.app-token.outcome == 'failure' && 'app-token') || '' }}"
+    )
+    assert '--setup "$SETUP"' in note["run"]
+    assert step("publish", MINT)["id"] == "app-token"
+
+
 def run_settings(harness: str, model: str = "", effort: str = "", **have: bool):
     bash = shutil.which("bash")
     assert bash, "bash is required to run step scripts"

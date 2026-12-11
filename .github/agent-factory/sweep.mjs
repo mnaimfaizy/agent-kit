@@ -5826,8 +5826,10 @@ function resolveAnswers(tracker, comments, isEngine, head) {
 //                   notes the new head on the issue, pushes it with the App's
 //                   token (APP_TOKEN, git alone), and comments on the pull request.
 //   resolve-failed  --issue <n> --claim <nonce> --attempt <n> [--note <base64>]
+//                   [--setup app-id|app-key|app-token]
 //                   posts the note of a run that pushed nothing: the Decision Request
-//                   of one that asked, else one failed Attempt.
+//                   of one that asked, else one failed Attempt, which names the App
+//                   setup step that stopped it, if one did.
 // Exit 2 is a usage error.
 
 function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, err, tracker }) {
@@ -6278,6 +6280,15 @@ function runResolvePush({ gh, git, env, args, readFile, out, err }) {
   return 0;
 }
 
+/** Why a run stopped at the App's setup, by the step that stopped it. */
+const RESOLVE_SETUP_REASONS = Object.freeze({
+  "app-id": "the Factory's GitHub App is not set up: AGENT_KIT_APP_ID is empty, so no resolver ran",
+  "app-key":
+    "the Factory's GitHub App is not set up: the AGENT_KIT_APP_PRIVATE_KEY secret is not passed, so nothing was pushed",
+  "app-token":
+    "the Factory's GitHub App token could not be minted: check AGENT_KIT_APP_ID, its private key, and that the App is installed on this repository",
+});
+
 function runResolveFailed({ gh, env, args, out, err }) {
   const a = resolveArgs(args, {
     issue: /^[1-9][0-9]*$/,
@@ -6290,13 +6301,20 @@ function runResolveFailed({ gh, env, args, out, err }) {
     return 2;
   }
   const v = a.values;
+  const setup = a.option("setup") || undefined;
+  if (setup !== undefined && !Object.hasOwn(RESOLVE_SETUP_REASONS, setup)) {
+    err("resolve-failed: --setup is not valid");
+    return 2;
+  }
   const given = a.option("note");
   const body = given
     ? Buffer.from(given, "base64").toString("utf8")
     : renderResolveFailure({
         claim: v.claim,
         attempt: Number(v.attempt),
-        reasons: ["the resolve run ended without a result to check"],
+        reasons: [
+          RESOLVE_SETUP_REASONS[setup] ?? "the resolve run ended without a result to check",
+        ],
       });
   if (!postNote({ gh, repo, issue: v.issue, body })) {
     err("::error title=Note not posted::The failed resolution could not be noted.");
