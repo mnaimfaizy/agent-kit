@@ -19,7 +19,6 @@ export const CHILD_LABELS = Object.freeze(["ready-for-agent", "factory:queued"])
 /** The start of the title of the Decision Request a sub-issue gets when its plan splits again. */
 export const SPLIT_TOO_DEEP_TITLE = "splits again, and a split goes one level only";
 
-/** The title of the same request when the sub-issue is marked `factory:spec` itself. */
 export const NESTED_SPEC_TITLE = "this sub-issue is a spec, and a split goes one level only";
 
 /** The marker of one child. */
@@ -71,11 +70,11 @@ export const renderCloseComment = (children) =>
 
 /**
  * The Decision Request that holds a sub-issue to one level: its plan splits (`count` entries),
- * or, with `spec`, it is marked as a spec itself. `marked` says the Factory made it from the
+ * or, with `spec`, it is marked as a spec itself. `fromSplit` says the Factory made it from the
  * parent's plan; else the native link made it a sub-issue.
  */
-export function splitTooDeepRequest({ issue, plan, count, attempt, parent, marked, spec }) {
-  const origin = `${marked ? "came from the plan of" : "is a sub-issue of"} #${parent}`;
+export function splitTooDeepRequest({ issue, plan, count, attempt, parent, fromSplit, spec }) {
+  const origin = `${fromSplit ? "came from the plan of" : "is a sub-issue of"} #${parent}`;
   const asked = spec
     ? {
         title: NESTED_SPEC_TITLE,

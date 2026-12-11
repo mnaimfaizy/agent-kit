@@ -8950,7 +8950,6 @@ const CHILD_LABELS = Object.freeze(["ready-for-agent", "factory:queued"]);
 /** The start of the title of the Decision Request a sub-issue gets when its plan splits again. */
 const SPLIT_TOO_DEEP_TITLE = "splits again, and a split goes one level only";
 
-/** The title of the same request when the sub-issue is marked `factory:spec` itself. */
 const NESTED_SPEC_TITLE = "this sub-issue is a spec, and a split goes one level only";
 
 /** The marker of one child. */
@@ -9002,11 +9001,11 @@ const renderCloseComment = (children) =>
 
 /**
  * The Decision Request that holds a sub-issue to one level: its plan splits (`count` entries),
- * or, with `spec`, it is marked as a spec itself. `marked` says the Factory made it from the
+ * or, with `spec`, it is marked as a spec itself. `fromSplit` says the Factory made it from the
  * parent's plan; else the native link made it a sub-issue.
  */
-function splitTooDeepRequest({ issue, plan, count, attempt, parent, marked, spec }) {
-  const origin = `${marked ? "came from the plan of" : "is a sub-issue of"} #${parent}`;
+function splitTooDeepRequest({ issue, plan, count, attempt, parent, fromSplit, spec }) {
+  const origin = `${fromSplit ? "came from the plan of" : "is a sub-issue of"} #${parent}`;
   const asked = spec
     ? {
         title: NESTED_SPEC_TITLE,
@@ -11029,13 +11028,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   const childOf = (issue) => (typeof issue.body === "string" ? parseChildMarker(issue.body) : null);
   const readByNumber = new Map(numbered.map((i) => [i.number, i]));
   /**
-   * What holds an issue to one level: `{ parent, marked }`, or null when it may split. The child
-   * marker says so by itself, else the native link to a parent that is a Spec issue. An `error`
-   * says that parent could not be read.
+   * What holds an issue to one level: `{ parent, fromSplit }`, `{ parent, error }` when the
+   * parent could not be read, or null when the issue may split.
    */
   const subIssueOf = (issue) => {
     const mark = childOf(issue);
-    if (mark) return { parent: mark.parent, marked: true };
+    if (mark) return { parent: mark.parent, fromSplit: true };
     if (issue.parent === undefined) return null;
     const parent = parentOf(issue);
     if (!parent || parent.error) {
@@ -11043,7 +11041,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     }
     const isSpec =
       (parent.labels ?? []).includes(SPEC_LABEL) || claimsOf(parent, ctx.engine).length === 0;
-    return isSpec ? { parent: issue.parent, marked: false } : null;
+    return isSpec ? { parent: issue.parent, fromSplit: false } : null;
   };
   const parentUnreadable = (issue, { parent, error }) => ({
     type: "notice",
@@ -11131,7 +11129,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
                 count: plan.split.length,
                 attempt,
                 parent: child.parent,
-                marked: child.marked,
+                fromSplit: child.fromSplit,
               }),
             ),
           },
@@ -11139,9 +11137,8 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   };
 
   /**
-   * The actions that hold a sub-issue marked as a spec in needs-decision, with no state or in
-   * `queued`. It is asked once: after the answer it is planned as any task. A request whose
-   * label never landed only gets the label.
+   * The actions that hold a sub-issue marked as a spec, none once it was asked and the label
+   * landed. A request without its label means a sweep stopped between the two writes.
    */
   const nestedSpecActions = (issue, child, claims) => {
     const queued = stateOf(issue) === "queued";
@@ -11174,7 +11171,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
             attempt: 1,
             parent: child.parent,
-            marked: child.marked,
+            fromSplit: child.fromSplit,
             spec: true,
           }),
         ),
@@ -13110,7 +13107,6 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       actions.push(...cancelAndRelease(spec, claim, "stopped"));
     }
     const open = (info.children ?? []).filter((c) => c.state !== "CLOSED");
-    // A sub-issue marked as a spec itself is asked about, not queued.
     const queue = open
       .filter((c) => stateLabels(c).length === 0 && !(c.labels ?? []).includes(SPEC_LABEL))
       .map((c) => c.number);
