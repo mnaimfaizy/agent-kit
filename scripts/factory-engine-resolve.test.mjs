@@ -29,6 +29,7 @@ import { createCheckouts } from "../cli/src/factory/run/worktree.mjs";
 import { releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
 import { resolvedNotes, resolveFailed } from "../cli/src/factory/sweep/resolve-notes.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
+import { main } from "../cli/src/cli.mjs";
 import { runnerFor } from "../cli/src/exec.mjs";
 import { readTask } from "../cli/src/stage/resolve-conflicts.mjs";
 
@@ -705,4 +706,103 @@ test("a sweep claims a conflicted task for resolve on this engine, and a verifie
   issue.pulls[0] = { ...issue.pulls[0], head: commit, mergeable: true };
   sweepOnce();
   assert.ok(issue.labels.includes("factory:checking"), issue.labels.join());
+});
+
+/** The GitHub one `factory run --once` sweep reads: this repository with one queued task. */
+function githubWithAQueuedTask() {
+  let next = 500;
+  const comments = [];
+  const claims = [];
+  const ok = (stdout) => ({ status: 0, stdout, stderr: "" });
+  const json = (value) => ok(JSON.stringify(value));
+  const page = { hasNextPage: false, endCursor: null };
+  const node = (c) => ({ databaseId: c.id, author: { login: DEV }, editor: null, body: c.body });
+  const fake = (command, args) => {
+    if (command !== "gh") return { status: null, stdout: "", stderr: `${command}: ENOENT` };
+    const joined = args.join(" ");
+    if (joined === "api -i user") return ok(`HTTP/2.0 200 OK\r\n\r\n{"login":"${DEV}"}`);
+    if (joined.includes("/permission")) return ok("write\n");
+    if (args[1]?.startsWith("user/repos")) return json([[{ full_name: "o/r" }]]);
+    if (joined.includes("issues?state=open")) {
+      return json([[{ number: 1, user: { login: DEV }, body: "<!-- factory:control -->" }]]);
+    }
+    if (joined.includes("issue(number:")) {
+      const nodes = comments.map(node);
+      return json({ data: { repository: { issue: { comments: { pageInfo: page, nodes } } } } });
+    }
+    if (args[1] === "graphql") {
+      const queued = {
+        number: 7,
+        title: "t",
+        labels: { nodes: [{ name: "factory:queued" }, { name: "ready-for-agent" }] },
+        comments: { nodes: [] },
+        closedByPullRequestsReferences: { nodes: [] },
+      };
+      // One aliased list per Factory state, `queued` first.
+      const repository = Object.fromEntries(
+        Array.from({ length: 10 }, (_, i) => [
+          `s${i}`,
+          { pageInfo: page, nodes: i === 0 ? [queued] : [] },
+        ]),
+      );
+      return json({ data: { repository } });
+    }
+    const input = args.includes("--input") ? args[args.indexOf("--input") + 1] : "-";
+    if (input !== "-") {
+      comments.push({ id: next, body: JSON.parse(readFileSync(input, "utf8")).body });
+      return json({ id: next++, html_url: "u" });
+    }
+    if (joined.includes("issues/7/comments") && args.includes("--paginate")) return json([claims]);
+    if (joined.includes("issues/7/comments") && args.includes("POST")) {
+      const body = args.find((a) => a.startsWith("body=")).slice(5);
+      claims.push({ id: next, user: { login: DEV }, body, created_at: "2026-12-03T10:00:00Z" });
+      return json({ id: next++ });
+    }
+    if (joined.includes("AGENT_KIT_FACTORY_ENABLED")) return ok("true\n");
+    return ok("{}");
+  };
+  fake.start = async () => ({ status: 0, aborted: false, stdout: Buffer.alloc(0), stderr: "" });
+  return fake;
+}
+
+test("`factory run` hands its Stages the resolve Stage's own harness, model and effort", async () => {
+  const home = mkdtempSync(join(root, "home-"));
+  const seen = [];
+  const lines = [];
+  const settings = {
+    AGENT_KIT_RESOLVE_HARNESS: "codex",
+    AGENT_KIT_RESOLVE_MODEL: "own-model",
+    AGENT_KIT_RESOLVE_EFFORT: "ultra",
+  };
+  const code = await main(["factory", "run", "--once", "--repo", "o/r"], {
+    cwd: process.cwd(),
+    stdout: (line) => lines.push(line),
+    stderr: (line) => lines.push(line),
+    runner: githubWithAQueuedTask(),
+    env: {
+      AGENT_KIT_GITHUB_TOKEN: `github_pat_${"a".repeat(30)}`,
+      ANTHROPIC_API_KEY: "sk-ant-x",
+      OPENAI_API_KEY: "sk-openai-x",
+      ...settings,
+    },
+    clock: () => Date.parse("2026-12-03T10:00:00Z"),
+    engineHost: {
+      host: "alpha",
+      home,
+      pid: 4242,
+      sleep: async () => {},
+      uuid: () => "me",
+      alive: () => true,
+      platform: "linux",
+      // Any Stage's context carries the one environment every Stage gets.
+      pipelines: { plan: async (ctx) => (seen.push(ctx.env), { outcome: "done" }) },
+    },
+  });
+  assert.equal(code, 0, lines.join("\n"));
+  assert.equal(seen.length, 1, lines.join("\n"));
+  assert.deepEqual(resolveStageSettings(seen[0]), {
+    harness: "codex",
+    model: "own-model",
+    effort: "ultra",
+  });
 });

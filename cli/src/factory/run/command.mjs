@@ -53,7 +53,7 @@ export const PREVIEW = "preview";
 export const TEARDOWN_FETCH_MS = 20_000;
 
 const STAGE_SETTING =
-  /^AGENT_KIT_(?:(?:PLAN|REVIEW|QA|SECURITY(?:_AUDIT)?|BUILD)_)?(?:HARNESS|MODEL|EFFORT)$|^AGENT_KIT_FACTORY_SECURITY_HARNESS$/;
+  /^AGENT_KIT_(?:(?:PLAN|REVIEW|QA|SECURITY(?:_AUDIT)?|BUILD|RESOLVE)_)?(?:HARNESS|MODEL|EFFORT)$|^AGENT_KIT_FACTORY_SECURITY_HARNESS$/;
 const SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** `90s`, `10m`, `2h` or a bare number of seconds, in milliseconds; null when it is not one. */
