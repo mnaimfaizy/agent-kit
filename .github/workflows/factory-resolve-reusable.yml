@@ -133,6 +133,8 @@ jobs:
       head_sha: ${{ steps.target.outputs.head_sha }}
       base_ref: ${{ steps.target.outputs.base_ref }}
       base_sha: ${{ steps.target.outputs.base_sha }}
+      ending: ${{ steps.target.outputs.ending }}
+      note: ${{ steps.target.outputs.note }}
       limit_flags: ${{ steps.limits.outputs.flags }}
     steps:
       # First: a harness not wired for the Stage, or a missing secret, costs nothing.
@@ -221,7 +223,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
-        run: node .github/agent-factory/sweep.mjs resolve-target --issue "$ISSUE" --paths-out "$RUNNER_TEMP/allowed-paths.txt"
+          CLAIM: ${{ inputs.claim }}
+        run: node .github/agent-factory/sweep.mjs resolve-target --issue "$ISSUE" --claim "$CLAIM" --paths-out "$RUNNER_TEMP/allowed-paths.txt"
       # `limits.resolve` of the factory config on the default branch.
       - name: Read the Factory's limits
         id: limits
@@ -245,7 +248,8 @@ jobs:
 
   resolve:
     needs: target
-    if: ${{ !inputs.kill_switch }}
+    # A base that changes workflow files is asked about before any agent runs.
+    if: ${{ !inputs.kill_switch && needs.target.outputs.ending != 'question' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -455,7 +459,7 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
-      ending: ${{ steps.push.outcome == 'success' && 'ok' || (steps.check.outputs.ending == 'question' && steps.note.outcome == 'success' && 'question') || 'failed' }}
+      ending: ${{ steps.push.outcome == 'success' && 'ok' || ((steps.check.outputs.ending == 'question' || needs.target.outputs.ending == 'question') && steps.note.outcome == 'success' && 'question') || 'failed' }}
     steps:
       # The bundle, the skill and the setup always come from the default branch's tip.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -545,7 +549,7 @@ jobs:
             --base "$BASE_SHA" --commit "$COMMIT" --comment "$RUNNER_TEMP/resolve-comment.md"
 
       # Nothing was pushed, and no push step ran to say so. The note is the
-      # check's: the Decision Request, or why the run is a failed Attempt.
+      # check's or the target's: the Decision Request, or why the run is a failed Attempt.
       - name: Note why nothing was pushed
         id: note
         if: ${{ always() && steps.push.outcome != 'success' && steps.push.outcome != 'failure' }}
@@ -554,5 +558,5 @@ jobs:
           ISSUE: ${{ inputs.issue }}
           CLAIM: ${{ inputs.claim }}
           ATTEMPT: ${{ inputs.attempt }}
-          NOTE: ${{ steps.check.outputs.note }}
+          NOTE: ${{ steps.check.outputs.note || needs.target.outputs.note }}
         run: node .github/agent-factory/sweep.mjs resolve-failed --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --note "$NOTE"

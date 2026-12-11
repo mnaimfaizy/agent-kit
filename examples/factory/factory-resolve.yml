@@ -93,9 +93,13 @@ jobs:
           ENDING: ${{ needs.resolve.outputs.ending }}
         run: |
           args=(--issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --stage resolve)
+          if [ -z "$STAGE_CODE" ] && [ "${ENDING:-}" = question ]; then
+            # Asked before the Launcher ran: no model token was spent.
+            printf '{"stopped":null,"tokens":0}' > "$RUNNER_TEMP/usage.json"
+            args+=(--exit-code 0 --usage "$RUNNER_TEMP/usage.json")
           # No exit code stays `--exit-code 1` (the outcome, as before) and says so with
           # `--launcher-code none`: the absence is passed, never inferred from the 1.
-          if [ -z "$STAGE_CODE" ]; then
+          elif [ -z "$STAGE_CODE" ]; then
             args+=(--exit-code 1 --launcher-code none)
           elif [ "$STAGE_CODE" = 0 ] && [ "${ENDING:-}" != ok ] && [ "${ENDING:-}" != question ]; then
             # The resolver ran to the end, and nothing was pushed or asked.

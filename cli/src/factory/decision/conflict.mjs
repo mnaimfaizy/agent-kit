@@ -2,8 +2,9 @@
 // `needs-decision` result of the resolve-merge-conflicts skill (its RESULT.md),
 // asked on the issue in the Factory's own format. Pure: no IO. The caller has
 // checked the result against the skill's schema; every word of it is still the
-// resolver's, so the renderer treats it as untrusted text. And the block that
-// takes a person's answers back to the next resolve Stage's brief.
+// resolver's, so the renderer treats it as untrusted text. The `conflict` request
+// of a base that changes workflow files, which no resolver may push. And the block
+// that takes a person's answers back to the next resolve Stage's brief.
 
 import { untrustedText } from "../checks/plan-header.mjs";
 import { renderAnsweredBrief } from "./answers.mjs";
@@ -50,6 +51,41 @@ export function renderConflictRequest({ claim, result }) {
   let count = Math.min(all.length, MAX_QUESTIONS);
   while (count > 1 && Buffer.byteLength(render(count)) > MAX_BYTES) count -= 1;
   return render(count);
+}
+
+const WORKFLOW_PATHS_SHOWN = 15;
+
+/**
+ * The `conflict` request of a base that changes workflow files since the branch left it: the
+ * merge commit would carry them, and the Factory's App has no `workflows` permission, so GitHub
+ * refuses its push. No resolver runs; a person merges the base.
+ * @param {{ claim: string, base: string, head: string, paths: string[] }} input
+ * @returns {string}
+ */
+export function renderWorkflowsRequest({ claim, base, head, paths }) {
+  const shown = paths.slice(0, WORKFLOW_PATHS_SHOWN);
+  const more = paths.length - shown.length;
+  return renderDecisionRequest({
+    conflict: { claim, base, head },
+    title: "the base changes workflow files, which the Factory's App cannot push",
+    intro:
+      "The resolve Stage did not run, and nothing was committed or pushed. The base changes workflow files since this branch left it, so the merge commit would carry them, and the Factory's GitHub App has no `workflows` permission: GitHub refuses that push. A person must merge the base into the branch.",
+    questions: [
+      {
+        question: "Who merges the base into this branch?",
+        options: [
+          "Done: I merged the base into the branch myself. Queue the task and the Factory goes on from the new head.",
+          "Try again: queue the task and the resolve Stage reads the base once more.",
+        ],
+        evidence: `Workflow files the base changes:\n${[
+          ...shown,
+          ...(more > 0 ? [`and ${more} more`] : []),
+        ].join("\n")}`,
+        recommendation:
+          "1, because only a person, or a token with the `workflows` permission, can push this merge.",
+      },
+    ],
+  });
 }
 
 /** The resolve brief's block for an answered `conflict` request: the person's words, as data. */

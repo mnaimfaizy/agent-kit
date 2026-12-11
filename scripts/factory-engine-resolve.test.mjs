@@ -183,6 +183,7 @@ function run(
     pushStatus = 0,
     postStatus = 0,
     cancel = false,
+    compareFiles = [],
   } = {},
 ) {
   const posted = [];
@@ -221,6 +222,9 @@ function run(
         head: { ref: BRANCH, sha: c.head, repo: { full_name: "o/r" } },
         base: { ref: "main" },
       };
+      if (path.includes("/compare/")) {
+        return { status: 0, stdout: JSON.stringify({ files: compareFiles }), stderr: "" };
+      }
       const body = path.includes("/pulls?") ? [[pull]] : { object: { sha: c.base } };
       return { status: 0, stdout: JSON.stringify(body), stderr: "" };
     },
@@ -385,6 +389,20 @@ test("a resolution goes through the Outbox and is pushed as one merge commit of 
   const comment = got.posted.find((p) => p.path === "repos/o/r/issues/12/comments");
   assert.match(comment.body, /agent-kit:conflict-resolution v=1 result=resolved/);
   assert.match(got.released(), /--stage resolve --exit-code 0 --usage /);
+});
+
+test("a base that changes workflow files asks a person before the Launcher, and spends no token", async () => {
+  const c = conflicted();
+  const got = run(c, { compareFiles: [{ filename: ".github/workflows/ci.yml" }] });
+  assert.deepEqual(await got.go(), { outcome: "asked" }, got.logs.join("\n"));
+  assert.deepEqual(got.launches, []);
+  assert.deepEqual(got.pushes, []);
+  const [request] = onIssue(got.posted);
+  assert.equal(parseDecisionRequest(request.body)?.claim, "n7a1");
+  assert.match(request.body, /\.github\/workflows\/ci\.yml/);
+  assert.match(got.released(), /--stage resolve --exit-code 0 --usage /);
+  const usage = got.released().split("--usage ")[1].split(" ")[0];
+  assert.deepEqual(JSON.parse(readFileSync(usage, "utf8")), { stopped: null, tokens: 0 });
 });
 
 test("the run leaves the Run Record the head it resolved and the Launcher's exit code", async () => {

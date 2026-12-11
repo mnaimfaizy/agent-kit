@@ -152,9 +152,20 @@ def test_the_answers_to_a_conflict_request_are_handed_over_with_the_allowed_path
 
 
 def test_a_run_that_asks_a_person_mints_no_token_and_posts_its_note() -> None:
-    # `ending=question` is not `ok`, so no token and no push; the note step posts what the check wrote.
+    # `ending=question` is not `ok`, so no token and no push; the note step posts what the check
+    # or the target wrote.
     assert step("publish", PUSH)["if"] == "steps.check.outputs.ending == 'ok'"
-    assert step("publish", FAILED)["env"]["NOTE"] == "${{ steps.check.outputs.note }}"
+    assert step("publish", FAILED)["env"]["NOTE"] == "${{ steps.check.outputs.note || needs.target.outputs.note }}"
+
+
+def test_a_base_that_changes_workflow_files_is_asked_about_before_the_agent_job() -> None:
+    target = step("target", "Find the pull request to resolve")
+    assert '--claim "$CLAIM"' in target["run"]
+    assert target["env"]["CLAIM"] == "${{ inputs.claim }}"
+    outputs = jobs()["target"]["outputs"]
+    assert outputs["ending"] == "${{ steps.target.outputs.ending }}"
+    assert outputs["note"] == "${{ steps.target.outputs.note }}"
+    assert "needs.target.outputs.ending != 'question'" in jobs()["resolve"]["if"]
 
 
 def test_a_run_with_nothing_to_publish_notes_the_failed_attempt() -> None:
@@ -199,7 +210,10 @@ def test_the_claim_is_released_and_a_run_record_written_for_the_resolve_stage(pa
 def test_the_publish_job_says_a_run_asked_only_once_its_note_is_posted() -> None:
     ending = jobs()["publish"]["outputs"]["ending"]
     assert "steps.push.outcome == 'success' && 'ok'" in ending
-    assert "steps.check.outputs.ending == 'question' && steps.note.outcome == 'success' && 'question'" in ending
+    assert (
+        "(steps.check.outputs.ending == 'question' || needs.target.outputs.ending == 'question')"
+        " && steps.note.outcome == 'success' && 'question'"
+    ) in ending
     assert ending.endswith("|| 'failed' }}")
     assert step("publish", FAILED)["id"] == "note"
 
@@ -233,6 +247,31 @@ def test_the_release_fails_only_a_run_that_neither_pushed_nor_asked(path: Path, 
         [bash, "-c", 'node() { echo "$@"; }\n' + script], env=env, capture_output=True, text=True, check=True
     )
     assert done.stdout.strip().endswith(f"--stage resolve {released}")
+
+
+@pytest.mark.parametrize("path", [BLUEPRINT, DOGFOOD])
+def test_a_run_asked_before_the_launcher_is_released_done_with_no_tokens(path: Path) -> None:
+    bash = shutil.which("bash")
+    assert bash, "bash is required to run step scripts"
+    script = load(path)["jobs"]["release"]["steps"][-1]["run"]
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {
+            "PATH": os.environ["PATH"],
+            "RUNNER_TEMP": tmp,
+            "ISSUE": "12",
+            "CLAIM": "n7a1",
+            "ATTEMPT": "1",
+            "STAGE_CODE": "",
+            "STAGE_USAGE": "",
+            "REFUSED": "",
+            "ENDING": "question",
+        }
+        done = subprocess.run(
+            [bash, "-c", 'node() { echo "$@"; }\n' + script], env=env, capture_output=True, text=True, check=True
+        )
+        usage = Path(tmp) / "usage.json"
+        assert done.stdout.strip().endswith(f"--stage resolve --exit-code 0 --usage {usage}")
+        assert json.loads(usage.read_text(encoding="utf-8")) == {"stopped": None, "tokens": 0}
 
 
 def run_settings(harness: str, model: str = "", effort: str = "", **have: bool):

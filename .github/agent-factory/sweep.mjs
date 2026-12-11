@@ -4828,8 +4828,9 @@ function runBuildPr({ gh, git, env, args, readFile, appendOutput, out, err }) {
 // `needs-decision` result of the resolve-merge-conflicts skill (its RESULT.md),
 // asked on the issue in the Factory's own format. Pure: no IO. The caller has
 // checked the result against the skill's schema; every word of it is still the
-// resolver's, so the renderer treats it as untrusted text. And the block that
-// takes a person's answers back to the next resolve Stage's brief.
+// resolver's, so the renderer treats it as untrusted text. The `conflict` request
+// of a base that changes workflow files, which no resolver may push. And the block
+// that takes a person's answers back to the next resolve Stage's brief.
 
 const MAX_OPTIONS = 9;
 /** Each side's share of a question's evidence, so a long quote never drops the other side. */
@@ -4872,6 +4873,41 @@ function renderConflictRequest({ claim, result }) {
   let count = Math.min(all.length, MAX_QUESTIONS);
   while (count > 1 && Buffer.byteLength(render(count)) > MAX_BYTES) count -= 1;
   return render(count);
+}
+
+const WORKFLOW_PATHS_SHOWN = 15;
+
+/**
+ * The `conflict` request of a base that changes workflow files since the branch left it: the
+ * merge commit would carry them, and the Factory's App has no `workflows` permission, so GitHub
+ * refuses its push. No resolver runs; a person merges the base.
+ * @param {{ claim: string, base: string, head: string, paths: string[] }} input
+ * @returns {string}
+ */
+function renderWorkflowsRequest({ claim, base, head, paths }) {
+  const shown = paths.slice(0, WORKFLOW_PATHS_SHOWN);
+  const more = paths.length - shown.length;
+  return renderDecisionRequest({
+    conflict: { claim, base, head },
+    title: "the base changes workflow files, which the Factory's App cannot push",
+    intro:
+      "The resolve Stage did not run, and nothing was committed or pushed. The base changes workflow files since this branch left it, so the merge commit would carry them, and the Factory's GitHub App has no `workflows` permission: GitHub refuses that push. A person must merge the base into the branch.",
+    questions: [
+      {
+        question: "Who merges the base into this branch?",
+        options: [
+          "Done: I merged the base into the branch myself. Queue the task and the Factory goes on from the new head.",
+          "Try again: queue the task and the resolve Stage reads the base once more.",
+        ],
+        evidence: `Workflow files the base changes:\n${[
+          ...shown,
+          ...(more > 0 ? [`and ${more} more`] : []),
+        ].join("\n")}`,
+        recommendation:
+          "1, because only a person, or a token with the `workflows` permission, can push this merge.",
+      },
+    ],
+  });
 }
 
 /** The resolve brief's block for an answered `conflict` request: the person's words, as data. */
@@ -5762,12 +5798,14 @@ function resolveAnswers(tracker, comments, isEngine, head) {
 
 // The Stage's commands:
 //
-//   resolve-target  --issue <n> --paths-out <file>
+//   resolve-target  --issue <n> --claim <nonce> --paths-out <file>
 //                   the task's open pull request, its base branch's tip and the
 //                   plan's Allowed paths. Prints `pr_number=`, `branch=`,
 //                   `head_sha=`, `base_ref=`, `base_sha=`. Beside `--paths-out` it
 //                   writes `resolve-answers.md`: a person's answers to the task's
-//                   `conflict` Decision Request, or nothing.
+//                   `conflict` Decision Request, or nothing. A base that changes
+//                   workflow files since the branch left it is `ending=question`,
+//                   and its `note=` (base64) is the Decision Request: no resolver runs.
 //   resolve-prepare --issue <n> --pr <n> --base <sha> --base-ref <b> --branch <b>
 //                   --paths <file> --skill-dir <dir> --out <dir> [--test-command <command>]
 //                   writes what `agent-kit stage resolve` is given: `brief.md` (with the
@@ -5793,7 +5831,7 @@ function resolveAnswers(tracker, comments, isEngine, head) {
 // Exit 2 is a usage error.
 
 function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, err, tracker }) {
-  const a = resolveArgs(args, { issue: /^[1-9][0-9]*$/, "paths-out": /./ });
+  const a = resolveArgs(args, { issue: /^[1-9][0-9]*$/, claim: RESOLVE_CLAIM, "paths-out": /./ });
   const repo = env.GITHUB_REPOSITORY ?? "";
   if (a.usage || !STAGE_REPO.test(repo)) {
     err(`resolve-target: ${a.usage ?? "GITHUB_REPOSITORY is not set"}`);
@@ -5844,12 +5882,44 @@ function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, err, tr
     appendOutput(`head_sha=${pull.head.sha}`);
     appendOutput(`base_ref=${baseRef}`);
     appendOutput(`base_sha=${baseSha}`);
+    const workflows = baseWorkflowChanges(api, repo, pull.head.sha, baseSha, err);
+    if (workflows.length) {
+      const body = renderWorkflowsRequest({
+        claim: a.values.claim,
+        base: baseSha,
+        head: pull.head.sha,
+        paths: workflows,
+      });
+      appendOutput("ending=question");
+      appendOutput(`note=${Buffer.from(body, "utf8").toString("base64")}`);
+      out(`The base changes workflow files, which the App cannot push: a person is asked.`);
+      return 0;
+    }
     out(`Resolving pull request #${pull.number} at ${pull.head.sha.slice(0, 7)}.`);
     return 0;
   } catch (error) {
     err(`::error title=Pull request not found::${resolveError(error)}`);
     return 1;
   }
+}
+
+/**
+ * The workflow files the base changes since the branch left it: the diff from the merge base
+ * of `head` and `base` to `base`, which GitHub's three-dot compare is. A merge commit carries
+ * them, and the App's token may not push them. GitHub lists at most 300 files and a compare
+ * can fail: what it misses, the push still refuses.
+ */
+function baseWorkflowChanges(api, repo, head, base, err) {
+  let files;
+  try {
+    files = api(`repos/${repo}/compare/${head}...${base}?per_page=1`)?.files;
+  } catch (error) {
+    err(`::warning title=Base not compared::${resolveError(error)}`);
+    return [];
+  }
+  if (!Array.isArray(files)) return [];
+  const workflow = (path) => typeof path === "string" && path.startsWith(".github/workflows/");
+  return [...new Set(files.flatMap((f) => [f?.filename, f?.previous_filename]).filter(workflow))];
 }
 
 /** The trusted step's part of the brief; the Launcher puts its own opening before it. */

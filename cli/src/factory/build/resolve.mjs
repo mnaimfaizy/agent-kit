@@ -8,7 +8,11 @@ import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { STAGE_REPO, STAGE_SHA } from "../checks/stage-check.mjs";
 import { latestDecisionRequest, readAnswers } from "../decision/answers.mjs";
-import { renderConflictAnswers, renderConflictRequest } from "../decision/conflict.mjs";
+import {
+  renderConflictAnswers,
+  renderConflictRequest,
+  renderWorkflowsRequest,
+} from "../decision/conflict.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { guardedTouched } from "../gate/guarded.mjs";
 import { latestPlan } from "../plan/comment.mjs";
@@ -117,12 +121,14 @@ function resolveAnswers(tracker, comments, isEngine, head) {
 
 // The Stage's commands:
 //
-//   resolve-target  --issue <n> --paths-out <file>
+//   resolve-target  --issue <n> --claim <nonce> --paths-out <file>
 //                   the task's open pull request, its base branch's tip and the
 //                   plan's Allowed paths. Prints `pr_number=`, `branch=`,
 //                   `head_sha=`, `base_ref=`, `base_sha=`. Beside `--paths-out` it
 //                   writes `resolve-answers.md`: a person's answers to the task's
-//                   `conflict` Decision Request, or nothing.
+//                   `conflict` Decision Request, or nothing. A base that changes
+//                   workflow files since the branch left it is `ending=question`,
+//                   and its `note=` (base64) is the Decision Request: no resolver runs.
 //   resolve-prepare --issue <n> --pr <n> --base <sha> --base-ref <b> --branch <b>
 //                   --paths <file> --skill-dir <dir> --out <dir> [--test-command <command>]
 //                   writes what `agent-kit stage resolve` is given: `brief.md` (with the
@@ -148,7 +154,7 @@ function resolveAnswers(tracker, comments, isEngine, head) {
 // Exit 2 is a usage error.
 
 export function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, err, tracker }) {
-  const a = resolveArgs(args, { issue: /^[1-9][0-9]*$/, "paths-out": /./ });
+  const a = resolveArgs(args, { issue: /^[1-9][0-9]*$/, claim: RESOLVE_CLAIM, "paths-out": /./ });
   const repo = env.GITHUB_REPOSITORY ?? "";
   if (a.usage || !STAGE_REPO.test(repo)) {
     err(`resolve-target: ${a.usage ?? "GITHUB_REPOSITORY is not set"}`);
@@ -199,12 +205,44 @@ export function runResolveTarget({ gh, env, args, writeFile, appendOutput, out, 
     appendOutput(`head_sha=${pull.head.sha}`);
     appendOutput(`base_ref=${baseRef}`);
     appendOutput(`base_sha=${baseSha}`);
+    const workflows = baseWorkflowChanges(api, repo, pull.head.sha, baseSha, err);
+    if (workflows.length) {
+      const body = renderWorkflowsRequest({
+        claim: a.values.claim,
+        base: baseSha,
+        head: pull.head.sha,
+        paths: workflows,
+      });
+      appendOutput("ending=question");
+      appendOutput(`note=${Buffer.from(body, "utf8").toString("base64")}`);
+      out(`The base changes workflow files, which the App cannot push: a person is asked.`);
+      return 0;
+    }
     out(`Resolving pull request #${pull.number} at ${pull.head.sha.slice(0, 7)}.`);
     return 0;
   } catch (error) {
     err(`::error title=Pull request not found::${resolveError(error)}`);
     return 1;
   }
+}
+
+/**
+ * The workflow files the base changes since the branch left it: the diff from the merge base
+ * of `head` and `base` to `base`, which GitHub's three-dot compare is. A merge commit carries
+ * them, and the App's token may not push them. GitHub lists at most 300 files and a compare
+ * can fail: what it misses, the push still refuses.
+ */
+function baseWorkflowChanges(api, repo, head, base, err) {
+  let files;
+  try {
+    files = api(`repos/${repo}/compare/${head}...${base}?per_page=1`)?.files;
+  } catch (error) {
+    err(`::warning title=Base not compared::${resolveError(error)}`);
+    return [];
+  }
+  if (!Array.isArray(files)) return [];
+  const workflow = (path) => typeof path === "string" && path.startsWith(".github/workflows/");
+  return [...new Set(files.flatMap((f) => [f?.filename, f?.previous_filename]).filter(workflow))];
 }
 
 /** The trusted step's part of the brief; the Launcher puts its own opening before it. */

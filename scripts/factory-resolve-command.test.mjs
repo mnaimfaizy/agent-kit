@@ -575,10 +575,19 @@ const PLAN = [
   "```",
 ].join("\n");
 
-/** `resolve-target` over an issue with `comments` after its plan; returns what it wrote. */
-function target(c, comments, { readWriters = () => ["maintainer"] } = {}) {
+/**
+ * `resolve-target` over an issue with `comments` after its plan; returns what it wrote. `files`
+ * are what GitHub's compare of the head and the base lists.
+ */
+function target(c, comments, { readWriters = () => ["maintainer"], files } = {}) {
   const log = [];
+  const outputs = {};
+  const calls = [];
   const gh = (args) => {
+    calls.push(args.at(-1));
+    if (args.at(-1).includes("/compare/")) {
+      return { status: 0, stdout: JSON.stringify({ files: files ?? [] }), stderr: "" };
+    }
     const pulls = [
       {
         number: 9,
@@ -594,14 +603,17 @@ function target(c, comments, { readWriters = () => ["maintainer"] } = {}) {
   const code = runResolveTarget({
     gh,
     env: { GITHUB_REPOSITORY: "o/r" },
-    args: ["--issue", "7", "--paths-out", c.paths],
+    args: ["--issue", "7", "--claim", "v7", "--paths-out", c.paths],
     writeFile: writeFileSync,
-    appendOutput: () => {},
+    appendOutput: (line) => {
+      const at = line.indexOf("=");
+      outputs[line.slice(0, at)] = line.slice(at + 1);
+    },
     out: (l) => log.push(l),
     err: (l) => log.push(l),
     tracker: { readComments: () => all.map((x, id) => ({ id: id + 1, ...x })), readWriters },
   });
-  return { code, log: log.join("\n") };
+  return { code, log: log.join("\n"), outputs, calls };
 }
 
 /** The conflict request the publish job posts, as a comment. */
@@ -651,4 +663,34 @@ test("write access that cannot be read fails the step, so an answer is never dro
     },
   });
   assert.equal(got.code, 1, got.log);
+});
+
+test("a base that changes workflow files is asked about before any resolver runs", () => {
+  const c = conflictedRepo();
+  const files = [
+    { filename: "src/a.txt" },
+    { filename: ".github/workflows/ci.yml" },
+    { filename: ".github/ci-old.yml", previous_filename: ".github/workflows/old.yml" },
+  ];
+  const got = target(c, [], { files });
+  assert.equal(got.code, 0, got.log);
+  assert.ok(got.calls.includes(`repos/o/r/compare/${c.head}...${c.base}?per_page=1`));
+  assert.equal(got.outputs.ending, "question");
+  const note = Buffer.from(got.outputs.note, "base64").toString("utf8");
+  const request = parseDecisionRequest(note);
+  assert.equal(request.claim, "v7");
+  assert.equal(request.head, c.head);
+  assert.equal(request.base, c.base);
+  assert.match(note, /no `workflows` permission/);
+  assert.match(note, /> \.github\/workflows\/ci\.yml/);
+  assert.match(note, /> \.github\/workflows\/old\.yml/);
+  assert.doesNotMatch(note, /src\/a\.txt/);
+});
+
+test("a base that changes no workflow file goes on to the resolver", () => {
+  const c = conflictedRepo();
+  const got = target(c, [], { files: [{ filename: "src/a.txt" }] });
+  assert.equal(got.code, 0, got.log);
+  assert.equal(got.outputs.ending, undefined);
+  assert.equal(got.outputs.head_sha, c.head);
 });

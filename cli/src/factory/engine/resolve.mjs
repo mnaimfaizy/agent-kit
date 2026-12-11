@@ -156,11 +156,17 @@ export function createResolveStage({ commands, step, release, onHead }) {
     const found = step(
       commands.resolveTarget,
       ctx,
-      [...issueArgs, "--paths-out", pathsFile],
+      [...issueArgs, "--claim", ctx.claim, "--paths-out", pathsFile],
       {},
       { writeFile: ctx.writeFile },
     );
     if (found.code !== 0) return end("failed");
+    if (found.outputs.ending === "question") {
+      // Asked before the Launcher: no model token was spent.
+      usagePath = path("usage.json");
+      ctx.writeFile(usagePath, `${JSON.stringify({ stopped: null, tokens: 0 })}\n`);
+      return end(note(found.outputs.note).code === 0 ? "asked" : "failed");
+    }
     const { pr_number: pr, branch, head_sha: head, base_ref: baseRef } = found.outputs;
     const base = found.outputs.base_sha;
     if (ctx.trace) ctx.trace.head = head;
