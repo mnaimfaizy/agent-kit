@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   audit:
-    uses: mnaimfaizy/agent-kit/.github/workflows/security-audit-reusable.yml@v1.0.0-beta.19
+    uses: mnaimfaizy/agent-kit/.github/workflows/security-audit-reusable.yml@v1.0.0-beta.20
     with:
       mode: ${{ github.event_name == 'pull_request' && 'pr' || inputs.mode }}
       kill_switch: ${{ vars.AGENT_KIT_SECURITY_AUDIT_ENABLED != 'true' }}
