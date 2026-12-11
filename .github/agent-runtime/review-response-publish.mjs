@@ -39,6 +39,7 @@ import {
   parseResponse,
   receiveRound,
 } from "../agent-review-response/review-response.mjs";
+import { checkAllowedPaths } from "./allowed-paths.mjs";
 import { isHarnessPath, LOCAL_ACTIONS } from "./implement-publish.mjs";
 
 /** The most the result holds (cli/src/stage/review-response.mjs holds the same). */
@@ -138,9 +139,37 @@ function git(args, env) {
   }).trim();
 }
 
-/** GH_TOKEN (the job token, or the App's), for one git command's environment alone. */
-function tokenEnv() {
-  const token = process.env.GH_TOKEN;
+/** The refusal of a Factory round that has no GitHub App token to push with. */
+export const NO_APP_MESSAGE =
+  "the Factory's GitHub App is not set up, so the round cannot push: set the AGENT_KIT_APP_ID variable and the AGENT_KIT_APP_PRIVATE_KEY secret of the factory-publish environment (agent-kit factory setup does)";
+
+/** The note, left on the task's issue before the push, that `next` goes on top of `head`. */
+export const headNote = (head, next) =>
+  `<!-- factory:review-response v=1 head=${head} next=${next} -->`;
+
+/** The plan's Allowed paths, one per line, or a throw: a Factory round with none has nothing to be held to. */
+export function readAllowedPaths(file) {
+  if (!file) throw new Error("the plan's Allowed paths were not handed over");
+  const paths = readBounded(file, MAX_WORK_LIST_BYTES, "Allowed paths")
+    .toString("utf8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (paths.length === 0) throw new Error("the plan has no Allowed paths");
+  return paths;
+}
+
+/** Throws unless every path the round changes is inside the plan's Allowed paths. */
+export function holdToAllowedPaths(round, allowedPaths) {
+  const changedPaths = round.commits.flatMap((commit) => commit.paths);
+  const { ok, outside } = checkAllowedPaths({ allowedPaths, changedPaths });
+  if (!ok) {
+    throw new Error(`the round changes ${outside.length} path(s) outside the plan's Allowed paths`);
+  }
+}
+
+/** The token for one git command's environment alone: GH_TOKEN, or `token` when given. */
+function tokenEnv(token = process.env.GH_TOKEN) {
   if (!token) return {};
   return {
     GIT_CONFIG_COUNT: "1",
@@ -154,11 +183,83 @@ function output(values) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
 }
 
-function push({ bundle, result, workList, start, headRef, out, notes, noPush }) {
+/** Posts the head note on the task's issue, three tries: the sweep reads it, so a lost one costs the round. */
+async function postHeadNote({ issue, body, token }) {
+  const repository = process.env.GITHUB_REPOSITORY ?? "";
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repository)) return false;
+  const api = process.env.GITHUB_API_URL || "https://api.github.com";
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const res = await fetch(`${api}/repos/${repository}/issues/${issue}/comments`, {
+        method: "POST",
+        headers: {
+          accept: "application/vnd.github+json",
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "user-agent": "agent-kit-review-response-publish",
+          "x-github-api-version": "2022-11-28",
+        },
+        body: JSON.stringify({ body }),
+      });
+      if (res.ok) return true;
+    } catch {
+      // Tried again, then reported as a note that could not be written.
+    }
+  }
+  return false;
+}
+
+/**
+ * The branch as it is now, and the bundle taken in against it: `null` when the
+ * branch moved while the round ran, else the validated round. In a Factory
+ * round it must also stay inside the plan's Allowed paths.
+ */
+function takeRound({ bundle, start, headRef, factory, allowedPaths }) {
+  git(
+    ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", `refs/heads/${headRef}`],
+    tokenEnv(),
+  );
+  if (git(["rev-parse", "FETCH_HEAD"]) !== start) return null;
+  const round = validateBundle({ cwd: process.cwd(), bundle, start });
+  if (factory) holdToAllowedPaths(round, readAllowedPaths(allowedPaths));
+  return round;
+}
+
+function checkRefs({ start, headRef }) {
   if (!/^[0-9a-f]{40}$/.test(start ?? "")) throw new Error("--start must be a full sha");
   if (!/^[A-Za-z0-9][A-Za-z0-9/_.-]*$/.test(headRef ?? "")) {
     throw new Error("the head ref has unsafe characters");
   }
+}
+
+/** The bundle checked alone, before any token exists: what `push` would refuse for its paths. */
+function check({ bundle, start, headRef, allowedPaths }) {
+  checkRefs({ start, headRef });
+  if (!bundle || !existsSync(bundle)) return;
+  takeRound({ bundle, start, headRef, factory: true, allowedPaths });
+  console.log("The round's bundle is inside the plan's Allowed paths.");
+}
+
+/**
+ * The push. In a Factory round (`--factory true`) the bundle also stays inside the plan's
+ * Allowed paths, the head note goes on the task's issue before the push, and the push is the
+ * App's (APP_TOKEN) and never forced; with no App token the round is refused.
+ */
+async function push({
+  bundle,
+  result,
+  workList,
+  start,
+  headRef,
+  out,
+  notes,
+  noPush,
+  factory,
+  allowedPaths,
+  issue,
+}) {
+  checkRefs({ start, headRef });
+  const inFactory = factory === "true";
   const { open, reviewer } = parseWorkList(
     readBounded(workList, MAX_WORK_LIST_BYTES, "Work list").toString(),
   );
@@ -176,27 +277,37 @@ function push({ bundle, result, workList, start, headRef, out, notes, noPush }) 
     console.log("The round handed over no commits.");
     return;
   }
+  const appToken = process.env.APP_TOKEN ?? "";
+  if (inFactory) {
+    if (!/^[1-9][0-9]*$/.test(issue ?? "")) throw new Error("--issue must be an issue number");
+    if (!appToken) throw new Error(NO_APP_MESSAGE);
+  }
   // The branch as it is now. If anyone pushed since the round began, its
   // commits no longer sit on the tip and are left unpushed.
-  git(
-    ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", `refs/heads/${headRef}`],
-    tokenEnv(),
-  );
-  if (git(["rev-parse", "FETCH_HEAD"]) !== start) {
+  const round = takeRound({ bundle, start, headRef, factory: inFactory, allowedPaths });
+  if (!round) {
     note("The round's commits were not pushed: the branch moved while the round ran.");
     return;
   }
-  const round = validateBundle({ cwd: process.cwd(), bundle, start });
+  if (inFactory) {
+    // The note first: the sweep knows a round's head from it alone, so a head
+    // pushed without one would be reviewed as nobody's. A note whose push then
+    // fails names a commit no pull request has, and counts for nothing.
+    if (!(await postHeadNote({ issue, body: headNote(start, round.tip), token: appToken }))) {
+      throw new Error("the round is not pushed: its note on the task's issue could not be written");
+    }
+  }
   try {
     git(
       [
         "push",
         "--quiet",
-        `--force-with-lease=refs/heads/${headRef}:${start}`,
+        // A Factory round never forces: a branch that moved refuses the push.
+        ...(inFactory ? [] : [`--force-with-lease=refs/heads/${headRef}:${start}`]),
         "origin",
         `${round.tip}:refs/heads/${headRef}`,
       ],
-      tokenEnv(),
+      tokenEnv(inFactory ? appToken : process.env.GH_TOKEN),
     );
   } catch {
     note("The round's commits were not pushed: GitHub rejected the push.");
@@ -219,14 +330,15 @@ function options(args) {
   return found;
 }
 
-function main([command, ...args]) {
-  if (command !== "push") throw new Error("expected push");
-  push(options(args));
+async function main([command, ...args]) {
+  if (command === "check") return check(options(args));
+  if (command !== "push") throw new Error("expected push or check");
+  return push(options(args));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    main(process.argv.slice(2));
+    await main(process.argv.slice(2));
   } catch (e) {
     console.error(
       `::error title=Review response publish refused::Nothing was pushed or posted (the run says so on the pull request): ${String(e.message).split("\n")[0]}.`,
