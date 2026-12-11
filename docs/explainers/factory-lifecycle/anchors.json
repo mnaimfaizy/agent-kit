@@ -439,10 +439,6 @@
       "file": "cli/src/factory/labels/moves.mjs",
       "start": "* answer `factory:needs-decision` -> `factory:queued`"
     },
-    "cli/src/factory/labels/moves.mjs:15": {
-      "file": "cli/src/factory/labels/moves.mjs",
-      "start": "* (Claim released, Attempts reset)"
-    },
     "cli/src/factory/labels/moves.mjs:20": {
       "file": "cli/src/factory/labels/moves.mjs",
       "start": "* No forward jump is a Human move: a person who wants to merge merges."

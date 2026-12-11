@@ -751,7 +751,7 @@ export const DATA = {
             note:
               "No forward jump is a Human move: a person who wants to merge merges (" +
               MV +
-              ":15).",
+              ":20).",
           },
         },
         {
