@@ -181,6 +181,7 @@ function run(
     comments = [],
     skill = true,
     pushStatus = 0,
+    postStatus = 0,
     cancel = false,
   } = {},
 ) {
@@ -211,7 +212,7 @@ function run(
     gh: (args, input) => {
       if (input !== undefined) {
         posted.push({ path: args[1], body: JSON.parse(input).body });
-        return { status: 0, stdout: "{}", stderr: "" };
+        return { status: postStatus, stdout: "{}", stderr: "" };
       }
       const path = args.at(-1);
       const pull = {
@@ -481,8 +482,18 @@ test("a needs-decision result becomes the conflict Decision Request, and nothing
     body,
   );
   assert.deepEqual(parseDecisionRequest(body).questions[0].options, QUESTION.options);
-  // As on the Workflow engine, the release of a run that asked says nothing was pushed.
-  assert.match(got.released(), /--stage resolve --exit-code 1 --usage \S+ --run-id orc-n7a1$/);
+  // As the build Stage: asking is not a failure.
+  assert.match(got.released(), /--stage resolve --exit-code 0 --usage \S+ --run-id orc-n7a1$/);
+});
+
+test("a question that could not be posted is released as a failure", async () => {
+  const c = conflicted();
+  const got = run(c, {
+    agent: asking(c, "needs-decision", { questions: [QUESTION] }),
+    postStatus: 1,
+  });
+  await got.go();
+  assert.match(got.released(), /--stage resolve --exit-code 1 /);
 });
 
 test("a wider-paths result becomes the Wider-paths Decision Request, and nothing is pushed", async () => {

@@ -101,8 +101,8 @@ jobs:
           # `--launcher-code none`: the absence is passed, never inferred from the 1.
           if [ -z "$STAGE_CODE" ]; then
             args+=(--exit-code 1 --launcher-code none)
-          elif [ "$STAGE_CODE" = 0 ] && [ "${ENDING:-}" != ok ]; then
-            # The resolver ran to the end and nothing was pushed.
+          elif [ "$STAGE_CODE" = 0 ] && [ "${ENDING:-}" != ok ] && [ "${ENDING:-}" != question ]; then
+            # The resolver ran to the end, and nothing was pushed or asked.
             args+=(--exit-code 1)
           else
             args+=(--exit-code "$STAGE_CODE" --launcher-code "$STAGE_CODE")

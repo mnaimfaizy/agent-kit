@@ -111,10 +111,10 @@ export function createResolveStage({ commands, step, release, onHead }) {
     // The Launcher's exit code once it has run; null before.
     let launcherCode = null;
     let usagePath;
-    // As the Workflow Caller's release job: a run that completed and pushed nothing is a
-    // failure with no Launcher reason of its own.
+    // As the Workflow Caller's release job: a run that completed and neither pushed nor asked
+    // is a failure with no Launcher reason of its own.
     const end = (outcome, refused = "") => {
-      const code = outcome === "done" ? 0 : launcherCode || 1;
+      const code = outcome === "done" || outcome === "asked" ? 0 : launcherCode || 1;
       release(
         ctx,
         "resolve",
@@ -295,8 +295,7 @@ export function createResolveStage({ commands, step, release, onHead }) {
       return end("failed");
     }
     if (entry.kind === "decision") {
-      note(checkNote);
-      return end("asked");
+      return end(note(checkNote).code === 0 ? "asked" : "failed");
     }
     if (ctx.signal.aborted) return cancelled();
     const pushed = step(

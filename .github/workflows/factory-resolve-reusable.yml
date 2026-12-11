@@ -108,7 +108,7 @@ on:
         description: "The pull request head the Stage set out to resolve."
         value: ${{ jobs.target.outputs.head_sha }}
       ending:
-        description: "`ok` when the resolved head was pushed."
+        description: "`ok` when the resolved head was pushed, `question` when the run asked a person instead, else `failed`."
         value: ${{ jobs.publish.outputs.ending }}
 
 permissions:
@@ -455,7 +455,7 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
-      ending: ${{ steps.push.outcome == 'success' && 'ok' || 'failed' }}
+      ending: ${{ steps.push.outcome == 'success' && 'ok' || (steps.check.outputs.ending == 'question' && steps.note.outcome == 'success' && 'question') || 'failed' }}
     steps:
       # The bundle, the skill and the setup always come from the default branch's tip.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -547,6 +547,7 @@ jobs:
       # Nothing was pushed, and no push step ran to say so. The note is the
       # check's: the Decision Request, or why the run is a failed Attempt.
       - name: Note why nothing was pushed
+        id: note
         if: ${{ always() && steps.push.outcome != 'success' && steps.push.outcome != 'failure' }}
         env:
           GH_TOKEN: ${{ github.token }}

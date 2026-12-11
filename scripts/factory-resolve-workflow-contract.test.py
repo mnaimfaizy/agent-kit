@@ -196,6 +196,45 @@ def test_the_claim_is_released_and_a_run_record_written_for_the_resolve_stage(pa
     assert doc["record"]["steps"][-1]["env"]["STAGE"] == "resolve"
 
 
+def test_the_publish_job_says_a_run_asked_only_once_its_note_is_posted() -> None:
+    ending = jobs()["publish"]["outputs"]["ending"]
+    assert "steps.push.outcome == 'success' && 'ok'" in ending
+    assert "steps.check.outputs.ending == 'question' && steps.note.outcome == 'success' && 'question'" in ending
+    assert ending.endswith("|| 'failed' }}")
+    assert step("publish", FAILED)["id"] == "note"
+
+
+@pytest.mark.parametrize("path", [BLUEPRINT, DOGFOOD])
+@pytest.mark.parametrize(
+    ("ending", "released"),
+    [
+        ("ok", "--exit-code 0 --launcher-code 0"),
+        ("question", "--exit-code 0 --launcher-code 0"),
+        ("failed", "--exit-code 1"),
+        ("", "--exit-code 1"),
+    ],
+)
+def test_the_release_fails_only_a_run_that_neither_pushed_nor_asked(path: Path, ending: str, released: str) -> None:
+    bash = shutil.which("bash")
+    assert bash, "bash is required to run step scripts"
+    script = load(path)["jobs"]["release"]["steps"][-1]["run"]
+    env = {
+        "PATH": os.environ["PATH"],
+        "ISSUE": "12",
+        "CLAIM": "n7a1",
+        "ATTEMPT": "1",
+        "STAGE_CODE": "0",
+        "STAGE_USAGE": "",
+        "REFUSED": "",
+        "ENDING": ending,
+    }
+    # `node` is the release command: print what it is asked to write.
+    done = subprocess.run(
+        [bash, "-c", 'node() { echo "$@"; }\n' + script], env=env, capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip().endswith(f"--stage resolve {released}")
+
+
 def run_settings(harness: str, model: str = "", effort: str = "", **have: bool):
     bash = shutil.which("bash")
     assert bash, "bash is required to run step scripts"

@@ -76,11 +76,12 @@ Commands:
   stage      Run one CI Stage in the same sandbox, as the reusable
               workflows do: stage audit, the static security audit, stage
               plan, the plan of an issue, stage review, the pull request
-              review, stage implement, the implementer, or stage
-              review-response, the Review responder. Copies the
-              checked-out commit in, hands the harness the brief it is
-              given, and writes the Stage result and the raw transcript to
-              private files. Writes nothing to GitHub.
+              review, stage implement, the implementer, stage
+              review-response, the Review responder, or stage resolve,
+              the conflict resolver. Copies the checked-out commit in,
+              hands the harness the brief it is given, and writes the
+              Stage result and the raw transcript to private files.
+              Writes nothing to GitHub.
   factory    factory setup: the GitHub side of adopting the Factory (after
              init --factory): labels, the pinned and locked control issue, the App and
              its key, an optional Run Record sink (Workflow engine), the ruleset.
