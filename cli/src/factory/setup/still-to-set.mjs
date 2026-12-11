@@ -162,7 +162,7 @@ export function stillToSet({ runner, cwd, info, env = {}, openTag = openKitTag }
     if (needs.orgNote) lines.push(`  ${needs.orgNote}`);
     if (needs.stages.length === 0) {
       return [
-        `${HEADING}: no Caller job runs a Stage with factory: true, so there is nothing to list (agent-kit init --factory writes them).`,
+        `${HEADING}: no Caller job runs a Factory Stage, so there is nothing to list (agent-kit init --factory writes them).`,
       ];
     }
     if (lines.length === 0) {
@@ -181,7 +181,7 @@ export function stillToSet({ runner, cwd, info, env = {}, openTag = openKitTag }
 
 /** The Orchestrate engine's version of the list: its keys are its environment's, checked at start-up. */
 export const ORCHESTRATE_STILL_TO_SET = [
-  `${HEADING}: on the Orchestrate engine the model keys are not repository secrets. \`factory run\` reads them from its own environment and, before its first Claim, refuses to start naming each Stage (plan, build, review, security) whose harness has no key there. The security Stage also needs the Threat pack (security/threat-model.md and security/findings-ledger.md) on the default branch.`,
+  `${HEADING}: on the Orchestrate engine the model keys are not repository secrets. \`factory run\` reads them from its own environment and, before its first Claim, refuses to start naming each Stage (plan, build, review, security, resolve) whose harness has no key there. The security Stage also needs the Threat pack (security/threat-model.md and security/findings-ledger.md) on the default branch.`,
 ];
 
 /** Run as a script: print the list for the repository in the current folder. */

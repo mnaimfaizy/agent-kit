@@ -91,7 +91,7 @@ const CALLERS = Object.keys(factoryExamples)
   .map((p) => p.replace("examples/factory/", ""));
 const KIT_FILES = {
   "kit-owned-paths.txt":
-    "# manifest\n.github/agent-runtime/\n.github/agent-pipeline/\n.github/agent-factory/\n.github/security-audit/\n.agents/skills/security-audit/\n.agents/skills/code-review/\n",
+    "# manifest\n.github/agent-runtime/\n.github/agent-pipeline/\n.github/agent-factory/\n.github/security-audit/\n.agents/skills/security-audit/\n.agents/skills/code-review/\n.agents/skills/resolve-merge-conflicts/\n",
   ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
   ".github/agent-factory/sweep.mjs": "// the bundle\n",
   // The files the Orchestrate engine reads from the default branch's remote head.

@@ -213,7 +213,7 @@ async function runEngine(
     ...(env.PATH ? { PATH: env.PATH } : {}),
     ...(env.HOME ? { HOME: env.HOME } : {}),
   };
-  // Each Stage the engine runs on every task (plan, build, review, security) has its harness
+  // Each Stage the engine runs an agent in (plan, build, review, security, resolve) has its harness
   // resolved the way that Stage resolves it, and its model key checked, before the lock, the
   // lease and the first Claim (#681): a Stage set to a harness whose key is not held is named
   // here, not when it is reached. Names only: no value is ever printed.

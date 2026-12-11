@@ -1186,3 +1186,27 @@ test("a task in factory:resolving shows its resolve Claim as running", () => {
     [[6, "resolve"]],
   );
 });
+
+test("a task in factory:resolving is shown by its resolve Claim, with its Caller's run (#832)", () => {
+  const tracker = fakeTracker({
+    readState: () => ({
+      issues: [
+        {
+          number: 12,
+          title: "Conflicted",
+          labels: ["factory:resolving"],
+          comments: [
+            comment(1, claimBody({ nonce: "n12", stage: "resolve" }), "2026-12-02T09:50:00Z"),
+          ],
+        },
+      ],
+    }),
+  });
+  const log = [];
+  const claims = running(model(tracker, fakeGh({ log }))).claims;
+  assert.deepEqual(
+    claims.map((c) => [c.issue, c.stage]),
+    [[12, "resolve"]],
+  );
+  assert.ok(log.some((args) => args.join(" ").includes("workflows/factory-resolve.yml/runs")));
+});

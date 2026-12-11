@@ -23,7 +23,7 @@ import { parseDecisionRequest } from "../cli/src/factory/decision/request.mjs";
 import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
 import { resolveStageSettings } from "../cli/src/factory/engine/resolve.mjs";
 import { checkResolveEntry } from "../cli/src/factory/outbox/check.mjs";
-import { createPipelines } from "../cli/src/factory/run/pipelines.mjs";
+import { createPipelines, TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
 import { describeStageGaps, stageStartupGaps } from "../cli/src/factory/run/secrets.mjs";
 import { createCheckouts } from "../cli/src/factory/run/worktree.mjs";
 import { releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
@@ -31,7 +31,7 @@ import { resolvedNotes, resolveFailed } from "../cli/src/factory/sweep/resolve-n
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
 import { main } from "../cli/src/cli.mjs";
 import { runnerFor } from "../cli/src/exec.mjs";
-import { readTask } from "../cli/src/stage/resolve-conflicts.mjs";
+import { readTask, SKILL_FILES } from "../cli/src/stage/resolve-conflicts.mjs";
 
 const SKILL = fileURLToPath(new URL("../skills/resolve-merge-conflicts", import.meta.url));
 const SKILL_ON_DEFAULT_BRANCH = ".agents/skills/resolve-merge-conflicts/";
@@ -805,4 +805,10 @@ test("`factory run` hands its Stages the resolve Stage's own harness, model and 
     model: "own-model",
     effort: "ultra",
   });
+});
+
+test("every trusted file the resolve Stage reads is in TRUSTED_READS", () => {
+  for (const name of SKILL_FILES) {
+    assert.ok(TRUSTED_READS.includes(`${SKILL_ON_DEFAULT_BRANCH}${name}`), name);
+  }
 });

@@ -798,7 +798,7 @@ run_write "set the model credential secret on $SCRATCH_REPO (gh prompts you for 
 say ""
 records_sink_step "$SCRATCH_REPO"
 say ""
-say "Still to set: each Factory Stage (plan, build, review, security) runs the harness its Caller resolves, and"
+say "Still to set: each Factory Stage (plan, build, review, security, resolve) runs the harness its Caller resolves, and"
 say "that harness needs its own key; the security Stage also needs AGENT_KIT_ADVISORIES_TOKEN, or it holds every audit."
 say "The security Stage also needs the Threat pack (security/threat-model.md and security/findings-ledger.md) on the default branch,"
 say "or it is refused with 'needs threat pack' and the task pauses; stage 4 pushed starters (written by 'init --factory', or copied by the wizard at an older tag)."

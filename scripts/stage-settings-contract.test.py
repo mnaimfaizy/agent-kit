@@ -27,7 +27,7 @@ REUSABLE = {
 }
 
 
-# The Factory's four Stages write the trusted `refused` output (#687) when they refuse before the
+# The Factory Stages write the trusted `refused` output (#687) when they refuse before the
 # Launcher; the Review response is no Factory Stage and writes nothing.
 def refused_output(name: str, value: str) -> str:
     return f"refused={value}\n" if name != "agent-review-response-reusable.yml" else ""

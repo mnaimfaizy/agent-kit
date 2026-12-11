@@ -42,7 +42,7 @@ import {
   runResolvePush,
   runResolveTarget,
 } from "../build/resolve.mjs";
-import { createResolveStage } from "../engine/resolve.mjs";
+import { RESOLVE_TRUSTED_READS, createResolveStage } from "../engine/resolve.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
 import { runQaCheck, runQaStart, runQaTarget } from "../qa/command.mjs";
 import {
@@ -108,8 +108,8 @@ const HEADER_PROMPT = ".github/agent-factory/planner-header-prompt.md";
  * Every Kit-owned path the engine reads through `ctx.readTrusted`: each is read from the default
  * branch's remote head, so it must be merged there. `init --factory --engine orchestrate` writes
  * them all (they are under the Kit-owned paths `.github/agent-pipeline/`, `.github/agent-factory/`,
- * `.github/security-audit/`, `.agents/skills/security-audit/`, `.agents/skills/code-review/` and
- * `.github/agent-runtime/`). The Consumer's Threat pack
+ * `.github/security-audit/`, `.agents/skills/security-audit/`, `.agents/skills/code-review/`,
+ * `.agents/skills/resolve-merge-conflicts/` and `.github/agent-runtime/`). The Consumer's Threat pack
  * (`THREAT_MODEL`, `FINDINGS_LEDGER`) is read the same way but is the Consumer's own, so it is not here.
  */
 export const TRUSTED_READS = Object.freeze([
@@ -117,6 +117,7 @@ export const TRUSTED_READS = Object.freeze([
   HEADER_PROMPT,
   ...AUDIT_TRUSTED_READS,
   ...REVIEW_TRUSTED_READS,
+  ...RESOLVE_TRUSTED_READS,
 ]);
 
 /** One bundle command, run in this process: its exit code, its `key=value` outputs, its lines. */

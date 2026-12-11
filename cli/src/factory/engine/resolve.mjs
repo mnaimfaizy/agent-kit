@@ -24,6 +24,9 @@ import { renderResolveFailure } from "../sweep/resolve-notes.mjs";
 
 /** The skill on the default branch: a Kit-owned path, where `init --factory` puts it. */
 const SKILL_DIR = ".agents/skills/resolve-merge-conflicts";
+export const RESOLVE_TRUSTED_READS = Object.freeze(
+  SKILL_FILES.map((name) => `${SKILL_DIR}/${name}`),
+);
 
 // The Workflow reusable's own tables (factory-resolve-reusable.yml, "Check the harness, model,
 // effort and credential"). Unlike the review, an inherited value a harness cannot use is not dropped.

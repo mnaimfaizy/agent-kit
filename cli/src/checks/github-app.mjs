@@ -32,6 +32,7 @@ const INSTALLED_TITLE = "Your GitHub App is installed";
 const PUSHING = {
   "agent-implement-reusable.yml": "implement",
   "agent-review-response-reusable.yml": "review-response",
+  "agent-resolve-conflicts-reusable.yml": "resolve",
 };
 
 const isPassed = (value) => typeof value === "string" && value.trim() !== "";

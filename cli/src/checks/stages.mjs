@@ -33,7 +33,12 @@ const STAGE_OF = {
   "agent-review-response-reusable.yml": "review-response",
   "security-audit-reusable.yml": "security-audit",
   "deep-scan-reusable.yml": "deep-scan",
+  "agent-resolve-conflicts-reusable.yml": "resolve",
+  "factory-resolve-reusable.yml": "resolve",
 };
+
+/** A Factory-only reusable, so its Caller jobs pass no `factory: true`. */
+const FACTORY_REUSABLE = "factory-resolve-reusable.yml";
 
 // The accepted names, as every reusable workflow's first step checks them.
 const HARNESS_NAMES = ["claude-code", "codex", "gemini", "antigravity", "opencode", "cursor"];
@@ -58,12 +63,11 @@ const auditOnAction = (snapshot) =>
 const WIRED = /^\s*wired=([a-z0-9-]+)\s*$/m;
 
 /**
- * The one harness the tag's reusable workflow for `stage` runs, or null when it
+ * The one harness the tag's reusable workflow `file` runs, or null when it
  * names none and the tag's facts decide. harnesses.json lists a harness as soon
  * as any Stage runs it, so a Stage not yet wired for it still refuses the run.
  */
-function wiredHarness(snapshot, stage) {
-  const file = Object.keys(STAGE_OF).find((name) => STAGE_OF[name] === stage);
+function wiredHarness(snapshot, file) {
   return WIRED.exec(snapshot.readFile(`.github/workflows/${file}`) ?? "")?.[1] ?? null;
 }
 
@@ -220,8 +224,9 @@ function stageJobs(callers, values, facts) {
         name,
         valid,
         entry: valid && Object.hasOwn(facts.harnesses, name) ? facts.harnesses[name] : null,
-        // Whether the Caller runs the Stage as the Factory's (`factory: true`).
-        factory: !hidden && isFactoryJob(job),
+        // Whether the Caller runs the Stage as the Factory's (`factory: true`, or the
+        // Factory's own resolve reusable).
+        factory: job.uses.file === FACTORY_REUSABLE || (!hidden && isFactoryJob(job)),
       });
     }
   }
@@ -452,7 +457,7 @@ function checkCredential({ jobs, values, github, repo, ownerType }) {
 const FACTORY_STAGE = { implement: "build", "security-audit": "security" };
 
 /**
- * What each Factory Stage (a Caller job with `factory: true`) still needs, for the "still to set"
+ * What each Factory Stage (a Caller job with `factory: true`, or `factory-resolve`) still needs, for the "still to set"
  * list of `factory setup` and the live-run wizard. It is `stage-credential`'s own judgement
  * (the same Caller parsing, the same `evaluate` chain, the same harness facts), asked of the Factory
  * jobs only. A model key is never read: only the names of the secrets the login can list.
@@ -588,7 +593,7 @@ function checkSupport(jobs, snapshot) {
       failed.push(`${label}: ${tag} runs no ${name} harness, so the run is refused`);
       continue;
     }
-    const wired = wiredHarness(snapshot, stage);
+    const wired = wiredHarness(snapshot, item.job.uses.file);
     // A pair with no level keeps its own reason, below.
     if (wired !== null && wired !== name && entry.supportLevels[stage]?.level) {
       failed.push(`${label}: ${tag}'s ${stage} Stage runs only ${wired}, so the run is refused`);
