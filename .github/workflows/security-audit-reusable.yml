@@ -639,7 +639,8 @@ jobs:
           }
 
           # Claude Code auto-loads AGENTS.md / CLAUDE.md and .claude/ config; the
-          # remaining paths supply the audit prompt, the skill, and the hook.
+          # remaining paths supply the audit prompt, the skill, and the trusted
+          # scripts the job runs.
           # A PR must not be able to rewrite the instructions that audit it.
           for path in \
             AGENTS.md \

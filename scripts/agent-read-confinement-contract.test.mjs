@@ -1,18 +1,11 @@
 // Contract for the read-confinement PreToolUse hook. An allowlist entry only
-// pre-approves a call and cannot revoke the action's base Read/Glob/Grep grant,
-// so confinement has to be a deny decision on the resolved path.
+// pre-approves a call and cannot revoke a base Read/Glob/Grep grant, so
+// confinement has to be a deny decision on the resolved path. No workflow of
+// this tag registers the hook; the settings file that did shipped only with
+// tags before v1.0.0-beta.20.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -21,14 +14,6 @@ import { decide } from "../.github/agent-runtime/confine-reads-to-workspace.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readRepo = (...parts) => readFileSync(join(root, ...parts), "utf8").replace(/\r\n/g, "\n");
-
-const SETTINGS_PATH = ".github/agent-runtime/read-confinement.settings.json";
-// The hook runs from a read-only copy outside the workspace: a copy in the
-// workspace is one an agent holding Write could replace mid-session.
-const STAGED_DIR = "$RUNNER_TEMP/read-confinement";
-// A hook that crashes is a non-blocking error, not a deny, so the settings run
-// it with `|| exit 2`: any failure to decide blocks the call.
-const FAIL_CLOSED = " || exit 2";
 
 const RESTORE_STEPS = [
   {
@@ -322,62 +307,6 @@ describe("agent read-confinement hook contract", () => {
         decide({ tool_name: "Glob", tool_input: { pattern: "docs-link/*.md" } }, ws),
         null,
       );
-    });
-  });
-
-  it("registers the hook for exactly the read tools, run through node", () => {
-    const settings = JSON.parse(readRepo(SETTINGS_PATH));
-    const entries = settings.hooks?.PreToolUse ?? [];
-    assert.equal(entries.length, 1, "expected one PreToolUse hook group");
-
-    const [group] = entries;
-    assert.deepEqual(group.matcher.split("|").sort(), ["Glob", "Grep", "Read"]);
-    const command = group.hooks.map((hook) => hook.command).join("\n");
-    assert.match(command, /^node /, "hook must run through node, not jq/bash");
-    assert.equal(
-      command,
-      `node "${STAGED_DIR}/confine-reads-to-workspace.mjs"${FAIL_CLOSED}`,
-      "hook must run the staged copy under $RUNNER_TEMP and fail closed",
-    );
-    assert.doesNotMatch(command, /CLAUDE_PROJECT_DIR|GITHUB_WORKSPACE/);
-  });
-
-  describe("the registered command, run by a shell", () => {
-    const command = JSON.parse(readRepo(SETTINGS_PATH)).hooks.PreToolUse[0].hooks[0].command;
-    const hook = join(root, ".github/agent-runtime/confine-reads-to-workspace.mjs");
-    let temp;
-    let staged;
-    let hasShell;
-
-    before(() => {
-      temp = mkdtempSync(join(tmpdir(), "confine-cmd-"));
-      staged = join(temp, "read-confinement", "confine-reads-to-workspace.mjs");
-      mkdirSync(join(temp, "read-confinement"));
-      mkdirSync(join(temp, "ws"));
-      hasShell = !spawnSync("sh", ["-c", "true"]).error;
-    });
-    after(() => rmSync(temp, { recursive: true, force: true }));
-
-    const run = (payload) =>
-      spawnSync("sh", ["-c", command], {
-        input: JSON.stringify(payload),
-        encoding: "utf8",
-        env: { ...process.env, RUNNER_TEMP: temp, GITHUB_WORKSPACE: join(temp, "ws") },
-      });
-
-    it("denies an out-of-tree read with the staged hook", (t) => {
-      if (!hasShell) return t.skip("no POSIX sh");
-      copyFileSync(hook, staged);
-      const result = run({ tool_name: "Read", tool_input: { file_path: "/proc/self/environ" } });
-      assert.equal(result.status, 0, result.stderr);
-      assert.match(result.stdout, /"permissionDecision":"deny"/);
-    });
-
-    it("blocks the call when the staged hook cannot run", (t) => {
-      if (!hasShell) return t.skip("no POSIX sh");
-      writeFileSync(staged, "\u0000 not a module");
-      const result = run({ tool_name: "Read", tool_input: { file_path: "README.md" } });
-      assert.equal(result.status, 2, "a crashing hook must exit 2, which blocks the call");
     });
   });
 

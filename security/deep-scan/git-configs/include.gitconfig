@@ -1,5 +1,0 @@
-# include.path pulls in more config; the check never follows it.
-[core]
-	repositoryformatversion = 0
-[include]
-	path = ../not-a-real-file

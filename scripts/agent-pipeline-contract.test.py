@@ -1,28 +1,16 @@
-import json
-import os
 import re
-import shutil
-import subprocess
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN_WORKFLOW = ROOT / ".github" / "workflows" / "agent-plan-reusable.yml"
 IMPLEMENT_WORKFLOW = ROOT / ".github" / "workflows" / "agent-implement-reusable.yml"
 REVIEW_WORKFLOW = ROOT / ".github" / "workflows" / "agent-review-reusable.yml"
-OPEN_DRAFT_SCRIPT = ROOT / ".github" / "agent-pipeline" / "open-draft-pr.sh"
 CALLER_EXAMPLE = ROOT / "examples" / "plan-implement-review-caller.yml"
 DOC = ROOT / "docs" / "plan-implement-review.md"
 
 
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
-
-
-def bash() -> str:
-    path = shutil.which("bash")
-    assert path, "bash is required to run the fallback script"
-    return path
 
 
 def test_caller_example_triggers_labeled_not_issue_create() -> None:
@@ -59,108 +47,6 @@ def test_implementer_limits_and_caller_owned_verify() -> None:
     assert '--verify-commands "$RUNNER_TEMP/verify-commands.sh"' in verify
 
 
-def test_draft_pr_fallback_contract() -> None:
-    script = read(OPEN_DRAFT_SCRIPT)
-    # The one way in is the Kit-owned runner, never gh's own create (ADR 0050).
-    assert "node .github/agent-factory/sweep.mjs open-pr" in script
-    assert "gh pr create" not in script
-    assert "--draft" in script
-    assert "Exact error:" in script
-    assert "Compare link:" in script
-
-
-def run_draft_pr_fallback(*, refuse: bool, bundle: bool = True) -> tuple[dict, str]:
-    """The script over a real git history and the real bundle, with a fake gh.
-
-    Returns the pull request it asked GitHub for, and the comment it posted.
-    """
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        work = root / "work"
-        (work / ".github" / "agent-factory").mkdir(parents=True)
-        if bundle:
-            shutil.copy(ROOT / ".github" / "agent-factory" / "sweep.mjs", work / ".github" / "agent-factory")
-
-        def git(*args: str) -> None:
-            ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
-            subprocess.run(["git", *ident, *args], cwd=work, capture_output=True, check=True)
-
-        git("init", "-q", "-b", "main")
-        git("add", "-A")
-        git("commit", "-qm", "base", "--allow-empty")
-        git("update-ref", "refs/remotes/origin/main", "HEAD")
-        git("commit", "-qm", "change", "--allow-empty")
-        git("update-ref", "refs/remotes/origin/fix/7", "HEAD")
-        git("reset", "-q", "--hard", "refs/remotes/origin/main")
-
-        (root / "bin").mkdir()
-        answer = """cat > "$SENT"; echo '{"number":9,"html_url":"u"}'"""
-        create = "echo 'HTTP 422: no' >&2; exit 1" if refuse else answer
-        fake = [
-            "#!/bin/sh",
-            'case "$*" in',
-            "  *'pulls?'*) echo '[]';;",
-            f"  *'--input'*) {create};;",
-            "  'repo view'*) echo main;;",
-            """  'issue comment'*) printf '%s' "$7" > "$COMMENT";;""",
-            "esac",
-            "",
-        ]
-        (root / "bin" / "gh").write_text("\n".join(fake), encoding="utf-8")
-        (root / "bin" / "gh").chmod(0o755)
-        env = {
-            **os.environ,
-            "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}",
-            "GITHUB_TOKEN": "t",
-            "GITHUB_REPOSITORY": "o/r",
-            "GITHUB_OUTPUT": "",
-            "SENT": (root / "sent").as_posix(),
-            "COMMENT": (root / "comment").as_posix(),
-        }
-        done = subprocess.run(
-            [bash(), OPEN_DRAFT_SCRIPT.as_posix(), "7", "main", "fix/7"],
-            env=env,
-            cwd=work,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-        )
-        assert done.returncode == 0, done.stdout + done.stderr
-        sent = root / "sent"
-        comment = root / "comment"
-        return (
-            json.loads(sent.read_text(encoding="utf-8")) if sent.exists() else {},
-            comment.read_text(encoding="utf-8") if comment.exists() else "",
-        )
-
-
-def test_draft_pr_fallback_opens_a_draft_in_the_one_body_shape() -> None:
-    sent, comment = run_draft_pr_fallback(refuse=False)
-    assert comment == ""
-    assert sent["draft"] is True and sent["head"] == "fix/7" and sent["base"] == "main"
-    headings = [line[3:] for line in sent["body"].splitlines() if line.startswith("## ")]
-    assert headings == ["Why", "Summary", "Changes", "Issues", "Test plan", "Merge risk"]
-    assert "\nCloses #7\n" in sent["body"]
-    shared = read(ROOT / "cli" / "src" / "pull-request" / "body.mjs")
-    assert sent["body"].rstrip().splitlines()[-1] in shared, "the same not-assessed line as the Factory's"
-
-
-def test_draft_pr_fallback_posts_the_error_when_github_refuses() -> None:
-    sent, comment = run_draft_pr_fallback(refuse=True)
-    assert sent == {}
-    assert "HTTP 422: no" in comment
-    assert "https://github.com/o/r/compare/main...fix/7?expand=1" in comment
-
-
-def test_draft_pr_fallback_names_the_folder_to_copy_when_the_runner_is_missing() -> None:
-    sent, comment = run_draft_pr_fallback(refuse=False, bundle=False)
-    assert sent == {}
-    assert "copy it from the same tag as the workflow" in comment
-    assert ".github/agent-factory/" in comment
-    assert "Cannot find module" not in comment
-    assert "https://github.com/o/r/compare/main...fix/7?expand=1" in comment
-
-
 def test_review_is_three_axis_on_demand_without_autofix() -> None:
     import yaml
 
@@ -191,6 +77,19 @@ def test_no_agent_job_can_mint_an_oidc_token_or_skips_permissions() -> None:
         data = read(workflow)
         assert "id-token:" not in data, workflow.name
         assert "--dangerously-skip-permissions" not in data, workflow.name
+
+
+def test_callers_grant_no_oidc_token() -> None:
+    # No reusable of this tag requests id-token (see the test above), so neither
+    # the example Callers nor this repository's own grant it (#846). A Caller
+    # pinned before v1.0.0-beta.20 still needs it; the docs and CHANGELOG say so.
+    for caller in (
+        CALLER_EXAMPLE,
+        ROOT / "examples" / "factory" / "factory-build.yml",
+        ROOT / ".github" / "workflows" / "dogfood-agent-pipeline.yml",
+        ROOT / ".github" / "workflows" / "factory-build.yml",
+    ):
+        assert "id-token" not in read(caller), caller.name
 
 
 def test_review_brief_precomputes_git_output_the_agent_cannot_run() -> None:
@@ -261,7 +160,6 @@ def test_docs_capture_contract_surface() -> None:
 def test_implementer_pr_links_the_issue_for_review() -> None:
     # Review finds the Verified plan only via "Closes/Fixes/Resolves #N" in the PR body.
     assert "`Closes #${issue}`" in read(ROOT / ".github" / "agent-runtime" / "implement-publish.mjs")
-    assert "Closes #${ISSUE_NUMBER}" in read(OPEN_DRAFT_SCRIPT)
     assert "(close[sd]?|fixe[sd]?|resolve[sd]?) #[0-9]+" in read(REVIEW_WORKFLOW)
 
 
@@ -271,13 +169,11 @@ if __name__ == "__main__":
     test_reusable_jobs_exist_and_are_workflow_call()
     test_implement_uses_verified_plan_contract_only()
     test_implementer_limits_and_caller_owned_verify()
-    test_draft_pr_fallback_contract()
-    test_draft_pr_fallback_opens_a_draft_in_the_one_body_shape()
-    test_draft_pr_fallback_posts_the_error_when_github_refuses()
     test_review_is_three_axis_on_demand_without_autofix()
     test_docs_capture_contract_surface()
     test_checkouts_do_not_persist_credentials_and_use_current_checkout()
     test_no_agent_job_can_mint_an_oidc_token_or_skips_permissions()
+    test_callers_grant_no_oidc_token()
     test_review_restores_runtime_without_fetching_a_raw_sha()
     print("agent-pipeline contract seam tests passed")
 

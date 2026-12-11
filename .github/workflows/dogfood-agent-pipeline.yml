@@ -19,7 +19,6 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
-  id-token: write
 
 jobs:
   plan:
@@ -50,7 +49,6 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-      id-token: write
       actions: write
       packages: read
     uses: ./.github/workflows/agent-implement-reusable.yml

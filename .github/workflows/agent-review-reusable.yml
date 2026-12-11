@@ -496,8 +496,9 @@ jobs:
           }
 
           # A PR must not be able to rewrite the instructions reviewing it, nor the
-          # read-confinement hook. Claude Code auto-loads AGENTS.md / CLAUDE.md and
-          # .claude/; the skill is the review policy; agent-runtime holds the hook.
+          # trusted scripts. Claude Code auto-loads AGENTS.md / CLAUDE.md and
+          # .claude/; the skill is the review policy; agent-runtime holds the
+          # trusted scripts the job runs.
           for path in \
             AGENTS.md \
             CLAUDE.md \

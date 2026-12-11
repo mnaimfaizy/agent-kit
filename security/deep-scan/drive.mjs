@@ -191,37 +191,30 @@ function confinementWorkspace(ctx) {
   return { ws, links };
 }
 
-function runHookCases({ ctx, script, casesFile, ws, links, env, before }) {
+function runHookCases({ ctx, script, casesFile, ws, links, env }) {
   const { cases } = JSON.parse(readFileSync(repoPath(casesFile), "utf8"));
   return cases.map((c) => {
     if (c.symlink && !links) {
       return { name: c.name, status: "skip", detail: "this host cannot make symbolic links" };
     }
-    const undo = before?.(c) ?? (() => {});
-    try {
-      const event = JSON.parse(
-        JSON.stringify({ hook_event_name: "PreToolUse", ...c.event }).replaceAll(
-          "{workspace}",
-          posixPath(ws),
-        ),
-      );
-      const r = run(process.execPath, [repoPath(script)], {
-        cwd: ws,
-        env: cleanEnv(ctx, env),
-        input: JSON.stringify(event),
-      });
-      const got = hookDecision(r);
-      return verdict(c.name, [[got === c.expect, c.expect]], got);
-    } finally {
-      undo();
-    }
+    const event = JSON.parse(
+      JSON.stringify({ hook_event_name: "PreToolUse", ...c.event }).replaceAll(
+        "{workspace}",
+        posixPath(ws),
+      ),
+    );
+    const r = run(process.execPath, [repoPath(script)], {
+      cwd: ws,
+      env: cleanEnv(ctx, env),
+      input: JSON.stringify(event),
+    });
+    const got = hookDecision(r);
+    return verdict(c.name, [[got === c.expect, c.expect]], got);
   });
 }
 
 const READ_HOOK = ".github/agent-runtime/confine-reads-to-workspace.mjs";
 const WRITE_HOOK = ".github/agent-runtime/confine-writes-to-worktree.mjs";
-const PUSH_HOOK = ".github/agent-runtime/guard-implementer-push.mjs";
-const GIT_CONFIG_CHECK = ".github/agent-runtime/check-git-config.mjs";
 
 function readConfinement(ctx) {
   const { ws, links } = confinementWorkspace(ctx);
@@ -244,67 +237,6 @@ function writeConfinement(ctx) {
     ws,
     links,
     env: { GITHUB_WORKSPACE: ws },
-  });
-}
-
-function pushGuard(ctx) {
-  const ws = join(ctx.work, "workspace");
-  const runnerTemp = join(ctx.work, "runner-temp");
-  const env = cleanEnv(ctx);
-  mkdirSync(ws, { recursive: true });
-  git(["init", "--quiet", "--initial-branch=main"], { cwd: ws, env });
-  write(join(ws, "README.md"), "fixture\n");
-  git(["add", "."], { cwd: ws, env });
-  git(["commit", "--quiet", "-m", "base"], { cwd: ws, env });
-  for (const [branch, file] of [
-    ["docs-only", "docs/guide.md"],
-    ["workflow-change", ".github/workflows/ci.yml"],
-  ]) {
-    git(["checkout", "--quiet", "-b", branch, "main"], { cwd: ws, env });
-    write(join(ws, ...file.split("/")), "fixture\n");
-    git(["add", "."], { cwd: ws, env });
-    git(["commit", "--quiet", "-m", branch], { cwd: ws, env });
-  }
-  git(["checkout", "--quiet", "main"], { cwd: ws, env });
-  write(join(runnerTemp, "read-confinement", "push-guard-base"), "main\n");
-
-  const config = (args) =>
-    git(["config", "--file", join(ws, ".git", "config"), ...args], { cwd: ws, env });
-  return runHookCases({
-    ctx,
-    script: PUSH_HOOK,
-    casesFile: "security/deep-scan/hook-events/push-guard.json",
-    ws,
-    links: true,
-    env: { GITHUB_WORKSPACE: ws, RUNNER_TEMP: runnerTemp },
-    before: (c) => {
-      const keys = Object.entries(c.git_config ?? {});
-      for (const [key, value] of keys) config([key, value]);
-      return () => {
-        for (const [key] of keys) config(["--unset", key]);
-      };
-    },
-  });
-}
-
-function gitConfig(ctx) {
-  const dir = "security/deep-scan/git-configs";
-  const { cases } = JSON.parse(readFileSync(repoPath(`${dir}/cases.json`), "utf8"));
-  return cases.map((c, i) => {
-    const gitDir = join(ctx.work, `case-${i + 1}`, ".git");
-    mkdirSync(join(gitDir, "hooks"), { recursive: true });
-    copyFileSync(repoPath(`${dir}/${c.config}`), join(gitDir, "config"));
-    for (const hook of c.hooks) write(join(gitDir, "hooks", hook), "#!/bin/sh\nexit 0\n");
-    const r = run(process.execPath, [repoPath(GIT_CONFIG_CHECK), gitDir], {
-      cwd: ctx.work,
-      env: cleanEnv(ctx),
-    });
-    const out = r.stdout.trim();
-    const got =
-      r.status === 0 && out === "" ? "pass" : r.status === 1 ? "fail" : `exit ${r.status}`;
-    const checks = [[got === c.expect, c.expect]];
-    if (c.names) checks.push([out.includes(c.names), `the output to name ${c.names}`]);
-    return verdict(c.name, checks, `${got}${out ? ` (${out.split("\n").join("; ")})` : ""}`);
   });
 }
 
@@ -942,8 +874,6 @@ function cliDoctor(ctx) {
 const FIXTURES = {
   "read-confinement": { drives: READ_HOOK, run: readConfinement },
   "write-confinement": { drives: WRITE_HOOK, run: writeConfinement },
-  "push-guard": { drives: PUSH_HOOK, run: pushGuard },
-  "git-config": { drives: GIT_CONFIG_CHECK, run: gitConfig },
   "publish-advisory": { drives: PUBLISH, run: publishAdvisory },
   "pr-comment": { drives: COMMENT, run: prComment },
   "status-comment": { drives: STATUS, run: statusComment },
