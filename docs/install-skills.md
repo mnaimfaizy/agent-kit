@@ -14,7 +14,8 @@ Each skill declares where it works, in its `SKILL.md` frontmatter (`metadata.age
 | Skill                                                                   | `agent-kit-scope` | What it needs                                                                                                                                                                                                                                                                                                      |
 | ----------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [`address-pr-review`](../skills/address-pr-review/SKILL.md)             | `user`            | Node 22 or later, `git`, and `gh` signed in to the repository; an open pull request from a branch of that repository (not a fork).                                                                                                                                                                                 |
-| [`code-review`](../skills/code-review/SKILL.md)                         | `user`            | Nothing; it reads the repository's Docs map when one exists.                                                                                                                                                                                                                                                       |
+| [`code-review`](../skills/code-review/SKILL.md)                         | `user`            | Nothing; it reads the repository's Docs map and documented comment rules when it has them.                                                                                                                                                                                                                         |
+| [`comment-audit`](../skills/comment-audit/SKILL.md)                     | `user`            | Node 22 or later and `git`. With no `comment-audit.config.yml` it only suggests rules. Its optional CI gate and hook need it installed in the repository too.                                                                                                                                                      |
 | [`explainer`](../skills/explainer/SKILL.md)                             | `user`            | Nothing; per-repository settings are optional.                                                                                                                                                                                                                                                                     |
 | [`instruction-drift-audit`](../skills/instruction-drift-audit/SKILL.md) | `user`            | Node 22 or later. Its optional CI gate and hook need it installed in the repository too.                                                                                                                                                                                                                           |
 | [`manual-qa`](../skills/manual-qa/SKILL.md)                             | `user`            | Node 22 or later, a QA Plan, and the repository's QA Stack commands or a hosted test URL; a tool that drives the plan's surface.                                                                                                                                                                                   |
@@ -47,6 +48,12 @@ npx skills add mnaimfaizy/agent-kit#<tag> --skill code-review -g
 
 ```bash
 npx skills add mnaimfaizy/agent-kit#<tag> --skill explainer -g
+```
+
+`comment-audit`:
+
+```bash
+npx skills add mnaimfaizy/agent-kit#<tag> --skill comment-audit -g
 ```
 
 `instruction-drift-audit`:

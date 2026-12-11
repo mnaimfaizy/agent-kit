@@ -26,6 +26,7 @@ skills/security-finding-triage/ -> .agents/skills/security-finding-triage/
 skills/security-response/ -> .agents/skills/security-response/
 skills/explainer/ -> .agents/skills/explainer/
 skills/instruction-drift-audit/ -> .agents/skills/instruction-drift-audit/
+skills/comment-audit/ -> .agents/skills/comment-audit/
 skills/qa-plan/ -> .agents/skills/qa-plan/
 skills/manual-qa/ -> .agents/skills/manual-qa/
 skills/plain-prose/ -> .agents/skills/plain-prose/
