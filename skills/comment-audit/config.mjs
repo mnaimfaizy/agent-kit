@@ -2,6 +2,8 @@
 // its default, every rule defaults to off, and a bad value is a named problem
 // with its line, never a silent default.
 
+import { posix } from "node:path";
+
 import { nodeOf, parseJson, parseYaml } from "./parse.mjs";
 
 /** The first file present is the config. */
@@ -87,6 +89,15 @@ function validate(root) {
     return fallback;
   }
 
+  // In the form git lists paths, which is how the gate looks the ledger up.
+  function ledgerPath(node) {
+    const written = string(node, "ledger", DEFAULT_LEDGER).replaceAll("\\", "/");
+    const path = posix.normalize(written);
+    if (!/^(?:\/|[A-Za-z]:|\.\.(?:\/|$))/.test(path)) return path;
+    bad(node, "`ledger` points outside the repository; give a path from its root");
+    return DEFAULT_LEDGER;
+  }
+
   function pattern(node, name) {
     if (Array.isArray(node.value)) {
       const words = node.value.map((item) => item.value);
@@ -113,7 +124,7 @@ function validate(root) {
   const top = mapping(root, "", ["exclude", "ledger", "rules", "custom_rules"]);
 
   const exclude = list(top.get("exclude"), "exclude").map((node) => string(node, "exclude", ""));
-  const ledger = string(top.get("ledger"), "ledger", DEFAULT_LEDGER);
+  const ledger = ledgerPath(top.get("ledger"));
 
   const builtinNodes = mapping(top.get("rules"), "rules", Object.keys(BUILTIN));
   const builtin = {};
@@ -160,7 +171,6 @@ function globRegex(glob) {
   return new RegExp(`^${source}$`);
 }
 
-/** Whether the config's `exclude` globs leave a path out. */
 export function excluder({ exclude }) {
   const patterns = exclude.map(globRegex);
   return (path) => patterns.some((pattern) => pattern.test(path));
@@ -194,7 +204,6 @@ export function readConfig(read) {
 
 /**
  * Read the ledger: `{"entries": [{"path", "fingerprint", "reason", "by", "at"}]}`.
- * Only `path` and `fingerprint` are needed to match a comment.
  *
  * @param {string} path the config's `ledger`
  * @param {(path: string) => string | null} read

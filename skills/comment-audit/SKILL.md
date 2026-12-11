@@ -52,7 +52,7 @@ A **candidate** is a rule's guess, not a finding. Delete it only when removing i
 node "<skill>/ledger.mjs" add src/billing/tax.mjs:42 --reason "The vendor requires this number in the source."
 ```
 
-Name the file and a line the comment is on, and say why it stays. Commit the ledger with the change. After deleting or rewriting comments, drop the entries that no longer match anything:
+Name the file (from the repository root) and a line the comment is on, and say why it stays. Commit the ledger with the change. After deleting or rewriting comments, drop the entries that no longer match anything:
 
 ```bash
 node "<skill>/ledger.mjs" prune

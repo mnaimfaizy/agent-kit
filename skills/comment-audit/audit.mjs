@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Reports the comments of the whole repository, or of one folder: flagged ones
-// by folder, candidates apart, then rules worth adding. A report, not a gate:
-// exit 0 whatever it finds, 2 on a config or usage problem.
-
 import { posix } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -11,14 +7,13 @@ import { excluder } from "./config.mjs";
 import { describeHit, detect, suggestRules } from "./detect.mjs";
 import { openRepo, readSetup } from "./repo.mjs";
 
-const USAGE = "usage: audit.mjs [<folder>] [--repo <dir>]";
+const USAGE = "usage: audit.mjs [<folder, from the repository root>] [--repo <dir>]";
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const commentCount = (hits) => new Set(hits.map((hit) => `${hit.path}:${hit.start}`)).size;
 const lineCount = (hits) =>
   new Set(hits.flatMap((hit) => hit.lines.map((line) => `${hit.path}:${line}`))).size;
 
-/** Hits by folder, the folder with the most flagged lines first. */
 function byArea(hits) {
   const areas = new Map();
   for (const hit of hits) {
@@ -40,7 +35,6 @@ function printAreas(title, hits) {
   }
 }
 
-/** Built-in rules that are off but would flag something, then repeated openings. */
 function suggestions(files, rules, ledger) {
   const offOnly = Object.entries(rules.builtin).map(([name, settings]) => [
     name,

@@ -1,10 +1,6 @@
 #!/usr/bin/env node
-// Writes the ledger of comments someone reviewed and kept. `add` records one
-// from the working tree; `prune` drops entries whose comment is gone.
-// Exit 0 done, 2 on a config or usage problem.
-
-import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import { readComments } from "./comments.mjs";
@@ -12,15 +8,19 @@ import { fingerprint } from "./detect.mjs";
 import { openRepo, readSetup } from "./repo.mjs";
 
 const USAGE = `usage: ledger.mjs add <path>:<line> --reason <text> [--by <name>] [--repo <dir>]
-       ledger.mjs prune [--repo <dir>]`;
+       ledger.mjs prune [--repo <dir>]
+<path> is from the repository root.`;
 
 function save(repo, ledgerPath, entries) {
-  const full = resolve(repo.root, ledgerPath);
-  const inside = relative(repo.root, full);
+  const full = join(repo.root, ledgerPath);
+  if (repo.isLink(ledgerPath))
+    throw new Error(`the ledger ${ledgerPath} is a link, so it is not written`);
+  // A folder on the way can be a link that leaves the repository.
+  let folder = dirname(full);
+  while (!existsSync(folder)) folder = dirname(folder);
+  const inside = relative(realpathSync.native(repo.root), realpathSync.native(folder));
   if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside))
     throw new Error(`the ledger ${ledgerPath} is outside the repository`);
-  if (lstatSync(full, { throwIfNoEntry: false })?.isSymbolicLink())
-    throw new Error(`the ledger ${ledgerPath} is a link, so it is not written`);
   const text = repo.read(ledgerPath);
   const file = { ...(text === null ? {} : JSON.parse(text)), entries };
   mkdirSync(dirname(full), { recursive: true });
@@ -38,13 +38,15 @@ function gitName(repo) {
 function add(repo, target, { reason, by }) {
   const written = /^(.+):([1-9]\d*)$/.exec(target ?? "");
   if (!written || !reason?.trim()) throw new Error(USAGE);
-  const path = written[1].replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
+  const path = posix.normalize(written[1].replaceAll("\\", "/"));
   const line = Number(written[2]);
   const { config, entries } = readSetup(repo);
   const who = (by ?? gitName(repo)).trim();
   if (!who) throw new Error("git has no user.name here, so pass --by <name>");
-  const text = repo.read(path);
-  if (text === null) throw new Error(`${path} is not a file in the repository`);
+  // Only the spelling git lists will ever match in the gate.
+  const text = repo.present().includes(path) ? repo.read(path) : null;
+  if (text === null)
+    throw new Error(`${path} is not a file in the repository; give its path from the root`);
   const found = readComments(path, text).filter((c) => c.start <= line && line <= c.end);
   if (!found.length) throw new Error(`${path}:${line} holds no comment`);
 

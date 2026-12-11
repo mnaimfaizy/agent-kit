@@ -151,7 +151,6 @@ export function detect(path, text, rules, ledger = []) {
   return flags.sort((a, b) => a.line - b.line);
 }
 
-/** One hit as a line of output. */
 export function describeHit(hit) {
   const kind = hit.candidate ? " (candidate)" : "";
   return `${hit.path}:${hit.line}: ${hit.severity} [${hit.rule}] ${hit.message}${kind} {${hit.fingerprint}}`;

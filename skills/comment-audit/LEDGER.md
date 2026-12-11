@@ -36,7 +36,7 @@ An entry covers every comment in that file with that text. Moving the comment wi
 node "<skill>/ledger.mjs" add <path>:<line> --reason "<why it stays>" [--by <name>]
 ```
 
-Records the comment on that line, read from the working tree. Adding one the ledger already holds replaces its reason, name and date.
+Records the comment on that line, read from the working tree. `<path>` is from the repository root, in the case git has it. Adding one the ledger already holds replaces its reason, name and date.
 
 ```bash
 node "<skill>/ledger.mjs" prune

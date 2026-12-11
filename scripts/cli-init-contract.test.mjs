@@ -30,6 +30,8 @@ import { main } from "../cli/src/cli.mjs";
 import { RUNTIME_CLIS, runnerFor, systemRunner } from "../cli/src/exec.mjs";
 import { DEPENDABOT_BLOCK, manualSteps, parseAnswer } from "../cli/src/init.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
+import { COMMENT_AUDIT_CONFIGS } from "../cli/src/templates.mjs";
+import { CONFIG_FILES } from "../skills/comment-audit/config.mjs";
 import { symlinkProblem } from "../cli/src/skill-links.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1354,6 +1356,10 @@ describe("init: the comment audit's starter config", () => {
     const res = await init(dir, args, { prompt });
     return { ...res, asked: asked.filter((q) => QUESTION.test(q)) };
   }
+
+  it("looks for a config under the names the skill reads", () => {
+    assert.deepEqual(COMMENT_AUDIT_CONFIGS, CONFIG_FILES);
+  });
 
   it("--yes alone writes none, and the gate then passes", async () => {
     const dir = makeConsumer();

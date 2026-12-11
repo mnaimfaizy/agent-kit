@@ -1,5 +1,3 @@
-// The working tree of a repository, as the audit and ledger commands read it.
-
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,19 +15,32 @@ export function openRepo(dir) {
       stdio: ["ignore", "pipe", "pipe"],
     });
   const root = git("rev-parse", "--show-toplevel").trim();
-  /** A file's text, or null when there is no regular file there. A link is not followed. */
-  const read = (path) => {
-    const full = join(root, path);
-    return lstatSync(full, { throwIfNoEntry: false })?.isFile() ? readFileSync(full, "utf8") : null;
-  };
-  const tracked = () => git("ls-files", "-z", "--full-name", ":/").split("\0").filter(Boolean);
-  return { root, git, read, tracked };
+  const stat = (path) => lstatSync(join(root, path), { throwIfNoEntry: false });
+  // A link is not followed: it can point outside the repository.
+  const read = (path) => (stat(path)?.isFile() ? readFileSync(join(root, path), "utf8") : null);
+  const isLink = (path) => stat(path)?.isSymbolicLink() === true;
+  // An unmerged file is listed once per side.
+  const list = (...which) => [
+    ...new Set(
+      git("ls-files", "-z", "--full-name", ...which, ":/")
+        .split("\0")
+        .filter(Boolean),
+    ),
+  ];
+  const tracked = () => list();
+  const present = () => list("--cached", "--others", "--exclude-standard");
+  return { root, git, read, isLink, tracked, present };
 }
 
 /** The config and ledger of a repository. Throws, naming every problem, on a bad one. */
 export function readSetup(repo) {
-  const { path: configPath, config, problems } = readConfig(repo.read);
-  const ledger = readLedger(config.ledger, repo.read);
+  // Reading a linked config or ledger as absent would quietly drop its rules.
+  const read = (path) => {
+    if (repo.isLink(path)) throw new Error(`${path} is a link, so it is not read`);
+    return repo.read(path);
+  };
+  const { path: configPath, config, problems } = readConfig(read);
+  const ledger = readLedger(config.ledger, read);
   const broken = [...problems.map((problem) => `${configPath}: ${problem}`), ...ledger.problems];
   if (broken.length) throw new Error(broken.join("\n"));
   return { configPath, config, entries: ledger.entries };

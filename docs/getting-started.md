@@ -42,7 +42,7 @@ The CLI (from `v1.0.0-beta.1`) writes the files for steps 3, 5 and 7, then print
 npx @mnaimfaizy/agent-kit init --tag <tag>
 ```
 
-On a terminal it asks for the flows (`pipeline` for plan → implement → review, `audit` for the security audit, `review-response` for the [Review response](review-response.md), or several), the logins for `allowlist_actors`, the default branch, `verify_commands`, a [setup preset](../examples/setup-presets/), where the Threat pack goes and the harness. Each answer is also a flag (`--flows`, `--actors`, `--default-branch`, `--verify`, `--preset`, `--threat-pack-dir`, `--harness`), and `--yes` asks nothing, for scripts and CI. It then:
+On a terminal it asks for the flows (`pipeline` for plan → implement → review, `audit` for the security audit, `review-response` for the [Review response](review-response.md), or several), the logins for `allowlist_actors`, the default branch, `verify_commands`, a [setup preset](../examples/setup-presets/), where the Threat pack goes and the harness. Each answer is also a flag (`--flows`, `--actors`, `--default-branch`, `--verify`, `--preset`, `--threat-pack-dir`, `--harness`), and `--yes` asks nothing, for scripts and CI. It also asks whether to write a comment audit config (`--comment-audit-config`, below). It then:
 
 - copies every Kit-owned path from the tag (step 3);
 - writes `.github/workflows/agent-pipeline.yml`, `.github/workflows/security-audit.yml` and/or `.github/workflows/agent-review-response.yml` from the tag's `examples/`, with your logins, the tag, your default branch, your `verify_commands` and the preset filled in (step 5). It refuses a tag whose example does not have the placeholders it expects, rather than write a half-filled Caller;

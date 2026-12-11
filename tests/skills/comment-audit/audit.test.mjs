@@ -1,6 +1,8 @@
 // Contract for the audit: what the report groups, separates and suggests.
 
 import assert from "node:assert/strict";
+import { symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { fingerprint } from "../../../skills/comment-audit/detect.mjs";
@@ -94,6 +96,34 @@ describe("a repository with no config", () => {
     assert.match(section(output, "Suggested rules"), /`references` is off: it would flag 1/);
     assert.equal(section(output, "Flagged comments"), "");
     assert.equal(section(output, "Candidates"), "");
+  });
+});
+
+describe("an unusual repository", () => {
+  it("reads a file in a merge conflict once", () => {
+    const repo = makeRepo({ "comment-audit.config.yml": CONFIG, "a.mjs": "x();\n" });
+    const commit = () => repo.git("commit", "--quiet", "--no-verify", "-am", "x");
+    commit();
+    repo.git("switch", "--quiet", "-c", "other");
+    repo.write("a.mjs", "// See #1.\n");
+    commit();
+    repo.git("switch", "--quiet", "main");
+    repo.write("a.mjs", "// See #2.\n");
+    commit();
+    assert.throws(() => repo.git("merge", "--quiet", "other"));
+    assert.match(repo.run("audit.mjs").output, /# Comment audit: 1 file read/);
+  });
+
+  it("says so when the config is a link, rather than reading none", (t) => {
+    const repo = makeRepo({ "shared.yml": CONFIG });
+    try {
+      symlinkSync("shared.yml", join(repo.dir, "comment-audit.config.yml"), "file");
+    } catch {
+      return t.skip("no symbolic links here");
+    }
+    const { code, output } = repo.run("audit.mjs");
+    assert.equal(code, 2, output);
+    assert.match(output, /comment-audit\.config\.yml is a link/);
   });
 });
 
