@@ -636,3 +636,13 @@ _Avoid_: doc index, sitemap
 **Docs-impact finding**:
 A review finding that names a doc page still describing what the change under review added, renamed, changed or removed.
 _Avoid_: stale-doc warning, docs drift
+
+### Comment audit
+
+**Reason comment**:
+A code comment that says why the code is as it is, or names a constraint the code cannot express, and that no doc page already holds.
+_Avoid_: good comment, useful comment
+
+**Avoidable comment**:
+A code comment that says what the code already says, records history (an issue number, what the code used to do), or repeats a doc page; the opposite of a **Reason comment**.
+_Avoid_: bad comment, noise comment, over-comment
