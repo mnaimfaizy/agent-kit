@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { CONFIG_FILES, readConfig, readLedger } from "./comment-audit/config.mjs";
+import { CONFIG_FILES, readConfig, readLedger } from "../../../skills/comment-audit/config.mjs";
 
 const repo = (files) => (path) => files[path] ?? null;
 const yaml = (...lines) => readConfig(repo({ "comment-audit.config.yml": lines.join("\n") }));

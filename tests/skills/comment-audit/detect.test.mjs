@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { rulesFrom } from "./comment-audit/config.mjs";
-import { detect, fingerprint, suggestRules } from "./comment-audit/detect.mjs";
+import { rulesFrom } from "../../../skills/comment-audit/config.mjs";
+import { detect, fingerprint, suggestRules } from "../../../skills/comment-audit/detect.mjs";
 
 const only = (name, settings = { severity: "fail" }) => rulesFrom({ rules: { [name]: settings } });
 const custom = (rule) => rulesFrom({ custom_rules: [rule] });

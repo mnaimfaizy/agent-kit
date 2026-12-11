@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { languageOf, readComments } from "./comment-audit/comments.mjs";
+import { languageOf, readComments } from "../../../skills/comment-audit/comments.mjs";
 
 const read = (path, lines) => readComments(path, lines.join("\n"));
 const brief = (comments) => comments.map((c) => [c.scope, c.start, c.end, c.text]);

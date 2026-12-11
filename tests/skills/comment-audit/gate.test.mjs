@@ -9,12 +9,10 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { fingerprint } from "./comment-audit/detect.mjs";
+import { fingerprint } from "../../../skills/comment-audit/detect.mjs";
 
-const GATE = fileURLToPath(new URL("./comment-audit/gate.mjs", import.meta.url));
-const FIXTURE = fileURLToPath(
-  new URL("./comment-audit/fixtures/header-with-issue.diff", import.meta.url),
-);
+const GATE = fileURLToPath(new URL("../../../skills/comment-audit/gate.mjs", import.meta.url));
+const FIXTURE = fileURLToPath(new URL("./fixtures/header-with-issue.diff", import.meta.url));
 
 const CONFIG = [
   "exclude:",
