@@ -1,18 +1,11 @@
 // The Factory dashboard's page: one self-contained HTML string, no external file, font or script.
-// The page only reads: it has no form, no input and nothing that writes, and holds no token. Its
-// only controls are Pause (the page stops drawing pushed changes) and the theme toggle, both kept
-// in this browser. Everything from the tracker (issue titles included) reaches the DOM through
-// `textContent`, never as markup.
-//
-// The look is the shared dashboard theme: `THEME` from `theme.mjs` beside this file, which is
-// `skills/orchestrate/pages/theme.css` byte for byte (docs/design/dashboard-foundation/README.md),
-// inlined with a few page rules that use its tokens only.
-//
-// The page opens with a row of summary tiles, then the four panels (What's running now, with the
-// engines beside it; Today against the Daily cap; Recent pauses, refusals and escalations;
-// Analytics): the script keeps a `PANELS` list, and each panel is one function from the model's
-// `panels.<id>` to sections of the page grid. Another panel adds an entry there and a key in
-// `model.mjs`, and restructures nothing.
+// It only reads: no form, no input, nothing that writes, no token. Its only controls are Pause
+// (stop drawing pushed changes) and the theme toggle, both kept in this browser. Everything from
+// the tracker (issue titles included) reaches the DOM through `textContent`, never as markup.
+// The look is the shared dashboard theme, `THEME` from `theme.mjs`, which is
+// `skills/orchestrate/pages/theme.css` byte for byte, plus a few page rules that use its tokens.
+// Summary tiles come first, then the panels: the script's `PANELS` list maps each `panels.<id>` of
+// the model to sections of the grid, so another panel adds an entry there and a key in `model.mjs`.
 
 import { FEED_WINDOW_DAYS } from "../sweep/feed.mjs";
 import { THEME } from "./theme.mjs";
@@ -244,6 +237,17 @@ const budget = (data, repo) => {
   })];
 };
 
+// Specs: each open spec parent and how many of its sub-issues are in each state. A count that
+// could not be read is a message, never a zero.
+const specs = (data) => panel("specs", 12, "Specs", plural(data.specs.length, "spec"), null,
+  data.specs.length
+    ? table([{ label: "Spec", cls: "title" }, { label: "Sub-issues", num: true }, { label: "Queued", num: true }, { label: "Running", num: true }, { label: "Merged", num: true }, { label: "Closed", num: true }, { label: "Other", num: true }],
+      data.specs.map((sp) => ({ cells: sp.counts
+        ? [task(sp.issue, sp.title), sp.subIssues, sp.counts.queued, sp.counts.running, sp.counts.merged, sp.counts.closed, sp.counts.other]
+        : [task(sp.issue, sp.title), sp.subIssues, ...[1, 2, 3, 4, 5].map(() => unknown("sub-issues unread: " + sp.unread))] })),
+      { min: 640 })
+    : body(empty("No open spec. Add factory:spec to a parent issue to hand the Factory a spec.")));
+
 const KIND_ROLE = { "paused": "attention", "released-paused": "attention", "decision-request": "attention", "budget-notice": "attention", "refused": "danger", "gate-trip": "danger", "stopped": "severe" };
 const feed = (data, repo) => panel("feed", 12, "Recent pauses, refusals and escalations", "last ${FEED_WINDOW_DAYS} days \\u00b7 " + data.items.length, null,
   data.items.length
@@ -274,7 +278,8 @@ const analytics = (data) => {
     return h("div", { class: "ak-engine" },
       h("div", null, h("b", null, e.engine + " engine "), h("span", { class: "ak-mono ak-muted" }, e.identity)),
       h("div", { class: "ak-metrics" }, metric("Merge rate", pct(o.merge_rate)), metric("First pass", pct(o.first_pass.rate)), metric("Lead time p50", secs(o.lead_time_seconds.median)),
-        metric("Lead time p90", secs(o.lead_time_seconds.p90)), metric("Escalated", pct(o.escalation.rate)), metric("Reverted", o.revert.reverted + " of " + o.revert.merged)),
+        metric("Lead time p90", secs(o.lead_time_seconds.p90)), metric("Escalated", pct(o.escalation.rate)), metric("Reverted", o.revert.reverted + " of " + o.revert.merged),
+        metric("Specs entered", e.report.specs.entered), metric("Spec plans run", e.report.specs.spec_plans), metric("Specs closed", e.report.specs.closed)),
       h("div", { class: "ak-flush" }, table(["Tier", { label: "Done", num: true }, { label: "Merged", num: true }, { label: "Merge rate", num: true }, { label: "First pass", num: true }, { label: "Lead p50", num: true }, { label: "Lead p90", num: true }, { label: "Escalated", num: true }, { label: "Reverted", num: true }, { label: "Tokens median", num: true }, { label: "Tokens total", num: true }],
         [metricRow("All", o), ...Object.entries(e.report.tiers).map(([tier, m]) => metricRow(tier, m))].map((cells) => ({ cells })), { min: 820 })),
       e.report.warnings.map((w) => h("div", { class: "ak-note ak-role-attention", style: "margin-top:var(--space-4)" }, mark("attention"), h("span", null, w))));
@@ -285,6 +290,7 @@ const analytics = (data) => {
 // One entry per panel, in page order. Another panel adds its own here.
 const PANELS = [
   { id: "running", title: "What's running now", render: running },
+  { id: "specs", title: "Specs", render: specs },
   { id: "budget", title: "Today against the Daily cap", render: budget },
   { id: "feed", title: "Recent pauses, refusals and escalations", render: feed },
   { id: "analytics", title: "Analytics", render: analytics },

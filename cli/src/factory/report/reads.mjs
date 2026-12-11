@@ -6,7 +6,7 @@
 //
 // `gh(args)` returns `{ status, stdout, stderr }`, as everywhere in the Factory.
 
-import { STATES, stateLabel } from "../sweep/states.mjs";
+import { SPEC_LABEL, STATES, stateLabel } from "../sweep/states.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { bare } from "./facts.mjs";
 
@@ -134,12 +134,11 @@ export function readTracker({ gh, repo, since, env, identity, log }) {
   const warnings = [];
   const day = new Date(since).toISOString().slice(0, 10);
 
-  // Closed issues carrying each Factory state label: a closed task keeps its last one.
-  const byNumber = new Map();
-  for (const state of STATES) {
+  // The issues carrying one label, open or closed as `states` says, each with its pages.
+  const search = (label, states, byNumber) => {
     let cursor = null;
     for (let page = 0; page < MAX_PAGES; page++) {
-      const q = `repo:${repo} is:issue is:closed closed:>=${day} label:"${stateLabel(state)}"`;
+      const q = `repo:${repo} is:issue ${states} label:"${label}"`;
       const data = json([
         "api",
         "graphql",
@@ -149,17 +148,25 @@ export function readTracker({ gh, repo, since, env, identity, log }) {
         `q=${q}`,
         ...(cursor ? ["-f", `cursor=${cursor}`] : []),
       ]);
-      const search = data?.data?.search;
-      if (!search) throw new Error("tracker read: the GraphQL response has no search");
-      for (const node of search.nodes ?? []) {
+      const found = data?.data?.search;
+      if (!found) throw new Error("tracker read: the GraphQL response has no search");
+      for (const node of found.nodes ?? []) {
         if (node?.number && !byNumber.has(node.number)) byNumber.set(node.number, issueOf(node));
       }
-      if (!search.pageInfo?.hasNextPage) break;
-      cursor = search.pageInfo.endCursor;
+      if (!found.pageInfo?.hasNextPage) break;
+      cursor = found.pageInfo.endCursor;
       if (page === MAX_PAGES - 1)
-        warnings.push(`${stateLabel(state)}: only the first ${MAX_PAGES * PAGE} issues were read`);
+        warnings.push(`${label}: only the first ${MAX_PAGES * PAGE} issues were read`);
     }
-  }
+  };
+
+  // Closed issues carrying each Factory state label: a closed task keeps its last one.
+  const byNumber = new Map();
+  for (const state of STATES) search(stateLabel(state), `is:closed closed:>=${day}`, byNumber);
+  // The specs, apart from the tasks: a spec parent holds no state, so no search above finds it.
+  // Anything touched since the window began, open or closed, may hold an entry, a Spec plan or a close.
+  const bySpec = new Map();
+  search(SPEC_LABEL, `updated:>=${day}`, bySpec);
   const issues = [...byNumber.values()].sort((a, b) => a.number - b.number);
   for (const i of issues) {
     if (i.commentsTruncated) warnings.push(`#${i.number}: only the first 100 comments were read`);
@@ -234,9 +241,14 @@ export function readTracker({ gh, repo, since, env, identity, log }) {
         "the Kill switch variable was not readable: Phase 0 and Phase 1 cannot be told apart",
       );
   }
-  log(`read ${issues.length} closed Factory issues`);
+  const specs = [...bySpec.values()].sort((a, b) => a.number - b.number);
+  for (const i of specs) {
+    if (i.commentsTruncated) warnings.push(`#${i.number}: only the first 100 comments were read`);
+  }
+  log(`read ${issues.length} closed Factory issues and ${specs.length} specs`);
   return {
     issues,
+    specs,
     writers,
     configText,
     configProblem,

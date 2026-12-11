@@ -9,6 +9,7 @@ import { bare, DAY, gateDecisions, isoOf, taskFacts } from "./facts.mjs";
 import { gateSection } from "./gate-section.mjs";
 import { computeMetrics } from "./metrics.mjs";
 import { rolloutOf } from "./rollout.mjs";
+import { countSpecs } from "./specs.mjs";
 
 export const REPORT_SCHEMA = "factory-report/1";
 
@@ -23,7 +24,7 @@ function capOf(configText) {
 }
 
 /**
- * @param {{ issues: object[], writers?: string[], configText?: string | null, configProblem?: string | null, killSwitch?: "true" | "false" | null, warnings?: string[] }} read
+ * @param {{ issues: object[], specs?: object[], writers?: string[], configText?: string | null, configProblem?: string | null, killSwitch?: "true" | "false" | null, warnings?: string[] }} read
  * @param {{ repo: string, identity: string, now: number, days: number, gate?: boolean }} options
  */
 export function buildReport(read, { repo, identity, now, days, gate = false }) {
@@ -39,6 +40,7 @@ export function buildReport(read, { repo, identity, now, days, gate = false }) {
   });
   const tasks = terminal.map((i) => taskFacts(i, ctx));
   const metrics = computeMetrics(tasks, now);
+  const specs = countSpecs(read.specs ?? [], ctx, { since, until: now });
   const gateRead = gateSection(
     terminal.flatMap((i) => gateDecisions(i, ctx)),
     { now },
@@ -83,6 +85,7 @@ export function buildReport(read, { repo, identity, now, days, gate = false }) {
     generated_at: isoOf(now),
     window: { since: isoOf(since), until: isoOf(now), days },
     ...metrics,
+    specs,
     rollout,
     ...(gate ? { gate: gateRead } : {}),
     warnings: read.warnings ?? [],

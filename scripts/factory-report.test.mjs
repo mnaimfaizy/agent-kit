@@ -195,6 +195,7 @@ test("--json has a stable shape", () => {
     "token_totals",
     "conflicts",
     "resolutions",
+    "specs",
     "rollout",
     "gate",
     "warnings",
@@ -545,7 +546,8 @@ function fakeGh(fixture, { fail } = {}) {
       if (query.includes("search(")) {
         const q = args.find((a) => a.startsWith("q=")).slice(2);
         const label = /label:"([^"]+)"/.exec(q)[1];
-        const nodes = fixture.read.issues
+        const pool = label === "factory:spec" ? (fixture.read.specs ?? []) : fixture.read.issues;
+        const nodes = pool
           .filter((i) => i.labels.includes(label))
           .map((i) => ({
             number: i.number,
@@ -877,4 +879,56 @@ test("with no resolution the report says zero", () => {
   const r = report(load("metrics-by-tier-and-path"));
   assert.equal(r.resolutions.total, 0);
   assert.match(renderText(r), /^Resolutions: 0, on 0 of 5 terminal tasks\.$/m);
+});
+
+test("specs entered, Spec plans run and specs closed are counted from the specs' evidence in the window (#839)", () => {
+  const r = report(load("specs-entered-planned-and-closed"));
+  // Entered: two by their list and one by its first Spec plan run; the fourth was entered in September.
+  // Spec plans run: the third's two claims, a lost race having run nothing. Closed: one by the Factory, one by a person.
+  assert.deepEqual(r.specs, { entered: 3, spec_plans: 2, closed: 2, closed_by_factory: 1 });
+  assert.match(
+    renderText(r),
+    /^Specs: 3 entered, 2 Spec plans run, 2 closed \(1 by the Factory\)\.$/m,
+  );
+});
+
+test("a spec list a person edited or a stranger wrote is no entry, and a closed issue with no entry is no spec (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const only = (numbers) => ({
+    ...fx.read,
+    specs: fx.read.specs.filter((s) => numbers.includes(s.number)),
+  });
+  assert.deepEqual(report(fx, {}, only([14, 15, 16])).specs, {
+    entered: 0,
+    spec_plans: 0,
+    closed: 0,
+    closed_by_factory: 0,
+  });
+  // Closed with a label and nothing the engine wrote: not a spec the Factory took on.
+  const bare = { ...fx.read.specs[3], comments: [] };
+  assert.equal(report(fx, {}, { specs: [bare] }).specs.closed, 0);
+});
+
+test("a report read with no specs says zero for each count (#839)", () => {
+  const r = report(load("metrics-by-tier-and-path"));
+  assert.deepEqual(r.specs, { entered: 0, spec_plans: 0, closed: 0, closed_by_factory: 0 });
+});
+
+test("the specs come from the label search, apart from the terminal tasks (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const { runner } = fakeGh(fx);
+  const out = [];
+  const code = runFactoryReport({
+    runner,
+    env: {},
+    repo: "o/r",
+    json: true,
+    clock: () => Date.parse(fx.now),
+    out: (l) => out.push(l),
+    err: (l) => assert.fail(l),
+  });
+  assert.equal(code, 0);
+  const json = JSON.parse(out[0]);
+  assert.equal(json.overall.terminal, 0, "a spec parent is no terminal task");
+  assert.deepEqual(json.specs, { entered: 3, spec_plans: 2, closed: 2, closed_by_factory: 1 });
 });

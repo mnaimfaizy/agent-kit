@@ -44,6 +44,10 @@
       "file": "cli/src/factory/budget/budget.mjs",
       "start": "export const BUDGET_THRESHOLDS = Object.freeze([80, 100]);"
     },
+    "cli/src/factory/checks/plan-header.mjs:167": {
+      "file": "cli/src/factory/checks/plan-header.mjs",
+      "start": "export function checkPlanHeader(value, { criteria = [], trusted = false, specPlan = false } = {}) {"
+    },
     "cli/src/factory/checks/refusal.mjs:1-19": {
       "file": "cli/src/factory/checks/refusal.mjs",
       "start": "// The refusal vocabulary (#687, ADR 0038): why a Stage was refused before its",
@@ -133,6 +137,11 @@
       "file": "cli/src/factory/decision/plan.mjs",
       "start": "export const DEFAULT_PLAN_APPROVAL = \"high\";"
     },
+    "cli/src/factory/decision/plan.mjs:110-111": {
+      "file": "cli/src/factory/decision/plan.mjs",
+      "start": "} else if (planHeld(header.risk, planApproval)) {",
+      "end": "kinds.push(\"approval\");"
+    },
     "cli/src/factory/decision/plan.mjs:25": {
       "file": "cli/src/factory/decision/plan.mjs",
       "start": "if (text === null || text === undefined) return { value: DEFAULT_PLAN_APPROVAL };"
@@ -150,6 +159,11 @@
       "file": "cli/src/factory/decision/plan.mjs",
       "start": "export function planHeld(risk, planApproval) {",
       "end": "}"
+    },
+    "cli/src/factory/decision/plan.mjs:86-116": {
+      "file": "cli/src/factory/decision/plan.mjs",
+      "start": "export function decisionForPlan({ header, planNumber, planApproval, criteria, specPlan = false }) {",
+      "end": "evidence: `Plan ${planNumber}: risk ${header.risk} (${header.risk_reason}), size ${header.size}, held because plan_approval is ${planApproval}.\\nAllowed paths:\\n${bullets(header.allowed_paths.map((p) => `\\`${p}\\``))}`,"
     },
     "cli/src/factory/decision/request.mjs:9-18": {
       "file": "cli/src/factory/decision/request.mjs",
@@ -474,7 +488,7 @@
       "start": "export async function writeRecord({ sink, path, text, fetch = globalThis.fetch }) {",
       "end": "}"
     },
-    "cli/src/factory/report/build.mjs:13": {
+    "cli/src/factory/report/build.mjs:14": {
       "file": "cli/src/factory/report/build.mjs",
       "start": "export const REPORT_SCHEMA = \"factory-report/1\";"
     },
@@ -792,6 +806,20 @@
       "start": "// The plan Stage's result, for the newest Claim that has not expired. Only",
       "end": "// the engine's own comments count, and only the highest plan number is read."
     },
+    "cli/src/factory/sweep/sweep-core.mjs:1644-1646": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "const plan = latestPlan(issue.comments, isEngine);",
+      "end": "const checked = answered"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:1646": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "const checked = answered"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:1646-1654": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "const checked = answered",
+      "end": "planApproval: cfg.plan_approval,"
+    },
     "cli/src/factory/sweep/sweep-core.mjs:1676-1688": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!already) {",
@@ -910,13 +938,13 @@
       "start": "if (!admit(issue, \"review\")) continue;",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2202": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
-    },
     "cli/src/factory/sweep/sweep-core.mjs:22": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2202": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
     },
     "cli/src/factory/sweep/sweep-core.mjs:2357-2369": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
@@ -1061,34 +1089,6 @@
       "file": "examples/factory/factory-dispatcher.yml",
       "start": "schedule:",
       "end": "- cron: \"*/15 * * * *\""
-    },
-    "cli/src/factory/checks/plan-header.mjs:167": {
-      "file": "cli/src/factory/checks/plan-header.mjs",
-      "start": "export function checkPlanHeader(value, { criteria = [], trusted = false, specPlan = false } = {}) {"
-    },
-    "cli/src/factory/decision/plan.mjs:86-116": {
-      "file": "cli/src/factory/decision/plan.mjs",
-      "start": "export function decisionForPlan({ header, planNumber, planApproval, criteria, specPlan = false }) {",
-      "end": "evidence: `Plan ${planNumber}: risk ${header.risk} (${header.risk_reason}), size ${header.size}, held because plan_approval is ${planApproval}.\\nAllowed paths:\\n${bullets(header.allowed_paths.map((p) => `\\`${p}\\``))}`,"
-    },
-    "cli/src/factory/decision/plan.mjs:110-111": {
-      "file": "cli/src/factory/decision/plan.mjs",
-      "start": "} else if (planHeld(header.risk, planApproval)) {",
-      "end": "kinds.push(\"approval\");"
-    },
-    "cli/src/factory/sweep/sweep-core.mjs:1644-1646": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "const plan = latestPlan(issue.comments, isEngine);",
-      "end": "const checked = answered"
-    },
-    "cli/src/factory/sweep/sweep-core.mjs:1646": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "const checked = answered"
-    },
-    "cli/src/factory/sweep/sweep-core.mjs:1646-1654": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "const checked = answered",
-      "end": "planApproval: cfg.plan_approval,"
     }
   }
 }
