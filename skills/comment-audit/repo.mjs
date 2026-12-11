@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readConfig, readLedger } from "./config.mjs";
+import { languageOf } from "./comments.mjs";
+import { excluder, readConfig, readLedger } from "./config.mjs";
 
 /**
  * @param {string} dir any folder inside the repository
@@ -44,4 +45,13 @@ export function readSetup(repo) {
   const broken = [...problems.map((problem) => `${configPath}: ${problem}`), ...ledger.problems];
   if (broken.length) throw new Error(broken.join("\n"));
   return { configPath, config, entries: ledger.entries };
+}
+
+/** The files among `paths` whose comments the config has checked, with their text. */
+export function sources(repo, config, paths) {
+  const excluded = excluder(config);
+  return paths
+    .filter((path) => languageOf(path) && !excluded(path))
+    .map((path) => ({ path, text: repo.read(path) }))
+    .filter((file) => file.text !== null);
 }

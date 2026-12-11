@@ -1,0 +1,21 @@
+name: Dogfood comment audit
+
+# Agent-kit auditing its own comments, from this commit (local ref). Off until
+# the repository variable AGENT_KIT_COMMENT_AUDIT_ENABLED is "true".
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    uses: ./.github/workflows/comment-audit-reusable.yml
+    with:
+      kill_switch: ${{ vars.AGENT_KIT_COMMENT_AUDIT_ENABLED != 'true' }}
+      # The skill's source in this repository, not a link to it.
+      skill_dir: skills/comment-audit

@@ -16,7 +16,7 @@ No agent-kit command sets the Kill switch. Until it is exactly `true` the Factor
 npx @mnaimfaizy/agent-kit init --factory --tag v1.0.0 --codeowners @you --ci-checks test,lint
 ```
 
-It writes only local files, from the tag you name. It asks for `--tag`, `--codeowners` and `--ci-checks` on a terminal, and needs all three as flags with `--yes` when there is none. `--engine workflow` is the default. It does not take the flow flags (`--flows`, `--actors`, `--verify`, `--preset`, `--harness`, `--threat-pack-dir`).
+It writes only local files, from the tag you name. It asks for `--tag`, `--codeowners` and `--ci-checks` on a terminal, and needs all three as flags with `--yes` when there is none. `--engine workflow` is the default. It does not take the flow flags (`--flows`, `--actors`, `--verify`, `--preset`, `--harness`, `--threat-pack-dir`, `--comment-audit-config`).
 
 | File                                                      | What it is                                                                                                                                                                                                                                                                                                                                                                   |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
