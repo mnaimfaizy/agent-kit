@@ -268,6 +268,45 @@ function markedVerdict(body) {
 }
 
 /**
+ * A thread's severity as the review Stage records it (review-threads.mjs holds
+ * the same rules over the same marks): the mark on the first comment's first
+ * line, else `nit:` there, else Blocking, and then the reviewer's own severity
+ * replies, written exactly as the kit writes them. Anyone else's text cannot
+ * change it.
+ */
+const SEVERITY_MARK_LINE = /^<!-- agent-kit-severity=(blocking|nit) -->$/;
+const SEVERITY_REPLY = Object.freeze({
+  "**The reviewer now rates this finding Blocking.**\n\n<!-- agent-kit-severity=blocking -->":
+    "blocking",
+  "**The reviewer now rates this finding a Nit.**\n\n<!-- agent-kit-severity=nit -->": "nit",
+});
+
+function threadSeverity([root, ...replies], isReviewer) {
+  let text = String(root.body ?? "")
+    .replace(/\r\n/g, "\n")
+    .trimStart();
+  let severity = SEVERITY_MARK_LINE.exec(text.split("\n")[0].trim())?.[1] ?? null;
+  if (!severity) {
+    if (text.startsWith("**Moved here by Agent-kit:**")) {
+      const at = text.indexOf("\n\n");
+      text = at === -1 ? "" : text.slice(at + 2).trimStart();
+    }
+    severity = /^nit:/i.test(text.split("\n")[0]) ? "nit" : "blocking";
+  }
+  for (const reply of replies) {
+    if (!isReviewer(reply.author)) continue;
+    const changed =
+      SEVERITY_REPLY[
+        String(reply.body ?? "")
+          .replace(/\r\n/g, "\n")
+          .trim()
+      ];
+    if (changed) severity = changed;
+  }
+  return severity;
+}
+
+/**
  * The Findings a round is given, from every review thread on the pull request.
  *
  * A Finding is an unresolved thread whose first comment a configured reviewer
@@ -283,12 +322,22 @@ function markedVerdict(body) {
  * Of the other replies, only those an Allowlist maintainer wrote reach the
  * agent as guidance, and a reviewer's follow-ups as part of the Finding:
  * anyone can reply on a public pull request.
+ *
+ * Factory mode (`factory`: `{ findings, writers }`): the list holds the Blocking
+ * threads, or every thread when `findings` is `all`, and a maintainer is a
+ * person in `writers` (people with write access), not the Allowlist.
  */
 export function buildWorkList(
   threads,
-  { allowlist = [], reviewerLogins = DEFAULT_REVIEWER_LOGINS, limit = MAX_FINDINGS } = {},
+  {
+    allowlist = [],
+    reviewerLogins = DEFAULT_REVIEWER_LOGINS,
+    limit = MAX_FINDINGS,
+    factory = null,
+  } = {},
 ) {
-  const maintainers = new Set(allowlist);
+  // In Factory mode a person counts as a maintainer by write access, not by the Allowlist.
+  const maintainers = new Set(factory ? factory.writers : allowlist);
   const reviewers = new Set(reviewerLogins.map(bare));
   const isReviewer = (author) => author?.__typename === "Bot" && reviewers.has(bare(author.login));
   const isMaintainer = (author) => author?.__typename === "User" && maintainers.has(author.login);
@@ -302,6 +351,12 @@ export function buildWorkList(
   const started = threads
     .filter((thread) => !thread.isResolved)
     .filter((thread) => isReviewer(thread.comments[0]?.author))
+    .filter(
+      (thread) =>
+        !factory ||
+        factory.findings === "all" ||
+        threadSeverity(thread.comments, isReviewer) === "blocking",
+    )
     .sort((a, b) => a.comments[0].createdAt.localeCompare(b.comments[0].createdAt));
   for (const thread of started) {
     const [root, ...replies] = thread.comments;
@@ -941,10 +996,52 @@ export function reviewerThreadIds(threads, reviewerLogins = DEFAULT_REVIEWER_LOG
     .map((t) => t.id);
 }
 
+/** Whether this run is a Factory task's round (FACTORY=true; FACTORY_FINDINGS=all adds the Nits). */
+const factoryMode = () => process.env.FACTORY === "true";
+
+/** The logins of the people among `threads`' repliers who have write access on the repository. */
+function writeAccessLogins(threads) {
+  const { slug } = repository();
+  const people = new Set();
+  for (const thread of threads) {
+    for (const comment of thread.comments.slice(1)) {
+      if (comment.author?.__typename === "User") people.add(comment.author.login);
+    }
+  }
+  const writers = new Set();
+  for (const login of people) {
+    // A login GitHub does not take as one is never asked about.
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(login)) continue;
+    try {
+      const permission = gh([
+        "api",
+        `repos/${slug}/collaborators/${login}/permission`,
+        "--jq",
+        ".permission",
+      ]).trim();
+      if (["admin", "maintain", "write"].includes(permission)) writers.add(login);
+    } catch {
+      // A lookup that fails is no write access: guidance is never granted on a guess.
+    }
+  }
+  return writers;
+}
+
+/** The Factory options of the Work list from the environment, or null outside Factory mode. */
+function factoryOptions(threads) {
+  if (!factoryMode()) return null;
+  return {
+    findings: process.env.FACTORY_FINDINGS === "all" ? "all" : "blocking",
+    writers: writeAccessLogins(threads),
+  };
+}
+
 function fetchWorkList(pr) {
-  return buildWorkList(fetchThreads(pr), {
+  const threads = fetchThreads(pr);
+  return buildWorkList(threads, {
     allowlist: logins(process.env.ALLOWLIST),
     reviewerLogins: reviewerLoginsFromEnv(),
+    factory: factoryOptions(threads),
   });
 }
 
@@ -1079,6 +1176,7 @@ function main([command, ...args]) {
       const workList = buildWorkList(threads, {
         allowlist: logins(process.env.ALLOWLIST),
         reviewerLogins: reviewerLoginsFromEnv(),
+        factory: factoryOptions(threads),
       });
       // Only publish's rebuild (--with-reviewer-threads): a thread the reviewer
       // started that is no longer open is stale, not foreign. The brief's list
