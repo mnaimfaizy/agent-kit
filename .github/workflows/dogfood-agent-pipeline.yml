@@ -122,6 +122,12 @@ jobs:
       # This repository keeps the skill's source in skills/ (ADR 0049); the
       # default path goes through a symlink here, which a restore skips.
       skill_path: skills/code-review/SKILL.md
+      # This repository's pull requests are large: a 282-file one (#864) spent
+      # the default 10000000 tokens in under 7 minutes, mostly cache reads, and
+      # the run stopped. Three times the tokens, the scan clock and the turns.
+      scan_minutes: 60
+      max_turns: 360
+      max_tokens: 30000000
       pr_number: ${{ format('{0}', github.event.pull_request.number) }}
       head_sha: ${{ github.event.pull_request.head.sha }}
       base_sha: ${{ github.event.pull_request.base.sha }}
