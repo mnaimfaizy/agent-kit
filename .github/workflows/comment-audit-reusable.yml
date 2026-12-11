@@ -69,8 +69,6 @@ jobs:
             echo "::error title=Skill not found::$SKILL_DIR/tickets.mjs is not on the default branch. Run agent-kit upgrade, or set skill_dir."
             exit 1
           fi
-          # In your repository these are copies that an upgrade replaces whole,
-          # so a cleanup there would be lost.
           kit_owned=(
             .agents/skills/code-review/
             .agents/skills/security-audit/

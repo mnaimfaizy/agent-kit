@@ -12,12 +12,12 @@ import { detect } from "./detect.mjs";
 import { openRepo, readSetup, sources } from "./repo.mjs";
 
 const PREFIX = "Comment audit: ";
-const LABEL = "comment-audit";
+export const LABEL = "comment-audit";
 const BOT = "app/github-actions";
-const MAX_FILES = 10;
-const MAX_LINES = 300;
+export const MAX_FILES = 10;
+export const MAX_LINES = 300;
 // A person decides what an agent works on, so these are never added.
-const QUEUEING = ["ready-for-agent", "factory:queued"];
+export const QUEUEING = ["ready-for-agent", "factory:queued"];
 // GitHub refuses a longer title, and a body over 65536 characters.
 const MAX_TITLE = 256;
 const MAX_LISTING = 50_000;
@@ -90,8 +90,6 @@ function planAreas(hits, open) {
       if (number && issue.title === titleOf(folder, number)) parts.set(number, coveredBy(issue));
     }
     if ([...parts.values()].includes(null)) continue;
-    // Parts are cut from what no open ticket holds, so files that move between
-    // parts after a cleanup are never in two tickets.
     const covered = new Set([...parts.values()].flat());
     const runs = split(files.filter((file) => !covered.has(file.path)));
     const whole = parts.size === 0 && runs.length === 1;
@@ -124,8 +122,6 @@ function fenced(text, language = "text") {
   return `${ticks}${language}\n${text}\n${ticks}`;
 }
 
-// Paths and rule names come from the repository, so they only appear inside code
-// blocks, and a comment's own text does not appear at all.
 function bodyOf(area, { skill, ledger }) {
   const hits = area.files.flatMap((file) => file.hits);
   const rows = [

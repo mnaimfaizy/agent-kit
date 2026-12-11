@@ -6,9 +6,9 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
-import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,12 +36,12 @@ def filing_step() -> dict:
     return next(s for s in job()["steps"] if s.get("name") == "File the audit's tickets")
 
 
-@pytest.mark.parametrize("path", [REUSABLE, DOGFOOD, EXAMPLE], ids=lambda p: p.name)
-def test_the_token_reads_the_repository_and_writes_issues_only(path: Path) -> None:
-    data = load(path)
-    assert data["permissions"] == GRANT
-    for each in data["jobs"].values():
-        assert each.get("permissions", GRANT) == GRANT
+def test_the_token_reads_the_repository_and_writes_issues_only() -> None:
+    for path in (REUSABLE, DOGFOOD, EXAMPLE):
+        data = load(path)
+        assert data["permissions"] == GRANT, path.name
+        for each in data["jobs"].values():
+            assert each.get("permissions", GRANT) == GRANT, path.name
 
 
 def test_it_takes_no_secret_and_runs_no_agent() -> None:
@@ -72,12 +72,13 @@ def test_inputs_reach_the_script_through_the_environment() -> None:
     assert step["env"]["GH_TOKEN"] == "${{ github.token }}"
 
 
-@pytest.mark.parametrize("path", [DOGFOOD, EXAMPLE], ids=lambda p: p.name)
-def test_each_caller_runs_weekly_and_by_hand(path: Path) -> None:
-    triggers = load(path)["on"]
-    assert "workflow_dispatch" in triggers
-    [schedule] = triggers["schedule"]
-    assert schedule["cron"].split()[2:4] == ["*", "*"] and schedule["cron"].split()[4].isdigit()
+def test_each_caller_runs_weekly_and_by_hand() -> None:
+    for path in (DOGFOOD, EXAMPLE):
+        triggers = load(path)["on"]
+        assert "workflow_dispatch" in triggers, path.name
+        [schedule] = triggers["schedule"]
+        fields = schedule["cron"].split()
+        assert fields[2:4] == ["*", "*"] and fields[4].isdigit(), path.name
 
 
 def test_this_repository_runs_its_own_skill_source() -> None:
@@ -99,17 +100,21 @@ def test_a_consumer_gets_no_ticket_about_a_kit_owned_path() -> None:
     assert step["env"]["KIT_REPOSITORY"] == "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
 
 
-@pytest.mark.parametrize("skill_dir", ["/etc", "../elsewhere", "a/../../b", "-r", ""])
-def test_a_skill_dir_outside_the_checkout_is_refused(skill_dir: str, tmp_path: Path) -> None:
+def test_a_skill_dir_outside_the_checkout_is_refused() -> None:
     bash = shutil.which("bash")
     assert bash, "bash is required to run step scripts"
-    script = tmp_path / "step.sh"
-    script.write_text(filing_step()["run"], encoding="utf-8", newline="\n")
-    env = {**os.environ, "SKILL_DIR": skill_dir, "NEEDS_TRIAGE_LABEL": "needs-triage"}
-    result = subprocess.run([bash, script.as_posix()], capture_output=True, text=True, env=env, cwd=tmp_path)
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert "skill_dir" in result.stdout
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "step.sh"
+        script.write_text(filing_step()["run"], encoding="utf-8", newline="\n")
+        for skill_dir in ("/etc", "../elsewhere", "a/../../b", "-r", ""):
+            env = {**os.environ, "SKILL_DIR": skill_dir, "NEEDS_TRIAGE_LABEL": "needs-triage"}
+            result = subprocess.run([bash, script.as_posix()], capture_output=True, text=True, env=env, cwd=tmp)
+            assert result.returncode == 1, f"{skill_dir!r}: {result.stdout}{result.stderr}"
+            assert "skill_dir" in result.stdout, skill_dir
 
 
 if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-q"]))
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    print("comment-audit-workflow-contract tests passed")
