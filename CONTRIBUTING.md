@@ -180,7 +180,7 @@ gh variable set AGENT_KIT_REVIEW_RESPONSE_ENABLED --body true
 # AGENT_KIT_HARNESS, AGENT_KIT_MODEL and AGENT_KIT_EFFORT (unset: claude-code;
 # claude-opus-5-5, which the reusable workflow fills in; no --effort). A
 # per-Stage override is AGENT_KIT_<STAGE>_HARNESS, _MODEL or _EFFORT, with
-# PLAN, IMPLEMENT, REVIEW, REVIEW_RESPONSE or SECURITY_AUDIT. The harnesses
+# PLAN, IMPLEMENT, REVIEW, REVIEW_RESPONSE, SECURITY_AUDIT or RESOLVE. The harnesses
 # each Stage runs on: docs/harnesses.md#which-harness-runs-each-stage.
 # AGENT_KIT_<STAGE>_ENABLED=false turns one Agent flow Stage off.
 # Another harness needs its provider's key, and no Claude model in that
