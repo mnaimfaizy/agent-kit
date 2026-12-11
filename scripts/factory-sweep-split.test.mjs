@@ -204,6 +204,7 @@ function fakeTracker({ failCreateAt, failQueueOf } = {}) {
       return {
         number: n,
         state: issues.get(n).closed ? "CLOSED" : "OPEN",
+        labels: [...issues.get(n).labels],
         comments: issues.get(n).comments,
         children: kids.map((k) => ({
           number: k.number,
@@ -244,6 +245,36 @@ function parentPlanning(tracker) {
     renderPlanComment({ n: 1, claim: "c7", header: header(SPLIT), prose: "Do it." }),
   );
 }
+
+test("a hand-written sub-issue whose plan splits is held to one level, its unlabelled parent read for it", () => {
+  const tracker = fakeTracker();
+  parentPlanning(tracker);
+  tracker.add(500, {});
+  tracker.attached.push([500, 7]);
+  const { results } = sweepOnce(tracker);
+  assert.deepEqual(
+    results.map((r) => `${r.action.type}:${r.status}`),
+    ["post-decision-request:done", "set-state:done", "release:done"],
+  );
+  assert.deepEqual(tracker.issues.get(7).labels, ["factory:needs-decision"]);
+  assert.deepEqual(tracker.attached, [[500, 7]], "no sub-issue is made");
+});
+
+test("a sub-issue marked as a spec is never entered: it is asked once and waits for a person", () => {
+  const tracker = fakeTracker();
+  tracker.readWriters = () => [];
+  tracker.add(500, {});
+  tracker.add(7, { labels: ["factory:spec"] });
+  tracker.attached.push([500, 7]);
+  tracker.add(8, { labels: ["ready-for-agent"] });
+  tracker.attached.push([7, 8]);
+  sweepOnce(tracker);
+  assert.deepEqual(tracker.issues.get(7).labels, ["factory:spec", "factory:needs-decision"]);
+  assert.deepEqual(tracker.issues.get(8).labels, ["ready-for-agent"], "nothing under it is queued");
+  const said = tracker.issues.get(7).comments.length;
+  sweepOnce(tracker);
+  assert.equal(tracker.issues.get(7).comments.length, said, "asked once");
+});
 
 test("a split creates each child as a queued sub-issue, links the blockers, lists the children and clears the parent", () => {
   const tracker = fakeTracker();
@@ -537,6 +568,7 @@ test("a split parent is read with its list's editors and each sub-issue's merged
               },
             ],
           },
+          labels: { nodes: [{ name: "factory:spec" }] },
           subIssues: {
             pageInfo: { hasNextPage: false },
             nodes: [
@@ -556,6 +588,7 @@ test("a split parent is read with its list's editors and each sub-issue's merged
   const tracker = createGithubTracker({ repo: "o/r", gh: () => ok(data) });
   const parent = tracker.readSplitParent(7);
   assert.equal(parent.comments[0].editor, "mallory");
+  assert.deepEqual(parent.labels, ["factory:spec"]);
   assert.deepEqual(parent.children, [
     { number: 11, state: "CLOSED", labels: ["factory:merged"], merged: true },
     { number: 12, state: "CLOSED", labels: ["factory:needs-decision"], merged: false },

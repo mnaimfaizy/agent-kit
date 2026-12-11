@@ -1,0 +1,58 @@
+{
+  "note": "A person wrote 12 as a sub-issue of 500, a spec issue with no marker in 12's body: a plan that splits it stops at the one-level Decision Request, the Claim released `question`.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "title": "Issue 12",
+        "number": 12,
+        "labels": ["factory:planning"],
+        "body": "Parse the file.\n\n## Acceptance criteria\n\n- [ ] The page exists\n",
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c12 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c12 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ],\n  \"split\": [\n    {\n      \"title\": \"Add the parser\",\n      \"summary\": \"Parse the file.\",\n      \"allowed_paths\": [\n        \"cli/src/parse/**\"\n      ],\n      \"blocked_by\": []\n    },\n    {\n      \"title\": \"Wire the command\",\n      \"summary\": \"Call the parser from the command.\",\n      \"allowed_paths\": [\n        \"cli/src/command.mjs\"\n      ],\n      \"blocked_by\": []\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ],
+        "parent": 500
+      }
+    ],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "labels": [],
+        "comments": [],
+        "children": []
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "post-decision-request",
+      "issue": 12,
+      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=questions -->\n## Decision Request: plan 1 splits again, and a split goes one level only\n\n#12 is itself a sub-issue of #500, and plan 1 splits it into 2 more. The Factory splits one level deep only, so it is not split again and is held here. Plan it again as one task, or take it apart yourself.\n\n### Q1: How should this sub-issue go on?\n\n**Options:**\n\n1. Plan it again as one task: say what to keep out of scope, and it is planned with your answer as the feedback.\n2. Split it yourself: create the pieces as issues, then withdraw this one.\n\n**Evidence:**\n\n> Plan 1 lists 2 split entries, and #12 is a sub-issue of #500.\n\n**Recommendation:** 1, if one change can still be reviewed whole; otherwise 2, with the pieces as sub-issues.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "set-state",
+      "issue": 12,
+      "from": "planning",
+      "to": "needs-decision",
+      "reason": "split-too-deep"
+    },
+    {
+      "type": "release",
+      "issue": 12,
+      "commentId": 1,
+      "reason": "question"
+    }
+  ]
+}

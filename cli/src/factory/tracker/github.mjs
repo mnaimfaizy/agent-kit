@@ -702,8 +702,8 @@ export function createGithubTracker({ gh, repo }) {
 
     /**
      * A parent of sub-issues, as the close-out and a spec's entry read it:
-     * `{ number, state, comments, children }`, all the comments with their last editor, and each
-     * sub-issue with its labels, `merged` (closed, and carrying `factory:merged`) and
+     * `{ number, state, labels, comments, children }`, all the comments with their last editor, and
+     * each sub-issue with its labels, `merged` (closed, and carrying `factory:merged`) and
      * `carriedState` when a Factory state label was ever added to it. More sub-issues than one
      * page holds throws: a partial list is never judged.
      */
@@ -730,7 +730,7 @@ export function createGithubTracker({ gh, repo }) {
         `comments(last: 100${cursor}) { pageInfo { hasPreviousPage startCursor } nodes { databaseId author { login } editor { login } body createdAt } }`;
       const issue = read(
         "",
-        `number state ${page("")} subIssues(first: 100) { pageInfo { hasNextPage } nodes { number state labels(first: 50) { nodes { name } } timelineItems(last: 100, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { label { name } } } } } }`,
+        `number state labels(first: 50) { nodes { name } } ${page("")} subIssues(first: 100) { pageInfo { hasNextPage } nodes { number state labels(first: 50) { nodes { name } } timelineItems(last: 100, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { label { name } } } } } }`,
       );
       if (issue.subIssues?.pageInfo?.hasNextPage) {
         throw new Error(`#${number} has more than 100 sub-issues`);
@@ -748,6 +748,7 @@ export function createGithubTracker({ gh, repo }) {
       return {
         number: issue.number,
         state: issue.state ?? "OPEN",
+        labels: (issue.labels?.nodes ?? []).map((l) => l.name),
         comments: comments.map((c) => ({
           id: c.databaseId,
           author: c.author?.login ?? "",

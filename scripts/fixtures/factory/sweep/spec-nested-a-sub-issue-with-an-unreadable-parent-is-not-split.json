@@ -1,0 +1,42 @@
+{
+  "note": "The parent could not be read, so the sweep cannot tell whether the sub-issue may split: nothing is split or asked, and a notice says why.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "title": "Issue 12",
+        "number": 12,
+        "labels": ["factory:planning"],
+        "body": "Parse the file.\n\n## Acceptance criteria\n\n- [ ] The page exists\n",
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c12 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c12 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ],\n  \"split\": [\n    {\n      \"title\": \"Add the parser\",\n      \"summary\": \"Parse the file.\",\n      \"allowed_paths\": [\n        \"cli/src/parse/**\"\n      ],\n      \"blocked_by\": []\n    },\n    {\n      \"title\": \"Wire the command\",\n      \"summary\": \"Call the parser from the command.\",\n      \"allowed_paths\": [\n        \"cli/src/command.mjs\"\n      ],\n      \"blocked_by\": []\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          }
+        ],
+        "parent": 500
+      }
+    ],
+    "specParents": {
+      "500": {
+        "error": "HTTP 502"
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 12,
+      "code": "spec-parent-unreadable",
+      "message": "Its parent #500 could not be read (HTTP 502), so the Factory cannot tell whether it is a sub-issue of a spec: left as it is this sweep."
+    }
+  ]
+}

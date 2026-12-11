@@ -46,6 +46,7 @@ import {
 import { checkRefusal, refusalPauseActions, releaseRefusal } from "./refusal-pause.mjs";
 import {
   CHILD_LABELS,
+  NESTED_SPEC_TITLE,
   SPLIT_TOO_DEEP_TITLE,
   parseChildMarker,
   parseSplitComment,
@@ -816,7 +817,7 @@ export function liveClaimsOf({ read, config, engine, now }) {
 //                              -> split (the shell creates each child as a queued sub-issue, links
 //                                 the blockers, lists the children in a comment), release (done),
 //                                 remove-label (the parent's Factory state)
-//   a child whose own plan splits
+//   a sub-issue (the child marker, or a native sub-issue of a spec issue) whose own plan splits
 //                              -> post-decision-request, release (question), set-state
 //                                 needs-decision: one level only
 //   a queued child whose parent is still splitting -> waits
@@ -827,6 +828,8 @@ export function liveClaimsOf({ read, config, engine, now }) {
 //                              -> enter-spec (the shell queues each open sub-issue with no
 //                                 state, then lists them on the parent)
 //   factory:spec on a task     -> a notice, and one note on the issue; the task goes on
+//   factory:spec on a sub-issue of a spec, with no state or in queued
+//                              -> post-decision-request, then needs-decision, once: never entered
 //   a child in `merged`, or one the gate records merged now, whose siblings are all merged
 //                              -> close-parent (before that child's own set-state merged)
 //   factory:spec, entered, every sub-issue closed and each that carried a state merged
@@ -975,6 +978,29 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   // can add it, which only stops a split there (one level), never starts one.
   const childOf = (issue) => (typeof issue.body === "string" ? parseChildMarker(issue.body) : null);
   const readByNumber = new Map(numbered.map((i) => [i.number, i]));
+  /**
+   * What holds an issue to one level: `{ parent, marked }`, or null when it may split. The child
+   * marker says so by itself, else the native link to a parent that is a Spec issue. An `error`
+   * says that parent could not be read.
+   */
+  const subIssueOf = (issue) => {
+    const mark = childOf(issue);
+    if (mark) return { parent: mark.parent, marked: true };
+    if (issue.parent === undefined) return null;
+    const parent = parentOf(issue);
+    if (!parent || parent.error) {
+      return { parent: issue.parent, error: parent?.error ?? "it was not read" };
+    }
+    const isSpec =
+      (parent.labels ?? []).includes(SPEC_LABEL) || claimsOf(parent, ctx.engine).length === 0;
+    return isSpec ? { parent: issue.parent, marked: false } : null;
+  };
+  const parentUnreadable = (issue, { parent, error }) => ({
+    type: "notice",
+    issue: issue.number,
+    code: "spec-parent-unreadable",
+    message: `Its parent #${parent} could not be read (${error}), so the Factory cannot tell whether it is a sub-issue of a spec: left as it is this sweep.`,
+  });
   /** Whether `parent` is still splitting: read in `queued` or `planning`, with a plan that splits. */
   const stillSplitting = (parent) => {
     const raw = readByNumber.get(parent);
@@ -1034,7 +1060,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     });
     return out;
   };
-  /** The Decision Request that stops a child whose plan splits, posted once per plan. */
+  /** The Decision Request that stops a sub-issue whose plan splits, posted once per plan. */
   const splitTooDeepActions = (issue, plan, child, attempt) => {
     const asked = (issue.comments ?? []).some(
       (c) =>
@@ -1055,10 +1081,72 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
                 count: plan.split.length,
                 attempt,
                 parent: child.parent,
+                marked: child.marked,
               }),
             ),
           },
         ];
+  };
+
+  /**
+   * The actions that hold a sub-issue marked as a spec in needs-decision, with no state or in
+   * `queued`. It is asked once: after the answer it is planned as any task. A request whose
+   * label never landed only gets the label.
+   */
+  const nestedSpecActions = (issue, child, claims) => {
+    const queued = stateOf(issue) === "queued";
+    const request = (issue.comments ?? []).find(
+      (c) =>
+        isEngine(c.author) &&
+        parseDecisionRequest(c.body) !== null &&
+        String(c.body).includes(`## Decision Request: ${NESTED_SPEC_TITLE}`),
+    );
+    const landed =
+      request &&
+      (!Array.isArray(issue.timeline) ||
+        issue.timeline.some(
+          (e) =>
+            e.kind === "labeled" &&
+            e.label === stateLabel("needs-decision") &&
+            Date.parse(e.at) >= Date.parse(request.createdAt),
+        ));
+    if (landed) return [];
+    const out = claims
+      .filter((c) => isUnreleased(c) && !c.voided)
+      .flatMap((c) => cancelAndRelease(issue, c, "question"));
+    if (!request) {
+      out.push({
+        type: "post-decision-request",
+        issue: issue.number,
+        body: renderDecisionRequest(
+          splitTooDeepRequest({
+            issue: issue.number,
+            plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
+            attempt: 1,
+            parent: child.parent,
+            marked: child.marked,
+            spec: true,
+          }),
+        ),
+      });
+    }
+    out.push(
+      queued
+        ? {
+            type: "set-state",
+            issue: issue.number,
+            from: "queued",
+            to: "needs-decision",
+            reason: "nested-spec",
+          }
+        : {
+            type: "add-label",
+            issue: issue.number,
+            label: stateLabel("needs-decision"),
+            reason: "nested-spec",
+          },
+    );
+    return out;
   };
 
   const canResolve = runsResolve(ctx.engine);
@@ -1184,7 +1272,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   }
 
   const enteredSpecs = [];
-  for (const spec of specIssues.filter(isMarkedSpec)) tendSpec(spec);
+  for (const spec of specIssues.filter((i) => (i.labels ?? []).includes(SPEC_LABEL))) {
+    const child = subIssueOf(spec);
+    if (child) holdNestedSpec(spec, child);
+    else if (isMarkedSpec(spec)) tendSpec(spec);
+  }
 
   for (const rawIssue of issues) {
     // Evidence last edited by someone other than its writer is void.
@@ -1212,6 +1304,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     });
     actions.push(...reconciled.actions);
     if (reconciled.stop) continue;
+    const nested = labels.includes(SPEC_LABEL) ? subIssueOf(issue) : null;
     if (labels.includes(SPEC_LABEL)) {
       actions.push({
         type: "notice",
@@ -1219,7 +1312,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         code: SPEC_ON_TASK_REASON,
         message: SPEC_ON_TASK_MESSAGE,
       });
-      if (!saidSpecOnTask(issue.comments, isEngine)) {
+      // The note says how to make the task a spec, which a sub-issue can never be.
+      if (!nested && !saidSpecOnTask(issue.comments, isEngine)) {
         actions.push({ type: "comment", issue: issue.number, body: renderSpecOnTaskNote() });
       }
     }
@@ -1602,9 +1696,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             continue;
           }
           if (split?.length) {
-            const child = childOf(issue);
+            const child = subIssueOf(issue);
+            if (child?.error) {
+              actions.push(parentUnreadable(issue, child));
+              continue;
+            }
             if (child) {
-              // One level only: a child whose own plan splits waits for a person.
+              // One level only: a sub-issue whose own plan splits waits for a person.
               actions.push(
                 ...splitTooDeepActions(issue, { n: plan.n, split }, child, current.attempt),
               );
@@ -2596,6 +2694,18 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
 
     if (state !== "queued") continue;
 
+    if (nested?.error) {
+      actions.push(parentUnreadable(issue, nested));
+      continue;
+    }
+    if (nested) {
+      const held = nestedSpecActions(issue, nested, live);
+      if (held.length) {
+        actions.push(...held);
+        continue;
+      }
+    }
+
     if (!labels.includes(READY_LABEL)) {
       // A live Claim on an issue that will not run is released, never left to hold a slot.
       for (const claim of live) {
@@ -2730,11 +2840,15 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           reason: "stopped",
         });
       }
-      // An approved plan that splits is not built: it is split (a child's, stopped).
+      // An approved plan that splits is not built: it is split (a sub-issue's, stopped).
       const approvedPlan = latestPlan(issue.comments, isEngine);
       const split = checkPlanHeader(approvedPlan.data, { trusted: true }).header.split;
       if (split?.length) {
-        const child = childOf(issue);
+        const child = subIssueOf(issue);
+        if (child?.error) {
+          actions.push(parentUnreadable(issue, child));
+          continue;
+        }
         if (child) {
           actions.push(
             ...splitTooDeepActions(
@@ -2859,6 +2973,40 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   }
 
   /**
+   * A sub-issue marked as a spec that the rules for tasks skip: one with no state, or a queued
+   * one with sub-issues of its own. It is never entered.
+   */
+  function holdNestedSpec(raw, child) {
+    const issue = applyVoid(raw, isEngine);
+    if (stateLabels(issue).length && stateOf(issue) !== "queued") return;
+    const claims = claimsOf(issue, ctx.engine);
+    const reconciled = reconcileIssue({
+      issue,
+      claims,
+      evidence: evidenceOf({
+        issue,
+        rawComments: raw.comments,
+        claims,
+        statuses: read.statuses,
+        isEngine,
+        nowMs,
+      }),
+      isEngine,
+      writers: read.writers,
+      specEntered: queuedByEntry(issue, { parent: parentOf(issue), isEngine }),
+    });
+    actions.push(...reconciled.actions);
+    const labels = issue.labels ?? [];
+    if (reconciled.stop || issue.state === "CLOSED" || labels.includes(PAUSED_LABEL)) return;
+    if (child.error) {
+      actions.push(parentUnreadable(issue, child));
+      return;
+    }
+    const open = claims.filter((c) => !reconciled.released.includes(c.commentId));
+    actions.push(...nestedSpecActions(issue, child, open));
+  }
+
+  /**
    * A marked spec, read with its sub-issues, is entered once or, once entered, kept for the
    * close-out, which follows every gate decision of this sweep.
    */
@@ -2912,7 +3060,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       actions.push(...cancelAndRelease(spec, claim, "stopped"));
     }
     const open = (info.children ?? []).filter((c) => c.state !== "CLOSED");
-    const queue = open.filter((c) => stateLabels(c).length === 0).map((c) => c.number);
+    // A sub-issue marked as a spec itself is asked about, not queued.
+    const queue = open
+      .filter((c) => stateLabels(c).length === 0 && !(c.labels ?? []).includes(SPEC_LABEL))
+      .map((c) => c.number);
     const earlier = open
       .map((c) => readByNumber.get(c.number))
       .filter((c) => c && engineQueued(c, isEngine))

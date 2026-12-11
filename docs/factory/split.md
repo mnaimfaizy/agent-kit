@@ -1,6 +1,6 @@
 # A plan that splits
 
-A big issue becomes a set of queued sub-issues. The planner's [Plan header](plan.md) may carry `split`, a list of entries `{ title, summary, allowed_paths, blocked_by }`. When the plan is valid and nothing in it waits for a person, the [sweep](dispatcher.md) splits the task instead of building it, closes it once every child is merged, and goes one level deep only. A parent a person wrote and marked `factory:spec` is [entered](#entering-a-spec-that-has-sub-issues) as it is, and [closes](#a-spec-closes) by its sub-issues.
+A big issue becomes a set of queued sub-issues. The planner's [Plan header](plan.md) may carry `split`, a list of entries `{ title, summary, allowed_paths, blocked_by }`. When the plan is valid and nothing in it waits for a person, the [sweep](dispatcher.md) splits the task instead of building it, closes it once every child is merged, and goes [one level deep only](#one-level-only). A parent a person wrote and marked `factory:spec` is [entered](#entering-a-spec-that-has-sub-issues) as it is, and [closes](#a-spec-closes) by its sub-issues.
 
 ## Entering a spec that has sub-issues
 
@@ -8,7 +8,7 @@ A parent that already has sub-issues, written with `/to-spec` and `/to-tickets` 
 
 On the next sweep:
 
-1. Every open sub-issue with no Factory state gets `factory:queued`. A closed sub-issue, and one that already has a state, are left as they are.
+1. Every open sub-issue with no Factory state gets `factory:queued`. A closed sub-issue, and one that already has a state, are left as they are. One that carries `factory:spec` itself is not queued: it is [held to one level](#one-level-only).
 2. One comment on the parent lists the sub-issues it queued (the list is empty when none was left to queue):
 
 ```
@@ -23,7 +23,7 @@ From there each sub-issue is an ordinary task: it is planned, built, reviewed an
 - **A sweep that stopped half way** has posted no list, so the next one queues the sub-issues still without a state and lists them with those already queued.
 - **A former task.** A Claim left by a task that was withdrawn while a Stage ran is cancelled and released `stopped` when the issue is entered as a spec.
 - **Controls.** A paused parent (`factory:paused`) and a [Kill switch](pause.md) that is off enter nothing. Parents whose sub-issues cannot be read (more than 100, or a failed read) are not entered that sweep (`spec-unreadable` notice).
-- **On a task.** `factory:spec` on an issue that has a Factory state changes nothing: the task goes on, the sweep says `spec-label-on-task` in its log each time, and one comment on the issue says it once (`reason=spec-label-on-task`). The label takes effect once the task has no state.
+- **On a task.** `factory:spec` on an issue that has a Factory state changes nothing: the task goes on, the sweep says `spec-label-on-task` in its log each time, and one comment on the issue says it once (`reason=spec-label-on-task`). The label takes effect once the task has no state. On a sub-issue of a spec it never takes effect ([one level only](#one-level-only)), and no comment is posted.
 - **No sub-issues.** A marked issue with none is left alone.
 
 ## A spec closes
@@ -83,7 +83,22 @@ A child body is only a summary, so it usually lists no acceptance criteria. The 
 
 ## One level only
 
-A child whose own plan splits is **not** split again. Its plan stops the child in `factory:needs-decision` with one Decision Request (kind `questions`, title "plan N splits again, and a split goes one level only"), the Claim released `question`. A person answers it and sets `factory:queued` again: the plan Stage runs again with the answer in its brief, and that plan is not read as approved. A child is recognised by its marker; a person who adds the marker to an issue can only make a split stop there.
+Sub-issues go one level deep, whoever wrote them. An issue is a sub-issue here when:
+
+- its body carries the `split-child` marker, so the Factory made it (a person who adds the marker to an issue can only make a split stop there); or
+- it is a native sub-issue of a [spec issue](slots.md#a-spec-issue-is-never-a-task): its parent carries `factory:spec`, or the engine has written no Claim on its parent. A sub-issue of a parent that is a task of its own is not held.
+
+Such a sub-issue stops in `factory:needs-decision` with one Decision Request (kind `questions`) in two cases:
+
+| Case                      | Request title                                               | Claim               |
+| ------------------------- | ----------------------------------------------------------- | ------------------- |
+| Its own plan splits       | "plan N splits again, and a split goes one level only"      | released `question` |
+| It carries `factory:spec` | "this sub-issue is a spec, and a split goes one level only" | none is written     |
+
+A person answers it and sets `factory:queued` again: the plan Stage runs with the answer in its brief, and an earlier plan is not read as approved. To fix a nested spec, edit the breakdown: remove `factory:spec`, or move the pieces up to the parent spec and withdraw the sub-issue.
+
+- **Marked as a spec.** It is never entered: its parent's entry does not queue it, and nothing under it is queued. It is asked when it has no state or is `queued`; a task already running goes on, and is asked if it returns to `queued`. It is asked once: re-queued with the label still on, it is planned as a task (`spec-label-on-task` in the log). If it has sub-issues of its own it stays a spec issue, so it is planned only after those are moved away.
+- **A parent that cannot be read** leaves the sub-issue as it is that sweep (`spec-parent-unreadable` notice): it is not split, asked or entered.
 
 ## The parent closes
 

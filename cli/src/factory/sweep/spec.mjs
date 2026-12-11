@@ -3,12 +3,14 @@
 //
 // See ADR 0056.
 
+import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { stateMoves } from "../labels/timeline.mjs";
 import { applyVoid, editedByOther } from "../labels/voided.mjs";
+import { latestPlan } from "../plan/comment.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { hasNote, noteMarker } from "./markers.mjs";
-import { parseSplitComment } from "./split.mjs";
+import { parseChildMarker, parseSplitComment } from "./split.mjs";
 import { PAUSED_LABEL, SPEC_LABEL, stateLabel, stateOfLabel } from "./states.mjs";
 
 const SPEC_ENTERED_RE = new RegExp(
@@ -68,6 +70,20 @@ export const isTendedSpec = (issue) =>
   issue.state !== "CLOSED" &&
   !issue.labels.includes(PAUSED_LABEL) &&
   (issue.subIssueCount ?? 0) > 0;
+
+/**
+ * Whether the sweep must know if a sub-issue's parent is a Spec issue: the sub-issue is
+ * marked as a spec itself, or a plan of it splits. One with the child marker needs no read.
+ */
+export function needsSpecParent(issue, isEngine) {
+  if (issue.parent === undefined || parseChildMarker(issue.body)) return false;
+  const labels = issue.labels ?? [];
+  if (labels.includes(SPEC_LABEL)) return true;
+  if (!["planning", "queued"].some((s) => labels.includes(stateLabel(s)))) return false;
+  const plan = latestPlan(applyVoid(issue, isEngine).comments, isEngine);
+  const checked = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+  return Boolean(checked?.ok && checked.header.split?.length);
+}
 
 /**
  * The engine's own `factory:queued` on a sub-issue, not yet taken as a move: the move,

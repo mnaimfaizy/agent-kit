@@ -17,6 +17,7 @@ import { moverLogins } from "../labels/timeline.mjs";
 import { renderVoidedClaim } from "./markers.mjs";
 import {
   isTendedSpec,
+  needsSpecParent,
   engineQueued,
   queuedByEntry,
   renderSpecEnteredComment,
@@ -240,7 +241,8 @@ function apply(action, { tracker, engine, clock, log }) {
     case "remove-label":
       return tracker.removeLabel(action.issue, action.label);
     case "add-label":
-      // The engine's one label (#687): `factory:paused`, on a refusal check as its evidence.
+      // A label the engine adds with its evidence beside it: `factory:paused` on a refusal check,
+      // `factory:needs-decision` on a sub-issue with no state, after its Decision Request.
       return tracker.revertLabels(action.issue, { add: [action.label], remove: [] });
     case "set-state":
       return tracker.setState(action.issue, action.from, action.to);
@@ -444,8 +446,9 @@ function attachSplitParents(read, tracker, log) {
 
 /**
  * The parents a spec is judged by (`read.specParents`): each open marked spec with sub-issues, to
- * enter or close it, and the parent of a sub-issue the engine queued that no earlier sweep has
- * taken as an entry. A failed read is carried as `{ error }`.
+ * enter or close it; the parent of a sub-issue the engine queued that no earlier sweep has
+ * taken as an entry; and the parent of a sub-issue that may have to be held to one level. A
+ * failed read is carried as `{ error }`.
  */
 function attachSpecParents(read, tracker, engine, log) {
   if (typeof tracker.readSplitParent !== "function") return;
@@ -459,7 +462,10 @@ function attachSpecParents(read, tracker, engine, log) {
       (i) => engineQueued(i, isEngine) && !numbers.has(i.parent) && !queuedByEntry(i, { isEngine }),
     )
     .map((i) => i.parent);
-  for (const parent of [...new Set([...specs, ...asked])].sort((a, b) => a - b)) {
+  const nested = issues
+    .filter((i) => needsSpecParent(i, isEngine) && !numbers.has(i.parent))
+    .map((i) => i.parent);
+  for (const parent of [...new Set([...specs, ...asked, ...nested])].sort((a, b) => a - b)) {
     read.specParents ??= {};
     try {
       read.specParents[parent] = tracker.readSplitParent(parent);
