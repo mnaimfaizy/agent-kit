@@ -165,7 +165,6 @@ function readBytes(path) {
 const PARENT_QUERY =
   "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { parent { number title body labels(first: 50) { nodes { name } } comments(last: 100) { nodes { author { login } body } } } } } }";
 
-/** The task's parent when it is a Spec issue (marked `factory:spec`, or never claimed), or null. */
 function readParentSpec(ctx) {
   const [owner, name] = ctx.repo.split("/");
   const read = ctx.gh([
@@ -196,7 +195,7 @@ function readParentSpec(ctx) {
   return claimsOf({ comments }, engine).length === 0 ? parent : null;
 }
 
-/** The same block as agent-plan-reusable.yml. Every `<` of the spec is escaped, so it cannot close its block or pose as a marker. */
+// Keep the same as the block agent-plan-reusable.yml writes.
 function specContextLines(issue, spec) {
   if (!spec) return [];
   return [

@@ -237,6 +237,19 @@ def test_a_marked_parent_or_one_only_others_claimed_is_a_spec_issue() -> None:
     assert "<untrusted_spec_context>" in run_brief("true", parent=forged)
 
 
+def test_only_a_marker_the_sweep_reads_as_a_claim_makes_the_parent_a_task() -> None:
+    not_claims = (
+        CLAIM.partition(" run=")[0],
+        CLAIM.replace("attempt=1", "attempt=0"),
+        CLAIM.replace("v=1", "v=2"),
+        # Only the first marker of a comment counts, and this one is the other engine's.
+        CLAIM.replace("engine=workflow", "engine=orchestrate") + CLAIM,
+    )
+    for body in not_claims:
+        parent = parent_issue(comments=(("github-actions", body),))
+        assert "<untrusted_spec_context>" in run_brief("true", parent=parent), body
+
+
 def test_a_non_factory_brief_is_byte_for_byte_what_it_was() -> None:
     brief = step(BRIEF)["run"]
     # The answers step sits inside the factory-only branch and nowhere else.
