@@ -20,10 +20,9 @@ import { newestBuildPull } from "../review/command.mjs";
 import { postNote } from "../security/publish.mjs";
 import { renderResolvedNote, renderResolveFailure } from "../sweep/resolve-notes.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
+import { SKILL_FILES } from "../../stage/resolve-skill.mjs";
 import { MAX_REQUEST_PATHS, parseWiderPathsRequest, renderWiderPathsRequest } from "./notes.mjs";
 
-/** The skill's files the Launcher's resolve Stage takes as inputs (cli/src/stage/resolve-conflicts.mjs). */
-const RESOLVE_SKILL_FILES = Object.freeze(["SKILL.md", "RESULT.md", "resolve.mjs", "result.mjs"]);
 /**
  * What a harness loads from a checkout, at any depth, and the Kit's and the repository's
  * own CI code: a resolution changes none of it, as the First-class flow does not. The
@@ -280,7 +279,7 @@ export function runResolvePrepare({ readFile, writeFile, makeDir, args, out, err
   try {
     const paths = resolveLines(readFile(v.paths));
     if (paths.length === 0) throw new Error("the plan's Allowed paths are missing");
-    const files = RESOLVE_SKILL_FILES.map((name) => {
+    const files = SKILL_FILES.map((name) => {
       const data = readFile(`${v["skill-dir"]}/${name}`);
       if (!data) {
         throw new Error(

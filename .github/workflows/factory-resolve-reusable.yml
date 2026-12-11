@@ -215,7 +215,7 @@ jobs:
             echo "::error title=GitHub App missing::The resolve Stage pushes with the Factory's GitHub App: set AGENT_KIT_APP_ID (agent-kit factory setup does). No resolver runs."
           fi
 
-      # The bundle, the skill and the setup always come from the default branch's tip.
+      # The Kit-owned bundle, from the default branch's tip.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -322,7 +322,7 @@ jobs:
           runsc --version | head -n 1
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           # No cache: setup-node turns one on by itself when package.json
@@ -463,11 +463,11 @@ jobs:
     outputs:
       ending: ${{ steps.push.outcome == 'success' && 'ok' || ((steps.check.outputs.ending == 'question' || needs.target.outputs.ending == 'question') && steps.note.outcome == 'success' && 'question') || 'failed' }}
     steps:
-      # The bundle, the skill and the setup always come from the default branch's tip.
+      # The Kit-owned bundle and the skill's result check, from the default branch's
+      # tip. The resolver's commits arrive as objects and stay objects.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-          # Trusted code only: the resolver's commits arrive as objects and stay objects.
           fetch-depth: 0
           persist-credentials: false
 

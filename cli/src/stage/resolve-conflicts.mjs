@@ -20,6 +20,7 @@ import {
   SKIP_PATH,
   WORKSPACE,
 } from "./implement.mjs";
+import { SKILL_FILES } from "./resolve-skill.mjs";
 import { MAX_WORKSPACE_BYTES, WorkspaceError } from "./workspace.mjs";
 
 export {
@@ -33,6 +34,7 @@ export {
   PACK_PATH,
   PROMPT_PATH,
   seedFiles,
+  SKILL_FILES,
   SKIP_PATH,
   WORKSPACE,
 };
@@ -64,8 +66,6 @@ export const WORKTREE = `${MERGE_DIR}/worktree`;
 
 /** The input naming the merge: `{ branch, base, base_sha, paths }`. */
 export const TASK_FILE = "resolve-task.json";
-/** The skill's files the Stage needs as inputs. */
-export const SKILL_FILES = Object.freeze(["SKILL.md", "RESULT.md", "resolve.mjs", "result.mjs"]);
 /** The optional input holding the Caller's checks, run as the resolution's tests. */
 export const VERIFY_FILE = "verify.sh";
 
