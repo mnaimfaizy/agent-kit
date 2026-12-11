@@ -1,9 +1,9 @@
 /**
  * Contract suite for SKILL.md: the Standards pass carries the Docs-impact
- * check (ADR 0010), with the Docs map lookup and the fallback search, and the
- * Comments check. Both stay generic, so a Consumer who copies the folder gets
- * them with no setup. It reads only SKILL.md: Consumers copy this folder
- * verbatim.
+ * check, with the Docs map lookup and the fallback search, and the Comments
+ * check. Both stay generic, so a Consumer who copies the folder gets them with
+ * no setup. It reads only SKILL.md: Consumers copy this folder verbatim.
+ * See ADR 0010.
  */
 
 import assert from "node:assert/strict";
