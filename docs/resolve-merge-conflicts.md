@@ -26,7 +26,7 @@ A branch that merges cleanly has nothing to resolve, and the skill says so. If t
 
 ## For a host that runs it
 
-The result is a versioned JSON file with a fixed schema, and a script renders the pull request comment from it, marked `<!-- agent-kit:conflict-resolution v=1 result=... -->`. Both are defined in [`RESULT.md`](../skills/resolve-merge-conflicts/RESULT.md). A host runs the skill [unattended](../skills/resolve-merge-conflicts/SKILL.md#run-unattended), treats the file as an unverified claim, and does any pushing and commenting itself. No flow in the kit calls it yet.
+The result is a versioned JSON file with a fixed schema, and a script renders the pull request comment from it, marked `<!-- agent-kit:conflict-resolution v=1 result=... -->`. Both are defined in [`RESULT.md`](../skills/resolve-merge-conflicts/RESULT.md). A host runs the skill [unattended](../skills/resolve-merge-conflicts/SKILL.md#run-unattended), treats the file as an unverified claim, and does any pushing and commenting itself. The kit's hosts are the [`agent:resolve-conflicts` flow](resolve-conflicts.md), which a label on a pull request starts, the Factory's [resolve Stage](factory/resolve.md), and an [`orchestrate`](orchestrate.md) Delegation that has to merge the default branch into its branch.
 
 ## Why a merge commit
 

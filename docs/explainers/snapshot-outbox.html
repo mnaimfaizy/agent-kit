@@ -1733,7 +1733,7 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
           <p class="settles">Settles: how fresh is what the Chief of Staff reads?</p>
           <ul>
             <li>The engine's sweep (the Dispatcher's poll) runs every 60 s by default, and every 30 s at the least. It does not drive the Snapshot. <p class="refs">Refs: <code>cli/src/factory/run/command.mjs:49-50</code></p></li>
-            <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:39</code>, <code>cli/src/factory/build/factory.mjs:461-468</code>, <code>cli/src/factory/run/pipelines.mjs:901-906</code></p></li>
+            <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:39</code>, <code>cli/src/factory/build/factory.mjs:461-468</code>, <code>cli/src/factory/run/pipelines.mjs:902-907</code></p></li>
             <li><code>snapshot.json</code>'s <code>sweep.number</code> counts Snapshot writes: the first before the launch, then one after each build pump. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:164-194</code>, <code>cli/src/factory/build/factory.mjs:422</code></p></li>
             <li>Each write re-reads the pull request, its checks and its threads; the issue, the plan, the base and the findings are read once, when the Stage starts. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:129-136</code>, <code>cli/src/factory/build/factory.mjs:164-194</code></p></li>
             <li>The live link pump: every 2 s it copies a changed Snapshot in and stable Outbox files out. <p class="refs">Refs: <code>cli/src/stage/build.mjs:46</code>, <code>cli/src/stage/factory-live.mjs:236-249</code></p></li>
@@ -4269,7 +4269,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "start": "export const DEFAULT_POLL_MS = 60_000;",
    "end": "export const MIN_POLL_MS = 30_000;"
   },
-  "cli/src/factory/run/pipelines.mjs:901-906": {
+  "cli/src/factory/run/pipelines.mjs:902-907": {
    "file": "cli/src/factory/run/pipelines.mjs",
    "start": "build: createFactoryBuild({",
    "end": "}),"

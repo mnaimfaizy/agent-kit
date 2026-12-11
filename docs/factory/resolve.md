@@ -2,7 +2,7 @@
 
 The resolve Stage runs one **Conflict resolution**: it merges the base into a task's pull request when GitHub says the two conflict, in `factory:resolving`, and the new head is judged again from `factory:checking`. It is on by default, with no setting to turn it on. The design is [spec #824](https://github.com/mnaimfaizy/agent-kit/issues/824); vocabulary is the Factory section of the [glossary](../../GLOSSARY.md). The resolving itself is the [`resolve-merge-conflicts`](../../skills/resolve-merge-conflicts/SKILL.md) skill, the same one a person runs.
 
-It runs on the Workflow engine. The Orchestrate engine does not run it yet: there a conflicted task is noted and held until a person merges the base in ([the Dispatcher](dispatcher.md#a-conflicted-pull-request-head)).
+It runs on both engines: on the Workflow engine in the `factory-resolve` workflow, and on the [Orchestrate engine](engine.md) in its own process, with the same trusted steps. What starts it is the sweep both share ([the Dispatcher](dispatcher.md#a-conflicted-pull-request-head)).
 
 ## When it starts
 
@@ -12,13 +12,13 @@ It runs on the Workflow engine. The Orchestrate engine does not run it yet: ther
 | `factory:checking`       | the same, and no Stage check on the head has failed                 | The same. A failed check still sends the task back to building.                                                                    |
 | `factory:ready-to-merge` | [the merge gate](merge-gate.md#a-conflicted-head) decides `resolve` | The same. The gate does not when something else holds the head that a resolution cannot change.                                    |
 
-`mergeable: null` (GitHub is still working it out) starts nothing. A task that has already used `max_attempts` goes to `factory:needs-decision` with a Decision Request instead.
+`mergeable: null` (GitHub is still working it out) starts nothing. A task that has already used `max_attempts`, or has had [`max_resolutions`](limits.md#max_resolutions) successful resolutions, goes to `factory:needs-decision` with a Decision Request instead.
 
 A `resolve` Claim holds a [Slot](slots.md). It needs one free when the task comes from `factory:ready-to-merge`, which holds none; from the other two it keeps the Slot the task has. It is [reserved against the Daily cap](budget.md) like any Stage, and a cap that does not fit makes the task wait where it is. `factory:paused` and the [Kill switch](pause.md) start nothing, and a pause cancels a running resolve Stage.
 
 ## The run
 
-The `factory-resolve` Caller wraps `factory-resolve-reusable.yml` (three jobs), then releases the Claim and writes the [Run Record](records.md).
+On the Workflow engine the `factory-resolve` Caller wraps `factory-resolve-reusable.yml` (three jobs), then releases the Claim and writes the [Run Record](records.md). The Orchestrate engine runs the same three steps in order ([the engine](engine.md)): it reads the settings from its environment, puts what the sandbox left through its [Outbox](orchestrate.md#the-resolve-stages-snapshot-and-outbox), and pushes with its own token.
 
 1. **`target`** first checks the harness, model, effort and model secret: a harness the Stage is not wired for is [refused](pause.md#a-stage-refused-before-it-starts) before anything else runs. It then finds the task's open pull request, the base branch's tip, and the **Allowed paths** of the issue's newest valid plan comment, and reads `limits.resolve`.
 2. **`resolve`** runs the agent through [the Launcher's resolve Stage](../resolve-conflicts.md#the-resolver-through-the-launcher) (`agent-kit stage resolve`) in a sandbox with no GitHub credential. The sandbox holds both sides back to where they parted, and the merge is started, held to the Allowed paths, before the agent runs. The agent settles the conflicts and runs the tests.
@@ -67,23 +67,25 @@ Every failure is **one failed [Attempt](attempts.md)**, counted with the task's 
 
 **The skill must be committed on your default branch** at `skill_dir`. It is a Kit-owned path, so [`init --factory`](setup.md#agent-kit-init---factory) copies it there with the rest. Without it every run fails.
 
-The push uses the Factory's [GitHub App](setup.md), as the build's does. The Caller is `.github/workflows/factory-resolve.yml`, which `init --factory` writes and [`doctor`](doctor.md) expects.
+On the Workflow engine the push uses the Factory's [GitHub App](setup.md), as the build's does. The Caller is `.github/workflows/factory-resolve.yml`, which `init --factory` writes and [`doctor`](doctor.md) expects.
+
+**On the Orchestrate engine** `limits.resolve`, and the harness, model and effort variables read from the engine's environment, are the same. The skill is always the default branch's `.agents/skills/resolve-merge-conflicts`, and there is no `skill_dir`, `test_command` or setup setting: the resolver takes the repository's own test command.
 
 ## Known limits
 
 - The Claim's release comment of a run that asked a person gives the outcome of a run that pushed nothing. The sweep counts no Attempt for it.
-- [`doctor`](doctor.md) and `factory setup`'s "still to set" list do not check this Stage's model secret. A missing one pauses the first task that needs it.
 - A task has at most [`max_resolutions`](limits.md#max_resolutions) successful resolutions (default 3). Its next conflict starts no resolve Stage and [asks a person](decisions.md#the-resolutions-request). Resolutions that fail are bounded by `max_attempts`.
 - A merge that brings in changes under `.github/workflows/` may be refused by GitHub, because the App's token has no `workflows` permission. That is a failed Attempt, and a person merges the base in.
 - The Caller has not run on GitHub: its contract suite and the trusted steps' tests hold its shape.
 
 ## Where it lives
 
-| Part                             | File                                                                                                                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| When it starts and how it ends   | `cli/src/factory/sweep/sweep-core.mjs`                                                                                                           |
-| The notes the publish job writes | `cli/src/factory/sweep/resolve-notes.mjs`                                                                                                        |
-| The trusted steps                | `cli/src/factory/build/resolve.mjs`                                                                                                              |
-| The reusable                     | `.github/workflows/factory-resolve-reusable.yml`                                                                                                 |
-| The Callers                      | `examples/factory/factory-resolve.yml`, `.github/workflows/factory-resolve.yml`                                                                  |
-| Tests                            | `scripts/factory-resolve-command.test.mjs`, `scripts/factory-resolve-workflow-contract.test.py`, `scripts/fixtures/factory/sweep/resolve-*.json` |
+| Part                             | File                                                                                                                                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| When it starts and how it ends   | `cli/src/factory/sweep/sweep-core.mjs`                                                                                                                                                      |
+| The notes the publish job writes | `cli/src/factory/sweep/resolve-notes.mjs`                                                                                                                                                   |
+| The trusted steps                | `cli/src/factory/build/resolve.mjs`                                                                                                                                                         |
+| The Orchestrate engine's Stage   | `cli/src/factory/engine/resolve.mjs`                                                                                                                                                        |
+| The reusable                     | `.github/workflows/factory-resolve-reusable.yml`                                                                                                                                            |
+| The Callers                      | `examples/factory/factory-resolve.yml`, `.github/workflows/factory-resolve.yml`                                                                                                             |
+| Tests                            | `scripts/factory-resolve-command.test.mjs`, `scripts/factory-engine-resolve.test.mjs`, `scripts/factory-resolve-workflow-contract.test.py`, `scripts/fixtures/factory/sweep/resolve-*.json` |

@@ -617,7 +617,7 @@
     },
     "cli/src/factory/run/command.mjs:216-224": {
       "file": "cli/src/factory/run/command.mjs",
-      "start": "// Each Stage the engine runs on every task (plan, build, review, security) has its harness",
+      "start": "// Each Stage the engine runs an agent in (plan, build, review, security, resolve) has its harness",
       "end": "}"
     },
     "cli/src/factory/run/secrets.mjs:107-133": {

@@ -128,7 +128,7 @@ The check also fails, naming the page, on an unknown fact name, a mistyped marke
 
 ## Dogfood flows
 
-`dogfood-security-audit.yml`, `dogfood-agent-pipeline.yml` and `dogfood-review-response.yml` run this repository's own reusable workflows from the same commit (`uses: ./…`), so changes are exercised before they are tagged. All three stay off until you enable them.
+`dogfood-security-audit.yml`, `dogfood-agent-pipeline.yml`, `dogfood-review-response.yml` and `dogfood-resolve-conflicts.yml` run this repository's own reusable workflows from the same commit (`uses: ./…`), so changes are exercised before they are tagged. All four stay off until you enable them.
 
 One-time setup:
 
@@ -154,6 +154,12 @@ gh label create "agent:address-review" --color FBCA04 --description "Agent-kit: 
 ```
 
 <!-- /generated:trigger-labels -->
+
+Conflict resolution has its own label, and also needs your GitHub App (the variable `AGENT_KIT_APP_ID` and the secret `AGENT_KIT_APP_PRIVATE_KEY`) and `AGENT_KIT_RESOLVE_ENABLED` set to `true`:
+
+```bash
+gh label create "agent:resolve-conflicts" --color D93F0B --description "Agent-kit: resolve this PR's merge conflicts"
+```
 
 The dogfood audit also runs on a pull request when it gets `agent:audit`, a label only this repository uses ([dogfood-security-audit.yml](.github/workflows/dogfood-security-audit.yml)):
 
