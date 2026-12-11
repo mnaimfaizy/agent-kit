@@ -159,7 +159,6 @@ function validate(root) {
   return { config: { exclude, ledger, rules: { builtin, custom } }, problems };
 }
 
-/** `*` and `?` stay within a folder; `**` crosses folders. */
 function globRegex(glob) {
   const source = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
     if (token === "**/") return "(?:.*/)?";
