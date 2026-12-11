@@ -105,6 +105,37 @@ describe("one ticket per area", () => {
     assert.match(log, /nothing flagged/);
   });
 
+  it("leaves out the folders the caller says to skip", () => {
+    const files = {
+      "comment-audit.config.yml": CONFIG,
+      "vendored/tool/a.mjs": flagged(),
+      "vendored-not/a.mjs": flagged(),
+    };
+    const { github } = run(files, makeGitHub(), { skip: ["vendored/"] });
+    assert.deepEqual(github.titles(), ["Comment audit: vendored-not"]);
+  });
+
+  it("ranks by flagged lines, counting a line once and no candidate", () => {
+    const config = [
+      "rules:",
+      "  references:",
+      "    severity: fail",
+      "  history:",
+      "    severity: fail",
+      "  restates-name:",
+      "    severity: warn",
+      "",
+    ].join("\n");
+    const { github } = run({
+      "comment-audit.config.yml": config,
+      // One line that two rules flag.
+      "a/x.mjs": "x();\n// previously #7\n",
+      "b/x.mjs": flagged(2),
+      "c/x.mjs": "// load user\nfunction loadUser() {}\n".repeat(5),
+    });
+    assert.deepEqual(github.titles(), ["Comment audit: b", "Comment audit: a", "Comment audit: c"]);
+  });
+
   it("leaves out excluded files", () => {
     const { github } = run({
       "comment-audit.config.yml": `exclude:\n  - gen/**\n${CONFIG}`,
@@ -268,8 +299,9 @@ describe("the ticket body", () => {
 
   it("states the rule, the ledger commands, the allowed path and one pull request", () => {
     assert.match(body, /Reason comment/);
-    assert.match(body, /ledger\.mjs"? add <path>:<line> --reason/);
-    assert.match(body, /ledger\.mjs"? prune/);
+    assert.match(body, /ledger\.mjs' add <path>:<line> --reason/);
+    assert.match(body, /ledger\.mjs' prune/);
+    assert.match(body, /only the rows for the allowed path/i);
     assert.match(body, /Allowed path/);
     assert.match(body, /^src$/m);
     assert.match(body, /one pull request/i);
@@ -277,6 +309,14 @@ describe("the ticket body", () => {
 
   it("holds none of the comment's own text", () => {
     assert.doesNotMatch(body, /octocat|evil\.test/);
+  });
+
+  it("gives the shell a folder name as one literal word", () => {
+    const [issue] = run({
+      "comment-audit.config.yml": CONFIG,
+      "it's $(id)/a.mjs": flagged(),
+    }).github.created();
+    assert.ok(issue.body.includes(`audit.mjs' 'it'\\''s $(id)'\n`), issue.body);
   });
 
   it("keeps a hostile file name inside the code fence", () => {

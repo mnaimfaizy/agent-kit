@@ -3,6 +3,7 @@ and its token can only read the repository and write issues.
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -84,6 +85,18 @@ def test_this_repository_runs_its_own_skill_source() -> None:
     assert caller["uses"] == "./.github/workflows/comment-audit-reusable.yml"
     assert caller["with"]["skill_dir"] == "skills/comment-audit"
     assert (ROOT / caller["with"]["skill_dir"] / "tickets.mjs").is_file()
+
+
+def test_a_consumer_gets_no_ticket_about_a_kit_owned_path() -> None:
+    lines = (ROOT / "kit-owned-paths.txt").read_text(encoding="utf-8").splitlines()
+    entries = [line for line in lines if line and not line.startswith(("#", "format-"))]
+    owned = {line.split(" -> ")[-1] for line in entries}
+    step = filing_step()
+    listed = re.search(r"^ *kit_owned=\(\n(.*?)\n *\)$", step["run"], re.M | re.S)
+    assert listed, "the step lists the Kit-owned paths in kit_owned=( ... )"
+    assert set(listed.group(1).split()) == owned
+    # This repository is their source, so here they are audited.
+    assert step["env"]["KIT_REPOSITORY"] == "${{ github.repository == 'mnaimfaizy/agent-kit' }}"
 
 
 @pytest.mark.parametrize("skill_dir", ["/etc", "../elsewhere", "a/../../b", "-r", ""])

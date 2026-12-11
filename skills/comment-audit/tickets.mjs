@@ -24,6 +24,8 @@ const MAX_LISTING = 50_000;
 const MARKER = /<!-- comment-audit-files:([A-Za-z0-9+/=]+) -->/;
 
 const printable = (text) => text.replace(/\p{Cc}/gu, "?");
+// A ticket's commands get run, and a folder can be named `$(...)`.
+const quoted = (text) => `'${printable(text).replaceAll("'", "'\\''")}'`;
 
 function titleOf(folder, part) {
   const suffix = part ? ` (part ${part})` : "";
@@ -77,9 +79,6 @@ function coveredBy(issue) {
 /**
  * The areas that need a ticket, most flagged lines first. An area is a folder's
  * own files, or a numbered part of them when they pass a cap.
- *
- * @param {ReturnType<typeof detect>} hits
- * @param {{title: string, body: string}[]} open the bot's open issues
  */
 function planAreas(hits, open) {
   const areas = [];
@@ -109,10 +108,12 @@ function planAreas(hits, open) {
     }
   }
   const weight = (area) =>
-    area.files
-      .flatMap((file) => file.hits)
-      .filter((hit) => !hit.candidate)
-      .reduce((sum, hit) => sum + hit.lines.length, 0);
+    new Set(
+      area.files
+        .flatMap((file) => file.hits)
+        .filter((hit) => !hit.candidate)
+        .flatMap((hit) => hit.lines.map((line) => `${hit.path}:${line}`)),
+    ).size;
   return areas.sort((a, b) => weight(b) - weight(a));
 }
 
@@ -171,12 +172,14 @@ function bodyOf(area, { skill, ledger }) {
     "",
     fenced(
       [
-        `node "${skill}/audit.mjs" "${printable(area.folder)}"`,
-        `node "${skill}/ledger.mjs" add <path>:<line> --reason "<why it stays>"`,
-        `node "${skill}/ledger.mjs" prune`,
+        `node ${quoted(`${skill}/audit.mjs`)} ${quoted(area.folder)}`,
+        `node ${quoted(`${skill}/ledger.mjs`)} add <path>:<line> --reason "<why it stays>"`,
+        `node ${quoted(`${skill}/ledger.mjs`)} prune`,
       ].join("\n"),
       "bash",
     ),
+    "",
+    "The first command also reads subfolders. Act on only the rows for the allowed path below.",
     "",
     "## Allowed path",
     "",
@@ -208,16 +211,18 @@ function skillFolder(root) {
  *   gh: (args: string[], stdin?: string) => { status: number | null, stdout: string, stderr: string },
  *   log: (line: string) => void,
  *   triageLabel?: string,
- * }} io
+ *   skip?: string[],
+ * }} io `skip` names folders, each ending in /, that get no ticket
  */
-export function fileTickets({ repoDir, gh, log, triageLabel = "needs-triage" }) {
+export function fileTickets({ repoDir, gh, log, triageLabel = "needs-triage", skip = [] }) {
   if (QUEUEING.includes(triageLabel.toLowerCase()))
     throw new Error(`the triage label is "${triageLabel}", but the audit never queues work`);
   const repo = openRepo(repoDir);
   const { configPath, config, entries } = readSetup(repo);
   if (configPath === null)
     return log("comment-audit: no comment-audit config, so no ticket is filed");
-  const hits = sources(repo, config, repo.tracked()).flatMap(({ path, text }) =>
+  const paths = repo.tracked().filter((path) => !skip.some((folder) => path.startsWith(folder)));
+  const hits = sources(repo, config, paths).flatMap(({ path, text }) =>
     detect(path, text, config.rules, entries),
   );
   if (!hits.length) return log("comment-audit: nothing flagged, so no ticket is filed");
@@ -294,11 +299,13 @@ function main(argv) {
       options: {
         repo: { type: "string", default: "." },
         "needs-triage-label": { type: "string" },
+        skip: { type: "string", multiple: true },
       },
     });
     fileTickets({
       repoDir: values.repo,
       triageLabel: values["needs-triage-label"] || undefined,
+      skip: values.skip,
       gh: (args, input) => spawnSync("gh", args, { input, encoding: "utf8", cwd: values.repo }),
       log: console.log,
     });

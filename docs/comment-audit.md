@@ -45,7 +45,8 @@ It does not quote the comments themselves.
 
 ## Limits and duplicates
 
-- A run opens at most `max_tickets_per_run` issues (default 5), the areas with the most flagged lines first. The rest wait for a later run.
+- A run opens at most `max_tickets_per_run` issues (default 5), the areas with the most flagged lines first, candidates not counted. The rest wait for a later run.
+- The workflow opens no issue about a [Kit-owned path](adopt.md#copy-kit-owned-paths-from-the-same-tag): an upgrade replaces it, so a cleanup there would be lost. The comment gate still reads one, so you may want those paths in your config's `exclude` too.
 - An area with an open issue gets no second one. The run looks at open issues that `github-actions` opened and compares titles exactly. Renaming an issue makes the next run open the area again.
 - Closing an issue does not dismiss its comments. If they are still flagged, a later run opens the area again. To keep a comment, [record it in the ledger](../skills/comment-audit/LEDGER.md); to leave a folder out, add it to the config's `exclude`.
 
