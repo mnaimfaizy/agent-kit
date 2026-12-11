@@ -1307,6 +1307,9 @@ function renderVoidedClaim(claim, reason) {
   return `<!-- factory:claim v=${CLAIM_VERSION} engine=${engine} claim=${nonce} stage=${stage} attempt=${attempt} run=${run} expires=${expires} released=${reason} -->\nFactory claim voided: the comment was edited by someone other than its writer, so it counts as expired.`;
 }
 
+/** The marker of the engine's note that CI failed on a head, posted once per head. */
+const ciFailedMarker = (head) => `<!-- factory:ci-failed${VERSION_TOKEN} head=${head} -->`;
+
 // ---- cli/src/factory/checks/stage-check.mjs
 // The Stage check, shared by every Stage (ADR 0035): a commit status whose
 // context is `factory/<stage>`, written by a trusted step and read back by its
@@ -5555,7 +5558,8 @@ function postSuggestions({ gh, git, repo, pr, head, base, bundle }) {
 
 // ---- cli/src/factory/sweep/resolve-notes.mjs
 // What the resolve Stage's trusted publish job writes on the issue, and what the
-// sweep reads back (#832). Pure. Each comment is written as the engine and tied
+// sweep reads back (#832), with what the sweep and the report make of a task's
+// resolutions (#829). Pure. Each comment is written as the engine and tied
 // to the Claim it answers by its nonce:
 //
 //   <!-- factory:resolved v=1 claim=<nonce> from=<sha> head=<sha> base=<sha> -->
@@ -5594,14 +5598,20 @@ function resolvedNotes(comments, isEngine) {
 
 /**
  * A task's successful resolutions (#829), from its Claims: a resolve Claim released `done`, or
- * one whose pushed head the sweep has not released yet. A failed one is an Attempt, not here.
+ * one that pushed a head and was released for another reason (a pause) before the sweep could
+ * say `done`. One released `failed` or `expired`, or whose head failed CI, is an Attempt.
  */
 function successfulResolutions(claims, comments, isEngine) {
-  const pushed = new Set(resolvedNotes(comments, isEngine).map((r) => r.claim));
+  const pushed = new Map(resolvedNotes(comments, isEngine).map((r) => [r.claim, r.head]));
+  const brokeCI = (head) =>
+    (comments ?? []).some((c) => isEngine(c.author) && c.body.includes(ciFailedMarker(head)));
   return claims.filter(
     (c) =>
       c.stage === "resolve" &&
-      (c.released === "done" || (c.released === undefined && pushed.has(c.claim))),
+      (c.released === "done" ||
+        (pushed.has(c.claim) &&
+          !["failed", "expired"].includes(c.released) &&
+          !brokeCI(pushed.get(c.claim)))),
   );
 }
 
@@ -10025,9 +10035,6 @@ const supersededClosures = (issue, claims, isEngine, newest) => {
     }));
 };
 
-/** The marker of the engine's note that CI failed on a build head (#707). */
-const ciFailedMarker = (head) => `<!-- factory:ci-failed${VERSION_TOKEN} head=${head} -->`;
-
 /** The most failed checks a `ci-failed` note names, and the most text of each name. */
 const CI_FAILED_NAMES = 20;
 const CI_FAILED_NAME_CAP = 100;
@@ -11049,14 +11056,17 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     };
 
     // The successful resolutions that count against `max_resolutions`: those after a restart,
-    // and after the latest `resolutions` request once a person has re-queued the task (it is
-    // queued, the timeline shows it was, or a Claim was written since). Until then the
-    // request is posted and the move to `needs-decision` has not landed.
+    // and after the latest `resolutions` request once a person has re-queued the task: it is
+    // queued, the timeline shows it was, or a plan or resolve Claim was written since, which
+    // a standing request allows only after a re-queue. A check on the head proves nothing.
     const limitRequest = resolutionsRequestOf(issue.comments, isEngine);
     const limitAnswered =
       limitRequest !== null &&
       (state === "queued" ||
-        claims.some((c) => Number(c.commentId) > Number(limitRequest.id)) ||
+        claims.some(
+          (c) =>
+            ["plan", "resolve"].includes(c.stage) && Number(c.commentId) > Number(limitRequest.id),
+        ) ||
         (issue.timeline ?? []).some(
           (e) =>
             e.kind === "labeled" &&
@@ -11071,9 +11081,13 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     };
 
     // `max_resolutions` successful resolutions and the head conflicts again: one Decision
-    // Request, posted once, instead of another resolve Stage.
+    // Request, posted once, instead of another resolve Stage. It is asked again when a
+    // Claim is newer than the unanswered request: only a request newer than every Claim
+    // supports the move to `needs-decision` (labels/evidence.mjs).
     const askAfterResolutions = (pull, used) =>
-      limitRequest !== null && !limitAnswered
+      limitRequest !== null &&
+      !limitAnswered &&
+      claims.every((c) => Number(c.commentId) < Number(limitRequest.id))
         ? []
         : [
             {

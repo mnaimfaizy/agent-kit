@@ -29,7 +29,7 @@ How each Caller gets the flags:
 
 A task in a busy repository can conflict again and again. `max_resolutions` in the factory config on the default branch caps the **successful** resolutions of one task (default 3). A value that is not a whole number of 1 or more keeps the default, and the sweep says why in its log. A failed resolution is an [Attempt](attempts.md), counted against `max_attempts` instead.
 
-The count comes from the tracker: the task's resolve Claims released `done`. Once it reaches the limit, the next conflict starts no resolve Stage. The sweep posts a [Decision Request of kind `resolutions`](decisions.md#the-resolutions-request) and moves the task to `factory:needs-decision`. Answering it and re-queuing the task, or a restart, starts the count again.
+The count comes from the tracker: the task's resolve Claims released `done`, and those a pause released after they had pushed, unless CI failed on that head. Once it reaches the limit, the next conflict starts no resolve Stage. The sweep posts a [Decision Request of kind `resolutions`](decisions.md#the-resolutions-request) and moves the task to `factory:needs-decision`. Answering it and re-queuing the task, or a restart, starts the count again.
 
 ## Task size and the build's cap
 

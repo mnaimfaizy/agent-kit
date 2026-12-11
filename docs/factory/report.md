@@ -46,7 +46,7 @@ How often a task's pull request conflicted with its base: the engine's [conflict
 
 ## Resolutions
 
-How often a conflict was resolved: the successful [resolve Stage](resolve.md) runs of the same terminal tasks, overall and by Risk tier. One is a resolve Claim of the engine's released `done` (its pushed head passed CI), the same count [`max_resolutions`](limits.md#max_resolutions) caps, except that the report counts a task's whole life. A failed, expired or paused run, and one that asked a person, is not counted. The text report prints one line, such as `Resolutions: 2, on 1 of 5 terminal tasks (low 2).`, and `--json` holds the same under `resolutions`, in the shape of `conflicts`.
+How often a conflict was resolved: the successful [resolve Stage](resolve.md) runs of the same terminal tasks, overall and by Risk tier. One is a resolve Claim of the engine's released `done` (its pushed head passed CI), or one a pause released after it pushed a head that CI did not fail. It is the same count [`max_resolutions`](limits.md#max_resolutions) caps, except that the report counts a task's whole life. A failed or expired run, one paused before it pushed, and one that asked a person are not counted. The text report prints one line, such as `Resolutions: 2, on 1 of 5 terminal tasks (low 2).`, and `--json` holds the same under `resolutions`, in the shape of `conflicts`.
 
 ## The gate section (`--gate`)
 

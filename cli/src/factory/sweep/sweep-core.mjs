@@ -222,7 +222,7 @@ import { evidenceOf } from "../labels/evidence.mjs";
 import { reconcileIssue } from "../labels/reconcile.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { applyVoid, editedByOther } from "../labels/voided.mjs";
-import { hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import { ciFailedMarker, hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
@@ -309,9 +309,6 @@ const supersededClosures = (issue, claims, isEngine, newest) => {
         `and is closed by the Factory. Its branch is kept, and a person can reopen it.`,
     }));
 };
-
-/** The marker of the engine's note that CI failed on a build head (#707). */
-const ciFailedMarker = (head) => `<!-- factory:ci-failed${VERSION_TOKEN} head=${head} -->`;
 
 /** The most failed checks a `ci-failed` note names, and the most text of each name. */
 const CI_FAILED_NAMES = 20;
@@ -1334,14 +1331,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     };
 
     // The successful resolutions that count against `max_resolutions`: those after a restart,
-    // and after the latest `resolutions` request once a person has re-queued the task (it is
-    // queued, the timeline shows it was, or a Claim was written since). Until then the
-    // request is posted and the move to `needs-decision` has not landed.
+    // and after the latest `resolutions` request once a person has re-queued the task: it is
+    // queued, the timeline shows it was, or a plan or resolve Claim was written since, which
+    // a standing request allows only after a re-queue. A check on the head proves nothing.
     const limitRequest = resolutionsRequestOf(issue.comments, isEngine);
     const limitAnswered =
       limitRequest !== null &&
       (state === "queued" ||
-        claims.some((c) => Number(c.commentId) > Number(limitRequest.id)) ||
+        claims.some(
+          (c) =>
+            ["plan", "resolve"].includes(c.stage) && Number(c.commentId) > Number(limitRequest.id),
+        ) ||
         (issue.timeline ?? []).some(
           (e) =>
             e.kind === "labeled" &&
@@ -1356,9 +1356,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     };
 
     // `max_resolutions` successful resolutions and the head conflicts again: one Decision
-    // Request, posted once, instead of another resolve Stage.
+    // Request, posted once, instead of another resolve Stage. It is asked again when a
+    // Claim is newer than the unanswered request: only a request newer than every Claim
+    // supports the move to `needs-decision` (labels/evidence.mjs).
     const askAfterResolutions = (pull, used) =>
-      limitRequest !== null && !limitAnswered
+      limitRequest !== null &&
+      !limitAnswered &&
+      claims.every((c) => Number(c.commentId) < Number(limitRequest.id))
         ? []
         : [
             {
