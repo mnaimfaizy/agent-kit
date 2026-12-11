@@ -699,3 +699,25 @@ test("a sub-issue is queued by adding its label alone", () => {
     ["api", "repos/o/r/issues/20/labels", "-X", "POST", "-f", "labels[]=factory:queued"],
   ]);
 });
+
+test("a list older than the comments the sweep reads still says the spec was entered", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  // A sub-issue withdrawn since, on a parent so busy that the read no longer holds the list.
+  tracker.issues.get(20).labels = ["ready-for-agent"];
+  const all = tracker.issues.get(7).comments;
+  const read = tracker.readState;
+  tracker.readState = () => {
+    const state = read();
+    Object.assign(
+      state.issues.find((i) => i.number === 7),
+      { comments: [], commentsTruncated: true },
+    );
+    return state;
+  };
+  tracker.readComments = (n) => (n === 7 ? all : []);
+  sweepOnce(tracker);
+  assert.deepEqual(tracker.issues.get(20).labels, ["ready-for-agent"]);
+  assert.equal(lists(tracker).length, 1);
+});

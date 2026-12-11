@@ -14,9 +14,11 @@ const SPEC_ENTERED_RE = new RegExp(
   `^<!-- factory:note${VERSION_PATTERN} reason=spec-entered children=((?:[0-9]+(?:,[0-9]+)*)?) -->`,
 );
 
-const SPEC_ON_TASK_REASON = "spec-label-on-task";
+export const SPEC_ON_TASK_REASON = "spec-label-on-task";
 
-export const SPEC_ON_TASK_MESSAGE = `${SPEC_LABEL} is ignored while this issue has a Factory state: the task goes on as it was.`;
+const IGNORED = "is ignored while this issue has a Factory state: the task goes on as it was.";
+
+export const SPEC_ON_TASK_MESSAGE = `${SPEC_LABEL} ${IGNORED}`;
 
 const hasState = (labels) => (labels ?? []).some((l) => stateOfLabel(l) !== null);
 
@@ -96,7 +98,7 @@ export function queuedByEntry(issue, { parent, isEngine }) {
 
 /** The note a task carrying `factory:spec` gets, once. */
 export const renderSpecOnTaskNote = () =>
-  `${noteMarker(SPEC_ON_TASK_REASON)}\n\`${SPEC_LABEL}\` is ignored while this issue has a Factory state: the task goes on as it was. To make it a spec, remove its Factory state label first.`;
+  `${noteMarker(SPEC_ON_TASK_REASON)}\n\`${SPEC_LABEL}\` ${IGNORED} To make it a spec, remove its Factory state label first.`;
 
 export const saidSpecOnTask = (comments, isEngine) =>
   (comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, SPEC_ON_TASK_REASON));

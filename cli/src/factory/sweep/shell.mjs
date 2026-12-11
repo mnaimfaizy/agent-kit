@@ -15,7 +15,13 @@ import { attachGateFacts } from "../gate/reads.mjs";
 import { attachTrip } from "../gate/trip-reads.mjs";
 import { moverLogins } from "../labels/timeline.mjs";
 import { renderVoidedClaim } from "./markers.mjs";
-import { awaitsEntry, engineQueued, queuedByEntry, renderSpecEnteredComment } from "./spec.mjs";
+import {
+  awaitsEntry,
+  engineQueued,
+  queuedByEntry,
+  renderSpecEnteredComment,
+  specEntry,
+} from "./spec.mjs";
 import { parseChildMarker, renderCloseComment, renderSplitComment } from "./split.mjs";
 import { stateLabel } from "./states.mjs";
 import { claimsOf, sweep } from "./sweep-core.mjs";
@@ -450,9 +456,19 @@ function attachSpecParents(read, tracker, engine, log) {
       (i) => engineQueued(i, isEngine) && !numbers.has(i.parent) && !queuedByEntry(i, { isEngine }),
     )
     .map((i) => i.parent);
+  const truncated = new Set(issues.filter((i) => i.commentsTruncated).map((i) => i.number));
   for (const parent of [...new Set([...entering, ...asked])].sort((a, b) => a - b)) {
     read.specParents ??= {};
     try {
+      // A busy parent's list can be older than the comments the sweep reads. Left unread,
+      // the spec is not entered a second time.
+      if (
+        entering.includes(parent) &&
+        truncated.has(parent) &&
+        specEntry(tracker.readComments(parent), isEngine)
+      ) {
+        continue;
+      }
       read.specParents[parent] = tracker.readSplitParent(parent);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

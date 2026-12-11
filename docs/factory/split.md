@@ -19,8 +19,9 @@ The Factory took on this spec and queued 3 sub-issues:
 
 From there each sub-issue is an ordinary task: it is planned, built, reviewed and merged on its own, and waits for its native [blockers](slots.md#native-blockers). It is queued with that one label only, so it needs `ready-for-agent` like any other task.
 
-- **Once.** An engine list on the parent that nobody edited says the spec is entered. A sub-issue added afterwards, or withdrawn afterwards, is not queued again: it needs its own Human move.
+- **Once.** An engine list on the parent that nobody edited says the spec is entered; where the parent has more comments than the sweep reads, all of them are read to look for it. A sub-issue added afterwards, or withdrawn afterwards, is not queued again: it needs its own Human move.
 - **A sweep that stopped half way** has posted no list, so the next one queues the sub-issues still without a state and lists them with those already queued.
+- **A former task.** A Claim left by a task that was withdrawn while a Stage ran is cancelled and released `stopped` when the issue is entered as a spec.
 - **Controls.** A paused parent (`factory:paused`) and a [Kill switch](pause.md) that is off enter nothing. Parents whose sub-issues cannot be read (more than 100, or a failed read) are not entered that sweep (`spec-unreadable` notice).
 - **On a task.** `factory:spec` on an issue that has a Factory state changes nothing: the task goes on, the sweep says `spec-label-on-task` in its log each time, and one comment on the issue says it once (`reason=spec-label-on-task`). The label takes effect once the task has no state.
 - **No sub-issues.** A marked issue with none is left alone.

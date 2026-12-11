@@ -30,6 +30,7 @@ import {
 import { taskPathsOverlap } from "./overlap.mjs";
 import {
   SPEC_ON_TASK_MESSAGE,
+  SPEC_ON_TASK_REASON,
   awaitsEntry,
   engineQueued,
   isMarkedSpec,
@@ -905,9 +906,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   const nowMs = toMs(now);
   const actions = [];
 
-  // A spec issue is never a Factory task (#507): one with sub-issues of its own, on
-  // which the engine has written no Claim, is left out of everything below. It holds
-  // no slot, is never claimed or moved, and a Factory label on it gets a notice each sweep.
+  // A spec issue is never a Factory task: a marked one with no state, and one with
+  // sub-issues and no Claim, are left out of everything below. It holds no slot, is
+  // never claimed or moved, and a Factory state on one with sub-issues gets a notice.
   const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
   const specIssues = numbered.filter((i) => isSpecIssue(i, ctx.engine));
   for (const spec of specIssues) {
@@ -1205,7 +1206,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       actions.push({
         type: "notice",
         issue: issue.number,
-        code: "spec-label-on-task",
+        code: SPEC_ON_TASK_REASON,
         message: SPEC_ON_TASK_MESSAGE,
       });
       if (!saidSpecOnTask(issue.comments, isEngine)) {
@@ -2880,6 +2881,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         message: `Its sub-issues could not be read (${info.error}): the spec is not entered this sweep.`,
       });
       return;
+    }
+    // A task withdrawn while a Stage ran left its Claim: entering the issue ends it.
+    for (const claim of claims.filter((c) => isUnreleased(c) && !c.voided)) {
+      actions.push(...cancelAndRelease(spec, claim, "stopped"));
     }
     const open = (info.children ?? []).filter((c) => c.state !== "CLOSED");
     const queue = open.filter((c) => stateLabels(c).length === 0).map((c) => c.number);

@@ -39,7 +39,7 @@ export const HELD_STATES = Object.freeze([
   "ready-to-merge",
 ]);
 
-/** The modifier a person sets to freeze one task. */
+/** The marker a person sets to freeze one task. */
 export const PAUSED_LABEL = "factory:paused";
 /** The marker a person sets on a spec, never a state. */
 export const SPEC_LABEL = "factory:spec";

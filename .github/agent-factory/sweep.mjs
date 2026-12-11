@@ -1116,7 +1116,7 @@ const HELD_STATES = Object.freeze([
   "ready-to-merge",
 ]);
 
-/** The modifier a person sets to freeze one task. */
+/** The marker a person sets to freeze one task. */
 const PAUSED_LABEL = "factory:paused";
 /** The marker a person sets on a spec, never a state. */
 const SPEC_LABEL = "factory:spec";
@@ -8918,7 +8918,9 @@ const SPEC_ENTERED_RE = new RegExp(
 
 const SPEC_ON_TASK_REASON = "spec-label-on-task";
 
-const SPEC_ON_TASK_MESSAGE = `${SPEC_LABEL} is ignored while this issue has a Factory state: the task goes on as it was.`;
+const IGNORED = "is ignored while this issue has a Factory state: the task goes on as it was.";
+
+const SPEC_ON_TASK_MESSAGE = `${SPEC_LABEL} ${IGNORED}`;
 
 const hasState = (labels) => (labels ?? []).some((l) => stateOfLabel(l) !== null);
 
@@ -8998,7 +9000,7 @@ function queuedByEntry(issue, { parent, isEngine }) {
 
 /** The note a task carrying `factory:spec` gets, once. */
 const renderSpecOnTaskNote = () =>
-  `${noteMarker(SPEC_ON_TASK_REASON)}\n\`${SPEC_LABEL}\` is ignored while this issue has a Factory state: the task goes on as it was. To make it a spec, remove its Factory state label first.`;
+  `${noteMarker(SPEC_ON_TASK_REASON)}\n\`${SPEC_LABEL}\` ${IGNORED} To make it a spec, remove its Factory state label first.`;
 
 const saidSpecOnTask = (comments, isEngine) =>
   (comments ?? []).some((c) => isEngine(c.author) && hasNote(c.body, SPEC_ON_TASK_REASON));
@@ -10846,9 +10848,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
   const nowMs = toMs(now);
   const actions = [];
 
-  // A spec issue is never a Factory task (#507): one with sub-issues of its own, on
-  // which the engine has written no Claim, is left out of everything below. It holds
-  // no slot, is never claimed or moved, and a Factory label on it gets a notice each sweep.
+  // A spec issue is never a Factory task: a marked one with no state, and one with
+  // sub-issues and no Claim, are left out of everything below. It holds no slot, is
+  // never claimed or moved, and a Factory state on one with sub-issues gets a notice.
   const numbered = [...(read.issues ?? [])].sort((a, b) => a.number - b.number);
   const specIssues = numbered.filter((i) => isSpecIssue(i, ctx.engine));
   for (const spec of specIssues) {
@@ -11146,7 +11148,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       actions.push({
         type: "notice",
         issue: issue.number,
-        code: "spec-label-on-task",
+        code: SPEC_ON_TASK_REASON,
         message: SPEC_ON_TASK_MESSAGE,
       });
       if (!saidSpecOnTask(issue.comments, isEngine)) {
@@ -12822,6 +12824,10 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       });
       return;
     }
+    // A task withdrawn while a Stage ran left its Claim: entering the issue ends it.
+    for (const claim of claims.filter((c) => isUnreleased(c) && !c.voided)) {
+      actions.push(...cancelAndRelease(spec, claim, "stopped"));
+    }
     const open = (info.children ?? []).filter((c) => c.state !== "CLOSED");
     const queue = open.filter((c) => stateLabels(c).length === 0).map((c) => c.number);
     const earlier = open
@@ -13338,9 +13344,19 @@ function attachSpecParents(read, tracker, engine, log) {
       (i) => engineQueued(i, isEngine) && !numbers.has(i.parent) && !queuedByEntry(i, { isEngine }),
     )
     .map((i) => i.parent);
+  const truncated = new Set(issues.filter((i) => i.commentsTruncated).map((i) => i.number));
   for (const parent of [...new Set([...entering, ...asked])].sort((a, b) => a - b)) {
     read.specParents ??= {};
     try {
+      // A busy parent's list can be older than the comments the sweep reads. Left unread,
+      // the spec is not entered a second time.
+      if (
+        entering.includes(parent) &&
+        truncated.has(parent) &&
+        specEntry(tracker.readComments(parent), isEngine)
+      ) {
+        continue;
+      }
       read.specParents[parent] = tracker.readSplitParent(parent);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
