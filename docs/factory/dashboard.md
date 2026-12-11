@@ -72,13 +72,13 @@ Issue titles come from the tracker and reach the page only as text.
 
 The second panel lists each open [spec](split.md#entering-a-spec-that-has-sub-issues) parent, one row per spec, with how many of its sub-issues are in each state:
 
-| Column  | Counts                                                                                                                                |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Queued  | Open sub-issues in `factory:queued`.                                                                                                  |
-| Running | Open sub-issues in a state that holds a Stage: `planning`, `building`, `reviewing`, `checking` or `resolving`.                        |
-| Merged  | Closed sub-issues that carry `factory:merged`.                                                                                        |
-| Closed  | Closed sub-issues with no merge: withdrawn, or closed by a person. A spec with any of these stays open (`spec-incomplete`).           |
-| Other   | Open sub-issues with no Factory state yet, or between Stages (`planned`, `ready-to-merge`) or waiting on a person (`needs-decision`). |
+| Column  | Counts                                                                                                                                                                |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Queued  | Open sub-issues in `factory:queued`.                                                                                                                                  |
+| Running | Open sub-issues in a state that holds a Stage: `planning`, `building`, `reviewing`, `checking` or `resolving`.                                                        |
+| Merged  | Closed sub-issues that carry `factory:merged`.                                                                                                                        |
+| Closed  | Closed sub-issues with no merge: withdrawn, or closed by a person. A spec stays open (`spec-incomplete`) when one of these carried a Factory state or is on its list. |
+| Other   | Open sub-issues with no Factory state yet, or between Stages (`planned`, `ready-to-merge`) or waiting on a person (`needs-decision`).                                 |
 
 A spec parent is an open issue marked `factory:spec` that holds no Factory state, or one in its [Spec plan](split.md#a-spec-plan) (no sub-issues yet, so every count is 0). A task that merely carries the label is no spec: the sweep leaves it running, so it is not listed. The parents come from the tracker read the other panels hold; the sub-issues are one extra read per spec, the sweep's own `readSplitParent()`, inside the same one-at-a-time poll, and the page only counts what that read says. A spec whose sub-issues cannot be read (more than 100, or a failed read) shows its counts as unknown with the reason on hover, never as zeros, and the other specs still show. With no open spec the panel says so.
 

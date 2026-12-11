@@ -93,7 +93,7 @@ export function parseReadResponse(data) {
                 : {}),
             }
           : {}),
-        // How many sub-issues the issue has: a spec issue has them (#507).
+        // How many sub-issues the issue has: the sweep tells a task from a spec by them.
         ...(node.subIssues ? { subIssueCount: node.subIssues.totalCount ?? 0 } : {}),
         ...(node.parent?.number ? { parent: node.parent.number } : {}),
         commentsTruncated: (node.comments?.totalCount ?? 0) > TRACKER_PAGE,
@@ -603,6 +603,11 @@ export function createGithubTracker({ gh, repo }) {
 
     /** The issue's body and label names. */
     readIssue(issue) {
+      const readLabelEvents = (n) =>
+        (json(["api", `${issuePath(n)}/events?per_page=100`, "--paginate", "--slurp"]) ?? [])
+          .flat()
+          .filter((e) => (e.event === "labeled" || e.event === "unlabeled") && e.label?.name)
+          .map((e) => ({ kind: e.event, label: e.label.name, at: e.created_at }));
       const data = json(["api", issuePath(issue)]);
       return {
         body: data?.body ?? "",
@@ -613,6 +618,10 @@ export function createGithubTracker({ gh, repo }) {
           ? { subIssueCount: data.sub_issues_summary.total }
           : {}),
         hasParent: Boolean(data?.parent_issue_url),
+        // Only a marked issue needs its label events: when a Spec plan is told from a task.
+        ...((data?.labels ?? []).some((l) => (typeof l === "string" ? l : l.name) === SPEC_LABEL)
+          ? { timeline: readLabelEvents(issue) }
+          : {}),
       };
     },
 

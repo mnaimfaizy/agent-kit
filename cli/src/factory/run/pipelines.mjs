@@ -36,7 +36,9 @@ import { runIdOf } from "../records/engine-record.mjs";
 import { runStageLimits, runStageRelease } from "../claims/command.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { LOCAL_ENGINE_NAME } from "../engine/local-engine.mjs";
+import { markedWithNoState } from "../labels/timeline.mjs";
 import { claimsOf } from "../sweep/sweep-core.mjs";
+import { SPEC_LABEL } from "../sweep/states.mjs";
 import {
   runResolveCheck,
   runResolveFailed,
@@ -163,7 +165,7 @@ function readBytes(path) {
 }
 
 const PARENT_QUERY =
-  "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { labels(first: 50) { nodes { name } } subIssues(first: 1) { totalCount } parent { number title body labels(first: 50) { nodes { name } } comments(last: 100) { nodes { author { login } body } } } } } }";
+  "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { labels(first: 50) { nodes { name } } subIssues(first: 1) { totalCount } timelineItems(last: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on LabeledEvent { createdAt label { name } } ... on UnlabeledEvent { createdAt label { name } } } } parent { number title body labels(first: 50) { nodes { name } } comments(last: 100) { nodes { author { login } body } } } } } }";
 
 /**
  * What the plan brief is told beyond the issue: `spec`, the Spec issue this one is a sub-issue of
@@ -190,10 +192,19 @@ function readSpecContext(ctx) {
   }
   const own = JSON.parse(read.stdout)?.data?.repository?.issue;
   const parent = own?.parent;
+  // The sweep's own rule: a label put on a task that already had a state is no Spec plan.
+  const timeline = (own?.timelineItems?.nodes ?? [])
+    .filter((e) => e?.label?.name)
+    .map((e) => ({
+      kind: e.__typename === "UnlabeledEvent" ? "unlabeled" : "labeled",
+      label: e.label.name,
+      at: e.createdAt,
+    }));
   const specPlan =
     !parent &&
     own?.subIssues?.totalCount === 0 &&
-    (own?.labels?.nodes ?? []).some((label) => label.name === "factory:spec");
+    (own?.labels?.nodes ?? []).some((label) => label.name === SPEC_LABEL) &&
+    markedWithNoState(timeline, SPEC_LABEL);
   if (!parent) return { spec: null, specPlan };
   if (parent.labels.nodes.some((label) => label.name === "factory:spec")) {
     return { spec: parent, specPlan: false };

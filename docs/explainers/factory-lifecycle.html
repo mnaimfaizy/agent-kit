@@ -1356,7 +1356,7 @@ comment line in shadow: &quot;Would merge at &lt;sha&gt;.&quot;</pre>
               <div class="detail">
                 <pre>agent-kit factory report [--since 30d] [--json] [--gate]
 reads and never posts: every gh call is a GET or a GraphQL query</pre>
-                <p>The tracker is the source of truth for metrics: the report computes from release comments, gate comments, Stage checks, label events and pull requests, never from the Run Record sink (docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:7, :17). It counts the Claims of both engines: the comment's author, not its engine= field, is what makes a Claim trusted (cli/src/factory/report/facts.mjs:111-122). A live dashboard is researched, not built (docs/research/live-factory-dashboard.md; #704, #705).</p>
+                <p>The tracker is the source of truth for metrics: the report computes from release comments, gate comments, Stage checks, label events and pull requests, never from the Run Record sink (docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:7, :17). It counts the Claims of both engines: the comment's author, not its engine= field, is what makes a Claim trusted (cli/src/factory/report/facts.mjs:111-122). The Factory dashboard shows it live, read-only (docs/factory/dashboard.md).</p>
                 <p class="refs">Refs: <code>cli/src/factory/report/command.mjs:1-3</code>, <code>cli/src/factory/report/command.mjs:17-24</code>, <code>docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:7</code></p>
               </div>
             </li>
@@ -1527,7 +1527,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
           <ul>
             <li>Every other move a person makes to a Factory label is reverted. <p class="refs">Refs: <code>cli/src/factory/labels/moves.mjs:1-2</code></p></li>
             <li>No forward jump is a Human move: a person who wants to merge merges. <p class="refs">Refs: <code>cli/src/factory/labels/moves.mjs:20</code></p></li>
-            <li>The engine itself may add <code>factory:paused</code> when it saw a Stage refused; that add stands, any other add that is not a write user's is reverted, and only a person removes the label. <p class="refs">Refs: <code>cli/src/factory/labels/reconcile.mjs:153-157</code>, <code>cli/src/factory/labels/evidence.mjs:148-181</code></p></li>
+            <li>The engine itself may add <code>factory:paused</code> when it saw a Stage refused, <code>factory:queued</code> on each sub-issue when it enters a spec, and <code>factory:needs-decision</code> on a sub-issue that nests another spec; those adds stand on their evidence, any other add that is not a write user's is reverted, and only a person removes <code>factory:paused</code>. <p class="refs">Refs: <code>cli/src/factory/labels/reconcile.mjs:153-157</code>, <code>cli/src/factory/labels/evidence.mjs:148-181</code></p></li>
             <li>More: <a href="../factory/labels.md">docs/factory/labels.md</a>.</li>
           </ul>
         </div>
@@ -1766,7 +1766,7 @@ agent-kit: budget.daily_tokens 8000000</pre><p class="refs">Refs: <code>cli/src/
             <dd><strong>Human move</strong> <span class="muted">(last move)</span><pre class="shape">one of seven: enter, enter a spec, pause / unpause, needs-decision, answer, restart, withdraw
 every other hand move on a Factory label is reverted
 no forward jump: a person who wants to merge merges
-the engine may itself add factory:paused on a refusal; only a person removes it</pre><p class="refs">Refs: <code>cli/src/factory/labels/moves.mjs:1-20</code>, <code>cli/src/factory/labels/reconcile.mjs:153-157</code></p></dd>
+the engine may itself add factory:paused on a refusal, factory:queued when it enters a spec and factory:needs-decision on a nested spec; only a person removes factory:paused</pre><p class="refs">Refs: <code>cli/src/factory/labels/moves.mjs:1-20</code>, <code>cli/src/factory/labels/reconcile.mjs:153-157</code></p></dd>
             <dt>Pull request <span class="muted">(head commit)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:109</code>, <code>cli/src/factory/checks/stage-check.mjs:8-12</code></p></dd>
             <dd><strong>Build branch</strong> <span class="muted">(branch)</span><pre class="shape">factory/&lt;issue&gt;/attempt-&lt;n&gt;
@@ -2968,7 +2968,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      ],
      "detail": {
       "shape": "agent-kit factory report [--since 30d] [--json] [--gate]\nreads and never posts: every gh call is a GET or a GraphQL query",
-      "note": "The tracker is the source of truth for metrics: the report computes from release comments, gate comments, Stage checks, label events and pull requests, never from the Run Record sink (docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:7, :17). It counts the Claims of both engines: the comment's author, not its engine= field, is what makes a Claim trusted (cli/src/factory/report/facts.mjs:111-122). A live dashboard is researched, not built (docs/research/live-factory-dashboard.md; #704, #705)."
+      "note": "The tracker is the source of truth for metrics: the report computes from release comments, gate comments, Stage checks, label events and pull requests, never from the Run Record sink (docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:7, :17). It counts the Claims of both engines: the comment's author, not its engine= field, is what makes a Claim trusted (cli/src/factory/report/facts.mjs:111-122). The Factory dashboard shows it live, read-only (docs/factory/dashboard.md)."
      }
     },
     {
@@ -3378,7 +3378,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
   },
   "person:move": {
    "title": "Human move",
-   "shape": "one of seven: enter, enter a spec, pause / unpause, needs-decision, answer, restart, withdraw\nevery other hand move on a Factory label is reverted\nno forward jump: a person who wants to merge merges\nthe engine may itself add factory:paused on a refusal; only a person removes it",
+   "shape": "one of seven: enter, enter a spec, pause / unpause, needs-decision, answer, restart, withdraw\nevery other hand move on a Factory label is reverted\nno forward jump: a person who wants to merge merges\nthe engine may itself add factory:paused on a refusal, factory:queued when it enters a spec and factory:needs-decision on a nested spec; only a person removes factory:paused",
    "refs": [
     "cli/src/factory/labels/moves.mjs:1-20",
     "cli/src/factory/labels/reconcile.mjs:153-157"

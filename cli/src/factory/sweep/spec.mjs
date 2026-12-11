@@ -5,7 +5,7 @@
 
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { restartsOf } from "../labels/revert.mjs";
-import { markerMove, stateMoves } from "../labels/timeline.mjs";
+import { markedWithNoState, stateMoves } from "../labels/timeline.mjs";
 import { applyVoid, editedByOther } from "../labels/voided.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
@@ -70,8 +70,9 @@ export function specEntry(comments, isEngine) {
 
 /**
  * Whether an issue is in a Spec plan: it carries `factory:spec` with no sub-issues (or the
- * split of its plan, left half done), is no sub-issue itself, and is in `planning` or `queued`
- * since the label was added. A task a person marked later is left running: the label is ignored.
+ * split of its plan, left half done), is no sub-issue itself, and is in `planning`, `queued` or
+ * `needs-decision` (where its breakdown waits for approval) with the label added while it had no
+ * Factory state. A task a person marked later is left running: the label is ignored.
  */
 export function isSpecPlan(issue, isEngine) {
   const labels = issue.labels ?? [];
@@ -83,14 +84,13 @@ export function isSpecPlan(issue, isEngine) {
     if (!split) return false;
   }
   const states = labels.filter((l) => stateOfLabel(l) !== null);
-  if (states.length !== 1 || !["planning", "queued"].includes(stateOfLabel(states[0]))) {
+  if (
+    states.length !== 1 ||
+    !["planning", "queued", "needs-decision"].includes(stateOfLabel(states[0]))
+  ) {
     return false;
   }
-  const marked = markerMove(issue.timeline, SPEC_LABEL);
-  const moved = stateMoves(issue.timeline).get(states[0]);
-  return (
-    marked?.kind === "labeled" && Boolean(moved) && Date.parse(marked.at) <= Date.parse(moved.at)
-  );
+  return markedWithNoState(issue.timeline, SPEC_LABEL);
 }
 
 /** Whether the sweep starts a Spec plan for this issue: marked, open, running, no sub-issues. */

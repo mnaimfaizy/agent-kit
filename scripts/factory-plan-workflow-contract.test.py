@@ -363,19 +363,24 @@ def test_a_stage_with_no_result_records_one_failed_attempt_only_for_the_factory(
     assert step(PUBLISH, "publish")["if"] == "needs.plan.result == 'success' && needs.plan.outputs.stage_code == '0'"
 
 
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
-    print("factory-plan-workflow-contract tests passed")
+def labeled(label: str, at: str, kind: str = "LabeledEvent") -> dict:
+    return {"__typename": kind, "createdAt": at, "label": {"name": label}}
 
 
-def own_issue(labels: tuple[str, ...] = ("factory:spec",), total: int = 0, parent: dict | None = None) -> str:
-    """GitHub's answer to the brief step's read of issue 7 itself: its labels, sub-issues and parent."""
+def own_issue(
+    labels: tuple[str, ...] = ("factory:spec",),
+    total: int = 0,
+    parent: dict | None = None,
+    timeline: list[dict] | None = None,
+) -> str:
+    """GitHub's answer to the brief step's read of issue 7 itself: its labels, sub-issues, parent and label events."""
+    if timeline is None:
+        timeline = [labeled(n, "2026-12-01T00:00:00Z") for n in labels]
     issue = {
         "labels": {"nodes": [{"name": n} for n in labels]},
         "subIssues": {"totalCount": total},
         "parent": parent,
+        "timelineItems": {"nodes": timeline},
     }
     return json.dumps({"data": {"repository": {"issue": issue}}})
 
@@ -413,3 +418,43 @@ def test_only_a_marked_issue_with_no_sub_issues_and_no_parent_is_briefed_as_a_sp
         ),
     )
     assert SPEC_PLAN_TOLD not in nested and "<untrusted_spec_context>" in nested
+
+
+def test_a_task_labelled_as_a_spec_after_it_had_a_state_is_no_spec_plan() -> None:
+    # The sweep leaves it running as a task, so the brief must not tell the planner to split it.
+    after_state = own_issue(
+        labels=("factory:spec", "factory:planning"),
+        timeline=[
+            labeled("factory:queued", "2026-12-01T00:00:00Z"),
+            labeled("factory:spec", "2026-12-02T00:00:00Z"),
+            labeled("factory:planning", "2026-12-02T01:00:00Z"),
+        ],
+    )
+    assert SPEC_PLAN_TOLD not in run_brief("true", parent=after_state)
+    # Labelled while stateless, then given a state: a Spec plan.
+    before_state = own_issue(
+        labels=("factory:spec", "factory:planning"),
+        timeline=[
+            labeled("factory:spec", "2026-12-02T00:00:00Z"),
+            labeled("factory:planning", "2026-12-02T01:00:00Z"),
+        ],
+    )
+    assert SPEC_PLAN_TOLD in run_brief("true", parent=before_state)
+    # A state removed before the label was added leaves a stateless issue.
+    cleared = own_issue(
+        labels=("factory:spec", "factory:planning"),
+        timeline=[
+            labeled("factory:queued", "2026-12-01T00:00:00Z"),
+            labeled("factory:queued", "2026-12-01T12:00:00Z", "UnlabeledEvent"),
+            labeled("factory:spec", "2026-12-02T00:00:00Z"),
+            labeled("factory:planning", "2026-12-02T01:00:00Z"),
+        ],
+    )
+    assert SPEC_PLAN_TOLD in run_brief("true", parent=cleared)
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    print("factory-plan-workflow-contract tests passed")

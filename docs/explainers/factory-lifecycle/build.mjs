@@ -635,7 +635,7 @@ ${back}`,
           <ul>
             <li>Every other move a person makes to a Factory label is reverted. ${refs([MV + ":1-2"])}</li>
             <li>No forward jump is a Human move: a person who wants to merge merges. ${refs([MV + ":20"])}</li>
-            <li>The engine itself may add ${c("factory:paused")} when it saw a Stage refused; that add stands, any other add that is not a write user's is reverted, and only a person removes the label. ${refs(["cli/src/factory/labels/reconcile.mjs:153-157", "cli/src/factory/labels/evidence.mjs:148-181"])}</li>
+            <li>The engine itself may add ${c("factory:paused")} when it saw a Stage refused, ${c("factory:queued")} on each sub-issue when it enters a spec, and ${c("factory:needs-decision")} on a sub-issue that nests another spec; those adds stand on their evidence, any other add that is not a write user's is reverted, and only a person removes ${c("factory:paused")}. ${refs(["cli/src/factory/labels/reconcile.mjs:153-157", "cli/src/factory/labels/evidence.mjs:148-181"])}</li>
             <li>More: <a href="../factory/labels.md">docs/factory/labels.md</a>.</li>
           </ul>`,
   ),

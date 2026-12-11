@@ -58,6 +58,24 @@ export function markerMove(timeline, label) {
   );
 }
 
+/**
+ * Whether a person's latest add of a marker label came while the issue had no Factory state.
+ * A label put on a task that already had a state is not that: the task goes on as it was.
+ */
+export function markedWithNoState(timeline, label) {
+  const marked = markerMove(timeline, label);
+  if (marked?.kind !== "labeled") return false;
+  const inForce = new Set();
+  for (const event of [...(timeline ?? [])].sort(byTime)) {
+    if (stateOfLabel(event.label) === null || Date.parse(event.at) >= Date.parse(marked.at)) {
+      continue;
+    }
+    if (event.kind === "labeled") inForce.add(event.label);
+    else inForce.delete(event.label);
+  }
+  return inForce.size === 0;
+}
+
 /** The distinct logins of the people whose permission a sweep must read for this issue. */
 export function moverLogins(issue) {
   const logins = new Set();

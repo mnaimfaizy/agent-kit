@@ -1290,6 +1290,33 @@ test("a spec in its Spec plan is listed with no sub-issues yet (#839)", () => {
   assert.equal(spec.subIssues, 0);
 });
 
+test("a Spec plan waiting for approval in needs-decision is still listed (#839)", () => {
+  const waiting = specParent(41, {
+    labels: ["factory:spec", "factory:needs-decision"],
+    subIssueCount: 0,
+    timeline: [
+      { kind: "labeled", label: "factory:spec", actor: "maintainer", at: "2026-12-01T00:00:00Z" },
+      { kind: "labeled", label: "factory:planning", actor: BOT, at: "2026-12-02T09:00:00Z" },
+      { kind: "unlabeled", label: "factory:planning", actor: BOT, at: "2026-12-02T09:30:00Z" },
+      { kind: "labeled", label: "factory:needs-decision", actor: BOT, at: "2026-12-02T09:30:00Z" },
+    ],
+  });
+  const task = specParent(42, {
+    labels: ["factory:spec", "factory:needs-decision"],
+    subIssueCount: 0,
+    timeline: [
+      { kind: "labeled", label: "factory:queued", actor: "maintainer", at: "2026-12-01T00:00:00Z" },
+      { kind: "labeled", label: "factory:spec", actor: "maintainer", at: "2026-12-02T09:00:00Z" },
+      { kind: "labeled", label: "factory:needs-decision", actor: BOT, at: "2026-12-02T09:30:00Z" },
+    ],
+  });
+  assert.deepEqual(
+    specsOf(model(specsTracker([waiting, task], {}))).specs.map((s) => s.issue),
+    [41],
+    "the waiting Spec plan is listed; a task labelled while it had a state is not",
+  );
+});
+
 test("a spec whose sub-issues cannot be read says so, and the rest still shows (#839)", () => {
   const tracker = specsTracker([specParent(20), specParent(21)], {
     20: new Error("#20 has more than 100 sub-issues"),

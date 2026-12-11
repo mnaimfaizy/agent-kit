@@ -43,6 +43,11 @@ function fakeGithub({
   comments = [],
   rules = BLUEPRINT,
   issueFields = {},
+  events = labels.map((name) => ({
+    event: "labeled",
+    label: { name },
+    created_at: "2026-12-01T00:00:00Z",
+  })),
 } = {}) {
   const state = { comments: [...comments], writes: [], nextId: 1000 };
   const gh = (args, input) => {
@@ -87,6 +92,8 @@ function fakeGithub({
     if (joined.endsWith("--jq .default_branch")) return { status: 0, stdout: "main\n", stderr: "" };
     if (joined.includes("/comments"))
       return { status: 0, stdout: JSON.stringify([state.comments]), stderr: "" };
+    if (joined.includes("/issues/7/events"))
+      return { status: 0, stdout: JSON.stringify([events]), stderr: "" };
     if (joined.includes("/issues/7"))
       return {
         status: 0,
@@ -422,6 +429,20 @@ test("a marked issue that has sub-issues or a parent is no Spec plan", () => {
     });
     assert.equal(run(github).outcome, "published", JSON.stringify(over));
   }
+});
+
+test("a task labelled as a spec after it had a state is no Spec plan, as the sweep leaves it running", () => {
+  const github = fakeGithub({
+    ...specIssue({}),
+    labels: ["factory:spec", "factory:planning"],
+    body: "## Acceptance criteria\n- [ ] The page exists\n",
+    events: [
+      { event: "labeled", label: { name: "factory:queued" }, created_at: "2026-12-01T00:00:00Z" },
+      { event: "labeled", label: { name: "factory:spec" }, created_at: "2026-12-02T00:00:00Z" },
+      { event: "labeled", label: { name: "factory:planning" }, created_at: "2026-12-02T01:00:00Z" },
+    ],
+  });
+  assert.equal(run(github).outcome, "published", "it is planned and checked as a task");
 });
 
 test("a marked issue whose sub-issues were not read fails the Attempt instead of passing as a task", () => {

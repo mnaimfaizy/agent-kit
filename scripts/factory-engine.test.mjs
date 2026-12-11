@@ -793,7 +793,16 @@ const SPEC_PLAN_TOLD =
 
 // A `gh` that answers the read of issue 7 itself: its labels, sub-issue count and parent.
 const ghWithOwn =
-  ({ labels = ["factory:spec"], total = 0, parent = null } = {}) =>
+  ({
+    labels = ["factory:spec"],
+    total = 0,
+    parent = null,
+    timeline = labels.map((name) => ({
+      __typename: "LabeledEvent",
+      createdAt: "2026-12-01T00:00:00Z",
+      label: { name },
+    })),
+  } = {}) =>
   (args) => ({
     status: 0,
     stderr: "",
@@ -805,6 +814,7 @@ const ghWithOwn =
                 labels: { nodes: labels.map((name) => ({ name })) },
                 subIssues: { totalCount: total },
                 parent,
+                timelineItems: { nodes: timeline },
               },
             },
           },
@@ -835,6 +845,25 @@ test("an issue with sub-issues, no mark, or a parent is not planned as a Spec pl
   );
   assert.doesNotMatch(nested, /Spec plan/);
   assert.match(nested, /<untrusted_spec_context>/);
+});
+
+test("a task labelled as a spec after it had a state is no Spec plan, as the sweep leaves it running", async () => {
+  const event = (label, createdAt) => ({
+    __typename: "LabeledEvent",
+    createdAt,
+    label: { name: label },
+  });
+  const brief = await planBriefWith(
+    ghWithOwn({
+      labels: ["factory:spec", "factory:planning"],
+      timeline: [
+        event("factory:queued", "2026-12-01T00:00:00Z"),
+        event("factory:spec", "2026-12-02T00:00:00Z"),
+        event("factory:planning", "2026-12-02T01:00:00Z"),
+      ],
+    }),
+  );
+  assert.doesNotMatch(brief, /Spec plan/);
 });
 
 test("a parent that cannot be read starts no plan without its spec", async () => {

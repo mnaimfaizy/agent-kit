@@ -438,6 +438,32 @@ test("cancelling finds no run when none carries the nonce, treats a run that alr
   assert.throws(() => none.cancelStage({ stage: "plan", claim: "a b" }), /not a plain nonce/);
 });
 
+test("a marked issue's read carries its label events, for telling a Spec plan from a task", () => {
+  const gh = (args) =>
+    args.join(" ").includes("/events")
+      ? ok([
+          [
+            {
+              event: "labeled",
+              label: { name: "factory:spec" },
+              created_at: "2026-12-01T00:00:00Z",
+            },
+            {
+              event: "unlabeled",
+              label: { name: "factory:queued" },
+              created_at: "2026-12-02T00:00:00Z",
+            },
+            { event: "assigned", created_at: "2026-12-02T00:00:00Z" },
+          ],
+        ])
+      : ok({ body: "B", labels: [{ name: "factory:spec" }], sub_issues_summary: { total: 0 } });
+  const read = createGithubTracker({ gh, repo: "o/r" }).readIssue(7);
+  assert.deepEqual(read.timeline, [
+    { kind: "labeled", label: "factory:spec", at: "2026-12-01T00:00:00Z" },
+    { kind: "unlabeled", label: "factory:queued", at: "2026-12-02T00:00:00Z" },
+  ]);
+});
+
 test("the plan Stage's operations read the issue, post and edit with the body on stdin, and read a base-branch file", () => {
   const calls = [];
   const gh = (args, input) => {

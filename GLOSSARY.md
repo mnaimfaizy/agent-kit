@@ -492,7 +492,7 @@ The one running Orchestrate engine's hold on a repository, renewed every sweep, 
 _Avoid_: engine lock, heartbeat
 
 **Factory dashboard**:
-The read-only page `agent-kit factory dashboard` serves on 127.0.0.1 for one repository, built from the tracker alone and a read-only token. It has four panels: what the Factory is running now, today against the Daily cap, recent pauses, refusals and escalations, and the report's analytics. It shows and never writes.
+The read-only page `agent-kit factory dashboard` serves on 127.0.0.1 for one repository, built from the tracker alone and a read-only token. It has five panels: what the Factory is running now, the open specs with their sub-issues counted by state, today against the Daily cap, recent pauses, refusals and escalations, and the report's analytics. It shows and never writes.
 _Avoid_: live board, Run Record dashboard
 
 **Factory control issue**:

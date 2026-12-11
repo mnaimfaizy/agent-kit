@@ -803,7 +803,7 @@ export const DATA = {
               ADR44 +
               ":7, :17). It counts the Claims of both engines: the comment's author, not its engine= field, is what makes a Claim trusted (" +
               FA +
-              ":111-122). A live dashboard is researched, not built (docs/research/live-factory-dashboard.md; #704, #705).",
+              ":111-122). The Factory dashboard shows it live, read-only (docs/factory/dashboard.md).",
           },
         },
         {
@@ -1096,7 +1096,7 @@ export const DATA = {
     "person:move": {
       title: "Human move",
       shape:
-        "one of seven: enter, enter a spec, pause / unpause, needs-decision, answer, restart, withdraw\nevery other hand move on a Factory label is reverted\nno forward jump: a person who wants to merge merges\nthe engine may itself add factory:paused on a refusal; only a person removes it",
+        "one of seven: enter, enter a spec, pause / unpause, needs-decision, answer, restart, withdraw\nevery other hand move on a Factory label is reverted\nno forward jump: a person who wants to merge merges\nthe engine may itself add factory:paused on a refusal, factory:queued when it enters a spec and factory:needs-decision on a nested spec; only a person removes factory:paused",
       refs: [MV + ":1-20", "cli/src/factory/labels/reconcile.mjs:153-157"],
     },
     "pr:branch": {
