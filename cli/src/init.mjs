@@ -13,7 +13,6 @@ import { join } from "node:path";
 import { DEFAULT_KIT_REPO } from "./callers.mjs";
 import { command } from "./checks/result.mjs";
 import { RENAMED_VARIABLES } from "./checks/secrets-and-variables.mjs";
-import { implementNeedsClaudeApp } from "./checks/stages.mjs";
 import { fileAndPinChecks, printFileAndPinChecks } from "./doctor.mjs";
 import { firstLine } from "./exec.mjs";
 import { openKitTag, PreManifestTagError, serverFromEnv } from "./kit-tag.mjs";
@@ -776,18 +775,8 @@ function variableRead(name, callers) {
  * The GitHub-side steps init does not take, as POSIX-shell commands built
  * with checks/result.mjs `command()` (every argument fixed or allowlisted).
  * `harness` is planInit's, or null for a tag without cli/harnesses.json.
- * `claudeApp`: the tag's implement runs on claude-code-action with the Claude
- * GitHub App's token (tags before v1.0.0-beta.20); unknown counts as true.
  */
-export function manualSteps({
-  flows,
-  tag,
-  kitRepo,
-  serverUrl,
-  callers = "",
-  harness = null,
-  claudeApp = true,
-}) {
+export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harness = null }) {
   const pipeline = flows.includes("pipeline");
   const audit = flows.includes("audit");
   const response = flows.includes("review-response");
@@ -850,12 +839,7 @@ export function manualSteps({
       ),
     );
   }
-  if (pipeline && claudeApp) {
-    step(
-      "Install the Claude GitHub App on this repository (this tag runs implement on " +
-        "claude-code-action): https://github.com/apps/claude",
-    );
-  } else if (pipeline) {
+  if (pipeline) {
     // Text only: GitHub's docs do not say that a PUT of can_approve_pull_request_reviews
     // alone leaves default_workflow_permissions as it is, so no command is offered.
     step(
@@ -868,7 +852,7 @@ export function manualSteps({
   // Offered only where a Caller names it: an older tag's workflows take none.
   if ((pipeline || response) && /\bAGENT_KIT_APP_ID\b/.test(callers)) {
     step(
-      "Optional, your own GitHub App, so CI starts on agent pushes with no approval (skip it " +
+      "Recommended, your own GitHub App, so CI starts on agent pushes with no approval (skip it " +
         "to use the job token and ci_workflow): create an App with Contents and Pull requests: " +
         "read and write (https://github.com/settings/apps/new), install it on this repository, " +
         "uncomment app_id and app_private_key in the Callers, then set both (one without the " +
@@ -876,6 +860,13 @@ export function manualSteps({
       command("gh", "variable", "set", "AGENT_KIT_APP_ID"),
       command("gh", "secret", "set", "AGENT_KIT_APP_PRIVATE_KEY"),
       { note: "The secret is a file: append < path/to/your-app.private-key.pem to that command." },
+    );
+  }
+  if ((pipeline || response) && /\bci_workflow:/.test(callers)) {
+    step(
+      "Without your own GitHub App: uncomment ci_workflow in the Callers and name your CI " +
+        "workflow, one with a pull_request trigger, so the kit starts its held run. With " +
+        'neither, CI on each agent push waits for "Approve workflows to run".',
     );
   }
   step(
@@ -1102,9 +1093,6 @@ export async function runInit({
       kitRepo: DEFAULT_KIT_REPO,
       serverUrl,
       harness: plan.harness,
-      claudeApp: implementNeedsClaudeApp(
-        snap.readFile(".github/workflows/agent-implement-reusable.yml"),
-      ),
       callers: answers.flows
         .map((flow) => FLOWS[flow].caller)
         .map((path) => plan.writes.find((w) => w.path === path).bytes.toString("utf8"))

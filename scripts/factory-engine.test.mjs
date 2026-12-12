@@ -961,22 +961,34 @@ test("a cancelled plan run writes no note and no release: its Claim is released 
   assert.ok(!calls.some((c) => c[0] === "publish" || c[0] === "release"));
 });
 
-test("QA writes its Stage check and a release, and runs no Launcher", async () => {
+function qaHarness({ declareCode = 0, checkState = "success", onDeclare } = {}) {
   const seen = [];
+  const sha = "a".repeat(40);
   const commands = {
-    qaTarget: ({ appendOutput }) => (
+    qaTarget: ({ args, appendOutput }) => (
+      seen.push(["qa-target", args.join(" ")]),
       appendOutput("pr_number=12"),
-      appendOutput(`head_sha=${"a".repeat(40)}`),
+      appendOutput(`head_sha=${sha}`),
       0
     ),
     qaStart: ({ args }) => (seen.push(["qa-start", args.join(" ")]), 0),
+    qaDeclare: ({ args, env }) => {
+      seen.push(["qa-declare", args.join(" "), env.AGENT_KIT_FACTORY_IDENTITY]);
+      onDeclare?.();
+      return declareCode;
+    },
     qaCheck: ({ args, appendOutput }) => (
       seen.push(["qa-check", args.join(" ")]),
-      appendOutput("state=success"),
+      appendOutput(`state=${checkState}`),
       0
     ),
     release: ({ args }) => (seen.push(["release", args.join(" ")]), 0),
   };
+  return { seen, sha, commands };
+}
+
+test("QA declares with the engine's identity, writes its Stage check and a release, and runs no Launcher", async () => {
+  const { seen, sha, commands } = qaHarness();
   const launched = [];
   const { ctx } = pipelineCtx({ stage: "qa", launch: async () => launched.push("qa") });
   const done = await createPipelines(commands).qa(ctx);
@@ -984,9 +996,35 @@ test("QA writes its Stage check and a release, and runs no Launcher", async () =
   assert.deepEqual(launched, []);
   assert.deepEqual(
     seen.map((s) => s[0]),
-    ["qa-start", "qa-check", "release"],
+    ["qa-target", "qa-start", "qa-declare", "qa-check", "release"],
   );
+  const declare = seen.find((s) => s[0] === "qa-declare");
+  assert.equal(declare[1], `--issue 7 --pr 12 --sha ${sha}`);
+  assert.equal(declare[2], DEV);
   assert.match(seen.find((s) => s[0] === "release")[1], /--stage qa --outcome done/);
+});
+
+test("QA still runs qa-check and releases when qa-declare exits 1", async () => {
+  const { seen, commands } = qaHarness({ declareCode: 1, checkState: "error" });
+  const { ctx } = pipelineCtx({ stage: "qa" });
+  const done = await createPipelines(commands).qa(ctx);
+  assert.deepEqual(done, { outcome: "failed", state: "error" });
+  assert.deepEqual(
+    seen.map((s) => s[0]),
+    ["qa-target", "qa-start", "qa-declare", "qa-check", "release"],
+  );
+  assert.match(seen.find((s) => s[0] === "release")[1], /--stage qa --outcome failed/);
+});
+
+test("a cancelled QA run between qa-declare and qa-check writes no check and no release", async () => {
+  const { ctx } = pipelineCtx({ stage: "qa" });
+  const { seen, commands } = qaHarness({ onDeclare: () => ctx.controller.abort() });
+  const done = await createPipelines(commands).qa(ctx);
+  assert.deepEqual(done, { outcome: "cancelled" });
+  assert.deepEqual(
+    seen.map((s) => s[0]),
+    ["qa-target", "qa-start", "qa-declare"],
+  );
 });
 
 test("the brief builder fences the issue text and the flag parser reads the limits", () => {

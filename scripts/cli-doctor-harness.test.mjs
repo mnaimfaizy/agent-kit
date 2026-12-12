@@ -586,20 +586,10 @@ describe("stage-support", () => {
     assert.match(about(r, "deep-scan"), /below tried/);
   });
 
-  // At an older tag the static audit still runs claude-code on
-  // claude-code-action, where its run is not refused below tried.
   const facts = JSON.parse(readRepo("scripts/fixtures/doctor/harnesses.json"));
   facts.harnesses["claude-code"].supportLevels["security-audit"].level = "documented";
   const belowTried = { "cli/harnesses.json": JSON.stringify(facts) };
   const audit = { callers: { "audit.yml": example("security-audit-caller.yml") } };
-
-  it("notes a security audit below tried while the tag's workflow still runs it", () => {
-    const path = ".github/workflows/security-audit-reusable.yml";
-    const older = `${readRepo(path)}\n      - uses: anthropics/claude-code-action@v1\n`;
-    const r = support({ ...audit, openTag: tagWith({ ...belowTried, [path]: older }) });
-    assert.equal(r.status, "pass", JSON.stringify(r));
-    assert.match(about(r, "audit"), /documented.*refused once the audit moves to the Launcher/);
-  });
 
   // Codex runs the audit on the Launcher, and its audit cell is at tried (its
   // recorded run), so the tag's kit runs it without a refusal.
@@ -613,7 +603,7 @@ describe("stage-support", () => {
     assert.equal(about(r, "audit").includes("below tried"), false);
   });
 
-  it("fails a security audit below tried once the tag's workflow has moved", () => {
+  it("fails a claude-code security audit below tried", () => {
     const r = support({ ...audit, openTag: tagWith(belowTried) });
     assert.equal(r.status, "fail", JSON.stringify(r));
     assert.match(about(r, "audit"), /below tried/);

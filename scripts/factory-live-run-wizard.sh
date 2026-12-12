@@ -46,8 +46,8 @@ banner() {
   printf '\n%s%s  %s%s\n' "$BOLD" "$BLUE" "$1" "$RESET"
   printf '%s  %s stages%s\n\n' "$DIM" "$TOTAL_STAGES" "$RESET"
   printf '%s  You drive the browser; this wizard tells you exactly what to do and\n' "$DIM"
-  printf '  captures the values you copy back. Stop any time with Ctrl-C and re-run\n'
-  printf '  later, since it remembers values already saved.%s\n' "$RESET"
+  printf '  captures the values you copy back. Stop any time with Ctrl-C. It keeps no\n'
+  printf '  answers: a re-run asks every question again and starts at Stage 1.%s\n' "$RESET"
   pause "Ready to start?"
 }
 
@@ -331,11 +331,13 @@ lock_check_dispatch() {
   gh workflow run lock-check.yml --repo "$1" -f issue="$n"
 }
 
-# lock_control_issue REPO: locks the control issue to collaborators (what the current `factory setup`
-# does; the CLI at the scratch tag may be older and not lock it).
+# lock_control_issue REPO: locks the control issue to collaborators unless it already is.
+# `factory setup` locks it (and asks first) from v1.0.0-beta.17; an older CLI does not.
 lock_control_issue() {
-  local n; n="$(control_issue_of "$1")"
+  local n l; n="$(control_issue_of "$1")"
   [[ -n "$n" ]] || { warn "no control issue found on $1"; return 1; }
+  l="$(gh api "repos/$1/issues/$n" --jq .locked)" || return 1
+  if [[ "$l" == "true" ]]; then printf '  control issue #%s: already locked; no write.\n' "$n"; return 0; fi
   gh api --method PUT "repos/$1/issues/$n/lock"
 }
 
@@ -734,12 +736,13 @@ say "Lock check: the control issue must be locked to collaborators for this to p
 if (( OLD_LOCK )); then
   say "The CLI at $SCRATCH_TAG ('factory setup' above) does not lock it, so this step locks it itself, then reads it back."
 else
-  say "'factory setup' above should have locked it; this step locks it again (a no-op on a locked issue), then reads it back."
+  say "'factory setup' above locks it (it asks first, and says 'Control issue: locked.' when it already is). This step"
+  say "reads it, locks it only if it is still unlocked (say you declined), then reads it back."
 fi
 say "GitHub's docs do not say whether the workflows' GITHUB_TOKEN (github-actions[bot]) can comment on a locked"
 say "issue. The merge gate's trip marker and the sweep's budget notices are written with it. The one-off"
 say "workflow added in Stage 4 comments on the control issue with that token."
-run_write "lock the control issue on $SCRATCH_REPO (PUT .../issues/<n>/lock)" lock_control_issue "$SCRATCH_REPO"
+run_write "lock the control issue on $SCRATCH_REPO if it is not locked yet (reads .locked, then PUT .../issues/<n>/lock)" lock_control_issue "$SCRATCH_REPO"
 run_read "the control issue's lock state (must be locked=true before the check counts)" lock_state "$SCRATCH_REPO"
 LOCK_CHECK_BEFORE="unknown"
 is_dry || LOCK_CHECK_BEFORE="$(lock_check_latest_id "$SCRATCH_REPO")" || LOCK_CHECK_BEFORE="unknown"
@@ -837,6 +840,7 @@ if (( OLD_QA )); then
 else
   say "The bar is an OPEN pull request from the build; QA then runs, and a passed QA moves the task to"
   say "factory:ready-to-merge (Stage 15 reads the merge gate's comment on it)."
+  say "A QA 'error' on this Workflow repository is a real failure, not expected: note it on #643."
 fi
 show_url "https://github.com/$SCRATCH_REPO/actions"
 run_read "open pull requests" gh pr list --repo "$SCRATCH_REPO" --state open --json number,title,headRefName,url
@@ -858,14 +862,17 @@ if [[ "$LOCK_CHECK_GITHUB_TOKEN" != "accepted" ]]; then
   warn "'Lock the control issue' (or unlock it afterwards: gh api --method DELETE repos/$KIT_REPO/issues/<n>/lock),"
   warn "or the merge gate's trip marker and the sweep's budget notices could not be written there."
 fi
-say "Agent-kit is on the Workflow engine, so 'factory setup' makes the same six writes as before,"
-say "and a second App. This CLI is also the one that offers the OPTIONAL Run Record sink (Stage 7 offers it for the"
-say "scratch repository): it asks after the App. Say no to leave both settings unset, or give it a private"
+# What setup does with the App is in cli/src/factory/setup/command.mjs: keep this text in step with it.
+say "Agent-kit is on the Workflow engine, so 'factory setup' makes the same writes as on the scratch repository."
+say "It creates an App only if Agent-kit has none yet: with AGENT_KIT_APP_ID and AGENT_KIT_APP_PRIVATE_KEY both set it"
+say "leaves them as they are, and with only one set it refuses and leaves it."
+say "This CLI is also the one that offers the OPTIONAL Run Record sink (Stage 7 offers it for the scratch"
+say "repository): it asks after the App. Say no to leave both settings unset, or give it a private"
 say "sink repository and type the token at its hidden prompt. Do not turn the Kill switch on here yet: Phase 0 first."
 run_read "existing rulesets" gh api repos/$KIT_REPO/rulesets --jq '.[].name'
 run_write_in "$KIT_ROOT" "factory setup on $KIT_REPO (it asks again before each of its writes)" \
   "${KIT_MAIN[@]}" factory setup --repo "$KIT_REPO"
-say "Install the new App on $KIT_REPO ONLY, as in stage 6."
+say "If setup created an App, install it on $KIT_REPO ONLY, as in stage 6. If it said 'left as they are', there is nothing to install."
 save_evidence_in "$KIT_ROOT" "agent-kit-doctor-after-setup.txt" "doctor on Agent-kit" \
   "${KIT_MAIN[@]}" doctor --repo "$KIT_REPO"
 
@@ -911,9 +918,10 @@ say "(AGENT_KIT_GITHUB_TOKEN). GitHub's docs do not say whether that token may c
 if (( OLD_LOCK )); then
   say "The CLI at $SCRATCH_TAG does not lock the issue, so lock it here, and read it back before the engine starts."
 else
-  say "'factory setup' should have locked the issue; lock it here again (a no-op on a locked issue), and read it back before the engine starts."
+  say "'factory setup' locks it (it asks first, and says 'Control issue: locked.' when it already is). This step reads it,"
+  say "locks it only if it is still unlocked (say you declined), and reads it back before the engine starts."
 fi
-run_write "lock the control issue on $ORCH_REPO (PUT .../issues/<n>/lock)" lock_control_issue "$ORCH_REPO"
+run_write "lock the control issue on $ORCH_REPO if it is not locked yet (reads .locked, then PUT .../issues/<n>/lock)" lock_control_issue "$ORCH_REPO"
 run_read "the control issue's lock state (must be locked=true before the check counts)" lock_state "$ORCH_REPO"
 manual_step "Start the engine on $ORCH_REPO (docs/factory/host.md): 'factory run' takes its lease when it starts."
 pause "Press Enter once the engine has started and taken its lease"
@@ -945,10 +953,8 @@ run_write "queue a low task on $ORCH_REPO" \
   --title "Add a CONTRIBUTING line to the README" \
   --body $'Add one line to the README saying how to contribute.\n\n## Acceptance criteria\n\n- [ ] README.md has the line' \
   --label ready-for-agent --label risk:low --label factory:queued
-warn "What a passing run looks like on the Orchestrate engine (docs/factory/engine.md): its QA pipeline has no declare step yet,"
-warn "so QA ends 'error' at every tag, on every head. Expected, not a bug: the task stays in factory:checking while QA is"
-warn "started again, then moves to factory:needs-decision. It never reaches factory:ready-to-merge on this repository."
-say "Security starts from factory:checking too and runs the full audit. It needs security/threat-model.md and"
+say "QA and security both start from factory:checking on this engine (docs/factory/engine.md)."
+say "Security runs the full audit. It needs security/threat-model.md and"
 say "security/findings-ledger.md on the default branch, and the token's Repository security advisories permission;"
 say "without them the task pauses ('needs threat pack' or an advisories refusal) and uses no Attempt."
 

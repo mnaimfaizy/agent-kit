@@ -47,18 +47,6 @@ const DEFAULT_HARNESS = "claude-code";
 /** Cursor CLI's weaker form is offered on these Stages only (ADR 0025). */
 const CURSOR_STAGES = ["plan", "implement", "review"];
 
-// A `uses:` of the action, not a comment that names it.
-const ACTION_STEP = /^\s*(?:-\s+)?uses:\s*anthropics\/claude-code-action@/m;
-
-/**
- * Whether the tag's static security audit still has a claude-code-action step:
- * its default harness runs there rather than on the Launcher, so until it
- * moves that run is not refused below `tried`, and doctor says no more than the
- * run does. Any other harness the audit runs is on the Launcher, which refuses.
- */
-const auditOnAction = (snapshot) =>
-  ACTION_STEP.test(snapshot.readFile(".github/workflows/security-audit-reusable.yml") ?? "");
-
 // The first step of a reusable workflow that runs one harness names it so.
 const WIRED = /^\s*wired=([a-z0-9-]+)\s*$/m;
 
@@ -608,18 +596,6 @@ function checkSupport(jobs, snapshot) {
       failed.push(`${label}: ${tag}'s ${stage} Stage does not run ${name}, so the run is refused`);
       continue;
     }
-    if (
-      stage === "security-audit" &&
-      name === DEFAULT_HARNESS &&
-      entry.supportLevels[stage]?.level === "documented" &&
-      auditOnAction(snapshot)
-    ) {
-      notes.push(
-        `${label}: ${entry.displayName} on the ${stage} Stage is at Support Level documented, ` +
-          `below tried: the run is refused once the audit moves to the Launcher, and ${tag}'s has not`,
-      );
-      continue;
-    }
     const found = supportFor(entry, { stage });
     if (found.refused !== undefined) failed.push(`${label}: ${found.refused}`);
     else if (found.warning !== undefined) notes.push(`${label}: ${found.warning}`);
@@ -633,85 +609,6 @@ function checkSupport(jobs, snapshot) {
       skip: (n) => `${n} Stage job(s) were not checked.`,
     },
   );
-}
-
-/**
- * Whether the workflow's claude-code-action step takes the Claude GitHub App's
- * token: it does unless the step is given a `github_token` of its own (the job
- * token), without which the action exchanges OIDC for the App's. Text that
- * cannot be read is assumed to.
- * @param {string | null} text
- */
-export function actionUsesClaudeApp(text) {
-  if (text === null) return true;
-  const start = text.search(/^[ \t]*(?:-[ \t]+)?uses:[ \t]*anthropics\/claude-code-action@/m);
-  if (start === -1) return true;
-  const lines = text.slice(start).split("\n");
-  const indentOf = (line) => /^(\s*)/.exec(line)[1].length;
-  // The step's own lines: up to the next line at or left of its list dash.
-  const first = lines[0];
-  const dash = first.trimStart().startsWith("- ") ? indentOf(first) : indentOf(first) - 2;
-  const own = [first];
-  for (const line of lines.slice(1)) {
-    if (line.trim() !== "" && indentOf(line) <= dash) break;
-    own.push(line);
-  }
-  return !/^\s+github_token:/m.test(own.join("\n"));
-}
-
-/**
- * Whether a tag's implement reusable workflow runs on claude-code-action with
- * the Claude GitHub App's token, as tags before v1.0.0-beta.20 do. A workflow
- * that cannot be read is assumed to, the safe side for an old tag.
- * @param {string | null | undefined} text the tag's agent-implement-reusable.yml
- */
-export function implementNeedsClaudeApp(text) {
-  if (text === null || text === undefined) return true;
-  return ACTION_STEP.test(text) && actionUsesClaudeApp(text);
-}
-
-/**
- * Which Stage jobs run on claude-code-action, by `<path>:<job>`: those on
- * claude-code, or on a harness doctor cannot resolve, whose workflow at the
- * pinned tag has an action step. What cannot be read is assumed to. A
- * Factory's build (an implement job with `factory: true`) never does: it runs
- * on the Launcher whatever its harness. With `app`, only those whose action
- * step takes the Claude GitHub App's token.
- * @returns {Map<string, boolean | "unknown">} "unknown" (truthy) where the harness
- *   could not be read
- */
-export function actionJobs({ github, repo, ownerType, callers, snapshot, app = false }) {
-  let values = null;
-  try {
-    values = listValues(github, repo, ownerType).values;
-  } catch {
-    // Every harness stays unresolved.
-  }
-  const found = new Map();
-  for (const caller of callers) {
-    const written = parseYamlSubset(caller.text).jobs;
-    for (const job of caller.jobs) {
-      const stage = STAGE_OF[job.uses.file];
-      if (!stage) continue;
-      const where = `${caller.path}:${job.name}`;
-      if (stage === "implement" && isFactoryJob(job)) {
-        found.set(where, false);
-        continue;
-      }
-      const harness =
-        values === null || hiddenInputs(written?.[job.name])
-          ? { unreadable: "harness" }
-          : evaluate(job.with.harness, values);
-      const claude = "unreadable" in harness || [DEFAULT_HARNESS, ""].includes(harness.value);
-      const text = snapshot?.readFile(`.github/workflows/${job.uses.file}`) ?? null;
-      const action =
-        claude && (text === null || ACTION_STEP.test(text)) && (!app || actionUsesClaudeApp(text));
-      // "unknown": the harness could not be read, so the job may be on either path.
-      const unread = "unreadable" in harness;
-      found.set(where, action && unread ? "unknown" : action);
-    }
-  }
-  return found;
 }
 
 /**

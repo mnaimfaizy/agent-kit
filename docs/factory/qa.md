@@ -50,6 +50,8 @@ The description is exactly `passed` or `passed; held <n>` on a `success`. Items 
 
 `check` reads only comments whose author is the engine's identity (`github-actions[bot]` on the Workflow engine, or `AGENT_KIT_FACTORY_IDENTITY`). Anyone can type a header, so the comment of anyone else is never read. The newest such report is the one read; a newer report for an older head reads as another commit. The status is written through the shared writer in `cli/src/factory/checks/stage-check.mjs`, which refuses anything but a valid check. As in [the review Stage](review.md#what-the-sweep-does-now), on this engine the creator alone cannot tell the trusted step from another workflow of the Consumer's own that holds `statuses: write` (ADR 0035, Consequences).
 
+Because each engine trusts only comments written by its own identity, trust fails closed across engines: a task planned by the Workflow engine whose QA runs on the Orchestrate engine (or the reverse) finds no valid plan comment and gets a held report, and a QA Report posted by one engine is invisible to the other's `qa-check`.
+
 ## How QA is declared
 
 The reusable's one job checks out the default branch and runs `node .github/agent-factory/sweep.mjs qa-declare --issue <n> --pr <n> --sha <head>`. The step reads three things and decides:
@@ -91,7 +93,7 @@ The task holds one slot for both Stages, the Daily cap admits security's cap (QA
 
 ## Known limits of this slice
 
-- No QA runs in the Factory: the Stage declares it ([above](#how-qa-is-declared)), and a person clears every held report. The Caller and the reusable have not run on GitHub: the contract suites and the bundle test hold their shape. The Orchestrate engine's own QA pipeline has no declare step yet, so on that engine `check` still finds no report, QA ends `error` and the task never reaches `factory:ready-to-merge` ([what happens on that engine](engine.md#the-loop)).
+- No QA runs in the Factory: the Stage declares it ([above](#how-qa-is-declared)), on both the Workflow engine (`factory-qa-reusable.yml`) and the Orchestrate engine (which runs `qa-declare` in-process, with no Launcher), and a person clears every held report. The Caller and the reusable have not run on GitHub: the contract suites and the bundle test hold their shape ([the engine](engine.md)).
 - The Launcher run, with its limits and token total, lands with a later QA that runs an agent. Until then the Caller reads and checks `limits.qa`, runs no agent, and writes the Claim's release comment with `tokens=0` and the check's outcome ([limits](limits.md#qa-in-shape-only)).
 - An `error` check stays on the head until the next run writes `pending`.
 - The status description is not a place for findings; the QA Report comment is.
