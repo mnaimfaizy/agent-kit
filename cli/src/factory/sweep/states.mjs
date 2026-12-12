@@ -39,9 +39,7 @@ export const HELD_STATES = Object.freeze([
   "ready-to-merge",
 ]);
 
-/** The modifier a person sets to freeze one task. */
 export const PAUSED_LABEL = "factory:paused";
-/** The modifier a person sets on a spec, never a state. */
 export const SPEC_LABEL = "factory:spec";
 /** The labels that sit beside the state labels: only a person moves them. */
 export const MODIFIER_LABELS = Object.freeze([PAUSED_LABEL, SPEC_LABEL]);

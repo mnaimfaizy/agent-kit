@@ -48,7 +48,6 @@ export function stateMoves(timeline) {
   return moves;
 }
 
-/** The latest event of one modifier label: `{ kind, actor, at }`, or null. */
 export function modifierMove(timeline, label) {
   return (
     [...(timeline ?? [])]
@@ -59,13 +58,11 @@ export function modifierMove(timeline, label) {
 }
 
 /**
- * Whether the latest add of a modifier label came while the issue had no Factory state: a label
- * put on a task that had one changes nothing. A re-add is the sweep's put-back, not a new mark,
- * only when a state was on at the removal as well as at the re-add. Actors are not read, since
- * the Orchestrate engine's login is its operator's own. A state label of the same second counts
- * as present, as events carry no order within a second.
+ * The add of a modifier label that still stands as the mark, or null: a re-add is the sweep's
+ * put-back, not a new mark, only when a state was on at the removal as well as at the re-add.
+ * Actors are not read, since the Orchestrate engine's login is its operator's own.
  */
-export function markedWithNoState(timeline, label) {
+export function markEvent(timeline, label) {
   const events = [...(timeline ?? [])].sort(byTime);
   const inForce = new Set();
   let marked = null;
@@ -86,10 +83,20 @@ export function markedWithNoState(timeline, label) {
       else inForce.delete(event.label);
     }
   }
+  return marked;
+}
+
+/**
+ * Whether the latest mark of a modifier label came while the issue had no Factory state: a label
+ * put on a task that had one changes nothing. A state label of the same second counts as present,
+ * as events carry no order within a second.
+ */
+export function markedWithNoState(timeline, label) {
+  const marked = markEvent(timeline, label);
   if (!marked) return false;
   const at = Date.parse(marked.at);
   const present = new Set();
-  for (const event of events) {
+  for (const event of [...(timeline ?? [])].sort(byTime)) {
     if (stateOfLabel(event.label) === null || Date.parse(event.at) > at) continue;
     if (event.kind === "labeled") present.add(event.label);
     else if (Date.parse(event.at) < at) present.delete(event.label);

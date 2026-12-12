@@ -409,7 +409,7 @@ const back = table(
     [
       `✋ ${c("planning")} → ${c("needs-decision")}`,
       `The planner asked questions, or the plan is held by ${c("plan_approval")}.`,
-      `${c(SC + ":1679-1691")}, ${c(DP + ":47-52")}, ${c(DP + ":99-129")}`,
+      `${c(SC + ":1679-1691")}, ${c(DP + ":47-52")}, ${c(DP + ":98-128")}`,
     ],
     [
       `✋ ${c("building")} → ${c("needs-decision")}`,
@@ -497,35 +497,35 @@ const cfgTable = table(
   [
     [
       c("plan_approval"),
-      `${c("high")} ${m(ST + ":78; " + DP + ":10, :25, :36")}`,
+      `${c("high")} ${m(ST + ":76; " + DP + ":10, :25, :36")}`,
       `${c("low")}, holds every plan ${m(DP + ":26-42")}`,
       `${c("low")} ${m(CFG + ":4")}`,
       `${c("low")} ${m(EX + ":5")}`,
     ],
     [
       c("merge.mode"),
-      `${c("off")} ${m(ST + ":80; cli/src/factory/gate/config.mjs:9")}`,
+      `${c("off")} ${m(ST + ":78; cli/src/factory/gate/config.mjs:9")}`,
       m("not covered here"),
       `${c("shadow")} ${m(CFG + ":52")}`,
       `${c("shadow")} ${m(EX + ":20")}`,
     ],
     [
       c("merge.auto_tiers"),
-      `${c('["low"]')} ${m(ST + ":80; " + GC + ":36; cli/src/factory/gate/config.mjs:9")}`,
+      `${c('["low"]')} ${m(ST + ":78; " + GC + ":36; cli/src/factory/gate/config.mjs:9")}`,
       m("not covered here"),
       `${c('["low"]')} ${m(CFG + ":53")}`,
       `${c('["low"]')} ${m(EX + ":20")}`,
     ],
     [
       c("max_running"),
-      `${c("3")} ${m(ST + ":73")}`,
+      `${c("3")} ${m(ST + ":71")}`,
       m("not covered here"),
       `${c("3")} ${m(CFG + ":2")}`,
       `${c("3")} ${m(EX + ":2")}`,
     ],
     [
       c("max_attempts"),
-      `${c("3")} ${m(ST + ":74")}`,
+      `${c("3")} ${m(ST + ":72")}`,
       m("not covered here"),
       `${c("3")} ${m(CFG + ":3")}`,
       `${c("3")} ${m(EX + ":3")}`,
@@ -539,7 +539,7 @@ const cfgTable = table(
     ],
     [
       c("CLAIM_GRACE_MINUTES"),
-      `${c("15")} ${m(ST + ":101")}`,
+      `${c("15")} ${m(ST + ":99")}`,
       m("not a config key"),
       m("not a config key"),
       m("not a config key"),
@@ -600,8 +600,8 @@ const reference = [
     "what does this label mean?",
     `${states}
           <ul>
-            <li>The ten states, in lifecycle order, are the only Factory states; ${c("factory:paused")} and ${c("factory:spec")} are markers, not states. ${refs([ST + ":8-19", ST + ":43"])}</li>
-            <li>The Stage for each running state comes from one table. ${refs([ST + ":63-70"])}</li>
+            <li>The ten states, in lifecycle order, are the only Factory states; ${c("factory:paused")} and ${c("factory:spec")} are markers, not states. ${refs([ST + ":8-19", ST + ":42"])}</li>
+            <li>The Stage for each running state comes from one table. ${refs([ST + ":61-68"])}</li>
             <li>The slot and path columns come from two constant lists. ${refs([ST + ":22-28", ST + ":34-40"])}</li>
             <li>The "How it leaves" column follows the sweep core's header. ${refs([SC + ":750-804"])}</li>
           </ul>`,
@@ -667,7 +667,7 @@ ${holdList}
           <ul>
             <li>The story follows agent-kit's config: ${c("plan_approval")} ${c("low")}, so every plan waits, and ${c("merge.mode")} ${c("shadow")}, so a person merges.</li>
             <li>That config is Phase 0 or 1; the Kill switch, which this page cannot read, decides which. ${refs([RO + ":16-18", RO + ":54-64", CFG + ":4", CFG + ":52"])}</li>
-            <li>A config with neither key (the code defaults ${c("high")} and ${c("off")}) matches no phase, because no phase has ${c("merge.mode")} ${c("off")}. ${refs([RO + ":16-36", ST + ":78", ST + ":80"])}</li>
+            <li>A config with neither key (the code defaults ${c("high")} and ${c("off")}) matches no phase, because no phase has ${c("merge.mode")} ${c("off")}. ${refs([RO + ":16-36", ST + ":76", ST + ":78"])}</li>
             <li>The Dispatcher's cron is ${c("*/15 * * * *")} in agent-kit's workflow and in the example. ${refs([WF + ":20-21", "examples/factory/factory-dispatcher.yml:19-20"])}</li>
             <li>${c("agent-kit doctor")} checks the Factory's files and setup, and ${c("factory setup")} ends with a read-only "Still to set" list of missing Stage credentials. ${refs(["cli/src/factory/setup/still-to-set.mjs:28", "cli/src/factory/setup/still-to-set.mjs:1-10"])}</li>
           </ul>`,

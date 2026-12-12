@@ -1363,7 +1363,7 @@ test("the analytics panel carries the report's spec counts as the report built t
     }).specs,
   );
   assert.deepEqual(engine.report.specs, {
-    entered: 3,
+    entered: 4,
     spec_plans: 2,
     closed: 2,
     closed_by_factory: 1,

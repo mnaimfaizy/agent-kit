@@ -1140,9 +1140,7 @@ const HELD_STATES = Object.freeze([
   "ready-to-merge",
 ]);
 
-/** The modifier a person sets to freeze one task. */
 const PAUSED_LABEL = "factory:paused";
-/** The modifier a person sets on a spec, never a state. */
 const SPEC_LABEL = "factory:spec";
 /** The labels that sit beside the state labels: only a person moves them. */
 const MODIFIER_LABELS = Object.freeze([PAUSED_LABEL, SPEC_LABEL]);
@@ -6793,7 +6791,6 @@ function stateMoves(timeline) {
   return moves;
 }
 
-/** The latest event of one modifier label: `{ kind, actor, at }`, or null. */
 function modifierMove(timeline, label) {
   return (
     [...(timeline ?? [])]
@@ -6804,13 +6801,11 @@ function modifierMove(timeline, label) {
 }
 
 /**
- * Whether the latest add of a modifier label came while the issue had no Factory state: a label
- * put on a task that had one changes nothing. A re-add is the sweep's put-back, not a new mark,
- * only when a state was on at the removal as well as at the re-add. Actors are not read, since
- * the Orchestrate engine's login is its operator's own. A state label of the same second counts
- * as present, as events carry no order within a second.
+ * The add of a modifier label that still stands as the mark, or null: a re-add is the sweep's
+ * put-back, not a new mark, only when a state was on at the removal as well as at the re-add.
+ * Actors are not read, since the Orchestrate engine's login is its operator's own.
  */
-function markedWithNoState(timeline, label) {
+function markEvent(timeline, label) {
   const events = [...(timeline ?? [])].sort(byTime);
   const inForce = new Set();
   let marked = null;
@@ -6831,10 +6826,20 @@ function markedWithNoState(timeline, label) {
       else inForce.delete(event.label);
     }
   }
+  return marked;
+}
+
+/**
+ * Whether the latest mark of a modifier label came while the issue had no Factory state: a label
+ * put on a task that had one changes nothing. A state label of the same second counts as present,
+ * as events carry no order within a second.
+ */
+function markedWithNoState(timeline, label) {
+  const marked = markEvent(timeline, label);
   if (!marked) return false;
   const at = Date.parse(marked.at);
   const present = new Set();
-  for (const event of events) {
+  for (const event of [...(timeline ?? [])].sort(byTime)) {
     if (stateOfLabel(event.label) === null || Date.parse(event.at) > at) continue;
     if (event.kind === "labeled") present.add(event.label);
     else if (Date.parse(event.at) < at) present.delete(event.label);
@@ -7483,7 +7488,6 @@ function planHeld(risk, planApproval) {
 /** The question a Spec plan's breakdown asks. */
 const SPEC_APPROVAL_QUESTION = "Create these sub-issues?";
 
-/** The most characters of evidence a breakdown's question shows. */
 const BREAKDOWN_CAP = 30000;
 
 /** A Spec plan's whole breakdown as text: each sub-issue, its edges, its paths and its summary. */

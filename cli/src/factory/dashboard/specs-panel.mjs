@@ -1,9 +1,5 @@
-// The Factory dashboard's "Specs" panel, pure: each open spec parent with how many of its
-// sub-issues are queued, running, merged or closed. The tracker alone decides what a spec parent
-// is (`isMarkedSpec()` and `isSpecPlan()`, the sweep's own predicates) and what state a sub-issue
-// is in (its Factory label, and whether it is open or closed); nothing here counts a spec's
-// comments or reads the Sink. The sub-issues themselves are read by `readSplitParent()`, the
-// sweep's own read of a spec, so the shell (`read.mjs`) asks for them and this file only counts.
+// The Factory dashboard's "Specs" panel (docs/factory/dashboard.md#specs), pure: the tracker alone
+// decides what a spec parent is, with the sweep's own predicates, so the two never disagree.
 
 import { isMarkedSpec, isSpecPlan } from "../sweep/spec.mjs";
 import { RUNNING_STATES, stateLabel } from "../sweep/states.mjs";
@@ -13,8 +9,7 @@ const QUEUED = stateLabel("queued");
 const MERGED = stateLabel("merged");
 
 /**
- * The open issues the panel lists: marked as a spec with no Factory state, or in its Spec plan.
- * A task that merely carries the label is no spec: the sweep leaves it running, so it is not shown.
+ * The open issues the panel lists, by the sweep's own predicates.
  * @param {object[]} issues the tracker's open issues
  * @param {(login: string) => boolean} isEngine
  */

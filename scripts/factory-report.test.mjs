@@ -557,6 +557,18 @@ function fakeGh(fixture, { fail } = {}) {
             labels: { nodes: i.labels.map((name) => ({ name })) },
             ...(i.parent ? { parent: i.parent } : {}),
             subIssues: { totalCount: i.subIssueCount ?? 0 },
+            ...(i.timeline
+              ? {
+                  labelEvents: {
+                    nodes: i.timeline.map((e) => ({
+                      __typename: e.kind === "labeled" ? "LabeledEvent" : "UnlabeledEvent",
+                      createdAt: e.at,
+                      actor: { login: e.actor },
+                      label: { name: e.label },
+                    })),
+                  },
+                }
+              : {}),
             comments: {
               totalCount: i.comments.length,
               nodes: i.comments.map((c) => ({
@@ -885,12 +897,12 @@ test("with no resolution the report says zero", () => {
 
 test("specs entered, Spec plans run and specs closed are counted from the specs' evidence in the window (#839)", () => {
   const r = report(load("specs-entered-planned-and-closed"));
-  // Entered: two by their list and one by its first Spec plan run; the fourth was entered in September.
+  // Entered: three by their list and one by its first Spec plan run; the fourth was entered in September.
   // Spec plans run: the third's two claims, a lost race having run nothing. Closed: one by the Factory, one by a person.
-  assert.deepEqual(r.specs, { entered: 3, spec_plans: 2, closed: 2, closed_by_factory: 1 });
+  assert.deepEqual(r.specs, { entered: 4, spec_plans: 2, closed: 2, closed_by_factory: 1 });
   assert.match(
     renderText(r),
-    /^Specs: 3 entered, 2 Spec plans run, 2 closed \(1 by the Factory\)\.$/m,
+    /^Specs: 4 entered, 2 Spec plans run, 2 closed \(1 by the Factory\)\.$/m,
   );
 });
 
@@ -918,6 +930,27 @@ test("a task labelled as a spec mid-life and a held nested sub-issue are no spec
     specs: fx.read.specs.filter((s) => numbers.includes(s.number)),
   });
   assert.deepEqual(report(fx, {}, only([18, 19])).specs, {
+    entered: 0,
+    spec_plans: 0,
+    closed: 0,
+    closed_by_factory: 0,
+  });
+});
+
+test("a plan Claim or list written before the mark was a task's: it is neither a Spec plan nor an entry (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const only = (numbers) => ({
+    ...fx.read,
+    specs: fx.read.specs.filter((s) => numbers.includes(s.number)),
+  });
+  // A former task entered in November, its list the only entry; and a task split by its plan, marked afterwards.
+  assert.deepEqual(report(fx, {}, only([20])).specs, {
+    entered: 1,
+    spec_plans: 0,
+    closed: 0,
+    closed_by_factory: 0,
+  });
+  assert.deepEqual(report(fx, {}, only([21])).specs, {
     entered: 0,
     spec_plans: 0,
     closed: 0,
@@ -1008,5 +1041,5 @@ test("the specs come from the label search, apart from the terminal tasks (#839)
   assert.equal(code, 0);
   const json = JSON.parse(out[0]);
   assert.equal(json.overall.terminal, 0, "a spec parent is no terminal task");
-  assert.deepEqual(json.specs, { entered: 3, spec_plans: 2, closed: 2, closed_by_factory: 1 });
+  assert.deepEqual(json.specs, { entered: 4, spec_plans: 2, closed: 2, closed_by_factory: 1 });
 });

@@ -137,7 +137,7 @@
       "file": "cli/src/factory/decision/plan.mjs",
       "start": "export const DEFAULT_PLAN_APPROVAL = \"high\";"
     },
-    "cli/src/factory/decision/plan.mjs:123-124": {
+    "cli/src/factory/decision/plan.mjs:122-123": {
       "file": "cli/src/factory/decision/plan.mjs",
       "start": "} else if (planHeld(header.risk, planApproval)) {",
       "end": "kinds.push(\"approval\");"
@@ -160,7 +160,7 @@
       "start": "export function planHeld(risk, planApproval) {",
       "end": "}"
     },
-    "cli/src/factory/decision/plan.mjs:99-129": {
+    "cli/src/factory/decision/plan.mjs:98-128": {
       "file": "cli/src/factory/decision/plan.mjs",
       "start": "export function decisionForPlan({ header, planNumber, planApproval, criteria, specPlan = false }) {",
       "end": "evidence: `Plan ${planNumber}: risk ${header.risk} (${header.risk_reason}), size ${header.size}, held because plan_approval is ${planApproval}.\\nAllowed paths:\\n${bullets(header.allowed_paths.map((p) => `\\`${p}\\``))}`,"
@@ -666,16 +666,12 @@
       "start": "/**",
       "end": "}"
     },
-    "cli/src/factory/sweep/states.mjs:101": {
-      "file": "cli/src/factory/sweep/states.mjs",
-      "start": "export const CLAIM_GRACE_MINUTES = 15;"
-    },
-    "cli/src/factory/sweep/states.mjs:103-109": {
+    "cli/src/factory/sweep/states.mjs:101-107": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "/**",
       "end": "export const buildBranch = (issue, attempt) => `factory/${issue}/attempt-${attempt}`;"
     },
-    "cli/src/factory/sweep/states.mjs:109": {
+    "cli/src/factory/sweep/states.mjs:107": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "export const buildBranch = (issue, attempt) => `factory/${issue}/attempt-${attempt}`;"
     },
@@ -694,16 +690,16 @@
       "start": "export const HELD_STATES = Object.freeze([",
       "end": "]);"
     },
-    "cli/src/factory/sweep/states.mjs:43": {
+    "cli/src/factory/sweep/states.mjs:42": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "export const PAUSED_LABEL = \"factory:paused\";"
     },
-    "cli/src/factory/sweep/states.mjs:43-48": {
+    "cli/src/factory/sweep/states.mjs:42-46": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "export const PAUSED_LABEL = \"factory:paused\";",
       "end": "export const READY_LABEL = \"ready-for-agent\";"
     },
-    "cli/src/factory/sweep/states.mjs:48": {
+    "cli/src/factory/sweep/states.mjs:46": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "export const READY_LABEL = \"ready-for-agent\";"
     },
@@ -711,45 +707,49 @@
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "export const STATE_PREFIX = \"factory:\";"
     },
-    "cli/src/factory/sweep/states.mjs:63": {
+    "cli/src/factory/sweep/states.mjs:61": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "/** The Stage that works in each running state: planning, building, reviewing, checking (QA; security runs beside it) and resolving. */"
     },
-    "cli/src/factory/sweep/states.mjs:63-70": {
+    "cli/src/factory/sweep/states.mjs:61-68": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "/** The Stage that works in each running state: planning, building, reviewing, checking (QA; security runs beside it) and resolving. */",
       "end": "});"
     },
-    "cli/src/factory/sweep/states.mjs:64-70": {
+    "cli/src/factory/sweep/states.mjs:62-68": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "export const STAGE_OF_STATE = Object.freeze({",
       "end": "});"
     },
-    "cli/src/factory/sweep/states.mjs:73": {
+    "cli/src/factory/sweep/states.mjs:71": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "max_running: 3,"
     },
-    "cli/src/factory/sweep/states.mjs:74": {
+    "cli/src/factory/sweep/states.mjs:72": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "max_attempts: 3,"
     },
-    "cli/src/factory/sweep/states.mjs:78": {
+    "cli/src/factory/sweep/states.mjs:76": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "plan_approval: \"high\","
+    },
+    "cli/src/factory/sweep/states.mjs:78": {
+      "file": "cli/src/factory/sweep/states.mjs",
+      "start": "merge: Object.freeze({ mode: \"off\", auto_tiers: Object.freeze([\"low\"]), method: \"squash\" }),"
+    },
+    "cli/src/factory/sweep/states.mjs:79-81": {
+      "file": "cli/src/factory/sweep/states.mjs",
+      "start": "// Minutes a Stage's job may run, by Stage. The Claim expires this long after",
+      "end": "// `examples/factory/factory-config.json`; the build row is keyed by Task size."
     },
     "cli/src/factory/sweep/states.mjs:8-19": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "export const STATES = Object.freeze([",
       "end": "]);"
     },
-    "cli/src/factory/sweep/states.mjs:80": {
+    "cli/src/factory/sweep/states.mjs:99": {
       "file": "cli/src/factory/sweep/states.mjs",
-      "start": "merge: Object.freeze({ mode: \"off\", auto_tiers: Object.freeze([\"low\"]), method: \"squash\" }),"
-    },
-    "cli/src/factory/sweep/states.mjs:81-83": {
-      "file": "cli/src/factory/sweep/states.mjs",
-      "start": "// Minutes a Stage's job may run, by Stage. The Claim expires this long after",
-      "end": "// `examples/factory/factory-config.json`; the build row is keyed by Task size."
+      "start": "export const CLAIM_GRACE_MINUTES = 15;"
     },
     "cli/src/factory/sweep/sweep-core.mjs:1-6": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
