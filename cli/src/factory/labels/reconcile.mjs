@@ -109,7 +109,7 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers, spe
 
   // A modifier label: only a write user adds or removes it. The sweep's own
   // reversal of such a move is the label's next event after a recorded revert.
-  for (const marker of MODIFIER_LABELS) {
+  for (const modifier of MODIFIER_LABELS) {
     const reverted = (issue.comments ?? [])
       .filter((c) => isEngine(c.author))
       .map((c) => parseRevert(c.body))

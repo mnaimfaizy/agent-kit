@@ -6803,12 +6803,10 @@ function modifierMove(timeline, label) {
 }
 
 /**
- * Whether the latest add of a modifier label came while the issue had no Factory state.
- * A label put on a task that already had a state is not that: the task goes on as it was.
- * An add right after a removal, while a state is in force, is the sweep putting back a removal it
- * reverted, not a new mark: the earlier add stands. Actors are not read, since the Orchestrate
- * engine's login is its operator's own. A state label of the same second counts as present:
- * events carry no order within a second, and an issue opened with both is not a spec to enter.
+ * Whether the latest add of a modifier label came while the issue had no Factory state: a label
+ * put on a task that had one changes nothing. Actors are not read, since the Orchestrate engine's
+ * login is its operator's own. A state label of the same second counts as present, as events
+ * carry no order within a second.
  */
 function markedWithNoState(timeline, label) {
   const events = [...(timeline ?? [])].sort(byTime);
@@ -7477,7 +7475,7 @@ function planHeld(risk, planApproval) {
 /** The question a Spec plan's breakdown asks. */
 const SPEC_APPROVAL_QUESTION = "Create these sub-issues?";
 
-/** The most characters of evidence a breakdown's question shows; a larger one is cut, and says so. */
+/** The most characters of evidence a breakdown's question shows. */
 const BREAKDOWN_CAP = 30000;
 
 /** A Spec plan's whole breakdown as text: each sub-issue, its edges, its paths and its summary. */
@@ -8540,6 +8538,9 @@ const ISSUE_QUERY = `query($q: String!, $cursor: String) {
   }
 }`;
 
+// A spec is told from a task by the sweep's last 100 label events, so its read takes the same.
+const SPEC_QUERY = ISSUE_QUERY.replace("timelineItems(first: 100,", "timelineItems(last: 100,");
+
 const STATUS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     commits(first: 100) { nodes { commit { oid status { contexts { context state creator { login } } } } } } } }
@@ -8652,7 +8653,7 @@ function readTracker({ gh, repo, since, env, identity, log }) {
   const day = new Date(since).toISOString().slice(0, 10);
 
   // The issues carrying one label, open or closed as `states` says, each with its pages.
-  const search = (label, states, byNumber) => {
+  const search = (label, states, byNumber, query = ISSUE_QUERY) => {
     let cursor = null;
     for (let page = 0; page < MAX_PAGES; page++) {
       const q = `repo:${repo} is:issue ${states} label:"${label}"`;
@@ -8660,7 +8661,7 @@ function readTracker({ gh, repo, since, env, identity, log }) {
         "api",
         "graphql",
         "-f",
-        `query=${ISSUE_QUERY}`,
+        `query=${query}`,
         "-f",
         `q=${q}`,
         ...(cursor ? ["-f", `cursor=${cursor}`] : []),
@@ -8683,7 +8684,7 @@ function readTracker({ gh, repo, since, env, identity, log }) {
   // The specs, apart from the tasks: a spec parent holds no state, so no search above finds it.
   // Anything touched since the window began, open or closed, may hold an entry, a Spec plan or a close.
   const bySpec = new Map();
-  search(SPEC_LABEL, `updated:>=${day}`, bySpec);
+  search(SPEC_LABEL, `updated:>=${day}`, bySpec, SPEC_QUERY);
   const issues = [...byNumber.values()].sort((a, b) => a.number - b.number);
   for (const i of issues) {
     if (i.commentsTruncated) warnings.push(`#${i.number}: only the first 100 comments were read`);
@@ -10181,7 +10182,7 @@ function reconcileIssue({ issue, claims, evidence, isEngine, writers, specEntere
 
   // A modifier label: only a write user adds or removes it. The sweep's own
   // reversal of such a move is the label's next event after a recorded revert.
-  for (const marker of MODIFIER_LABELS) {
+  for (const modifier of MODIFIER_LABELS) {
     const reverted = (issue.comments ?? [])
       .filter((c) => isEngine(c.author))
       .map((c) => parseRevert(c.body))

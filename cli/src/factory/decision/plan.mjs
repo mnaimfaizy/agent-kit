@@ -54,7 +54,7 @@ export function planHeld(risk, planApproval) {
 /** The question a Spec plan's breakdown asks. */
 export const SPEC_APPROVAL_QUESTION = "Create these sub-issues?";
 
-/** The most characters of evidence a breakdown's question shows; a larger one is cut, and says so. */
+/** The most characters of evidence a breakdown's question shows. */
 export const BREAKDOWN_CAP = 30000;
 
 /** A Spec plan's whole breakdown as text: each sub-issue, its edges, its paths and its summary. */

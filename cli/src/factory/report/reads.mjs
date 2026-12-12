@@ -39,6 +39,9 @@ const ISSUE_QUERY = `query($q: String!, $cursor: String) {
   }
 }`;
 
+// A spec is told from a task by the sweep's last 100 label events, so its read takes the same.
+const SPEC_QUERY = ISSUE_QUERY.replace("timelineItems(first: 100,", "timelineItems(last: 100,");
+
 const STATUS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     commits(first: 100) { nodes { commit { oid status { contexts { context state creator { login } } } } } } } }
@@ -151,7 +154,7 @@ export function readTracker({ gh, repo, since, env, identity, log }) {
   const day = new Date(since).toISOString().slice(0, 10);
 
   // The issues carrying one label, open or closed as `states` says, each with its pages.
-  const search = (label, states, byNumber) => {
+  const search = (label, states, byNumber, query = ISSUE_QUERY) => {
     let cursor = null;
     for (let page = 0; page < MAX_PAGES; page++) {
       const q = `repo:${repo} is:issue ${states} label:"${label}"`;
@@ -159,7 +162,7 @@ export function readTracker({ gh, repo, since, env, identity, log }) {
         "api",
         "graphql",
         "-f",
-        `query=${ISSUE_QUERY}`,
+        `query=${query}`,
         "-f",
         `q=${q}`,
         ...(cursor ? ["-f", `cursor=${cursor}`] : []),
@@ -182,7 +185,7 @@ export function readTracker({ gh, repo, since, env, identity, log }) {
   // The specs, apart from the tasks: a spec parent holds no state, so no search above finds it.
   // Anything touched since the window began, open or closed, may hold an entry, a Spec plan or a close.
   const bySpec = new Map();
-  search(SPEC_LABEL, `updated:>=${day}`, bySpec);
+  search(SPEC_LABEL, `updated:>=${day}`, bySpec, SPEC_QUERY);
   const issues = [...byNumber.values()].sort((a, b) => a.number - b.number);
   for (const i of issues) {
     if (i.commentsTruncated) warnings.push(`#${i.number}: only the first 100 comments were read`);

@@ -59,12 +59,10 @@ export function modifierMove(timeline, label) {
 }
 
 /**
- * Whether the latest add of a modifier label came while the issue had no Factory state.
- * A label put on a task that already had a state is not that: the task goes on as it was.
- * An add right after a removal, while a state is in force, is the sweep putting back a removal it
- * reverted, not a new mark: the earlier add stands. Actors are not read, since the Orchestrate
- * engine's login is its operator's own. A state label of the same second counts as present:
- * events carry no order within a second, and an issue opened with both is not a spec to enter.
+ * Whether the latest add of a modifier label came while the issue had no Factory state: a label
+ * put on a task that had one changes nothing. Actors are not read, since the Orchestrate engine's
+ * login is its operator's own. A state label of the same second counts as present, as events
+ * carry no order within a second.
  */
 export function markedWithNoState(timeline, label) {
   const events = [...(timeline ?? [])].sort(byTime);
