@@ -601,7 +601,7 @@ describe("the first live run wizard, continued", () => {
     assert.doesNotMatch(dry.out, /a second App|Install the new App/);
     // Lock: setup locks (and asks); the wizard locks only if still unlocked.
     assert.match(dry.out, /locks it only if it is still unlocked/);
-    // The engine runs qa-declare (#888): no note waves off an Orchestrate QA error.
+    // The engine now runs qa-declare, so no note waves off an Orchestrate QA error.
     assert.doesNotMatch(dry.out, /On the Orchestrate engine this task's QA Stage ends 'error'/);
     assert.match(dry.out, /A QA 'error' on this Workflow repository is a real failure/);
     assert.deepEqual(dry.calls, [], "a dry run reads the version without calling a tool");
