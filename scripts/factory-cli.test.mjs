@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { main } from "../cli/src/cli.mjs";
+import { STATES } from "../cli/src/factory/sweep/states.mjs";
 
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -23,18 +24,7 @@ function fakeRunner({ issues = [], variable = "true" } = {}) {
     }
     if (args[1] === "graphql") {
       const repository = {};
-      const states = [
-        "queued",
-        "planning",
-        "planned",
-        "building",
-        "reviewing",
-        "checking",
-        "resolving",
-        "ready-to-merge",
-        "merged",
-        "needs-decision",
-      ];
+      const states = STATES;
       states.forEach((s, i) => {
         const nodes = issues
           .filter((n) => n.labels.includes(`factory:${s}`))

@@ -6,11 +6,11 @@ It runs on both engines: on the Workflow engine in the `factory-resolve` workflo
 
 ## When it starts
 
-| The task is in           | and                                                                 | The sweep                                                                                                                          |
-| ------------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `factory:reviewing`      | GitHub says the head conflicts (`mergeable` is `false`)             | Releases any Stage still running on the head, writes a `resolve` Claim, moves to `factory:resolving` and starts `factory-resolve`. |
-| `factory:checking`       | the same, and no Stage check on the head has failed                 | The same. A failed check still sends the task back to building.                                                                    |
-| `factory:ready-to-merge` | [the merge gate](merge-gate.md#a-conflicted-head) decides `resolve` | The same. The gate does not when something else holds the head that a resolution cannot change.                                    |
+| The task is in           | and                                                                 | The sweep                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `factory:reviewing`      | GitHub says the head conflicts (`mergeable` is `false`)             | Releases any Stage still running on the head, writes a `resolve` Claim, moves to `factory:resolving` and starts `factory-resolve`.                                               |
+| `factory:checking`       | the same, and no Stage check on the head has failed                 | The same. A review that fails alone starts a [Response round](review-respond.md) on an engine that runs the Stage; any other failed check still sends the task back to building. |
+| `factory:ready-to-merge` | [the merge gate](merge-gate.md#a-conflicted-head) decides `resolve` | The same. The gate does not when something else holds the head that a resolution cannot change.                                                                                  |
 
 `mergeable: null` (GitHub is still working it out) starts nothing. A task that has already used `max_attempts`, or has had [`max_resolutions`](limits.md#max_resolutions) successful resolutions, goes to `factory:needs-decision` with a Decision Request instead.
 

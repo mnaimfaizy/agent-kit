@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { CONTROL_MARKER } from "../cli/src/factory/init/blueprint.mjs";
+import { STATES } from "../cli/src/factory/sweep/states.mjs";
 import {
   createGithubTracker,
   buildReadQuery,
@@ -190,11 +191,13 @@ test("updateBranch names the head it read, and writeStageCheck goes through the 
 test("the read also asks for closed ready-to-merge issues and closed pull requests, and carries each issue's state", () => {
   const q = buildReadQuery();
   assert.match(q, /states: \[OPEN, CLOSED\][^)]*"factory:ready-to-merge"/);
-  // Nine states and the marked specs read open issues alone.
-  assert.equal((q.match(/states: OPEN/g) ?? []).length, 10);
+  // The states but the one that is closed, and the marked specs, read open issues alone.
+  assert.equal((q.match(/states: OPEN/g) ?? []).length, STATES.length);
   assert.match(q, /includeClosedPrs: true/);
   const field = { pageInfo: { hasNextPage: false }, nodes: [] };
-  const repository = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, field]));
+  const repository = Object.fromEntries(
+    Array.from({ length: STATES.length }, (_, i) => [`s${i}`, field]),
+  );
   repository.s7 = {
     ...field,
     nodes: [{ number: 3, state: "CLOSED", labels: { nodes: [] }, comments: { nodes: [] } }],

@@ -507,7 +507,7 @@ test("a planned task is built: claimed, moved to building, factory-build started
   assert.equal(engine.started.length, 1, "no second Stage starts");
 });
 
-test("a reviewing task is reviewed: the Stage starts once, only the engine's Stage check moves it, and a failure goes back to building", () => {
+test("a reviewing task is reviewed: the Stage starts once, only the engine's Stage check moves it, and a failure is answered by a Response round", () => {
   const HEAD = "a".repeat(40);
   const claimOf = (stage, attempt, nonce, released = "") =>
     `<!-- factory:claim v=1 engine=workflow claim=${nonce} stage=${stage} attempt=${attempt} run=9 expires=2026-12-02T12:00:00Z${released ? ` released=${released}` : ""} -->`;
@@ -544,7 +544,8 @@ test("a reviewing task is reviewed: the Stage starts once, only the engine's Sta
   assert.deepEqual(tracker.state.get(7).labels, ["factory:reviewing"]);
   assert.equal(engine.started.length, 1);
 
-  // The engine's failure: findings, back to building, the build Stage starts.
+  // The engine's failure: the review Claim fails, the task moves to review-responding and the
+  // review-respond Stage starts. No findings note: the round works from the open threads.
   tracker.statuses[HEAD] = [
     { context: "factory/review", state: "failure", creator: BOT, description: "changes requested" },
     ...tracker.statuses[HEAD],
@@ -554,16 +555,16 @@ test("a reviewing task is reviewed: the Stage starts once, only the engine's Sta
     failed.results.every((r) => r.status === "done"),
     JSON.stringify(failed.results),
   );
-  assert.deepEqual(tracker.state.get(7).labels, ["factory:building"]);
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:review-responding"]);
   assert.deepEqual(engine.started.at(-1), {
     type: "start-stage",
     issue: 7,
-    stage: "build",
-    attempt: 2,
-    claim: "n7a2",
+    stage: "review-respond",
+    attempt: 1,
+    claim: "n7a1",
   });
   const bodies = tracker.state.get(7).comments.map((c) => c.body);
-  assert.ok(bodies.some((b) => b.includes(`factory:review-findings v=1 head=${HEAD}`)));
+  assert.ok(!bodies.some((b) => b.includes("factory:review-findings")));
   assert.equal(parseClaim(bodies.find((b) => b.includes("claim=n7a1"))).released, "failed");
 
   // A pass, on a task back in reviewing, moves it to checking.

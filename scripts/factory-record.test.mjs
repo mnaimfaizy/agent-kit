@@ -326,3 +326,14 @@ test("the record check takes raw_upload (a boolean) and ties each id form to its
   // The Workflow engine's own output carries no raw_upload: it behaves as before.
   assert.equal("raw_upload" in base.run, false);
 });
+
+test("a Response round's Run Record is accepted: its Stage has no check of its own", () => {
+  const record = buildStageRecord(
+    input({ stage: "review-respond", stageCheck: "", stageCode: "0" }),
+  );
+  assert.equal(record.run.stage, "review-respond");
+  assert.equal(record.run.stage_check, null);
+  assert.deepEqual(checkStageRecord(record), []);
+  assert.equal(stageCheckOf({ statuses: [], stage: "review-respond" }), null);
+  assert.throws(() => buildStageRecord(input({ stage: "review-responder" })), /not a Stage/);
+});

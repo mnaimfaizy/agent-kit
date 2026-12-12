@@ -1,4 +1,4 @@
-// `max_running`, `max_attempts`, `max_resolutions` and the Claim-expiry minutes of `limits` in
+// `max_running`, `max_attempts`, `max_resolutions`, `review_respond.findings` and the Claim-expiry minutes of `limits` in
 // the factory config, read from the default branch with the rest of the
 // file (a Guarded path). Pure: the shell hands the text in. A key that is absent keeps the
 // default. A key that is present but wrong keeps the default too, and says why in
@@ -9,6 +9,8 @@
 
 import { LIMIT_MAX_MINUTES, LIMIT_STAGES, TASK_SIZES } from "../limits/limits.mjs";
 
+/** The threads a round answers: the Blocking ones, or every one. The Caller reads the same value itself. */
+const REVIEW_RESPOND_FINDINGS = Object.freeze(["blocking", "all"]);
 const knobIsObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const knobWhole = (v) => Number.isSafeInteger(v) && v >= 1;
 // The same ceiling `stage-limits` holds a Stage's minutes to, so a Claim's expiry is a real date.
@@ -16,7 +18,7 @@ const knobMinutes = (v) => knobWhole(v) && v <= LIMIT_MAX_MINUTES;
 
 /**
  * @param {string | null | undefined | symbol} text the config file's text; null or undefined when it is missing
- * @returns {{ value: { max_running?: number, max_attempts?: number, max_resolutions?: number, limits?: object }, problems: string[] }}
+ * @returns {{ value: { max_running?: number, max_attempts?: number, max_resolutions?: number, review_respond?: { findings: string }, limits?: object }, problems: string[] }}
  *   `limits` holds only `{ minutes }` rows, by Stage (`build` by Task size `s|m|l`), and only
  *   those that are valid.
  */
@@ -37,6 +39,18 @@ export function sweepKnobsFromConfig(text) {
     if (!(key in data)) continue;
     if (knobWhole(data[key])) value[key] = data[key];
     else problems.push(`${key} is ${JSON.stringify(data[key])}, not a whole number of 1 or more`);
+  }
+  if ("review_respond" in data) {
+    if (!knobIsObject(data.review_respond)) {
+      problems.push("review_respond is not an object");
+    } else if ("findings" in data.review_respond) {
+      const findings = data.review_respond.findings;
+      if (REVIEW_RESPOND_FINDINGS.includes(findings)) value.review_respond = { findings };
+      else
+        problems.push(
+          `review_respond.findings is ${JSON.stringify(findings)}, not ${REVIEW_RESPOND_FINDINGS.join(" or ")}`,
+        );
+    }
   }
   if ("limits" in data) {
     if (!knobIsObject(data.limits)) {

@@ -1,5 +1,5 @@
 // The labels `factory setup` creates, each one only when it is missing: the
-// ten Factory states and the two modifiers, the three Risk tiers, and
+// eleven Factory states and the two modifiers, the three Risk tiers, and
 // the two labels beside them the Dispatcher reads.
 
 import { PAUSED_LABEL, READY_LABEL, SPEC_LABEL, STATES, stateLabel } from "../sweep/states.mjs";

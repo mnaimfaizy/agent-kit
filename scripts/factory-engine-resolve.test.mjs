@@ -18,6 +18,8 @@ import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { STATES } from "../cli/src/factory/sweep/states.mjs";
+
 import { widerPathsRequestFor } from "../cli/src/factory/build/notes.mjs";
 import { parseDecisionRequest } from "../cli/src/factory/decision/request.mjs";
 import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
@@ -769,7 +771,7 @@ function githubWithAQueuedTask() {
       };
       // One aliased list per Factory state, `queued` first.
       const repository = Object.fromEntries(
-        Array.from({ length: 10 }, (_, i) => [
+        Array.from({ length: STATES.length }, (_, i) => [
           `s${i}`,
           { pageInfo: page, nodes: i === 0 ? [queued] : [] },
         ]),

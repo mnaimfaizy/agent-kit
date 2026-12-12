@@ -158,3 +158,18 @@ test("a ci-failed note fits the brief's findings cap, so its link and its count 
   assert.match(brief, /Its checks: https:\/\/github\.com\/o\/r\/pull\/9\/checks/);
   assert.doesNotMatch(brief, /…/, "the brief does not cut the note");
 });
+
+test("a review's note written in checking while a round waits is one the build's brief carries", () => {
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL(
+        "review-respond-a-review-failing-alone-in-checking-with-the-round-waiting-leaves-a-note-the-build-reads.json",
+        DIR,
+      ),
+      "utf8",
+    ),
+  );
+  const note = fixture.expect.find((a) => a.type === "comment");
+  const brief = earlierFindings([{ id: 1, author: ENGINE.identity, body: note.body }], () => true);
+  assert.match(brief, /The review Stage asked for changes/);
+});
