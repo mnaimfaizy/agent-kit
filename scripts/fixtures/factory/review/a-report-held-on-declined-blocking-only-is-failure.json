@@ -1,0 +1,12 @@
+{
+  "note": "a held marker whose count equals blocking changes nothing about the check: the check still fails on blocking",
+  "input": {
+    "report": "**Agent-kit review report**\n<!-- agent-kit-review v=1 result=fail head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blocking=2 -->\n<!-- factory:review-held v=1 count=2 -->\n\n## Held declined threads\n",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "context": "factory/review",
+    "state": "failure",
+    "description": "changes requested: 2 open findings above nit"
+  }
+}
